@@ -24,6 +24,14 @@ export async function pressTool(page: Page, marker: string): Promise<void> {
   await (await tool(page, marker)).click()
 }
 
+/** Escape within some milliseconds after a menu was closed and opened again is lost: the browser still takes the closed one away. */
+async function closeMenu(page: Page): Promise<void> {
+  await expect(async () => {
+    await page.keyboard.press('Escape')
+    await expect(entriesOf(page)).toHaveCount(0, { timeout: 500 })
+  }).toPass({ timeout: 10_000 })
+}
+
 /** Whether this person can do it. The page is there already when this is asked. */
 export async function hasTool(page: Page, marker: string): Promise<boolean> {
   const found = page.locator(marker)
@@ -32,8 +40,7 @@ export async function hasTool(page: Page, marker: string): Promise<boolean> {
   await menuOf(page).click()
   await expect(entriesOf(page)).toBeVisible()
   const isThere = (await found.count()) > 0
-  await page.keyboard.press('Escape')
-  await expect(entriesOf(page)).toHaveCount(0)
+  await closeMenu(page)
   return isThere
 }
 

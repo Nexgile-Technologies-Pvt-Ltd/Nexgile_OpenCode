@@ -48,7 +48,7 @@ const PAGES: Record<string, Row> = {
   'specs': { path: '', content: '[data-spec-list-section]', today: { wide: [546, 24], laptop: [546, 24], phone: [940, 17] }, presses: { today: 0, target: 1, to: '/requirements' } },
   // The page Requirements of the new screens: the four lists, the two views and the filters are one line above the table, and its headings are what
   // is measured. Before: 200 and 13 on a computer to the line, on a phone 450 to the table
-  'list of requirements': { path: '/requirements', content: '[data-spec-list]', reached: ['first', 'controls'], target: { wide: [180, 18], laptop: [206, 18], phone: [370, 15] }, today: { wide: [546, 24], laptop: [546, 24], phone: [940, 17] } },
+  'list of requirements': { path: '/requirements', content: '[data-spec-list]', reached: ['first', 'controls'], target: { wide: [182, 18], laptop: [182, 18], phone: [342, 15] }, today: { wide: [546, 24], laptop: [546, 24], phone: [940, 17] } },
   // WRK-4 reached two of the four. Not yet: `first` on a phone (236 pixels, two lines of controls; 161 on a computer), and `shown`
   // (34: 15 above the list, 14 items, the headings of 3 phases, New item under 2)
   'work items': { path: '/items', content: '[data-work-list]', reached: ['controls', 'rows'], today: { wide: [409, 36], laptop: [449, 36], phone: [847, 29] }, presses: { today: 1, target: 1 }, list: { row: '[data-work-item-row]', today: { rows: 11, shown: 140 }, target: { shown: 29 } } },
@@ -58,13 +58,13 @@ const PAGES: Record<string, Row> = {
   'knowledge': { path: '/knowledge', content: '.document-tree', reached: ['first', 'controls', 'rows', 'shown'], target: { phone: [190, 15] }, today: { wide: [737, 26], laptop: [737, 26], phone: [1099, 19] }, presses: { today: 1, target: 1 }, list: { row: '.document-tree > [data-kind="item"]', today: { rows: 0, shown: 31 }, target: { rows: 20, shown: 42 } } },
   // The six lists of the tests with the search and the filters are one line above the table, and its headings are what is measured: 10 controls
   // of the header and the bar, and 8 in the line. On a phone the lists take two lines, the search one, the filters one, and the tick one
-  'tests': { path: '/tests', content: '[data-tests-table]', reached: ['first', 'controls'], target: { wide: [180, 18], laptop: [206, 18], phone: [370, 15] }, today: { wide: [478, 34], laptop: [478, 34], phone: [995, 27] }, presses: { today: 1, target: 1 } },
+  'tests': { path: '/tests', content: '[data-tests-table]', reached: ['first', 'controls'], target: { wide: [180, 18], laptop: [206, 18], phone: [342, 15] }, today: { wide: [478, 34], laptop: [478, 34], phone: [995, 27] }, presses: { today: 1, target: 1 } },
   'feedback': { path: '/feedback', content: '[data-feedback-table]', today: { wide: [444, 28], laptop: [444, 28], phone: [731, 18] }, presses: { today: 1, target: 1 } },
-  // The project's lists are one line; below it the name of the group and what it is for, above its first document. On a phone the lists take three
-  'product': { path: '/product', content: '[data-product-list]', reached: ['first', 'controls'], target: { wide: [212, 15], laptop: [212, 15], phone: [364, 15] }, today: { wide: [347, 24], laptop: [347, 23], phone: [594, 14] }, presses: { today: 1, target: 2 } },
+  // The project's lists are one line; below it the name of the group and what it is for, above its first document. On a phone the lists take two
+  'product': { path: '/product', content: '[data-product-list]', reached: ['first', 'controls'], target: { wide: [212, 15], laptop: [212, 15], phone: [318, 15] }, today: { wide: [347, 24], laptop: [347, 23], phone: [594, 14] }, presses: { today: 1, target: 2 } },
   // The project's four lists and the three orders of the tree with their search are one line: 8 controls, after 10 of the header and the bar. On a
-  // phone the lists take three lines, the orders one and the search one
-  'features': { path: '/features', content: '[data-feature-tree]', reached: ['first', 'controls'], target: { wide: [189, 18], laptop: [189, 18], phone: [395, 15] }, today: { wide: [472, 32], laptop: [472, 31], phone: [759, 22] }, presses: { today: 1, target: 2 } },
+  // phone the lists take two lines, the orders one and the search one
+  'features': { path: '/features', content: '[data-feature-tree]', reached: ['first', 'controls'], target: { wide: [189, 18], laptop: [189, 18], phone: [349, 15] }, today: { wide: [472, 32], laptop: [472, 31], phone: [759, 22] }, presses: { today: 1, target: 2 } },
   // MAP-2: the ground of the map, in whose middle its boxes stand; on a phone the list of the same. One control more than
   // elsewhere, where the agent stands beside it: the switch has the list too, for whoever does not read a picture
   'design': { path: '/design', content: '[data-map-room], [data-design-map-list]', reached: ['first', 'controls'], target: { wide: [160, 16] }, today: { wide: [364, 24], laptop: [416, 23], phone: [709, 14] }, presses: { today: 2, target: 1 } },
@@ -72,7 +72,7 @@ const PAGES: Record<string, Row> = {
   // area; on a phone that is two lines, two lines and one
   'skills': { path: '/skills', content: '[data-skill-area] [data-row]', reached: ['first', 'controls', 'rows', 'shown'], target: { wide: [240, 15], laptop: [240, 15], phone: [359, 15] }, today: { wide: [423, 25], laptop: [423, 24], phone: [662, 15] }, presses: { today: 2, target: 1 }, list: { row: '[data-skill-area] [data-row]', today: { rows: 4, shown: 42 }, target: { rows: 18, shown: 34 } } },
   // On a phone the list of the chats stands above the open one
-  'ask the agent': { path: '/ask', content: '[data-chat-column]', reached: ['first', 'controls'], target: { phone: [370, 15] }, today: { wide: [368, 20], laptop: [368, 20], phone: [690, 11] }, presses: { today: 2, target: 2 } },
+  'ask the agent': { path: '/ask', content: '[data-chat-column]', reached: ['first', 'controls'], target: { phone: [332, 15] }, today: { wide: [368, 20], laptop: [368, 20], phone: [690, 11] }, presses: { today: 2, target: 2 } },
   // On a phone the bar ends at 145 pixels; the first words stand in a box, one gap and one edge of the box below it
   'automations': { path: '/automations', content: '[data-automation-figure], [data-automations-list]', reached: ['first', 'controls'], target: { phone: [168, 15] }, today: { wide: [326, 21], laptop: [378, 21], phone: [517, 11] }, presses: { today: 2, target: 1 } },
   // Empty in this project: the state of the last check stands above what the place is for

@@ -22,11 +22,13 @@ export function SpecsSubNav({ name, label, current, links: all }: SpecsSubNavPro
   const newScreens = useNewScreens()
   const links = open ? all.filter((link) => open.has(pageOf(link.href))) : all
   if (open && links.length < 2) return null
-  // on a phone three stand in one line, each below its picture; more take two lines, and there the picture stands beside the name
+  // on a phone three stand in one line, each below its picture; more take two lines, and there the picture stands beside the name:
+  // six in three columns, four in two, so that none is left alone
   const inTwoLines = newScreens && links.length > 3
+  const columns = inTwoLines && links.length % 3 !== 0 ? 'grid-cols-[repeat(auto-fit,minmax(min(8.5rem,100%),1fr))]' : 'grid-cols-[repeat(auto-fit,minmax(min(7rem,100%),1fr))]'
   return (
     <nav aria-label={label} className="w-full min-w-0 sm:w-auto" {...{ [`data-${name}-nav`]: '' }}>
-      <ul role="list" data-specs-segments={newScreens ? 'compact' : 'standard'} className={`grid w-full ${inTwoLines ? 'grid-cols-[repeat(auto-fit,minmax(min(8.5rem,100%),1fr))]' : 'grid-cols-[repeat(auto-fit,minmax(min(7rem,100%),1fr))]'} gap-1 border border-border bg-sunken sm:inline-flex sm:w-auto sm:max-w-full sm:flex-wrap`}>
+      <ul role="list" data-specs-segments={newScreens ? 'compact' : 'standard'} className={`grid w-full ${columns} gap-1 border border-border bg-sunken sm:inline-flex sm:w-auto sm:max-w-full sm:flex-wrap`}>
         {links.map(({ id, label, href, icon: Icon, count }) => (
           <li key={id} className="min-w-0">
             <ShellLink

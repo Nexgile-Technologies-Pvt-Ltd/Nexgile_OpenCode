@@ -348,7 +348,8 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   const beside = (
     <>
       {switcher}
-      <div ref={setLine} className="min-w-0 flex-1 basis-80 empty:hidden" data-list-line="" />
+      {/* the contents have a search beside the filters: the two need more room than the filters alone */}
+      <div ref={setLine} className={`min-w-0 flex-1 empty:hidden ${shownView === 'contents' ? 'basis-80' : 'basis-60'}`} data-list-line="" />
     </>
   )
   return frame(own, beside, (
