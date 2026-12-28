@@ -43,9 +43,9 @@ describe('the order', () => {
       { id: 'approval:1', weight: weighed('approval').weight, since: at(10) },
     ]
     expect(inOrder(entries).map((e) => e.id)).toEqual(['approval:1', 'difference:code', 'difference:pages', 'comment:1', ...HOME_PAGE_ALERTS.map((kind) => `page_alert:${kind}`), 'suggestion:1'])
-    expect(HOME_PAGE_ALERTS.map((kind) => [weighedAlert(kind).weight, weighedAlert(kind).action])).toEqual([['unfinished', 'draft_tests'], ['unfinished', 'read'], ['unfinished', 'read'], ['unfinished', 'ask_approval']])
+    expect(HOME_PAGE_ALERTS.map((kind) => [weighedAlert(kind).weight, weighedAlert(kind).action])).toEqual([['unfinished', 'draft_tests'], ['unfinished', 'read'], ['unfinished', 'read'], ['unfinished', 'read'], ['unfinished', 'ask_approval']])
     // the same order as the cards beside the page
-    expect(HOME_PAGE_ALERTS.map((kind) => PAGE_ALERT_KINDS.indexOf(kind))).toEqual([3, 4, 5, 6])
+    expect(HOME_PAGE_ALERTS.map((kind) => PAGE_ALERT_KINDS.indexOf(kind))).toEqual([3, 4, 5, 6, 7])
   })
 
   test('what makes one entry another than its kind', () => {

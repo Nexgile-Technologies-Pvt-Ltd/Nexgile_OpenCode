@@ -18,7 +18,7 @@ test('every part of the guide is there, short enough to be read, without links a
 test('the examples in it are whole, with their references', () => {
   const example = /```yaml\n([\s\S]*?)\n```/.exec(formatHelp('workflows'))![1]!
   expect(parse(example)).toMatchObject({ id: 'refund', case: { key: '${input.invoiceId}' } })
-  expect(formatHelp('calls')).toContain('principal == Workflow::"refund"')
+  expect(formatHelp('connections')).toContain('principal == Workflow::"refund"')
   expect(formatHelp('steps')).toContain('| Field | Needed |')
 })
 

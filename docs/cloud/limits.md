@@ -1843,7 +1843,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.tables.ask` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/databases/work) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
 | `studio.tables.asked` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/questions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
 | `studio.tables.places` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/databases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
-| `studio.tables.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/databases/work/:workId/stop) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
+| `studio.tables.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/databases/work/:workId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
 | `studio.tables.work` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/databases/work/:workId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
 | `studio.testReports.file` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/test-reports-table) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-6 |
 | `studio.testReports.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/test-reports/:reportId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-6 |

@@ -20,7 +20,8 @@ interface Part extends Texts {
 
 const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   basics: { about: 'the files of a package, the words that hold everywhere, the head and the shapes of data', headings: ['The files', 'Words that hold everywhere', 'The head', 'Shapes of data', 'What the text holds'] },
-  agents: { about: 'an agent: its instructions, tools, answer and budget', headings: ['Agents', 'Skills'] },
+  agents: { about: 'an agent: its instructions, tools, answer and budget', headings: ['Agents'] },
+  skills: { about: 'a skill: what an agent reads only when a case needs it', headings: ['Skills'] },
   workflows: { about: 'a workflow: a whole example, and what starts it', headings: ['Workflows', 'Starting a workflow'] },
   steps: { about: 'the kinds of steps, but for those with a part of their own, and the form of a question to a person', headings: ['The kinds of steps', 'The form of a question'] },
   data: { about: 'two kinds of steps: "data", which sorts, groups, joins and cuts lists and texts into named results, and "remember", which keeps a value for the next run', kinds: ['data', 'remember'], headings: [] },
@@ -33,7 +34,8 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   actions: { about: 'actions: key, check, limit and approval', headings: ['Actions'] },
   templates: { about: 'a step that writes a file: a letter, a table or slides from a template of the package, or from a text or a list', kinds: ['write-file'], headings: ['Templates'] },
   scripts: { about: 'a step with a few lines of Python or JavaScript of its own: its fields and its file, what it gets, gives and can use, and its limits', kinds: ['script'], headings: ['Scripts'], also: { page: 'scripts', headings: ['What it gets and what it gives', 'What it can use', 'Limits'] } },
-  calls: { about: 'the calls of reads and actions, connections, models and policies', headings: ['Calls', 'Connections and models', 'Policies'] },
+  calls: { about: 'the calls of reads and actions: what is sent, and what comes back', headings: ['Calls'] },
+  connections: { about: 'the connections and models that a package names, and policies', headings: ['Connections and models', 'Policies'] },
   xml: { about: 'the calls of a system that is older than JSON: what is sent as XML or SOAP, how an answer in XML becomes a value, and a table (CSV) or a text as the answer of a read', page: 'xml', headings: ['Send XML', 'Send SOAP', 'How XML becomes a value', 'Read a table or a text', 'Character sets'] },
   tests: { about: 'tests of a package, with their documents, and the limits of the format', headings: ['Tests', 'The documents of a test', 'A file in a test', 'Limits of the format'] },
   judges: { about: 'judges of answers: the ready ones, questions to a model with a scale, and checks by a program, for tests of texts that agents write', headings: ['Judges', 'Checks by a program'] },
