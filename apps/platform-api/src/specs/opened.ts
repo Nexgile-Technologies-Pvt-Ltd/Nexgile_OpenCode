@@ -11,7 +11,7 @@ import { CLOUD_RUN_ACTIVE_STATUSES, WORK_ITEM_LIMITS, workItemKey, type ProjectO
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
-import { isOpenTo, readableKnowledgeFiles } from '../knowledge/authz.ts'
+import { readableKnowledgeFiles } from '../knowledge/authz.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsProjectRef } from './authz.ts'
 import { openApprovals, suggestedTo } from './home-lists.ts'
 import { actorOf, projectResource, READS, traceProject } from './http.ts'
@@ -28,7 +28,8 @@ interface Who {
 
 async function openedDocuments(tx: OrgTx, project: SpecsProjectRef, areaId: string | null, ids: readonly string[], who: Who, asked: ReadonlySet<string>): Promise<ProjectOpenedDocument[]> {
   if (ids.length === 0) return []
-  // a page of the organisation's own knowledge counts in every project; one that is for named people only is there for them alone
+  // a page of the organisation's own knowledge counts in every project. One that is for named people only is there for them alone: the
+  // database shows it to nobody else (policy `limited_people`)
   const rows = await tx.named('specs.opened.documents')<Omit<ProjectOpenedDocument, 'asksApproval'>>`
     select d.id as "documentId", d.kind, left(d.title, 200) as title, left(s.title, 200) as "specName", coalesce(t.n, 0) as comments,
       case when ${who.mayDecide} then (select count(*)::int from spec_suggestions g where g.org_id = d.org_id and g.document_id = d.id and g.status = 'pending' and ${suggestedTo(tx, who.userId)}) else 0 end as suggestions
@@ -36,8 +37,7 @@ async function openedDocuments(tx: OrgTx, project: SpecsProjectRef, areaId: stri
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     left join (select w.document_id, count(*)::int as n from (${waitingThreads(tx, project.id, who.userId)}) w group by w.document_id) t on t.document_id = d.id
     where d.org_id = ${tx.orgId} and d.id = any(${uuids(ids)}::uuid[]) and d.deleted_at is null and s.deleted_at is null
-      and (d.project_id = ${project.id} or (d.kind = 'knowledge' and (d.project_id = ${areaId}::uuid or p.kind = 'org_knowledge')))
-      and (d.kind <> 'knowledge' or exists (select 1 from knowledge_files f where f.org_id = d.org_id and f.document_id = d.id and f.status <> 'deleted' and ${isOpenTo(tx, who.userId)}))`
+      and (d.project_id = ${project.id} or (d.kind = 'knowledge' and (d.project_id = ${areaId}::uuid or p.kind = 'org_knowledge')))`
   return rows.map((r) => ({ ...r, asksApproval: asked.has(r.documentId) }))
 }
 

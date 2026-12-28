@@ -150,6 +150,8 @@ describe('what was opened last', () => {
     const page = await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/knowledge/notes`, { name: 'House style', markdown: 'Short words.' })
     expect(page.status).toBe(201)
     expect((await opened(P.mia, p, [page.body.file.documentId])).documents).toMatchObject([{ kind: 'knowledge', title: 'House style' }])
+    expect((await w.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/knowledge/${page.body.file.id}`)).status).toBeLessThan(300)
+    expect((await opened(P.mia, p, [page.body.file.documentId])).documents).toEqual([])
   })
 
   test('a file and a page that stand on a list for named people are named to nobody else', async () => {
