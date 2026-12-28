@@ -21,6 +21,7 @@ import { resolveClientIp } from './http/middleware/client-ip.ts'
 import { edgeAllows } from './http/middleware/edge-secret.ts'
 import { resolveRequestId } from './http/middleware/request-id.ts'
 import { applySecurityHeaders } from './http/middleware/security-headers.ts'
+import { trialFront } from './studio/hosted/index.ts'
 
 export interface UpgradeMeta {
   requestId: string
@@ -170,6 +171,7 @@ function finishUpgradeAnswer(res: Response, config: PlatformConfig, req: Request
 
 export function startServers({ deps, publicApp, internalApp, webSockets = defaultWebSocketRoutes }: StartServersOptions): RunningServers {
   const { config, logger, lifecycle } = deps
+  const forTrials = trialFront(deps)
   let inFlight = 0
   const sockets = new Set<ServerWebSocket<WebSocketData>>()
 
@@ -253,9 +255,13 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
       try {
         // ADR 0015: before anything reads the request, so a WebSocket upgrade is held to it too
         if (!edgeAllows(req, config.edgeSecrets)) return refuseOutsideEdge(req, server)
+        const allowSilence = (seconds: number) => server.timeout(req, seconds)
+        // HST-1: the addresses of the trials have nothing of the platform below them
+        const forTrial = forTrials?.(req, { requestId: resolveRequestId(req.headers.get('x-request-id')), clientIp: resolveClientIp(server.requestIP(req)?.address, req.headers.get('x-forwarded-for'), config.trustProxyHops), allowSilence })
+        if (forTrial) return finish(await forTrial)
         const route = webSockets.match(new URL(req.url))
         if (route) return await handleUpgrade(route, req, server)
-        return finish(await publicApp.app.fetch(req, { socketIp: server.requestIP(req)?.address, allowSilence: (seconds) => server.timeout(req, seconds) }))
+        return finish(await publicApp.app.fetch(req, { socketIp: server.requestIP(req)?.address, allowSilence }))
       } finally {
         inFlight--
       }

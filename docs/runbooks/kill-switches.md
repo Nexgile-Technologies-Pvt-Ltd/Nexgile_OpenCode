@@ -2914,6 +2914,10 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   package that uses it can still be opened, checked, released and run: what a Runtime does is switched in that Runtime
   (`areas.<id>.features`).
 - **Back on**: `set studio.gaps.cht --enabled true` (with the earlier `--percent` or allow-list).
+- **`studio.gaps.hst`** (epic HST, #1978) offers a Runtime for trials that Nexgile runs ([trial-runtime.md](../agents/trial-runtime.md)). It does nothing where `STUDIO_TRIALS_PROVIDER`
+  is not set. Take it away when trials cost too much, or when somebody gets into one that is not theirs. Every trial closes for everybody within seconds, its machine is
+  stopped within a minute, and its models answer nothing. **Keeps working**: each trial still ends on its day and is deleted, and the operators
+  still see and end them all. To delete them at once, end each on the operators' card ([how](../agents/trial-runtime-operators.md#switch-it-off)).
 - **`studio.gaps.cnx`** (epic CNX, #1966) gates the routes `studio.map.serviceFile` and `studio.map.source`, every route whose id begins with
   `studio.systems.` ([the fields of the company](../agents/connect-studio.md#the-fields-of-the-company)), and `studio.map.compare` as long as
   `studio.gaps.dat` is off too. The web app shows "Take in a service" in the business map and the ready connections only while it is on. Take it away

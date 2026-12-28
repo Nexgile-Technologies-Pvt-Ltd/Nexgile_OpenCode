@@ -4570,6 +4570,23 @@ function studioRuntimeFixture(body?: unknown): IsolationFixture {
   }
 }
 
+/** HST-1: the trial of A, which B must neither see nor wake, end or open. */
+function studioTrialFixture(request: { state?: 'ready' | 'sleeping'; body?: (trialId: string) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [id, runtimeId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const place = `a-secret-place-${++n}`
+      const db = ctx.world.t.admin
+      await db`delete from studio_trials where org_id = ${A(ctx)}`
+      await db`insert into studio_runtimes (id, org_id, name) values (${runtimeId}, ${A(ctx)}, ${`a-secret-studio-runtime-${n}`})`
+      await db`
+        insert into studio_trials (id, org_id, label, state, place, created_at, ends_at, limit_usd, runtime_id, state_at, next_at, ready_at)
+        values (${id}, ${A(ctx)}, ${String(n).padStart(20, 'a')}, ${request.state ?? 'ready'}, ${place}, now(), now() + interval '14 days', 20, ${runtimeId}, now(), now(), now())`
+      return { input: { params: { orgId: A(ctx) }, ...(request.body && { body: request.body(id) }) }, ids: [id, runtimeId, place] }
+    },
+  }
+}
+
 /** STU-10: a fixture of a route about a try of a project of A, which a Runtime of A works on. Its encrypted parts are not readable, for nobody. */
 function studioTryFixture(request: { ofProject?: true; isChat?: true; body?: unknown } = {}): IsolationFixture {
   return {
@@ -7584,4 +7601,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.runtimes.newCode': studioRuntimeFixture(),
   'studio.runtimes.takeBack': studioRuntimeFixture(),
   'studio.runtimes.numbers': studioRuntimeFixture(),
+  'studio.trial.get': studioTrialFixture(),
+  'studio.trial.create': studioTrialFixture({ body: () => ({}) }),
+  'studio.trial.wake': studioTrialFixture({ state: 'sleeping', body: () => ({}) }),
+  'studio.trial.end': studioTrialFixture({ body: (trialId) => ({ trialId }) }),
+  'studio.trial.enter': studioTrialFixture(),
+  'me.trials.list': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
+  'me.trials.longer': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
+  'me.trials.stop': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
 }

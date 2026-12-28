@@ -1461,6 +1461,15 @@
   "studio_texts": {
     "optional": true
   },
+  "studio_trial_calls": {
+    "optional": true
+  },
+  "studio_trial_passes": {
+    "optional": true
+  },
+  "studio_trials": {
+    "optional": true
+  },
   "studio_tries": {
     "optional": true
   },

@@ -730,6 +730,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.rules.decided': (data, ctx) => studioRulesEmail(data.what, data, ctx),
   'studio.agents.nobody': agentsOfNobodyEmail,
   'studio.unit.no_administrator': unitOfNobodyEmail,
+  'studio.trial.ends': trialEndsEmail,
   'studio.access.let_in': (data, ctx) => studioLetInEmail(data, ctx),
   'studio.lock.asked': (data, ctx) => studioLockEmail('asked', data, ctx),
   'studio.lock.ended': (data, ctx) => studioLockEmail('ended', data, ctx),
@@ -1528,6 +1529,19 @@ function unitOfNobodyEmail(data: NotificationPayload<'studio.unit.no_administrat
     heading: subject,
     paragraphs: [{ key: `${P}.studio.unit.no_administrator.body`, params }],
     action: { label: { key: `${P}.studio.unit.no_administrator.action` }, href: `${orgPath(ctx)}/studio/units/${enc(data.unitId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** HST-1: the last day of the trial, what happens then, and what stays. */
+function trialEndsEmail(data: NotificationPayload<'studio.trial.ends'>, ctx: RenderContext): EmailBody {
+  const params = { date: longDate(data.endsAt) }
+  const subject: Msg = { key: `${P}.studio.trial.ends.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.trial.ends.body`, params }, { key: `${P}.studio.trial.ends.keep` }],
+    action: { label: { key: `${P}.studio.trial.ends.action` }, href: `${orgPath(ctx)}/studio/runtimes/trial` },
     reason: reason(ctx),
   }
 }

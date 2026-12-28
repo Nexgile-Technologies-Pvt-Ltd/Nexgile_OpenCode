@@ -9,6 +9,7 @@
 import { X509Certificate } from 'node:crypto'
 import tls from 'node:tls'
 import { z } from 'zod'
+import { isNamed } from './inside.ts'
 import { overProxy } from './outside.ts'
 
 export * from './inside.ts'
@@ -25,6 +26,8 @@ export const networkSettings = z.strictObject({
   noProxy: z.array(z.string().regex(/^[^\s,]+$/, 'use the name of a host, or .example.com for all below it')).max(500).default([]),
   /** Hosts of the own network that people may name on a page, or programs with a request, as an address to be called: as in `noProxy`, or with a port. */
   insideHosts: z.array(z.string().regex(/^[^\s,/*]+$/, 'use the name of a host, erp.example.com:8443, or .example.com for all below it')).max(500).default([]),
+  /** The only hosts that the Runtime calls at all, written as those of `insideHosts`; everything else is refused before anything is sent. Without it, it calls every host. */
+  only: z.array(z.string().regex(/^[^\s,/*]+$/, 'use the name of a host, erp.example.com:8443, or .example.com for all below it')).max(500).nullish(),
   /** PEM files with certificate authorities that are trusted beside the usual ones. */
   certificates: z.array(z.string().min(1)).max(50).default([]),
 })
@@ -59,6 +62,27 @@ export interface NetworkInput {
 const ALWAYS_DIRECT = ['localhost', '127.0.0.1', '::1', '169.254.169.254', '169.254.170.2', 'metadata.google.internal']
 
 export async function openNetwork(input: NetworkInput): Promise<OpenNetwork> {
+  const network = await openToAll(input)
+  const { only } = input.settings
+  if (!only) return network
+  const look = (address: string): void => {
+    const url = new URL(address)
+    if (!isNamed(only, url)) throw new NetworkProblem('network.only', `${url.host} is no host that this Runtime may call`)
+  }
+  return {
+    ...network,
+    async fetch(url, init) {
+      look(url instanceof Request ? url.url : String(url))
+      return network.fetch(url, init)
+    },
+    socket(address) {
+      look(address)
+      return network.socket(address)
+    },
+  }
+}
+
+async function openToAll(input: NetworkInput): Promise<OpenNetwork> {
   const { settings } = input
   const env = input.env ?? process.env
   const secrets: string[] = []

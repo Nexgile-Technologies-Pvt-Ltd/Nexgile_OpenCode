@@ -6,6 +6,8 @@ import type { StudioRuntime } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
+import { ShellLink } from '../../shell/ShellLink'
+import { studioTrialPath } from '../paths'
 import { Belongs, mayOnThing } from '../units/Belongs'
 import type { RuntimeAction } from './dialogs'
 import { NUMBER_DAYS, Numbers } from './Numbers'
@@ -37,6 +39,7 @@ export interface RuntimeCardProps {
   runtime: StudioRuntime
   client: StudioClient
   orgId: string
+  orgSlug: string
   /** Whether their role manages Runtimes. For one of a unit, their place in the unit counts too. */
   mayManage: boolean
   now: number
@@ -44,7 +47,7 @@ export interface RuntimeCardProps {
   onPlaced(): void
 }
 
-export function RuntimeCard({ runtime, client, orgId, mayManage: roleManages, now, onAction, onPlaced }: RuntimeCardProps) {
+export function RuntimeCard({ runtime, client, orgId, orgSlug, mayManage: roleManages, now, onAction, onPlaced }: RuntimeCardProps) {
   const { t } = useTranslation()
   const [showsNumbers, setShowsNumbers] = useState(false)
   const { id, name, state, version, codeExpiresAt, pairedAt, clockBehindMs, health, areas, takes } = runtime
@@ -52,7 +55,9 @@ export function RuntimeCard({ runtime, client, orgId, mayManage: roleManages, no
   const troubles = troubleLines(t, health?.troubles ?? [])
   const hasSaidMore = version !== null
   const isPaired = pairedAt !== null
-  const mayManage = roleManages && mayOnThing(runtime, 'manage')
+  // the one that Nexgile runs for a first try has a page of its own, with what can be done with it
+  const isTrial = runtime.isTrial === true
+  const mayManage = roleManages && !isTrial && mayOnThing(runtime, 'manage')
   return (
     <li className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1" data-runtime={id} data-state={state}>
       <div className="flex min-w-0 items-start gap-3">
@@ -61,6 +66,7 @@ export function RuntimeCard({ runtime, client, orgId, mayManage: roleManages, no
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
             <h2 dir="auto" className="min-w-0 text-label-lg font-semibold wrap-anywhere">{name}</h2>
             <span className={`rounded-full border px-2 py-0.5 text-label-sm ${TONES[state]}`} data-runtime-state="">{t(STATES[state])}</span>
+            {isTrial && <span className="rounded-full border border-info/50 bg-info-tint px-2 py-0.5 text-label-sm text-info" data-runtime-trial="">{t('studio.runtimes.trial')}</span>}
           </div>
           <p className="text-label-sm text-secondary wrap-anywhere" data-runtime-line="">{stateLine(t, runtime, now)}</p>
           {isPaired && codeExpiresAt && <p className="text-label-sm text-secondary">{t('studio.runtimes.line.replaced')}</p>}
@@ -68,7 +74,7 @@ export function RuntimeCard({ runtime, client, orgId, mayManage: roleManages, no
         </div>
       </div>
 
-      <Belongs client={client} what="runtime" id={id} name={name} unit={runtime.unit} mayPlace={mayManage} onPlaced={onPlaced} />
+      {!isTrial && <Belongs client={client} what="runtime" id={id} name={name} unit={runtime.unit} mayPlace={mayManage} onPlaced={onPlaced} />}
       {state === 'connected' && health && !health.ready && <Notice>{health.parts.length > 0 ? t('studio.runtimes.health.parts', { parts: formatList(health.parts) }) : t('studio.runtimes.health.stopping')}</Notice>}
       {clock && <Notice><span data-runtime-clock="">{clock} {t('studio.runtimes.clock.why')}</span></Notice>}
       {troubles.length > 0 && (
@@ -100,6 +106,7 @@ export function RuntimeCard({ runtime, client, orgId, mayManage: roleManages, no
         </div>
       )}
 
+      {isTrial && <ShellLink href={studioTrialPath(orgSlug)} className="self-start border-t border-border pt-3 text-label font-medium text-accent hover:text-foreground" data-trial-link="">{t('studio.runtimes.trialPage')}</ShellLink>}
       {mayManage && (
         <div role="group" aria-label={t('studio.runtimes.actionsOf', { name })} className="flex flex-wrap gap-2 border-t border-border pt-3">
           <SecondaryButton onClick={() => onAction('code')} data-runtime-action="code">{t('studio.runtimes.code.make')}</SecondaryButton>

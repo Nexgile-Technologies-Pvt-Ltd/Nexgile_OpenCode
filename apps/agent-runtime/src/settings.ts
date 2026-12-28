@@ -278,7 +278,8 @@ export interface SettingsSource {
   env: Record<string, string | undefined>
 }
 
-export const isLoopback = (host: string): boolean => host === 'localhost' || host === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(host)
+/** Every name below `localhost` leads to this machine too (RFC 6761, 6.3): browsers go there without asking anybody. */
+export const isLoopback = (host: string): boolean => /(?:^|\.)localhost$/.test(host) || host === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(host)
 
 /** An address of the web without a name, a password, a query or a fragment; http only for this machine. */
 function webAddress(value: string): URL | null {

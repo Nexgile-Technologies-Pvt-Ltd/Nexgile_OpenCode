@@ -60,7 +60,7 @@
  * them from a Machine that is not running; in a running one it removes the file inside the Machine and takes it out
  * of the configuration when the Machine stops. fly-init.sh moves the files from the Machine's disk into memory.
  *
- * Snapshots. Fly.io takes a daily snapshot of every volume by itself (kept 5 days); its snapshots have no names or
+ * Snapshots. Fly.io takes a daily snapshot of every volume by itself (kept 5 days), unless `withoutCopies`; its snapshots have no names or
  * tags, cannot be removed on request and do not leave their region. The named snapshots of this interface are not
  * built here: `createSnapshot` answers `invalid`, the list is empty and every other call finds no snapshot.
  * config.ts refuses BACKUP_VOLUME_SNAPSHOTS with this provider.
@@ -789,6 +789,8 @@ export interface FlyMachinesRunnerHostOptions {
    * (`sweepOrphans`) never removes another's.
    */
   scope?: string | null
+  /** Fly.io takes no daily snapshot of the volumes that this host makes (HST-1): a snapshot stays for its five days after the volume is gone, and no call removes it. */
+  withoutCopies?: true
   /**
    * Direct hosts whose addresses are given, not looked up (RUNNER_FLY_PLATFORM_ADDRESSES): for a platform-api that
    * runs outside Fly.io's private network and cannot ask its DNS.
@@ -930,7 +932,7 @@ export class FlyMachinesRunnerHost implements RunnerHost {
   private async makeVolume(what: string, volume: HostVolume, c: HostCall): Promise<HostVolume> {
     const flyName = this.checkVolume(volume)
     if (await this.flyVolume(volume.name, what, c)) throw new RunnerHostError('conflict', `fly: ${what}: the volume exists`)
-    const made = await this.runners.send<FlyVolume>(what, 'POST', this.runnersPath('/volumes'), c, { name: flyName, region: this.region, size_gb: volume.sizeGiB, encrypted: true })
+    const made = await this.runners.send<FlyVolume>(what, 'POST', this.runnersPath('/volumes'), c, { name: flyName, region: this.region, size_gb: volume.sizeGiB, encrypted: true, ...(this.o.withoutCopies && { auto_backup_enabled: false }) })
     if (!made?.id) throw new RunnerHostError('unavailable', `fly: ${what}: Fly.io answered without a volume`)
     // Fly.io lets two volumes share a name: the older one is the volume, and a create that lost the race undoes itself.
     const kept = await this.flyVolume(volume.name, what, c)

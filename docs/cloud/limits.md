@@ -135,6 +135,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.sessions.list` (GET /api/v1/me/sessions) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `me.sessions.revoke` (DELETE /api/v1/me/sessions/:sessionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `me.sessions.revokeOthers` (POST /api/v1/me/sessions/revoke-others) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `me.trials.list` (GET /api/v1/me/trials) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
+| `me.trials.longer` (POST /api/v1/me/trials/:trialId/longer) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
+| `me.trials.stop` (POST /api/v1/me/trials/:trialId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
 | `me.update` (PATCH /api/v1/me) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `notifications.unsubscribe` (POST /api/v1/notifications/unsubscribe) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `notifications.unsubscribe.describe` (POST /api/v1/notifications/unsubscribe/describe) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
@@ -1882,6 +1885,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.texts.write` (POST /api/v1/orgs/:orgId/studio/texts/:textId/versions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
 | `studio.tours.keep` (PUT /api/v1/orgs/:orgId/studio/tours/:tour) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-5 |
 | `studio.tours.list` (GET /api/v1/orgs/:orgId/studio/tours) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-5 |
+| `studio.trial.create` (POST /api/v1/orgs/:orgId/studio/trial) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
+| `studio.trial.end` (POST /api/v1/orgs/:orgId/studio/trial/end) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
+| `studio.trial.enter` (GET /api/v1/orgs/:orgId/studio/trial/enter) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
+| `studio.trial.get` (GET /api/v1/orgs/:orgId/studio/trial) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
+| `studio.trial.wake` (POST /api/v1/orgs/:orgId/studio/trial/wake) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
 | `studio.tries.chat` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tries/chats/:chatId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |
 | `studio.tries.chats` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tries/chats) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |
 | `studio.tries.input` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tries/:tryId/input) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |
@@ -3237,3 +3245,11 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | What somebody typed into a try, and what came of it | order | 30 days | — | it is deleted | STU-12 |
 | Releases in the list that a Runtime gets | organisation | 2,000 | — | nothing is refused: what was taken back is in it (the last 1,500), then the newest release of each package, then the newest of the others | STU-12 |
 | Days for which the numbers of a Runtime are kept | Runtime | 400 days | — | older days are deleted | STU-12 |
+| Trials that were ready once | organisation | 3 | — | 422 `limit_reached` (`details.limit`: `studio_trials_per_org`) | HST-1 |
+| Trials at once (`STUDIO_TRIALS_MOST`) | installation | 20 | — | 422 `limit_reached` (`details.limit`: `studio_trials`) | HST-1 |
+| How long a trial lasts (`STUDIO_TRIALS_DAYS`) | trial | 14 days | — | it ends, and everything in it is deleted; a mail says so 3 days before; an operator can let it go on longer | HST-1 |
+| US dollars for the models of a trial (`STUDIO_TRIALS_LIMIT_USD`) | trial | 20 | — | the maker of the models is not asked; 403 `permission_error` for its Runtime, whose page says why | HST-1 |
+| How long nobody uses a trial until it sleeps (`STUDIO_TRIALS_IDLE_MINUTES`) | trial | 30 min | — | its machine ends; the next person who opens it wakes it | HST-1 |
+| Calls of a model | trial | 600 | 1 min | 429 `rate_limit_error` with `Retry-After` | HST-1 |
+| One call of a model | request | 32 MiB | — | 413 `request_too_large` | HST-1 |
+| Requests to the addresses of trials | address | 1,200 | 1 min | 429 with `Retry-After` | HST-1 |

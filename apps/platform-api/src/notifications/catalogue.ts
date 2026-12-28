@@ -1666,6 +1666,13 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ unitId: Id, name: Display, personName: Display.nullable() }),
     defaults: { inApp: true, email: true },
   },
+  // HST-1 (#2085): the trial of the organisation ends in three days, and everything in it is deleted: to whoever asked for it, and to the Owners and Admins, once.
+  'studio.trial.ends': {
+    category: 'agents',
+    owner: 'HST-1',
+    payload: z.strictObject({ trialId: Id, endsAt: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+  },
 } as const satisfies Record<string, NotificationTypeSpec>
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES
