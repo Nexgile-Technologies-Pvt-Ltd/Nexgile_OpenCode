@@ -810,6 +810,8 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
   const again = props.onAskAgain && !props.setup ? questionToAskAgain(props.state.messages, message.id) : null
   const text = visibleAnswerText(message.text, streaming)
   const gettingCode = streaming && isGettingCode(message)
+  // what the agent did already stays in sight, whatever it waits for now
+  const hasProgress = !gettingCode || message.todo != null || (message.stepCount ?? 0) > 0
   const together = createdTogether(message)
   const createAll = together.length > 0 && props.onApplyAll && (
     <PrimaryButton className="h-7 self-start px-2 text-label-sm" disabled={props.state.busy} onClick={() => props.onApplyAll?.(message.id, together)} data-proposals-create-all="">
@@ -819,7 +821,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
   return (
     <li className="flex flex-col gap-1.5 rounded-md border border-border px-2 py-1.5" data-chat-message="agent" data-answer-status={message.status} aria-busy={streaming || undefined}>
       <span className="sr-only">{t('specs.agent.chat.agent')}</span>
-      {props.progress && !gettingCode && (
+      {props.progress && hasProgress && (
         <AnswerProgress message={message} messages={props.state.messages} hasText={text.trim() !== ''} progress={props.setup ? { ...props.progress, onGoOn: undefined } : props.progress} place={props.place} busy={props.state.busy} locale={props.locale} onFollow={props.onFollow} />
       )}
       {text.trim() ? (

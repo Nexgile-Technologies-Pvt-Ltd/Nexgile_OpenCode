@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { AgentChatMessage } from '@nexgile/platform-client'
 import { render, textOf } from '../../../__tests__/fixtures'
+import { AskAgentView } from '../AskAgentPanel'
 import { AnswerProgress, type AnswerProgressProps, type ChatProgress } from '../AnswerProgress'
 import { setPartOpen } from '../open-parts'
 import { NO_STEPS } from '../progress'
@@ -163,4 +164,20 @@ test('the words of the agent and the names of the steps are text, never markup',
   const html = shown(answer({ todo: { lines: [{ id: 't1', words: '<img src=x onerror=alert(1)>', state: 'doing' }], more: 0 }, stepCount: 1 }), [step(1, { name: 'Read <b>x</b>' })])
   expect(html).not.toContain('<img')
   expect(html).not.toContain('<b>')
+})
+
+test('in the chat: while the code is awaited only that is said, but what the agent did already stays in sight', () => {
+  const waiting = { main: 1, onDemand: 0, opened: [], wait: { state: 'getting' as const, at: at(5) } }
+  const chat = (message: AgentChatMessage) =>
+    render(
+      <AskAgentView
+        state={{ chats: [], chatId: message.chatId, messages: [message], opening: false, busy: false, draft: '', skill: null, problem: null, references: [], files: [], notices: [] }}
+        place={PLACE} locale="en" confirmingDelete={null} progress={chatProgress()}
+        onOpen={() => {}} onDraft={() => {}} onSend={() => {}} onCancel={() => {}} onAskDelete={() => {}} onDelete={() => {}} onApply={() => {}}
+      />,
+    )
+  expect(chat(answer({ codeRead: waiting }))).not.toContain('data-answer-progress')
+  expect(chat(answer({ codeRead: waiting }))).toContain('data-answer-code')
+  expect(lines(chat(answer({ codeRead: waiting, todo: SIX })))).toHaveLength(6)
+  expect(chat(answer({ codeRead: waiting, stepCount: 2 }))).toContain('data-answer-progress="running"')
 })
