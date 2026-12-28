@@ -3,7 +3,7 @@
  * piece is in, names that are one, circles, what is not written yet, states, decisions and marks, and one level of it.
  */
 import { describe, expect, test } from 'bun:test'
-import { COMPONENT_PART_KINDS, DesignMap } from '@nexgile/platform-client'
+import { COMPONENT_PART_KINDS, DESIGN_MAP_LIMITS, DesignMap } from '@nexgile/platform-client'
 import { PART_KINDS } from '@nexgile/spec-model/design-blocks'
 import { buildMap, kindOfWords, levelOf, nameKey, placeOfText } from '../build.ts'
 import { documentId, inputOf, SHOP, type ShopDocument } from './shop.ts'
@@ -209,6 +209,18 @@ describe('circles, doubles and states', () => {
     expect(states({})).toMatchObject({ 'Web shop': ['matches', 0], 'Checkout service': ['matches', 0], 'Baskets and orders': ['not_checked', 0] })
     expect(states({ 'services/checkout/src/clearing.ts': 'missing' })).toMatchObject({ 'Clearing job': ['differs', 1], 'Checkout service': ['differs', 1], 'Payment gateway': ['matches', 0] })
     expect(states({ 'services/payments/': 'unchecked' })).toMatchObject({ 'Payment gateway': ['not_checked', 0] })
+  })
+  test('one place that was not looked at yet: nobody says that the part matches', () => {
+    const two = [doc('Letters', 'service', 'Sends letters.', '## Code', '- [send](services/letters/send.ts)\n- [print](services/letters/print.ts)')]
+    const state = (code: Record<string, 'ok' | 'missing' | 'unchecked'>) => system(two, { code }).boxes[0]!.state
+    expect(state({})).toBe('matches')
+    expect(state({ 'services/letters/print.ts': 'unchecked' })).toBe('not_checked')
+    expect(state({ 'services/letters/print.ts': 'missing' })).toBe('differs')
+  })
+  test('of more boxes than a map has, the oldest are there, and it says that some are left out', () => {
+    const many = system([...Array(DESIGN_MAP_LIMITS.boxes + 1)].map((_, i) => doc(`Part ${i + 1}`, 'service', `Does ${i + 1}.`)))
+    expect([many.boxes.length, many.truncated]).toEqual([DESIGN_MAP_LIMITS.boxes, true])
+    expect(many.boxes.some((b) => b.name === `Part ${DESIGN_MAP_LIMITS.boxes + 1}`)).toBe(false)
   })
 })
 

@@ -234,6 +234,14 @@ describe('the map', () => {
     await x.w.t.admin`insert into open_point_code (org_id, project_id, point_id, position, repository_id, repository, path) select ${x.A}, ${p.id}, ${pointId}, 1, r.id, 'octo-org/shop', 'services/checkout/src/night.ts' from spec_project_repositories r where r.project_id = ${p.id}`
     const map = await mapOf(p)
     expect(map.marks).toMatchObject([{ pointId, number: 4, title: 'Runs at 03:10', why: 'The price list is loaded at midnight.', verdict: null, boxes: [ids['checkout-service']!] }])
+    // another project of the same repository has the code too: what somebody accepted there is that project's to show
+    const other = await x.project()
+    await connect(other, 'shop')
+    const theirs = Bun.randomUUIDv7()
+    await x.w.t.admin`insert into open_points (id, org_id, project_id, number, kind, state, title, source, created_by) values (${theirs}, ${x.A}, ${other.id}, 1, 'oddity', 'open', 'Counts twice', 'person', ${P.owner.userId})`
+    await x.w.t.admin`insert into open_point_code (org_id, project_id, point_id, position, repository_id, repository, path) select ${x.A}, ${other.id}, ${theirs}, 1, r.id, 'octo-org/shop', 'services/checkout/src/twice.ts' from spec_project_repositories r where r.project_id = ${other.id}`
+    expect((await mapOf(other)).marks).toMatchObject([{ pointId: theirs }])
+    expect((await mapOf(p)).marks.map((m) => m.pointId)).toEqual([pointId])
     await x.w.t.admin`update open_points set state = 'dismissed', decided_at = now(), decided_by = ${P.owner.userId} where id = ${pointId}`
     expect((await mapOf(p)).marks).toEqual([])
   })
