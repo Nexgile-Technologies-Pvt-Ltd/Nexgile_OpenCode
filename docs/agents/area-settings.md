@@ -23,7 +23,7 @@ Without it nothing here holds: its pages and routes are not there, and the file 
 | `connections.<name>` | [An MCP server](mcp.md#a-connection-that-a-page-saves) that agents may use, without its secret. Only with the switch `mcp` | Beside the file: a name of the file stays with the file | To lead an existing one to another address, to let it sign in in another way, or to let tests reach it | Gets the new value |
 | `content` | [What happens with personal data, keys and hidden orders in texts](content-checks.md) | Only stricter than the file, or than the usual rules where the file says nothing | To allow more than now | Gets the new value |
 | `doorRequestsPerMinute` | [Requests of an agent of another kit](open-door.md#too-many-requests) in a minute | No more than the file. Any value where the file says nothing | To allow more than now | Gets the new value |
-| `models.<role>` | [Which model does what](models.md): `models.main`, `models.reserve`, `models.judge` and others. The connection has to stand in the file | Any value | No | Goes on with the one that it began with |
+| `models.<role>` | [Which model does what](models.md): `models.main`, `models.reserve`, `models.judge` and others, with the ones that step in and the values. The connection has to stand in the file. With the part `models`, [a page of its own](models.md#the-page-models) shows and changes them | Any value | No | Goes on with the one that it began with |
 | `observationDays` | So long measurements of runs stay | No more than the file. Any value where the file says nothing | To keep them for longer than now | Gets the new value |
 | `pageOwners` | The roles that say [which documents agents may decide with](knowledge.md#who-approves-a-page) | Any value | Always | Gets the new value |
 

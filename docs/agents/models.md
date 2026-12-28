@@ -146,7 +146,20 @@ Never because an answer is bad: the [tests](test-report.md) are for that. When a
 
 **Who answered and why** stands in the story of the run, in its [traces](telemetry.md#traces) (`nexgile.model.passed_over`) and in the event `model.called` of the [record](record.md), with the models before it, the reason of each one and since when it has not answered. The page **Runs** shows cost and calls by model. When a model has been away for five minutes, the operators get an entry (`model.away`), which says who does its work.
 
-**The names in the settings.** `next` holds at most nine models, and no two of them on the same connection with the same name. They get the `thinking`, `temperature` and `topP` of the first one. Where `main` has a `next`, the role `reserve` is not asked any more. A package cannot make the list longer: it names roles, and the list stands in the settings of the area. An administrator can change it [in the Console](area-settings.md), and a run goes on with the settings that it began with.
+**The names in the settings.** `next` holds at most nine models, and no two of them on the same connection with the same name. They get the `thinking`, `temperature` and `topP` of the first one. Where `main` has a `next`, the role `reserve` is not asked any more. A package cannot make the list longer: it names roles, and the list stands in the settings of the area. An administrator can change it [in the Console](#the-page-models), and a run goes on with the settings that it began with.
+
+A person who [reads an answer while it is written](conversations.md#while-the-answer-is-written) never sees the words of two models in one answer. When it breaks off before its first word, the next model writes it. Behind the first word it ends as one that broke off, and the next question goes to the next model.
+
+### The page “Models”
+
+`areas/<area>/models` shows for each role which models it has and in which order, when each one steps in, what it costs, and how its last test ended. Below each one stands what keeps it from its work: it is away and is asked again at this time, a person has stopped it, it has no price, or it does not work for every agent, with the names of these agents and what they lack. Administrators, operators, builders and auditors see it.
+
+- **Test all** asks the models of a role now, with the values that stand on the page, also with ones that are not saved yet. Administrators and operators can do it. An operator can only test what the settings name.
+- **An administrator changes the list** when the area has the part [`settings`](area-settings.md) too: the order, with the handle at the end of a row, its arrow keys, or the place in its details; when a model steps in and its price; other models of the connections in the settings file; the values. Nothing holds before it is saved, with a reason. When another administrator was faster, the page says who and why, and saves nothing over it without a second look.
+- **A new connection** still stands in the settings file, because it names a place for the data and a key.
+- Each change stands under **Changes** with its reason, and there is the way back.
+
+A program gets the same over [HTTP](runtime-openapi.json): `GET /api/v1/areas/{area}/models` for the list, `POST …/models/test` for one test, which answers `running` when the model needs more than 15 seconds, and `PUT …/settings/models.{role}` for a change.
 
 ### The test of a model
 

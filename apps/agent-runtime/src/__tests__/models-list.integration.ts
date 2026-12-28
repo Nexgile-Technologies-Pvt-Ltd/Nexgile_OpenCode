@@ -158,12 +158,13 @@ describe('the test of a model', () => {
     expect((await role()).models[3]).toMatchObject({ staysOut: 'no_price', test: { problem: null, costUsd: null } })
   })
 
-  test('two at the same time: one asks the vendor, and the other hears that it runs', async () => {
+  test('two at the same time: one asks the vendor, and both hear how it ended', async () => {
     vendors.plan({ kind: 'text', text: ['One ', 'after ', 'the ', 'other.'], pauseMs: 200 })
     const first = ask({ ...medium, model: 'twice' })
     while (vendors.seen.length === 0) await Bun.sleep(10)
-    expect((await ask({ ...medium, model: 'twice' })).body).toEqual({ state: 'running', test: null })
-    expect((await first).body.state).toBe('over')
+    const second = await ask({ ...medium, model: 'twice' })
+    expect(second.body).toMatchObject({ state: 'over', test: { problem: { code: 'no_tool_call' } } })
+    expect(second.body).toEqual((await first).body)
     expect(vendors.seen).toHaveLength(1)
   })
 

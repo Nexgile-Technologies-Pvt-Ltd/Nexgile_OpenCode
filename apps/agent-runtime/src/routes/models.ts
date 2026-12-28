@@ -159,15 +159,16 @@ export const modelRoutes = [
       }
       runtime.log.info('model_test_asked', { area, connection: body.connection, model: body.model, by: id })
       // it goes on when nobody waits for it any more
-      const work = runtime.modelTests.test(area, body, id).catch((error: unknown) => {
+      // whoever presses while the program tests it by itself hears how that one ends
+      const work = runtime.modelTests.test(area, body, id).then((test) => (test === 'running' ? runtime.modelTests.endOfOther(area, body, WAITS_MS) : test)).catch((error: unknown) => {
         runtime.log.warn('model_not_tested', { area, connection: body.connection, model: body.model, error: (error as Error).message })
         throw new HttpError('unavailable', 'The test could not be done now. Try again in a moment.')
       })
       const { promise: isLong, resolve } = Promise.withResolvers<'running'>()
       const timer = setTimeout(() => resolve('running'), WAITS_MS)
       const test = await Promise.race([work, isLong]).finally(() => clearTimeout(timer))
-      if (test === 'running') return { state: 'running' as const, test: null }
-      return { state: 'over' as const, test: shownTest(test, await namesIn(runtime, area, [id])) }
+      if (test === 'running' || test === null) return { state: 'running' as const, test: null }
+      return { state: 'over' as const, test: shownTest(test, await namesIn(runtime, area, test.byId === null ? [] : [test.byId])) }
     },
   }),
 ]

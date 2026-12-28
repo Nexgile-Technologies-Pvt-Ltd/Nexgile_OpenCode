@@ -27,6 +27,8 @@ const AGAIN_AFTER_GOOD_MS = 24 * 60 * MINUTE
 /** What somebody has to repair can be repaired outside of the settings: a key, a right, the name of a deployment. */
 const AGAIN_AFTER_PROBLEM_MS = 60 * MINUTE
 const AGAIN_AFTER_AWAY_MS = 15 * MINUTE
+/** Whether another copy of the program is through with a test. */
+const LOOKS_EVERY_MS = 300
 /** Whoever tests has given up after so long. The connections of a model give up by themselves before. */
 const LONGEST_MS = 10 * MINUTE
 /** Tests of models and values that no setting has had for so long are deleted. */
@@ -121,6 +123,19 @@ export class ModelTests {
       // the program ends, or the database was away: another one may begin at once
       if (row === null) await store.inArea(areaId, (tx) => leaveModelTest(tx, what, nextAt), 'model_tests.leave').catch(() => {})
     }
+  }
+
+  /** How a test ends that somebody else has begun, asked again and again for so many milliseconds. Null: it is not over by then. */
+  async endOfOther(areaId: string, chosen: ModelChoice, within: number): Promise<ModelTestRow | null> {
+    const what = this.digestOf(chosen, this.parts.settingsOf(areaId).connections)
+    const until = performance.now() + within
+    while (what !== null) {
+      const [found] = await this.parts.store.inArea(areaId, (tx) => listModelTests(tx, what), 'model_tests.other')
+      if (!found || !this.isTesting(found)) return found?.test ?? null
+      if (performance.now() + LOOKS_EVERY_MS > until) return null
+      await new Promise((done) => setTimeout(done, LOOKS_EVERY_MS))
+    }
+    return null
   }
 
   /** Tests each model of a list that is due. One that was never tested is due at once, and so is one whose values somebody has changed. */
