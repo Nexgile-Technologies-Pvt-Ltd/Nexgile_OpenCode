@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { type HandbookOptions, handbookFiles, madeUpModels, madeUpVectorModel } from '@nexgile/agent-runtime/testing'
+import { startReceiver } from '@nexgile/agent-runtime/telemetry/testing'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { newRelease } from './installed-release.ts'
@@ -24,9 +25,9 @@ beforeAll(async () => {
 afterAll(() => t.drop())
 
 /** One program at a time: the library of the engine allows one in a process. */
-async function startWith(features: Array<'knowledge'> = ['knowledge']): Promise<Program> {
+async function startWith(features: Array<'knowledge'> = ['knowledge'], change?: (text: string) => string): Promise<Program> {
   await program?.stop()
-  const settings = t.settings()
+  const settings = t.settings(change)
   program = await t.start({ search: { models: madeUpModels(madeUpVectorModel()) } }, { ...settings, areas: settings.areas.map((area) => ({ ...area, features })) })
   people ??= {
     olga: await addPerson(program, 'Olga', { finance: ['operator', 'finance-head'] }), eddie: await addPerson(program, 'Eddie', { finance: ['editors'] }), sven: await addPerson(program, 'Sven', { finance: ['clerk'] }),
@@ -411,6 +412,46 @@ describe('with the switch on', () => {
     expect((await good(as('sven', 'POST', `${BASES}/${base}/search`, { question: 'refund' }))).parts).toMatchObject([{ text: 'The refund is 80 euros.' }])
     expect((await as('olga', 'DELETE', `${AREA}/stops/${stop.stopId}`, { reason: 'It is good' })).status).toBe(204)
     await until('it answers', async () => (await as('sven', 'POST', `${BASES}/${base}/search`, { question: 'refund' })).body.parts[0].text.includes('95'))
+  })
+})
+
+describe('with a collector for traces beside it', () => {
+  test('what people ask, what documents say, and what a base is narrowed to, stands in no log, no trace, no refusal, and a question of a person not in the database either (KBS-4)', async () => {
+    const collector = startReceiver()
+    try {
+      await startWith(['knowledge'], (text) => text.replace('areas:\n', `telemetry:\n  openTelemetry: { url: '${collector.url}' }\nareas:\n`))
+      const base = await newBase()
+      await good(send(base, 'limits', '# Limits\n\nThe refund for a nightingale is 80 euros.'))
+      await activated({ base })
+      const { seen } = await good(as('eddie', 'GET', `${BASES}/${base}/settings`))
+      await good(as('eddie', 'PATCH', `${BASES}/${base}/settings`, { seen, where: [{ field: 'bird', is: 'not_equals', values: ['flamingo'], orEmpty: true }] }))
+      expect((await good(as('sven', 'POST', `${BASES}/${base}/search`, { question: 'refund for my zebrafinch' }))).parts).toHaveLength(1)
+      const { run, texts } = await ask('refund for my woodpecker')
+      expect(texts).toHaveLength(1)
+      const refused = [
+        await as('sven', 'POST', `${BASES}/${base}/search`, { question: 'zebrafinch', limit: 1_000 }), await as('sven', 'POST', `${BASES}/${base}/search`, { question: 'zebrafinch', tries: { least: 0.4 } }),
+        await as('nora', 'POST', `${BASES}/${base}/search`, { question: 'zebrafinch' }), await as('eddie', 'PATCH', `${BASES}/${base}/settings`, { where: [{ field: 'bird', is: 'flamingo', values: ['flamingo'] }] }),
+      ]
+      expect(refused.map(({ status }) => status)).toEqual([400, 403, 404, 400])
+      await until('the run is in a trace', () => JSON.stringify(collector.lines()).includes(run))
+      const told = { log: t.lines, traces: collector.lines(), refused: refused.map(({ body }) => body) }
+      expect(t.lines.length).toBeGreaterThan(10)
+      for (const [where, what] of Object.entries(told)) expect([where, /zebrafinch|woodpecker|nightingale|flamingo/.exec(JSON.stringify(what))?.[0] ?? null]).toEqual([where, null])
+
+      const tables = await t.owner`select table_schema as schema, table_name as name from information_schema.tables where table_type = 'BASE TABLE' and table_schema not in ('pg_catalog', 'information_schema')`
+      const holding = async (word: string): Promise<string[]> => {
+        const found: string[] = []
+        for (const { schema, name } of tables) if ((await t.owner.unsafe(`select 1 from "${schema}"."${name}" one where one::text like '%${word}%' limit 1`)).length > 0) found.push(name)
+        return found
+      }
+      // the question of a run is a part of its case
+      expect(await holding('woodpecker')).toContain('runs')
+      expect(await holding('zebrafinch')).toEqual([])
+    } finally {
+      await program?.stop()
+      program = null
+      await collector.stop()
+    }
   })
 })
 
