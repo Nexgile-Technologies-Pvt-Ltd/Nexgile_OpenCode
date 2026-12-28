@@ -636,6 +636,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   endLook: { call: (tx) => store.endLook(tx, FILE.waiting, { state: 'refused', why: 'virus', finding: 'x', ...LOOKED }), answer: null },
   giveFilesToRun: { call: (tx, ids) => store.giveFilesToRun(tx, [{ id: FILE.ready, field: 'invoice' }], ids), answer: false },
   listFilesOfRuns: { call: (tx, ids) => store.listFilesOfRuns(tx, [ids.runId]), answer: [] },
+  listFilesBehind: { call: (tx, ids) => store.listFilesBehind(tx, ids.runId), answer: [] },
   listGivenFilesOfCase: { call: (tx, ids) => store.listGivenFilesOfCase(tx, ids.caseId), answer: [] },
   dropFile: { call: (tx) => store.dropFile(tx, FILE.ready), answer: false },
   dropOldFiles: { call: (tx) => store.dropOldFiles(tx, new Date('2040-01-01')), answer: 0 },
@@ -644,6 +645,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   putFileKey: { call: (tx) => store.putFileKey(tx, { id: FILE.ready, ...OTHER }), answer: undefined },
   forgetFile: { call: (tx) => store.forgetFile(tx, FILE.gone), answer: undefined },
   listNamingFile: { call: (tx, ids) => store.listNamingFile(tx, { id: 'letter', caseId: ids.caseId, questionId: 'none' }), answer: { approvals: [], questions: [] } },
+  listAskedWithFile: { call: (tx, ids) => store.listAskedWithFile(tx, { id: FILE.given, runId: ids.runId }, at), answer: [] },
   addDecision: { call: (tx) => store.addDecision(tx, decisionOn('approval', 'new', 'no')), answer: 'refused' },
   listDecisions: { call: (tx) => store.listDecisions(tx, 'given'), answer: [] },
   listDue: { call: (tx) => store.listDue(tx, new Date('2030-01-01')), answer: [] },
@@ -1150,7 +1152,8 @@ describe('no function reaches a row of another area', () => {
       const [file] = await store.listQuestionFiles(tx, 'question')
       expect(await store.getQuestionFile(tx, file!.id)).toMatchObject({ ...file, runId: ids.runId, caseId: ids.caseId })
       expect([(await store.getFile(tx, FILE.coming))?.state, (await store.getFiles(tx, [FILE.waiting, FILE.ready, FILE.gone])).size, await store.listGoneFiles(tx), (await store.takeFileKeys(tx, { ...OLD_KEY, after: '' })).length]).toEqual(['coming', 2, [FILE.gone], 4])
-      expect([await store.listFilesOfRuns(tx, [ids.runId]), await store.listGivenFilesOfCase(tx, ids.caseId)].map((list) => list.map(({ id }) => id))).toEqual([[FILE.given], [FILE.given]])
+      expect([await store.listFilesOfRuns(tx, [ids.runId]), await store.listFilesBehind(tx, ids.runId), await store.listGivenFilesOfCase(tx, ids.caseId)].map((list) => list.map(({ id }) => id))).toEqual([[FILE.given], [FILE.given], [FILE.given]])
+      expect(await store.listAskedWithFile(tx, { id: FILE.given, runId: ids.runId }, at)).toContainEqual({ role: 'operator', standIn: null, isStandInAsked: false })
       expect((await store.getPersonAccess(tx, 'service-desk', PERSON))?.sealed).toEqual(SEALED)
       expect(await store.listAccessQuestionsOfGone(tx)).toEqual([])
       expect(await store.deleteAccessOfGone(tx)).toEqual([{ connection: 'service-desk', personId: GONE }])

@@ -1,6 +1,6 @@
 /** What the page says about files, in both languages. */
 import { describe, expect, test } from 'bun:test'
-import { textsOf } from '../../i18n/index.ts'
+import { textsOf } from '../../i18n/all.ts'
 import type { FileProblem } from '../sending.ts'
 import { limitsText, problemOfCode, problemOfFile } from '../words.ts'
 

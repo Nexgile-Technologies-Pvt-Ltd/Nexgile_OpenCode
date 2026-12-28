@@ -1,17 +1,21 @@
 /**
  * A file of a case: one with which its run began (FIL-1), or one that a person gave with an answer. Whoever may see the input or the answer that
- * names it can open it, and so can whoever is asked something that names it: to approve what is done with it, or a question about it. Before that,
- * it is only for whoever gave it. Everybody else is not told that it exists.
+ * names it can open it, and so can whoever is asked something that names it: to approve what is done with it, or a question about it. Whoever decides
+ * about an action of the run can open all with which it began, because the action rests on them as it does on what the run has read. Before a run
+ * begins with it, it is only for whoever gave it. Everybody else is not told that it exists.
  */
 import { eventOfFile, whyRefused } from '@nexgile/agent-runtime/files'
-import { type AreaTx, type FileRow, getFile, getQuestionFile, listNamingFile, namesOfIds } from '@nexgile/agent-runtime/store'
+import { mayDecide } from '@nexgile/agent-runtime/people'
+import { type FileRow, getFile, getPersonInArea, getQuestionFile, listAskedWithFile, listNamingFile } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { Id, Time } from '../http/fields.ts'
 import { maySeeValuesOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
 import { approvalView } from './approval-view.ts'
+import { giversOf } from './begun-with.ts'
 import { questionView } from './question-view.ts'
+import { sightOf } from './sight.ts'
 
 export const GivenFile = z.object({
   id: Id,
@@ -66,7 +70,18 @@ export async function givenFile(runtime: Runtime, area: string, caller: Caller, 
   if (runId === null) return caller.kind !== 'nobody' && givenBy.id === caller.id && givenBy.kind === (caller.kind === 'person' ? 'person' : 'api') ? found : null
   // it belongs to its case now, and not to who gave it
   if (await maySeeValuesOf(runtime, area, runId, { event: eventOfFile(found.file), number: 1 }, caller)) return found
-  return personId !== null && (await isNamedFor(runtime, area, personId, { id, caseId: caseId!, questionId: '' })) ? found : null
+  if (personId === null) return null
+  return (await decidesWith(runtime, area, personId, { id, runId })) || (await isNamedFor(runtime, area, personId, { id, caseId: caseId!, questionId: '' })) ? found : null
+}
+
+/** Whether this person reads the values of an approval that shows the file. */
+async function decidesWith(runtime: Runtime, area: string, personId: string, file: { id: string; runId: string }): Promise<boolean> {
+  return await runtime.store.inArea(area, async (tx) => {
+    const person = await getPersonInArea(tx, personId)
+    return person !== null && (await listAskedWithFile(tx, file, runtime.clock.now())).some(({ role, standIn, isStandInAsked }) =>
+      // whoever cannot decide because it is their own reads the values as well (`sightOf`)
+      sightOf(mayDecide({ role, standInRole: standIn, standInAsked: isStandInAsked, excluded: [], ownAllowed: null, wantedBy: [] }, person), person, false) === 'shown')
+  }, 'inbox.file')
 }
 
 /** Whether this person is asked something that names the file. */
@@ -90,20 +105,14 @@ export async function viewOfFile(runtime: Runtime, area: string, found: Found): 
     const { id, name, type, size, digest, givenBy, addedAt, questionId, runId } = found.file
     return { id, name, type, size, givenBy, addedAt, question: questionId, state: 'ready', received: size, digest, problem: null, hasPassword: false, lookedBy: null, until: null, run: runId }
   }
-  const { id, name, type, size, digest, givenBy, addedAt, state, received, why, hasPassword, lookedBy, until, runId } = found.file
+  const { id, name, type, size, digest, addedAt, state, received, why, hasPassword, lookedBy, until, runId } = found.file
   return {
     id, name, type, size, addedAt, received, hasPassword, lookedBy, until, question: null, run: runId, state: state === 'gone' ? 'refused' : state,
     // until somebody has looked, it is only what the sender said
     digest: state === 'ready' ? digest : null,
     problem: why && { code: why, message: whyRefused(found.file) },
-    givenBy: await runtime.store.inArea(area, (tx) => nameOf(tx, givenBy), 'files.giver'),
+    givenBy: await runtime.store.inArea(area, async (tx) => (await giversOf(tx, [found.file]))(found.file), 'files.giver'),
   }
-}
-
-async function nameOf(tx: AreaTx, { kind, id }: FileRow['givenBy']): Promise<string | null> {
-  if (kind === 'event') return id
-  const { people, keys } = await namesOfIds(tx, kind === 'person' ? { people: [id], keys: [] } : { people: [], keys: [id] })
-  return (kind === 'person' ? people : keys)[id] ?? null
 }
 
 /** How a browser takes it: saved under its name, and never opened as a page of ours, whatever it is. */

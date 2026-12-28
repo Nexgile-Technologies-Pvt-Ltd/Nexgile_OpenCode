@@ -1,0 +1,32 @@
+/** The files with which a run began, as somebody sees them who decides about an action of it. Opening one is `files.content` (`given-file.ts`). */
+import { type AreaTx, type FileRow, listFilesBehind, namesOfIds } from '@nexgile/agent-runtime/store'
+import { z } from 'zod'
+import { Id } from '../http/fields.ts'
+
+export const FileBehind = z.object({
+  id: Id,
+  name: z.string(),
+  type: z.string(),
+  size: z.int(),
+  /** The name of the person or of the access key; the start, when an event brought it. Null: nobody knows it any more. */
+  givenBy: z.string().nullable(),
+  /** The program that found no virus in it. Null: nobody has looked for viruses. */
+  lookedBy: z.string().nullable(),
+})
+export type FileBehind = z.input<typeof FileBehind>
+
+export async function filesBehind(tx: AreaTx, runId: string): Promise<FileBehind[]> {
+  const files = await listFilesBehind(tx, runId)
+  const giver = await giversOf(tx, files)
+  return files.map((file) => ({ id: file.id, name: file.name, type: file.type, size: file.size, givenBy: giver(file), lookedBy: file.lookedBy }))
+}
+
+type Given = Pick<FileRow, 'givenBy'>
+
+/** Who handed in each of them, with one question to the database. */
+export async function giversOf(tx: AreaTx, files: readonly Given[]): Promise<(file: Given) => string | null> {
+  const ids = (kind: FileRow['givenBy']['kind']) => [...new Set(files.flatMap(({ givenBy }) => (givenBy.kind === kind ? [givenBy.id] : [])))]
+  const [people, keys] = [ids('person'), ids('api')]
+  const names = people.length + keys.length === 0 ? { people: {}, keys: {} } : await namesOfIds(tx, { people, keys })
+  return ({ givenBy: { kind, id } }) => (kind === 'event' ? id : ((kind === 'person' ? names.people : names.keys)[id] ?? null))
+}

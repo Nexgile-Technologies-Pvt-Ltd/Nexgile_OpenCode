@@ -186,7 +186,7 @@ An email links to `inbox/<id>`, an approval or a question.
 | In this order | From |
 | --- | --- |
 | What happens after a yes, whether it can be undone, the amount, and what the limits have left now and after a yes | The action in the package, and the ledger |
-| The values of the action, and the data behind them with their source and time | What the run asked for, and its receipts |
+| The values of the action, [the files with which the run began](files.md#who-can-open-a-file), and the data behind them with their source and time | What the run asked for, and its receipts |
 | What is different in that data now | The business system, which is asked while the page is open: [observations.md](observations.md#while-an-approval-waits) |
 | What is different from the last request for the same step, with the old value beside the new one. At most 50 values, and the page says when there are more | The request before |
 | The rule that asked for a person, and its condition | The package |

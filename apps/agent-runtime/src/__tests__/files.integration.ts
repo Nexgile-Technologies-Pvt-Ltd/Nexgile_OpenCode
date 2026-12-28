@@ -1,7 +1,8 @@
 /** Files that begin runs (FIL-1), in the running program: over the API, with a program that looks for viruses, to the end of the run. */
+import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { TEST_VIRUS, testClamd, type TestScanner } from '@nexgile/agent-runtime/files/testing'
 import { deletePersonalData } from '@nexgile/agent-runtime/record'
-import { getRun, sha256 } from '@nexgile/agent-runtime/store'
+import { getRun, listOpenInnerRuns, moveRun, sha256 } from '@nexgile/agent-runtime/store'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rm } from 'node:fs/promises'
@@ -10,7 +11,7 @@ import { join } from 'node:path'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
-import { askApproval, askQuestion } from './inbox-things.ts'
+import { askApproval, askQuestion, openRun } from './inbox-things.ts'
 import { activate } from './orders.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -166,7 +167,7 @@ describe('a run begins with files', () => {
     expect((await call(program, rolf, 'GET', '/api/v1/areas/sales/starts/orders.returns.by-hand/form')).body.files).toBeNull()
   })
 
-  test('from then on, those open a file who see what the run began with, and whoever is asked something that names it', async () => {
+  test('from then on, those open a file who see what the run began with, whoever decides in the run, and whoever is asked something that names it', async () => {
     const { body: file } = await handIn(clara, pdf('of Clara'))
     const { body } = await start(clara, { invoice: file.id })
     await isDone(body.runId)
@@ -176,8 +177,42 @@ describe('a run begins with files', () => {
     // Clara, because the run works in their name
     for (const caller of [olga, anna, clara, await addKey(program, 'finance', 'operator')]) expect(await seen(caller)).toEqual([200, 200])
     for (const caller of [bob, ada, lena, other, shop, await addPerson(program, 'Sue', { sales: ['operator', 'auditor'] })]) expect(await seen(caller)).toEqual([404, 404])
-    await askApproval(program, { run: body.runId, role, input: { invoice: file.id } })
-    expect(await seen(lena)).toEqual([200, 200])
+    const { store, clock, settings } = program.runtime
+    const caseId = (await store.inArea('finance', (tx) => getRun(tx, body.runId)))!.caseId
+
+    // a question shows its text and nothing that lies behind it
+    const reader = await addPerson(program, 'Rita', { finance: [`${role}-2`] })
+    await askQuestion(program, { run: body.runId, role: `${role}-2` })
+    expect(await seen(reader)).toEqual([404, 404])
+    await askQuestion(program, { run: body.runId, role: `${role}-2`, requestKey: 'names', text: `Is ${file.id} the right one?` })
+    expect(await seen(reader)).toEqual([200, 200])
+
+    // an approval rests on what the run knew. It shows with which files that began, also when its action does not name them
+    const head = await addPerson(program, 'Hana', { finance: [`${role}-head`] })
+    // in a run that this one has started: this one is over, so nothing waits in it any more
+    // the package decides what a run inside of it gets, and so what its approvers see
+    const inside = (input: JsonObject) => openRun(program, { parentRunId: body.runId, subject: 'the letter', input })
+    const blind = await addPerson(program, 'Bo', { finance: [`${role}-blind`] })
+    const without = await askApproval(program, { run: await inside({ order: 'A-1' }), role: `${role}-blind` })
+    expect([await seen(blind), (await call(program, blind, 'GET', `${AREA}/approvals/${without}`)).body.files]).toEqual([[404, 404], []])
+    const inner = await inside({ letter: file.id })
+    const id = await askApproval(program, { run: inner, role, standIn: `${role}-head` })
+    const approval = async (caller: TestCaller) => (await call(program, caller, 'GET', `${AREA}/approvals/${id}`)).body
+    expect([await seen(lena), await seen(head), await seen(other)]).toEqual([[200, 200], [404, 404], [404, 404]])
+    expect((await approval(lena)).files).toEqual([{ id: file.id, name: 'invoice.pdf', type: 'application/pdf', size: file.size, givenBy: 'Clara', lookedBy: 'ClamAV' }])
+    expect([(await approval(head)).values, (await approval(head)).files]).toEqual(['not_yet', []])
+    const nora = await addPerson(program, 'Nora', { finance: [`${role}-self`] })
+    const ofItself = await askApproval(program, { run: body.runId, role: `${role}-self` })
+    expect([await seen(nora), (await call(program, nora, 'GET', `${AREA}/approvals/${ofItself}`)).body.files.map(({ id }: { id: string }) => id)]).toEqual([[200, 200], [file.id]])
+    // what somebody else began has another file
+    const { body: ofShop } = await handIn(shop, pdf('of the shop'))
+    await isDone((await start(shop, { invoice: ofShop.id })).body.runId)
+    expect((await get(lena, ofShop.id)).status).toBe(404)
+
+    expect((await call(program, lena, 'POST', `${AREA}/approvals/${id}/hand-over`)).body.outcome).toBe('taken')
+    expect([await seen(head), (await approval(head)).files.length]).toEqual([[200, 200], 1])
+    const { body: said } = await call(program, head, 'POST', `${AREA}/approvals/${id}/decide`, { answer: 'yes' })
+    expect(said.approval.decisions[0].saw).toContain(`\nBegan with the file: invoice.pdf, SHA-256 ${file.digest}`)
     expect((await get(olga, file.id)).body).toMatchObject({ run: body.runId, until: null, givenBy: 'Clara', question: null })
     const back = await open(olga, file.id)
     expect(Object.fromEntries(['content-type', 'content-disposition', 'x-content-type-options', 'cache-control'].map((name) => [name, back.headers.get(name)]))).toEqual({
@@ -185,10 +220,12 @@ describe('a run begins with files', () => {
     })
 
     // and with the personal data of the case, it is gone for all of them
-    const { store, clock, settings } = program.runtime
-    const caseId = (await store.inArea('finance', (tx) => getRun(tx, body.runId)))!.caseId
+    await store.inArea('finance', async (tx) => {
+      for (const run of await listOpenInnerRuns(tx, body.runId)) await moveRun(tx, run, { from: ['running', 'waiting'], to: 'done', at: clock.now() })
+    })
     await deletePersonalData({ store, clock, keys: settings.encryptionKeys, engine: program.runtime.engine }, 'finance', caseId, { actor: { kind: 'person', id: olga.id }, reason: 'Request 4' })
-    for (const caller of [olga, anna, clara, lena]) expect(await seen(caller)).toEqual([404, 404])
+    for (const caller of [olga, anna, clara, lena, head, reader, nora]) expect(await seen(caller)).toEqual([404, 404])
+    expect(await approval(head)).toMatchObject({ values: 'deleted', files: [], decisions: [{ person: 'Hana', saw: '' }] })
   })
 
   test('a file with a virus reaches no run, its bytes are gone, and the area says so', async () => {

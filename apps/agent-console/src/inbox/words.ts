@@ -1,7 +1,9 @@
 /** What the pages of the inbox say about an approval, in the words of the person. */
 import type { Answer } from '../api/client.ts'
+import { kindName } from '../files/words.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { nameIn } from '../runs/types.ts'
+import { sizeOf } from '../ui/FormField.tsx'
 import { visible } from '../ui/outside.ts'
 import { calculate, moneyIn, type Money } from './money.ts'
 
@@ -27,6 +29,15 @@ export const deedOf = ({ t, language }: Texts, { title, amount }: { title: strin
   amount ? t('inbox.deed', { title: visible(title), amount: moneyIn(language, amount) }) : visible(title)
 
 export const toolName = ({ tools }: PackageNames, kind: string, id: string): string => visible(nameIn(tools, `${kind}:${id}`) ?? id)
+
+/** `PDF · 1.8 MB · given by Mia · nobody looked for viruses in it`: what a person knows of a file before opening it. */
+export const aboutFile = ({ t, language }: Texts, { type, size, givenBy, lookedBy }: Approval['files'][number]): string =>
+  [
+    kindName(t, type),
+    sizeOf(language, size),
+    t('inbox.files.by', { who: visible(givenBy ?? '') || t('inbox.somebody') }),
+    lookedBy === null ? t('inbox.files.notLooked') : t('inbox.files.clean', { program: visible(lookedBy) }),
+  ].join(' · ')
 
 /** `action:book-refund`, `rule:who-approves`, `content-check`, `documents-check`, `taken-back-check`: who wanted that a person looks. */
 export function askerOf({ t }: Texts, askedBy: string, names: PackageNames): string {

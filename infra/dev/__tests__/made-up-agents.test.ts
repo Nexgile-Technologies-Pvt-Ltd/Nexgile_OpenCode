@@ -60,6 +60,13 @@ describe('the reader of letters', () => {
     expect(read('It is broken.')).toMatchObject({ invoiceId: 'none' })
   })
 
+  test('reads a letter that came as a file: its number stands in the input, and its text behind that', () => {
+    const letter = 'file-01a2bb3d-a848-7768-83c8-d0fe407a6f76'
+    const content = `${data({ customerId: 'cus-1', letter })}\n\n<data-00aa source="the file &#34;a.pdf&#34; in &#34;letter&#34;">\n[Page 1]\nThe table of inv-1002 is broken. I want 640.00 euros back.\n</data-00aa>`
+    const answer = playMadeUpAgents({ messages: [{ role: 'user', content }, { role: 'tool', content: data({ items: [CHAIRS, TABLE] }) }], tools: reader })
+    expect(said(answer)).toEqual({ invoiceId: 'inv-1002', amount: '640.00', reason: 'broken' })
+  })
+
   test('takes the amount as people write it, in English and in German', () => {
     const amounts = { 'I want 120 euros back': '120.00', 'I want 1,200.50 EUR back': '1200.50', 'Bitte 1.200,50 € zurück': '1200.50', 'Bitte 500,01 Euro zurück': '500.01', 'Bitte 1.200 Euro zurück': '1200.00', 'I want 0.5 euro back': '0.50', 'I want it all back': '480.00' }
     for (const [letter, amount] of Object.entries(amounts)) expect([letter, read(`${letter} for inv-1001`, CHAIRS).amount]).toEqual([letter, amount])

@@ -34642,6 +34642,52 @@
                         "additionalProperties": false
                       }
                     },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "givenBy": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "lookedBy": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "type",
+                          "size",
+                          "givenBy",
+                          "lookedBy"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "seenLeftOut": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -35344,6 +35390,7 @@
                     "input",
                     "inputFields",
                     "seen",
+                    "files",
                     "seenLeftOut",
                     "askedBy",
                     "hasOpenDocuments",
@@ -36216,6 +36263,52 @@
                             "additionalProperties": false
                           }
                         },
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "size": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "givenBy": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "lookedBy": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "type",
+                              "size",
+                              "givenBy",
+                              "lookedBy"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "seenLeftOut": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -36918,6 +37011,7 @@
                         "input",
                         "inputFields",
                         "seen",
+                        "files",
                         "seenLeftOut",
                         "askedBy",
                         "hasOpenDocuments",
@@ -37589,6 +37683,52 @@
                             "additionalProperties": false
                           }
                         },
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "size": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "givenBy": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "lookedBy": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "type",
+                              "size",
+                              "givenBy",
+                              "lookedBy"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "seenLeftOut": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -38291,6 +38431,7 @@
                         "input",
                         "inputFields",
                         "seen",
+                        "files",
                         "seenLeftOut",
                         "askedBy",
                         "hasOpenDocuments",
@@ -38943,6 +39084,52 @@
                             "additionalProperties": false
                           }
                         },
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "size": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "givenBy": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "lookedBy": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "type",
+                              "size",
+                              "givenBy",
+                              "lookedBy"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "seenLeftOut": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -39645,6 +39832,7 @@
                         "input",
                         "inputFields",
                         "seen",
+                        "files",
                         "seenLeftOut",
                         "askedBy",
                         "hasOpenDocuments",
@@ -40121,6 +40309,52 @@
                             ],
                             "additionalProperties": false
                           },
+                          "files": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string"
+                                },
+                                "size": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "givenBy": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "lookedBy": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "type",
+                                "size",
+                                "givenBy",
+                                "lookedBy"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
                           "until": {
                             "type": "string",
                             "format": "date-time",
@@ -40148,6 +40382,7 @@
                           "amount",
                           "input",
                           "inputFields",
+                          "files",
                           "until",
                           "run",
                           "caseKey",

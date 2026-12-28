@@ -92,10 +92,10 @@ const BOX_AREAS = ['canyon', 'grotto', 'cavern']
 BOOKING_AREAS.push(...BOX_AREAS)
 const boxes = await madeUpBoxes()
 // and those of the files with which runs begin (#2022): nobody looks for viruses in the last one
-const FILE_AREAS = ['silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'loft']
+const FILE_AREAS = ['silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'granary', 'loft']
 BOOKING_AREAS.push(...FILE_AREAS)
 const scanner = await testClamd()
-/** What the settings of an area say about its files. */
+/** What the settings of an area say about its files. In the last one, nobody looks for viruses. */
 const filesIn = (area: string): string => (FILE_AREAS.slice(0, -1).includes(area) ? `    files: { viruses: { clamd: '${scanner.address}' } }\n` : '')
 // and those of the settings that change in the Console (#1981). The buttons are pressed in `echo`
 const SETTING_AREAS: Record<string, string> = {
@@ -293,11 +293,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /**
    * An approval as a run asks for it: `AskOptions` of inbox-things.ts. `reads`: what the run read before, `{ output, tool, input, forPerson }`.
    * Without `run`, it opens one with `caseKey` and `startedBy`; `isOfRefund`: one of the example "refund", whose names a page shows,
-   * or of that example with the changes of `installedRelease`.
+   * or of that example with the changes of `installedRelease`. `inside`: `{ run, input }`, a run that this one has started, with this input.
    */
-  async ask({ reads = [], run, caseKey, startedBy, isTest, isOfRefund, ...options }) {
+  async ask({ reads = [], run, inside, caseKey, startedBy, isTest, isOfRefund, ...options }) {
     const release = isOfRefund ? { id: await installedRelease(program!, isOfRefund === true ? {} : isOfRefund), package: 'refund' } : undefined
-    const id = run ?? (await openRun(program!, { ...(caseKey && { caseKey }), ...(startedBy && { startedBy }), ...(isTest && { isTest }), ...(release && { release }) }))
+    const id = run ?? (await openRun(program!, { ...(caseKey && { caseKey }), ...(startedBy && { startedBy }), ...(isTest && { isTest }), ...(release && { release }), ...(options.area && { area: options.area }), ...(inside && { parentRunId: inside.run, subject: 'the invoice', input: inside.input }) }))
     const observationIds: string[] = []
     for (const { output, ...more } of reads) observationIds.push(await readBefore(program!, id, output, more))
     return { run: id, id: await askApproval(program!, { observationIds, ...options, run: id }) }

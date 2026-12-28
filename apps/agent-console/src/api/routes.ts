@@ -4234,6 +4234,14 @@ export interface ApiRoutes {
           }>
         }
       }>
+      files: Array<{
+        id: string
+        name: string
+        type: string
+        size: number
+        givenBy: string | null
+        lookedBy: string | null
+      }>
       seenLeftOut: number
       askedBy: string
       hasOpenDocuments: boolean
@@ -4452,6 +4460,14 @@ export interface ApiRoutes {
             }>
           }
         }>
+        files: Array<{
+          id: string
+          name: string
+          type: string
+          size: number
+          givenBy: string | null
+          lookedBy: string | null
+        }>
         seenLeftOut: number
         askedBy: string
         hasOpenDocuments: boolean
@@ -4645,6 +4661,14 @@ export interface ApiRoutes {
             }>
           }
         }>
+        files: Array<{
+          id: string
+          name: string
+          type: string
+          size: number
+          givenBy: string | null
+          lookedBy: string | null
+        }>
         seenLeftOut: number
         askedBy: string
         hasOpenDocuments: boolean
@@ -4836,6 +4860,14 @@ export interface ApiRoutes {
             }>
           }
         }>
+        files: Array<{
+          id: string
+          name: string
+          type: string
+          size: number
+          givenBy: string | null
+          lookedBy: string | null
+        }>
         seenLeftOut: number
         askedBy: string
         hasOpenDocuments: boolean
@@ -5005,6 +5037,14 @@ export interface ApiRoutes {
             currencyField: string | null
           }>
         }
+        files: Array<{
+          id: string
+          name: string
+          type: string
+          size: number
+          givenBy: string | null
+          lookedBy: string | null
+        }>
         until: string
         run: string
         caseKey: string

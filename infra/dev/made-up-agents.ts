@@ -20,6 +20,12 @@ export function dataIn(messages: readonly Message[]): unknown[] {
 }
 const fieldOf = (values: readonly unknown[], name: string): any => (values.findLast((value) => typeof value === 'object' && value !== null && name in value) as Record<string, unknown> | undefined)?.[name]
 
+/** The letter of a customer. When it came as a file, its number stands in the input, and the texts of the files stand behind that. */
+function letterIn(input: readonly unknown[]): string {
+  const letter = String(fieldOf(input, 'letter') ?? '')
+  return /^file-[0-9a-f-]{36}$/.test(letter) ? input.filter((one) => typeof one === 'string').join('\n') : letter
+}
+
 /** The words with which a customer says why something comes back, for each reason that the warehouse writes down. */
 const WORDS: Record<string, RegExp> = {
   damaged: /broken|damaged|cracked|scratch|kaputt|besch\u00e4digt/i,
@@ -115,7 +121,7 @@ export const playMadeUpAgents: FakeResponder = (body) => {
     if (seen.length === 0) return call(goods, { returnId })
     const [invoiceId, reason, sentence] = ['invoiceId', 'reason', 'sentence'].map((name) => fieldOf(found.slice(0, 1), name) as string)
     if (seen.length === 1 && invoiceId) return call(books, { invoiceId })
-    const letter = String(fieldOf(input, 'letter') ?? '')
+    const letter = letterIn(input)
     const other = Number(/\b(?:return|Rücksendung) (?:number |no\. ?|Nr\. ?)?(\d{1,9})\b/i.exec(letter)?.[1] ?? returnId)
     if (other !== returnId && seen.length === 2) return call(goods, { returnId: other })
     const fits = other === returnId && (WORDS[reason ?? '']?.test(letter) ?? false)
@@ -133,7 +139,7 @@ export const playMadeUpAgents: FakeResponder = (body) => {
   const listInvoices = tool('list-invoices')
   if (listInvoices) {
     if (seen.length === 0) return call(listInvoices, { customerId: fieldOf(input, 'customerId') })
-    const letter = String(fieldOf(input, 'letter') ?? '')
+    const letter = letterIn(input)
     const own = (fieldOf(found, 'items') ?? []) as InvoiceOfList[]
     const named = /\binv-\w+/i.exec(letter)?.[0].toLowerCase()
     // the invoice that the letter names, and without a name the only one whose words stand in the letter
