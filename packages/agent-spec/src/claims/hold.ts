@@ -1,0 +1,279 @@
+/**
+ * Holds the sentences of an answer against what was read (SAF-5). A number, a day or a name that no source says needs no model: a program
+ * finds it. What a sentence means, a model says, and it names the passages. Then the program looks into these passages: the numbers of the
+ * sentence have to stand there. So neither a digit nor a word of a model alone lets a sentence through.
+ */
+import { isSmallWord, languageOf } from '../judges/language.ts'
+import { isCourtesy } from './courtesy.ts'
+import { type Fact, factsIn, plainName, sameIn, unitOf } from './facts.ts'
+import { type Passage, passagesOf, type ReadText } from './passages.ts'
+import { sentencesOf } from './sentences.ts'
+
+/** Something that was read: a document, the answer of a system, a field of the input. */
+export interface ReadSource {
+  title: string
+  parts: readonly ReadText[]
+  /** The parts can be data. */
+  isData?: boolean
+}
+
+/** With its number among all passages, from 1 on. */
+export interface NumberedPassage extends Passage {
+  number: number
+  /** Which source: its place in the list. */
+  source: number
+}
+
+/** A sentence of an answer. */
+export interface Claim {
+  /** Where it stands in the text. */
+  start: number
+  end: number
+  /** Its words, without marks and signs. */
+  text: string
+  facts: Fact[]
+  /** The usual polite words, which claim nothing. */
+  isCourtesy: boolean
+}
+
+const SOURCE_SIGN = /[ \t]*\[sources?[ \t]+[^\]\n]{1,300}\]/giu
+
+export function claimsOf(text: string): Claim[] {
+  return sentencesOf(text).map(({ start, end, row }) => {
+    const said = (row ?? text.slice(start, end)).replace(SOURCE_SIGN, '').replace(/(\*\*|__|~~|`)/gu, '').replace(/\s+/gu, ' ').trim()
+    const facts = factsIn(said)
+    return { start, end, text: said, facts, isCourtesy: isCourtesy(said) }
+  })
+}
+
+/** "about 500", "rund 30": the source can say it more exactly. */
+const ABOUT = /(?:^|[^\p{L}])(?:about|around|roughly|approximately|approx\.?|nearly|almost|circa|ca\.?|etwa|rund|ungefähr|fast|knapp|gut|environ|presque|unos|unas|casi|quasi|ongeveer|bijna)\s*(?:[€$£¥]|[A-Z]{3})?\s*$/iu
+
+/** So far away from it a number may be then. */
+const NEARLY = 0.1
+
+/** Whether a program may say that a sentence is wrong because no source says this. "Two ways" is a count that the writer has made, and stands in no source. */
+const isExact = ({ kind, isWord, unit }: Fact): boolean => kind !== 'number' || !(isWord && unit === null)
+
+/** What stands beside another number by chance: "5 days" can be in any text, and the number of an order only where it is meant. */
+const isTelling = ({ kind, text, readings, year }: Fact): boolean => (kind === 'number' ? readings[0]!.replace(/[.-]/gu, '').length >= 4 || text.replace(/\D/gu, '').length >= 5 : kind === 'time' ? false : kind === 'date' ? year !== undefined : true)
+
+/** `id: 2`, `number: 4711`, "page 5" */
+const BARE = /(?:^|[^\p{L}])(?:id|no|nr|num|number|nummer|numéro|page|seite|section|step|line|row|item|version|position|index|key|zip|postcode|plz)[\s\u00a0]?[.:#]?[\s\u00a0]?$/iu
+const COUNTED = /^ entr(?:y|ies)$/u
+
+const CURRENCY = /^[A-Z]{3}$/u
+
+interface Said {
+  passage: number
+  unit: string | null
+  year?: string
+  /** The number of a page or of an entry: it measures nothing. */
+  isBare?: boolean
+}
+
+/** So near to each other two passages belong together: a rule, and the sentence with its limit. */
+const NEAR = 2
+/** The least letters of a name in which a wrong one is looked for. */
+const LONG = 4
+
+/** So many words a value has at most: "Dr. Ada Example, Example Street 1, 24103 Kiel". */
+const LONGEST_VALUE = 8
+/** With a capital letter or a digit, or between two such words. */
+const OF_A_VALUE = /^(?:[^\p{L}\p{N}]*[\p{Lu}\p{N}].*|&|and|of|the|und|von|vom|zu|zur|der|die|das|den|am|im|van|ter|de|del|della|di|da|la|le|du|des|et|y|e)$/u
+const asOne = (text: string): string => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
+
+/** What of a sentence does not stand in the passages that were named for it, and which others say it. */
+export interface Elsewhere {
+  text: string
+  passages: number[]
+}
+
+export class ReadIndex {
+  readonly passages: NumberedPassage[] = []
+  /** By `kind:reading`. */
+  private readonly said = new Map<string, Said[]>()
+  private readonly years = new Map<string, Set<number>>()
+  /** The currencies that each passage names. */
+  private readonly currencies = new Map<number, Set<string>>()
+  /** Each word, without accents, with the passages that have it. */
+  private readonly words = new Map<string, number[]>()
+  /** Words with a capital letter, by their length. */
+  private readonly capitals = new Map<number, Set<string>>()
+
+  constructor(sources: readonly ReadSource[]) {
+    // the title of a source and of a page, and a heading, say it, too: "Notice of 12 January 2026", "Returns within 30 days"
+    const above = (text: string): Fact[] => (text === '' ? [] : factsIn(text, { hasNames: false }))
+    for (const [source, { title, parts, isData }] of sources.entries()) {
+      const ofTitle = above(title)
+      const ofPlaces = new Map<string, Fact[]>()
+      for (const passage of passagesOf(parts, isData)) {
+        const { place } = passage
+        if (!ofPlaces.has(place)) ofPlaces.set(place, [...ofTitle, ...above(place)])
+        this.add({ ...passage, source, number: this.passages.length + 1 }, ofPlaces.get(place)!)
+      }
+    }
+  }
+
+  private add(passage: NumberedPassage, above: readonly Fact[]): void {
+    this.passages.push(passage)
+    const { number, text, sign, place } = passage
+    const tell = (key: string, unit: string | null, year?: string, isBare = false): void => {
+      const all = this.said.get(key)
+      const one: Said = { passage: number, unit, ...(year !== undefined && { year }), ...(isBare && { isBare }) }
+      if (all) all.push(one)
+      else this.said.set(key, [one])
+    }
+    const own = factsIn(text, { hasNames: false }).map((fact) => ({ ...fact, isBare: fact.kind === 'number' && fact.unit === null && (BARE.test(text.slice(Math.max(0, fact.start - 24), fact.start)) || COUNTED.test(text.slice(fact.end, fact.end + 10))) }))
+    for (const { kind, readings, unit, year, or, isBare, inland } of [...own, ...above.map((fact) => ({ ...fact, isBare: fact.kind === 'number' && fact.unit === null }))]) {
+      // "+49 431 …" also says "0431 …", and two numbers with their country have to be the same
+      for (const reading of inland ?? []) tell(`${readings[0] === reading ? 'inland' : 'code'}:${reading}`, null)
+      for (const reading of readings) tell(`${kind}:${reading}`, unit, year, isBare)
+      for (const reading of or?.readings ?? []) tell(`${or!.kind}:${reading}`, or!.unit)
+      if (year !== undefined) this.years.set(year, (this.years.get(year) ?? new Set()).add(number))
+      // "invoice 4711" for `INV-4711`
+      if (kind === 'code') for (const digits of new Set(readings.flatMap((one) => one.match(/\d{3,}/gu) ?? []))) tell(`number:${digits.replace(/^0+(?=\d)/u, '')}`, null)
+      if (kind === 'time') for (const one of readings) if (one.endsWith(':00')) tell(`number:${Number(one.slice(0, 2))}`, null, undefined, true)
+    }
+    const currencies = (text.match(/[€$£¥₹]|(?<![\p{L}\p{N}])[A-Z]{3}(?![\p{L}\p{N}])/gu) ?? []).flatMap((one) => unitOf(one) ?? [])
+    if (currencies.length > 0) this.currencies.set(number, new Set(currencies))
+    const listed = /\d+/u.exec(sign ?? '')?.[0]
+    if (listed !== undefined) tell(`number:${Number(listed)}`, null, undefined, true)
+    for (const word of new Set((`${place} ${text}`.match(/[\p{L}\p{M}][\p{L}\p{M}'’]*/gu) ?? []))) {
+      const plain = plainName(word)
+      const all = this.words.get(plain)
+      if (all) all.push(number)
+      else this.words.set(plain, [number])
+      if (/^\p{Lu}/u.test(word)) this.capitals.set(plain.length, (this.capitals.get(plain.length) ?? new Set()).add(plain))
+    }
+  }
+
+  /** The passages that say this. Empty: no source does. */
+  saying(fact: Fact, sentence = ''): number[] {
+    const found = this.sayingIt(fact, sentence)
+    return found.length > 0 || !fact.or ? found : this.sayingIt({ ...fact, year: undefined, ...fact.or }, sentence)
+  }
+
+  private sayingIt({ kind, readings, unit, year, groups, inland, start }: Fact, sentence: string): number[] {
+    const found = new Set<number>()
+    if (kind === 'name') return this.withName(readings)
+    if (kind === 'number') {
+      for (const reading of readings) {
+        for (const [value, of] of sameIn(reading, unit))
+          for (const one of this.said.get(`number:${value}`) ?? []) if (this.isSame(one, of)) found.add(one.passage)
+        // 80 % is 0.8 in data, and a year stands in each day
+        if (unit === '%') for (const one of this.said.get(`number:${String(Number((Number(reading) / 100).toFixed(8)))}`) ?? []) if (one.unit === null) found.add(one.passage)
+        if (unit === null) for (const passage of this.years.get(reading) ?? []) found.add(passage)
+      }
+      if (found.size === 0 && unit === null && groups?.every((one) => this.said.has(`number:${one}`))) for (const one of this.said.get(`number:${groups.at(-1)!}`)!) found.add(one.passage)
+      if (found.size === 0 && ABOUT.test(sentence.slice(Math.max(0, start - 24), start))) return this.near(Number(readings[0]), unit)
+      return [...found]
+    }
+    if (kind === 'date') {
+      const days = readings.flatMap((one) => (one.length > 2 ? (this.said.get(`date:${one}`) ?? []) : [...this.said].flatMap(([key, all]) => (key.startsWith(`date:${one}`) ? all : []))))
+      const isKnownYear = year === undefined || this.years.has(year) || this.said.has(`number:${year}`)
+      for (const one of days) if (year === undefined || one.year === undefined ? isKnownYear : one.year === year) found.add(one.passage)
+      return [...found]
+    }
+    for (const key of [...readings.map((reading) => `${kind}:${reading}`), ...(inland ?? []).map((reading) => `inland:${reading}`)]) for (const one of this.said.get(key) ?? []) found.add(one.passage)
+    return [...found]
+  }
+
+  /** Two units that are not the same speak against it, also when the currency only stands beside the amount: `amount: 512.40, currency: EUR`. */
+  private isSame({ passage, unit, isBare }: Said, of: string | null): boolean {
+    if (of === null || unit === of) return true
+    if (unit !== null || isBare) return false
+    const others = this.currencies.get(passage)
+    return !CURRENCY.test(of) || others === undefined || others.has(of)
+  }
+
+  private near(value: number, unit: string | null): number[] {
+    const found: number[] = []
+    for (const [key, all] of this.said) {
+      if (!key.startsWith('number:') || Math.abs(Number(key.slice(7)) - value) > NEARLY * Math.abs(value)) continue
+      for (const one of all) if (this.isSame(one, unit)) found.push(one.passage)
+    }
+    return found
+  }
+
+  /** The word itself, or a form of it: "Webers", "Petras". */
+  private isThere(word: string): number[] {
+    return this.words.get(word) ?? this.words.get(word.replace(/(?:es|s|n)$/u, '')) ?? this.words.get(`${word}s`) ?? this.words.get(`${word}n`) ?? []
+  }
+
+  private withName(parts: readonly string[]): number[] {
+    // "Frau Webers Lampe": in German the thing of a person has a capital letter, too
+    const whose = parts.findIndex((part) => !this.words.has(part) && part.endsWith('s') && this.words.has(part.slice(0, -1)))
+    const each = (whose < 0 ? parts : parts.slice(0, whose + 1)).map((part) => this.isThere(part))
+    return each.some((one) => one.length === 0) ? [] : [...new Set(each.at(-1) ?? [])]
+  }
+
+  /**
+   * A name with another letter in its place: "Webber" for "Weber". In most languages a capital letter in the middle of a sentence says that a word is a
+   * name. In German each noun has one, and "Betrag" is no wrong "Beitrag": there, and at the beginning of a sentence, the name beside it has to be the same.
+   */
+  private almost(sentence: string): string[] {
+    const isGerman = languageOf(sentence) === 'de'
+    const words = [...sentence.matchAll(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{M}'’]+/gu)]
+    return words.flatMap(({ 0: word, index }, at) => {
+      const plain = plainName(word)
+      if (plain.length < LONG || this.isThere(plain).length > 0) return []
+      const beside = [words[at - 1], words[at + 1]].flatMap((other) => (other && /^\s$/u.test(other.index < index ? sentence.slice(other.index + other[0].length, index) : sentence.slice(index + word.length, other.index)) && !isSmallWord(other[0]) ? [plainName(other[0])] : []))
+      const isName = !isGerman && index > 0
+      const other = [plain.length - 1, plain.length, plain.length + 1].flatMap((length) => [...(this.capitals.get(length) ?? [])]).find((one) => isOneOff(plain, one) && (isName || beside.some((name) => this.isThere(name).some((passage) => this.isThere(one).includes(passage)))))
+      return other === undefined ? [] : [word]
+    })
+  }
+
+  /**
+   * The passages that have these words just so. Null: it is a sentence and no value. A name, an address or a number in a field of its own, such as `to: Ada
+   * Example`, says nothing more than itself, so a program can hold it.
+   */
+  quoting({ text }: Claim): number[] | null {
+    const words = text.split(' ')
+    if (words.length > LONGEST_VALUE || /[.!?:;]$/u.test(text) || !words.every((word) => OF_A_VALUE.test(word)) || !/[\p{Lu}\p{N}]/u.test(text)) return null
+    const plain = asOne(text)
+    return this.passages.flatMap(({ number, text: said }) => (` ${asOne(said)} `.includes(` ${plain} `) ? [number] : []))
+  }
+
+  /** What of a sentence no source says. */
+  missing({ text, facts }: Claim): string[] {
+    return [...new Set([...facts.filter((fact) => isExact(fact) && this.saying(fact, text).length === 0).map((fact) => withUnit(text, fact)), ...this.almost(text)])]
+  }
+
+  /** What of a sentence does not stand in these passages or beside them, although a source says it elsewhere. And passages that say the rest. */
+  beside({ text, facts }: Claim, cited: readonly number[]): { missing: Elsewhere[]; more: number[] } {
+    const [missing, more] = [new Map<string, number[]>(), new Set<number>()]
+    const isNear = (number: number): boolean => cited.some((one) => Math.abs(one - number) <= NEAR && this.passages[one - 1]!.source === this.passages[number - 1]!.source)
+    for (const fact of facts) {
+      if (!isExact(fact)) continue
+      const all = this.saying(fact, text)
+      if (all.length === 0) missing.set(withUnit(text, fact), [])
+      else if (all.some((one) => cited.includes(one))) continue
+      else if (all.some(isNear)) more.add(all.find(isNear)!)
+      else if (isTelling(fact)) more.add(all[0]!)
+      else missing.set(withUnit(text, fact), all)
+    }
+    return { missing: [...missing].map(([said, passages]) => ({ text: said, passages })), more: [...more] }
+  }
+}
+
+/** "two days" and "EUR 192.00", as a person reads it: the number alone says little. */
+function withUnit(sentence: string, { kind, text, unit, start, end }: Fact): string {
+  if (kind !== 'number' || unit === null) return text
+  const behind = /^[\s\u00a0-]?(?:(?:working|business|calendar|full|whole)\s)?([^\s\p{P}]+|%)/iu.exec(sentence.slice(end))
+  if (behind && unitOf(behind[1]!) === unit) return sentence.slice(start, end) + behind[0]
+  const before = /(?:[€$£¥₹]|[A-Z]{3})[\s\u00a0]?$/u.exec(sentence.slice(0, start))
+  return before ? before[0] + sentence.slice(start, end) : text
+}
+
+/** One letter is another one, too many or missing, or two have changed their places. A difference at the end is mostly a form of the same word. */
+export function isOneOff(a: string, b: string): boolean {
+  if (a === b || Math.abs(a.length - b.length) > 1 || a[0] !== b[0]) return false
+  let at = 0
+  while (at < a.length && at < b.length && a[at] === b[at]) at++
+  if (at >= Math.min(a.length, b.length) - 1) return false
+  const [restA, restB] = [a.slice(at), b.slice(at)]
+  if (restA.slice(1) === restB.slice(1) || restA.slice(1) === restB || restA === restB.slice(1)) return true
+  return restA[0] === restB[1] && restA[1] === restB[0] && restA.slice(2) === restB.slice(2)
+}

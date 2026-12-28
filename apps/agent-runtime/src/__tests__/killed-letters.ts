@@ -4,7 +4,7 @@
  */
 import { expect } from 'bun:test'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { type ScriptedModelServer, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
+import { type Script, type ScriptedModelServer, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call as callProgram, type TestCaller } from './callers.ts'
 import { LETTER_FILES, writesBack } from './letter-out.ts'
@@ -23,6 +23,15 @@ export interface LettersOptions {
   /** At the end of the settings file. */
   more?: string
   env?: Record<string, string>
+  /** Another package with the workflow `reply` and the agent `writer`, and how its model writes. */
+  files?: Record<string, string>
+  writes?: Script
+  /** What the post office knows beside the letters, by its path. */
+  knows?: Readonly<Record<string, unknown>>
+  /** What Lea answers to a question. */
+  says?: JsonObject
+  /** What each letter begins with, beside its number and its text. */
+  input?: JsonObject
 }
 
 export class KilledLetters {
@@ -37,21 +46,26 @@ export class KilledLetters {
   beside: (program: OwnProcess) => Promise<unknown> = async () => {}
   private readonly finders = new Set<number>()
   private settings = ''
+  private says: JsonObject = { goOn: true }
+  private input: JsonObject = {}
   t!: TestInstallation
   private model!: ScriptedModelServer
   private office!: Bun.Server<undefined>
   private otto!: TestCaller
   private lea!: TestCaller
 
-  async open({ area, more = '', env = {} }: LettersOptions): Promise<void> {
+  async open({ area, more = '', env = {}, files = LETTER_FILES, writes = writesBack, knows = {}, says = this.says, input = {} }: LettersOptions): Promise<void> {
+    Object.assign(this, { says, input })
     const { given, heard } = this
     this.model = startScriptedModel()
-    this.model.script = (asked) => (heard.push(JSON.stringify(asked)), writesBack(asked))
+    this.model.script = (asked) => (heard.push(JSON.stringify([asked.system, asked.asked, asked.answers])), writes(asked))
     this.office = Bun.serve({
       port: 0,
       hostname: '127.0.0.1',
       async fetch(request) {
         const number = decodeURIComponent(new URL(request.url).pathname.split('/').at(-1)!)
+        const known = knows[new URL(request.url).pathname]
+        if (known !== undefined) return Response.json(known)
         if (request.method === 'GET') {
           const letter = given.find((one) => one.number === number)
           return letter ? Response.json({ number, ...letter.body }) : Response.json({ error: 'There is no such letter.' }, { status: 404 })
@@ -76,9 +90,9 @@ ${more}`),
     Object.assign(this.t.env, env)
     // what an administrator does once, in a program that ends before the first letter comes
     const program = await this.t.start({ env: this.t.env })
-    await activate(program, LETTER_FILES)
+    await activate(program, files)
     this.otto = await addPerson(program, 'Otto', { finance: ['operator'] })
-    this.lea = await addPerson(program, 'Lea', { finance: ['finance-lead', 'operator'] })
+    this.lea = await addPerson(program, 'Lea', { finance: ['finance-lead', 'operator', 'approver'] })
     const last = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
     for (const [kind, id] of [['workflow', 'reply'], ['agent', 'writer']] as const)
       await program.runtime.identities.put('finance', { kind, package: 'orders', id, sponsor: this.lea.id, until: last, connections: { post: 'post' } }, { kind: 'person', id: 'mia' })
@@ -101,8 +115,7 @@ ${more}`),
   private async yes(program: OwnProcess): Promise<void> {
     const inbox = await this.ask(program, '/inbox', {}, this.lea)
     for (const { kind, id } of (inbox?.body.entries ?? []) as Array<{ kind: string; id: string }>) {
-      // a question is only ever whether a case may be worked on
-      const [path, body] = kind === 'question' ? [`/questions/${id}/answer`, { answer: { goOn: true } }] : [`/approvals/${id}/decide`, { answer: 'yes' }]
+      const [path, body] = kind === 'question' ? [`/questions/${id}/answer`, { answer: this.says }] : [`/approvals/${id}/decide`, { answer: 'yes' }]
       await this.ask(program, path, { method: 'POST', body }, this.lea)
     }
   }
@@ -120,7 +133,7 @@ ${more}`),
       const next = Array.from({ length: LETTERS }, (_, i) => i).filter((i) => !runs.has(`L-${i}`)).slice(0, 6)
       await Promise.all(
         next.map(async (i) => {
-          const answer = await callProgram({ url: program.url } as Program, this.otto, 'POST', `${AREA}/workflows/reply/runs`, { input: { number: `L-${i}`, letter: letterOf(i) } }, { 'idempotency-key': `letter ${i}` }).catch(() => null)
+          const answer = await callProgram({ url: program.url } as Program, this.otto, 'POST', `${AREA}/workflows/reply/runs`, { input: { ...this.input, number: `L-${i}`, letter: letterOf(i) } }, { 'idempotency-key': `letter ${i}` }).catch(() => null)
           if (answer && answer.status < 300) runs.set(`L-${i}`, answer.body.runId)
           else if (answer) expect([i, answer.status, answer.body.error]).toEqual([i, 503, expect.anything()])
         }),

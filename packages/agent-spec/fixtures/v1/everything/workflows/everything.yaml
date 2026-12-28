@@ -18,7 +18,7 @@ triggers:
     limit: { at_once: 1 }
 input: { type: object, properties: { orderId: { type: string } } }
 steps:
-  - { id: think, title: Think, description: First., after: [], when: "true", kind: agent, agent: helper, with: { orderId: a }, retry: { attempts: 2, wait: 1s, errors: any_error }, timeout: 1m, on_failure: continue }
+  - { id: think, title: Think, description: First., after: [], when: "true", kind: agent, agent: helper, sources: { every_sentence: true, least: "1", below: say_so, model: small }, with: { orderId: a }, retry: { attempts: 2, wait: 1s, errors: any_error }, timeout: 1m, on_failure: continue }
   - { id: look, title: Look, description: Then., after: [think], when: "true", kind: read, read: one-order, with: { orderId: a }, retry: { attempts: 2, wait: 1s }, timeout: 1m, on_failure: continue }
   - { id: judge, title: Judge, description: Then., after: [look], when: "true", kind: rule, rule: may-close, with: { country: DE }, on_failure: continue }
   - id: close

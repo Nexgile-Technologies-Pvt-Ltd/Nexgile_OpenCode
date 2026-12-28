@@ -35,6 +35,21 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'memory.used', v: 1, step: 'decide', does: 'recall', memory: 'memory-1', entries: ['3.1'], refused: null, input: { words: 'the parcels of Ada Example' }, output: { texts: ['Ada Example wants no parcels on Mondays.'] } },
   { type: 'memory.proposed', v: 1, step: 'decide', memory: 'memory-1', without: null, facts: [{ as: 'waits', proposal: 'proposal-1', against: '3.1' }, { as: 'left_out', why: 'no_sentence' }], output: { facts: [{ kind: 'How they want to be reached', text: 'Ada Example wants parcels on Mondays.', sentence: 'Please send my parcels on Mondays. Ada Example' }, { kind: 'How they want to be reached', text: 'Ada Example is deaf.', sentence: '' }] } },
   { type: 'kept.found', v: 1, names: ['last-letter', 'customers'], found: ['customers'], values: { customers: ['Ada Example'] } },
+  {
+    type: 'sentences.checked', v: 1, step: 'answer', answer: 1, claims: 3, held: 2, percent: 67, least: '0.8', below: 'person', became: 'asks', person: null, without: null,
+    output: {
+      texts: [{ field: 'letter', text: 'Dear Ada Example, you get EUR 129.00 back. The money is there within two days.' }],
+      sentences: [
+        { field: 'letter', start: 0, end: 17, is: 'nothing', missing: [], by: [] }, { field: 'letter', start: 18, end: 42, is: 'held', missing: [], by: [0, 1] },
+        { field: 'letter', start: 43, end: 79, is: 'none', missing: ['two days'], by: [0], says: 'The money goes back to the card.' },
+      ],
+      passages: [{ source: 0, place: 'Page 3', quote: 'A lost delivery is paid back in full.', mark: '1f3k9' }, { source: 1, place: 'order', quote: 'customer: Ada Example, amount: 129.00', mark: '2k8d1' }],
+      sources: [
+        { kind: 'read', title: 'Refund rules', tool: 'read:search-rules', receipt: 'observation-3', document: { page: 'library/1', version: '3.0', address: 'https://acme.test/rules' } },
+        { kind: 'input', title: 'What the step was given', tool: null, receipt: null },
+      ],
+    },
+  },
   { type: 'code.asked', v: 1, step: 'add-up', requestKey: 'add-up', language: 'python', writtenBy: 'agent', program: "print('Ada Example')", files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }], sites: ['prices.acme.test'] },
   { type: 'code.ended', v: 1, step: 'add-up', requestKey: 'add-up', result: 'broke_off', limit: 'time', refusal: null, way: 'gvisor', limits: { seconds: 60, memory: 536_870_912, processes: 64, disk: 104_857_600, output: 1_048_576, files: 100 }, times: { waitedMs: 0, startMs: 240, tookMs: 60_000 }, exit: null, output: 'Ada Example', errors: 'Ada Example is missing', files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }] },
   { type: 'code.kept', v: 1, step: 'add-up', requestKey: 'add-up/tool-1', receipt: 'observation-2' },

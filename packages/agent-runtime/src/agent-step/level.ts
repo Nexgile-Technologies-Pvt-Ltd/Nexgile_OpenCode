@@ -39,7 +39,7 @@ export type RequestKind = keyof typeof REQUEST_KINDS
 /** Why a rule keeps the small model away. */
 export type LevelRule = 'decides' | 'files' | 'long' | 'tools'
 /** Why a step went on with the model of the role. */
-export type MovedWhy = 'shape' | 'changes' | 'no_answer'
+export type MovedWhy = 'shape' | 'changes' | 'no_answer' | 'no_source'
 /** `not_said`: the small model gave no answer that can be read. `unsure`: it was not sure enough. */
 export type LevelWhy = LevelRule | RequestKind | 'unsure' | 'not_said'
 

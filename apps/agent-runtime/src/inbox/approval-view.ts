@@ -22,6 +22,7 @@ import { Fields, fieldsOf, inOrder, readable } from './fields.ts'
 import { nameOfOutside, OutsideView, outsideView } from './outside-view.ts'
 import { RunOf, runOf } from './run-of.ts'
 import { mayCare, mayDecideNow, Sight, sightOfApproval } from './sight.ts'
+import { atTheirPlaces, sentencesOfApproval, SentencesView } from './sentences-view.ts'
 import { TrueValues, withTrueValues } from './true-values.ts'
 
 /** Values of a case, in the form in which the action or the system has them. */
@@ -66,6 +67,8 @@ export const ApprovalView = z.object({
   inputFields: Fields,
   /** The data on which it rests. */
   seen: z.array(Seen.extend({ questionFields: Fields, fields: Fields })),
+  /** The answers of agents that the action takes: whether each of their sentences has a source. Only where the package wants that. */
+  sentences: z.array(SentencesView),
   /** The files with which the run began and those that were written in it: the last version of each, and the one that the action gets. Whoever reads the values here can open them (`files.content`). */
   files: z.array(FileBehind),
   /** It rests on so many more answers. The record of the run has all of them. */
@@ -200,6 +203,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   const view: Omit<ApprovalView, 'trueValues'> = {
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
     limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOf(action?.input), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut,
+    sentences: request ? await sentencesOfApproval(runtime, { area, runId: row.runId, person }, row.id, request.input) : [],
     files: request ? filesShown(found.files, request.input) : [],
     askedBy: row.rule, checks: (request?.checks ?? []).map(({ check, reason, isAway }) => ({ name: check, reason: shows ? reason : null, isAway: isAway === true })), hasOpenDocuments: request?.hasOpenDocuments ?? false, isCalculated: request?.isCalculated ?? false, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
@@ -220,8 +224,8 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   if (!shows || keepsSigns || !(may.may || found.decisions.some((d) => d.person === personId))) return { ...view, trueValues: [] }
   // the names in the package and those of the people who decide here hold no sign
   const { names: ofPackage, run: itsRun, inputFields, limits: left, ...texts } = view
-  const { view: shown, trueValues } = await withTrueValues(runtime, { area, caseId: row.caseId }, texts)
-  return { ...shown, names: ofPackage, run: itsRun, inputFields, limits: left, trueValues }
+  const { view: shown, trueValues, change } = await withTrueValues(runtime, { area, caseId: row.caseId }, texts)
+  return { ...shown, sentences: texts.sentences.map((one, number) => atTheirPlaces(one, shown.sentences[number]!, change)), names: ofPackage, run: itsRun, inputFields, limits: left, trueValues }
 }
 
 async function takenBackOf(runtime: Runtime, area: string, request: ApprovalRequest | null): Promise<z.input<typeof ApprovalView>['takenBack']> {

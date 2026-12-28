@@ -19,6 +19,7 @@ import type { Runtime } from '../runtime.ts'
 import { ToolView, toolView } from '../conversations/tool-view.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import { assertPerson, personOf } from './people.ts'
+import { HeldPart } from './sentences.ts'
 import { idempotencyKey } from './starts.ts'
 
 const CODES: Record<TalkRefusal, HttpErrorCode> = {
@@ -137,6 +138,8 @@ const Part = z.discriminatedUnion('kind', [
    * page of a source of documents, in the version that was read, and when that was written, if the source says it.
    */
   Source,
+  /** Whether each sentence of the text has a source. Only when the package of the agent wants that, and when the area has the part `answer_sources`. */
+  HeldPart,
   /** What the agent has used for the answer: what it has read, and what it has changed or tried to change. */
   z.object({
     kind: z.literal('tool'),

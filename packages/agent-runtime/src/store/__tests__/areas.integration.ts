@@ -589,6 +589,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   askedAfter: { call: (tx, ids) => store.askedAfter(tx, ids.runId, ['seen']), answer: { first: null, questions: new Set() } },
   restingOn: { call: (tx, ids) => store.restingOn(tx, ids.runId, { own: ['seen'], reads: ['seen'], person: 'mia' }), answer: { steps: new Set(), before: null, foreign: null } },
   placeOfQuery: { call: (tx, ids) => store.placeOfQuery(tx, { runId: ids.runId, requestKey: 'read/1' }), answer: null },
+  placesOfSentences: { call: (tx, ids) => store.placesOfSentences(tx, ids.runId), answer: [] },
   rulesWithout: { call: (tx, ids) => store.rulesWithout(tx, ids.runId, []), answer: new Set() },
   listAttemptsOfOtherRuns: { call: (tx) => store.listAttemptsOfOtherRuns(tx, 'another', ['attempt']), answer: [] },
   hasNewerColumns: { call: (tx, ids) => store.hasNewerColumns(tx, ids.runId, 1), answer: null },

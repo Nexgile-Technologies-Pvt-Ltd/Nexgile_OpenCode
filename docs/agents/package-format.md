@@ -281,6 +281,11 @@ timeout: 5m
 | `write_files.language` |  | `en`, `de`, `de-AT`, `de-CH`, `fr`, `es`, `it`, `nl`, `pl`, `pt`, `cs`, `hu`, `ro`, `da`, `sv`, `nb`, `fi`, `tr` | How numbers and dates are written in these files: "de" for 1.234,50 and 28.12.2026. Without it, they stand there as in the data: 1234.50 and 2026-12-28. |
 | `input` |  | [shape](#shapes-of-data) of the type `object` | What a step gives to the agent. Without it, the agent gets only its instructions. |
 | `output` | yes | [shape](#shapes-of-data) of the type `object` | The shape of the answer. An answer of another shape is refused. |
+| `sources` |  | fields | Whether every sentence of its answer has to rest on what it has read, and what becomes of an answer with too few of them. It holds for the texts of an answer, and in a conversation for each message of the agent. |
+| `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, and a model says whether a source says the same. "false" in a step switches it off for this step. |
+| `sources.least` |  | text | The share of the sentences that need a source, in quotes: "0.8" for 80 %. Sentences that claim nothing, such as "Kind regards", do not count. "0.8" when nothing is written. |
+| `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person": a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears once which these are and answers again; when that is not enough, a person decides. A person decides when nothing is written. |
+| `sources.model` |  | text | The role of the model that says whether a source says a sentence, such as "small". It names passages and writes nothing itself, so a small and fast one is enough. Without it, the model of the agent does. |
 | `chat` |  | fields | Only for an agent that people talk with: who may do it, how long a conversation is kept, and what it may cost. An action that it can use there needs a limit or an approval. |
 | `chat.open_to` | yes | list: text | Who may talk with it: [role:employee]. Each person sees their own conversations and no others. |
 | `chat.time_zone` | yes | text | What "today" is in a conversation, such as "Europe/Berlin". |
@@ -674,6 +679,11 @@ For `classify`, `rank`, `improve`:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `agent` | yes | text | A file in agents/. |
+| `sources` |  | fields | Whether every sentence of the answer has to rest on what the agent has read. It holds for this step in place of what the file of the agent says. |
+| `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, and a model says whether a source says the same. "false" in a step switches it off for this step. |
+| `sources.least` |  | text | The share of the sentences that need a source, in quotes: "0.8" for 80 %. Sentences that claim nothing, such as "Kind regards", do not count. "0.8" when nothing is written. |
+| `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person": a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears once which these are and answers again; when that is not enough, a person decides. A person decides when nothing is written. |
+| `sources.model` |  | text | The role of the model that says whether a source says a sentence, such as "small". It names passages and writes nothing itself, so a small and fast one is enough. Without it, the model of the agent does. |
 
 **`kind: read`**
 

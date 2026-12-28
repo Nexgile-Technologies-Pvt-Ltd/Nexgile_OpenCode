@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'talks' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'written' | 'scores'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'talks' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -39,6 +39,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   scripts: { title: 'Scripts', about: 'A script is read before the release, and never run by the check. It runs in a sealed box, and finds there only what [the guide of the box](sealed-box.md) lists.' },
   scores: { title: 'Steps that work with scores', about: 'A step can decide with a score, put a list in order, or let an agent answer again until an answer is good enough ([Steps with scores](scores.md)). A score that nobody can give, or that nobody has measured, helps nobody.' },
   calculations: { title: 'Agents that calculate with code', about: 'Nobody has read a program that an agent writes. What it gives is a number of the agent, and no word of a rule or of a system ([Calculate with code](calculate.md)).' },
+  sources: { title: 'Answers that rest on their sources', about: 'With `sources`, every sentence of an answer is held against what the agent has read ([Every sentence has a source](sources-of-answers.md)).' },
   written: { title: 'Files that a step writes', about: 'The places of a template are compared with the shape of the data that the step gives them. [The guide of the templates](written-files.md) says what stands between the braces.' },
 }
 
@@ -597,6 +598,12 @@ export const CODES = codes({
     group: 'calculations', severity: 'warning',
     says: 'An agent calculates with code, and an amount of money for an action can come from there.',
     why: 'An amount for an action comes from a rule or from a system. When neither of them says it, the action waits for a person every time.',
+  },
+
+  NO_SENTENCES_TO_HOLD: {
+    group: 'sources', severity: 'warning',
+    says: 'Every sentence of the answer of an agent needs a source, and its answer has no text in it.',
+    why: 'A number, a yes or one of several words is no sentence. Nothing of this answer is held against what the agent has read, and a reader could think that it was.',
   },
 
   TEMPLATE_BROKEN: {

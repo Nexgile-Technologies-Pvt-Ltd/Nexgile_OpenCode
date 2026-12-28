@@ -22,6 +22,8 @@ export interface ImproveServices {
   make(key: string, draft: Draft, rests: readonly string[]): Promise<AgentStepResult>
   /** `writers`: the models that have written this answer, and those before it that it knows. */
   score(key: string, made: Extract<AgentStepResult, { kind: 'done' }>, writers: ReadonlySet<string>): Promise<Scored>
+  /** The best answer goes on, unless somebody has to decide about it first. `output`: what goes on. */
+  decide(key: string): Promise<{ kind: 'done'; output: Json } | { kind: 'failed'; code: string; message: string; attemptId: string | null }>
 }
 
 export interface Improving {
@@ -98,11 +100,13 @@ export async function improve(step: Pick<ImproveStep, 'good_from' | 'at_once' | 
       continue
     }
     if (stopped === null) continue
+    const decided = await services.decide(keyOf(best.number))
+    if (decided.kind === 'failed') return decided as Improved
     return {
       kind: 'done',
       rests: [...rests],
       output: {
-        best: best.answer!,
+        best: decided.output,
         score: best.score!,
         ...(most !== null && { most }),
         stopped,

@@ -321,6 +321,40 @@
           "description": "The shape of the answer. An answer of another shape is refused.",
           "$ref": "#/$defs/ObjectData"
         },
+        "sources": {
+          "type": "object",
+          "properties": {
+            "every_sentence": {
+              "type": "boolean",
+              "description": "Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, and a model says whether a source says the same. \"false\" in a step switches it off for this step."
+            },
+            "least": {
+              "type": "string",
+              "pattern": "^(?:0\\.(?:0[1-9]|[1-9][0-9]?)|1(?:\\.0{1,2})?)$",
+              "description": "The share of the sentences that need a source, in quotes: \"0.8\" for 80 %. Sentences that claim nothing, such as \"Kind regards\", do not count. \"0.8\" when nothing is written."
+            },
+            "below": {
+              "type": "string",
+              "enum": [
+                "person",
+                "say_so",
+                "try_again"
+              ],
+              "description": "What becomes of an answer under this share. \"person\": a person decides, and can take sentences out. \"say_so\": it goes on, and says which sentences no source says. \"try_again\": the agent hears once which these are and answers again; when that is not enough, a person decides. A person decides when nothing is written."
+            },
+            "model": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The role of the model that says whether a source says a sentence, such as \"small\". It names passages and writes nothing itself, so a small and fast one is enough. Without it, the model of the agent does."
+            }
+          },
+          "required": [
+            "every_sentence"
+          ],
+          "additionalProperties": false,
+          "description": "Whether every sentence of its answer has to rest on what it has read, and what becomes of an answer with too few of them. It holds for the texts of an answer, and in a conversation for each message of the agent."
+        },
         "chat": {
           "type": "object",
           "properties": {

@@ -129,7 +129,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
   if (last === 'currency_field') return fieldsOf({ properties: at(file, path.slice(0, -2)) }).filter(({ name, shape }) => name !== path.at(-2) && isFields(shape) && shape.type === 'string').map(({ isRequired: _, ...name }) => name)
   switch (here.part) {
     case 'agents':
-      if (where === 'model' || where === 'chat.history.model' || where === 'memory.propose.model') return models(here)
+      if (where === 'model' || where === 'chat.history.model' || where === 'memory.propose.model' || where === 'sources.model') return models(here)
       if (/^(?:tools|knows|team\.tools)\.\*$/.test(where)) return tools(here)
       if (where === 'skills.*') return things(here, 'skills')
       if (where === 'prompts.*.read') return things(here, 'reads').filter(({ name }) => textAt(here.value('reads', name), ['call', 'prompt']) !== '')
@@ -147,6 +147,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (/(?:^|\.)steps\.\*\.score\.judges\.\*$/.test(where)) return things(here, 'judges')
       if (/(?:^|\.)steps\.\*\.score\.rule$/.test(where)) return things(here, 'rules')
       if (/(?:^|\.)steps\.\*\.score\.field$/.test(where)) return fieldsOf(here.value('rules', beside('rule')).output)
+      if (/(?:^|\.)steps\.\*\.sources\.model$/.test(where)) return models(here)
       if (!/(?:^|\.)steps\.\*\.[a-z_]+(?:\.\*)?$/.test(where)) return null
       if (path.at(-2) === 'after') {
         const own = at(file, path.slice(0, -2))

@@ -11,6 +11,7 @@ import type { MayNot } from '../people/who.ts'
 import type { ApprovalRowState, AreaActor, AreaTx, ConversationRow, QuestionRowState, Store } from '../store/index.ts'
 import type { HeadersOfStart } from '../triggers/passed-on.ts'
 import type { FilesOfPeople } from './handed.ts'
+import type { HeldPart } from './held.ts'
 import type { ToolPart } from './steps.ts'
 import type { SaidBefore, SaidFile } from './texts.ts'
 
@@ -162,6 +163,8 @@ export type MessagePart =
   | { kind: 'before'; messages: SaidBefore[] }
   /** What the sign `[source 2]` in the text stands for. */
   | ({ kind: 'source' } & AnswerSource)
+  /** Whether each sentence of the text has a source, when the package wants that. */
+  | ({ kind: 'held' } & HeldPart)
   /** What the agent has used for the answer: what it has read, and what it has changed or tried to change. */
   | ({ kind: 'tool' } & ToolPart)
   /** What a person was asked to approve. */
@@ -232,7 +235,7 @@ export type AnswerState = 'in_line' | 'works' | 'waits' | 'held' | 'answered' | 
 
 /** Why there is no answer: a word for a page, and a sentence for a person. */
 export interface AnswerProblem {
-  code: 'costs_too_much' | 'model_away' | 'model_not_ready' | 'model_refused' | 'too_much' | 'content_refused' | 'result_unknown' | 'overdue' | 'failed'
+  code: 'costs_too_much' | 'model_away' | 'model_not_ready' | 'model_refused' | 'too_much' | 'content_refused' | 'not_sourced' | 'result_unknown' | 'overdue' | 'failed'
   message: string
 }
 

@@ -80,7 +80,7 @@ export interface ApiRoutes {
           bases?: boolean
           alerts?: boolean
         }
-        features?: Array<"a2a" | "alerts" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
+        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
       }>
       version: string
       development: boolean
@@ -460,7 +460,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "alerts" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
+      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -10960,6 +10960,41 @@ export interface ApiRoutes {
             places?: Array<string>
           } | null
         } | {
+          kind: "held"
+          claims: number
+          held: number
+          percent: number
+          least: string
+          became: "enough" | "said" | "let_go" | "taken_out"
+          without: string | null
+          sentences: Array<{
+            field: string
+            start: number
+            end: number
+            is: "held" | "none" | "nothing" | "unknown"
+            missing: Array<string>
+            by: Array<number>
+            says?: string
+          }>
+          passages: Array<{
+            source: number
+            place: string
+            mark: string
+            quote: string | null
+          }>
+          sources: Array<{
+            kind: "input" | "file" | "person" | "earlier" | "read" | "action" | "rule" | "calculation" | "memory" | "know_how" | "package"
+            title: string
+            tool: string | null
+            receipt: string | null
+            document?: {
+              page: string
+              version: string
+              address: string
+            }
+            number?: number
+          }>
+        } | {
           kind: "tool"
           id: string | null
           call: string | null
@@ -11059,6 +11094,41 @@ export interface ApiRoutes {
             changedAt: string | null
             places?: Array<string>
           } | null
+        } | {
+          kind: "held"
+          claims: number
+          held: number
+          percent: number
+          least: string
+          became: "enough" | "said" | "let_go" | "taken_out"
+          without: string | null
+          sentences: Array<{
+            field: string
+            start: number
+            end: number
+            is: "held" | "none" | "nothing" | "unknown"
+            missing: Array<string>
+            by: Array<number>
+            says?: string
+          }>
+          passages: Array<{
+            source: number
+            place: string
+            mark: string
+            quote: string | null
+          }>
+          sources: Array<{
+            kind: "input" | "file" | "person" | "earlier" | "read" | "action" | "rule" | "calculation" | "memory" | "know_how" | "package"
+            title: string
+            tool: string | null
+            receipt: string | null
+            document?: {
+              page: string
+              version: string
+              address: string
+            }
+            number?: number
+          }>
         } | {
           kind: "tool"
           id: string | null
@@ -11466,6 +11536,41 @@ export interface ApiRoutes {
             places?: Array<string>
           } | null
         } | {
+          kind: "held"
+          claims: number
+          held: number
+          percent: number
+          least: string
+          became: "enough" | "said" | "let_go" | "taken_out"
+          without: string | null
+          sentences: Array<{
+            field: string
+            start: number
+            end: number
+            is: "held" | "none" | "nothing" | "unknown"
+            missing: Array<string>
+            by: Array<number>
+            says?: string
+          }>
+          passages: Array<{
+            source: number
+            place: string
+            mark: string
+            quote: string | null
+          }>
+          sources: Array<{
+            kind: "input" | "file" | "person" | "earlier" | "read" | "action" | "rule" | "calculation" | "memory" | "know_how" | "package"
+            title: string
+            tool: string | null
+            receipt: string | null
+            document?: {
+              page: string
+              version: string
+              address: string
+            }
+            number?: number
+          }>
+        } | {
           kind: "tool"
           id: string | null
           call: string | null
@@ -11565,6 +11670,41 @@ export interface ApiRoutes {
             changedAt: string | null
             places?: Array<string>
           } | null
+        } | {
+          kind: "held"
+          claims: number
+          held: number
+          percent: number
+          least: string
+          became: "enough" | "said" | "let_go" | "taken_out"
+          without: string | null
+          sentences: Array<{
+            field: string
+            start: number
+            end: number
+            is: "held" | "none" | "nothing" | "unknown"
+            missing: Array<string>
+            by: Array<number>
+            says?: string
+          }>
+          passages: Array<{
+            source: number
+            place: string
+            mark: string
+            quote: string | null
+          }>
+          sources: Array<{
+            kind: "input" | "file" | "person" | "earlier" | "read" | "action" | "rule" | "calculation" | "memory" | "know_how" | "package"
+            title: string
+            tool: string | null
+            receipt: string | null
+            document?: {
+              page: string
+              version: string
+              address: string
+            }
+            number?: number
+          }>
         } | {
           kind: "tool"
           id: string | null
@@ -11776,6 +11916,41 @@ export interface ApiRoutes {
             places?: Array<string>
           } | null
         } | {
+          kind: "held"
+          claims: number
+          held: number
+          percent: number
+          least: string
+          became: "enough" | "said" | "let_go" | "taken_out"
+          without: string | null
+          sentences: Array<{
+            field: string
+            start: number
+            end: number
+            is: "held" | "none" | "nothing" | "unknown"
+            missing: Array<string>
+            by: Array<number>
+            says?: string
+          }>
+          passages: Array<{
+            source: number
+            place: string
+            mark: string
+            quote: string | null
+          }>
+          sources: Array<{
+            kind: "input" | "file" | "person" | "earlier" | "read" | "action" | "rule" | "calculation" | "memory" | "know_how" | "package"
+            title: string
+            tool: string | null
+            receipt: string | null
+            document?: {
+              page: string
+              version: string
+              address: string
+            }
+            number?: number
+          }>
+        } | {
           kind: "tool"
           id: string | null
           call: string | null
@@ -11875,6 +12050,41 @@ export interface ApiRoutes {
             changedAt: string | null
             places?: Array<string>
           } | null
+        } | {
+          kind: "held"
+          claims: number
+          held: number
+          percent: number
+          least: string
+          became: "enough" | "said" | "let_go" | "taken_out"
+          without: string | null
+          sentences: Array<{
+            field: string
+            start: number
+            end: number
+            is: "held" | "none" | "nothing" | "unknown"
+            missing: Array<string>
+            by: Array<number>
+            says?: string
+          }>
+          passages: Array<{
+            source: number
+            place: string
+            mark: string
+            quote: string | null
+          }>
+          sources: Array<{
+            kind: "input" | "file" | "person" | "earlier" | "read" | "action" | "rule" | "calculation" | "memory" | "know_how" | "package"
+            title: string
+            tool: string | null
+            receipt: string | null
+            document?: {
+              page: string
+              version: string
+              address: string
+            }
+            number?: number
+          }>
         } | {
           kind: "tool"
           id: string | null
@@ -13010,6 +13220,47 @@ export interface ApiRoutes {
           }>
         }
       }>
+      sentences: Array<{
+        step: string
+        claims: number
+        held: number
+        percent: number
+        least: string
+        below: "person" | "say_so" | "try_again"
+        became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
+        without: string | null
+        texts: Array<{
+          field: string
+          text: string
+        }>
+        sentences: Array<{
+          field: string
+          start: number
+          end: number
+          is: "held" | "none" | "nothing" | "unknown"
+          missing: Array<string>
+          by: Array<number>
+          says?: string
+        }>
+        passages: Array<{
+          source: number
+          place: string
+          mark: string
+          quote: string | null
+        }>
+        sources: Array<{
+          kind: "input" | "file" | "person" | "earlier" | "read" | "action" | "rule" | "calculation" | "memory" | "know_how" | "package"
+          title: string
+          tool: string | null
+          receipt: string | null
+          document?: {
+            page: string
+            version: string
+            address: string
+          }
+          number?: number
+        }>
+      }>
       files: Array<{
         id: string
         name: string
@@ -13300,6 +13551,47 @@ export interface ApiRoutes {
             }>
           }
         }>
+        sentences: Array<{
+          step: string
+          claims: number
+          held: number
+          percent: number
+          least: string
+          below: "person" | "say_so" | "try_again"
+          became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
+          without: string | null
+          texts: Array<{
+            field: string
+            text: string
+          }>
+          sentences: Array<{
+            field: string
+            start: number
+            end: number
+            is: "held" | "none" | "nothing" | "unknown"
+            missing: Array<string>
+            by: Array<number>
+            says?: string
+          }>
+          passages: Array<{
+            source: number
+            place: string
+            mark: string
+            quote: string | null
+          }>
+          sources: Array<{
+            kind: "input" | "file" | "person" | "earlier" | "read" | "action" | "rule" | "calculation" | "memory" | "know_how" | "package"
+            title: string
+            tool: string | null
+            receipt: string | null
+            document?: {
+              page: string
+              version: string
+              address: string
+            }
+            number?: number
+          }>
+        }>
         files: Array<{
           id: string
           name: string
@@ -13565,6 +13857,47 @@ export interface ApiRoutes {
             }>
           }
         }>
+        sentences: Array<{
+          step: string
+          claims: number
+          held: number
+          percent: number
+          least: string
+          below: "person" | "say_so" | "try_again"
+          became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
+          without: string | null
+          texts: Array<{
+            field: string
+            text: string
+          }>
+          sentences: Array<{
+            field: string
+            start: number
+            end: number
+            is: "held" | "none" | "nothing" | "unknown"
+            missing: Array<string>
+            by: Array<number>
+            says?: string
+          }>
+          passages: Array<{
+            source: number
+            place: string
+            mark: string
+            quote: string | null
+          }>
+          sources: Array<{
+            kind: "input" | "file" | "person" | "earlier" | "read" | "action" | "rule" | "calculation" | "memory" | "know_how" | "package"
+            title: string
+            tool: string | null
+            receipt: string | null
+            document?: {
+              page: string
+              version: string
+              address: string
+            }
+            number?: number
+          }>
+        }>
         files: Array<{
           id: string
           name: string
@@ -13827,6 +14160,47 @@ export interface ApiRoutes {
               currencyField: string | null
             }>
           }
+        }>
+        sentences: Array<{
+          step: string
+          claims: number
+          held: number
+          percent: number
+          least: string
+          below: "person" | "say_so" | "try_again"
+          became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
+          without: string | null
+          texts: Array<{
+            field: string
+            text: string
+          }>
+          sentences: Array<{
+            field: string
+            start: number
+            end: number
+            is: "held" | "none" | "nothing" | "unknown"
+            missing: Array<string>
+            by: Array<number>
+            says?: string
+          }>
+          passages: Array<{
+            source: number
+            place: string
+            mark: string
+            quote: string | null
+          }>
+          sources: Array<{
+            kind: "input" | "file" | "person" | "earlier" | "read" | "action" | "rule" | "calculation" | "memory" | "know_how" | "package"
+            title: string
+            tool: string | null
+            receipt: string | null
+            document?: {
+              page: string
+              version: string
+              address: string
+            }
+            number?: number
+          }>
         }>
         files: Array<{
           id: string
@@ -14211,6 +14585,47 @@ export interface ApiRoutes {
       } | null
       connects: string | null
       system: string | null
+      sentences: {
+        step: string
+        claims: number
+        held: number
+        percent: number
+        least: string
+        below: "person" | "say_so" | "try_again"
+        became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
+        without: string | null
+        texts: Array<{
+          field: string
+          text: string
+        }>
+        sentences: Array<{
+          field: string
+          start: number
+          end: number
+          is: "held" | "none" | "nothing" | "unknown"
+          missing: Array<string>
+          by: Array<number>
+          says?: string
+        }>
+        passages: Array<{
+          source: number
+          place: string
+          mark: string
+          quote: string | null
+        }>
+        sources: Array<{
+          kind: "input" | "file" | "person" | "earlier" | "read" | "action" | "rule" | "calculation" | "memory" | "know_how" | "package"
+          title: string
+          tool: string | null
+          receipt: string | null
+          document?: {
+            page: string
+            version: string
+            address: string
+          }
+          number?: number
+        }>
+      } | null
       askedAt: string
       until: string
       endsAt: string
@@ -14321,6 +14736,47 @@ export interface ApiRoutes {
         } | null
         connects: string | null
         system: string | null
+        sentences: {
+          step: string
+          claims: number
+          held: number
+          percent: number
+          least: string
+          below: "person" | "say_so" | "try_again"
+          became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
+          without: string | null
+          texts: Array<{
+            field: string
+            text: string
+          }>
+          sentences: Array<{
+            field: string
+            start: number
+            end: number
+            is: "held" | "none" | "nothing" | "unknown"
+            missing: Array<string>
+            by: Array<number>
+            says?: string
+          }>
+          passages: Array<{
+            source: number
+            place: string
+            mark: string
+            quote: string | null
+          }>
+          sources: Array<{
+            kind: "input" | "file" | "person" | "earlier" | "read" | "action" | "rule" | "calculation" | "memory" | "know_how" | "package"
+            title: string
+            tool: string | null
+            receipt: string | null
+            document?: {
+              page: string
+              version: string
+              address: string
+            }
+            number?: number
+          }>
+        } | null
         askedAt: string
         until: string
         endsAt: string

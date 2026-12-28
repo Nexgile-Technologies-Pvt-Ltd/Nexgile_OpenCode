@@ -8,7 +8,7 @@ import { agentFilesOf, type WriteFilesSpec } from './agent-files.ts'
 import type { BuildProblem } from './build.ts'
 import type { CodePlace, NotedPlace } from './place.ts'
 
-export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'calculate', 'writeFiles', 'chat', 'team', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
+export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'calculate', 'writeFiles', 'sources', 'chat', 'team', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'contentRules', 'connections', 'models', 'contents'] as const
 export const CONNECTION_FIELDS = ['kind', 'app', 'base', 'testDocuments', 'sites', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
@@ -50,6 +50,23 @@ export interface CalculateSpec {
   seconds: number
   /** The most memory of one program. Without it, what the server of the boxes allows: 512 as a rule. */
   memoryMb?: number
+}
+
+/** Whether every sentence of an answer has to rest on what the agent has read: its input, documents, answers of systems and rules. */
+export interface AnswerSourcesSpec {
+  /** A program compares numbers, days and names, and a model says whether a source says the same. `false` in a step switches it off there. */
+  everySentence: boolean
+  /** The share of the sentences that need a source: `'0.8'` for 80 %, which holds when nothing is written. "Kind regards" does not count. */
+  least?: string
+  /** What becomes of an answer under it. `'person'`: a person decides, and can take sentences out. `'say_so'`: it goes on and says which they are. `'try_again'`: the agent answers once more, then a person decides. A person decides when nothing is written. */
+  below?: 'person' | 'say_so' | 'try_again'
+  /** The role of the model that says whether a source says a sentence, such as "small". Without it, the model of the agent does. */
+  model?: string
+}
+export const sourcesOf = (sources: AnswerSourcesSpec, where: string): object => {
+  if (!isGroup(sources)) throw new DescriptionError(`${where} says whether every sentence needs a source: { everySentence: true, least: '0.8', below: 'person' }.`)
+  only(sources, where, ['everySentence', 'least', 'below', 'model'])
+  return said({ every_sentence: sources.everySentence, least: sources.least, below: sources.below, model: sources.model })
 }
 
 /** People talk with this agent. Each message is one step of it, with the tools, the policies, the limits and the approvals that it has in a workflow too. */
@@ -125,6 +142,8 @@ interface AgentBase<I extends Shape, O extends Shape> {
   writeFiles?: WriteFilesSpec<I>
   /** The shape of the answer. An answer of another shape is refused. */
   output: Described<O>
+  /** Whether every sentence of its answer needs a source: `{ everySentence: true, least: '0.8', below: 'person' }`. */
+  sources?: AnswerSourcesSpec
   /** Only for an agent that people talk with. It answers in words there, and an action that it can use needs a limit or an approval. */
   chat?: ChatSpec
   /** Only for an agent that asks others. */
@@ -231,7 +250,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
         input: spec.input && objectOf(spec.input),
       }),
       output: objectOf(spec.output),
-      ...said({ chat: spec.chat && chatOf(spec.chat), team }),
+      ...said({ sources: spec.sources && sourcesOf(spec.sources, '"sources"'), chat: spec.chat && chatOf(spec.chat), team }),
       budget: said({ money: spec.budget.money && { ...spec.budget.money }, tokens: spec.budget.tokens }),
       ...said({ sign_of_life: spec.signOfLife && said({ question: spec.signOfLife.question }) }),
       max_model_calls: spec.maxModelCalls,

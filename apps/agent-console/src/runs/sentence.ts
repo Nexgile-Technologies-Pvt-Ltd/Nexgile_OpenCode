@@ -10,6 +10,7 @@ import { sizeOf } from '../ui/FormField.tsx'
 import { replacedText } from './replaced.ts'
 import { goesBack } from './run-index.ts'
 import { scoredFacts } from './scored.ts'
+import { sentenceFacts, sentencesText } from './sentenced.ts'
 import type { RunEventView, ValueState } from './types.ts'
 import { nameIn } from './types.ts'
 import type { Fact, Words } from './words.ts'
@@ -213,6 +214,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       if (facts.length === 0) return say('plain', sentence('runs.story.proposedNothing', { agent }))
       return say(facts.some(({ as }) => as === 'waits') ? 'waiting' : 'plain', sentence('runs.story.proposed', { agent, count: facts.length }), ...facts.map((one, at) => proposedFact(words, one, ((event.output as { facts?: Json[] } | null)?.facts)?.[at] ?? null)))
     }
+    case 'sentences.checked':
+      return say(event.became === 'asks' ? 'waiting' : event.became === 'stopped' ? 'bad' : 'plain', sentencesText(event, words.agent('id' in actor ? actor.id : ''), words), ...sentenceFacts(event, words))
     case 'sources.compared': {
       const texts = { decided: 'runs.story.sourcesDecided', not_known: 'runs.story.sourcesNotKnown', conflict: 'runs.story.sourcesConflict', not_compared: 'runs.story.sourcesNotCompared' } as const
       const text = event.result === 'decided' && event.person !== null ? sentence('runs.story.sourcesByPerson', { who: words.person(event.person) }) : sentence(texts[event.result])

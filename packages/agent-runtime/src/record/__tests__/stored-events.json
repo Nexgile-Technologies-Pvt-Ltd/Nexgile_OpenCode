@@ -1888,6 +1888,34 @@
       },
       "private": null,
       "digest": "80bad5174325ded69d75d50d41815c6003e92fc20393224bb0f3b1f43ac81587"
+    },
+    {
+      "number": 73,
+      "key": "example-73",
+      "at": "2026-12-04T10:01:13.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "sentences.checked",
+      "v": 1,
+      "previousDigest": "80bad5174325ded69d75d50d41815c6003e92fc20393224bb0f3b1f43ac81587",
+      "details": {
+        "type": "sentences.checked",
+        "v": 1,
+        "step": "answer",
+        "answer": 1,
+        "claims": 3,
+        "held": 2,
+        "percent": 67,
+        "least": "0.8",
+        "below": "person",
+        "became": "asks",
+        "person": null,
+        "without": null
+      },
+      "private": "AAEH6ugklS/u6ihzH89J+kHlo22jviFJtRw/jVsBahFwtiwWtvUfNoHJi6XMRDsxAPudrgmSYzImo/43AttjHyX9Y9bqaA9WQG6q4n8eltJYIZ790s8HbXNlsndw8pS4YjRhuJqogyCLSPPzPTMrMdGo06J5dSb3BuMRrQ7FWlb5tSuTfarEPf7suZiVZEYsmkRampBQ9D4UAbt9HH6X/wFGvG2xUUAZo0WJrPWr0cwGGkZG3G917DHSEyEy9kKBOu/WL4k9XpwkdH+psZkso5iw0CtawKgJV3Ye1uEnogdhqocsYAxpB3di2pmVx0bchAPyhEx3LTh2HSX/sfTdCLHYjotvuzesyfNLqTvMw+M/2qXsJD/eC1V0MYXHYNQe5y0jsr3U7nc5GN2Q3l7BhEWAn8UCvHAJxEOVOkHgj71tHNjo03fGbwVnXYoPRavTkfPaG9FdmRYg7pZN984nP5LRmDNIHadkDDQCMUmtMD3QXZHaR4JgKWl7J40+avLnAlcjDMPJfNEdFi/XAX5QiAeo+16YCMuQMGIzjmEynDjokX3mcOgs150+dJVAmz03UyigIETu1HLZ/G+qd0pSvowlDclfbtha5OtKnib7/utR8wL1o+yGCdRqVUdIEffc5BN6t2ehaHQZHq35VCAjZBBa69isI2s2pr9uHVQk6HcpP8WtrhYK6VZyB4QZCe3xPT5WqK2vAQi58ROs7GKOzh8rMveKedYHBfj84oGE7x4vXMaGIe2jdcvND0wFP0VjqoUWeTstP/TZTasOevrUCq15trvD2QackOhT7lNz/LT7AUzevvC7sMDSeo0sVNg1oqR9QcmnR5gsx23Tb9x9DTJXo7fQL2xiuz9TfPkLqG/FOo8YJpvl/fJMkw4cTTGUoEXT5GJJPWaPWnQTAW3OM5awmE6QaleBCKtNkUBP1lK8MU03DTK4TCAzBw5psKHLhfPLJmNJKMcbjeE1Lv85vl35h/fXOHuRNSilhe8MmHtsnw5633PSVJy2cbxReYg9P9OgN1LXyZxW/t3Qj5fM7WsfzmZTRINrYBQNw/dSiixmTnPeZJ36ccENF5+OcrDL0vCwCsxwutHRC//GS2xW8TVw8kx9MiGCmciFP0Tqk0QrAs6B7PBgzpxKdSqDG1Noz/vXTG9nWYr4vTzA1AOXXQdPshK2IiS6qzaJ9mWUanJP1mcFuMRPoOY/w3Ib/PY=",
+      "digest": "76e9159b824d40d90fd4fb28a1f8beb0adf1fa543d0cc5c2ef5aed7d90079e21"
     }
   ]
 }

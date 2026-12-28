@@ -101,7 +101,7 @@ An agent with a read for `decide` cannot end with what it believes. Its answer c
 
 The agent has to search, and its searches may find at most 12 sources. Each of them costs one call of the model. These calls count for the budget of the agent and not for its `modelCalls`, because nobody can know before how many there are.
 
-An answer that has only free texts is not compared. The record says so (`not_compared`).
+An answer that has only free texts is not compared. The record says so (`not_compared`). For a text such as a letter, let [every sentence of it rest on a source](sources-of-answers.md): that works with everything the agent has read, approved or not.
 
 ## Two that disagree
 

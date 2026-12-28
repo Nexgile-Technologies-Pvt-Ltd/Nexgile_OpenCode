@@ -36,6 +36,8 @@ export type Taken =
 export interface TalkAnswer {
   /** Markdown, with the signs `[1]`, `[2]` of its sources. */
   text: string
+  /** So many characters of the text stand before the end of each sentence that no source says (SAF-5). Left out: nobody has looked, or there is none. */
+  unsourced?: number[]
   /** The title of the agent. */
   agent: string
   sources: Array<{ title: string; link: string | null }>

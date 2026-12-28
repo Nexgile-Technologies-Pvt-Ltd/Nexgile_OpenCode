@@ -45,6 +45,7 @@ output:
     buyer: { type: object, title: Buyer, description: Who ordered., nullable: true, properties: { name: { type: string } }, required: [name] }
     lines: { type: array, title: Lines, description: Its lines., nullable: true, items: { type: string }, minItems: 0, maxItems: 9 }
   required: [text]
+sources: { every_sentence: true, least: "0.85", below: try_again, model: small }
 budget: { money: { amount: "1.00", currency: EUR }, tokens: 100000 }
 sign_of_life: { question: Which orders do you close? }
 max_model_calls: 5

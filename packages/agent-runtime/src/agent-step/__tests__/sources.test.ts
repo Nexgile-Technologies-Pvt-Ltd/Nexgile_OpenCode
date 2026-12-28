@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { type Source, Sources, withSigns } from '../sources.ts'
+import type { HeldSentence, HeldSource } from '../../contracts/index.ts'
+import { signedAgain, type Source, Sources, withSigns } from '../sources.ts'
 
 const page = (n: number, version = '1'): Source => ({ title: `Page ${n}`, tool: 'read:find-rules', receipt: `seen-${n}-${version}`, document: { page: `rules/${n}`, version, address: `https://docs.acme.test/${n}`, changedAt: null } })
 const invoice = (n: number): Source => ({ title: `Invoice ${n}`, tool: 'read:get-invoice', receipt: `seen-${n}` })
@@ -72,5 +73,37 @@ describe('the same source', () => {
     expect(later.all()).toEqual([page(3), invoice(1)])
     // somebody changed the bytes, or an older program wrote them: no sign stands for something else
     expect(withSigns({ text: 'One [source 7].', sources: [] }, later)).toBe('One.')
+  })
+})
+
+describe('the signs that a check of the sentences has found', () => {
+  const of = ({ title, tool, receipt, document }: Source): HeldSource => ({ kind: 'read', title, tool, receipt, ...(document && { document: { page: document.page, version: document.version, address: document.address } }) })
+  const person: HeldSource = { kind: 'person', title: 'What the person wrote', tool: null, receipt: null }
+  const read = [of(invoice(1)), of(page(3)), person]
+  const passages = read.map((_, source) => ({ source, place: '', quote: 'q', mark: `m-${source}` }))
+  /** `is` and `by` for each stretch of the text that is named. */
+  const again = (text: string, stretches: Array<[string, HeldSentence['is'], number[]?]>, sources: Array<Source & { number: number }> = []) =>
+    signedAgain({ text, sources }, { sentences: stretches.map(([words, is, by = []]) => ({ field: '', start: text.indexOf(words), end: text.indexOf(words) + words.length, is, by, missing: [] })), passages, sources: read }, withAll().all())
+
+  test('stand behind each sentence, numbered in the order of the text', () => {
+    const { text, sources, held } = again('The rules say so. It is paid. You wrote it.', [['The rules say so.', 'held', [1]], ['It is paid.', 'held', [0, 1]], ['You wrote it.', 'held', [2]]])
+    expect(text).toBe('The rules say so. [source 1] It is paid. [source 2][source 1] You wrote it.')
+    expect(sources).toEqual([{ ...page(3), number: 1 }, { ...invoice(1), number: 2 }])
+    expect(held.sources.map(({ number }) => number)).toEqual([2, 1, undefined])
+    expect(held.sentences.map(({ start, end }) => text.slice(start, end))).toEqual(['The rules say so. [source 1]', 'It is paid. [source 2][source 1]', 'You wrote it.'])
+  })
+
+  test('the signs that the model wrote go where no source says the sentence, and stay where nobody has looked', () => {
+    const own = [{ ...invoice(2), number: 1 }, { ...page(4), number: 2 }]
+    expect(again('It is paid [source 1]. It comes soon [source 2].', [['It is paid [source 1].', 'none'], ['It comes soon [source 2].', 'unknown']], own)).toMatchObject({ text: 'It is paid. It comes soon [source 1].', sources: [{ ...page(4), number: 1 }] })
+  })
+
+  test('between the sentences, in a list and in a table', () => {
+    expect(again('- It is paid.\n- The rules say so.', [['It is paid.', 'held', [0]], ['The rules say so.', 'held', [1]]]).text).toBe('- It is paid. [source 1]\n- The rules say so. [source 2]')
+    expect(again('| a | b |\n| --- | --- |\n| Lamp | paid |', [['Lamp | paid |', 'held', [0]]]).text).toBe('| a | b |\n| --- | --- |\n| Lamp | paid [source 1] |')
+  })
+
+  test('nothing was found, and nothing was written: the text stays as it is', () => {
+    expect(again('Hello!', [['Hello!', 'nothing']])).toMatchObject({ text: 'Hello!', sources: [] })
   })
 })

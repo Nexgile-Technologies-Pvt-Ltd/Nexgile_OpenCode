@@ -11,7 +11,7 @@ import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
 import { type Agent, type AgentPackage, modelLabelsOf, needsApproval, type Read, walkSteps } from '@nexgile/agent-spec/schema'
 import { movesFiles } from '@nexgile/agent-spec/places'
-import { rolesOfSteps } from '@nexgile/agent-spec/scores'
+import { rolesOfStep, rolesOfSteps } from '@nexgile/agent-spec/scores'
 import { agentProblem } from '../agent-step/index.ts'
 import { CannotRun, checkedWorkflow } from '../interpreter/index.ts'
 import { addressOf } from '../people/outside/address.ts'
@@ -53,8 +53,8 @@ export function basesOf(pkg: AgentPackage): Array<{ base: string; connections: s
   return [...Map.groupBy(basesIn(pkg), ([, base]) => base)].map(([base, named]) => ({ base, connections: named.map(([name]) => name).sort(), decides: named.some(([name]) => deciding.has(name)) })).sort((a, b) => (a.base < b.base ? -1 : 1))
 }
 
-/** For its answers, for the summary of a long conversation, and for what is worth keeping of a case. */
-const modelsOfAgent = ({ model, chat, memory }: Agent): string[] => [...new Set([model, chat?.history?.model, memory?.propose?.model].filter((role) => role !== undefined))]
+/** For its answers, for the summary of a long conversation, for what is worth keeping of a case, and for the sources of its sentences. */
+const modelsOfAgent = ({ model, chat, memory, sources }: Agent): string[] => [...new Set([model, chat?.history?.model, memory?.propose?.model, sources?.model].filter((role) => role !== undefined))]
 
 /** The models that the agents, the steps with scores and the content rules ask for, by their role, and those that only stand in for one. */
 export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: string[] } {
@@ -79,9 +79,12 @@ export function agentsWithTools(pkg: AgentPackage, role: string): string[] {
 export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: readonly string[]) => readonly string[]): LabelsMissing[] {
   const callers = new Map<string, Agent[]>()
   for (const agent of Object.values(pkg.agents)) for (const { agent: helper } of agent.team?.helpers ?? []) callers.set(helper, [...(callers.get(helper) ?? []), agent])
+  // the model that a step names for the sources reads what the agent has read
+  const ofSteps = new Map<string, string[]>()
+  for (const workflow of Object.values(pkg.workflows)) walkSteps(workflow, (step) => void (step.kind === 'agent' && ofSteps.set(step.agent, [...(ofSteps.get(step.agent) ?? []), ...rolesOfStep(step, pkg.judges)])))
   return Object.values(pkg.agents).flatMap((agent) => {
     const asked = modelLabelsOf([agent, ...(callers.get(agent.id) ?? [])])
-    return modelsOfAgent(agent).flatMap((role) => {
+    return [...new Set([...modelsOfAgent(agent), ...(ofSteps.get(agent.id) ?? [])])].flatMap((role) => {
       const labels = asked.length === 0 ? [] : lacks(role, asked)
       return labels.length === 0 ? [] : [{ role, agent: agent.id, labels: [...labels] }]
     })
@@ -97,6 +100,8 @@ export const codeOf = ({ python, javascript, agents }: Pick<AgentPackage, 'pytho
  * Such a release can be installed, and is not activated before they are on. A new part adds its line here.
  */
 const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = {
+  // the sentences of an answer are held against what was read (docs/agents/sources-of-answers.md)
+  answer_sources: (pkg) => holdsSentences(pkg),
   // it asks agents of other platforms
   a2a: ({ connections }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'a2a'),
   // its reads compare what the question means, and not only its words, or search in a knowledge base of the area
@@ -117,6 +122,12 @@ const writesFiles = ({ agents, workflows }: AgentPackage): boolean => {
   if (Object.values(agents).some(({ write_files }) => write_files !== undefined)) return true
   let found = false
   for (const workflow of Object.values(workflows)) walkSteps(workflow, ({ kind }) => void (found ||= kind === 'write-file'))
+  return found
+}
+const holdsSentences = ({ agents, workflows }: AgentPackage): boolean => {
+  if (Object.values(agents).some(({ sources }) => sources?.every_sentence)) return true
+  let found = false
+  for (const workflow of Object.values(workflows)) walkSteps(workflow, (step) => void (found ||= step.kind === 'agent' && step.sources?.every_sentence === true))
   return found
 }
 export const featuresOf = (pkg: AgentPackage): string[] => Object.entries(NEEDS_FEATURE).flatMap(([name, needs]) => (needs(pkg) ? [name] : []))

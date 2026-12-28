@@ -2,7 +2,7 @@
 import { evaluateValue } from '@nexgile/agent-spec/expr'
 import { type ClassifyStep, type ImproveStep, type RankStep, type Retry } from '@nexgile/agent-spec/schema'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
-import { type AgentStepRequest, type AgentStepResult, memoryProblem, proposeAfter, runAgentStep, type SharedBudget, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
+import { type AgentStepRequest, type AgentStepResult, decideAfter, memoryProblem, proposeAfter, runAgentStep, type SharedBudget, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
 import { filesOf } from '../agent-step/input-files.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import * as scores from '../scores/index.ts'
@@ -49,7 +49,7 @@ export async function improve(run: WorkflowRun, work: Work<ImproveStep>): Promis
   const { score: by } = step
   const most = 'judges' in by ? String(scores.scaleOf(pkg, by.judges).most) : mostOfRule(run, by)
   /** The answers that are there, by their keys. */
-  const there = new Map<string, { asked: AgentStepRequest; result: AgentStepResult }>()
+  const there = new Map<string, { asked: AgentStepRequest; result: Extract<AgentStepResult, { kind: 'done' }> }>()
   const done = await untilDone(run, work, input, async (value, _key, asker, { nth, rests, waitsForRepair }) => {
     const { shared: budgets, until, waitsForModel } = asker
     // for whoever reads the run, each answer is one more attempt of this step. The keys go on when a person lets the step go again
@@ -70,6 +70,7 @@ export async function improve(run: WorkflowRun, work: Work<ImproveStep>): Promis
         'judges' in by
           ? scores.scoreByJudges(pkg, by.judges, key, { agentId: step.agent, input: value, answer: output, messages, hasFiles: filesOf(takes, value).length > 0, writers }, asker, { ...services, ctx: run.ctx })
           : scoreByRule(run, work, by, key, output),
+      decide: (key) => decideAfter(there.get(key)!.asked, there.get(key)!.result, { ...services, ctx: run.ctx }),
     })
   }, mayBegin)
   // each answer has read the same case, so a model looks through it once: after the last answer, as after the one answer of an agent step. The

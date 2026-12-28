@@ -452,6 +452,7 @@
                               "enum": [
                                 "a2a",
                                 "alerts",
+                                "answer_sources",
                                 "budgets",
                                 "channels",
                                 "chat",
@@ -3654,6 +3655,7 @@
                         "enum": [
                           "a2a",
                           "alerts",
+                          "answer_sources",
                           "budgets",
                           "channels",
                           "chat",
@@ -88717,6 +88719,220 @@
                                       "properties": {
                                         "kind": {
                                           "type": "string",
+                                          "const": "held"
+                                        },
+                                        "claims": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "held": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "percent": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "least": {
+                                          "type": "string"
+                                        },
+                                        "became": {
+                                          "type": "string",
+                                          "enum": [
+                                            "enough",
+                                            "said",
+                                            "let_go",
+                                            "taken_out"
+                                          ]
+                                        },
+                                        "without": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "sentences": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "field": {
+                                                "type": "string"
+                                              },
+                                              "start": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "end": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "is": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "held",
+                                                  "none",
+                                                  "nothing",
+                                                  "unknown"
+                                                ]
+                                              },
+                                              "missing": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "by": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                }
+                                              },
+                                              "says": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "field",
+                                              "start",
+                                              "end",
+                                              "is",
+                                              "missing",
+                                              "by"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "passages": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "source": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "place": {
+                                                "type": "string"
+                                              },
+                                              "mark": {
+                                                "type": "string"
+                                              },
+                                              "quote": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "source",
+                                              "place",
+                                              "mark",
+                                              "quote"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "sources": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "input",
+                                                  "file",
+                                                  "person",
+                                                  "earlier",
+                                                  "read",
+                                                  "action",
+                                                  "rule",
+                                                  "calculation",
+                                                  "memory",
+                                                  "know_how",
+                                                  "package"
+                                                ]
+                                              },
+                                              "title": {
+                                                "type": "string"
+                                              },
+                                              "tool": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "receipt": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "document": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "page": {
+                                                    "type": "string"
+                                                  },
+                                                  "version": {
+                                                    "type": "string"
+                                                  },
+                                                  "address": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "page",
+                                                  "version",
+                                                  "address"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              "number": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              }
+                                            },
+                                            "required": [
+                                              "kind",
+                                              "title",
+                                              "tool",
+                                              "receipt"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "claims",
+                                        "held",
+                                        "percent",
+                                        "least",
+                                        "became",
+                                        "without",
+                                        "sentences",
+                                        "passages",
+                                        "sources"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
                                           "const": "tool"
                                         },
                                         "id": {
@@ -89402,6 +89618,220 @@
                                         "tool",
                                         "receipt",
                                         "document"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "const": "held"
+                                        },
+                                        "claims": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "held": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "percent": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "least": {
+                                          "type": "string"
+                                        },
+                                        "became": {
+                                          "type": "string",
+                                          "enum": [
+                                            "enough",
+                                            "said",
+                                            "let_go",
+                                            "taken_out"
+                                          ]
+                                        },
+                                        "without": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "sentences": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "field": {
+                                                "type": "string"
+                                              },
+                                              "start": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "end": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "is": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "held",
+                                                  "none",
+                                                  "nothing",
+                                                  "unknown"
+                                                ]
+                                              },
+                                              "missing": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "by": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                }
+                                              },
+                                              "says": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "field",
+                                              "start",
+                                              "end",
+                                              "is",
+                                              "missing",
+                                              "by"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "passages": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "source": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "place": {
+                                                "type": "string"
+                                              },
+                                              "mark": {
+                                                "type": "string"
+                                              },
+                                              "quote": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "source",
+                                              "place",
+                                              "mark",
+                                              "quote"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "sources": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "input",
+                                                  "file",
+                                                  "person",
+                                                  "earlier",
+                                                  "read",
+                                                  "action",
+                                                  "rule",
+                                                  "calculation",
+                                                  "memory",
+                                                  "know_how",
+                                                  "package"
+                                                ]
+                                              },
+                                              "title": {
+                                                "type": "string"
+                                              },
+                                              "tool": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "receipt": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "document": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "page": {
+                                                    "type": "string"
+                                                  },
+                                                  "version": {
+                                                    "type": "string"
+                                                  },
+                                                  "address": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "page",
+                                                  "version",
+                                                  "address"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              "number": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              }
+                                            },
+                                            "required": [
+                                              "kind",
+                                              "title",
+                                              "tool",
+                                              "receipt"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "claims",
+                                        "held",
+                                        "percent",
+                                        "least",
+                                        "became",
+                                        "without",
+                                        "sentences",
+                                        "passages",
+                                        "sources"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -92615,6 +93045,220 @@
                                       "properties": {
                                         "kind": {
                                           "type": "string",
+                                          "const": "held"
+                                        },
+                                        "claims": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "held": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "percent": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "least": {
+                                          "type": "string"
+                                        },
+                                        "became": {
+                                          "type": "string",
+                                          "enum": [
+                                            "enough",
+                                            "said",
+                                            "let_go",
+                                            "taken_out"
+                                          ]
+                                        },
+                                        "without": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "sentences": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "field": {
+                                                "type": "string"
+                                              },
+                                              "start": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "end": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "is": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "held",
+                                                  "none",
+                                                  "nothing",
+                                                  "unknown"
+                                                ]
+                                              },
+                                              "missing": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "by": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                }
+                                              },
+                                              "says": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "field",
+                                              "start",
+                                              "end",
+                                              "is",
+                                              "missing",
+                                              "by"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "passages": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "source": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "place": {
+                                                "type": "string"
+                                              },
+                                              "mark": {
+                                                "type": "string"
+                                              },
+                                              "quote": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "source",
+                                              "place",
+                                              "mark",
+                                              "quote"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "sources": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "input",
+                                                  "file",
+                                                  "person",
+                                                  "earlier",
+                                                  "read",
+                                                  "action",
+                                                  "rule",
+                                                  "calculation",
+                                                  "memory",
+                                                  "know_how",
+                                                  "package"
+                                                ]
+                                              },
+                                              "title": {
+                                                "type": "string"
+                                              },
+                                              "tool": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "receipt": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "document": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "page": {
+                                                    "type": "string"
+                                                  },
+                                                  "version": {
+                                                    "type": "string"
+                                                  },
+                                                  "address": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "page",
+                                                  "version",
+                                                  "address"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              "number": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              }
+                                            },
+                                            "required": [
+                                              "kind",
+                                              "title",
+                                              "tool",
+                                              "receipt"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "claims",
+                                        "held",
+                                        "percent",
+                                        "least",
+                                        "became",
+                                        "without",
+                                        "sentences",
+                                        "passages",
+                                        "sources"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
                                           "const": "tool"
                                         },
                                         "id": {
@@ -93300,6 +93944,220 @@
                                         "tool",
                                         "receipt",
                                         "document"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "const": "held"
+                                        },
+                                        "claims": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "held": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "percent": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "least": {
+                                          "type": "string"
+                                        },
+                                        "became": {
+                                          "type": "string",
+                                          "enum": [
+                                            "enough",
+                                            "said",
+                                            "let_go",
+                                            "taken_out"
+                                          ]
+                                        },
+                                        "without": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "sentences": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "field": {
+                                                "type": "string"
+                                              },
+                                              "start": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "end": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "is": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "held",
+                                                  "none",
+                                                  "nothing",
+                                                  "unknown"
+                                                ]
+                                              },
+                                              "missing": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "by": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                }
+                                              },
+                                              "says": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "field",
+                                              "start",
+                                              "end",
+                                              "is",
+                                              "missing",
+                                              "by"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "passages": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "source": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "place": {
+                                                "type": "string"
+                                              },
+                                              "mark": {
+                                                "type": "string"
+                                              },
+                                              "quote": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "source",
+                                              "place",
+                                              "mark",
+                                              "quote"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "sources": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "input",
+                                                  "file",
+                                                  "person",
+                                                  "earlier",
+                                                  "read",
+                                                  "action",
+                                                  "rule",
+                                                  "calculation",
+                                                  "memory",
+                                                  "know_how",
+                                                  "package"
+                                                ]
+                                              },
+                                              "title": {
+                                                "type": "string"
+                                              },
+                                              "tool": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "receipt": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "document": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "page": {
+                                                    "type": "string"
+                                                  },
+                                                  "version": {
+                                                    "type": "string"
+                                                  },
+                                                  "address": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "page",
+                                                  "version",
+                                                  "address"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              "number": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              }
+                                            },
+                                            "required": [
+                                              "kind",
+                                              "title",
+                                              "tool",
+                                              "receipt"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "claims",
+                                        "held",
+                                        "percent",
+                                        "least",
+                                        "became",
+                                        "without",
+                                        "sentences",
+                                        "passages",
+                                        "sources"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -94904,6 +95762,220 @@
                                       "properties": {
                                         "kind": {
                                           "type": "string",
+                                          "const": "held"
+                                        },
+                                        "claims": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "held": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "percent": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "least": {
+                                          "type": "string"
+                                        },
+                                        "became": {
+                                          "type": "string",
+                                          "enum": [
+                                            "enough",
+                                            "said",
+                                            "let_go",
+                                            "taken_out"
+                                          ]
+                                        },
+                                        "without": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "sentences": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "field": {
+                                                "type": "string"
+                                              },
+                                              "start": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "end": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "is": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "held",
+                                                  "none",
+                                                  "nothing",
+                                                  "unknown"
+                                                ]
+                                              },
+                                              "missing": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "by": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                }
+                                              },
+                                              "says": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "field",
+                                              "start",
+                                              "end",
+                                              "is",
+                                              "missing",
+                                              "by"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "passages": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "source": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "place": {
+                                                "type": "string"
+                                              },
+                                              "mark": {
+                                                "type": "string"
+                                              },
+                                              "quote": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "source",
+                                              "place",
+                                              "mark",
+                                              "quote"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "sources": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "input",
+                                                  "file",
+                                                  "person",
+                                                  "earlier",
+                                                  "read",
+                                                  "action",
+                                                  "rule",
+                                                  "calculation",
+                                                  "memory",
+                                                  "know_how",
+                                                  "package"
+                                                ]
+                                              },
+                                              "title": {
+                                                "type": "string"
+                                              },
+                                              "tool": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "receipt": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "document": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "page": {
+                                                    "type": "string"
+                                                  },
+                                                  "version": {
+                                                    "type": "string"
+                                                  },
+                                                  "address": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "page",
+                                                  "version",
+                                                  "address"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              "number": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              }
+                                            },
+                                            "required": [
+                                              "kind",
+                                              "title",
+                                              "tool",
+                                              "receipt"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "claims",
+                                        "held",
+                                        "percent",
+                                        "least",
+                                        "became",
+                                        "without",
+                                        "sentences",
+                                        "passages",
+                                        "sources"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
                                           "const": "tool"
                                         },
                                         "id": {
@@ -95589,6 +96661,220 @@
                                         "tool",
                                         "receipt",
                                         "document"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "const": "held"
+                                        },
+                                        "claims": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "held": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "percent": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "least": {
+                                          "type": "string"
+                                        },
+                                        "became": {
+                                          "type": "string",
+                                          "enum": [
+                                            "enough",
+                                            "said",
+                                            "let_go",
+                                            "taken_out"
+                                          ]
+                                        },
+                                        "without": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "sentences": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "field": {
+                                                "type": "string"
+                                              },
+                                              "start": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "end": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "is": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "held",
+                                                  "none",
+                                                  "nothing",
+                                                  "unknown"
+                                                ]
+                                              },
+                                              "missing": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "by": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                }
+                                              },
+                                              "says": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "field",
+                                              "start",
+                                              "end",
+                                              "is",
+                                              "missing",
+                                              "by"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "passages": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "source": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "place": {
+                                                "type": "string"
+                                              },
+                                              "mark": {
+                                                "type": "string"
+                                              },
+                                              "quote": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "source",
+                                              "place",
+                                              "mark",
+                                              "quote"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "sources": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "input",
+                                                  "file",
+                                                  "person",
+                                                  "earlier",
+                                                  "read",
+                                                  "action",
+                                                  "rule",
+                                                  "calculation",
+                                                  "memory",
+                                                  "know_how",
+                                                  "package"
+                                                ]
+                                              },
+                                              "title": {
+                                                "type": "string"
+                                              },
+                                              "tool": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "receipt": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "document": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "page": {
+                                                    "type": "string"
+                                                  },
+                                                  "version": {
+                                                    "type": "string"
+                                                  },
+                                                  "address": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "page",
+                                                  "version",
+                                                  "address"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              "number": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              }
+                                            },
+                                            "required": [
+                                              "kind",
+                                              "title",
+                                              "tool",
+                                              "receipt"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "claims",
+                                        "held",
+                                        "percent",
+                                        "least",
+                                        "became",
+                                        "without",
+                                        "sentences",
+                                        "passages",
+                                        "sources"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -104836,6 +106122,254 @@
                         "additionalProperties": false
                       }
                     },
+                    "sentences": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "step": {
+                            "type": "string"
+                          },
+                          "claims": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "held": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "percent": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "least": {
+                            "type": "string"
+                          },
+                          "below": {
+                            "type": "string",
+                            "enum": [
+                              "person",
+                              "say_so",
+                              "try_again"
+                            ]
+                          },
+                          "became": {
+                            "type": "string",
+                            "enum": [
+                              "enough",
+                              "said",
+                              "again",
+                              "asks",
+                              "let_go",
+                              "taken_out",
+                              "stopped"
+                            ]
+                          },
+                          "without": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "texts": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string"
+                                },
+                                "text": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "text"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "sentences": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string"
+                                },
+                                "start": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "end": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "is": {
+                                  "type": "string",
+                                  "enum": [
+                                    "held",
+                                    "none",
+                                    "nothing",
+                                    "unknown"
+                                  ]
+                                },
+                                "missing": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "by": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "says": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "start",
+                                "end",
+                                "is",
+                                "missing",
+                                "by"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "passages": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "source": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "place": {
+                                  "type": "string"
+                                },
+                                "mark": {
+                                  "type": "string"
+                                },
+                                "quote": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "source",
+                                "place",
+                                "mark",
+                                "quote"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "sources": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "input",
+                                    "file",
+                                    "person",
+                                    "earlier",
+                                    "read",
+                                    "action",
+                                    "rule",
+                                    "calculation",
+                                    "memory",
+                                    "know_how",
+                                    "package"
+                                  ]
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "tool": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "receipt": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "document": {
+                                  "type": "object",
+                                  "properties": {
+                                    "page": {
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "type": "string"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "page",
+                                    "version",
+                                    "address"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "number": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "title",
+                                "tool",
+                                "receipt"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "step",
+                          "claims",
+                          "held",
+                          "percent",
+                          "least",
+                          "below",
+                          "became",
+                          "without",
+                          "texts",
+                          "sentences",
+                          "passages",
+                          "sources"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "files": {
                       "type": "array",
                       "items": {
@@ -106047,6 +107581,7 @@
                     "input",
                     "inputFields",
                     "seen",
+                    "sentences",
                     "files",
                     "seenLeftOut",
                     "askedBy",
@@ -106924,6 +108459,254 @@
                             "additionalProperties": false
                           }
                         },
+                        "sentences": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "step": {
+                                "type": "string"
+                              },
+                              "claims": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "held": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "percent": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "least": {
+                                "type": "string"
+                              },
+                              "below": {
+                                "type": "string",
+                                "enum": [
+                                  "person",
+                                  "say_so",
+                                  "try_again"
+                                ]
+                              },
+                              "became": {
+                                "type": "string",
+                                "enum": [
+                                  "enough",
+                                  "said",
+                                  "again",
+                                  "asks",
+                                  "let_go",
+                                  "taken_out",
+                                  "stopped"
+                                ]
+                              },
+                              "without": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "texts": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "field": {
+                                      "type": "string"
+                                    },
+                                    "text": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "field",
+                                    "text"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "sentences": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "field": {
+                                      "type": "string"
+                                    },
+                                    "start": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "end": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "is": {
+                                      "type": "string",
+                                      "enum": [
+                                        "held",
+                                        "none",
+                                        "nothing",
+                                        "unknown"
+                                      ]
+                                    },
+                                    "missing": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "by": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "says": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "field",
+                                    "start",
+                                    "end",
+                                    "is",
+                                    "missing",
+                                    "by"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "passages": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "source": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "place": {
+                                      "type": "string"
+                                    },
+                                    "mark": {
+                                      "type": "string"
+                                    },
+                                    "quote": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "source",
+                                    "place",
+                                    "mark",
+                                    "quote"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "sources": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "input",
+                                        "file",
+                                        "person",
+                                        "earlier",
+                                        "read",
+                                        "action",
+                                        "rule",
+                                        "calculation",
+                                        "memory",
+                                        "know_how",
+                                        "package"
+                                      ]
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    },
+                                    "tool": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "receipt": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "document": {
+                                      "type": "object",
+                                      "properties": {
+                                        "page": {
+                                          "type": "string"
+                                        },
+                                        "version": {
+                                          "type": "string"
+                                        },
+                                        "address": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "page",
+                                        "version",
+                                        "address"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "number": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "title",
+                                    "tool",
+                                    "receipt"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "step",
+                              "claims",
+                              "held",
+                              "percent",
+                              "least",
+                              "below",
+                              "became",
+                              "without",
+                              "texts",
+                              "sentences",
+                              "passages",
+                              "sources"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "files": {
                           "type": "array",
                           "items": {
@@ -108135,6 +109918,7 @@
                         "input",
                         "inputFields",
                         "seen",
+                        "sentences",
                         "files",
                         "seenLeftOut",
                         "askedBy",
@@ -108811,6 +110595,254 @@
                             "additionalProperties": false
                           }
                         },
+                        "sentences": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "step": {
+                                "type": "string"
+                              },
+                              "claims": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "held": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "percent": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "least": {
+                                "type": "string"
+                              },
+                              "below": {
+                                "type": "string",
+                                "enum": [
+                                  "person",
+                                  "say_so",
+                                  "try_again"
+                                ]
+                              },
+                              "became": {
+                                "type": "string",
+                                "enum": [
+                                  "enough",
+                                  "said",
+                                  "again",
+                                  "asks",
+                                  "let_go",
+                                  "taken_out",
+                                  "stopped"
+                                ]
+                              },
+                              "without": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "texts": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "field": {
+                                      "type": "string"
+                                    },
+                                    "text": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "field",
+                                    "text"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "sentences": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "field": {
+                                      "type": "string"
+                                    },
+                                    "start": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "end": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "is": {
+                                      "type": "string",
+                                      "enum": [
+                                        "held",
+                                        "none",
+                                        "nothing",
+                                        "unknown"
+                                      ]
+                                    },
+                                    "missing": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "by": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "says": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "field",
+                                    "start",
+                                    "end",
+                                    "is",
+                                    "missing",
+                                    "by"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "passages": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "source": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "place": {
+                                      "type": "string"
+                                    },
+                                    "mark": {
+                                      "type": "string"
+                                    },
+                                    "quote": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "source",
+                                    "place",
+                                    "mark",
+                                    "quote"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "sources": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "input",
+                                        "file",
+                                        "person",
+                                        "earlier",
+                                        "read",
+                                        "action",
+                                        "rule",
+                                        "calculation",
+                                        "memory",
+                                        "know_how",
+                                        "package"
+                                      ]
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    },
+                                    "tool": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "receipt": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "document": {
+                                      "type": "object",
+                                      "properties": {
+                                        "page": {
+                                          "type": "string"
+                                        },
+                                        "version": {
+                                          "type": "string"
+                                        },
+                                        "address": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "page",
+                                        "version",
+                                        "address"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "number": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "title",
+                                    "tool",
+                                    "receipt"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "step",
+                              "claims",
+                              "held",
+                              "percent",
+                              "least",
+                              "below",
+                              "became",
+                              "without",
+                              "texts",
+                              "sentences",
+                              "passages",
+                              "sources"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "files": {
                           "type": "array",
                           "items": {
@@ -110022,6 +112054,7 @@
                         "input",
                         "inputFields",
                         "seen",
+                        "sentences",
                         "files",
                         "seenLeftOut",
                         "askedBy",
@@ -110679,6 +112712,254 @@
                             "additionalProperties": false
                           }
                         },
+                        "sentences": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "step": {
+                                "type": "string"
+                              },
+                              "claims": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "held": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "percent": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "least": {
+                                "type": "string"
+                              },
+                              "below": {
+                                "type": "string",
+                                "enum": [
+                                  "person",
+                                  "say_so",
+                                  "try_again"
+                                ]
+                              },
+                              "became": {
+                                "type": "string",
+                                "enum": [
+                                  "enough",
+                                  "said",
+                                  "again",
+                                  "asks",
+                                  "let_go",
+                                  "taken_out",
+                                  "stopped"
+                                ]
+                              },
+                              "without": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "texts": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "field": {
+                                      "type": "string"
+                                    },
+                                    "text": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "field",
+                                    "text"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "sentences": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "field": {
+                                      "type": "string"
+                                    },
+                                    "start": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "end": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "is": {
+                                      "type": "string",
+                                      "enum": [
+                                        "held",
+                                        "none",
+                                        "nothing",
+                                        "unknown"
+                                      ]
+                                    },
+                                    "missing": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "by": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "says": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "field",
+                                    "start",
+                                    "end",
+                                    "is",
+                                    "missing",
+                                    "by"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "passages": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "source": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "place": {
+                                      "type": "string"
+                                    },
+                                    "mark": {
+                                      "type": "string"
+                                    },
+                                    "quote": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "source",
+                                    "place",
+                                    "mark",
+                                    "quote"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "sources": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "input",
+                                        "file",
+                                        "person",
+                                        "earlier",
+                                        "read",
+                                        "action",
+                                        "rule",
+                                        "calculation",
+                                        "memory",
+                                        "know_how",
+                                        "package"
+                                      ]
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    },
+                                    "tool": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "receipt": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "document": {
+                                      "type": "object",
+                                      "properties": {
+                                        "page": {
+                                          "type": "string"
+                                        },
+                                        "version": {
+                                          "type": "string"
+                                        },
+                                        "address": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "page",
+                                        "version",
+                                        "address"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "number": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "title",
+                                    "tool",
+                                    "receipt"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "step",
+                              "claims",
+                              "held",
+                              "percent",
+                              "least",
+                              "below",
+                              "became",
+                              "without",
+                              "texts",
+                              "sentences",
+                              "passages",
+                              "sources"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "files": {
                           "type": "array",
                           "items": {
@@ -111890,6 +114171,7 @@
                         "input",
                         "inputFields",
                         "seen",
+                        "sentences",
                         "files",
                         "seenLeftOut",
                         "askedBy",
@@ -113482,6 +115764,258 @@
                         "null"
                       ]
                     },
+                    "sentences": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "step": {
+                              "type": "string"
+                            },
+                            "claims": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "held": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "percent": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "least": {
+                              "type": "string"
+                            },
+                            "below": {
+                              "type": "string",
+                              "enum": [
+                                "person",
+                                "say_so",
+                                "try_again"
+                              ]
+                            },
+                            "became": {
+                              "type": "string",
+                              "enum": [
+                                "enough",
+                                "said",
+                                "again",
+                                "asks",
+                                "let_go",
+                                "taken_out",
+                                "stopped"
+                              ]
+                            },
+                            "without": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "texts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "field": {
+                                    "type": "string"
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "field",
+                                  "text"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "field": {
+                                    "type": "string"
+                                  },
+                                  "start": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "end": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "is": {
+                                    "type": "string",
+                                    "enum": [
+                                      "held",
+                                      "none",
+                                      "nothing",
+                                      "unknown"
+                                    ]
+                                  },
+                                  "missing": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "by": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "says": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "field",
+                                  "start",
+                                  "end",
+                                  "is",
+                                  "missing",
+                                  "by"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "passages": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "source": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "place": {
+                                    "type": "string"
+                                  },
+                                  "mark": {
+                                    "type": "string"
+                                  },
+                                  "quote": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "source",
+                                  "place",
+                                  "mark",
+                                  "quote"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "sources": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "input",
+                                      "file",
+                                      "person",
+                                      "earlier",
+                                      "read",
+                                      "action",
+                                      "rule",
+                                      "calculation",
+                                      "memory",
+                                      "know_how",
+                                      "package"
+                                    ]
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "tool": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "receipt": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "document": {
+                                    "type": "object",
+                                    "properties": {
+                                      "page": {
+                                        "type": "string"
+                                      },
+                                      "version": {
+                                        "type": "string"
+                                      },
+                                      "address": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "page",
+                                      "version",
+                                      "address"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "number": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "title",
+                                  "tool",
+                                  "receipt"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "step",
+                            "claims",
+                            "held",
+                            "percent",
+                            "least",
+                            "below",
+                            "became",
+                            "without",
+                            "texts",
+                            "sentences",
+                            "passages",
+                            "sources"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "askedAt": {
                       "type": "string",
                       "format": "date-time",
@@ -113643,6 +116177,7 @@
                     "about",
                     "connects",
                     "system",
+                    "sentences",
                     "askedAt",
                     "until",
                     "endsAt",
@@ -114315,6 +116850,258 @@
                             "null"
                           ]
                         },
+                        "sentences": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "step": {
+                                  "type": "string"
+                                },
+                                "claims": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "held": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "percent": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "least": {
+                                  "type": "string"
+                                },
+                                "below": {
+                                  "type": "string",
+                                  "enum": [
+                                    "person",
+                                    "say_so",
+                                    "try_again"
+                                  ]
+                                },
+                                "became": {
+                                  "type": "string",
+                                  "enum": [
+                                    "enough",
+                                    "said",
+                                    "again",
+                                    "asks",
+                                    "let_go",
+                                    "taken_out",
+                                    "stopped"
+                                  ]
+                                },
+                                "without": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "texts": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string"
+                                      },
+                                      "text": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "field",
+                                      "text"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "sentences": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string"
+                                      },
+                                      "start": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "end": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "is": {
+                                        "type": "string",
+                                        "enum": [
+                                          "held",
+                                          "none",
+                                          "nothing",
+                                          "unknown"
+                                        ]
+                                      },
+                                      "missing": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "by": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "says": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "field",
+                                      "start",
+                                      "end",
+                                      "is",
+                                      "missing",
+                                      "by"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "passages": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "place": {
+                                        "type": "string"
+                                      },
+                                      "mark": {
+                                        "type": "string"
+                                      },
+                                      "quote": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "place",
+                                      "mark",
+                                      "quote"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "sources": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "input",
+                                          "file",
+                                          "person",
+                                          "earlier",
+                                          "read",
+                                          "action",
+                                          "rule",
+                                          "calculation",
+                                          "memory",
+                                          "know_how",
+                                          "package"
+                                        ]
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "tool": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "receipt": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "document": {
+                                        "type": "object",
+                                        "properties": {
+                                          "page": {
+                                            "type": "string"
+                                          },
+                                          "version": {
+                                            "type": "string"
+                                          },
+                                          "address": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "page",
+                                          "version",
+                                          "address"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "number": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "title",
+                                      "tool",
+                                      "receipt"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "step",
+                                "claims",
+                                "held",
+                                "percent",
+                                "least",
+                                "below",
+                                "became",
+                                "without",
+                                "texts",
+                                "sentences",
+                                "passages",
+                                "sources"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "askedAt": {
                           "type": "string",
                           "format": "date-time",
@@ -114476,6 +117263,7 @@
                         "about",
                         "connects",
                         "system",
+                        "sentences",
                         "askedAt",
                         "until",
                         "endsAt",

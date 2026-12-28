@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
+import { asksForSources, verdictsFor } from '@nexgile/agent-runtime/testing'
 import { packPackage } from '@nexgile/agent-spec/release'
 import { TryProgress, TryResult, type TryStep } from '@nexgile/agent-spec/studio-link'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
@@ -21,7 +22,7 @@ let server: ReturnType<MadeUpStudio['serve']>
 beforeAll(async () => {
   studio = new MadeUpStudio(systemClock)
   server = studio.serve()
-  t = await createInstallation((text) => lettersSettings(world.settings(text)).replace('https://studio.example.com', `${server.url}\n  orders: [releases, try]`).replace('    timeZone: Europe/Berlin\n', '$&    forTests: true\n'))
+  t = await createInstallation((text) => lettersSettings(world.settings(text)).replaceAll('features: [chat]', 'features: [chat, answer_sources]').replace('https://studio.example.com', `${server.url}\n  orders: [releases, try]`).replace('    timeZone: Europe/Berlin\n', '$&    forTests: true\n'))
   await t.start({ env: t.env, fetch: undefined })
   studio.codes.set('1111-BBBB-CCCC-DDDD', 'Acme GmbH')
   expect(await studioCommand(readStudioCommand(['pair', '--code', '1111-BBBB-CCCC-DDDD'])!, t.settings(), { out: () => {}, err: (text) => console.error(text) }, t.env)).toBe(0)
@@ -42,8 +43,8 @@ const packed = packPackage(lettersFiles())
 if (!packed.ok) throw new Error(JSON.stringify(packed.problems))
 const INPUT = { number: 'L-1', letter: 'Two chairs, please. 93 % order.', earlier: [{ id: 'A-1', text: 'Worth nothing' }, { id: 'A-2', text: 'worth 4 of 5' }] }
 type Order = Extract<Parameters<MadeUpStudio['order']>[0], { do: 'try' }>
-async function tried(more: Partial<Order> = {}): Promise<{ id: string; result: TryResult; steps: Map<string, TryStep>; grew: number[] }> {
-  const id = studio.order({ do: 'try', id: Bun.randomUUIDv7(), link: 5, area: 'finance', start: { workflow: 'letter' }, input: INPUT, ...more }, packed.ok ? packed.archive : new Uint8Array())
+async function tried(more: Partial<Order> = {}, of = packed): Promise<{ id: string; result: TryResult; steps: Map<string, TryStep>; grew: number[] }> {
+  const id = studio.order({ do: 'try', id: Bun.randomUUIDv7(), link: 5, area: 'finance', start: { workflow: 'letter' }, input: INPUT, ...more }, of.ok ? of.archive : new Uint8Array())
   await until('the order is answered', () => studio.answers.has(id), 30_000)
   const answer = studio.answers.get(id)![0]!
   if ('failed' in answer) throw new Error(`${answer.failed}: ${answer.message}`)
@@ -84,4 +85,26 @@ test('a pinned answer of each of them stands there as it is, and nobody is asked
   // the list was asked for, and nothing else
   expect(world.heard.every(({ asked }) => asked[0]!.startsWith('What counts: '))).toBeTrue()
   await expect(tried({ pins: pins({ about: { ...about, class: 'thanks' } }) })).rejects.toThrow(/about/)
+})
+
+test('an answer whose sentences need a source comes with each of them and what says it (SAF-5)', async () => {
+  const files = lettersFiles()
+  const writer = new TextDecoder().decode(files.get('agents/writer.yaml'))
+  files.set('agents/writer.yaml', new TextEncoder().encode(`${writer.trimEnd()}\nsources: { every_sentence: true, below: say_so }\n`))
+  const wants = packPackage(files)
+  const { script } = world
+  world.script = (heard) => {
+    if (asksForSources(heard.told)) return verdictsFor(heard.asked[0]!, { 'Draft one': null, 'You want': 'Two chairs' })
+    return heard.told.includes('You answer the customers') ? JSON.stringify({ answer: 'You want two chairs. Draft one, worth 5 of 5. You get 3 of them for EUR 12.00.' }) : script(heard)
+  }
+  const { result, steps } = await tried({}, wants)
+  expect(result).toMatchObject({ state: 'done' })
+  expect(steps.get('write')!.sentences).toEqual({
+    answer: 1, claims: 3, held: 1, percent: 33, least: '0.8', became: 'said', without: null, more: 0,
+    lines: [
+      { field: 'answer', text: 'You want two chairs.', is: 'held', missing: [], says: '', by: [{ kind: 'input', title: 'What the step was given', tool: null, place: '', quote: expect.stringContaining('Two chairs, please.') }] },
+      { field: 'answer', text: 'Draft one, worth 5 of 5.', is: 'none', missing: expect.any(Array), says: expect.any(String), by: [] },
+      { field: 'answer', text: 'You get 3 of them for EUR 12.00.', is: 'none', missing: ['3', 'EUR 12.00'], says: '', by: [] },
+    ],
+  })
 })

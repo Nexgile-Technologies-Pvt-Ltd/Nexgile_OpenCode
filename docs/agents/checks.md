@@ -1992,6 +1992,30 @@ such an agent becomes money.
 
 <!-- end -->
 
+## Answers that rest on their sources
+
+With [`sources`](sources-of-answers.md) every sentence of an answer needs something that the agent has read. These findings say where that can never
+be reached, or where it says nothing.
+
+<!-- codes: sources -->
+
+### NO_SENTENCES_TO_HOLD
+
+**A warning.** Every sentence of the answer of an agent needs a source, and its answer has no text in it. A number, a yes or one of several words is no sentence. Nothing of this answer is held against what the agent has read, and a reader could think that it was.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   required: [amount, reason]
+-sources: { every_sentence: true }
+ budget:
+```
+
+- **The check says:** Every sentence of the agent "letter-reader" needs a source, and its answer has no field with a text.
+- **Repair:** Take "sources" out in line 32 of agents/letter-reader.yaml, or give "output" in agents/letter-reader.yaml a field with a text, such as "reason".
+
+<!-- end -->
+
 ## Files that a step writes
 
 A [step that writes a file](written-files.md) fills the places of a template, or of a text, with the data that it gets. The check opens each

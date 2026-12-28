@@ -15,3 +15,4 @@ export {
   type AnswerProblem, type AnswerState, type ApprovalPart, type AreaOfTalks, type BeginRequest, type ConversationsOptions, type ConversationView, LONGEST_TITLE, type MessagePart, type MessagesPage, type MessagesView, type MessageTaken, type MessageView,
   MOST_CHARACTERS, type QuestionPart, type SendRequest, type SummaryView, type TalkAgentView, type Talker, type TalkRefusal, type TalkRefused, type TextReader, type UsedInTalk, type WholeSummaryView,
 } from './types.ts'
+export type { HeldPart } from './held.ts'
