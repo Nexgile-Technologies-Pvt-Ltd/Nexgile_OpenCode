@@ -21,6 +21,7 @@ import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, typ
 import { SPECS_MCP_TOOLS, type SpecsMcpToolInput, type SpecsMcpToolName, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { asReader, forModel, isDbUnavailable, UNKNOWN_MODEL, withoutFiles, type ModelReader } from '@nexgile/db'
 import type { z } from 'zod'
+import type { CoworkCall } from '../../cowork/access.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SpecsRequestMeta } from '../../specs/activity.ts'
@@ -72,6 +73,8 @@ export interface McpToolContext {
   studioTurn?: StudioTurnRef | null
   /** TRC-8: the agent job of a `nexgile-specs-agent` token bound to one; absent otherwise. */
   agentJob?: AgentJobRef | null
+  /** CWK-1: the Cowork workspace of a `nexgile-cowork` token (cowork/access.ts); absent otherwise. */
+  cowork?: CoworkCall | null
   /** Records each finished call (audit event, metrics, log); absent in tests that need none. */
   recordCall?: ToolCallRecorder
   /**
@@ -92,11 +95,11 @@ export const modelOfCall = (ctx: Pick<McpToolContext, 'agentTurn' | 'agentJob'>)
 
 /**
  * The one organisation a call may see, or null for every one of the person's: a personal API token's own, and the one
- * whose answer, job, test run or session an agent's token was issued for. What a person may read in another organisation
+ * whose answer, job, test run, session or Cowork workspace a token of the platform was issued for. What a person may read in another organisation
  * does not go to the AI connection of this one, and no tool has to ask an answer's agent which organisation it means.
  */
-export const callOrgOf = (ctx: Pick<McpToolContext, 'principal' | 'agentTurn' | 'agentJob' | 'testTurn' | 'programTurn' | 'studioTurn'>): string | null =>
-  tokenOrgOf(ctx.principal) ?? (ctx.agentTurn ?? ctx.agentJob ?? ctx.testTurn ?? ctx.programTurn ?? ctx.studioTurn)?.orgId ?? null
+export const callOrgOf = (ctx: Pick<McpToolContext, 'principal' | 'agentTurn' | 'agentJob' | 'testTurn' | 'programTurn' | 'studioTurn' | 'cowork'>): string | null =>
+  tokenOrgOf(ctx.principal) ?? (ctx.agentTurn ?? ctx.agentJob ?? ctx.testTurn ?? ctx.programTurn ?? ctx.studioTurn ?? ctx.cowork)?.orgId ?? null
 
 /** What `holdCall` answers: the pending call's id and expiry, or why it could not be kept. */
 export type HeldCallAnswer = { kind: 'held'; id: string; expiresAt: Date; message: string } | { kind: 'refused'; message: string }
@@ -292,6 +295,11 @@ export async function runTool(
   const finish = async <T>(code: string, out: T): Promise<T> => {
     await ctx.recordCall?.({ tool: name, code, durationMs: performance.now() - started, input: args, scope: call.scope })
     return out
+  }
+  // CWK-1: the switches of Cowork's specs, and the person's place in the workspace, count for every call of its sessions
+  if (ctx.cowork?.refusal) {
+    call.scope = { orgId: ctx.cowork.orgId, projectId: null }
+    return finish('feature_disabled', toolError('feature_disabled', ctx.cowork.refusal))
   }
   // AUTO-1: an automation's turn calls only what its run allows (Deny, Confirm until approvals exist, an ended run);
   // RPO-7.2: an area of a long recovery run only what its work needs

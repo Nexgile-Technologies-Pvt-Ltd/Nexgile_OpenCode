@@ -1671,6 +1671,9 @@ The base tables:
   `guest_people()` and `spec_search_languages()` leave such threads out as well. Expand only.
 - `0418_automation_approval_triggers.sql` ([automations.md](../specs/automations.md#triggers)) widens `automations_trigger_check` by the
   triggers of approvals and releases: `review_requested`, `phase_approved`, `phase_reopened` and `release_frozen`. Expand only.
+- `0419_cowork_specs_access.sql` ([cowork-specs-access.md](../security/cowork-specs-access.md)) adds `oauth_tokens.cowork_org_id`
+  and `cowork_workspace_id`, the workspace that a Cowork session's token was made for, and the first-party client
+  `nexgile-cowork`. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

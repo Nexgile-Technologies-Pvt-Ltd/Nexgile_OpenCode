@@ -178,6 +178,7 @@ describe('the routes', () => {
       'runner.codeIndex.report': 'POST /internal/v1/runner/code-index',
       'runner.librarySkills.list': 'GET /internal/v1/runner/library-skills',
       'runner.librarySkills.bundle': 'GET /internal/v1/runner/library-skills/:name/versions/:version/bundle',
+      'runner.specsAccess': 'POST /internal/v1/runner/specs-access',
     })
     for (const r of Object.values(RUNNER_ROUTES)) {
       expect([r.id, r.auth, r.scope]).toEqual([r.id, 'runner', 'none'])

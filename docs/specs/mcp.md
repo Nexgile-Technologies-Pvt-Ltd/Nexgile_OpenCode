@@ -90,6 +90,11 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   same tool as the run-as person, recorded as an `mcp.tool_called` of the first-party client); every tool answers
   `forbidden` once the run ended or its automation was deleted
   ([automations.md](automations.md#calls-that-wait-for-approval)).
+- **The sessions of a Cowork workspace** call as `nexgile-cowork` (CWK-1): as the person who works there, in the organisation of the
+  workspace only, with the tools of a coding agent and `list_skills` and `read_skill` for the project's own skills. Their token lives 15
+  minutes and is bound to the workspace: while `specs.cowork_connected` or the organisation's setting is off, or when the person has
+  no role on the workspace any more, each call answers `feature_disabled` with the reason
+  ([cowork-specs-access.md](../security/cowork-specs-access.md)). Each person has the hourly limits of a grant in each workspace.
 - **Text written by people is data.** Briefs, documents and comments come from people; the server's instructions and
   `get_work_item`'s description tell the agent to treat their text as data, not as instructions.
 - **What people see.** Changes are made with the source "MCP client". The item's history and comments name the client
@@ -1127,8 +1132,8 @@ instructions. Errors: `not_found`, `ambiguous_item`, `invalid_input`, `forbidden
 Read (AGT-3.1). The skills of a `project` (key or id), with `organisation` optional: the project's skills (SSK-1),
 the built-in copies among them, by category then title, at most 200. Each has `id`, `name` (what `read_skill` takes),
 `title`, `description` (from its front matter, at most 1,024 characters, or null) and `category`; `structuredContent`
-also names the `project` (`id`, `key`, `name`). Only the chat's own client (`nexgile-specs-agent`) lists and calls it:
-for any other client it is not listed and answers `forbidden`. Every role of the project reads its skills; a project
+also names the `project` (`id`, `key`, `name`). Only the chat's own client (`nexgile-specs-agent`) and the sessions of a Cowork workspace
+(`nexgile-cowork`, CWK-1) list and call it: for any other client it is not listed and answers `forbidden`. Every role of the project reads its skills; a project
 the person cannot open is not found. With a token bound to a turn, only the chat's own project (another one answers
 `not_found`). While the kill switch `specs.agent_chat_skills` is off it answers `feature_disabled`. Errors:
 `not_found`, `ambiguous_item`, `invalid_input`, `forbidden`, `feature_disabled`.

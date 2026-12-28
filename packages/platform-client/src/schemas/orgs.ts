@@ -104,6 +104,10 @@ export const EgressSettingsChange = EgressSettings.extend({
 export const SpecsWebSearchSettings = z.strictObject({ enabled: z.boolean() })
 export type SpecsWebSearchSettings = z.infer<typeof SpecsWebSearchSettings>
 
+/** CWK-1: whether Cowork workspaces know the spec projects of their repositories by themselves (on in a new organisation). */
+export const CoworkSpecsSettings = z.strictObject({ enabled: z.boolean() })
+export type CoworkSpecsSettings = z.infer<typeof CoworkSpecsSettings>
+
 /** DRD-8: whether the organisation's agent may look at the pictures in knowledge files to describe them (off in a new organisation). */
 export const DescribePicturesSettings = z.strictObject({ enabled: z.boolean() })
 export type DescribePicturesSettings = z.infer<typeof DescribePicturesSettings>
@@ -219,6 +223,25 @@ export const ORG_ROUTES = {
     params: OrgParams,
     body: SpecsWebSearchSettings,
     response: SpecsWebSearchSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.coworkSpecs.get': defineRoute({
+    id: 'orgs.coworkSpecs.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/settings/cowork-specs',
+    params: OrgParams,
+    response: CoworkSpecsSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.coworkSpecs.set': defineRoute({
+    id: 'orgs.coworkSpecs.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/settings/cowork-specs',
+    params: OrgParams,
+    body: CoworkSpecsSettings,
+    response: CoworkSpecsSettings,
     auth: 'session',
     scope: 'org',
   }),

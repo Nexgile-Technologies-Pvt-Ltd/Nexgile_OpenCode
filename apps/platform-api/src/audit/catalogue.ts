@@ -688,6 +688,12 @@ export const AUDIT_ACTIONS = {
     description: "The Specs agent's web search was turned on or off for the organisation (AGT-8).",
     sample: { enabled: false },
   },
+  'org.cowork_specs_changed': {
+    targetType: ORG,
+    details: z.strictObject({ enabled: z.boolean() }),
+    description: 'Whether Cowork workspaces know the spec projects of their repositories by themselves was turned on or off for the organisation (CWK-1).',
+    sample: { enabled: false },
+  },
   'org.describe_pictures_changed': {
     targetType: ORG,
     details: z.strictObject({ enabled: z.boolean() }),

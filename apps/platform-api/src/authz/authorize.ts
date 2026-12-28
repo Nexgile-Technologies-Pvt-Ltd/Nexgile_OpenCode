@@ -50,7 +50,7 @@ import { sqlState, type Db, type FileReader, type OrgTx } from '@nexgile/db'
 import { PERSONAL_SPACE_BLOCKED_ACTIONS, type OrgRole, type SetupHandoverStepName } from '@nexgile/platform-client'
 import type { Principal, RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
-import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
+import { isOwnClient } from '../modules/oauth/own-clients.ts'
 import type { Action } from './actions.ts'
 import { guestProjects, guestStay, type GuestStay } from './guest.ts'
 import { heldStep, type HeldStep } from './handover.ts'
@@ -219,14 +219,14 @@ export function deniedError(decision: Denied, forbiddenMessage?: string): ApiErr
  * The principal single sign-on enforcement applies to, with the key its break-glass use is recorded under: a session
  * the session authenticator made (it sets `identityProviderId`, null for the default provider), a personal API token
  * (never a provider's sign-in) or an OAuth token (HND-06: a grant outlives the session it was allowed in, so it counts
- * as that session's sign-in only until the session's end). Null for everything else: platform-api makes the specs
- * agent's tokens itself, for a turn or a job it has let the person start (SAG-09), so they are no sign-in of anybody.
+ * as that session's sign-in only until the session's end). Null for everything else: platform-api makes the tokens of
+ * its own clients itself, for a turn, a job or a workspace it has let the person into (SAG-09, CWK-1), so they are no sign-in of anybody.
  */
 function ssoSubject(principal: Principal): { identityProviderId: string | null; principalKey: string } | null {
   if (principal.kind === 'user') return principal.identityProviderId === undefined ? null : { identityProviderId: principal.identityProviderId, principalKey: `session:${principal.sessionId}` }
   if (principal.kind === 'api_token' && principal.tokenKind === 'personal') return { identityProviderId: null, principalKey: `token:${principal.tokenId}` }
   if (principal.kind === 'oauth') {
-    if (principal.clientId === INTERNAL_AGENT_CLIENT_ID) return null
+    if (isOwnClient(principal.clientId)) return null
     return { identityProviderId: principal.identityProviderId ?? null, principalKey: `oauth:${principal.grantId}` }
   }
   return null

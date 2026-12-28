@@ -21,6 +21,7 @@
  * POST /internal/v1/runner/code-index       runner.codeIndex.report      the session token (CIX-5)
  * GET  /internal/v1/runner/library-skills    runner.librarySkills.list    the session token (SAG-03)
  * GET  /internal/v1/runner/library-skills/:name/versions/:version/bundle  runner.librarySkills.bundle  the session token (SAG-03)
+ * POST /internal/v1/runner/specs-access     runner.specsAccess           the session token (CWK-1)
  *
  * The credential names the runner instance, its workspace and organisation: no path, query or body field does. A
  * refused credential answers 401 `unauthenticated` with `details.reason`, one of `RUNNER_AUTH_REFUSALS`.
@@ -63,6 +64,7 @@ import { SOURCE_SIGN_INS_ROUTE, SourceSignInRecordRequest, SourceSignInRecordRes
 import { AI_SETTINGS_ROUTE, RunnerAiSettingsResponse } from './ai-settings.ts'
 import { CODE_INDEX_REPORT_ROUTE, CodeIndexContentReport, CodeIndexContentReportResponse } from './code-index.ts'
 import { LIBRARY_SKILLS_ROUTE, RUNNER_LIBRARY_BUNDLE_CONTENT_TYPE, RunnerLibraryBundleParams, RunnerLibrarySkillList } from './skills-library.ts'
+import { RunnerSpecsAccess, RunnerSpecsAccessRequest, SPECS_ACCESS_ROUTE } from './specs-access.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
 export const RUNNER_AUTH_REFUSALS = ['token_invalid', 'token_used', 'token_expired', 'token_revoked', 'instance_stopped'] as const
@@ -254,5 +256,16 @@ export const RUNNER_ROUTES = {
     response: { kind: 'stream', contentTypes: [RUNNER_LIBRARY_BUNDLE_CONTENT_TYPE] },
     auth: 'runner',
     scope: 'none',
+  }),
+  // CWK-1: the projects a workspace's repositories belong to, for one person there, with an access for the calls of their sessions.
+  'runner.specsAccess': defineRoute({
+    id: 'runner.specsAccess',
+    method: 'POST',
+    path: `/internal/v1/runner/${SPECS_ACCESS_ROUTE}`,
+    body: RunnerSpecsAccessRequest,
+    response: RunnerSpecsAccess,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
 } as const

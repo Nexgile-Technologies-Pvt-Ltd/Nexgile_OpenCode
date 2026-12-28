@@ -247,6 +247,7 @@ import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { registerSourceSignInJobs } from './modules/source-sign-ins/jobs.ts'
 import { registerSsoJobs } from './modules/sso/jobs.ts'
 import { ensureFirstPartyClient, FIRST_PARTY_SEED } from './modules/oauth/clients.ts'
+import { COWORK_CLIENT_ID, ensureCoworkClient } from './modules/oauth/cowork.ts'
 import { ensureInternalAgentClient, INTERNAL_AGENT_CLIENT_ID } from './modules/oauth/internal-agent.ts'
 import { registerOAuthJobs } from './modules/oauth/jobs.ts'
 import { registerOAuthExportPart } from './modules/oauth/export.ts'
@@ -415,6 +416,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       if (await ensureFirstPartyClient(db)) logger.warn('The first-party OAuth client was missing and has been added again', { event: 'oauth_first_party_restored', client_id: FIRST_PARTY_SEED.id })
       // SAG-09: the Ask the agent chat's client (migration 0073)
       if (await ensureInternalAgentClient(db)) logger.warn('The first-party OAuth client was missing and has been added again', { event: 'oauth_first_party_restored', client_id: INTERNAL_AGENT_CLIENT_ID })
+      // CWK-1: the client of a Cowork workspace's sessions (migration 0419)
+      if (await ensureCoworkClient(db)) logger.warn('The first-party OAuth client was missing and has been added again', { event: 'oauth_first_party_restored', client_id: COWORK_CLIENT_ID })
     } catch (err) {
       logger.warn('The first-party OAuth client could not be checked', { event: 'oauth_first_party_check_failed', err })
     }
@@ -623,10 +626,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.agent_chat.turns', () => stopAgentChatTurns())
     deps.lifecycle.onShutdown('studio.assistant.turns', () => stopAssistantTurns())
     const removeChatEgress = registerRunnerEgressHosts('specs_agent', () => egressHostsOf(config.specsAgent.mcpUrl))
+    // CWK-1: and so do the sessions of a Cowork workspace, with the access of the person who works there
+    const removeCoworkEgress = registerRunnerEgressHosts('interactive', () => egressHostsOf(config.specsAgent.mcpUrl))
     // STU-3: Studio's assistant calls the same address for its tools
     const removeStudioEgress = registerRunnerEgressHosts('studio_agent', () => egressHostsOf(config.specsAgent.mcpUrl))
     deps.lifecycle.onShutdown('specs.agent_chat.egress_hosts', async () => {
       removeChatEgress()
+      removeCoworkEgress()
       removeStudioEgress()
     })
     // TST-4.2: Run with agent (started by the API; each execution's turn is run and waited for by the worker)

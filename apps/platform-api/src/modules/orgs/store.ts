@@ -493,6 +493,29 @@ export class OrgStore {
     return enabled
   }
 
+  /** CWK-1: whether Cowork workspaces know the spec projects of their repositories by themselves (`settings.specs.cowork`; absent: on). */
+  async coworkSpecs(tx: OrgTx): Promise<boolean> {
+    const rows = await tx.named('orgs.cowork_specs_get')<{ enabled: unknown }>`
+      select settings->'specs'->'cowork' as enabled from organizations where id = ${tx.orgId} and deleted_at is null`
+    if (rows.length === 0) throw new ApiError('not_found')
+    return rows[0]?.enabled !== false
+  }
+
+  /** CWK-1: turn it on or off; `org.cowork_specs_changed` when it changed. A session that runs is refused at its next call. */
+  async setCoworkSpecs(tx: OrgTx, actor: Actor, enabled: boolean): Promise<boolean> {
+    const rows = await tx.named('orgs.cowork_specs_lock')<{ enabled: unknown }>`
+      select settings->'specs'->'cowork' as enabled from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    if (rows.length === 0) throw new ApiError('not_found')
+    const before = rows[0]?.enabled !== false
+    if (before === enabled) return enabled
+    await tx.named('orgs.cowork_specs_set')`
+      update organizations
+      set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || jsonb_build_object('cowork', ${enabled}::boolean), true)
+      where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.cowork_specs_changed', { type: 'organization', id: tx.orgId }, { enabled })
+    return enabled
+  }
+
   /** DRD-8: whether the organisation's agent may look at pictures in knowledge files (`settings.specs.describePictures`; absent: no). */
   async describePictures(tx: OrgTx): Promise<boolean> {
     return describePicturesAllowed(tx)

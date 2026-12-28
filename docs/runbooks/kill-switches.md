@@ -2609,6 +2609,17 @@ platform's key (`PLATFORM_HOSTED_MODEL_API_KEY`); without the key the flag chang
 - **Back on**: `set specs.hosted_model --enabled true` (with the earlier `--percent` or allow-list). Runbook:
   [../cloud/organisation-ai.md](../cloud/organisation-ai.md#nexgiles-model).
 
+### specs.cowork_connected
+
+- **When**: the specs that a Cowork workspace knows by itself (CWK-1) misbehave: somebody reads what they may not, sessions fail
+  because of it, or the Specs MCP server gets too many calls from workspaces.
+- **What people see**: a session that runs is refused at its next call ("The specs in Cowork are turned off for now"), new sessions get
+  neither the source nor the line that names the project, and "@" finds no items. **Keeps working**: everything else of Cowork, a
+  `nexgile-specs` source that somebody connected by hand, coding agents outside of Cowork, and Specs itself.
+- **Command and back on**: `kill specs.cowork_connected` (or `set specs.cowork_connected --deny-org <slug>` for one organisation), then
+  `set specs.cowork_connected --enabled true`. Calls are refused at the next flag read (10 seconds). What the access may do:
+  [cowork-specs-access.md](../security/cowork-specs-access.md).
+
 ### specs.new_screens
 
 Not a kill switch: the rollout of the new screens of Specs (UIK-1, plan #1848), off by default until all of them are there

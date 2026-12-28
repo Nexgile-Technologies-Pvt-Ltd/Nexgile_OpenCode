@@ -2462,6 +2462,16 @@ export const FLAGS = [
     enforcedIn: 'knowledge/recordings/uploads.ts (checkRecordings, for each upload) and knowledge/recordings/job.ts (a queued run ends, and nothing new is queued)',
   },
   {
+    key: 'specs.cowork_connected',
+    description:
+      "A Cowork workspace knows the spec projects of its repositories by itself (CWK-1): the runner gets the names of those that the person can open and a short access for their sessions' calls. Off: new sessions get neither the source nor the line that names it, a session that runs is refused at its next call (feature_disabled), and everything else of Cowork works on. A source that somebody connected by hand is not touched.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    enforcedIn: 'cowork/access.ts (what the runner is told, and every call of its access on /mcp), per organisation and person; the runner hears of it with its heartbeat (apps/cloud-runner/src/specs-connection.ts)',
+  },
+  {
     key: 'specs.new_screens',
     description:
       'The new screens of Specs (UIK-1, plan #1848): one menu with eight places, one page bar of a single line and the pages built with them. Off by default until all of them are there (SHL-6, #1883); it is turned on for one organisation at a time to look at them. It changes only what the web app draws: no route, right or stored text depends on it. Off: the screens of before, with the same data.',

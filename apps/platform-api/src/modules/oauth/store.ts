@@ -22,7 +22,9 @@ import type { OAuthClientKind, OAuthResourcePath, OAuthScope } from '@nexgile/pl
 import { OAUTH_MAX_LIVE_GRANTS, OAUTH_RESOURCE_PATHS, OAUTH_SCOPES } from '@nexgile/platform-client'
 import type { Db, ModelReader, Tx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
+import { COWORK_CLIENT_ID } from './cowork-client.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from './internal-agent-client.ts'
+import { OWN_CLIENT_IDS } from './own-clients.ts'
 import { textArray } from './clients.ts'
 import { verifyPkce } from './pkce.ts'
 import { accessExpiry, CODE_TTL_SECONDS, familyEnd, hashCredential, newCredential, REFRESH_REUSE_GRACE_SECONDS, REQUEST_TTL_SECONDS, refreshExpiry, type TokenLifetimes } from './tokens.ts'
@@ -316,7 +318,7 @@ async function revokeBeyondLimit(tx: Tx, audit: AuditSink, g: UpsertGrant): Prom
   const over = await tx.named('oauth.grant.over_limit')<{ id: string; client_id: string; client_kind: OAuthClientKind }>`
     select g.id, g.client_id, c.kind as client_kind
     from oauth_grants g join oauth_clients c on c.id = g.client_id
-    where g.user_id = ${g.userId} and g.revoked_at is null and g.client_id <> ${INTERNAL_AGENT_CLIENT_ID}
+    where g.user_id = ${g.userId} and g.revoked_at is null and g.client_id <> all (${textArray(OWN_CLIENT_IDS)}::text[])
     order by coalesce(g.last_used_at, g.created_at) desc, g.id
     offset ${MAX_LIVE_GRANTS - 1}`
   for (const old of over) {
@@ -393,10 +395,20 @@ export async function issueAccessOnly(
     agentJob?: { orgId: string; jobId: string }
     /** SRC-15: the AI connection its session runs on. */
     model?: ModelReader
+    /** CWK-1: the Cowork workspace whose sessions call with it. */
+    cowork?: { orgId: string; workspaceId: string }
   },
 ): Promise<string> {
   const accessToken = newCredential('access')
   const turn = i.agentChat
+  if (i.cowork) {
+    if (turn || i.testAgent || i.agentJob) throw new RangeError('a token is for a Cowork workspace or for an agent of Specs, not both')
+    await tx.named('oauth.token.issue_access_cowork')`
+      insert into oauth_tokens (token_hash, grant_id, kind, resource, scopes, family_id, created_at, expires_at, absolute_expires_at, cowork_org_id, cowork_workspace_id)
+      values (${hashCredential(accessToken)}, ${i.grantId}, 'access', ${i.resource}, ${textArray(i.scopes)}::text[], ${randomUUID()}, ${i.now}, ${i.expiresAt}, ${i.expiresAt},
+              ${i.cowork.orgId}::uuid, ${i.cowork.workspaceId}::uuid)`
+    return accessToken
+  }
   if (i.testAgent) {
     if (turn) throw new RangeError('a token is bound to a chat turn or to a test agent turn, not both')
     const t = i.testAgent
@@ -460,6 +472,20 @@ export async function agentJobOfToken(db: Db, hash: Buffer): Promise<{ orgId: st
   )
   const r = rows[0]
   return r?.orgId && r.jobId ? { orgId: r.orgId, jobId: r.jobId, ...(r.model ? { model: r.model } : {}) } : null
+}
+
+/** The Cowork workspace that a token was made for (CWK-1), or null for any other token. */
+export async function coworkWorkspaceOf(db: Db, hash: Buffer): Promise<{ orgId: string; workspaceId: string } | null> {
+  const rows = await db.system(
+    'oauth.verify',
+    (tx) => tx.named('oauth.token.cowork')<{ orgId: string | null; workspaceId: string | null }>`
+      select t.cowork_org_id as "orgId", t.cowork_workspace_id as "workspaceId"
+      from oauth_tokens t join oauth_grants g on g.id = t.grant_id
+      where t.token_hash = ${hash} and t.kind = 'access' and g.client_id = ${COWORK_CLIENT_ID}`,
+    { name: 'oauth.token.cowork' },
+  )
+  const r = rows[0]
+  return r?.orgId && r.workspaceId ? { orgId: r.orgId, workspaceId: r.workspaceId } : null
 }
 
 /** The token endpoint's refusals (RFC 6749 §5.2, RFC 8707 `invalid_target`). */

@@ -119,6 +119,7 @@
  */
 import { AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES, AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES } from '@nexgile/platform-client'
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_PROGRAM_ONLY_TOOLS, SPECS_MCP_STUDIO_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
+import { COWORK_CLIENT_ID } from '../modules/oauth/cowork-client.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
 
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
@@ -251,6 +252,9 @@ const ONE_TURN_ONLY: ReadonlySet<string> = new Set([...SPECS_MCP_TEST_ONLY_TOOLS
 /** A tool that only a test agent turn (TST-4), a session through a program (DBR-10) or an answer of Studio's assistant (STU-3) lists and calls. */
 export const isTestOnlyTool = (tool: string): boolean => ONE_TURN_ONLY.has(tool)
 
+/** CWK-1: what the sessions of a Cowork workspace have besides a coding agent's tools: the project's skills, which are nowhere on the workspace's disk. */
+const COWORK_AGENT_TOOLS: ReadonlySet<string> = new Set<SpecsMcpToolName>(['list_skills', 'read_skill'])
+
 export const CLIENT_TOOL_ALLOW_LIST: Readonly<Record<string, readonly string[]>> = Object.freeze({
   [SPECS_AGENT_CLIENT_ID]: Object.freeze([...SPECS_AGENT_READ_TOOLS, ...SPECS_AGENT_WRITE_TOOLS]),
 })
@@ -290,6 +294,9 @@ export const OPENED_FOR_A_TURN: ReadonlySet<string> = new Set<SpecsMcpToolName>(
 /** AGT-4.2: a tool only the Ask the agent chat's client lists and calls, with or without a turn. */
 export const isAgentOnlyTool = (tool: string): boolean => (SPECS_MCP_AGENT_ONLY_TOOLS as readonly string[]).includes(tool)
 
+/** Whether a tool of the product's own agents is not `clientId`'s: nobody has one but the agent of Specs, and Cowork those of `COWORK_AGENT_TOOLS`. */
+export const keptForAgent = (clientId: string, tool: string): boolean => isAgentOnlyTool(tool) && clientId !== SPECS_AGENT_CLIENT_ID && !(clientId === COWORK_CLIENT_ID && COWORK_AGENT_TOOLS.has(tool))
+
 /**
  * The tools `clientId` may call at most (its scopes may narrow them further), or null for every tool. With `scopes`, a
  * listed client's write tools are kept only when they hold `specs:write`.
@@ -303,11 +310,11 @@ export function allowedToolsOf(clientId: string, scopes?: readonly string[]): re
 
 /**
  * True when `clientId` may call `tool` by the allow-list (scopes are checked apart; with `scopes`, as `allowedToolsOf`).
- * A chat-only or agent-only tool is the chat's client's alone.
+ * A chat-only or agent-only tool is the chat's client's alone, but for Cowork's two (`keptForAgent`).
  */
 export function clientMayCall(clientId: string, tool: string, scopes?: readonly string[]): boolean {
   const allowed = allowedToolsOf(clientId, scopes)
-  if (allowed === null) return !isChatOnlyTool(tool) && !isAgentOnlyTool(tool) && !isTestOnlyTool(tool)
+  if (allowed === null) return !isChatOnlyTool(tool) && !keptForAgent(clientId, tool) && !isTestOnlyTool(tool)
   return allowed.includes(tool)
 }
 

@@ -9,6 +9,8 @@
  * PUT    /api/v1/orgs/:orgId/settings/egress                orgs.egress.set           org.update
  * GET    /api/v1/orgs/:orgId/settings/specs-web-search      orgs.specsWebSearch.get   org.read (AGT-8)
  * PUT    /api/v1/orgs/:orgId/settings/specs-web-search      orgs.specsWebSearch.set   org.update (AGT-8)
+ * GET    /api/v1/orgs/:orgId/settings/cowork-specs          orgs.coworkSpecs.get      org.read (CWK-1)
+ * PUT    /api/v1/orgs/:orgId/settings/cowork-specs          orgs.coworkSpecs.set      org.update (CWK-1)
  * GET    /api/v1/orgs/:orgId/settings/describe-pictures     orgs.describePictures.get org.read (DRD-8)
  * PUT    /api/v1/orgs/:orgId/settings/describe-pictures     orgs.describePictures.set org.update (DRD-8)
  * GET    /api/v1/orgs/:orgId/settings/time-zone             orgs.timeZone.get         org.read (TRC-4)
@@ -134,6 +136,8 @@ export function orgHandlers(
   'orgs.egress.set': HandlerDef<Routes['orgs.egress.set']>
   'orgs.specsWebSearch.get': HandlerDef<Routes['orgs.specsWebSearch.get']>
   'orgs.specsWebSearch.set': HandlerDef<Routes['orgs.specsWebSearch.set']>
+  'orgs.coworkSpecs.get': HandlerDef<Routes['orgs.coworkSpecs.get']>
+  'orgs.coworkSpecs.set': HandlerDef<Routes['orgs.coworkSpecs.set']>
   'orgs.describePictures.get': HandlerDef<Routes['orgs.describePictures.get']>
   'orgs.describePictures.set': HandlerDef<Routes['orgs.describePictures.set']>
   'orgs.timeZone.get': HandlerDef<Routes['orgs.timeZone.get']>
@@ -291,6 +295,25 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         return { enabled: await store.setSpecsWebSearch(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
+      },
+    },
+
+    // CWK-1: whether Cowork workspaces know the spec projects of their repositories by themselves
+    'orgs.coworkSpecs.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { enabled: await store.coworkSpecs(orgScope(ctx).tx) }
+      },
+    },
+
+    'orgs.coworkSpecs.set': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return { enabled: await store.setCoworkSpecs(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
       },
     },
 

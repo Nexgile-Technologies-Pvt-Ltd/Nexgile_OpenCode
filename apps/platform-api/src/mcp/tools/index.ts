@@ -84,7 +84,7 @@ import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mc
 import { opensOnDemand, searchesAllCode } from '../../specs/agent-jobs/project-repositories.ts'
 import { CODE_RELEASES_FLAG } from '../../specs/releases/code.ts'
 import { turnHidesTool } from '../agent-turn.ts'
-import { allowedToolsOf, clientMayCall, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, OPENED_FOR_A_TURN, REPORT_SECURITY_FINDING, SPECS_AGENT_CLIENT_ID, SPECS_PROGRAM_TOOLS, SPECS_STUDIO_TOOLS, SPECS_TEST_AGENT_TOOLS, SYSTEM_TOOL } from '../client-tools.ts'
+import { allowedToolsOf, clientMayCall, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, keptForAgent, OPENED_FOR_A_TURN, REPORT_SECURITY_FINDING, SPECS_AGENT_CLIENT_ID, SPECS_PROGRAM_TOOLS, SPECS_STUDIO_TOOLS, SPECS_TEST_AGENT_TOOLS, SYSTEM_TOOL } from '../client-tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { askQuestionsTool } from './ask-questions.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
@@ -350,7 +350,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
     testTurnTool(name) &&
     !(isChatOnlyTool(name) && !ctx.agentTurn && !ctx.studioTurn) &&
     !openWithoutTurn(name) &&
-    !(isAgentOnlyTool(name) && ctx.principal.clientId !== SPECS_AGENT_CLIENT_ID) &&
+    !keptForAgent(ctx.principal.clientId, name) &&
     !turnHidesTool(ctx.agentTurn ?? null, name)
   // KB-4: the items done in a range of dates only while its kill switch is on (for the turn's organisation when there is a turn)
   const doneOff = (name: string) => name === 'list_done_work_items' && !doneWorkItemsOn(deps, ctx, ctx.agentTurn?.orgId)
@@ -517,7 +517,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
     switchedOff,
     readsOnly,
   )
-  installToolList(server, ctx.agentTurn != null)
+  installToolList(server, ctx.agentTurn != null || ctx.cowork != null)
 }
 
 /** GRN-7: what a write tool called in a Plan first turn answers (`insufficient_scope`). */

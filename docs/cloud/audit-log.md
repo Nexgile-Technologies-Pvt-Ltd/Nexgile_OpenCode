@@ -322,6 +322,7 @@ audit rows until retention or OPS-07 removes them.
 | `org.updated` | `organization` | `fields`, `slug` | `org.updated` (org) | An organisation's name or slug changed (the slug change is recorded, the name is not). |
 | `org.egress_changed` | `organization` | `added`, `removed`, `count` |  | The organisation's egress allow list changed: the hosts added and removed. |
 | `org.specs_web_search_changed` | `organization` | `enabled` |  | The Specs agent's web search was turned on or off for the organisation (AGT-8). |
+| `org.cowork_specs_changed` | `organization` | `enabled` |  | Whether Cowork workspaces know the spec projects of their repositories by themselves was turned on or off for the organisation (CWK-1). |
 | `org.describe_pictures_changed` | `organization` | `enabled` |  | The agent was allowed to look at the pictures in knowledge files to describe them, or no longer (DRD-8). |
 | `org.time_zone_changed` | `organization` | `time_zone` |  | The time zone whose calendar decides which day it is for the organisation was chosen, or taken back to UTC (TRC-4). |
 | `org.refuse_secret_files_changed` | `organization` | `enabled` |  | A file with a line that looks like a secret is refused as a whole, or read without that line again (DRD-9). |

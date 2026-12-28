@@ -218,6 +218,8 @@ export const FLAG_KEYS = [
   'specs.knowledge_relay',
   'specs.knowledge_connected_sources',
   'specs.knowledge_recordings',
+  // CWK-1: a Cowork workspace knows the projects of its repositories by itself
+  'specs.cowork_connected',
   // UIK-1: the new screens of Specs, off until all of them are there (SHL-6)
   'specs.new_screens',
   'cloud.uploads',

@@ -9,6 +9,7 @@
  */
 import type { Db, Tx } from '@nexgile/db'
 import type { AgentPromptToolPolicy, OrgRole } from '@nexgile/platform-client'
+import { coworkWorkspaceOfToken } from '../modules/oauth/cowork.ts'
 import type { ApiTokenPrincipal, OAuthPrincipal } from '../http/context.ts'
 import { findSession } from '../specs/lost-programs/store.ts'
 import { agentChatTurnOfToken, agentJobOfToken, testAgentTurnOfToken } from '../modules/oauth/store.ts'
@@ -76,6 +77,8 @@ export interface McpStore {
   studioTurn?(accessToken: string): Promise<StudioTurnRef | null>
   /** TRC-8: the agent job a `nexgile-specs-agent` access token was issued for, or null (absent: none). */
   agentJob?(accessToken: string): Promise<AgentJobRef | null>
+  /** CWK-1: the Cowork workspace that a `nexgile-cowork` access token was made for, or null (absent: none). */
+  coworkWorkspace?(accessToken: string): Promise<{ orgId: string; workspaceId: string } | null>
   /**
    * GRN-7: whether an Ask the agent turn is a Plan first one (its answer's `plan_only`): read only when such a turn's
    * read-only token calls a write tool, to answer `insufficient_scope` (absent: never).
@@ -253,6 +256,7 @@ export function dbMcpStore(db: Db): McpStore {
       )
       return row ? { ...row, orgId: bound.orgId, chatId: bound.agentRunId, messageId: bound.executionId } : null
     },
+    coworkWorkspace: (accessToken) => coworkWorkspaceOfToken(db, accessToken),
     async agentJob(accessToken) {
       const job = isCredential(accessToken, 'access') ? await agentJobOfToken(db, hashCredential(accessToken)) : null
       if (!job) return null

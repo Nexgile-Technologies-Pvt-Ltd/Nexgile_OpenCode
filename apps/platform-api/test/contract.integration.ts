@@ -263,6 +263,14 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const o = await shared()
     return o.c.call('orgs.specsWebSearch.set', { params: { orgId: o.orgId }, body: { enabled: true } })
   },
+  'orgs.coworkSpecs.get': async () => {
+    const o = await shared()
+    return o.c.call('orgs.coworkSpecs.get', { params: { orgId: o.orgId } })
+  },
+  'orgs.coworkSpecs.set': async () => {
+    const o = await shared()
+    return o.c.call('orgs.coworkSpecs.set', { params: { orgId: o.orgId }, body: { enabled: true } })
+  },
   'orgs.delete': async () => {
     const o = await newOrg('delete')
     return o.c.call('orgs.delete', { params: { orgId: o.orgId }, body: { confirmSlug: o.slug } })
