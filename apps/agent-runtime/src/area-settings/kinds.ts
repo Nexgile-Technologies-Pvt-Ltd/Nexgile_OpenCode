@@ -14,12 +14,13 @@ import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, pro
 import { channelsKind } from './channels.ts'
 import { connectionsKind, serverRules, type ServerRules } from './connections.ts'
 import { modelConnectionsKind, problemsWith } from './model-connections.ts'
+import type { WorkLook } from '../work-look.ts'
 import type { SettingOfPages } from './names.ts'
 
 const JUDGE = 'judge'
-type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'observationDays' | 'pageOwners' | 'testsFromCases'>
+type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'observationDays' | 'pageOwners' | 'testsFromCases' | 'work'>
 const WITHOUT_AREA: OfArea = {
-  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], testsFromCases: false,
+  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], testsFromCases: false, work: {},
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
@@ -165,6 +166,17 @@ export function areaSettingKinds({ areas, checks, models, development, signIn }:
       isInFile: isInFile('testsFromCases'),
       read: (_id, value) => readValue(AREA_VALUES.testsFromCases, value),
       write: (value) => value,
+    }),
+    // a name, a colour and some words: it gives no right and changes no rule
+    work: oneKind<WorkLook>({
+      isThere: (id) => byId.get(id)?.features.includes('chat') ?? false,
+      console: { how: 'free' },
+      second: 'never',
+      forRuns: 'at_once',
+      ofFile: ofFile('work'),
+      isInFile: isInFile('work'),
+      read: (_id, value) => readValue(AREA_VALUES.work, value),
+      write: (value) => ({ ...withoutMissing(value) }),
     }),
   } satisfies Record<SettingOfPages, SettingKind>
 }

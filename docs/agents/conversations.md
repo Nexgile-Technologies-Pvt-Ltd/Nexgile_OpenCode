@@ -13,6 +13,9 @@ chat:
   max_turns: 100
   budget: { money: { amount: "2.00", currency: EUR } }
   history: { last: 8, older: summary }   # can be left out: this is what holds then
+  examples:                              # can be left out
+    - Has the invoice inv-1001 been paid?
+    - A customer sends something back. What are the rules?
 ```
 
 | Field | Means |
@@ -23,6 +26,7 @@ chat:
 | `max_turns` | The most messages of the person in one conversation. After them, a new one begins |
 | `budget` | What one conversation may cost, from its first message to its last. The `budget` of the agent holds for each answer beside it |
 | `history` | What the agent [still knows of a long conversation](#a-long-conversation). `last`: so many messages before the new one it hears word for word (1 to 50, 8 without it). `older`: it hears a `summary` of those before them, or they are `left_out`. `model`: the role of the model that writes the summary; without it, the one of the agent. The [labels](models.md#labels) that the agent asks for hold for it too |
+| `examples` | Up to three questions with which people can begin, of 200 characters at most. The [page for employees](work.md) shows them beside the name and the `description` of the agent. A press puts one into the message, where the person can still change it |
 
 - **Nobody gives an input.** An agent with `input` can be talked with too. It has to ask for what it needs. Only a [memory](memory.md) that is about a field of the input is not possible there: nobody could say whose memory it is.
 - **It answers in words.** The shape in `output` holds in a workflow, not in a conversation.
@@ -179,15 +183,21 @@ For `keep` after the last message, or for the `recordDays` of the area when they
 - When nothing is left of a conversation, neither a message nor a summary, it is deleted.
 - An answer that has read a file that is deleted now cannot be tried again.
 
+## Find a conversation again
+
+`GET /conversations?search=never came` gives the conversations of the person in which all of these words stand, in any order: in the title, in what they wrote, in an answer, or in the name of a file. Small and capital letters and accents do not count, so `muller` finds "Müller". Each answer has an `excerpt` with some words around the place, or null when the title has them all.
+
+What was said is encrypted with the key of its case, so no index holds a word of it. The Runtime opens the conversations of this one person, the newest first, and looks. After a second and a half it answers with what it has found and a `next` from which the next request goes on. So a page can have few entries or none and still a `next`: only `next: null` means that nobody has to look any more. What the area hides is found as the person reads it, and the words of a search stand in no log.
+
 ## Over HTTP
 
 For people who are signed in, below `/api/v1/areas/<area>`. An access key cannot talk with an agent, because nobody would be there whose rights count. [`runtime-openapi.json`](runtime-openapi.json) has every field with an example.
 
 | Request | Does |
 | --- | --- |
-| `GET /chat-agents` | The agents with which I can talk |
+| `GET /chat-agents` | The agents with which I can talk, with the questions of their files and how long a conversation is kept |
 | `POST /conversations` `{ package, agent, text, files }` | Begins one with its first message |
-| `GET /conversations` | Mine, the newest first |
+| `GET /conversations` | Mine, the newest first. With `search=…` those in which [all of these words](#find-a-conversation-again) stand |
 | `GET /conversations/<id>` | One of mine, without its messages |
 | `PATCH /conversations/<id>` `{ title }` | Another title. The first one is made from the first message, by no model |
 | `POST /conversations/<id>/messages` `{ text, files }` | The next message, at most 100,000 characters. `files` can be left out, and `text` when there are files |

@@ -52,6 +52,7 @@ import { studioRoutes } from './studio.ts'
 import { telemetryRoutes } from './telemetry.ts'
 import { toolRoutes } from './tools.ts'
 import { troubleRoutes } from './troubles.ts'
+import { workRoutes } from './work.ts'
 import { workerRoutes } from './worker.ts'
 
 export const ROUTES: readonly Route[] = [
@@ -97,6 +98,7 @@ export const ROUTES: readonly Route[] = [
   ...fileRoutes,
   ...filePageRoutes,
   ...conversationRoutes,
+  ...workRoutes,
   ...runRoutes,
   ...findRunRoutes,
   ...runPictureRoutes,

@@ -11,7 +11,7 @@ import { FINAL_RUN_STATES, type RunFilter, type RunState, type StarterKind } fro
 /** The runs with an error, as the list of the Console has always had them. */
 export const BAD_RUN_STATES = ['failed', 'overdue'] as const satisfies readonly RunState[]
 
-export interface RunFinder extends Pick<RunFilter, 'package' | 'workflow' | 'states' | 'endedAfter' | 'forPerson'> {
+export interface RunFinder extends Pick<RunFilter, 'package' | 'workflow' | 'states' | 'endedAfter' | 'forPerson' | 'onlyCases'> {
   /** Made at this time or later. */
   from?: Date
   /** Made before this time. */
@@ -64,7 +64,7 @@ function ownRuns(tx: AreaTx, { kind, id }: NonNullable<RunFinder['who']>, orStar
 function thatFit(tx: AreaTx, finder: RunFinder): SqlFragment {
   const part = partOf(tx)
   const nothing = part``
-  const { package: name, workflow, states, endedAfter, agent, releaseId, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag, text } = finder
+  const { package: name, workflow, states, endedAfter, agent, releaseId, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag, text, onlyCases } = finder
   const uses = [agent === undefined ? [] : [`agent:${agent}`], model === undefined ? [] : [`model:${model}`], tool === undefined ? [] : [`tool:${tool}`]].flat()
   return part`true
     ${name === undefined ? nothing : part`and f.package = ${name}`}
@@ -78,6 +78,7 @@ function thatFit(tx: AreaTx, finder: RunFinder): SqlFragment {
     ${dearerThanUsd === undefined ? nothing : part`and f.cost_usd > ${dearerThanUsd}::numeric`}
     ${who === undefined ? nothing : part`and f.run_id in (${ownRuns(tx, who, true)})`}
     ${endedAfter === undefined ? nothing : part`and f.run_id in (select id from runs where area_id = ${tx.area} and ended_at > ${endedAfter} and record_deleted_by is null)`}
+    ${onlyCases ? part`and f.workflow not like 'chat:%' and f.run_id in (select id from runs where area_id = ${tx.area} and parent_run_id is null)` : nothing}
     ${tag === undefined ? nothing : part`and f.run_id in (select run_id from run_tags where area_id = ${tx.area} and tag = ${tag})`}
     ${text === undefined ? nothing : part`and (f.case_id in (select id from cases where area_id = ${tx.area} and search_key ^@ lower(${text})) or f.run_id in (
       select id from runs where area_id = ${tx.area} and search_subject ^@ lower(${text})

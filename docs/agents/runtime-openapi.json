@@ -57608,13 +57608,33 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "examples": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "keepMs": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
                           "package",
                           "agent",
                           "title",
-                          "description"
+                          "description",
+                          "examples",
+                          "keepMs"
                         ],
                         "additionalProperties": false
                       }
@@ -57631,7 +57651,11 @@
                       "package": "helpdesk",
                       "agent": "helper",
                       "title": "Help desk",
-                      "description": "Answers questions about orders and devices."
+                      "description": "Answers questions about orders and devices.",
+                      "examples": [
+                        "Where is my new laptop?"
+                      ],
+                      "keepMs": 2592000000
                     }
                   ]
                 }
@@ -57966,7 +57990,7 @@
       },
       "get": {
         "operationId": "conversations.list",
-        "summary": "The conversations of the caller, the one with the newest message first.",
+        "summary": "The conversations of the caller, the one with the newest message first. With \"search\", those in which all of its words stand, in the title or in what was said. Such an answer can have few or none and still a \"next\": there are older ones in which nobody has looked yet.",
         "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has \"chat\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -58017,6 +58041,17 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -58144,6 +58179,12 @@
                             "enum": [
                               "program",
                               "person"
+                            ]
+                          },
+                          "excerpt": {
+                            "type": [
+                              "string",
+                              "null"
                             ]
                           }
                         },
@@ -67479,10 +67520,170 @@
         "x-feature": "chat"
       }
     },
+    "/api/v1/areas/{area}/work": {
+      "get": {
+        "operationId": "work.get",
+        "summary": "How the pages for employees look in the area: the name of the company, its colour and its sign, the text about the data, and who may read conversations.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has \"chat\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "colour": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sign": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "about": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "contact": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "textsFor": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "builder",
+                          "approver",
+                          "operator",
+                          "auditor",
+                          "administrator"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "colour",
+                    "sign",
+                    "about",
+                    "contact",
+                    "textsFor"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "name": "Acme agents",
+                  "colour": "#00857a",
+                  "sign": "A",
+                  "about": null,
+                  "contact": "it-help@acme.test",
+                  "textsFor": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "chat"
+      }
+    },
     "/api/v1/areas/{area}/runs": {
       "get": {
         "operationId": "runs.list",
-        "summary": "The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run.",
+        "summary": "The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. `own=cases` gives the cases of the caller alone.",
         "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
@@ -67700,6 +67901,15 @@
               "minLength": 1,
               "maxLength": 50,
               "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "own",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "cases"
             }
           },
           {

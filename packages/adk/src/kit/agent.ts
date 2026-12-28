@@ -54,6 +54,8 @@ export interface ChatSpec {
     /** The role of the model that writes the summary, such as "small". Without it, the model of the agent does. */
     model?: string
   }
+  /** At most three questions with which people can begin: "How do I send a chair back?". The page for employees offers them. */
+  examples?: readonly string[]
 }
 
 /** A question that changes nothing, and that is asked from time to time. Its answer says that the agent, its model and the key for it work. */
@@ -166,7 +168,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
     }
     if (spec.chat !== undefined) {
       if (!isGroup(spec.chat)) throw new DescriptionError(`"chat" says who may talk with the agent, and how much: { openTo: [role('employee')], timeZone: 'Europe/Berlin', keep: '30d', maxTurns: 100, budget: { money: money('2.00', 'EUR') } }.`)
-      only(spec.chat, '"chat"', ['openTo', 'timeZone', 'keep', 'maxTurns', 'budget', 'history'])
+      only(spec.chat, '"chat"', ['openTo', 'timeZone', 'keep', 'maxTurns', 'budget', 'history', 'examples'])
       if (!isGroup(spec.chat.budget)) throw new DescriptionError(`"chat.budget" says what one conversation may cost: { money: money('2.00', 'EUR') }.`)
       only(spec.chat.budget, '"chat.budget"', ['money', 'tokens'])
       if (spec.chat.history !== undefined) {
@@ -218,8 +220,8 @@ function promptsOf(prompts: readonly unknown[], input: Described<Shape> | undefi
   })
 }
 
-const chatOf = ({ openTo, timeZone, keep, maxTurns, budget, history }: ChatSpec) =>
-  said({ open_to: openTo, time_zone: timeZone, keep, max_turns: maxTurns, budget: said({ money: budget.money && { ...budget.money }, tokens: budget.tokens }), history: history && said({ last: history.last, older: history.older, model: history.model }) })
+const chatOf = ({ openTo, timeZone, keep, maxTurns, budget, history, examples }: ChatSpec) =>
+  said({ open_to: openTo, time_zone: timeZone, keep, max_turns: maxTurns, budget: said({ money: budget.money && { ...budget.money }, tokens: budget.tokens }), history: history && said({ last: history.last, older: history.older, model: history.model }), examples })
 
 function teamOf(team: TeamSpec, compiler: Compiler, named: (refs: readonly Ref<Entry>[], list: string, ...parts: (keyof typeof TOOL_WORDS)[]) => string[]) {
   if (!isGroup(team) || !Array.isArray(team.helpers)) throw new DescriptionError('"team" says which agents this one can ask: { helpers: [reader, { agent: clerk, handsOver: [customer] }], tools: [getCustomer, writeNote] }.')

@@ -301,6 +301,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   tellOfAsked: { call: (tx) => store.tellOfAsked(tx, 'approval', 'approval'), answer: undefined },
   tellOfConversation: { call: (tx) => store.tellOfConversation(tx, TALK.id), answer: undefined },
   listTalkEvents: { call: (tx) => store.listTalkEvents(tx, TALK.id), answer: [] },
+  listTalkWords: { call: (tx) => store.listTalkWords(tx, { personId: PERSON }), answer: [] },
   standingsOfTalks: { call: (tx) => store.standingsOfTalks(tx, [TALK.id]), answer: [] },
   stopTurns: { call: (tx) => store.stopTurns(tx, TALK.id, { at }), answer: [] },
   turnIsOver: { call: (tx, ids) => store.turnIsOver(tx, heldOf(ids), 'failed', at), answer: undefined },

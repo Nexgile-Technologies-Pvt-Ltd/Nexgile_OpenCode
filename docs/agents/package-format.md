@@ -255,6 +255,7 @@ timeout: 5m
 | `chat.history.last` |  | whole number | So many of the last messages of the person, with their answers, the model reads word for word. 8 when nothing is written. |
 | `chat.history.older` |  | `summary`, `left_out` | What becomes of the older ones. "summary": a model puts them into a summary, which the person can read and correct. "left_out": the agent hears nothing of them. A summary when nothing is written. |
 | `chat.history.model` |  | text | The role of the model that writes the summary, such as "small". Without it, the model of the agent does. |
+| `chat.examples` |  | list: text | Questions with which people can begin, such as "How do I send a chair back?". The page for employees offers them beside the name of the agent, and the person can change one before it is sent. |
 | `team` |  | fields | Only for an agent that asks others: its helpers, and what they may do. |
 | `team.helpers` | yes | list: fields | The agents that this one can ask. |
 | `team.helpers[].agent` | yes | text | Another agent of the package. What it is for stands in its own file: the title, the description and the input. |

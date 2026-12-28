@@ -5538,6 +5538,7 @@
   "setting.pageOwners": "Roles that say which documents agents decide with",
   "setting.quality": "Which work is judged, entry “{{key}}”",
   "setting.testsFromCases": "Tests of real cases go to Studio",
+  "setting.work": "The look of the pages for employees",
   "shell.again": "Try again",
   "shell.again.same": "The Runtime made the same mistake again.",
   "shell.area": "Area",

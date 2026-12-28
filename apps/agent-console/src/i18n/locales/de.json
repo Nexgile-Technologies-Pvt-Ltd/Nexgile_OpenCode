@@ -5538,6 +5538,7 @@
   "setting.pageOwners": "Rollen, die sagen, mit welchen Dokumenten Agenten entscheiden",
   "setting.quality": "Welche Arbeit beurteilt wird, Eintrag „{{key}}“",
   "setting.testsFromCases": "Tests aus echten Fällen gehen an Studio",
+  "setting.work": "Das Aussehen der Seiten für Mitarbeitende",
   "shell.again": "Noch einmal versuchen",
   "shell.again.same": "In der Runtime ist noch einmal dasselbe schiefgegangen.",
   "shell.area": "Bereich",

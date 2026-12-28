@@ -470,6 +470,7 @@ const AGENT: Shape = {
           budget: { as: 'group', shape: budget('agent.chat.budget') },
           // what the agent may do stays the same, whatever it remembers
           history: { as: 'group', optional: true, shape: { name: 'agent.chat.history', fields: { last: value(neutral, absent(8)), older: value(neutral, absent('summary')), model: value(neutral, optional) } } },
+          examples: { as: 'set', one: neutral, optional: true },
         },
       },
     },

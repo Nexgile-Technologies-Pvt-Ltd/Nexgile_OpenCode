@@ -234,7 +234,7 @@ describe('the numbers above a list', () => {
       const forPerson = !parent && random() < 0.4 ? pick(['ada', 'ben']) : null
       const startedBy = parent ? { kind: 'workflow' as const, id: parent.id } : pick([{ kind: 'person' as const, id: 'ada' }, { kind: 'person' as const, id: 'ben' }, { kind: 'api' as const, id: 'key-1' }, { kind: 'schedule' as const, id: 'daily' }, { kind: 'event' as const, id: 'letters' }])
       const one: Known = {
-        id, at, parent: parent?.id ?? null, forPerson, startedBy, workflow: pick(['refund', 'reminder']), releaseId: pick([releases.one, releases.two]), key: `${pick(['INV', 'inv', 'LET'])}-${i}`,
+        id, at, parent: parent?.id ?? null, forPerson, startedBy, workflow: pick(['refund', 'reminder', 'refund', 'reminder', 'chat:clerk']), releaseId: pick([releases.one, releases.two]), key: `${pick(['INV', 'inv', 'LET'])}-${i}`,
         state: pick(['queued', 'running', 'waiting', 'done', 'done', 'done', 'failed', 'canceled', 'overdue'] as const), error: null, cost: Math.floor(random() * 300) / 100, workedMs: random() < 0.05 ? null : Math.floor(random() * 30_000),
         tools: ['list-invoices', 'pay', 'write'].filter(() => random() < 0.4), model: pick(['large', 'small']), tag: random() < 0.2 ? 'look again' : null,
       }
@@ -280,7 +280,7 @@ describe('the numbers above a list', () => {
         (finder.startedBy === undefined || run.startedBy.kind === finder.startedBy) && (finder.model === undefined || `house/${run.model}` === finder.model) && (finder.tool === undefined || run.tools.includes(finder.tool)) &&
         (finder.longerThanMs === undefined || (run.workedMs !== null && run.workedMs > finder.longerThanMs)) && (finder.dearerThanUsd === undefined || run.cost > Number(finder.dearerThanUsd)) &&
         (finder.error === undefined || run.error === finder.error) && (finder.tag === undefined || run.tag === finder.tag) && (finder.text === undefined || run.key.toLowerCase().startsWith(finder.text.toLowerCase()) || run.id === finder.text) &&
-        (finder.agent === undefined || finder.agent === 'clerk'))
+        (finder.agent === undefined || finder.agent === 'clerk') && (!finder.onlyCases || (run.parent === null && run.workflow !== 'chat:clerk')))
       .sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? 1 : -1))
   }
   const rough = (ms: number | null): number | null => (ms === null ? null : store.roughMs(ms))
@@ -318,7 +318,7 @@ describe('the numbers above a list', () => {
       forPerson: maybe(() => pick(['ada', 'ben', 'nobody'])), workflow: maybe(() => pick(['refund', 'reminder'])), releaseId: maybe(() => pick([releases.one, releases.two])),
       states: maybe(() => pick<RunState[]>([['done'], ['failed', 'overdue'], ['queued', 'running', 'waiting', 'paused'], ['canceled']])), who: maybe(() => pick([{ kind: 'person' as const, id: 'ada' }, { kind: 'person' as const, id: 'ben' }, { kind: 'api' as const, id: 'key-1' }])),
       startedBy: maybe(() => pick(['person', 'api', 'schedule', 'event', 'workflow'] as const), 0.15), model: maybe(() => pick(['house/large', 'house/small'])), tool: maybe(() => pick(['list-invoices', 'pay', 'write'])), agent: maybe(() => pick(['clerk', 'clerk', 'other']), 0.1),
-      longerThanMs: maybe(() => Math.floor(random() * 20_000)), dearerThanUsd: maybe(() => String(Math.floor(random() * 200) / 100)), error: maybe(() => pick(['timeout', 'limit', 'overdue']), 0.1), tag: maybe(() => 'look again', 0.1), text: maybe(() => pick(['inv-', 'INV-1', 'let', 'r-007']), 0.15),
+      longerThanMs: maybe(() => Math.floor(random() * 20_000)), dearerThanUsd: maybe(() => String(Math.floor(random() * 200) / 100)), error: maybe(() => pick(['timeout', 'limit', 'overdue']), 0.1), tag: maybe(() => 'look again', 0.1), text: maybe(() => pick(['inv-', 'INV-1', 'let', 'r-007']), 0.15), onlyCases: maybe(() => true),
     }
     return Object.fromEntries(Object.entries(all).filter(([, value]) => value !== undefined)) as RunFinder
   }

@@ -7149,6 +7149,8 @@ export interface ApiRoutes {
         agent: string
         title: string
         description: string | null
+        examples: Array<string>
+        keepMs: number | null
       }>
     }
   }
@@ -7171,7 +7173,7 @@ export interface ApiRoutes {
       isNew: boolean
     }
   }
-  /** The conversations of the caller, the one with the newest message first. */
+  /** The conversations of the caller, the one with the newest message first. With "search", those in which all of its words stand, in the title or in what was said. Such an answer can have few or none and still a "next": there are older ones in which nobody has looked yet. */
   'conversations.list': {
     params: {
       area: string
@@ -7181,6 +7183,7 @@ export interface ApiRoutes {
       agent?: string
       before?: string
       limit?: number
+      search?: string
     }
     body: undefined
     answer: {
@@ -7206,6 +7209,7 @@ export interface ApiRoutes {
         until: string
         title: string | null
         titleBy: "program" | "person"
+        excerpt?: string | null
       }>
       next: string | null
     }
@@ -8417,7 +8421,23 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. */
+  /** How the pages for employees look in the area: the name of the company, its colour and its sign, the text about the data, and who may read conversations. */
+  'work.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      name: string | null
+      colour: string | null
+      sign: string | null
+      about: Record<string, string> | null
+      contact: string | null
+      textsFor: Array<"builder" | "approver" | "operator" | "auditor" | "administrator">
+    }
+  }
+  /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. `own=cases` gives the cases of the caller alone. */
   'runs.list': {
     params: {
       area: string
@@ -8441,6 +8461,7 @@ export interface ApiRoutes {
       dearerThanUsd?: string
       error?: string
       tag?: string
+      own?: "cases"
       before?: string
       limit?: number
       with?: "facts"
@@ -11912,6 +11933,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'conversations.all': { method: 'GET', path: '/api/v1/areas/{area}/all-conversations', roles: ['operator', 'auditor'] },
   'conversations.read': { method: 'GET', path: '/api/v1/areas/{area}/all-conversations/{conversation}/messages', roles: ['*'] },
   'conversations.read_summary': { method: 'GET', path: '/api/v1/areas/{area}/all-conversations/{conversation}/summary', roles: ['*'] },
+  'work.get': { method: 'GET', path: '/api/v1/areas/{area}/work', roles: ['*'] },
   'runs.list': { method: 'GET', path: '/api/v1/areas/{area}/runs', roles: ['*'] },
   'runs.get': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}', roles: ['*'] },
   'runs.events': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/events', roles: ['*'] },

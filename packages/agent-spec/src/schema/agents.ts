@@ -111,6 +111,13 @@ export const ChatSchema = z.strictObject({
     })
     .describe('What the agent hears of what was said before in the conversation. Without it, the last 8 messages word for word and a summary of the older ones.')
     .optional(),
+  examples: z
+    .array(text({ max: PACKAGE_LIMITS.chatExample, lines: 'one' }))
+    .min(1)
+    .max(PACKAGE_LIMITS.chatExamples)
+    .superRefine(noneTwice)
+    .describe('Questions with which people can begin, such as "How do I send a chair back?". The page for employees offers them beside the name of the agent, and the person can change one before it is sent.')
+    .optional(),
 })
 export type Chat = z.infer<typeof ChatSchema>
 

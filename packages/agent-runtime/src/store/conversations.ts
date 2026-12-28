@@ -156,12 +156,14 @@ export interface ConversationFilter {
   agent?: string
   /** Only this one. */
   id?: string
+  /** Only these. */
+  ids?: readonly string[]
   before?: { lastAt: Date; id: string }
   limit?: number
 }
 
 /** The one with the newest message first. Those that are being deleted are left out. */
-export async function listConversations(tx: AreaTx, { personId, package: name, agent, id, before, limit }: ConversationFilter): Promise<ListedConversation[]> {
+export async function listConversations(tx: AreaTx, { personId, package: name, agent, id, ids, before, limit }: ConversationFilter): Promise<ListedConversation[]> {
   const part = partOf(tx)
   const rows = await sqlOf(tx)<RawConversation & { isAtWork: boolean; waitsForPerson: boolean; costUsd: string; tokens: string }>`
     select ${conversationColumns(tx)}, work.at_work as "isAtWork", work.cost::text as "costUsd",
@@ -171,6 +173,7 @@ export async function listConversations(tx: AreaTx, { personId, package: name, a
       select id from conversations where area_id = ${tx.area} and state <> 'deleting'
         ${personId === undefined ? part`` : part`and person_id = ${personId}`}
         ${id === undefined ? part`` : part`and id = ${id}`}
+        ${ids === undefined ? part`` : part`and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`}
         ${name === undefined ? part`` : part`and package = ${name}`}
         ${agent === undefined ? part`` : part`and agent = ${agent}`}
         ${before === undefined ? part`` : part`and (last_at, id) < (${before.lastAt}, ${before.id})`}
@@ -181,6 +184,26 @@ export async function listConversations(tx: AreaTx, { personId, package: name, a
         coalesce(sum(o.cost_usd + o.cost_rest), 0) as cost, coalesce(array_agg(o.id) filter (where o.ended_at is null), '{}') as open from runs o where o.area_id = c.area_id and o.case_id = c.case_id
     ) work order by c.last_at desc, c.id desc`
   return rows.map(({ isAtWork, waitsForPerson, costUsd, tokens, ...row }) => ({ ...toConversation(row), isAtWork, waitsForPerson, costUsd, tokens: Number(tokens) }))
+}
+
+export interface TalkWords extends Pick<ConversationRow, 'id' | 'caseId' | 'firstRunId' | 'title' | 'lastAt'> {
+  turns: Array<Pick<TurnRow, 'number' | 'runId' | 'said' | 'answered'>>
+}
+
+/** What was said in the conversations of a person, encrypted as it lies there, the one with the newest message first. For whoever looks for a word in them. */
+export async function listTalkWords(tx: AreaTx, { personId, package: name, agent, before, limit }: Pick<ConversationFilter, 'package' | 'agent' | 'before' | 'limit'> & { personId: string }): Promise<TalkWords[]> {
+  const part = partOf(tx)
+  const rows = all(await sqlOf(tx)<Omit<TalkWords, 'turns'>>`
+    select id, case_id as "caseId", first_run_id as "firstRunId", title, last_at as "lastAt" from conversations where area_id = ${tx.area} and state <> 'deleting' and person_id = ${personId}
+      ${name === undefined ? part`` : part`and package = ${name}`}
+      ${agent === undefined ? part`` : part`and agent = ${agent}`}
+      ${before === undefined ? part`` : part`and (last_at, id) < (${before.lastAt}, ${before.id})`}
+    order by last_at desc, id desc limit ${pageSize(limit)}`)
+  const turns = rows.length === 0 ? [] : all(await sqlOf(tx)<TalkWords['turns'][number] & { conversation: string }>`
+    select conversation_id as conversation, number, run_id as "runId", said, answered from conversation_turns
+    where area_id = ${tx.area} and conversation_id = any(array(select jsonb_array_elements_text(${JSON.stringify(rows.map(({ id }) => id))}::text::jsonb))) order by number desc`)
+  const of = Map.groupBy(turns, ({ conversation }) => conversation)
+  return rows.map(({ title, ...row }) => ({ ...row, title: title && new Uint8Array(title), turns: (of.get(row.id) ?? []).map(({ number, runId, said, answered }) => ({ number, runId, said: new Uint8Array(said), answered: answered && new Uint8Array(answered) })) }))
 }
 
 export async function renameConversation(tx: AreaTx, id: string, title: Uint8Array): Promise<void> {
