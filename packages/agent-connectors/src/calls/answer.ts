@@ -51,6 +51,10 @@ function from(source: Source, entry: Json, run: Run): Json | undefined {
     const value = valueAt(entry, source.plain, run)
     return typeof value === 'string' ? asText(value) : value
   }
+  if ('as_text' in source) {
+    const value = valueAt(entry, source.as_text, run)
+    return typeof value === 'number' ? String(value) : value
+  }
   if ('text' in source) {
     let isWhole = true
     const made = filledLine(source.text, { run }).replace(/\{([^{}]+)\}/g, (_, place: string) => {

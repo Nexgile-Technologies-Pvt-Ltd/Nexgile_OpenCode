@@ -410,11 +410,18 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     }
     if (example.before) {
       test.concurrent('when what has to be asked first goes wrong, nothing else is sent, and nobody says that something may have happened', async () => {
+        // a function may ask something of its own first, such as whose case it is
+        const all = exchangesOf(example)
+        const opening = action.changes ? all.slice(0, all.findIndex(isChange)) : []
         for (const reply of [{ status: 403 }, { status: 500 }, { lost: true }, { body: '<html>' }, { body: '{}' }, { body: 'null' }] as Reply[]) {
-          const { connector, seen } = connected((one) => (early(example, one) ? reply : { status: 500 }))
+          const opened = (one: Seen) => opening.find(({ request }) => isAsked(one, { request }))
+          const { connector, seen } = connected((one) => {
+            const own = opened(one)
+            return early(example, one) ? reply : own ? { status: own.status, body: asSent(own.answer) } : { status: 500 }
+          })
           const outcome = await askOf(connector, id, call())
           expect(outcome.kind).toMatch(action.changes ? /^(refused|not_sent)$/ : /^(refused|not_known)$/)
-          expect(requests(seen).length).toBe(0)
+          expect(requests(seen).filter((one) => !opened(one)).length).toBe(0)
         }
       }, 30_000)
     }
@@ -487,7 +494,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         if (look.code !== undefined) {
           expect(await connect(play(parts.at(-1)!.answer), example, parts.map(({ request }) => request)).connector.findWrite!(call())).toMatchObject({ kind: 'found', times: 1, output: shown.output })
           // what a deletion took away is not there: then it was done
-          for (const status of [404, 500]) expect(['not_known', ...(status === 404 ? ['not_found', ...(action.request?.method === 'DELETE' ? ['found'] : [])] : [])]).toContain((await connect(() => ({ status }), example, parts.map(({ request }) => request)).connector.findWrite!(call()))!.kind)
+          for (const status of [404, 500]) expect(['not_known', ...(status === 404 ? ['not_found', ...(example.request.method === 'DELETE' ? ['found'] : [])] : [])]).toContain((await connect(() => ({ status }), example, parts.map(({ request }) => request)).connector.findWrite!(call()))!.kind)
           return
         }
         if (shown.answer === undefined) throw new Error(`"${id}" needs an answer in "look".`)
@@ -539,7 +546,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
 
       test.concurrent('are read with their names, their kinds and what can be chosen', async () => {
         const { connector, seen } = connected(answering(example.asks))
-        expect(await read(connector)).toEqual({ ok: true, found: { kind: example.kind, title: expect.any(String), fields: example.gives } } as never)
+        expect(await read(connector)).toEqual({ ok: true, found: { kind: example.kind, title: expect.any(String), fields: example.gives, ...example.names } } as never)
         expect(seen.filter(({ body }) => !body?.includes('grant_type=client_credentials')).length).toBe(example.asks.length)
         for (const { name } of example.gives) expect(fieldNameOf(name as string)).toBe(name as string)
       })

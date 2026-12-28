@@ -13,9 +13,9 @@ type Test = (item: unknown, names: Record<string, unknown>) => unknown
 
 const TOKEN = /\s*(?:('(?:[^']|'')*')|(\d{4}-\d\d-\d\d(?:T[\d:.]+(?:Z|[+-]\d\d:\d\d)?)?)|([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})|(-?\d+(?:\.\d+)?)|([A-Za-z_@][\w@.]*(?:\/[A-Za-z_][\w]*)*)|([(),:]))/giy
 
-interface Token { kind: 'text' | 'date' | 'number' | 'name' | 'sign'; text: string }
+export interface Token { kind: 'text' | 'id' | 'date' | 'number' | 'name' | 'sign'; text: string }
 
-function tokensOf(text: string): Token[] {
+export function tokensOf(text: string): Token[] {
   const out: Token[] = []
   TOKEN.lastIndex = 0
   let end = 0
@@ -27,7 +27,7 @@ function tokensOf(text: string): Token[] {
     const [, quoted, date, id, number, name, sign] = found
     if (quoted !== undefined) out.push({ kind: 'text', text: quoted.slice(1, -1).replaceAll("''", "'") })
     else if (date !== undefined) out.push({ kind: 'date', text: date })
-    else if (id !== undefined) out.push({ kind: 'text', text: id })
+    else if (id !== undefined) out.push({ kind: 'id', text: id })
     else if (number !== undefined) out.push({ kind: 'number', text: number })
     else if (name !== undefined) out.push({ kind: 'name', text: name })
     else out.push({ kind: 'sign', text: sign! })
@@ -53,8 +53,15 @@ function compared(left: unknown, right: Value): number | null {
   return left.toLowerCase() < right.toLowerCase() ? -1 : left.toLowerCase() > right.toLowerCase() ? 1 : 0
 }
 
+/** How a text is looked for: Graph takes each sign as it is. */
+export type Like = (value: string, part: string, how: 'contains' | 'startswith' | 'endswith') => boolean
+const asItIs: Like = (value, part, how) => {
+  const [whole, piece] = [value.toLowerCase(), part.toLowerCase()]
+  return how === 'contains' ? whole.includes(piece) : how === 'startswith' ? whole.startsWith(piece) : whole.endsWith(piece)
+}
+
 /** Whether an item meets `$filter`. */
-export function filterOf(text: string): (item: unknown) => boolean {
+export function filterOf(text: string, like: Like = asItIs): (item: unknown) => boolean {
   const tokens = tokensOf(text)
   let at = 0
   const bad = () => new BadQuery(`Invalid filter clause: '${text.slice(0, 200)}'.`)
@@ -66,7 +73,7 @@ export function filterOf(text: string): (item: unknown) => boolean {
   function literal(): Value {
     const token = tokens[at++]
     if (!token) throw bad()
-    if (token.kind === 'text' || token.kind === 'date') return token.text
+    if (token.kind === 'text' || token.kind === 'id' || token.kind === 'date') return token.text
     if (token.kind === 'number') return Number(token.text)
     if (token.kind === 'name' && ['true', 'false', 'null'].includes(token.text)) return token.text === 'null' ? null : token.text === 'true'
     throw bad()
@@ -97,12 +104,10 @@ export function filterOf(text: string): (item: unknown) => boolean {
         at++
         if (literal() !== true) throw bad()
       }
-      const how = name.text.toLowerCase()
+      const how = name.text.toLowerCase() as Parameters<Like>[2]
       return (item, names) => {
         const value = fieldOf(item, field.text, names)
-        if (typeof value !== 'string') return false
-        const [whole, piece] = [value.toLowerCase(), part.toLowerCase()]
-        return how === 'contains' ? whole.includes(piece) : how === 'startswith' ? whole.startsWith(piece) : whole.endsWith(piece)
+        return typeof value === 'string' && like(value, part, how)
       }
     }
     const lambda = /^(.+)\/(any|all)$/i.exec(name.text)

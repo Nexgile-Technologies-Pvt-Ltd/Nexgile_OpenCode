@@ -1,7 +1,7 @@
 /** Files in what a system gets: as they are, in a form, and in parts. */
 import { describe, expect, test } from 'bun:test'
 import { requestOf } from '../calls/index.ts'
-import { base64Of } from '../run/files.ts'
+import { base64Of, bytesOfBase64 } from '../run/files.ts'
 import { BadInput, inParts, wholeOf } from '../run/index.ts'
 import type { AppRequest } from '../schema/index.ts'
 
@@ -17,6 +17,11 @@ const fileOf = (size: number, piece: number) => ({
 
 test.each([0, 1, 2, 3, 24_575, 24_576, 24_577, 100_000])('%p bytes as a text in base64', (size) => {
   expect(base64Of(bytesUpTo(size))).toBe(Buffer.from(bytesUpTo(size)).toString('base64'))
+  expect(Buffer.compare(Buffer.from(bytesOfBase64(base64Of(bytesUpTo(size)))), Buffer.from(bytesUpTo(size)))).toBe(0)
+})
+test('a text in base64 may have line breaks, and what is none is no file', () => {
+  expect(new TextDecoder().decode(bytesOfBase64('SGVs\r\nbG8=\n'))).toBe('Hello')
+  for (const text of ['<html>', 'SGVsbG8', 'SGVs=bG8=', '{"a":1}', 'SGVs-_8=', 'ä===']) expect(() => bytesOfBase64(text)).toThrow(TypeError)
 })
 
 describe('in parts', () => {

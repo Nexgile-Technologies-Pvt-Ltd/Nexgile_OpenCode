@@ -6,7 +6,7 @@ import { withOwn } from '@nexgile/agent-spec/apps'
 import { checkData, type ObjectData } from '@nexgile/agent-spec/schema'
 import { appIds, APPS, readApp, readExamples } from '../../scripts/read.ts'
 import { modulesOf, schemaFile, versionProblems, versionsOf } from '../../scripts/catalogue.ts'
-import { accountIn, ask, dayFrom, entryFrom, entryInEvent, eventsIn, isChosen, isMeant, listIn, loadApp, loadExamples, nameOfEntry, nextPage, ownFieldsIn, refusalIn, requestOf, shownExamples, startIn, SUMMARIES, timeOfEntry, valueAt, withCodes, withSettings } from '../index.ts'
+import { accountIn, ask, dayFrom, entryFrom, entryInEvent, eventsIn, isChosen, isMeant, listIn, loadApp, loadExamples, nameOfEntry, nextPage, ownFieldsIn, refusalIn, requestOf, shownExamples, startIn, SUMMARIES, timeOfEntry, valueAt, withCodes, withMade, withSettings } from '../index.ts'
 import ALL from '../catalogue/files/all.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { type ActionDescription, type ActionExample, entryOf, type Examples, GROUPS, isList } from '../schema/index.ts'
@@ -78,7 +78,7 @@ describe.each(appIds())('%s', (id) => {
         // what a function sends is seen by the common list too
         if (start.ask.prepare === undefined) expect(difference(requestOf(app, start.ask.request, { input: withCodes(start.codes, example.input as JsonObject), run: RUN, settings }, size ? ask(size.as, size.most, size.in) : {}), example.ask.request)).toBeNull()
         const [entry] = listIn(example.ask.answer, start.ask.answer)!
-        expect(withDecimals(start.output, entryFrom(entry!, start, names) as JsonObject)).toEqual(example.output as never)
+        expect(withDecimals(start.output, entryFrom(entry!, { ...start, fields: withMade(start.fields, example.made ?? {}) }, names) as JsonObject)).toEqual(example.output as never)
         const output = example.output as JsonObject
         expect(isChosen(start, example.input as JsonObject, output)).toBeTrue()
         expect([nameOfEntry(start, output), timeOfEntry(start, output)]).toEqual([expect.any(String), expect.any(Date)])

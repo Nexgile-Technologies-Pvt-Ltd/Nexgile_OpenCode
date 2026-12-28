@@ -23,8 +23,8 @@ export interface DeskSystem {
   fields?: Record<string, string>
   /** For a system that takes no key: `secret` is what a sign-in has given. */
   signIn?: { area: { client_id: string } }
-  /** The key of a person with every right, and one that may only read. */
-  secret: string
+  /** The key of a person with every right, or how to get one, and one that may only read. */
+  secret: string | ((apps: FakeApps) => Promise<string>)
   readsOnly?: (apps: FakeApps) => Promise<string>
   /** Whose account the first one is. */
   account: string
@@ -35,8 +35,9 @@ export interface DeskSystem {
   /** Looks for records with this text in them, and what they are called. */
   find: (words: string) => Asked
   named: (record: JsonObject) => string
-  /** Makes a record with this title. */
+  /** Makes a record with this title. `madeWith`: how it is sent, when that is no POST. */
   make: (title: string) => Asked
+  madeWith?: 'PATCH'
   /** The field of its output with the number of what was made. */
   number: string
   /** How many records have this title over there. */
@@ -91,10 +92,10 @@ export function deskTests(system: DeskSystem): void {
     apps = await startFakeApps({ port: 0, now: () => time })
   })
   afterAll(() => apps.stop())
-  beforeEach(() => {
+  beforeEach(async () => {
     time = START
-    secret = system.secret
     apps.reset()
+    secret = typeof system.secret === 'string' ? system.secret : await system.secret(apps)
     connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in: system.signIn ?? 'key', made_up: apps.url, ...(system.fields && { fields: system.fields }) }, secret }) })
   })
 
@@ -105,7 +106,7 @@ export function deskTests(system: DeskSystem): void {
   describe('one case, however often it goes wrong', () => {
     test('an answer that is lost: the record is found by our mark, and is there once', async () => {
       const wants = callOf(system.make('One case'))
-      apps.fault({ fault: 'lost_answer', service, method: 'POST' })
+      apps.fault({ fault: 'lost_answer', service, method: system.madeWith ?? 'POST' })
       const first = await connector.write(wants)
       if (app.actions[system.make('x')[0]]!.repeat === 'look') {
         expect(first.kind).toBe('not_known')
@@ -157,6 +158,12 @@ export function deskTests(system: DeskSystem): void {
         // a function that asks first changes something with a POST
         const { method } = app.actions[asked[0]]!.request ?? { method: 'POST' }
         apps.fault({ fault: 'lost_answer', service, method })
+        if (app.actions[asked[0]]!.repeat === 'key') {
+          // the same call once more brings what the first one has done, or does what it has not
+          await connector.write(wants)
+          expect(await connector.write(wants)).toMatchObject({ kind: 'done' })
+          continue
+        }
         expect((await connector.write(wants)).kind).toBe('not_known')
         expect(await connector.findWrite!(wants)).toMatchObject({ kind: 'found', times: 1 })
       }

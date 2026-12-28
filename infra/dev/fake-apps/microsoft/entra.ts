@@ -17,6 +17,10 @@ export const MAIL_HOST = 'outlook.office.com'
 /** The hosts of the files. A token for one of them is asked for with `https://<host>/.default`. */
 export const FILE_HOSTS = ['fabrikam-my.sharepoint.com', 'fabrikam.sharepoint.com'] as const
 
+/** The Dynamics 365 of the company. Its data belong to an address of their own, with one right for a person: everything that this person may do there. */
+export const DYNAMICS_HOST = 'fabrikam.crm4.dynamics.com'
+export const DYNAMICS_RIGHT = 'user_impersonation'
+
 /** Made up: they open nothing but these services. */
 export const DEV_ENTRA = {
   tenantId: uuidOf('entra/tenant/fabrikam'),
@@ -73,6 +77,8 @@ export interface Entra {
   handle(call: AppCall): Promise<Answer>
   /** Who is signed in to Teams gives the app a token for itself: the sign-in without a second password. */
   tokenForBot(person: Person): string
+  /** The access of a person who has agreed that the app of the connections works in their name. Null: the app in its own name. */
+  tokenFor(person: Person | null, audience: string, scopes: readonly string[]): string
   /** What the app `connections` or `bot` has. */
   app(clientId: string): Registered | undefined
   isGuest(person: Person): boolean
@@ -119,7 +125,7 @@ export function createEntra(around: Around): Entra {
   // ── What is asked for ─────────────────────────────────────────────────────────────────────────────────────────────
 
   const botUri = () => `api://botid-${DEV_ENTRA.bot.clientId}`
-  const resources = () => [GRAPH, BOT_API, botUri(), ...FILE_HOSTS.map(host => `https://${host}`)]
+  const resources = () => [GRAPH, BOT_API, botUri(), `https://${DYNAMICS_HOST}`, ...FILE_HOSTS.map(host => `https://${host}`)]
   /** `Mail.Read`, `https://graph.microsoft.com/Mail.Read`, `https://graph.microsoft.com/.default`: one resource in a call. */
   function wanted(scope: string): Wanted {
     const asked = [...new Set(scope.split(' ').filter(s => s !== ''))]
@@ -138,7 +144,7 @@ export function createEntra(around: Around): Entra {
         const permission = permissionNamed(name)
         if (!permission) throw wrong
         out.scopes.push(permission)
-      } else if (known === botUri() && name === 'access_as_user') out.scopes.push(name)
+      } else if ((known === botUri() && name === 'access_as_user') || (known === `https://${DYNAMICS_HOST}` && name === DYNAMICS_RIGHT)) out.scopes.push(name)
       else throw wrong
     }
     if (out.all && out.scopes.length > 0) throw new SignInError(400, 'invalid_scope', 70011, `The provided value for the input parameter 'scope' is not valid. .default scope can't be combined with resource-specific scopes.`)
@@ -260,7 +266,7 @@ export function createEntra(around: Around): Entra {
       if (challenge !== null && (q.get('code_challenge_method') !== 'S256' || !/^[A-Za-z0-9\-_]{43}$/.test(challenge))) throw new SignInError(400, 'invalid_request', 90023, 'code_challenge_method is S256, and code_challenge the SHA-256 in base64url.')
       if (!q.get('scope')) throw missing('scope')
       const want = wanted(q.get('scope')!)
-      const scopes = want.all ? (want.audience === GRAPH ? [...app.delegated] : ['access_as_user']) : want.scopes
+      const scopes = want.all ? (want.audience === GRAPH ? [...app.delegated] : [want.audience === `https://${DYNAMICS_HOST}` ? DYNAMICS_RIGHT : 'access_as_user']) : want.scopes
       const odd = scopes.find(s => want.audience === GRAPH && !forPerson(s))
       if (odd) throw new SignInError(400, 'invalid_scope', 70011, `The provided value for the input parameter 'scope' is not valid. The scope ${odd} is not valid.`)
       if (q.get('prompt') === 'none') throw new SignInError(400, 'login_required', 50058, 'A silent sign-in request was sent but no user is signed in.')
@@ -391,6 +397,7 @@ export function createEntra(around: Around): Entra {
       }
       return { status: 404 }
     },
+    tokenFor: (person, audience, scopes) => accessToken(grants.grant({ clientId: DEV_ENTRA.connections.clientId, person, scopes: [...scopes], audience, tenant: DEV_ENTRA.tenantId })),
     tokenForBot: person => accessToken(grants.grant({ clientId: DEV_ENTRA.bot.clientId, person, scopes: ['access_as_user'], audience: botUri(), tenant: DEV_ENTRA.tenantId })),
     commands: {
       app: {

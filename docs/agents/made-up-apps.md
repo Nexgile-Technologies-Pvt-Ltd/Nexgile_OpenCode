@@ -702,6 +702,39 @@ It follows these documents, read on 2026-12-28: [developer.salesforce.com/docs/p
 | `POST /_dev/salesforce/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/salesforce/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
+### Dynamics 365: the Web API of Dataverse. The sign-in is the one of the made-up Microsoft
+
+`dynamics`, at `/fabrikam.crm4.dynamics.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A call without a token, with one that ran out, or with one for something else | 401 | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/authenticate-web-api) |
+| Somebody who has no user in this environment | 403 with 0x80072560 | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/reference/web-service-error-codes) |
+| A change without the right for this table | 403 with 0x80040220 | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/compose-http-requests-handle-errors) |
+| A column that somebody may not write | 403 with 0x8004f507. To a reader it is empty | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/column-level-security) |
+| A column that nobody has made | 400 with 0x80060888 in a question, and with 0x80048d19 in a change | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/compose-http-requests-handle-errors) |
+| A text that is too long, and a choice that is not there | 400 with 0x80044331 and 0x8004431a | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/reference/web-service-error-codes) |
+| A second row with the same number | 412 | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/perform-conditional-operations-using-web-api) |
+| A change of a row that somebody has changed since | 412 with 0x80060882 | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/perform-conditional-operations-using-web-api) |
+| A second contact with the same mail address, when the call asks for this check | 412 with 0x80040333 | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/manage-duplicate-detection-create-update) |
+| A case that is set to "Resolved" with a plain change | 400: CloseIncident does it | [learn.microsoft.com](https://learn.microsoft.com/en-us/dynamics365/customer-service/develop/case-entities) |
+| A mail to somebody who wants none, or without an address | 400 | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/email-activity-entities) |
+| More than 6,000 calls in five minutes | 429 with Retry-After | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/api-limits) |
+
+It does not play: $expand of a list of rows, $apply and $batch; FetchXML and the search of Dataverse; who may see which row: everybody sees all of them, and a column can be secured; files in parts of 4 MB; webhooks: an administrator enters them with a program of Microsoft, and an app cannot.
+
+It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/overview](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/overview), [learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/create-entity-web-api](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/create-entity-web-api), [learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/update-delete-entities-using-web-api](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/update-delete-entities-using-web-api), [learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/perform-conditional-operations-using-web-api](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/perform-conditional-operations-using-web-api), [learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/query/overview](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/query/overview), [learn.microsoft.com/en-us/power-apps/developer/data-platform/query-schema-definitions](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/query-schema-definitions), [learn.microsoft.com/en-us/power-apps/developer/data-platform/column-level-security](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/column-level-security), [learn.microsoft.com/en-us/power-apps/developer/data-platform/attachment-annotation-files](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/attachment-annotation-files), [learn.microsoft.com/en-us/power-apps/developer/data-platform/api-limits](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/api-limits), [learn.microsoft.com/en-us/dynamics365/developer/reference/entities/incident](https://learn.microsoft.com/en-us/dynamics365/developer/reference/entities/incident).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/dynamics/token` | { "person": "mia" }: an access as the sign-in gives it. Without a person, that of the program in its own name |
+| `POST /_dev/dynamics/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "case"?: "<number or subject>", "queue"?: "Support", "files"?: [{ "name", "text" }] }: the customer sends a mail, for a new case or once more for one |
+| `POST /_dev/dynamics/make` | { "table": "new_machine", "fields": { "new_name": "X-18" } }: an administrator makes a row. A lookup is { "table", "id" } |
+| `POST /_dev/dynamics/change` | { "table"?: "incident", "id"?: "…", "case"?: "<number or subject>", "fields": { "prioritycode": 1 } }: a colleague changes a row in Dynamics |
+| `POST /_dev/dynamics/secure` | { "field": "incident.prioritycode", "person"?: "mia" }: an administrator secures a column, or gives this person the right to a secured one ("app" for the program) |
+| `POST /_dev/dynamics/add_field` | { "table": "incident", "name": "new_hall", "label"?: "Hall" }: an administrator adds a column for a text |
+| `POST /_dev/dynamics/app_user` | { "on": false }: an administrator takes the user of the program away, or makes it again |
+
 <!-- end of services -->
 
 ## What this does not prove

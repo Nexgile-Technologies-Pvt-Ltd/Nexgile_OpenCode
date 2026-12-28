@@ -66,10 +66,17 @@ export function filled(value: Json, values: CallValues): Json | undefined {
  * A part of a description with the settings of the company in its texts, so that the link to a ticket names the site of the company. What is
  * not filled in stays as it is: whoever reads the settings has said that it is missing.
  */
-export function withSettings<T>(part: T, settings: Readonly<Record<string, string>>): T {
-  if (typeof part === 'string') return part.replaceAll(/\$\{settings\.(\w+)\}/g, (all, name: string) => (Object.hasOwn(settings, name) ? settings[name]! : all)) as T
-  if (Array.isArray(part)) return part.map((one: unknown) => withSettings(one, settings)) as T
-  return typeof part === 'object' && part !== null ? (Object.fromEntries(Object.entries(part).map(([name, one]) => [name, withSettings(one, settings)])) as T) : part
+export const withSettings = <T>(part: T, settings: Readonly<Record<string, string>>): T => withTexts(part, 'settings', settings)
+/** The same with what `prepare` has made: which place holds the number of a record can depend on its kind. */
+export const withMade = <T>(part: T, made: Readonly<Record<string, Json>>): T => withTexts(part, 'made', made)
+
+function withTexts<T>(part: T, root: 'settings' | 'made', values: Readonly<Record<string, Json>>): T {
+  const inside = (one: unknown): unknown => {
+    if (typeof one === 'string') return one.replaceAll(root === 'made' ? /\$\{made\.(\w+)\}/g : /\$\{settings\.(\w+)\}/g, (all, name: string) => (Object.hasOwn(values, name) && typeof values[name] === 'string' ? values[name] : all))
+    if (Array.isArray(one)) return one.map(inside)
+    return typeof one === 'object' && one !== null ? Object.fromEntries(Object.entries(one).map(([name, inner]) => [name, inside(inner)])) : one
+  }
+  return inside(part) as T
 }
 
 /** A text of a description in which only `${settings.…}` and `${run.…}` stand: an address, a name in an answer. */

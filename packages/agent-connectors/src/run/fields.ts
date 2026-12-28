@@ -17,14 +17,18 @@ export interface RecordField {
   /** As people see it over there. */
   title: string
   type: FieldType
-  /** For `choice` and `choices`: what is stored, and what people see. */
-  choices?: Array<{ value: string; title: string }>
+  /** For `choice` and `choices`: what is stored, and what people see. `goesWith`: what another field has to say then, such as the state of a status. */
+  choices?: Array<{ value: string; title: string; goesWith?: string }>
+  /** For `record`: the kinds that it may name. `key`: what a change calls it then. `says`: how an answer names this kind, when it does so in another way. */
+  to?: Array<{ kind: string; key: string; says?: string }>
   /** The most signs of a text. */
   most?: number
   /** A new record needs it. */
   isNeeded?: true
   /** The account may read it, but not write it: neither into a new record, nor into one that is there. */
   isFixed?: true
+  /** It holds what people see of another field, such as the words of a choice that is a number. */
+  wordsOf?: string
   /** What people wrote about it over there. */
   about?: string
 }
@@ -35,6 +39,11 @@ export interface KindName {
   title: string
 }
 export interface RecordKind extends KindName {
+  /** The fields with the number and the name of a record, for a system where each kind has its own. */
+  number?: string
+  called?: string
+  /** What the pages of the system call this kind, when it is another name. */
+  page?: string
   /** Those that the account may see, and no others. */
   fields: RecordField[]
 }

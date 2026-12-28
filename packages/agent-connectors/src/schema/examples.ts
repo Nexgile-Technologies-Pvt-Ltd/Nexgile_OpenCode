@@ -77,6 +77,8 @@ const StartExampleSchema = z.strictObject({
   input: values,
   event: z.strictObject({ headers: z.record(z.string(), z.string()).optional(), body: wire }).optional(),
   ask: z.strictObject({ request: SentSchema, answer: wire }),
+  /** What the function in `prepare` has made, when a place in `fields` names it. */
+  made: z.record(z.string(), line).optional(),
   output: values,
 })
 export type StartExample = z.infer<typeof StartExampleSchema>
@@ -90,6 +92,8 @@ export const ExamplesSchema = z.strictObject({
       kind: line,
       asks: z.array(AskedSchema).min(1),
       gives: z.array(z.record(z.string(), wire)).min(1),
+      /** What the reader says of the kind itself: which field is its number, which its name, and what its page is called. */
+      names: z.strictObject({ number: line, called: line, page: line }).partial().optional(),
       /** The same questions for other kinds, for the actions that write or read their fields. */
       others: z.array(AskedSchema).optional(),
     })

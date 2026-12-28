@@ -121,7 +121,7 @@ function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: 
   }
   if ('program' in signIn) {
     const { token_url, client_in, scope: given, asks_rights, audience } = app.sign_in.program!
-    const scope = [...new Set([...(given === undefined ? [] : [given]), ...(asks_rights ? rightsNeeded(app, allowed) : [])])].join(' ')
+    const scope = [...new Set([...(given === undefined ? [] : [filledLine(given, { settings: fields })]), ...(asks_rights ? rightsNeeded(app, allowed) : [])])].join(' ')
     return { oauth: { token_url: at(token_url), client_id: signIn.program.client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(audience !== undefined && { audience }) } }
   }
   if ('certificate' in signIn) {
@@ -133,8 +133,8 @@ function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: 
   }
   // the file with the key says which account it is
   if ('service_account' in signIn) return { oauth: { token_url: at(app.sign_in.service_account!.token_url), client_id: NO_OWNER, signed: { as: 'grant', algorithm: 'RS256' } } }
-  const { authorize_url, token_url, client_in, between_rights = ' ', always = [], extra, told_in } = app.sign_in.consent!
-  const scope = [...new Set([...always, ...rightsNeeded(app, allowed)])].join(between_rights)
+  const { authorize_url, token_url, client_in, between_rights = ' ', always = [], extra, scope: given, told_in } = app.sign_in.consent!
+  const scope = given === undefined ? [...new Set([...always, ...rightsNeeded(app, allowed)])].join(between_rights) : filledLine(given, { settings: fields })
   const { client_id } = 'area' in signIn ? signIn.area : signIn.person
   const consent = { authorize_url: at(authorize_url), token_url: at(token_url), client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(extra && { extra }), ...(told_in === 'nowhere' && { saysNoRights: true as const }) }
   return 'area' in signIn ? { area: consent } : { person: consent }

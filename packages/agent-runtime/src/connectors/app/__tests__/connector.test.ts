@@ -245,6 +245,10 @@ test('without a made-up copy, every address is the one of the vendor', () => {
   const asks = (scope?: string) => openApp({ app: 'odd', sign_in: { program: { client_id: 'c' } }, actions: ['read-record', 'delete-record'], fields: { site: 'acme', mail: 'mia@acme.test' } }, { odd: { ...ODD, sign_in: { program: { ...program!, scope, asks_rights: true } } } })!.sign_in
   expect(asks()).toMatchObject({ oauth: { scope: 'records.write' } })
   expect(asks('records.read')).toMatchObject({ oauth: { scope: 'records.read records.write' } })
+  // one right for all, that is named after the site of the company
+  const scope = 'https://${settings.site}.odd.example.test/use offline_access'
+  const signedIn = (sign_in: object) => openApp({ app: 'odd', sign_in, fields: { site: 'acme', mail: 'mia@acme.test' } }, { odd: { ...ODD, sign_in: { program: { ...program!, scope }, consent: { ...ODD.sign_in.consent!, scope } } } })!.sign_in
+  for (const way of ['program', 'person']) expect(JSON.stringify(signedIn({ [way]: { client_id: 'c' } }))).toContain('"scope":"https://acme.odd.example.test/use offline_access"')
   expect(hosts.files).toEqual({ url: 'https://files.odd.example.test', real: 'https://files.odd.example.test' })
   expect(at_once).toBe(50)
 })

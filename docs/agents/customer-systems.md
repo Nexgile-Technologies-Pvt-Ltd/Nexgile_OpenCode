@@ -190,3 +190,46 @@ With the policies that Salesforce asks for since Winter '27, an agreement ends w
 - **A deleted record** lies in the recycle bin for 15 days. What belongs to it goes with it.
 - **Starts** ask every five minutes, and see only what the account may see.
 - **All programs of your company share the calls of a day.** How many there are goes by your edition and your licences, and stands in "Setup", "Company Information". When they are used up, the runs wait, and the operators hear it once. A start asks 288 times a day, and each action needs one to four calls.
+
+## Dynamics 365
+
+```yaml
+crm:
+  kind: app
+  settings:
+    app: dynamics
+    sign_in: { program: { client_id: the-application-id } }  # or certificate, area, person
+    fields:
+      environment: acme.crm4                                 # acme.crm4 in acme.crm4.dynamics.com
+      tenant: acme.onmicrosoft.com                           # your tenant in Microsoft Entra ID
+  secret: { env: CRM_SECRET }
+```
+
+**Signing in.** An administrator registers a program in [Microsoft Entra ID](https://entra.microsoft.com): "App registrations", "New registration", for accounts of your organisation only. Its "Application (client) ID" is the `client_id`.
+
+| `sign_in` | What else to set up | Whose work it is |
+| --- | --- | --- |
+| `{ program: { client_id } }` | A client secret under "Certificates & secrets", and an [application user](https://learn.microsoft.com/en-us/power-platform/admin/manage-application-users): in the Power Platform admin center, "Environments", your environment, "Settings", "Users + permissions", "Application users", "New app user" | The application user. It needs no licence |
+| `{ certificate: { client_id } }`, with the private key and its certificate as the secret | The certificate under "Certificates & secrets", and the same application user | The application user |
+| `{ area: { client_id } }`, `{ person: { client_id } }` | The address that the Console shows as a redirect address of the kind "Web", a client secret, and under "API permissions" the delegated permission `user_impersonation` of "Dynamics CRM" (look for "Dataverse") | Whoever agrees on the page of Microsoft: one administrator for the area, or each person |
+
+**Its rights.** Microsoft knows one right for all data here. So the security roles of the account say what the agents see and change. Make a role of its own with the tables that the chosen actions need, and give it to the application user. The role "System Administrator" is too much.
+
+**What to know**
+
+- **The names of fields and tables** are the ones that programs use: `new_serialnumber`, and for a table the one in its address, such as `new_machines`. "List the kinds of records" gives the tables. The names of the columns stand in [Power Apps](https://make.powerapps.com) under "Tables", as "Logical name".
+- **A secured column that the account may not see** is missing in the answer, and the record of the run says so. Dynamics 365 itself only shows it as empty. One that it may not change is refused before anything leaves.
+- **A choice** comes as its number, and its words come in a field beside it: `new_level: "100000000"` and `new_levelname: Gold`. An input takes either. When two choices have the same words, the number is needed.
+- **A field that can lead to several kinds of records** needs the kind in front of the number: `accounts/3f2504e0-…`.
+- **The customer of a case** is a person (`customer`) or a company (`company`), never both. The person to ask at the company is its `contact`.
+- **Your own rules hold.** Business rules, flows, required fields and the search for doubles work for the agents too. With `allowDouble: true` a new record is made although another one looks the same.
+- **A case is resolved, and an opportunity is won or lost, with an action of its own.** A plain change to such a status is refused, because Dynamics 365 would not write down how it ended.
+- **An answer goes to the customer of the case.** The package cannot name another address. For a case of a company it goes to the contact of the case, or to the company when it has none. It leaves from the queue to which the customer wrote last, or from the queue in `from`. The account needs the right to send mails as this queue, and the mailbox of the queue has to be set up. A customer with "Do not allow emails" gets nothing.
+- **A note is for colleagues.** Dynamics 365 shows a note to customers when its text has `*WEB*` or `*PUBLIC*` in it and your company has a portal. So the action refuses such a text.
+- **An answer that was lost.** Each new record gets a number that the Runtime has made, so the same call makes one record, however often it is sent. A mail is made as a draft with such a number, and then sent. When nobody knows whether it has left, the mail itself says so.
+- **Two people at once.** A change that follows a read is refused when somebody else was faster, to the single change.
+- **The search** looks for words in the title or the name of a record, and for conditions on every field that can be searched. It knows a new record at once.
+- **Files** stand in notes. Without a setting of your company, Dynamics 365 takes about 3.7 MB. More than 20 MB do not go from here. "List the files" also gives those that came with a mail.
+- **A deleted record** is gone, and what belongs to it goes with it. An administrator can have deleted records [kept for up to 90 days](https://learn.microsoft.com/en-us/power-platform/admin/restore-deleted-table-records).
+- **Starts** ask every five minutes, and see only what the account may see. Dynamics 365 could also call an address, but it does not sign such a call, so nobody could know from whom it is.
+- **The limits** count for each account: 6,000 calls in five minutes. When they are used up, the Runtime waits for as long as Dynamics 365 says. An action needs one to five calls.

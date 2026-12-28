@@ -218,7 +218,7 @@ describe('what the tests of a package ask a world for (docs/agents/tests.md)', (
     const wrong: unknown[] = [{ start: { slack: {} } }, { start: { nothing: {} } }, { start: { toString: {} } }, { start: [] }, { start: { todoist: { tasks: 'x' } } }, { other: 1 }, []]
     for (const body of wrong) expect((await ask(`${apps.url}/_dev/worlds`, 'POST', body)).status, JSON.stringify(body)).toBe(400)
     expect((await ask(`${apps.url}/_dev/worlds`)).body.worlds).toEqual([])
-    expect(() => apps.openWorld({ slack: {} })).toThrow('nobody can say with what "slack" begins: that is possible for a2a, todoist, zendesk, hubspot, freshdesk, intercom, salesforce')
+    expect(() => apps.openWorld({ slack: {} })).toThrow('nobody can say with what "slack" begins: that is possible for a2a, todoist, zendesk, hubspot, freshdesk, intercom, salesforce, dynamics')
   })
 
   it('the address of each service, and the access of a person where a service can give one', async () => {
