@@ -284,6 +284,20 @@ describe('a second agent checks (CWK-3)', () => {
     expect(github.body).toBe('Keeps the basket for a week.')
   })
 
+  it('the platform says it for each round: a change that it does not ask to check has no such step', async () => {
+    chats.checker = () => says()
+    await built()
+    await agent.report('build')
+    await tested()
+    await publish()
+    expect(await start({ change: { round: 2, text: 'Keep it for eight days', askedBy: 'Olivia Owner' } })).toMatchObject({ ok: true, round: 2 })
+    expect(Object.keys(states())).toEqual(['build', 'tests', 'pull_request'])
+    expect(chats.sent.at(-1)!.note).not.toContain('second agent')
+    await agent.edit('src/basket.ts', 'export const total = 8\n')
+    expect(await agent.report('build')).toContain('Now run the tests')
+    expect(chats.asked).toHaveLength(1)
+  })
+
   it('an item without "Done when" lines: the requirement is checked, and the step and the pull request say that lines are missing', async () => {
     chats.checker = () => says()
     await start({ check: true, input: { ...INPUT, acceptance: [], specDocuments: [{ kind: 'requirements', markdown: '# Kept baskets\n\nFor a week.' }] } })
