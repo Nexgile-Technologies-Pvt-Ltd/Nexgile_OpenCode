@@ -11,7 +11,7 @@ import { addTestRun, openConnections } from '@nexgile/agent-runtime/store/testin
 import { madeUpVault } from '@nexgile/agent-runtime/testing'
 import { WorkerConnector } from '@nexgile/agent-runtime/workers'
 import { DEV_LEDGERLY, startFakeBusiness, type FakeBusiness } from '../../../../infra/dev/fake-business.ts'
-import { createConnectors } from '../connectors-part.ts'
+import { ConnectionsNow, createConnectors } from '../connectors-part.ts'
 import type { Program } from '../program.ts'
 import type { Runtime } from '../runtime.ts'
 import { installedRelease } from './installed-release.ts'
@@ -155,7 +155,7 @@ test('a secret can lie in a key service', async () => {
 test('calls leave through the network of the program, with its proxy and its certificates', async () => {
   const { settings, store, secrets, network, workers, log } = await start(LEDGERLY())
   const asked: string[] = []
-  const connectors = await createConnectors({ settings, store, secrets, clock: systemClock, worker: new WorkerConnector(workers), log, network: { ...network, fetch: (address, init) => (asked.push(String(address)), network.fetch(address, init)) } })
+  const connectors = await createConnectors({ now: new ConnectionsNow(settings), settings, store, secrets, clock: systemClock, worker: new WorkerConnector(workers), log, network: { ...network, fetch: (address, init) => (asked.push(String(address)), network.fetch(address, init)) } })
   expect(await invoice({ connectors })).toBe('{"total":"480.00"}')
   expect(asked).toEqual([`${business.urls.ledgerly}/invoices/inv-1001`])
   await connectors.close()

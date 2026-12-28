@@ -4,7 +4,7 @@ import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { AppAsker, type AppAskerOptions, AppEventDoor, type AppEventDoorOptions, EventDoor, type EventDoorOptions, Schedules, type SchedulesOptions, StartKeeper, Starts, type StartsOptions } from '@nexgile/agent-runtime/triggers'
-import { headersPassedOn } from './connectors-part.ts'
+import { type ConnectionsNow, headersPassedOn } from './connectors-part.ts'
 import type { FileDesk } from './files-part.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
@@ -13,6 +13,7 @@ import type { Settings } from './settings.ts'
 
 export interface StartsBase {
   settings: Pick<Settings, 'areas' | 'development' | 'encryptionKeys'>
+  connectionsNow: ConnectionsNow
   store: Store
   releases: StartsOptions['releases']
   content: ContentChecks
@@ -34,7 +35,7 @@ export interface StartsBase {
 /** How a run gets to the engine whose rows are written, and how the keeper hears of one that has to wait for another. */
 export type StartLine = Pick<StartsOptions, 'onReady' | 'onWaits'>
 
-export function createStarts({ settings, store, releases, content, hidesInName, engine, workflows, stops, files, secretsOf, apps, asks, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; line: StartLine; eventDoor: EventDoor; appAsker: AppAsker; appEventDoor: AppEventDoor } {
+export function createStarts({ settings, connectionsNow, store, releases, content, hidesInName, engine, workflows, stops, files, secretsOf, apps, asks, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; line: StartLine; eventDoor: EventDoor; appAsker: AppAsker; appEventDoor: AppEventDoor } {
   const isTest = settings.development !== null
   const keeper = new StartKeeper({ store, engine, clock, log, isTest, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), openAnswers: () => starts.openAnswers })
   const stopped = new AbortController()
@@ -52,7 +53,7 @@ export function createStarts({ settings, store, releases, content, hidesInName, 
     keys: settings.encryptionKeys,
     clock,
     files,
-    passesOn: headersPassedOn(settings),
+    passesOn: headersPassedOn(connectionsNow),
     ...line,
     isTest,
     onNew,

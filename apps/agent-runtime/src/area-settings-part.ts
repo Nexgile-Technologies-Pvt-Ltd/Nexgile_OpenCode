@@ -2,6 +2,7 @@
 import { LiveSettings, SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Store } from '@nexgile/agent-runtime/store'
+import type { ServerRules } from './area-settings/connections.ts'
 import { areaSettingKinds, type AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasName, SETTINGS_OF_THE_FILE } from './area-settings/names.ts'
 import { hasFeature } from './features.ts'
@@ -18,8 +19,8 @@ export interface AreaSettingsInProgram {
   part: Part
 }
 
-export async function createAreaSettings({ settings, store, clock, log }: { settings: Settings; store: Store; clock: Clock; log: Log }, everyMs = LOOK_EVERY_MS): Promise<AreaSettingsInProgram> {
-  const kinds = areaSettingKinds(settings)
+export async function createAreaSettings({ settings, store, clock, log, serverRules }: { settings: Settings; store: Store; clock: Clock; log: Log; /** Only for tests. */ serverRules?: ServerRules }, everyMs = LOOK_EVERY_MS): Promise<AreaSettingsInProgram> {
+  const kinds = areaSettingKinds(settings, clock, serverRules)
   const byId = new Map(settings.areas.map((area) => [area.id, area]))
   const isLocked = (area: string, name: string): boolean => hasName(byId.get(area)?.locked ?? [], name)
   const areaSettings: AreaSettingsNow = new LiveSettings({ store, keys: settings.encryptionKeys, clock, kinds, isOn: (area) => hasFeature(settings, area, 'settings'), isLocked, log })

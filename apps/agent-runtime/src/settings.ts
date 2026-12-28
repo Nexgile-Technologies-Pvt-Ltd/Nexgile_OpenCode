@@ -10,12 +10,13 @@ import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { LONGEST_READABLE, parseContentPolicy, READABLE_MOST, SHAPES_FOR_PEOPLE, TOPIC_RULES, whyNoPattern, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
-import { networkSettings, type NetworkSettings } from '@nexgile/agent-runtime/http'
+import { networkSettings, type NetworkSettings, plainHost } from '@nexgile/agent-runtime/http'
 import { modelSettings, type ModelSettings } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import { azureAccess, azureSignIn, secretServicesSettings, type AzureAccess, type SecretServicesSettings } from '@nexgile/agent-runtime/secrets'
 import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
+import { WELL_KNOWN_SERVERS } from '@nexgile/agent-connectors/servers'
 import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
 import { STUDIO_LINK_TAKES, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
@@ -41,6 +42,16 @@ export interface RoleHolders {
   people: string[]
 }
 
+/** What a page may add beside the connections of the file (docs/agents/mcp.md). */
+export interface McpServersSettings {
+  /** Which of the list of well-known servers. Null: all of them. */
+  offered: string[] | null
+  /** Whether also one that is not on the list, by its address. */
+  others: boolean
+  /** Hosts in the network of the Runtime that may be reached all the same, as `plainHost` writes them. */
+  hosts: string[]
+}
+
 export interface AreaSettings {
   id: string
   name: string
@@ -53,6 +64,8 @@ export interface AreaSettings {
   content: ContentPolicy
   /** The business systems that its agents and workflows may call, by the names that packages use. */
   connections: ConnectionSettings[]
+  /** Which MCP servers an administrator may add on a page. */
+  mcpServers: McpServersSettings
   /** With which secret other systems sign the events that start its workflows. */
   events: EventSecrets[]
   /** With which keys its workflows make a hash that nobody else can make, by the names that packages use. */
@@ -454,6 +467,20 @@ function schemas({ folder, env }: SettingsSource) {
     .max(200)
     .nullish()
     .transform((v) => [...new Set(v ?? [])])
+  const known = WELL_KNOWN_SERVERS.map(({ id }) => id)
+  const host = z
+    .string()
+    .max(253)
+    .refine((value) => (value.startsWith('[') || !value.includes(':')) && !/[\s/@?#%\\]/.test(value) && URL.canParse(`https://${value}/`), 'is the name of a host, without "https:" and without a port, such as tools.internal.example.com')
+    .transform((value) => plainHost(value))
+  const mcpServers = z
+    .strictObject({
+      offered: z.array(z.enum(known, { error: `is none of the list: ${known.join(', ')}` })).max(200).nullish().transform((v) => v ?? null),
+      others: z.boolean().default(true),
+      hosts: z.array(host).max(200).default([]),
+    })
+    .nullish()
+    .transform((v): McpServersSettings => v ?? { offered: null, others: true, hosts: [] })
   const area = z.strictObject({
     name: text(200),
     timeZone: z.string().refine(isTimeZone, 'is not a time zone such as Europe/Berlin or UTC'),
@@ -461,6 +488,7 @@ function schemas({ folder, env }: SettingsSource) {
     observationDays: AREA_VALUES.observationDays.nullish().transform((v) => v ?? DEFAULT_OBSERVATION_DAYS),
     content: contentSchema,
     connections: connectionsSchema,
+    mcpServers,
     events: eventsSchema,
     hashKeys: hashKeysSchema,
     releasesFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),

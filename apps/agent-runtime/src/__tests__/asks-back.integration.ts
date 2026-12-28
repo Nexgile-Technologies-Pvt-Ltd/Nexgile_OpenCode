@@ -94,7 +94,8 @@ type Ask = typeof ask
 const of = (program: Program): Ask => (who, method, path, body) => call(program, who, method, `${AREA}${path}`, body)
 const begin = async (by: Ask, meeting: string): Promise<string> => {
   const { status, body } = await by(olga, 'POST', '/workflows/meeting/runs', { input: { meeting } })
-  expect([status, body.error]).toEqual([201, undefined])
+  // 200: the program was killed before it could say that it has begun, and says it now
+  expect([[200, 201].includes(status), body.error]).toEqual([true, undefined])
   return body.runId
 }
 /** The question that the run waits for, or null when the run is over. `after`: another one than this. */

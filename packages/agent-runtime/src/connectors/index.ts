@@ -8,7 +8,7 @@ import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFi
 import { type AppConnector, createAppConnector } from './app/index.ts'
 import type { AreaAccess } from './area/index.ts'
 import type { PersonAccess } from './person/index.ts'
-import { createMcpConnector, type McpConnector, type McpConnectorOptions } from './mcp/index.ts'
+import { createMcpConnector, type McpConnector, type McpConnectorOptions, notAllowed } from './mcp/index.ts'
 import { createServiceNowConnector } from './servicenow/index.ts'
 import { createSharePointConnector } from './sharepoint/index.ts'
 import { areaSignInOf, personSignInOf, settingsAt } from './sign-in.ts'
@@ -127,6 +127,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
   return {
     async of(areaId, connection) {
       const row = await rowOf(areaId, connection)
+      if (row?.kind === 'mcp') return { ...mcp, notAllowed: (operation) => notAllowed(row.settings, operation) }
       return (row && byKind.get(row.kind)) ?? null
     },
     inspectDatabase: sql.inspect,

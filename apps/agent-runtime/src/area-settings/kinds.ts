@@ -1,10 +1,13 @@
 /** What this program knows of each setting that a page of the Console may change (BAS-2, #1981). The names stand in names.ts. */
 import { keyedKind, oneKind, type LiveSettings, type OneKind, type SettingKind } from '@nexgile/agent-runtime/area-settings'
+import { systemClock } from '@nexgile/agent-runtime/clock'
+import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, writeContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { isSameReserve, type ModelChoice, modelChoice, roleProblem, SAME_RESERVE } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
 import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, readValue, type Settings } from '../settings.ts'
+import { connectionsKind, type ServerRules } from './connections.ts'
 import type { SettingOfPages } from './names.ts'
 
 const JUDGE = 'judge'
@@ -14,7 +17,7 @@ const WITHOUT_AREA: OfArea = {
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
-export function areaSettingKinds({ areas, models }: Pick<Settings, 'areas' | 'models'>) {
+export function areaSettingKinds({ areas, models, development }: Pick<Settings, 'areas' | 'models' | 'development'>, clock: Pick<Clock, 'now'> = systemClock, rules?: ServerRules) {
   const byId = new Map(areas.map((area) => [area.id, area]))
   /** An area that the settings do not name any more is closed: for what is still read of it, the values without any setting hold. */
   const ofFile = <Name extends keyof OfArea>(name: Name) => (id: string): OfArea[Name] => byId.get(id)?.[name] ?? WITHOUT_AREA[name]
@@ -43,6 +46,7 @@ export function areaSettingKinds({ areas, models }: Pick<Settings, 'areas' | 'mo
       read: (_id, value) => readValue(AREA_VALUES.confirmWithinDays, value),
       write: (value) => value,
     }),
+    connections: connectionsKind({ areas, development }, clock, rules),
     content: oneKind<ContentPolicy>({
       console: { how: 'stricter', than: 'always', join: joinPolicies },
       looser: looserPlaces,

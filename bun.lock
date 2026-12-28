@@ -597,7 +597,7 @@
     },
     "packages/feedback-button": {
       "name": "@nexgile/feedback-button",
-      "version": "1.0.0",
+      "version": "1.0.1",
     },
     "packages/pi-agent-server": {
       "name": "@nexgile/pi-agent-server",

@@ -559,15 +559,18 @@ export class Gateway implements ActionGateway {
 
   /**
    * A connection that the settings of the area do not have now, or have as another kind. An administrator repairs that, so the run waits,
-   * before anybody is asked and before the key is taken: a changed file must not end the cases that are open. In a test the call says it.
+   * before anybody is asked and before the key is taken: a changed file must not end the cases that are open. What an administrator has not
+   * opened of a system is refused, and nobody is asked to approve it. In a test the call says both.
    */
   private async connected(p: Passage, tool: PreparedTool): Promise<void> {
     if (this.parts.isTest) return
-    // mostly the check of an action uses the same one
-    for (const [name, kind] of new Map([tool.connection, ...(tool.kind === 'action' ? [tool.check.read.connection] : [])].map((one) => [one.name, one.kind]))) {
-      if (p.release.ownConnections.includes(name)) continue
-      const why = await this.systems.whyNotThere(this.asking(p), name, kind)
-      if (why !== null) throw notNow(why)
+    const used = tool.kind === 'action' ? [tool, tool.check.read] : [tool]
+    // mostly the check of an action uses the same connection
+    for (const connection of new Map(used.map((one) => [one.connection.name, one.connection])).values()) {
+      if (p.release.ownConnections.includes(connection.name)) continue
+      const why = await this.systems.whyNot(this.asking(p), connection, used.filter((one) => one.connection.name === connection.name).map(({ operation }) => operation))
+      if (why?.isThere === false) throw notNow(why.message)
+      if (why) throw new Refused('no_access', why.message, { connection: connection.name })
     }
   }
 

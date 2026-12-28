@@ -5,7 +5,7 @@ import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import { Conversations, type ConversationsOptions, LiveTalks, talksOf } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Store } from '@nexgile/agent-runtime/store'
-import { headersPassedOn } from './connectors-part.ts'
+import { type ConnectionsNow, headersPassedOn } from './connectors-part.ts'
 import { hasFeature } from './features.ts'
 import type { FileDesk } from './files-part.ts'
 import type { Workflows } from './interpreter-part.ts'
@@ -32,6 +32,7 @@ export const createLiveTalks = ({ settings, areaSettings, store, content, log }:
 export interface ConversationsBase {
   settings: Pick<Settings, 'areas' | 'development' | 'encryptionKeys'>
   areaSettings: AreaSettingsNow
+  connectionsNow: ConnectionsNow
   store: Store
   releases: ConversationsOptions['releases']
   content: ContentChecks
@@ -46,11 +47,11 @@ export interface ConversationsBase {
   runtime(): Runtime
 }
 
-export function createConversations({ settings, areaSettings, store, releases, content, engine, workflows, line, clock, files, live, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
+export function createConversations({ settings, areaSettings, connectionsNow, store, releases, content, engine, workflows, line, clock, files, live, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
   const conversations = new Conversations({
     store, releases, content, keys: settings.encryptionKeys, clock, engine, files, ...line,
-    passesOn: headersPassedOn(settings),
+    passesOn: headersPassedOn(connectionsNow),
     // an area that was closed keeps what it has until its time is over
     settingsOf: (id) => ({ releaseDays: areas.get(id)?.conversations.releaseDays ?? CONVERSATION_DAYS, recordDays: areas.get(id)?.recordDays ?? null, shownToPeople: areaSettings.of(id, 'content').shownToPeople }),
     cancel: (run) => workflows.cancel(run),

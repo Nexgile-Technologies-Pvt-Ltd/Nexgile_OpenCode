@@ -159,6 +159,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `….secret` | when it signs in, secret | Where the key, the token or the password lies: a file, a variable, a key service, or `stored` in the Runtime ([secrets.md](secrets.md#where-a-secret-can-lie)). A changed secret works without a restart |
 | `….test` | no | For the tests of a package alone: `true` for a system that is there for tests, or where one is made for each test ([tests.md](tests.md#business-systems-for-tests)). Without it no test calls this connection. Not for a `worker` |
 | `….secrets` | only for a `worker`, secret | Where the secrets of its functions lie. `….settings.functions` says which function gets which ([workers.md](workers.md#secrets-for-a-function)) |
+| `areas.<id>.mcpServers` | no | Which [MCP servers](mcp.md#a-connection-that-a-page-saves) an administrator may add on a page (with the switches `mcp` and `settings`): `offered` names some of [the list](mcp.md#well-known-servers), such as `[github, linear]`; `others: false` allows no address that is not on it; `hosts` names hosts inside your network that a page may lead to. Without it: the whole list, any address on the internet, and nothing inside |
 | `areas.<id>.events.<start>` | no | With which secret another system signs the events that [start a workflow](starts.md#with-a-signature). `<start>` is the package, the workflow and the id of the start, such as `refunds.refund.order-returned` |
 | `areas.<id>.hashKeys.<name>` | no, secret | Where a key lies with which steps [sign a text for a partner](reshape-data.md#sign-a-text-for-a-partner): a file, a variable or a key service, as for every [secret](secrets.md#where-a-secret-can-lie), but not `stored`. At least 24 bytes. `<name>` is what packages call it: small letters, digits and `-`, at most 64, and at most 100 keys. A changed key works without a restart |
 | `areas.<id>.releasesFolder` | no | A folder whose releases are [installed by themselves](releases.md#four-ways-to-install) |
@@ -215,7 +216,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `flows` | Emails in the words of the package, and [people outside the company who answer](outside-answers.md). Schedules and addresses for events on a page |
 | `hosted` | A Runtime of ours for trials |
 | `knowledge` | [Search by meaning](search.md) in the documents of a package. Knowledge bases that many agents share are being built |
-| `mcp` | More of [MCP servers](mcp.md): the program signs in by itself, by its own document |
+| `mcp` | More of [MCP servers](mcp.md): the program signs in by itself, by its own document, and a server can ask a person back. With `settings`, administrators add one without the file |
 | `outside_index` | An index for the search outside of this Runtime |
 | `quality` | Judging the answers of agents |
 | `runs` | Finding and comparing runs by everything in them. Runs from before the update are counted beside the other work, the newest first; the log says `old_runs_counted` when it is done |

@@ -33,7 +33,7 @@ import { createAreaSettings } from './area-settings-part.ts'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { type ChannelsOf, createChannels } from './channels-part.ts'
 import { createConversations, createLiveTalks, talksIn } from './conversations-part.ts'
-import { connectorsInWorld, createAppEvents, createAreaAccess, createConnectors, createPersonAccess, createSecrets, putConnections, setConnections } from './connectors-part.ts'
+import { ConnectionsNow, connectorsInWorld, createAppEvents, createAreaAccess, createConnectors, createPersonAccess, createSecrets, putConnections, setConnections } from './connectors-part.ts'
 import { countingPart } from './counting.ts'
 import { createEngine, enginePart } from './engine-part.ts'
 import { createDoor } from './door-part.ts'
@@ -210,7 +210,7 @@ async function assertOwnDatabase(ownerUrl: string): Promise<void> {
 /** What `putAreas` writes into an area in development. */
 const isDevelopment = (settings: unknown): boolean => (settings as { development?: unknown } | null)?.development === true
 
-async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: number, log: Log, clock: Clock, { signal, connectionsIn = 'settings' }: Pick<ProgramOptions, 'signal' | 'connectionsIn'>): Promise<Store> {
+async function openDatabase(settings: Settings, connectionsNow: ConnectionsNow, objects: ObjectStore, waitMs: number, log: Log, clock: Clock, { signal, connectionsIn = 'settings' }: Pick<ProgramOptions, 'signal' | 'connectionsIn'>): Promise<Store> {
   const { url, ownerUrl, connections } = settings.database
   const end = clock.now().getTime() + waitMs
   let field = 'database.url'
@@ -225,7 +225,7 @@ async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: nu
       field = 'database.url'
       return await openStore({
         url, objects, connections, onNewer: ({ version, migrations }) => log.warn('database_is_newer', { version, migrations: migrations.join(', ') }),
-        ...(connectionsIn === 'settings' && { setConnections: setConnections(settings, log) }),
+        ...(connectionsIn === 'settings' && { setConnections: setConnections(connectionsNow, log) }),
         // a defect of ours: it goes on, and stands still only when as many of them come together as there are connections
         onInside: ({ outer, inner }) => log.warn(CALL_INSIDE, { outer, inner }),
       })
@@ -307,7 +307,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
   await objects.check().catch((err: unknown) => {
     throw asSettingsProblem(err, `objects.${settings.objects.kind}`)
   })
-  const store = await openDatabase(settings, objects, waitForDatabaseMs, log, machineClock, options)
+  const connectionsNow = new ConnectionsNow(settings)
+  const store = await openDatabase(settings, connectionsNow, objects, waitForDatabaseMs, log, machineClock, options)
   logSender?.start(network.fetch)
   const closing = new AbortController()
   const meanings = options.meanings ?? processMeaningFinder({ log })
@@ -318,8 +319,9 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     await checkOwnKeys(settings, store, log)
     await checkOwnObjects(settings, store, clock)
     await putAreas(settings, store, log, clock)
-    await putConnections(settings, store, log, clock.now())
     const { areaSettings, settingsDesk, part: areaSettingsPart } = await createAreaSettings({ settings, store, clock, log })
+    connectionsNow.andSaved(areaSettings)
+    await putConnections(connectionsNow, settings, store, log, clock.now())
     const record = new StoredRunRecord({ store, clock, keys: settings.encryptionKeys })
     const engine = createEngine({ settings, objects, log, clock, onRetry: (retry) => recordRetry({ store, record, clock, beforeItGoesOn: (tx, release) => holdRunThatGoesOn(tx, clock, release) }, retry) })
     const policyOf = (area: string): ContentPolicy => areaSettings.of(area, 'content')
@@ -345,7 +347,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { workers, part: workersPart } = createWorkers({ settings, store, engine, secrets, stops, clock, log }, options.workerTimes)
     const worker = new WorkerConnector(workers)
     const toolChanged: ConnectorsParts['toolChanged'] = ({ areaId, connection, tool, seen }) => tools.sawAtCall(areaId, connection, tool, seen)
-    const connectors = await createConnectors({ settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, accounts: areaAccess, log, toolChanged, documentsFetch: options.documentsFetch, clock })
+    const connectors = await createConnectors({ now: connectionsNow, settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, accounts: areaAccess, log, toolChanged, documentsFetch: options.documentsFetch, clock })
     const readyConnections = new ReadyConnections({ store, clock, accounts: areaAccess, accountOf: connectors.accountOf, packagesOf: (area) => releases.inUse(area), isOn: (area) => hasFeature(settings, area, 'connections') })
     const trySystems = new TrySystems({ settings, store, clock, fetch: network.fetch, log, connect: (ways) => connectorsInWorld({ settings, store, network, secrets, toolChanged, clock }, ways) }, options.tryTimes?.systemsMs)
     const tools = new ToolWatch({ store, clock, packagesOf: (area) => releases.inUse(area), look: (area, connection, signal, prompts) => connectors.lookAtTools(area, connection, signal, prompts), log })
@@ -367,7 +369,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     await lookAtEventSecrets(settings, secretsOf, secretsOfConnection, log)
     await lookAtHashKeys(settings, secrets, log)
     const appEvents = createAppEvents({ store, secrets, eventSecretsOf: secretsOfConnection, readyConnections, clock })
-    const { part: startKeeper, starts, line, eventDoor, appAsker, appEventDoor } = createStarts({ settings, store, releases, content, hidesInName, engine, workflows, stops, files, secretsOf, apps: { happened: connectors.happened, lookAtAccount: (...args) => readyConnections.look(...args), read: (...args) => appEvents.read(...args) }, asks: !options.inTest && !play, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
+    const { part: startKeeper, starts, line, eventDoor, appAsker, appEventDoor } = createStarts({ settings, connectionsNow, store, releases, content, hidesInName, engine, workflows, stops, files, secretsOf, apps: { happened: connectors.happened, lookAtAccount: (...args) => readyConnections.look(...args), read: (...args) => appEvents.read(...args) }, asks: !options.inTest && !play, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
     const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, engine, content, approvals, questions, files, workflows, systems: trySystems, clock, log }, options.tryTimes)
     const tests = createStudioTests({ settings, env, log, fileOf: (release, signal) => studio!.fileForOrder(release, signal) })
     const studio: StudioLink | null = createStudio({
@@ -378,7 +380,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       },
     })
     const signs = new SignsOfLife({ store, clock, models, stops, content, releasesOf: (area) => releases.activeReleases(area), log })
-    const { conversations, part: conversationsPart } = createConversations({ settings, areaSettings, store, releases, content, engine, workflows, line, clock, files, live, log, runtime: () => runtime })
+    const { conversations, part: conversationsPart } = createConversations({ settings, areaSettings, connectionsNow, store, releases, content, engine, workflows, line, clock, files, live, log, runtime: () => runtime })
     const { part: channelsPart, channels } = createChannels({ settings, store, talks: talksIn(settings, conversations, files), clock, log }, options.channels)
     const identities = new Identities({ store, clock, switches })
     const { origin, path } = settings.address

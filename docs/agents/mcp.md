@@ -12,7 +12,7 @@ A server can change its tools tomorrow, and the description of a tool is text th
 
 Only servers over Streamable HTTP work, in the versions `2026-07-28` and `2025-11-25` of the protocol and the older ones with the same messages. A server that wants to use our model (sampling) or to look into our folders (roots) gets a no, and the call ends with `wants_model`.
 
-These parts are new and need `features: [mcp]` in the area ([new-parts.md](new-parts.md)): the sign-in of the program itself (`oauth`), `issuer`, `resource`, `tells_issuer` the values `none` and `signed` of `client_in` for a person, and `pass_on`. Without the switch, the settings with one of them are refused with its place. The switch also lets [a question of a server](#a-server-that-asks-back) go to a person.
+These parts are new and need `features: [mcp]` in the area ([new-parts.md](new-parts.md)): the sign-in of the program itself (`oauth`), `issuer`, `resource`, `tells_issuer`, `allow`, the values `none` and `signed` of `client_in` for a person, and `pass_on`. Without the switch, the settings with one of them are refused with its place. The switch also lets [a question of a server](#a-server-that-asks-back) go to a person.
 
 ## Settings of a connection
 
@@ -23,11 +23,50 @@ url: https://tools.example.com/mcp
 sign_in: bearer                # or none, { header: x-api-key }, { oauth: … }: the program itself, or { person: … }: the account of each person
 protocol: 2026-07-28           # only when the version has to be fixed; without it, the newer one is tried first
 pass_on: [x-acme-tenant]       # headers from the start of a run that go along with each call
+allow:                         # what of the server may be used here. Without it, whatever a package names and its owner has approved
+  tools: [get_order, find_customer]
+  texts: ["docs://handbook/{topic}"]
+  prompts: []
 ```
 
 - The secret is no part of the settings. It goes only to the address of the settings. An answer that sends the call to another address is not followed.
 - With `sign_in: { person: … }` the Runtime cannot sign in by itself, so nobody looks at the tools once an hour. A tool that has changed is found at the next call: before a write it is always compared. How people connect their accounts is in [person-access.md](person-access.md).
+- With `allow`, an administrator of the area opens single tools, texts and prompts. A list that is left out has nothing in it. A package that names something else is refused with `no_access` before anybody is asked for an approval, and the record has it. A text is open by the address that the server lists, also with a value in its place.
 - `tls: off` is for an address with `http:` on another machine. Then nothing is encrypted, also not the secret.
+
+## A connection that a page saves
+
+With `features: [mcp, settings]`, administrators of an area save a connection themselves, without a change of the settings file and without a restart. It is the [setting](area-settings.md) `connections.<name>`, with the same words as in the file and `secret: stored`, and holds in every running program within five seconds. The secret is given [beside it](secrets.md#give-a-secret-to-the-runtime). Every change stands in the list of changes with who, when and why.
+
+The rules for a page are stricter than those for the file, because whoever writes the file runs the machine:
+
+- **It leads outside.** Only addresses with `https:` are taken, for the server and for the service that signs in. One that leads to the machine itself, into your network, or to the place where a cloud hands out its keys is refused, by its name, by its number and by where the name leads when it is saved. After that, a name that leads elsewhere gets nothing, because a machine inside has no certificate for it. When a name is not known in your network and a proxy finds it, it is taken.
+- **The file can say more and less.** `mcpServers` of the area names hosts inside that a page may lead to, which of [the list](#well-known-servers) are offered, and whether other addresses are allowed:
+
+```yaml
+areas:
+  finance:
+    features: [mcp, settings]
+    mcpServers:
+      offered: [github, linear]                 # without it, the whole list
+      others: false                             # without it, any address on the internet
+      hosts: [tools.internal.example.com]       # also with "others: false"
+```
+
+- **A name of the file stays with the file.** When the file names a connection that a page has saved, the one of the file holds, and the other one is there again when the file no longer names it.
+- **Another way needs a second administrator:** another address, another sign-in or more rights of it, and `test: true`. Also when the first one takes the connection away and makes another with the same name. What is allowed (`allow`) and passed on needs one.
+- **A secret was given for one server.** When the connection leads elsewhere or signs in in another way, the stored secret is deleted first. Somebody gives one for the new server.
+- A page saves no place of a secret (`env`, `file`, a key service) and no other kind than `mcp`.
+
+## Well-known servers
+
+The page "Add an MCP server" has a list of 24 servers of vendors that many companies use, with the address, how each one signs in, and what it is for. It is in `packages/agent-connectors/src/servers/index.ts`. The names for `offered` are:
+
+`box`, `dropbox`, `github`, `gitlab`, `atlassian`, `linear`, `asana`, `monday`, `clickup`, `sentry`, `supabase`, `neon`, `airtable`, `notion`, `microsoft-learn`, `aws-knowledge`, `cloudflare-docs`, `hubspot`, `intercom`, `stripe`, `slack`, `canva`, `miro`, `webflow`.
+
+An entry is no promise and no right: an administrator looks at the server, and opens single tools. Each address stands on the page of its vendor. On 28 December 2026 each one was asked without an account: the server answered, and the service that signs in to it was found, for GitHub only the server. None was tried with an account yet.
+
+To add one, write a line in that file: the address from the page of the vendor, the ways to sign in with the usual one first, and `clientByHand` when the service takes no program that makes itself known.
 
 ## How the Runtime signs in
 
