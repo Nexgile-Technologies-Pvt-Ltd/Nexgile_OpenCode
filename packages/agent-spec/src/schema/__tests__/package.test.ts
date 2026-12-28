@@ -102,9 +102,9 @@ test('every text and every list has a maximum', () => {
       })
     }
   }
-  // What a business system holds at the start of a test is free data: it is as large as the file may be, 200,000 values. The input of a test, and
-  // what a workflow has kept, are the same.
-  expect(open).toEqual(['start.finance.orders (list)', 'start.desk.incident (list)', 'start.ledgerly.customers (list)', 'start.ledgerly.invoices (list)', 'start.ledgerly.invoices (list)', ...FREE_OF_LETTERS, 'start.shop.orders.0.lines (list)', 'start.price-book.prices (list)', 'start.shop.deliveries (list)', 'start.shop.deliveries (list)'])
+  // What a business system holds at the start of a test, or gave in a real case, is free data: it is as large as the file may be, 200,000 values.
+  // The input of a test, and what a workflow has kept, are the same.
+  expect(open).toEqual(['start.finance.orders (list)', 'start.desk.incident (list)', 'recorded.0.gave.lines (list)', 'start.ledgerly.customers (list)', 'start.ledgerly.invoices (list)', 'start.ledgerly.invoices (list)', ...FREE_OF_LETTERS, 'start.shop.orders.0.lines (list)', 'start.price-book.prices (list)', 'start.shop.deliveries (list)', 'start.shop.deliveries (list)'])
 }, 30_000)
 
 describe('a package as a whole', () => {

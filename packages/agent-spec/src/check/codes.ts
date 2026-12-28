@@ -214,6 +214,11 @@ export const CODES = codes({
     says: 'The pattern of a judge cannot be read.',
     why: 'The test could never have a result.',
   },
+  RECORDED_DOES_NOT_FIT: {
+    group: 'names', severity: 'warning',
+    says: 'What a test holds as the recorded answer of a business system does not fit the read or the action any more.',
+    why: 'The answer is refused, or nobody ever asks for it, so the test says nothing about the case.',
+  },
   TEST_ONLY_JUDGED: {
     group: 'names', severity: 'warning',
     says: 'Only a model decides whether a test has passed.',

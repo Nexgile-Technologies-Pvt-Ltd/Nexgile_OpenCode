@@ -49,7 +49,7 @@ export interface InterpreterBase {
   clock: Clock
   log: Log
   /** What stands around the calls of functions, the runs that a step starts and what is kept between runs, such as a recording. */
-  around?: { functions(functions: Functions): Functions; runs(runs: InnerRuns): InnerRuns; kept(kept: KeptValues): KeptValues }
+  around?: { functions(functions: Functions): Functions; runs?(runs: InnerRuns): InnerRuns; kept?(kept: KeptValues): KeptValues }
 }
 
 /** What the rest of the program needs from the runs of workflows. */
@@ -81,9 +81,9 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     files,
     pictures: new StoredCasePictures({ store, keys: base.settings.encryptionKeys, clock, content: base.content, pages, shower, shownToModels }),
     memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys }),
-    kept: base.around?.kept(kept) ?? kept,
+    kept: base.around?.kept?.(kept) ?? kept,
     chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, cancel }),
-    journal, events, runs: base.around?.runs(runs) ?? runs,
+    journal, events, runs: base.around?.runs?.(runs) ?? runs,
     tries: new StoredTrySupport({ store, clock, releases, content: base.content }),
     onProblem: (what, error) => base.log.warn(what, errorWords(error)),
   }

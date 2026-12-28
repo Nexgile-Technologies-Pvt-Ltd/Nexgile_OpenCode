@@ -130,6 +130,8 @@ export const PACKAGE_LIMITS = {
   readRows: 1_000,
   /** Expectations, answers and faults of one test, each. */
   expectations: 100,
+  /** Answers of business systems that stand in one test, as a real case recorded them. */
+  recorded: 2_000,
   /** Characters of one text that a test brings along: a document with which it begins, a file that a person gives, a text of its input. */
   documentText: 100_000,
   /** Judges of one package, and what one of them has: the characters of its question, its points, its levels, its examples, words and pattern. */

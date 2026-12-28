@@ -63,7 +63,7 @@ export const day: Phrase = (value) => (typeof value === 'string' ? dayWords(valu
 export const names: Phrase = (value, say) => (Array.isArray(value) ? (value.length > 0 ? formatList(value.map(raw)) : say.t('studio.changes.value.none')) : raw(value))
 
 /** A number with what it counts, in the right form: "1 item", "2 items". */
-export const count = (what: 'characters' | 'items' | 'tokens' | 'times' | 'runs' | 'results' | 'people' | 'messages'): Phrase => (value, say) =>
+export const count = (what: 'characters' | 'items' | 'tokens' | 'times' | 'runs' | 'results' | 'people' | 'messages' | 'answers'): Phrase => (value, say) =>
   typeof value === 'number' ? say.t(`studio.changes.count.${what}`, { count: value, number: numberWords(value) }) : raw(value)
 
 /** A word of the format, such as `final` or `before_effect`. One that this app does not know yet stays as it is. */
@@ -152,6 +152,8 @@ export const remembered: Phrase = (value, say) => {
   const { agent, about, text } = fieldsOf(value)
   return say.t(has(about) ? 'studio.changes.value.rememberedAbout' : 'studio.changes.value.remembered', { agent: raw(agent), about: raw(about), text: raw(text) })
 }
+/** What the systems answered in a real case: thousands can stand in one test, so only their number is said. */
+export const recorded: Phrase = (value, say) => count('answers')(itemsOf(value).length, say)
 export const team: Phrase = (value, say) => formatList(itemsOf(fieldsOf(value).helpers).map((one) => helper(one, say))) || MISSING
 
 // --- The shape of data ------------------------------------------------------------------------------------------------------------------

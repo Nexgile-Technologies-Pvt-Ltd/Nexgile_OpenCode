@@ -768,6 +768,7 @@ const TEST: Shape = {
     input: { as: 'values', one: neutral },
     answers: value(neutral, { ...optional, covers: ['step', 'by', 'answer', 'value', 'reason', 'after'] }),
     faults: { as: 'items', covers: ['connection', 'fault', 'tool', 'times', 'delay'], like: (item) => `${item.connection} ${item.fault} ${item.tool ?? ''}`, one: guards('neutral'), optional: true },
+    recorded: value(neutral, { ...optional, covers: ['read', 'action', 'function', 'with', 'gave', 'refused', 'refused.code', 'refused.message', 'after'] }),
     expect: { as: 'group', shape: EXPECT },
   },
 }

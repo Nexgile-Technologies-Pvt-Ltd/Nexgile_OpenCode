@@ -214,7 +214,9 @@ function inYaml(files: PackageFiles, part: Here['part'], id: string | undefined,
   const groups = schemas.filter(({ type, properties, additionalProperties }) => type === 'object' && (properties || additionalProperties))
   const simple = schemas.filter(({ type }) => type !== 'object' && type !== 'array')
   // Where the format wants a value or a list, the word is one of them, although a colon behind it would make it a field
-  if (place.is === 'field' && (groups.length > 0 || schemas.length === 0)) return { from, to, hints: fieldHints(here, groups, path, place.hasColon && isBegun ? new Writer(text, { ...place, hasColon: false }, from) : writer) }
+  // The answer of a system can be anything for the format, and the read says which fields it has
+  const isAnything = schemas.every(({ type }) => type === undefined) && fieldNamesAt(here, path) !== null
+  if (place.is === 'field' && (groups.length > 0 || schemas.length === 0 || isAnything)) return { from, to, hints: fieldHints(here, groups, path, place.hasColon && isBegun ? new Writer(text, { ...place, hasColon: false }, from) : writer) }
 
   // What is being typed counts as a text for the list of places, although it says nothing yet
   const typed = new Here(files, part, id, withText(place.file, path), systems)

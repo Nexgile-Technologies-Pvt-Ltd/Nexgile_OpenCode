@@ -197,6 +197,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['test.faults', { as: v.fault }],
   ['test.memory', { as: v.remembered }],
   ['test.person', { as: v.testPerson }],
+  ['test.recorded', { as: v.recorded }],
   // judges
   ...all('judge judge.own_model', {}),
   ...all('judge.description judge.question', TEXT),

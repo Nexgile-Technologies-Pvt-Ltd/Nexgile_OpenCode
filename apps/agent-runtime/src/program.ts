@@ -24,6 +24,7 @@ import { LogSender } from '@nexgile/agent-runtime/telemetry'
 import { type ConnectorsParts, lookAtSecret, tellCertificateEnds } from '@nexgile/agent-runtime/connectors'
 import { ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import type { GatewayParts } from '@nexgile/agent-runtime/gateway'
+import type { Functions } from '@nexgile/agent-runtime/interpreter'
 import { StoredObservations } from '@nexgile/agent-runtime/observations'
 import { SourceWatch, ToolWatch } from '@nexgile/agent-runtime/watch'
 import type { StudioLink } from '@nexgile/agent-runtime/studio-link'
@@ -130,6 +131,8 @@ export interface ProgramOptions {
   documentsFetch?: ConnectorsParts['documentsFetch']
   /** Stands around each call to a business system, unless a recording does. */
   aroundCalls?: GatewayParts['aroundCalls']
+  /** The same for the functions of workers that a step calls. */
+  aroundFunctions?: (functions: Functions) => Functions
   /** The same for the calls to models. */
   aroundModels?: (client: ModelClient) => ModelClient
   /** Finds names and addresses in place of the process that does it. */
@@ -394,7 +397,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const approvedPages = new StoredPages({ store, clock })
     const pages = new PageDesk({ store, clock, connectors, stops, pages: approvedPages, ownersOf: (area) => areaSettings.of(area, 'pageOwners') })
     const live = createLiveTalks({ settings, areaSettings, store, content, log })
-    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, harm, models, stops, releases, facts, workers, code, hashKeys: hashKeysOf(settings, secrets), live, files, clock, log, ...(tape ? { around: tape } : {}) })
+    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, harm, models, stops, releases, facts, workers, code, hashKeys: hashKeysOf(settings, secrets), live, files, clock, log, ...(tape ? { around: tape } : options.aroundFunctions ? { around: { functions: options.aroundFunctions } } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const [secretsOf, secretsOfConnection] = [eventSecrets(settings, secrets), connectionEventSecrets(settings, secrets)]
     const { budgets, part: budgetsPart } = await createBudgets({ settings, areaSettings, store, releases, clock, log, onMore: () => line.onWaits() })

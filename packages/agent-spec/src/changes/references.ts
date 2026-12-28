@@ -100,6 +100,10 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
       add('reads', fault.tool, ['faults', index, 'tool'])
       add('actions', fault.tool, ['faults', index, 'tool'])
     })
+    test.recorded?.forEach((one, index) => {
+      add('reads', one.read, ['recorded', index, 'read'])
+      add('actions', one.action, ['recorded', index, 'action'])
+    })
     test.expect.systems?.forEach((system, index) => add('reads', system.read, ['expect', 'systems', index, 'read']))
     test.expect.actions?.forEach((action, index) => add('actions', action.action, ['expect', 'actions', index, 'action']))
     test.expect.kept?.forEach(({ workflow }, index) => add('workflows', workflow, ['expect', 'kept', index, 'workflow']))

@@ -8,7 +8,7 @@ import { isKept, type Kept } from './kept.ts'
 import type { ActionEntry, ReadEntry, RuleEntry } from './map.ts'
 import type { Step, WorkflowEntry } from './workflow.ts'
 
-export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'kept', 'input', 'answers', 'faults', 'expect'] as const
+export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'kept', 'input', 'answers', 'faults', 'recorded', 'expect'] as const
 export const TEST_PARTS = {
   person: ['account', 'roles'],
   memory: ['agent', 'about', 'text'],
@@ -16,6 +16,7 @@ export const TEST_PARTS = {
   keptAtEnd: ['name', 'workflow', 'key', 'is', 'has', 'hasNot'],
   answer: ['step', 'by', 'answer', 'value', 'reason', 'after'],
   fault: ['connection', 'fault', 'tool', 'times', 'delay'],
+  recorded: ['read', 'action', 'function', 'with', 'gave', 'refused', 'after'],
   expect: ['result', 'state', 'systems', 'actions', 'output', 'kept', 'judge', 'judges', 'otherChanges'],
   system: ['read', 'with', 'expect', 'within'],
   action: ['action', 'times', 'with'],
@@ -105,6 +106,26 @@ interface TestBase<I extends Shape> {
     /** For "slow". */
     delay?: Duration
   }[]
+  /**
+   * What the business systems answered in a real case, in the order in which it happened. The test then reaches no system, and `start` holds
+   * documents alone. Exactly one of `read`, `action` and `function` says what was asked, and `refused` stands in place of `gave` when the
+   * system said no.
+   */
+  recorded?: readonly ({
+    /** With what it was asked. A field that is not named here may have any value. */
+    with?: { readonly [field: string]: Fixed }
+    /** What came back. An action whose system answers nothing has none. */
+    gave?: Fixed
+    /** The system said no. */
+    refused?: { code: string; message: string }
+    /** It holds only after the test has waited so long, for an answer of a person or for a day. */
+    after?: Duration
+  } & (
+    | { read: Ref<ReadEntry>; action?: undefined; function?: undefined }
+    | { action: Ref<ActionEntry>; read?: undefined; function?: undefined }
+    /** The name of a function of a worker, which a step `code` called. */
+    | { function: string; read?: undefined; action?: undefined }
+  ))[]
   /** What is true at the end. It is read from the business systems and the ledger, never from what the agent says. */
   expect: {
     /** The result of the "end" step that was reached. */
@@ -199,6 +220,19 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
       faults: spec.faults?.map((fault, index) => {
         only(fault, `faults[${index}]`, TEST_PARTS.fault)
         return said({ connection: fault.connection, fault: fault.fault, tool: fault.tool === undefined ? undefined : compiler.use(fault.tool, `faults[${index}].tool`, 'reads', 'actions').id, times: fault.times, delay: fault.delay })
+      }),
+      recorded: spec.recorded?.map((one, index) => {
+        const where = `recorded[${index}]`
+        only(one, where, TEST_PARTS.recorded)
+        return said({
+          read: one.read === undefined ? undefined : compiler.use(one.read, `${where}.read`, 'reads').id,
+          action: one.action === undefined ? undefined : compiler.use(one.action, `${where}.action`, 'actions').id,
+          function: one.function,
+          with: one.with === undefined ? undefined : passedOn(one.with, `${where}.with`),
+          gave: one.gave === undefined ? undefined : passedOn(one.gave, `${where}.gave`),
+          refused: one.refused && { code: one.refused.code, message: one.refused.message },
+          after: one.after,
+        })
       }),
       expect: said({
         result: expect.result,

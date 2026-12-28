@@ -201,11 +201,12 @@ class Tests {
   }
 
   async run(): Promise<Result> {
-    const { call, pkg, packages, place, around, stop, args } = this.work
+    const { call, pkg, packages, chosen, place, around, stop, args } = this.work
     const tell = around.tell ?? (() => {})
     const file = readDevFile(place.folder, call.options.settings, around)
     if (file.findings.length > 0) return { exit: EXIT.problem, json: {}, findings: file.findings }
-    const { withoutTest, functions, programs } = connectionsOf(packages, file.value.connections)
+    // a test that holds the answers of the systems asks none of them
+    const { withoutTest, functions, programs } = connectionsOf(chosen.every(({ recorded }) => recorded) ? [] : packages, file.value.connections)
     const named = (names: readonly string[]) => names.map((name) => `"${name}"`).join(', ')
     if (programs.length > 0) throw problem('not_for_tests', `Only "nexgile-agents dev" starts an MCP server that is a program of this machine, and in ${file.name} ${named(programs)} ${programs.length === 1 ? 'is one' : 'are such'}. Tests need a server with an address: name another file with --settings.`)
     if (withoutTest.length > 0) throw problem('not_for_tests', `Tests never touch a system that is not marked as one for tests. ${file.name} has to say this about ${named(withoutTest)}, below "connections": "test: { worlds: <address>, system: <name> }" for systems that are made for each test, or "test: true" for one that all tests share, and for functions that only calculate. docs/agents/tests.md explains both.`)
@@ -244,7 +245,7 @@ class Tests {
       stop.throwIfAborted()
       if (boxes) tell(`Sealed boxes for scripts: ${boxes.says}`)
       if (model && model !== NO_MODEL) tell(`Model: ${model.says}`)
-      tell(`Running ${count(this.work.chosen.length, 'test')} of ${pkg.manifest.name} ${pkg.manifest.version}${this.work.runs === 1 ? '' : `, each ${this.work.runs} times`}. The log of the Runtime is ${place.show('runtime.log')}`)
+      tell(`Running ${count(chosen.length, 'test')} of ${pkg.manifest.name} ${pkg.manifest.version}${this.work.runs === 1 ? '' : `, each ${this.work.runs} times`}. The log of the Runtime is ${place.show('runtime.log')}`)
       const failure = new AbortController()
       void workers?.failed.then((error) => failure.abort(error))
       void boxes?.gone.then((why) => failure.abort(problem('ended', why)))

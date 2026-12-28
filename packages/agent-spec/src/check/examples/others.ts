@@ -38,6 +38,16 @@ title: It names the invoice
 check: { kind: pattern, pattern: "INV-[0-9]{1,6}" }
 for: every_test
 `
+/** The invoice as the shop gave it when the case happened. */
+const REAL_CASE = `id: real-case
+title: A lamp that arrived broken
+workflow: refund
+input: { invoiceId: INV-1, letter: The lamp arrived broken. I want my money back. }
+recorded:
+  - { read: get-invoice, with: { invoiceId: INV-1 }, gave: { invoiceId: INV-1, total: "120.00", status: paid } }
+  - { action: book-refund, with: { invoiceId: INV-1, amount: "120.00" }, gave: { refundId: RF-1 } }
+expect: { result: booked, actions: [{ action: book-refund, times: 1 }] }
+`
 /** The letters lie in a document system. */
 const HTTP_LETTERS = 'connection: ledgerly\ncall: { method: GET, path: "/customers/{customerId}/letters" }\n'
 const SEARCHED_LETTERS = 'connection: handbook\ncall: { search: "${input.customerId}", limit: 5 }\n'
@@ -375,6 +385,11 @@ deadline`)),
       swap('ontology/reads/get-letter.yaml', 'connection: post-room\n', 'connection: archive\n'),
     ],
     repair: [swap('ontology/reads/get-letter.yaml', 'connection: archive\n', 'connection: post-room\n')],
+  },
+  {
+    code: 'RECORDED_DOES_NOT_FIT', name: 'an-answer-from-before-the-field-had-another-name', base: 'refund', at: { file: 'tests/real-case.yaml', path: 'recorded[0].gave.amount' },
+    changes: [write('tests/real-case.yaml', REAL_CASE)],
+    repair: [swap('tests/real-case.yaml', 'total: "120.00"', 'amount: "120.00"')],
   },
   {
     code: 'TEST_ONLY_JUDGED', name: 'only-a-model-says-whether-it-is-good', base: 'complaints', at: { file: 'tests/answered.yaml', path: 'expect' },

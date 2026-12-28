@@ -708,6 +708,22 @@ An action calls something of a ready connection that only reads. A person would 
 - **The check says:** "read-task" of Todoist only reads, and this is an action.
 - **Repair:** Write a read in ontology/reads/ that calls "read-task", or name an action that changes something in line 5 of ontology/actions/remove-task.yaml.
 
+### RECORDED_DOES_NOT_FIT
+
+**A warning.** What a test holds as the recorded answer of a business system does not fit the read or the action any more. The answer is refused, or nobody ever asks for it, so the test says nothing about the case.
+
+`tests/real-case.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ recorded:
+-  - { read: get-invoice, with: { invoiceId: INV-1 }, gave: { invoiceId: INV-1, total: "120.00", status: paid } }
++  - { read: get-invoice, with: { invoiceId: INV-1 }, gave: { invoiceId: INV-1, amount: "120.00", status: paid } }
+   - { action: book-refund, with: { invoiceId: INV-1, amount: "120.00" }, gave: { refundId: RF-1 } }
+```
+
+- **The check says:** The read "get-invoice" gives something else today, so this answer is refused: The field "amount" is missing.
+- **Repair:** Correct "gave" in line 6 of tests/real-case.yaml, so that it fits the "output" of ontology/reads/get-invoice.yaml.
+
 ### TEST_ONLY_JUDGED
 
 **A warning.** Only a model decides whether a test has passed. A model can be wrong about it. What a business system shows at the end is a proof.

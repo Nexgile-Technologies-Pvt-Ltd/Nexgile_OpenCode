@@ -195,6 +195,10 @@ export function checkNames(known: Known, add: Add): void {
       const tools = [...known.ids('reads'), ...known.ids('actions')]
       add({ code: 'UNKNOWN_NAME', file: from, path: ['faults', index, 'tool'], message: `There is no read and no action "${tool}" in this package.${hint(tool, tools)}`, fix: `Write the name of a read or an action that is there ${HERE}, or take "tool" out.` })
     })
+    test.recorded?.forEach(({ read, action }, index) => {
+      if (read !== undefined) file(from, ['recorded', index, 'read'], 'reads', read)
+      if (action !== undefined) file(from, ['recorded', index, 'action'], 'actions', action)
+    })
     checkAnswers(known, from, test, add)
     const workflow = test.workflow === undefined ? undefined : known.workflow(test.workflow)
     if (workflow) {

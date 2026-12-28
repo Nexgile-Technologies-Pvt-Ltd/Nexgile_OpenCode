@@ -116,6 +116,8 @@ export interface Room {
   kept(asked: readonly AskedKept[]): Promise<KeptAtTheEnd>
   /** Asked only when somebody judges what an agent wrote. */
   evidence(runId: string): Promise<Evidence>
+  /** What the person who wrote the test should know of the systems of this room, such as an answer that nobody recorded. */
+  notes?(): readonly string[]
   /** The same value with what the area hides in it, for a judge that is a program. */
   reveal(runId: string, value: Json): Promise<Json>
   /** Ends what is still open, and takes the room away. */

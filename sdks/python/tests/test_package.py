@@ -656,6 +656,27 @@ def test_a_judge_brings_what_it_uses_and_a_test_brings_its_judge() -> None:
     assert built.place_of("judges/looked.yaml") is not None
 
 
+def test_what_the_systems_answered_in_a_real_case_stands_in_the_test() -> None:
+    order = a_read()
+    made = testing.package_test(
+        "one",
+        a_workflow(lambda w: None),
+        input={"id": "1"},
+        recorded=[
+            testing.recorded(order, None, with_={"id": "1"}),
+            testing.recorded(order, refused=("not_found", "There is no such order."), after="2h"),
+            testing.recorded("shop.count", 2),
+        ],
+        expect=testing.expect(state="done"),
+    )
+    built = packed(made)
+    assert "ontology/reads/get-order.yaml" in built.files
+    written = text(built, "tests/one.yaml")
+    assert "gave: null" in written and "function: shop.count" in written and "after: 2h" in written
+    with pytest.raises(WrongPackage, match='"gave" and "refused"'):
+        testing.recorded(order, None, refused=("not_found", "There is no such order."))
+
+
 def test_what_cannot_be_a_judge_is_said() -> None:
     with pytest.raises(WrongExpression, match="A float loses digits"):
         judging.number(max=0.5)  # type: ignore[arg-type]

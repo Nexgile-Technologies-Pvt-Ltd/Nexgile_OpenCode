@@ -1893,6 +1893,16 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `faults[].tool` |  | text | Only calls of this read or action. |
 | `faults[].times` |  | whole number | For how many calls. 1 when nothing is written. |
 | `faults[].delay` |  | text | For "slow". |
+| `recorded` |  | list: fields | What the business systems answered in a real case, in the order in which it happened. The test then reaches no system at all, and "start" holds documents alone. |
+| `recorded[].read` |  | text | The read of this package that was asked. |
+| `recorded[].action` |  | text | The action of this package that was done. |
+| `recorded[].function` |  | text | The function of a worker that a step "code" called. |
+| `recorded[].with` |  | by name: any value | With what it was asked. A field that is not named here may have any value. |
+| `recorded[].gave` |  | any value | What came back. An action whose system answers nothing has no "gave". |
+| `recorded[].refused` |  | fields | The system said no. |
+| `recorded[].refused.code` | yes | text | The word for it, such as "not_found". |
+| `recorded[].refused.message` | yes | text | What an agent reads. |
+| `recorded[].after` |  | text | It holds only after the test has waited so long, for an answer of a person or for a day. |
 | `expect` | yes | fields | What is true at the end. |
 | `expect.result` |  | text | The result of the "end" step that was reached. |
 | `expect.state` |  | `done`, `failed`, `overdue`, `waiting` | How the run stands at the end. |

@@ -1,6 +1,6 @@
 /** One area of a running program for one test: it starts what the test names, says when nothing is at work, and reads what happened. */
 import type { ActionResult, Json, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { type Evidence, evidenceOf, type GivenFiles, type Look, type OpenAsk, type Room, type RunFacts, type SeenRun, type TestSystem } from '@nexgile/agent-runtime/evals'
+import { type Evidence, evidenceOf, type GivenFiles, type Look, type OpenAsk, type RecordedSystems, type Room, type RunFacts, type SeenRun, type TestSystem } from '@nexgile/agent-runtime/evals'
 import { sum } from '@nexgile/agent-runtime/models'
 import { bytesTold } from '@nexgile/agent-runtime/files'
 import type { InboxClockwork } from '@nexgile/agent-runtime/people'
@@ -43,6 +43,8 @@ export interface RoomParts {
   /** The agent that the test tries alone, in a workflow that the package does not have. */
   agentAlone: string | null
   systems: OpenSystems
+  /** Answers in place of the systems, when the test holds what they answered. */
+  recorded: RecordedSystems | null
   writes: Writes
   /** Those of the input, by the numbers that it names. */
   files: GivenFiles
@@ -85,6 +87,7 @@ export class ProgramRoom implements Room {
     }
     const started = await runtime.starts.start({ areaId, workflow, input, by: { kind: 'person', id: starter }, inTheirName: isForStarter, takesWordsForFiles: true })
     if (started.kind === 'refused') throw new Error(`The run did not start: ${started.message}${(started.fields ?? []).map(({ field, message }) => ` ${field}: ${message}`).join('')}`)
+    this.parts.recorded?.begin()
     return (this.runId = started.runId)
   }
 
@@ -232,6 +235,9 @@ export class ProgramRoom implements Room {
   async read(read: string, input: JsonObject): Promise<ActionResult> {
     const { runtime: { connectors }, areaId, pkg, workers, starter, isForStarter } = this.parts
     const { connection, call, output } = pkg.reads[read]!
+    const recorded = this.parts.recorded?.look(read, input)
+    if (recorded?.kind === 'done') return { kind: 'done', output: recorded.output, receipt: '' }
+    if (recorded?.kind === 'refused') return recorded
     // not through the gateway: what an agent may see is no question of what is true
     const connector = await connectors.of(areaId, connection)
     if (!connector) return { kind: 'failed', code: 'unavailable', message: `There is no connection "${connection}".` }
@@ -311,6 +317,10 @@ export class ProgramRoom implements Room {
     const { runtime: { store, content }, areaId } = this.parts
     const { caseId } = (await store.inArea(areaId, (tx) => getRun(tx, runId), 'tests.case'))!
     return (await content.reveal({ areaId, caseId, value })).value
+  }
+
+  notes(): readonly string[] {
+    return this.parts.recorded?.notes ?? []
   }
 
   close(): Promise<void> {

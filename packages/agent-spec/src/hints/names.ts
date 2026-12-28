@@ -182,6 +182,8 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'expect.actions.*.action') return things(here, 'actions')
       if (where === 'faults.*.connection' || where === 'expect.other_changes.*.connection') return connections(here)
       if (where === 'faults.*.tool') return [...things(here, 'reads'), ...things(here, 'actions')]
+      if (where === 'recorded.*.read') return things(here, 'reads')
+      if (where === 'recorded.*.action') return things(here, 'actions')
       if (where === 'expect.judges.*.judge') return things(here, 'judges')
       if (/^expect\.judges\.\*\.check\.(?:tool|tools\.\*)$/.test(where)) return usable(here)
       const workflow = textAt(file, ['workflow'])
@@ -246,6 +248,11 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
     case 'tests': {
       if (where === 'start') return connections(here)
       if (where === 'expect.systems.*.with') return inputOf(here, 'reads', textAt(file, [...path.slice(0, -1), 'read']))
+      if (where === 'recorded.*.with' || where === 'recorded.*.gave') {
+        const [read, action] = ['read', 'action'].map((kind) => textAt(file, [...path.slice(0, -1), kind])) as [string, string]
+        const asked = read === '' ? here.value('actions', action) : here.value('reads', read)
+        return fieldsOf(where === 'recorded.*.with' ? asked.input : asked.output)
+      }
       if (where === 'answers.*.value') {
         const rule = textAt(file, ['rule'])
         if (rule !== '') return fieldsOf(here.value('rules', rule).output)

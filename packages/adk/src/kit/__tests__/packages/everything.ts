@@ -398,7 +398,12 @@ export const all = testCase('all', {
 
 // the YAML leaves out the number of the order, which the action needs: the types say so
 export const oneAction = testCase('one-action', { title: 'The action alone', action: closeOrder, input: { amount: '1.00' } as never, expect: { state: 'failed', actions: [{ action: closeOrder, times: 0 }] } })
-export const oneAgent = testCase('one-agent', { title: 'The agent alone', agent: helper, memory: [{ agent: helper, about: 'o-1', text: 'Pack it in one box.' }], input: { orderId: 'o-1' }, expect: { state: 'done' } })
+export const oneAgent = testCase('one-agent', { title: 'The agent alone', agent: helper, memory: [{ agent: helper, about: 'o-1', text: 'Pack it in one box.' }], input: { orderId: 'o-1' }, recorded: [
+  { read: oneOrder, with: { orderId: 'o-1' }, gave: { status: 'open', lines: ['a lamp', 'a chair'] } },
+  { action: closeOrder, with: { orderId: 'o-1' }, after: '2h' },
+  { action: openOrder, refused: { code: 'not_found', message: 'There is no such order.' } },
+  { function: 'shop.count', gave: 2 },
+], expect: { state: 'done' } })
 export const oneRule = testCase('one-rule', { title: 'The rule alone', rule: mayClose, madeFrom: { digest: DIGEST, test: DIGEST }, input: { country: 'DE', amount: '9.99', days: 3 }, expect: { output: [({ output }) => output.yes.is(true)] } })
 
 export default agentPackage({

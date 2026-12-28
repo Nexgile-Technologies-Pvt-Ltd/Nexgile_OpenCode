@@ -20,6 +20,7 @@ from typing import ClassVar, Literal, TypeAlias
 from nexgile_adk._yaml import Json
 from nexgile_adk.agents import Agent
 from nexgile_adk.entries import Action, Read, Rule
+from nexgile_adk.errors import WrongPackage
 from nexgile_adk.expr import StepReference
 from nexgile_adk.judging import Check, Judge
 from nexgile_adk.keeping import Kept
@@ -61,6 +62,7 @@ __all__ = [
     "other_change",
     "package_test",
     "person",
+    "recorded",
     "remembered",
     "shows",
 ]
@@ -119,6 +121,48 @@ def fault(
     used = Used()
     value = written(connection=used.id(connection), fault=kind, tool=used.id(tool), times=times, delay=maybe_duration(delay))
     return Fault(value, tuple(used.parts))
+
+
+@dataclass(frozen=True, slots=True)
+class Recorded:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+class _Nothing:
+    """Tells an answer that was not given from ``None``, which a system can give."""
+
+
+_NOTHING = _Nothing()
+
+
+def recorded(
+    asked: Read | Action | str,
+    gave: Value | _Nothing = _NOTHING,
+    *,
+    with_: Values | None = None,
+    refused: tuple[str, str] | None = None,
+    after: Duration | None = None,
+) -> Recorded:
+    """What a business system answered in a real case: ``testing.recorded(get_order, {"status": "open"}, with_={"orderId": "o-1"})``.
+
+    ``asked`` is a read, an action, or the name of a function of a worker. A field that ``with_`` does not name may have any value.
+    ``refused`` stands in place of an answer when the system said no: its code and its words. ``after`` says that the answer holds only
+    after the test has waited so long.
+    """
+    if refused is not None and not isinstance(gave, _Nothing):
+        raise WrongPackage('The system either gave something or said no: take one of "gave" and "refused" out.')
+    used = Used()
+    value: dict[str, Json] = {("function" if isinstance(asked, str) else asked.kind): used.id(asked)}
+    if with_ is not None:
+        value["with"] = json_of(with_)
+    if not isinstance(gave, _Nothing):
+        value["gave"] = json_of(gave)
+    if refused is not None:
+        value["refused"] = {"code": refused[0], "message": refused[1]}
+    if after is not None:
+        value["after"] = json_of(maybe_duration(after))
+    return Recorded(value, tuple(used.parts))
 
 
 @dataclass(frozen=True, slots=True)
@@ -323,6 +367,7 @@ def package_test(
     input: Values,
     answers: Sequence[Answer] | None = None,
     faults: Sequence[Fault] | None = None,
+    recorded: Sequence[Recorded] | None = None,
     expect: Expect,
     made_from: MadeFrom | None = None,
 ) -> PackageTest:
@@ -332,6 +377,7 @@ def package_test(
     ``start`` says what each business system holds at the start, by the name of its connection, ``at`` what time it is, and ``person``
     for whom the run works. Without one, the agents work as themselves. ``memory`` is what agents remember at the start, and ``kept``
     what the workflow has kept from earlier runs. Without it, this is the first run.
+    With ``recorded``, what the systems answered in a real case, the test reaches no system at all, and ``start`` holds documents alone.
     """
     value = written(
         id=checked_id(id, "a test"), title=title_from(id, title), description=description, **{of.kind: of.id},
@@ -340,8 +386,9 @@ def package_test(
         memory=None if memory is None else [one.value for one in memory],
         kept=None if kept is None else [one.value for one in kept], input=input,
         answers=None if answers is None else [one.value for one in answers],
-        faults=None if faults is None else [one.value for one in faults], expect=expect.value,
+        faults=None if faults is None else [one.value for one in faults],
+        recorded=None if recorded is None else [one.value for one in recorded], expect=expect.value,
     )  # fmt: skip
-    groups: tuple[Sequence[Fault | Remembered | KeptThen], ...] = (faults or (), memory or (), kept or ())
+    groups: tuple[Sequence[Fault | Remembered | KeptThen | Recorded], ...] = (faults or (), memory or (), kept or (), recorded or ())
     uses = (of, *(part for group in groups for one in group for part in one.uses), *expect.uses)
     return PackageTest(id, value, place_of_caller(), uses)
