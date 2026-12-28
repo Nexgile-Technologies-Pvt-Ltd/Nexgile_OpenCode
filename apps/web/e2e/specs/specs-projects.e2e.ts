@@ -901,6 +901,8 @@ for (const [screens, isNew] of [['the screens of before', false], ['the new scre
     const team = await specsTeam(browser, [])
     await setNewScreens(team, isNew)
     const project = await createProject(team, { name: 'Navigation', key: 'NV' })
+    // An empty Work page of the new screens says how to begin, and has no views to choose from
+    await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Weigh the parcels' } })
     await page.goto(specsPaths.project(team.orgSlug, project.key))
     const items = page.locator(isNew ? '[data-place="items"]' : '[data-project-tab="items"]')
     await expect(items).toBeVisible()
