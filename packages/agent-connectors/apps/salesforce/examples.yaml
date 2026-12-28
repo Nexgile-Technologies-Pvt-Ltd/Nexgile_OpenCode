@@ -277,12 +277,12 @@ actions:
       before:
         - request: { method: GET, path: /sobjects/Contact/describe }
           answer: *a3
-      request: { method: PATCH, path: /sobjects/Contact/0030000000000TRAAY, headers: { if-unmodified-since: "${run.version}" }, body: { MailingCity: "Köln", Language__c: en } }
+      request: { method: PATCH, path: /sobjects/Contact/0030000000000TRAAY, headers: { if-unmodified-since: "${run.version}" }, body: { Phone: null, MailingCity: "Köln", Language__c: en } }
       status: 204
       output: {}
       look:
-        request: { method: GET, path: /sobjects/Contact/0030000000000TRAAY, query: { fields: "MailingCity,Language__c" } }
-        answer: { attributes: { type: Contact, url: /services/data/v69.0/sobjects/Contact/0030000000000TRAAY }, MailingCity: "Köln", Language__c: en }
+        request: { method: GET, path: /sobjects/Contact/0030000000000TRAAY, query: { fields: "Phone,MailingCity,Language__c" } }
+        answer: { attributes: { type: Contact, url: /services/data/v69.0/sobjects/Contact/0030000000000TRAAY }, Phone: null, MailingCity: "Köln", Language__c: en }
         output: { contact: "0030000000000TRAAY" }
   make-company:
     - input: { name: "Vogel & Co", number: K-18, industry: Engineering, website: "https://vogel.test", employees: 12, more: { Contract_Level__c: Gold } }

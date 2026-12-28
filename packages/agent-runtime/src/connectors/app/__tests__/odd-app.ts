@@ -3,7 +3,7 @@
  * pages, every way against repeats, a refusal behind a 200, a version in the answer, files, functions for several requests, fields that a company
  * has made its own. No real system is like this.
  */
-import { type AppFunctions, type AppPrepares, fieldNameOf, type FieldReaders, type FieldType, inParts, noKind, seenFields, wholeOf, writtenFields } from '@nexgile/agent-connectors/run'
+import { type AppFunctions, type AppPrepares, ChangedThere, fieldNameOf, type FieldReaders, type FieldType, inParts, noKind, NotAllowed, seenFields, wholeOf, writtenFields } from '@nexgile/agent-connectors/run'
 import { type AppDescription, AppDescriptionSchema, type Examples, ExamplesSchema } from '@nexgile/agent-connectors/schema'
 
 const file = { type: 'string', format: 'file' } as const
@@ -50,7 +50,7 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
   },
   rights_page: 'https://admin.odd.example.test/rights',
   account: { request: { method: 'GET', path: '/me' }, name: 'user.name', id: 'user.id' },
-  refusals: { code: [0, 'code'], codes: { SPENT: 'day_used_up', LOCKED: 'not_allowed', HURRY: 'too_many_calls', STALE: 'version_changed' }, unless: [{ code: 'SPENT', says: 'at once', means: 'too_many_calls' }], statuses: { 423: 'still_running' }, details: [{ at: [0, 'wrong', '*', '*'], says: '{field}: {words}' }] },
+  refusals: { code: [0, 'code'], codes: { SPENT: 'day_used_up', LOCKED: 'not_allowed', HURRY: 'too_many_calls', STALE: 'version_changed' }, unless: [{ code: 'SPENT', says: 'at once', means: 'too_many_calls' }], statuses: { 423: 'still_running' }, details: [{ at: [0, 'wrong', '*', '*'], says: '{field}: {words}' }, { at: ['said', '*'] }] },
   fields_of: { docs, right: 'records.read' },
   actions: allWithTitles({
     'pages-by-link': { ...reads('Find by a link'), input: search, output: list, codes, request: { method: 'GET', path: '/by-link', query: { q: '${input.text}' } }, answer: { list: 'value', next: { link: ['@odd.next'] }, size: { as: '$top', most: 50 }, fields: { note: 'inner.note' } } },
@@ -74,6 +74,11 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
     'change-record': {
       ...changes('Change a record'), repeat: 'never', record: 'record/{id}', input: { type: 'object', properties: { id: text, name: text }, required: ['id', 'name'] }, output: { type: 'object', properties: {} },
       request: { method: 'PATCH', path: '/records/{id}', headers: { 'If-Match': '${run.version}' }, body: { name: '${input.name}' } }, answer: { says_no: { at: 'result', yes: 'ok' } },
+    },
+    'rename-record': {
+      ...changes('Rename a record, with a function that has read it before'), repeat: 'never', record: 'record/{id}', holds_version: true, prepare: 'held',
+      input: { type: 'object', properties: { id: text, name: { ...text, nullable: true } }, required: ['id'] }, output: { type: 'object', properties: {} },
+      request: { method: 'PUT', path: '/records/{id}/name', body: '${made.change}' },
     },
     'send-mail': {
       ...changes('Send a mail'), right: ['records.write', 'mail.send'], repeat: 'look', input: { type: 'object', properties: { to: { type: 'array', items: text }, project: text, text }, required: ['to'] }, output: { type: 'object', properties: { id: text }, required: ['id'] },
@@ -231,6 +236,13 @@ export const ODD_PREPARES: AppPrepares = {
       const values = input.own as Record<string, string>
       return { values: writtenFields(await fields(String(input.kind), Object.keys(values)), values, { isNew: true }) }
     },
+    async held({ input, run, ask }) {
+      const { value } = await ask({ method: 'GET', path: '/records/{id}/version' })
+      const { version, locked } = value as { version: string; locked: boolean }
+      if (locked) throw new NotAllowed('The account may not rename this record.')
+      if (run.version !== undefined && run.version !== null && version !== run.version) throw new ChangedThere('The record has changed since it was read. Nothing was written.')
+      return { change: { name: input.name ?? null } }
+    },
     since: ({ run }) => ({ question: `made >= ${Date.parse(run.since!) / 1_000} and made < ${Date.parse(run.until!) / 1_000}` }),
   },
 }
@@ -293,6 +305,10 @@ export const ODD_EXAMPLES: Examples = ExamplesSchema.parse({
     }],
     'delete-record': [{ input: { id: 'r-2' }, request: { method: 'DELETE', path: '/records/r-2' }, status: 204, output: {} }],
     'change-record': [{ input: { id: 'r-1', name: 'x' }, request: { method: 'PATCH', path: '/records/r-1', headers: { 'If-Match': '${run.version}' }, body: { name: 'x' } }, answer: { result: 'ok' }, output: {} }],
+    'rename-record': [
+      { input: { id: 'r-1', name: 'x' }, before: [{ request: { method: 'GET', path: '/records/r-1/version' }, answer: { version: '${run.version}', locked: false } }], request: { method: 'PUT', path: '/records/r-1/name', body: { name: 'x' } }, answer: {}, output: {} },
+      { title: 'A field that may be null is emptied with null', input: { id: 'r-1', name: null }, before: [{ request: { method: 'GET', path: '/records/r-1/version' }, answer: { version: '${run.version}', locked: false } }], request: { method: 'PUT', path: '/records/r-1/name', body: { name: null } }, answer: {}, output: {} },
+    ],
     'send-mail': [{
       input: { to: ['gus@globex.test', 'mia@acme.test'], text: 'Hi' }, request: { method: 'POST', path: '/mails', body: { 'to[0]': 'gus@globex.test', 'to[1]': 'mia@acme.test', text: 'Hi', mark: '${run.attempt}' } }, answer: { id: 'm-1' }, output: { id: 'm-1' },
       look: { request: { method: 'GET', path: '/mails', query: { mark: '${run.attempt}' } }, answer: { items: [{ id: 'm-1' }] }, output: { id: 'm-1' } },

@@ -24,13 +24,18 @@
  *   account of that group only, with its `visibility`, and so are the files that came with it. A file's bytes are at
  *   `/attachment/content/{id}` in Cloud, which leads to another host unless it is asked not to, and at
  *   `/secure/attachment/{id}/{name}` in Data Center.
- * - **Search** knows `project`, `id`, `key`, `updated` and `issuetype` with `=`, `!=`, `<`, `<=`, `>`, `>=`, `in (…)`,
- *   joined by `and`, and one `order by`. A date is read in the time zone of the token's account, to the minute.
+ * - **Search** is `fake-jira-jql.ts`. A date is read in the time zone of the token's account, to the minute. With `searchBehindMs` it knows a
+ *   new or changed ticket only after that time, as Cloud says of its own, and `/issue/bulkfetch` knows it at once.
+ * - **For an agent** (CNX-7): properties of tickets and comments, which nobody sees on a page; who can be found by a name or an address; what a new
+ *   ticket and an edit take (`createmeta`, `editmeta`); files that are attached and taken away; tickets and comments that are deleted. A
+ *   document of Cloud is held against its schema (`fake-adf.ts`).
  *
  * What Atlassian's pages leave open is marked `Not documented` where it is decided here.
  */
 import { createHmac } from 'node:crypto'
 import { guidOf } from './fake-graph.ts'
+import { adfProblem } from './fake-adf.ts'
+import { type JqlField, readJql } from './fake-jira-jql.ts'
 import { countOf, pageOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
 
 const GATEWAY_HOST = 'api.atlassian.com'
@@ -158,6 +163,7 @@ interface Comment {
   text: JiraText
   limit: Limit | null
   internal: boolean
+  properties: Map<string, unknown>
 }
 interface Attached extends Required<AddFile> {
   id: string
@@ -180,6 +186,10 @@ interface Ticket extends Required<Pick<AddTicket, 'title' | 'type' | 'status' | 
   changedAt: number
   comments: Comment[]
   files: Attached[]
+  /** What a program has written down beside it. */
+  properties: Map<string, unknown>
+  /** How it was before its latest changes, for a search that is behind. */
+  before: Array<{ until: number; was: Ticket }>
   history: Array<{ id: string; at: number; by: JiraPerson; items: Array<{ field: string; fieldId?: string; from: string | null; fromString: string | null; to: string | null; toString: string | null }> }>
 }
 interface ProjectState extends JiraProject {
@@ -248,7 +258,7 @@ export interface JiraWay {
 /** A change that came by a call. */
 export interface JiraWrite {
   key: string
-  what: 'create' | 'edit' | 'move' | 'comment'
+  what: 'create' | 'edit' | 'move' | 'comment' | 'attach' | 'delete'
   /** The fields of an edit, the status of a move. */
   said: string
   by: string
@@ -303,14 +313,22 @@ export interface FakeJira extends SourceFake {
   typeId(name: string): string
   /** What the own fields of a ticket were given, as it came, and its components. */
   fieldsOf(key: string): Record<string, unknown>
+  /** The same as a call reads them: a choice has its words beside its number. */
+  shownFieldsOf(key: string): Record<string, unknown>
   /** Makes a webhook, as an administrator does by hand. */
   webhook(of: { url: string; secret?: string; project?: string }): JiraWebhook
   readonly webhooks: JiraWebhook[]
   see(key: string): JiraTicketView
   /** The key of the ticket above it. */
   parentOf(key: string): string | null
+  textOf(key: string): JiraText | null
+  /** What was said below a ticket, the oldest first, and what is attached to it. */
+  commentsOf(key: string): Array<{ id: string; by: string; at: number; text: JiraText; isInternal: boolean; onlyFor: string | null }>
+  filesOf(key: string): Array<{ id: string; name: string; type: string; by: string; bytes: Uint8Array }>
   /** The ways between the statuses, instead of every one from each. */
   workflow(ways: JiraWay[]): void
+  /** The properties of a ticket, by their names. */
+  propertiesOf(key: string): Record<string, unknown>
   /** The names of the priorities, instead of Jira's five. */
   priorities(names: string[]): void
   /** A field, or `status`, that nobody can change from now on, in one project or in all, with what Jira says; null: again. */
@@ -338,8 +356,16 @@ const system = (id: string, name: string, type: string, items?: string) => ({ id
 const SYSTEM_FIELDS = [
   system('summary', 'Summary', 'string'), system('description', 'Description', 'string'), system('issuetype', 'Issue Type', 'issuetype'), system('status', 'Status', 'status'), system('resolution', 'Resolution', 'resolution'),
   system('priority', 'Priority', 'priority'), system('labels', 'Labels', 'array', 'string'), system('components', 'Components', 'array', 'component'), system('fixVersions', 'Fix versions', 'array', 'version'), system('versions', 'Affects versions', 'array', 'version'),
-  system('issuelinks', 'Linked Issues', 'array', 'issuelinks'), system('comment', 'Comment', 'comments-page'), system('attachment', 'Attachment', 'array', 'attachment'), system('reporter', 'Reporter', 'user'), system('assignee', 'Assignee', 'user'), system('created', 'Created', 'datetime'), system('updated', 'Updated', 'datetime'), system('resolutiondate', 'Resolved', 'datetime'), system('duedate', 'Due date', 'date'), system('project', 'Project', 'project'),
+  system('issuelinks', 'Linked Issues', 'array', 'issuelinks'), system('comment', 'Comment', 'comments-page'), system('attachment', 'Attachment', 'array', 'attachment'), system('reporter', 'Reporter', 'user'), system('creator', 'Creator', 'user'), system('assignee', 'Assignee', 'user'), system('created', 'Created', 'datetime'), system('updated', 'Updated', 'datetime'), system('resolutiondate', 'Resolved', 'datetime'), system('duedate', 'Due date', 'date'), system('project', 'Project', 'project'),
 ]
+
+/** A choice as it was sent: its number, and the one below it. */
+const asSent = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(asSent)
+  if (typeof value !== 'object' || value === null) return value
+  if (!('self' in value && 'id' in value)) return Object.fromEntries(Object.entries(value).map(([name, one]) => [name, asSent(one)]))
+  return { id: value.id, ...('child' in value && { child: asSent(value.child) }) }
+}
 
 /** Jira's time: `2026-01-09T02:02:12.000+0000`. */
 const stamp = (at: number) => new Date(at).toISOString().replace('Z', '+0000')
@@ -385,7 +411,16 @@ function momentIn(timeZone: string, text: string): number {
   return first - (shown(first) - wall)
 }
 
-export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; address?: string; now?: () => number } = {}): FakeJira {
+export interface FakeJiraOptions {
+  product?: 'cloud' | 'datacenter'
+  address?: string
+  now?: () => number
+  /** So long the search does not know what is new. */
+  searchBehindMs?: number
+  /** The screens name what every project has too: priority, labels, assignee, due date, components. */
+  wholeScreens?: boolean
+}
+export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
   const now = options.now ?? Date.now
   const product = options.product ?? 'cloud'
   const cloud = product === 'cloud'
@@ -479,7 +514,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   const commentOf = (t: Ticket, c: Comment, rendered: boolean, properties = false) => ({
     self: self(`/issue/${t.id}/comment/${c.id}`), id: c.id, author: userOf(c.by), updateAuthor: userOf(c.by), body: cloud ? c.text.adf : wiki(c.text), created: stamp(c.at), updated: stamp(c.changedAt),
     ...(rendered ? { renderedBody: c.text.html } : {}), ...(c.limit ? { visibility: { ...c.limit, ...(cloud ? { identifier: c.limit.value } : {}) } } : {}), ...(cloud ? { jsdPublic: !c.internal } : {}),
-    ...(properties ? { properties: c.internal ? [{ key: 'sd.public.comment', value: { internal: true } }] : [] } : {}),
+    ...(properties ? { properties: [...(c.internal ? [{ key: 'sd.public.comment', value: { internal: true } }] : []), ...[...c.properties].map(([key, value]) => ({ key, value }))] } : {}),
   })
   const fileOf = (f: Attached) => ({
     self: self(`/attachment/${f.id}`), id: f.id, filename: f.name, author: userOf(f.by), created: stamp(f.at), size: f.bytes.byteLength, mimeType: f.type,
@@ -506,7 +541,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       case 'fixVersions': return t.fixVersions.map((v) => ({ ...named('version', v), archived: false, released: false }))
       case 'versions': return t.versions.map((v) => ({ ...named('version', v), archived: false, released: false }))
       case 'issuelinks': return t.links.map((l) => ({ id: l.id, self: self(`/issueLink/${l.id}`), type: { ...LINK_TYPES.find((x) => x.name === l.type)!, self: self('/issueLinkType/1') }, [l.outward ? 'outwardIssue' : 'inwardIssue']: linked(l.to) }))
-      case 'reporter': return userOf(t.by)
+      case 'reporter': case 'creator': return userOf(t.by)
       case 'assignee': return t.assignee ? userOf(t.assignee) : null
       case 'created': return stamp(t.createdAt)
       case 'updated': return stamp(t.changedAt)
@@ -533,7 +568,8 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   }
   const known = (id: string) => id === 'parent' || SYSTEM_FIELDS.some((f) => f.id === id) || fields.has(id)
 
-  function issueOf(t: Ticket, wanted: readonly string[], expand: ReadonlySet<string>, who: JiraPerson): Record<string, unknown> {
+  const historyOf = (h: Ticket['history'][number]) => ({ id: h.id, author: userOf(h.by), created: stamp(h.at), items: h.items.map(({ fieldId, ...i }) => ({ fieldtype: 'jira', ...i, ...(cloud && fieldId ? { fieldId } : {}) })) })
+  function issueOf(t: Ticket, wanted: readonly string[], expand: ReadonlySet<string>, who: JiraPerson, properties: readonly string[] = []): Record<string, unknown> {
     const ids = wanted.includes('*all') || wanted.includes('*navigable') ? [...SYSTEM_FIELDS.map((f) => f.id), 'parent', ...fields.keys()] : wanted.filter(known)
     const shown = Object.fromEntries(ids.flatMap((id) => {
       const value = fieldValue(t, id, who)
@@ -546,51 +582,85 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       id: String(t.id),
       self: self(`/issue/${t.id}`),
       key: t.key,
-      ...(expand.has('changelog') ? { changelog: { startAt: 0, maxResults: cloud ? HISTORIES_SHOWN : histories.length, total: histories.length, histories: (cloud ? histories.slice(0, HISTORIES_SHOWN) : t.history).map((h) => ({ id: h.id, author: userOf(h.by), created: stamp(h.at), items: h.items.map(({ fieldId, ...i }) => ({ fieldtype: 'jira', ...i, ...(cloud && fieldId ? { fieldId } : {}) })) })) } } : {}),
+      ...(expand.has('changelog') ? { changelog: { startAt: 0, maxResults: cloud ? HISTORIES_SHOWN : histories.length, total: histories.length, histories: (cloud ? histories.slice(0, HISTORIES_SHOWN) : t.history).map(historyOf) } } : {}),
       ...(expand.has('renderedFields') ? { renderedFields: Object.fromEntries(ids.map((id) => [id, html(id)])) } : {}),
+      ...(expand.has('editmeta') ? { editmeta: { fields: editMeta(t, who) } } : {}),
+      ...(properties.length > 0 ? { properties: Object.fromEntries([...t.properties].filter(([name]) => properties.includes(name) || properties.includes('*all'))) } : {}),
       fields: shown,
     }
   }
 
   // ── search ───────────────────────────────────────────────────────────────
 
+  const lower = (...names: Array<string | null | undefined>) => names.flatMap((name) => (name ? [name.toLowerCase()] : []))
+  const namesOf = (p: JiraPerson) => (cloud ? lower(p.accountId, p.name, p.email) : lower(p.username, p.key, p.name, p.email))
+  const isPerson = (value: string) => [...people.values()].some((p) => namesOf(p).includes(value.toLowerCase()))
+  const oneOf = (kind: string, name: string | null) => (name === null ? [] : [lower(name, named(kind, name).id)])
+  const every = (t: Ticket) => [t.title, wiki(textOf(t)) ?? '', ...t.comments.map((c) => wiki(c.text) ?? ''), ...Object.values(t.fields).map((value) => (isText(value) ? wiki(value)! : typeof value === 'string' ? value : ''))].join('\n')
+  const SEARCHED: Record<string, JqlField<Ticket>> = {
+    id: { kind: 'ticket' }, key: { kind: 'ticket' }, issuekey: { kind: 'ticket' },
+    updated: { kind: 'moment', of: (t) => t.changedAt }, created: { kind: 'moment', of: (t) => t.createdAt }, resolved: { kind: 'moment', of: (t) => t.resolvedAt }, due: { kind: 'moment', of: (t) => (t.due === null ? null : Date.parse(t.due)) },
+    issuetype: { kind: 'choice', of: (t) => [lower(t.type, types.get(t.type)!.id)], isKnown: (value) => [...types.values()].some(({ id, name }) => lower(id, name).includes(value.toLowerCase())) },
+    status: { kind: 'choice', of: (t) => [lower(t.status, statuses.get(t.status)!.id)], isKnown: (value) => [...statuses.values()].some(({ id, name }) => lower(id, name).includes(value.toLowerCase())) },
+    statuscategory: { kind: 'choice', of: (t) => { const c = CATEGORY[statuses.get(t.status)!.category]; return [lower(String(c.id), c.name, statuses.get(t.status)!.category)] }, isKnown: (value) => Object.entries(CATEGORY).some(([key, c]) => lower(key, String(c.id), c.name).includes(value.toLowerCase())) },
+    assignee: { kind: 'choice', of: (t) => (t.assignee ? [namesOf(t.assignee)] : []), isKnown: isPerson }, reporter: { kind: 'choice', of: (t) => [namesOf(t.by)], isKnown: isPerson }, creator: { kind: 'choice', of: (t) => [namesOf(t.by)], isKnown: isPerson },
+    labels: { kind: 'choice', of: (t) => t.labels.map((one) => lower(one)) }, component: { kind: 'choice', of: (t) => t.components.flatMap((one) => oneOf('component', one)) },
+    priority: { kind: 'choice', of: (t) => oneOf('priority', t.priority), isKnown: (value) => priorities.some((one) => oneOf('priority', one)[0]!.includes(value.toLowerCase())) }, resolution: { kind: 'choice', of: (t) => oneOf('resolution', t.resolution) },
+    // in a data center, a story in an epic has a field of its own for it
+    parent: { kind: 'choice', of: (t) => (t.parent && (cloud || types.get(t.parent.type)!.level !== 1) ? [lower(t.parent.key, String(t.parent.id))] : []) },
+    summary: { kind: 'words', of: (t) => t.title }, description: { kind: 'words', of: (t) => wiki(textOf(t)) ?? '' }, comment: { kind: 'words', of: (t) => t.comments.map((c) => wiki(c.text)).join('\n') }, text: { kind: 'words', of: every },
+  }
+  const SAME: Record<string, string> = { type: 'issuetype', updateddate: 'updated', createddate: 'created', resolutiondate: 'resolved', duedate: 'due' }
+  /** An own field, by its name or as `cf[10050]`. */
+  function ownSearched(name: string): JqlField<Ticket> | undefined {
+    const number = /^cf\[(\d+)\]$/i.exec(name)?.[1]
+    const field = [...fields.values()].find((f) => (number ? f.id === `customfield_${number}` : f.name.toLowerCase() === name.toLowerCase() || f.id === name))
+    if (!field) return undefined
+    if (field.id === EPIC_LINK && !cloud) return { kind: 'choice', of: (t) => (t.parent && types.get(t.parent.type)!.level === 1 ? [lower(t.parent.key, String(t.parent.id))] : []) }
+    const value = (t: Ticket) => t.fields[field.id] ?? null
+    if (field.type === 'number') return { kind: 'number', of: (t) => value(t) as number | null }
+    if (field.type === 'date' || field.type === 'datetime') return { kind: 'moment', of: (t) => (value(t) === null ? null : Date.parse(String(value(t)))) }
+    if (field.type === 'string') return { kind: 'words', of: (t) => { const own = value(t); return isText(own) ? wiki(own)! : String(own ?? '') } }
+    return { kind: 'choice', of: (t) => (value(t) === null ? [] : [value(t)].flat().map((one) => (typeof one === 'object' && one !== null ? lower(...['id', 'value', 'name', 'accountId'].map((key) => (one as Record<string, string>)[key])) : lower(String(one))))) }
+  }
+
+  const behind = options.searchBehindMs ?? 0
+  /** A ticket as the search knows it. Null: not yet. */
+  const indexed = (t: Ticket): Ticket | null => (behind === 0 ? t : t.createdAt > now() - behind ? null : (t.before.find(({ until }) => until > now() - behind)?.was ?? t))
+
   /** The tickets a JQL query finds, or what is wrong with it. */
   function search(jql: string, who: JiraPerson): Ticket[] | string {
-    const [where, order] = jql.split(/\border\s+by\b/i) as [string, string | undefined]
-    const tests: Array<(t: Ticket) => boolean> = []
-    let among: Iterable<Ticket> | null = null
-    for (const part of where.split(/\s+and\s+/i).map((s) => s.trim()).filter(Boolean)) {
-      const m = /^(\w+)\s*(!=|>=|<=|=|>|<|\s+not\s+in\s+|\s+in\s+)\s*(.+)$/i.exec(part)
-      if (!m) return `Error in the JQL Query: Expecting operator but got '${part}'.`
-      const field = m[1]!.toLowerCase()
-      const op = m[2]!.trim().toLowerCase()
-      const plain = (s: string) => s.trim().replace(/^(["'])(.*)\1$/, '$2')
-      const values = op.endsWith('in') ? m[3]!.replace(/^\(|\)$/g, '').split(',').map(plain) : [plain(m[3]!)]
-      const compared = (a: number, b: number) => (op === '=' ? a === b : op === '!=' ? a !== b : op === '>' ? a > b : op === '>=' ? a >= b : op === '<' ? a < b : a <= b)
-      if (field === 'project') {
-        const found = values.map((v) => [...projects.values()].find((p) => (p.key === v.toUpperCase() || p.id === v || p.name === v) && sees(p, who)))
-        const gone = found.indexOf(undefined)
-        if (gone >= 0) return `The value '${values[gone]}' does not exist for the field 'project'.`
-        if (op === '=' && !among) among = found[0]!.tickets.values()
-        tests.push((t) => found.includes(t.project) === (op === '=' || op === 'in'))
-      } else if (field === 'id' || field === 'key' || field === 'issuekey') {
-        const ids = values.map((v) => (/^\d+$/.test(v) ? Number(v) : byKey.get(v)?.id))
-        const gone = ids.findIndex((id) => id === undefined || (op.endsWith('in') && !(tickets.has(id) && sees(tickets.get(id)!.project, who))))
-        // `in` with a ticket that is not there is an error, as Jira says it
-        if (gone >= 0) return `Issue does not exist or you do not have permission to see it: ${values[gone]}`
-        if (op === 'in' && !among) among = ids.map((id) => tickets.get(id!)!)
-        tests.push(op === 'in' ? (t) => ids.includes(t.id) : op === 'not in' ? (t) => !ids.includes(t.id) : (t) => compared(t.id, ids[0]!))
-      } else if (field === 'updated') {
-        const at = momentIn(who.timeZone, values[0]!)
-        if (!Number.isFinite(at)) return `Date value '${values[0]}' for field 'updated' is invalid. Valid formats include: 'yyyy/MM/dd HH:mm', 'yyyy-MM-dd HH:mm', 'yyyy/MM/dd', 'yyyy-MM-dd'`
-        tests.push((t) => compared(t.changedAt, at))
-      } else if (field === 'issuetype') tests.push((t) => values.includes(t.type) === (op === '=' || op === 'in'))
-      else return `Field '${m[1]}' does not exist or you do not have permission to view it.`
+    const seenBy = (value: string) => [...projects.values()].find((p) => (p.key === value.toUpperCase() || p.id === value || p.name.toLowerCase() === value.toLowerCase()) && sees(p, who))
+    const project: JqlField<Ticket> = { kind: 'choice', of: (t) => [lower(t.project.key, t.project.id, t.project.name)], isKnown: (value) => seenBy(value) !== undefined, says: (value) => `The value '${value}' does not exist for the field 'project'.` }
+    const found = readJql<Ticket>(jql, {
+      field: (name) => (name.toLowerCase() === 'project' ? project : (SEARCHED[SAME[name.toLowerCase()] ?? name.toLowerCase()] ?? ownSearched(name))),
+      ticket: (value) => {
+        const t = /^\d+$/.test(value) ? tickets.get(Number(value)) : byKey.get(value.toUpperCase())
+        // a page goes on behind a number, whether or not its ticket is still there
+        return t ? (sees(t.project, who) ? t.id : undefined) : /^\d+$/.test(value) && !new RegExp(`\\bin\\s*\\([^)]*\\b${value}\\b`, 'i').test(jql) ? Number(value) : undefined
+      },
+      idOf: (t) => t.id, me: cloud ? who.accountId : who.username, now: now(), moment: (text) => momentIn(who.timeZone, text),
+    })
+    if (typeof found === 'string') return found
+    const among = found.only === null ? tickets.values() : 'tickets' in found.only ? new Set(found.only.tickets.map((id) => tickets.get(id)!)) : seenBy(found.only.project)!.tickets.values()
+    const fitting = [...among].filter((t) => {
+      const known = indexed(t)
+      return known !== null && sees(t.project, who) && found.fits(known)
+    })
+    const order = found.order.length > 0 ? found.order : [{ field: SEARCHED.created!, isDown: true }]
+    const compared = (a: Ticket, b: Ticket, field: JqlField<Ticket>): number => {
+      if (field.kind === 'ticket') return a.id - b.id
+      if (field.kind === 'moment' || field.kind === 'number') return (field.of(a) ?? -Infinity) - (field.of(b) ?? -Infinity) || 0
+      const [one, other] = [a, b].map((t) => (field.kind === 'choice' ? (field.of(t)[0]?.[0] ?? '') : field.of(t)))
+      return one! < other! ? -1 : one! > other! ? 1 : 0
     }
-    const found = [...(among ?? tickets.values())].filter((t) => sees(t.project, who) && tests.every((test) => test(t)))
-    const by = order?.trim() ?? 'created desc'
-    const value = /^updated/i.test(by) ? (t: Ticket) => t.changedAt : (t: Ticket) => t.id
-    return found.sort((a, b) => (value(a) - value(b) || a.id - b.id) * (/desc/i.test(by) ? -1 : 1))
+    return fitting.sort((a, b) => {
+      for (const { field, isDown } of order) {
+        const way = compared(a, b, field)
+        if (way !== 0) return isDown ? -way : way
+      }
+      return order[0]!.isDown ? b.id - a.id : a.id - b.id
+    })
   }
 
   const listOf = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : typeof value === 'string' ? value.split(',').map((s) => s.trim()).filter(Boolean) : [])
@@ -603,7 +673,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   function searchCloud(request: SourceRequest, who: JiraPerson): SourceAnswer {
     const body = asked(request)
     const jql = String(body.jql ?? '')
-    if (!jql.replace(/\border\s+by\b.*$/i, '').trim()) return errors(400, 'Unbounded JQL queries are not allowed here. Please add a search restriction to your query.')
+    if (/^\s*(?:order\s+by\b.*)?$/is.test(jql)) return errors(400, 'Unbounded JQL queries are not allowed here. Please add a search restriction to your query.')
     const found = search(jql, who)
     if (typeof found === 'string') return errors(400, found)
     const wanted = listOf(body.fields)
@@ -611,15 +681,18 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
     const size = countOf(body.maxResults === undefined ? null : String(body.maxResults), 50, wanted.every((f) => f === 'id' || f === 'key') ? 5_000 : 100)
     let start = 0
     if (typeof body.nextPageToken === 'string') {
-      const [from, after, query] = Buffer.from(body.nextPageToken, 'base64url').toString().split('|')
+      const [from, after, query, had] = Buffer.from(body.nextPageToken, 'base64url').toString().split('|')
       if (Number(from) !== pagesFrom || query !== guidOf(jql)) return errors(400, 'The provided nextPageToken is invalid or has expired.')
-      start = found.findIndex((t) => t.id > Number(after))
+      const last = found.findIndex((t) => t.id === Number(after))
+      const isUpwards = found.length < 2 || found[0]!.id < found.at(-1)!.id
+      // the last one of the page before may be gone, or stand somewhere else now
+      start = last >= 0 ? last + 1 : isUpwards ? found.findIndex((t) => t.id > Number(after)) : Number(had)
       if (start < 0) start = found.length
     }
     const { page, next } = pageOf(found, start, size)
     const expand = new Set(listOf(body.expand))
-    const issues = wanted.length === 0 || (wanted.length === 1 && wanted[0] === 'id') ? page.map((t) => ({ id: String(t.id) })) : page.map((t) => issueOf(t, wanted, expand, who))
-    return { status: 200, body: { issues, isLast: next === null, ...(next === null ? {} : { nextPageToken: b64(`${pagesFrom}|${page.at(-1)!.id}|${guidOf(jql)}`) }) } }
+    const issues = wanted.length === 0 || (wanted.length === 1 && wanted[0] === 'id') ? page.map((t) => ({ id: String(t.id) })) : page.map((t) => issueOf(t, wanted, expand, who, listOf(body.properties)))
+    return { status: 200, body: { issues, isLast: next === null, ...(next === null ? {} : { nextPageToken: b64(`${pagesFrom}|${page.at(-1)!.id}|${guidOf(jql)}|${start + page.length}`) }) } }
   }
 
   /** The most a search of Data Center goes to, over all its pages (`maxResultWindow` in its answer). */
@@ -667,14 +740,30 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   function textIn(value: unknown): JiraText | null | string {
     if (value === null || value === undefined || value === '') return null
     if (!cloud) return typeof value === 'string' ? { adf: jiraText(...value.split(/\n+/)).adf, html: wikiHtml(value), wiki: value } : 'Operation value must be a string'
-    const doc = value as { type?: string; version?: number; content?: unknown[] }
-    return doc.type === 'doc' && doc.version === 1 && Array.isArray(doc.content) ? { adf: value, html: `<p>${escaped(wordsOf(value))}</p>` } : 'Operation value must be an Atlassian Document (see the Atlassian Document Format)'
+    const problem = adfProblem(value)
+    return problem === null ? { adf: value, html: `<p>${escaped(wordsOf(value))}</p>` } : `Operation value must be an Atlassian Document (see the Atlassian Document Format): ${problem}`
+  }
+
+  type Updates = Record<string, Array<Record<string, unknown>>>
+  /** What a program writes down beside a ticket or a comment. A text says what is wrong with it. */
+  function propertiesIn(value: unknown): Map<string, unknown> | string {
+    if (value === undefined) return new Map()
+    if (!Array.isArray(value)) return 'The properties are no list.'
+    const all = value as Array<{ key?: unknown; value?: unknown }>
+    if (all.some(({ key }) => typeof key !== 'string' || key === '' || key.length > 255)) return 'The property key must be between 1 and 255 characters.'
+    if (all.some((one) => one.value === undefined || JSON.stringify(one.value).length > 32_768)) return 'The property value must be valid JSON of at most 32768 characters.'
+    return new Map(all.map((one) => [one.key as string, one.value]))
   }
 
   /** What an edit changes, and what is wrong with it, by field. */
-  function edited(input: Record<string, unknown>, who: JiraPerson, project: string): { change: ChangeTicket; wrong: Record<string, string> } {
+  function edited(input: Record<string, unknown>, who: JiraPerson, project: string, update?: Updates, labelled: readonly string[] = []): { change: ChangeTicket; wrong: Record<string, string> } {
     const change: ChangeTicket = {}
     const wrong: Record<string, string> = {}
+    for (const [id, steps] of Object.entries(update ?? {})) {
+      if (id in input) wrong[id] = `Field '${id}' cannot appear in both 'fields' and 'update'`
+      else if (id !== 'labels' || !steps.every((one) => Object.values(one).every((label) => typeof label === 'string' && !/\s/.test(label)))) wrong[id] = `Field '${id}' cannot be set. It is not on the appropriate screen, or unknown.`
+      else change.labels = steps.reduce<string[]>((all, { add, remove }) => (typeof add === 'string' ? [...new Set([...all, add])] : all.filter((one) => one !== remove)), [...labelled])
+    }
     for (const [id, value] of Object.entries(input)) {
       const need = id === 'assignee' ? 'ASSIGN_ISSUES' : id === 'duedate' ? 'SCHEDULE_ISSUES' : 'EDIT_ISSUES'
       const no = refusal(id, project)
@@ -732,6 +821,18 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
     const meta = fieldMeta(f.id, name, f.required === true, { hasDefaultValue: f.hasDefault === true, ...(f.options ? { allowedValues: allowed(f) } : {}) })
     return { ...meta, fieldId: f.id, ...(cloud ? { key: f.id } : {}), schema: custom ? { type, ...(items ? { items } : {}), custom, customId: Number(f.id.slice(12)) } : { type, ...(items ? { items } : {}), system: f.id } }
   }
+  const usualMeta = (level: number) => [
+    { ...fieldMeta('priority', 'Priority', false, { allowedValues: choices('priority', priorities), hasDefaultValue: true }), fieldId: 'priority' }, { ...fieldMeta('labels', 'Labels', false), schema: { type: 'array', items: 'string', system: 'labels' }, fieldId: 'labels' },
+    { ...fieldMeta('assignee', 'Assignee', false, { hasDefaultValue: true }), fieldId: 'assignee' }, { ...fieldMeta('duedate', 'Due date', false), fieldId: 'duedate' },
+    ...(cloud && level === 0 ? [{ ...fieldMeta('parent', 'Parent', false), schema: { type: 'issuelink', system: 'parent' }, fieldId: 'parent' }] : []), ...(!cloud && level === 0 ? [createMeta({ id: EPIC_LINK }) as { fieldId: string }] : []),
+  ]
+  /** What an edit of a ticket takes from this account. */
+  function editMeta(t: Ticket, who: JiraPerson): Record<string, unknown> {
+    if (!may(who, 'EDIT_ISSUES')) return {}
+    const all = { summary: fieldMeta('summary', 'Summary', true), priority: fieldMeta('priority', 'Priority', false, { allowedValues: choices('priority', priorities) }), labels: { ...fieldMeta('labels', 'Labels', false), schema: { type: 'array', items: 'string', system: 'labels' }, operations: ['add', 'set', 'remove'] } }
+    if (!options.wholeScreens) return all
+    return { ...all, description: fieldMeta('description', 'Description', false), ...Object.fromEntries(usualMeta(types.get(t.type)!.level).filter(({ fieldId }) => !(fieldId in all)).map((one) => [one.fieldId, one])), ...Object.fromEntries(screenOf(t.project.key, t.type).map((f) => [f.id, createMeta(f)])) }
+  }
   function answerCreateMeta(request: SourceRequest, project: ProjectState, typeId: string): SourceAnswer {
     const type = project.types.map((n) => types.get(n)!).find((t) => t.id === typeId)
     if (!type) return errors(400, 'The issue type selected is invalid.')
@@ -741,6 +842,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       system('summary', 'Summary', true, false, { type: 'string' }), system('description', 'Description', false, false, { type: 'string' }), system('reporter', 'Reporter', true, true, { type: 'user' }),
       ...(type.level === -1 ? [system('parent', 'Parent', true, false, { type: 'issuelink' })] : []),
       ...(!cloud && type.level === 1 ? [{ ...fieldMeta(EPIC_NAME, 'Epic Name', true), fieldId: EPIC_NAME }] : []),
+      ...(options.wholeScreens ? usualMeta(type.level).filter((one) => !screenOf(project.key, type.name).some((f) => f.id === one.fieldId)) : []),
       ...screenOf(project.key, type.name).map(createMeta),
     ]
     const [startAt, maxResults] = [countOf(request.url.searchParams.get('startAt'), 0, Number.MAX_SAFE_INTEGER, 0), countOf(request.url.searchParams.get('maxResults'), 50, 200)]
@@ -748,12 +850,19 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
     return { status: 200, body: { maxResults, startAt, total: all.length, ...(cloud ? { fields: page } : { isLast: startAt + maxResults >= all.length, values: page }) } }
   }
   /** Takes the fields of the screen out of what came: their values, and what is wrong with them. */
-  function screened(input: Record<string, unknown>, project: string, type: string): { rest: Record<string, unknown>; set: Pick<AddTicket, 'components' | 'fields'>; wrong: Record<string, string> } {
+  function screened(input: Record<string, unknown>, project: string, type: string, isEdit = false): { rest: Record<string, unknown>; set: Pick<AddTicket, 'components' | 'fields'>; wrong: Record<string, string> } {
     const [rest, own, wrong]: [Record<string, unknown>, Record<string, unknown>, Record<string, string>] = [{ ...input }, {}, {}]
     let components: string[] | undefined
     for (const f of screenOf(project, type)) {
       const { name, type: kind, items, custom } = kindOf(f.id)
       const value = input[f.id]
+      if (isEdit && value === undefined) continue
+      if (isEdit && !(f.required || f.byRule) && (value === null || (Array.isArray(value) && value.length === 0)) && (custom || f.id === 'components')) {
+        delete rest[f.id]
+        if (f.id === 'components') components = []
+        else own[f.id] = null
+        continue
+      }
       if (value === undefined || value === null || (Array.isArray(value) && value.length === 0)) {
         if ((f.required || f.byRule) && !f.hasDefault) wrong[f.id] = `${name} is required.`
         continue
@@ -767,6 +876,14 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
         const found = options?.find((o) => o.id === id)
         return found && (!child || found.children?.some((c) => c.id === child.id)) ? found : undefined
       }
+      // a choice is sent as its number, and stands there with its words from then on
+      const asKept = (v: unknown): unknown => {
+        const found = options && optionOf(v)
+        if (!found) return v
+        const { children = [], ...option } = found
+        const below = children.find((c) => c.id === (v as { child?: { id?: string } }).child?.id)
+        return below ? { ...option, child: below } : option
+      }
       const account = (v: unknown) => [...people.values()].some((p) => (cloud ? p.accountId === (v as { accountId?: string })?.accountId : p.username === (v as { name?: string })?.name))
       const good = kind === 'array' ? Array.isArray(value) && value.every((v) => (options ? optionOf(v) !== undefined : items === 'user' ? account(v) : typeof v === 'string' && !/\s/.test(v)))
         : options ? optionOf(value) !== undefined
@@ -777,7 +894,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
         : cloud && custom.endsWith(':textarea') ? typeof textIn(value) !== 'string' : typeof value === 'string'
       if (!good) wrong[f.id] = `Specify a valid value for ${name}`
       else if (f.id === 'components') components = (value as unknown[]).map((v) => optionOf(v)!.name!)
-      else own[f.id] = value
+      else own[f.id] = Array.isArray(value) ? value.map(asKept) : asKept(value)
     }
     return { rest, set: { ...(components ? { components } : {}), fields: own }, wrong }
   }
@@ -786,7 +903,10 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   function answerIssue(request: SourceRequest, id: string | undefined, below: string, who: JiraPerson): SourceAnswer {
     const { method } = request
     if (id === undefined) {
-      const input = (bodyOf(request).fields ?? {}) as { project?: { key?: string; id?: string }; summary?: string; issuetype?: { id?: string; name?: string }; parent?: { id?: string }; [EPIC_LINK]?: string; [EPIC_NAME]?: string }
+      const sent = bodyOf(request)
+      const noted = propertiesIn(sent.properties)
+      if (typeof noted === 'string') return errors(400, noted)
+      const input = (sent.fields ?? {}) as { project?: { key?: string; id?: string }; summary?: string; issuetype?: { id?: string; name?: string }; parent?: { id?: string; key?: string }; [EPIC_LINK]?: string; [EPIC_NAME]?: string }
       const project = [...projects.values()].find((p) => p.key === input.project?.key || p.id === input.project?.id)
       if (!project || !sees(project, who)) return fieldErrors({ project: 'Specify a valid project ID or key' })
       if (!may(who, 'CREATE_ISSUES')) return fieldErrors({ project: 'You cannot create issues in this project.' })
@@ -794,10 +914,10 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       if (!type) return fieldErrors({ issuetype: input.issuetype ? 'The issue type selected is invalid.' : 'Specify an issue type' })
       const { project: _project, issuetype: _type, parent, [EPIC_LINK]: epicLink, [EPIC_NAME]: epicName, ...given } = input
       const { rest, set, wrong: missing } = screened(given, project.key, type.name)
-      const { change, wrong } = edited(rest, who, project.key)
+      const { change, wrong } = edited(rest, who, project.key, sent.update as Updates | undefined)
       Object.assign(wrong, missing)
       if (!change.title && !wrong.summary) wrong.summary = 'You must specify a summary of the issue.'
-      const above = parent ? tickets.get(Number(parent.id)) : epicLink ? byKey.get(epicLink) : undefined
+      const above = parent ? (parent.key ? byKey.get(parent.key) : tickets.get(Number(parent.id))) : epicLink ? byKey.get(epicLink) : undefined
       const [own, over] = [types.get(type.name)!.level, above && types.get(above.type)!.level]
       if ((parent || epicLink) && !above) wrong[parent ? 'parent' : EPIC_LINK] = 'Could not find issue by id or key.'
       else if (own === -1 ? over !== 0 : over !== undefined && over !== own + 1) wrong.parent = own === -1 && over === undefined ? 'Issue type is a sub-task but parent issue key or id not specified.' : 'Given parent work item does not belong to appropriate hierarchy.'
@@ -805,19 +925,24 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       if (!cloud && own === 1 && !epicName) wrong[EPIC_NAME] = 'Epic Name is required.'
       if (Object.keys(wrong).length > 0) return fieldErrors(wrong)
       const key = project.addTicket({ ...(change as AddTicket), ...set, type: type.name, by: who, ...(above ? { parent: above.key } : {}) })
+      ticketOf(key).properties = noted
       writes.push({ key, what: 'create', said: change.title!, by: who.name })
       return { status: 201, body: linkedShort(key) }
     }
     const t = /^\d+$/.test(id) ? tickets.get(Number(id)) : byKey.get(id)
     if (!t || !sees(t.project, who)) return errors(404, 'Issue does not exist or you do not have permission to see it.')
-    if (method === 'GET' && below === '/editmeta') {
-      return { status: 200, body: { fields: { summary: fieldMeta('summary', 'Summary', true), priority: fieldMeta('priority', 'Priority', false, { allowedValues: choices('priority', priorities) }), labels: { ...fieldMeta('labels', 'Labels', false), schema: { type: 'array', items: 'string', system: 'labels' }, operations: ['add', 'set', 'remove'] } } } }
-    }
+    if (method === 'GET' && below === '/editmeta') return { status: 200, body: { fields: editMeta(t, who) } }
     if (method === 'GET' && below === '/transitions') {
       const wanted = listOf(request.url.searchParams.get('expand')).includes('transitions.fields')
       const asksFor = (way: JiraWay) => ({ ...Object.fromEntries((way.needs ?? []).map((f) => [f.id, fieldMeta(f.id, f.name, true)])), ...(way.resolution ? { resolution: fieldMeta('resolution', 'Resolution', way.resolution === 'must', { allowedValues: choices('resolution', RESOLUTIONS) }) } : {}) })
       const list = may(who, 'TRANSITION_ISSUES') ? waysFrom(t) : []
       return { status: 200, body: { expand: 'transitions', transitions: list.map((way) => ({ id: way.id, name: `To ${way.to}`, to: statusOf(way.to), ...(cloud ? { hasScreen: !!way.needs || !!way.resolution, isGlobal: way.from === undefined, isInitial: false, isConditional: false, isAvailable: true, looped: false } : {}), ...(wanted ? { fields: asksFor(way) } : {}) })) } }
+    }
+    if (method === 'GET' && below === '/changelog' && cloud) {
+      const at = request.url.searchParams
+      const [startAt, size] = [countOf(at.get('startAt'), 0, Number.MAX_SAFE_INTEGER, 0), countOf(at.get('maxResults'), 100, 100)]
+      const values = t.history.slice(startAt, startAt + size).map(historyOf)
+      return { status: 200, body: { self: self(`/issue/${t.id}/changelog`), startAt, maxResults: size, total: t.history.length, isLast: startAt + values.length >= t.history.length, values } }
     }
     if (method === 'GET' && below === '/comment') {
       const q = request.url.searchParams
@@ -829,24 +954,38 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       return { status: 200, body: { startAt, maxResults, total: seen.length, comments: (order.startsWith('-') ? seen.toReversed() : seen).slice(startAt, startAt + maxResults).map((c) => commentOf(t, c, rendered!, properties)) } }
     }
     // one ticket by itself, as the relay asks for whose project it is of; a fake without its fields named says none
-    if (method === 'GET' && below === '') return { status: 200, body: issueOf(t, listOf(request.url.searchParams.get('fields')), new Set(listOf(request.url.searchParams.get('expand'))), who) }
+    if (method === 'GET' && below === '') return { status: 200, body: issueOf(t, listOf(request.url.searchParams.get('fields')), new Set(listOf(request.url.searchParams.get('expand'))), who, listOf(request.url.searchParams.get('properties'))) }
     if (method === 'GET') return errors(405, 'Not in the fake')
 
-    const at = performance.now()
+    const at = now()
     const recent = [...(lately.get(t.id) ?? []).filter((before) => at - before < 2_000), at]
     if (recent.length > 20) return { status: 429, headers: { 'retry-after': '2', 'ratelimit-reason': 'jira-per-issue-on-write' }, body: { errorMessages: ['Rate limit exceeded.'], errors: {} } }
     lately.set(t.id, recent)
     if (method === 'PUT' && below === '') {
-      const input = (bodyOf(request).fields ?? {}) as Record<string, unknown>
+      const { fields: given, update, properties } = bodyOf(request) as { fields?: Record<string, unknown>; update?: Updates; properties?: unknown }
+      const { parent: sent, [EPIC_LINK]: epic, ...input } = (given ?? {}) as Record<string, unknown> & { parent?: { key?: string; id?: string } | null; [EPIC_LINK]?: string | null }
+      const isBelowEpic = !cloud && epic !== undefined && types.get(t.type)!.level === 0
+      const parent = isBelowEpic ? (epic === null ? null : { key: epic }) : sent
       if (!may(who, 'EDIT_ISSUES')) return errors(403, 'You do not have permission to edit issues in this project.')
-      const { change, wrong } = edited(input, who, t.project.key)
+      const { rest, set, wrong: missing } = screened(input, t.project.key, t.type, true)
+      const { change, wrong } = edited(rest, who, t.project.key, update, t.labels)
+      Object.assign(wrong, missing)
+      if (parent !== undefined) {
+        const above = parent === null ? null : parent.key ? byKey.get(parent.key) : tickets.get(Number(parent.id))
+        if (above === undefined || (above !== null && !sees(above.project, who))) wrong.parent = 'Could not find issue by id or key.'
+        else if ((!cloud && !isBelowEpic) || (above === null ? types.get(t.type)!.level === -1 : types.get(above.type)!.level !== types.get(t.type)!.level + 1)) wrong.parent = 'Given parent work item does not belong to appropriate hierarchy.'
+      }
+      const noted = propertiesIn(properties)
+      if (typeof noted === 'string') return errors(400, noted)
       if (Object.keys(wrong).length > 0) return fieldErrors(wrong)
-      fake.change(t.key, { ...change, by: who })
-      writes.push({ key: t.key, what: 'edit', said: Object.keys(input).join(' '), by: who.name })
+      fake.change(t.key, { ...change, ...set, by: who })
+      if (parent !== undefined) t.parent = parent === null ? null : ticketOf(parent.key ?? tickets.get(Number(parent.id))!.key)
+      for (const [name, value] of noted) t.properties.set(name, value)
+      writes.push({ key: t.key, what: 'edit', said: [...Object.keys(given ?? {}), ...Object.keys(update ?? {})].join(' '), by: who.name })
       return noContent
     }
     if (method === 'POST' && below === '/transitions') {
-      const input = bodyOf(request) as { transition?: { id?: string }; fields?: { resolution?: { id?: string; name?: string } } & Record<string, unknown> }
+      const input = bodyOf(request) as { properties?: unknown; transition?: { id?: string }; fields?: { resolution?: { id?: string; name?: string } } & Record<string, unknown> }
       const way = may(who, 'TRANSITION_ISSUES') ? waysFrom(t).find((x) => x.id === input.transition?.id) : undefined
       if (!way) return errors(400, 'It seems that you have tried to perform a workflow operation (transition) that is not valid for the current state of this issue.')
       const no = way.refuses ?? refusal('status', t.project.key)
@@ -856,21 +995,78 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       if (given && !way.resolution) return fieldErrors({ resolution: "Field 'resolution' cannot be set. It is not on the appropriate screen, or unknown." })
       const missing = (way.needs ?? []).filter((f) => input.fields?.[f.id] === undefined)
       if (missing.length > 0 || (way.resolution === 'must' && !resolution)) return fieldErrors(Object.fromEntries([...missing, ...(way.resolution === 'must' && !resolution ? [{ id: 'resolution', name: 'Resolution' }] : [])].map((f) => [f.id, `${f.name} is required.`])))
-      fake.change(t.key, { status: way.to, ...(resolution ? { resolution } : {}), by: who })
+      const noted = propertiesIn(input.properties)
+      if (typeof noted === 'string') return errors(400, noted)
+      const own = Object.fromEntries((way.needs ?? []).filter(({ id }) => fields.has(id)).map(({ id }) => [id, input.fields![id]]))
+      fake.change(t.key, { status: way.to, ...(resolution ? { resolution } : {}), ...(Object.keys(own).length > 0 ? { fields: own } : {}), by: who })
+      for (const [name, value] of noted) t.properties.set(name, value)
       writes.push({ key: t.key, what: 'move', said: way.to, by: who.name })
       return noContent
     }
     if (method === 'POST' && below === '/comment') {
-      const text = textIn(bodyOf(request).body)
+      const sent = bodyOf(request)
+      const text = textIn(sent.body)
+      const noted = propertiesIn(sent.properties)
+      if (typeof noted === 'string') return errors(400, noted)
       if (!may(who, 'ADD_COMMENTS')) return errors(403, 'You do not have the permission to comment on this issue.')
       if (text === null || typeof text === 'string') return fieldErrors({ comment: text ?? 'Comment body can not be empty!' })
-      const comment: Comment = { id: String(++lastSmallId), by: who, at: now(), changedAt: now(), text, limit: null, internal: false }
+      const comment: Comment = { id: String(++lastSmallId), by: who, at: now(), changedAt: now(), text, limit: null, internal: (noted.get('sd.public.comment') as { internal?: boolean } | undefined)?.internal === true, properties: noted }
+      noted.delete('sd.public.comment')
+      wasBefore(t)
       t.comments.push(comment)
       t.changedAt = now()
+      tell('jira:issue_updated', t, who)
+      tell('comment_created', t, who, [], comment)
       writes.push({ key: t.key, what: 'comment', said: wiki(text)!, by: who.name })
-      return { status: 201, body: { self: self(`/issue/${t.id}/comment/${comment.id}`), id: comment.id, author: userOf(who), updateAuthor: userOf(who), body: cloud ? text.adf : text.wiki, created: stamp(comment.at), updated: stamp(comment.at), ...(cloud ? { jsdPublic: true } : {}) } }
+      return { status: 201, body: { self: self(`/issue/${t.id}/comment/${comment.id}`), id: comment.id, author: userOf(who), updateAuthor: userOf(who), body: cloud ? text.adf : text.wiki, created: stamp(comment.at), updated: stamp(comment.at), ...(cloud ? { jsdPublic: !comment.internal } : {}) } }
+    }
+    if (method === 'POST' && below === '/attachments') {
+      if (request.headers['x-atlassian-token'] !== 'no-check') return { status: 403, body: 'XSRF check failed' }
+      const files = filesIn(request)
+      if (files.length === 0) return errors(400, 'No file was sent in the part "file".')
+      if (!may(who, 'ADD_COMMENTS')) return errors(403, 'You do not have permission to create attachments for this issue.')
+      const ids = files.map((file) => fake.attach(t.key, { ...file, by: who }))
+      writes.push({ key: t.key, what: 'attach', said: files.map(({ name }) => name).join(' '), by: who.name })
+      return { status: 200, body: t.files.filter(({ id }) => ids.includes(id)).map(fileOf) }
+    }
+    const said = /^\/comment\/(\d+)$/.exec(below)
+    if (method === 'DELETE' && said) {
+      const comment = t.comments.find(({ id }) => id === said[1])
+      if (!comment || !shownTo(comment.limit, who)) return errors(404, `Can not find a comment for the id: ${said[1]}.`)
+      if (comment.by !== who && !who.admin) return errors(403, 'You do not have permission to delete this comment.')
+      fake.removeComment(t.key, comment.id)
+      writes.push({ key: t.key, what: 'delete', said: `comment ${comment.id}`, by: who.name })
+      return noContent
+    }
+    if (method === 'DELETE' && below === '') {
+      if (!may(who, 'DELETE_ISSUES')) return errors(403, 'You do not have permission to delete issues in this project.')
+      const inside = [...tickets.values()].filter((one) => one.parent === t && types.get(one.type)!.level === -1)
+      if (inside.length > 0 && request.url.searchParams.get('deleteSubtasks') !== 'true') return errors(400, `The issue '${t.key}' has subtasks.  You must specify the 'deleteSubtasks' parameter to delete this issue and all its subtasks.`)
+      writes.push({ key: t.key, what: 'delete', said: t.title, by: who.name })
+      for (const one of [...inside, t]) fake.remove(one.key)
+      return noContent
     }
     return errors(405, 'Not in the fake')
+  }
+  /** The files of a form with parts. */
+  function filesIn({ headers, body }: SourceRequest): AddFile[] {
+    const border = /boundary="?([^";]+)"?/.exec(headers['content-type'] ?? '')?.[1]
+    if (!border) return []
+    return Buffer.from(body).toString('latin1').split(`--${border}`).slice(1, -1).flatMap((part) => {
+      const [head = '', ...rest] = part.replace(/^\r\n/, '').split('\r\n\r\n')
+      const words = Buffer.from(head, 'latin1').toString()
+      const name = /name="file"/.test(words) ? /filename="((?:[^"\\]|\\.)*)"/.exec(words)?.[1] : undefined
+      return name === undefined ? [] : [{ name: name.replace(/%22/g, '"').replace(/\\(.)/g, '$1'), type: /content-type:\s*([^\s;]+)/i.exec(words)?.[1] ?? 'application/octet-stream', bytes: new Uint8Array(Buffer.from(rest.join('\r\n\r\n').replace(/\r\n$/, ''), 'latin1')) }]
+    })
+  }
+  function removeFile(id: string, who: JiraPerson): SourceAnswer {
+    const t = [...tickets.values()].find((one) => sees(one.project, who) && one.files.some((file) => file.id === id))
+    if (!t) return errors(404, 'The attachment with the given ID does not exist.')
+    if (t.files.find((file) => file.id === id)!.by !== who && !who.admin) return errors(403, 'You do not have permission to delete this attachment.')
+    t.files = t.files.filter((file) => file.id !== id)
+    t.changedAt = now()
+    writes.push({ key: t.key, what: 'delete', said: `file ${id}`, by: who.name })
+    return noContent
   }
 
   function fileBytes(id: string, who: JiraPerson): SourceAnswer {
@@ -891,7 +1087,32 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       if (!inScope('read:jira-work')) return outOfScope()
       return project && sees(project, who) && may(who, 'CREATE_ISSUES') ? answerCreateMeta(request, project, meta[2]!) : errors(cloud ? 404 : 400, 'No project could be found with that id or key.')
     }
-    const issue = /^\/issue(?:\/([^/]+)(\/[a-z]+)?)?$/.exec(path)
+    const typesOf = /^\/issue\/createmeta\/([^/]+)\/issuetypes$/.exec(path)
+    if (typesOf) {
+      const project = [...projects.values()].find((p) => p.key === typesOf[1] || p.id === typesOf[1])
+      if (!inScope('read:jira-work')) return outOfScope()
+      if (!project || !sees(project, who) || !may(who, 'CREATE_ISSUES')) return errors(cloud ? 404 : 400, 'No project could be found with that id or key.')
+      const [startAt, maxResults] = [countOf(q.get('startAt'), 0, Number.MAX_SAFE_INTEGER, 0), countOf(q.get('maxResults'), 50, 200)]
+      const page = project.types.slice(startAt, startAt + maxResults).map(typeOf)
+      return { status: 200, body: { maxResults, startAt, total: project.types.length, ...(cloud ? { issueTypes: page } : { isLast: startAt + maxResults >= project.types.length, values: page }) } }
+    }
+    if (path === '/issue/bulkfetch' && cloud && request.method === 'POST') {
+      if (!inScope('read:jira-work')) return outOfScope()
+      const wanted = bodyOf(request) as { issueIdsOrKeys?: unknown; fields?: unknown; properties?: unknown; expand?: unknown }
+      const keys = listOf(wanted.issueIdsOrKeys)
+      if (keys.length === 0 || keys.length > 100) return errors(400, 'The number of issue ids or keys has to be between 1 and 100.')
+      const found = keys.flatMap((key) => (/^\d+$/.test(key) ? tickets.get(Number(key)) : byKey.get(key.toUpperCase())) ?? []).filter((t) => sees(t.project, who))
+      return { status: 200, body: { issues: found.map((t) => issueOf(t, listOf(wanted.fields), new Set(listOf(wanted.expand)), who, listOf(wanted.properties))), issueErrors: [] } }
+    }
+    if (path === '/user/search') {
+      if (!inScope('read:jira-user')) return outOfScope()
+      const text = q.get(cloud ? 'query' : 'username')?.toLowerCase()
+      if (!text) return errors(400, `The ${cloud ? 'query' : 'username'} parameter is required.`)
+      const found = [...people.values()].filter((p) => [p.email, ...(cloud ? [] : [p.username]), p.name, ...p.name.split(' ')].some((one) => one.toLowerCase().startsWith(text)))
+      const [startAt, maxResults] = [countOf(q.get('startAt'), 0, Number.MAX_SAFE_INTEGER, 0), countOf(q.get('maxResults'), 50, 1_000)]
+      return { status: 200, body: found.slice(startAt, startAt + maxResults).map(userOf) }
+    }
+    const issue = /^\/issue(?:\/([^/]+)(\/[a-z]+(?:\/\d+)?)?)?$/.exec(path)
     if (issue) return inScope(request.method === 'GET' ? 'read:jira-work' : 'write:jira-work') ? answerIssue(request, issue[1], issue[2] ?? '', who) : outOfScope()
     if (!inScope('read:jira-work')) return outOfScope()
     if (path === '/user' && !cloud) {
@@ -907,7 +1128,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       const maxResults = countOf(q.get('maxResults'), 50, 100)
       const { page, next } = pageOf(found, startAt, maxResults)
       const at = (start: number) => self(`/project/search?maxResults=${maxResults}&startAt=${start}`)
-      return { status: 200, body: { self: at(startAt), ...(next === null ? {} : { nextPage: at(next) }), maxResults, startAt, total: found.length, isLast: next === null, values: page.map(projectOf) } }
+      return { status: 200, body: { self: at(startAt), ...(next === null ? {} : { nextPage: at(next) }), maxResults, startAt, total: found.length, isLast: next === null, values: page.map((p) => ({ ...projectOf(p), ...(listOf(q.get('expand')).includes('issueTypes') ? { issueTypes: p.types.map(typeOf) } : {}) })) } }
     }
     if (path === '/project') return { status: 200, body: seen().map(projectOf) }
     const one = /^\/project\/([^/]+)(\/statuses)?$/.exec(path)
@@ -928,6 +1149,13 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
           ...[...fields.values()].map((f) => ({ id: f.id, key: f.id, name: f.name, custom: true, orderable: true, navigable: true, searchable: true, clauseNames: [`cf[${f.id.slice(12)}]`, f.name], schema: { type: f.type, ...(f.items ? { items: f.items } : {}), custom: f.custom, customId: Number(f.id.slice(12)) } })),
         ].map((f) => (cloud ? f : (({ key: _key, ...rest }) => rest)(f))),
       }
+    }
+    const file = /^\/attachment\/(\d+)$/.exec(path)
+    if (file && request.method === 'DELETE') return inScope('write:jira-work') ? removeFile(file[1]!, who) : outOfScope()
+    if (file && request.method === 'GET') {
+      const one = [...tickets.values()].flatMap((t) => (sees(t.project, who) ? t.files : [])).find((f) => f.id === file[1] && shownTo(f.limit, who))
+      // here the cloud writes the number as a number, and in an issue as a text
+      return one ? { status: 200, body: { ...fileOf(one), ...(cloud ? { id: Number(one.id) } : {}) } } : errors(404, `The attachment with id '${file[1]}' does not exist`)
     }
     const bytes = cloud ? /^\/attachment\/content\/(\d+)$/.exec(path) : null
     if (bytes) return q.get('redirect') === 'false' ? fileBytes(bytes[1]!, who) : { status: 303, headers: { location: `https://api.media.atlassian.com/file/${guidOf(bytes[1]!)}/binary` } }
@@ -971,12 +1199,12 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
     return { status: 200, body: id ? hookOf(webhooks[at]!) : webhooks.map(hookOf) }
   }
   /** Not documented: whether a filter of a project finds a ticket that was moved out of it. Here it does not. */
-  function tell(webhookEvent: string, t: Ticket, by: JiraPerson, items: Ticket['history'][number]['items'] = []): void {
+  function tell(webhookEvent: string, t: Ticket, by: JiraPerson, items: Ticket['history'][number]['items'] = [], comment?: Comment): void {
     for (const h of webhooks) {
       if (!h.enabled || !h.events.includes(webhookEvent) || !(h.project === null || h.project === t.project.key || h.project === t.project.id)) continue
       const body = JSON.stringify({
         timestamp: now(), webhookEvent, issue_event_type_name: webhookEvent.replace('jira:', ''), user: userOf(by), issue: issueOf(t, ['*all'], new Set(), by),
-        ...(items.length > 0 ? { changelog: { id: String(++lastSmallId), items } } : {}),
+        ...(items.length > 0 ? { changelog: { id: String(++lastSmallId), items } } : {}), ...(comment ? { comment: commentOf(t, comment, false) } : {}),
       })
       waiting.push({
         url: h.url, body,
@@ -985,6 +1213,10 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
     }
   }
 
+  /** Keeps how a ticket was, for a search that is behind. */
+  function wasBefore(t: Ticket): void {
+    if (behind > 0) t.before = [...t.before.filter(({ until }) => until > now() - behind), { until: now(), was: { ...t, comments: [...t.comments], before: [] } }]
+  }
   const linkedShort = (key: string) => ({ id: String(ticketOf(key).id), key, self: self(`/issue/${ticketOf(key).id}`) })
 
   function note(t: Ticket, by: JiraPerson, items: Ticket['history'][number]['items']): void {
@@ -1045,7 +1277,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
           const done = need(statuses.get(a.status ?? 'To Do'), `status ${a.status}`).category === 'done'
           const t: Ticket = {
             id: ++lastId, key: `${key}-${++project.last}`, project, title: a.title, type: a.type ?? 'Story', status: a.status ?? 'To Do', text: a.text ?? null, parent: a.parent ? ticketOf(a.parent) : null, labels: a.labels ?? [], components: a.components ?? [], fixVersions: a.fixVersions ?? [], versions: a.versions ?? [],
-            priority: a.priority ?? 'Medium', resolution: a.resolution ?? (done ? 'Done' : null), resolvedAt: done ? at : null, due: a.due ?? null, by: a.by ?? author, assignee: a.assignee ?? null, fields: a.fields ?? {}, sprints: a.sprints ?? [], links: [], createdAt: at, changedAt: at, comments: [], files: [], history: [],
+            priority: a.priority ?? 'Medium', resolution: a.resolution ?? (done ? 'Done' : null), resolvedAt: done ? at : null, due: a.due ?? null, by: a.by ?? author, assignee: a.assignee ?? null, fields: a.fields ?? {}, sprints: a.sprints ?? [], links: [], createdAt: at, changedAt: at, comments: [], files: [], properties: new Map(), before: [], history: [],
           }
           project.tickets.set(t.id, t)
           tickets.set(t.id, t)
@@ -1082,6 +1314,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
     change(key, c) {
       const t = ticketOf(key)
       const by = c.by ?? author
+      wasBefore(t)
       const items: Ticket['history'][number]['items'] = []
       const said = (field: string, from: string | null, to: string | null, ids: [string | null, string | null] = [null, null]) => void (from !== to && items.push({ field, fieldId: field, from: ids[0], fromString: from, to: ids[1], toString: to }))
       if (c.title !== undefined) said('summary', t.title, c.title)
@@ -1100,6 +1333,8 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       if (c.due !== undefined) said('duedate', t.due, c.due)
       if (c.labels !== undefined) said('labels', t.labels.join(' '), c.labels.join(' '))
       if (c.sprints !== undefined) said('Sprint', t.sprints.map((s) => s.name).join(', '), c.sprints.map((s) => s.name).join(', '))
+      const shown = (value: unknown): string | null => (value === null || value === undefined ? null : isText(value) ? wiki(value) : Array.isArray(value) ? value.map(shown).join(', ') : typeof value === 'object' ? String((value as Record<string, unknown>).value ?? (value as Record<string, unknown>).displayName ?? (value as Record<string, unknown>).name ?? (value as Record<string, unknown>).id) : String(value))
+      for (const [id, value] of Object.entries(c.fields ?? {})) if (fields.has(id) && shown(t.fields[id]) !== shown(value)) items.push({ field: fields.get(id)!.name, fieldId: id, from: null, fromString: shown(t.fields[id]), to: null, toString: shown(value) })
       note(t, by, items)
       Object.assign(t, Object.fromEntries((['title', 'type', 'status', 'text', 'labels', 'components', 'fixVersions', 'versions', 'priority', 'due', 'assignee', 'sprints'] as const).flatMap((k) => (c[k] === undefined ? [] : [[k, c[k]]]))))
       if (c.parent !== undefined) t.parent = ticketOf(c.parent)
@@ -1120,12 +1355,13 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       const at = c.at ?? now()
       const limit: Limit | null = c.group ? { type: 'group', value: c.group } : c.role ? { type: 'role', value: c.role } : null
       const by = c.by ?? author
+      wasBefore(t)
       const id = String(++lastSmallId)
       for (const f of c.files ?? []) t.files.push({ by, at, ...f, id: String(++lastSmallId), limit })
-      t.comments.push({ id, by, at, changedAt: at, text: typeof c.text === 'string' ? jiraText(...c.text.split('\n')) : c.text, limit, internal: c.internal ?? false })
+      t.comments.push({ id, by, at, changedAt: at, text: typeof c.text === 'string' ? jiraText(...c.text.split('\n')) : c.text, limit, internal: c.internal ?? false, properties: new Map() })
       t.changedAt = Math.max(t.changedAt, at)
       tell('jira:issue_updated', t, by)
-      tell('comment_created', t, by)
+      tell('comment_created', t, by, [], t.comments.at(-1))
       return id
     },
     changeComment(key, id, text) {
@@ -1177,7 +1413,8 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       pagesFrom++
     },
     typeId: (name) => need(types.get(name), `type ${name}`).id,
-    fieldsOf: (key) => ({ ...(ticketOf(key).components.length > 0 ? { components: ticketOf(key).components } : {}), ...ticketOf(key).fields }),
+    fieldsOf: (key) => ({ ...(ticketOf(key).components.length > 0 ? { components: ticketOf(key).components } : {}), ...(asSent(ticketOf(key).fields) as Record<string, unknown>) }),
+    shownFieldsOf: (key) => ({ ...ticketOf(key).fields }),
     keys: (project) => [...need(projects.get(project), `project ${project}`).tickets.values()].map((t) => t.key),
     webhook: ({ url, secret = null, project = null }: { url: string; secret?: string | null; project?: string | null }) => addWebhook({ name: 'By hand', url, events: ['jira:issue_created', 'jira:issue_updated', 'jira:issue_deleted', 'comment_created', 'comment_updated', 'comment_deleted'], project, secret }),
     webhooks,
@@ -1186,7 +1423,11 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       const t = ticketOf(key)
       return { id: String(t.id), title: t.title, type: t.type, status: t.status, resolution: t.resolution, priority: t.priority, assignee: t.assignee?.name ?? null, due: t.due, labels: t.labels, text: wiki(textOf(t)), comments: t.comments.map((x) => wiki(x.text)!) }
     },
+    propertiesOf: (key) => Object.fromEntries(ticketOf(key).properties),
     parentOf: (key) => ticketOf(key).parent?.key ?? null,
+    textOf: (key) => textOf(ticketOf(key)),
+    commentsOf: (key) => ticketOf(key).comments.map((c) => ({ id: c.id, by: c.by.name, at: c.at, text: c.text, isInternal: c.internal, onlyFor: c.limit?.value ?? null })),
+    filesOf: (key) => ticketOf(key).files.map(({ id, name, type, by, bytes }) => ({ id, name, type, by: by.name, bytes })),
     workflow: (given) => void (ways = given),
     priorities: (given) => void (priorities = given),
     refuse: (id, words, project = '') => void (words === null ? refused.delete(`${project}/${id}`) : refused.set(`${project}/${id}`, words)),

@@ -32,6 +32,8 @@ export interface DeskSystem {
   searchKnowsMs: number
   /** Until then nobody can say after a lost answer that nothing is there. Without it, that is known at once. */
   missingKnownMs?: number
+  /** And yet a record that is there is found at once. */
+  isFoundAtOnce?: true
   /** Looks for records with this text in them, and what they are called. */
   find: (words: string) => Asked
   named: (record: JsonObject) => string
@@ -110,7 +112,7 @@ export function deskTests(system: DeskSystem): void {
       const first = await connector.write(wants)
       if (app.actions[system.make('x')[0]]!.repeat === 'look') {
         expect(first.kind).toBe('not_known')
-        if (system.missingKnownMs) {
+        if (system.missingKnownMs && !system.isFoundAtOnce) {
           expect((await connector.findWrite!(wants))!.kind).toBe('not_known')
           later(system.searchKnowsMs)
         }

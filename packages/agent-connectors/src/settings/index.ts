@@ -9,16 +9,25 @@ export interface FieldProblem {
   message: string
 }
 
+/** A host with its port and its path. It has no sign that would make another host of it, and no step upwards. */
+const PLACE = /^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::\d{1,5})?(?:\/(?!\.\.?(?:\/|$))[A-Za-z0-9._~-]+)*$/
+/** Nothing that stands in an address may lead to another host, whatever the pattern of the description says. A field that is the whole host says itself where it leads. */
+function staysThere(field: string, value: string, texts: readonly string[]): boolean {
+  const isPlace = texts.every((text) => text.split(`\${settings.${field}}`).every((_, index, parts) => index === 0 || (index === 1 && parts[0] === 'https://' && /^(?:\/|$)/.test(parts[1]!))))
+  return isPlace ? PLACE.test(value) : !/[\s/?#@:\\]/.test(value)
+}
+const textsOf = (value: unknown): string[] => (typeof value === 'string' ? [value] : typeof value === 'object' && value !== null ? Object.values(value).flatMap(textsOf) : [])
+
 /** What is wrong with these fields for this system, each with its name. */
 export function fieldProblems({ name, settings = {}, addresses, sign_in }: Pick<AppDescription, 'name' | 'settings' | 'addresses' | 'sign_in'>, fields: Readonly<Record<string, string>>): FieldProblem[] {
-  const inAddress = new Set(referencesIn([addresses, sign_in.consent, sign_in.program, sign_in.certificate, sign_in.service_account]).map(([, field]) => field))
+  const texts = textsOf([addresses, sign_in.consent, sign_in.program, sign_in.certificate, sign_in.service_account])
+  const inAddress = new Set(referencesIn(texts).map(([, field]) => field))
   const problems: FieldProblem[] = Object.keys(fields).filter((field) => !Object.hasOwn(settings, field)).map((field) => ({ field, message: `${name} has no such field.${Object.keys(settings).length === 0 ? ' It needs none.' : ` There ${Object.keys(settings).length === 1 ? 'is' : 'are'} ${Object.keys(settings).map((one) => `"${one}"`).join(', ')}.`}` }))
   for (const [field, { title, example, pattern = USUAL_SETTING, optional }] of Object.entries(settings)) {
     const value = Object.hasOwn(fields, field) ? fields[field]! : undefined
     if (value === undefined && optional) continue
     if (value === undefined || value === '') problems.push({ field, message: `is missing: ${title.en}, such as "${example}".` })
-    // nothing that stands in an address may lead to another host, whatever the pattern of the description says
-    else if (!new RegExp(pattern).test(value) || (inAddress.has(field) && /[\s/?#@:\\]/.test(value))) problems.push({ field, message: `is not in the form that ${name} needs: ${title.en}, such as "${example}".` })
+    else if (!new RegExp(pattern).test(value) || (inAddress.has(field) && !staysThere(field, value, texts))) problems.push({ field, message: `is not in the form that ${name} needs: ${title.en}, such as "${example}".` })
   }
   return problems
 }

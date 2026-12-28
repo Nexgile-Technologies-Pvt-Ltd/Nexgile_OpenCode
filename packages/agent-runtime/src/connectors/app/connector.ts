@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { ask, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
 import { missingRights, rightsIn, rightsNeeded } from '@nexgile/agent-connectors/rights'
-import { type AppFunctions, type AppPrepares, type AskHow, FIELD_READERS, type FieldReaders, FUNCTIONS, type KindName, type PrepareParts, PREPARES, type RecordKind } from '@nexgile/agent-connectors/run'
+import { type AppFunctions, type AppPrepares, type AskHow, ChangedThere, FIELD_READERS, type FieldReaders, FUNCTIONS, type KindName, NotAllowed, type PrepareParts, PREPARES, type RecordKind } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { ownIn, withOwn } from '@nexgile/agent-spec/apps'
@@ -30,7 +30,7 @@ import { outputSchemaOf } from '../output.ts'
 import { entriesIn, entryIn, meantBy, outputFrom, type Reading, refusedBehind, type Run, versionIn } from './answer.ts'
 import { bodyOf, type FilesOfCall } from './body.ts'
 import { boundProblem } from './bounds.ts'
-import { answerFor, type Answered, beforeChange, byFunction, WrongFunction } from './by-function.ts'
+import { answerFor, type Answered, beforeChange, byFunction, refusedBefore, WrongFunction } from './by-function.ts'
 import { CompanyFields } from './fields.ts'
 import { choiceProblem, entryFor, isWanted, startOf } from './happened.ts'
 import { actionIn, type Apps, inNameOf, type OpenApp, openAppSchema } from './settings.ts'
@@ -218,9 +218,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     return { input, run, now, own: Object.keys(own), note: (words) => void notes.add(words), fields: (kind, names) => company.of(system.settings.app, call, kind, readsOnly(system, { input: {}, run: {} }), names) }
   }
   /** Asks the system and changes nothing. */
-  const readsOnly = (system: System, given: Given): PrepareParts['ask'] => async (request, values = given.input) => {
+  const readsOnly = (system: System, given: Given): PrepareParts['ask'] => async (request, values = given.input, how = {}) => {
     if (!['GET', 'HEAD', 'POST'].includes(request.method)) throw new WrongFunction(`A function of ${system.settings.app.name} that only reads sends a "${request.method}".`)
-    return answerFor(await asked(system, request, { ...given, input: values }, undefined, { isRead: true }))
+    return answerFor(await asked(system, request, { ...given, input: values }, undefined, { isRead: true, how }))
   }
 
   /** What the function in `prepare` makes of the input, before anything leaves that changes something. */
@@ -233,6 +233,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       return { ...given, made: await make({ ...partsFor(system, call, given, own, notes), ask: readsOnly(system, given) }) }
     } catch (error) {
       if (error instanceof BadInput) throw badOf(kind)(error.message)
+      if (error instanceof ChangedThere || error instanceof NotAllowed) throw refusedBefore(error)
       const failure = error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) : error
       throw kind === 'write' ? beforeChange(failure) : failure
     }
@@ -455,6 +456,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         try {
           found = { value: await work(system, readsOnly(system, { input: {}, run: {} })) }
         } catch (error) {
+          if (error instanceof NotAllowed) throw refusedBefore(error)
           if (error instanceof BadInput) throw new CallFailure('refused', 'not_found', error.message)
           if (error instanceof TypeError) throw new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what the catalogue expects.`)
           throw error
@@ -491,7 +493,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       if (!asks.success || !changes.success || asks.data.app !== changes.data.app) return false
       const app = Object.hasOwn(apps, asks.data.app) ? apps[asks.data.app]! : null
       const [from, to] = [asks.data, changes.data].map((one) => (app ? actionIn(app, one) : null))
-      if (!from || !to || !referencesIn(to.request).some(([root, name]) => root === 'run' && name === 'version')) return false
+      if (!from || !to || !(to.holds_version || referencesIn(to.request).some(([root, name]) => root === 'run' && name === 'version'))) return false
       try {
         const [record, changed] = [recordOf(from, valuesOf(asks.data, from, read.input, badOf('read'))), recordOf(to, valuesOf(changes.data, to, write.input, badOf('write')))]
         return record !== null && record === changed

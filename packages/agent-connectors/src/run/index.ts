@@ -15,13 +15,14 @@ import * as freshdesk from './freshdesk.ts'
 import * as google from './google-workspace.ts'
 import * as hubspot from './hubspot.ts'
 import * as intercom from './intercom.ts'
+import * as jira from './jira.ts'
 import * as salesforce from './salesforce.ts'
 import * as zendesk from './zendesk.ts'
 
 export { fieldNameOf } from '../names.ts'
 export * from './fields.ts'
 
-export { BadInput } from '../calls/fill.ts'
+export { BadInput, ChangedThere, NotAllowed } from '../calls/fill.ts'
 export { inParts, wholeOf } from './files.ts'
 
 /** A file of the case that the input names. */
@@ -110,7 +111,7 @@ export type AppFunction = (parts: FunctionParts) => Promise<Json>
  * only to read.
  */
 export type Prepare = (parts: PrepareParts) => JsonObject | Promise<JsonObject>
-export type PrepareParts = Pick<FunctionParts, 'input' | 'run' | 'now' | 'own' | 'fields' | 'note'> & { ask(request: AppRequest, values?: JsonObject): Promise<AskedAnswer> }
+export type PrepareParts = Pick<FunctionParts, 'input' | 'run' | 'now' | 'own' | 'fields' | 'note'> & { ask(request: AppRequest, values?: JsonObject, how?: Pick<AskHow, 'takes'>): Promise<AskedAnswer> }
 
 /** How a system says which fields its records have in this company. */
 export interface FieldReader {
@@ -127,6 +128,6 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 /** By the id of the system, for those with `fields_of`. */
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = { dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, salesforce: salesforce.RUN }
-export const PREPARES: AppPrepares = { dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, salesforce: salesforce.PREPARE, zendesk: zendesk.PREPARE }
-export const FIELD_READERS: FieldReaders = { dynamics: dynamics.FIELDS, freshdesk: freshdesk.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, salesforce: salesforce.FIELDS, zendesk: zendesk.FIELDS }
+export const FUNCTIONS: AppFunctions = { dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, salesforce: salesforce.RUN }
+export const PREPARES: AppPrepares = { dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, zendesk: zendesk.PREPARE }
+export const FIELD_READERS: FieldReaders = { dynamics: dynamics.FIELDS, freshdesk: freshdesk.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, jira: jira.FIELDS, 'jira-data-center': jira.OWN_FIELDS, salesforce: salesforce.FIELDS, zendesk: zendesk.FIELDS }

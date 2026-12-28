@@ -89,4 +89,4 @@ What is not there yet, although you may look for it:
 
 For whoever adds an outside system: [how it comes into the catalogue of ready connections](ready-connections.md).
 
-For whoever connects one: [systems for customers and tickets](customer-systems.md).
+For whoever connects one: [systems for customers and tickets](customer-systems.md), [systems for issues, pages and tasks](work-systems.md).
