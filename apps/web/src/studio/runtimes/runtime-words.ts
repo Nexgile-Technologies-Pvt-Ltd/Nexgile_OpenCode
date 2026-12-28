@@ -83,6 +83,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'telemetry.away': 'studio.runtimes.trouble.telemetry.away',
   'tools.changed': 'studio.runtimes.trouble.tools.changed',
   'tools.no_look': 'studio.runtimes.trouble.tools.no_look',
+  'webhook.off': 'studio.runtimes.trouble.webhook.off',
   'worker.missing': 'studio.runtimes.trouble.worker.missing',
 }
 
