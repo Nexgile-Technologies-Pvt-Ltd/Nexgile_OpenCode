@@ -17,7 +17,7 @@ import './components/segments.css'
 import { SpecsPageContext } from './areas/places'
 import { SpecsPageBoundary } from './components/SpecsPageBoundary'
 import { useNewScreens } from './hooks/useNewScreens'
-import { matchSpecsRoute, projectPath, specStartPath, type SpecsRoute } from './paths'
+import { matchSpecsRoute, projectPath, projectSettingsPath, specStartPath, type SpecsRoute } from './paths'
 import { SpecsSearchBar } from './search/SearchBox'
 import { AgentDrawerHost } from './agent/chat/AgentDrawer'
 import { SideSheetHost } from './components/SideSheet'
@@ -35,6 +35,7 @@ const AutomationRunsPage = lazy(() => import('./automations/AutomationRunsPage')
 const AutomationsPage = lazy(() => import('./automations/AutomationsPage'))
 const ConnectAgentPage = lazy(() => import('./connect-agent/ConnectAgentPage'))
 const FeedbackDeskPage = lazy(() => import('./feedback/desk/FeedbackDeskPage'))
+const FeedbackConnectPage = lazy(() => import('./feedback/connect/ConnectPage'))
 const FeedbackInboxPage = lazy(() => import('./feedback/FeedbackInboxPage'))
 const FeedbackItemPage = lazy(() => import('./feedback/FeedbackItemPage'))
 const ThemePage = lazy(() => import('./feedback/ThemePage'))
@@ -184,6 +185,13 @@ function ToProjectHome({ projectKey }: { projectKey: string }) {
 function ToSpecStart({ projectKey }: { projectKey: string }) {
   const org = useCurrentOrg()
   useEffect(() => navigateShell(specStartPath(org.slug, projectKey), { replace: true }), [org.slug, projectKey])
+  return null
+}
+
+/** Connect is a page of the new screens only (BTN-3): with the switch off its address leads to the settings of the form. */
+function ToFormSettings({ projectKey }: { projectKey: string }) {
+  const org = useCurrentOrg()
+  useEffect(() => navigateShell(projectSettingsPath(org.slug, projectKey, 'feedback-form'), { replace: true }), [org.slug, projectKey])
   return null
 }
 
@@ -443,6 +451,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return newScreens ? <FeedbackDeskPage key={`${route.key}/feedback`} projectKey={route.key} open={null} /> : <FeedbackInboxPage key={`${route.key}/feedback`} projectKey={route.key} />
     case 'feedbackItem':
       return newScreens ? <FeedbackDeskPage key={`${route.key}/feedback`} projectKey={route.key} open={{ kind: 'item', key: route.itemKey }} /> : <FeedbackItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
+    case 'feedbackConnect':
+      return newScreens ? <FeedbackConnectPage key={`${route.key}/feedback/connect`} projectKey={route.key} /> : <ToFormSettings projectKey={route.key} />
     case 'themes':
       return <ThemesPage key={`${route.key}/themes`} projectKey={route.key} />
     case 'compareCases':

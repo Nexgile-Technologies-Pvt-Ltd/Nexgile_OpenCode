@@ -2322,6 +2322,22 @@ stands in a page and can only send, a list of addresses (origins) and an optiona
   `feedback.application_file_no_room`. Audit: `feedback.sender_*`, and `feedback.item_created` with the actor `anonymous`. Kill switch
   `specs.feedback_button`.
 
+**The page Connect (BTN-3, #1928; migration `0494_feedback_connect.sql`, `src/feedback/connect.ts`, `src/feedback/mail/`; guide
+[docs/specs/feedback.md](../../docs/specs/feedback.md#connect))**: what a sender's button looks like, a work item for Cowork that adds it, tests, and
+feedback by email.
+
+| Route | Id | Who |
+|---|---|---|
+| `GET /spec-projects/:projectId/feedback-tests` | `specs.feedbackSenders.tests` (the newest 10 of the project) | `feedback.read` |
+| `POST /feedback-senders/:senderId/work-item` | `specs.feedbackSenders.workItem` (200 `{ sender, workItem }`; the open item of before, with the text of now, or a new one) | `feedback.triage` |
+| `GET`, `POST` `{ replace? }`, `DELETE /spec-projects/:projectId/feedback-mail` | `specs.feedbackMail.get`, `.make`, `.remove` | `feedback.read`; `feedback.triage` |
+
+- **The text of the work item** is `agentTask` of `@nexgile/feedback-button/prompt`, the one that the page copies. The address of the app, the key and the
+  settings come from the database, never from the request.
+- **A test** (`test: true` of `specs.feedback.send`) is stored in `feedback_tests` and nowhere else; the job `feedback.tests_sweep` deletes it after a day. From the
+  app's own origin only tests are taken.
+- **An email** comes through `POST /api/v1/webhooks/mail` (SRC-13) and goes to the project's inbox when its address is one of `feedback_mail_addresses`.
+
 **Alarms from production (BTN-4, #1929; migration `0466_feedback_alarms.sql`, `src/feedback/alarms/`; guide
 [docs/specs/feedback.md](../../docs/specs/feedback.md#alarms-from-production))**: a monitoring tool posts to a project's address, and the same alarm
 stays one item of source `alarm`.

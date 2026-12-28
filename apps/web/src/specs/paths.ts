@@ -57,6 +57,8 @@
  *   '<KEY>/items/<itemKey>'              a work item (SPC-10)
  *   '<KEY>/feedback'                     the project's feedback inbox (SAG-05)
  *   '<KEY>/feedback/<FB-n>'              a feedback item (SAG-05)
+ *   '<KEY>/feedback/connect'             where the project's feedback comes from, and how an application sends it: `?sender=<id>` and
+ *                                        what is open in `?open=settings|alarms|api|form|email` (BTN-3; a page of the new screens)
  *   '<KEY>/feedback/themes'              the project's feedback themes (SAG-05)
  *   '<KEY>/feedback/themes/<THM-n>'      a theme (SAG-05)
  *   '<KEY>/feedback/themes/compare'      business cases side by side (SCP-8)
@@ -226,6 +228,8 @@ export type SpecsRoute =
   /** SAG-05: the feedback inbox, an item (`FB-12`), the themes and a theme (`THM-3`). */
   | { page: 'feedback'; key: string }
   | { page: 'feedbackItem'; key: string; itemKey: string }
+  /** BTN-3: the button for a customer's application, and the other ways in. */
+  | { page: 'feedbackConnect'; key: string }
   | { page: 'themes'; key: string }
   | { page: 'theme'; key: string; themeKey: string }
   /** SCP-8: business cases of themes side by side. */
@@ -632,7 +636,9 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
       if (fourth === 'compare') return { page: 'compareCases', key }
       return THEME_KEY_PATTERN.test(fourth) ? { page: 'theme', key, themeKey: fourth } : NOT_FOUND
     }
-    if (fourth !== undefined || !FEEDBACK_KEY_PATTERN.test(third)) return NOT_FOUND
+    if (fourth !== undefined) return NOT_FOUND
+    if (third === 'connect') return { page: 'feedbackConnect', key }
+    if (!FEEDBACK_KEY_PATTERN.test(third)) return NOT_FOUND
     return { page: 'feedbackItem', key, itemKey: third }
   }
   return NOT_FOUND
@@ -1553,6 +1559,11 @@ export function feedbackPath(orgSlug: string, key: string, search = ''): string 
 /** A feedback item (`FB-12`). */
 export function feedbackItemPath(orgSlug: string, key: string, itemKey: string): string {
   return `${feedbackPath(orgSlug, key)}/${enc(itemKey)}`
+}
+
+/** Connect (BTN-3): where feedback comes from; `search` says which sender is shown and what is open (`feedback/connect/model.ts`). */
+export function feedbackConnectPath(orgSlug: string, key: string, search = ''): string {
+  return `${feedbackPath(orgSlug, key)}/connect${search}`
 }
 
 /** The project's feedback themes. */

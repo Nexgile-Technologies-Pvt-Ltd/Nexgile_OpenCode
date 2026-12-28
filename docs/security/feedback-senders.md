@@ -30,6 +30,9 @@ Copying the key is the normal case, since it stands in the page. This is what it
 - **Its files are checked before anybody can open them**: only the kinds that feedback takes, by their content and not by their
   name; no SVG, no HTML, no archive, no program; no text with a credential in it. Each file has an address of its own that is good
   once and for an hour, only for the file that was announced: that size, that kind.
+- **A test is no way around the list.** The page **Connect** may send with a project's key from Nexgile's own address, so that its owner can try
+  the button out before any address is on the list. Only a message marked `"test": true` is taken from there. It never becomes feedback, no agent reads it,
+  it holds a slot of the same limits, only 50 of a sender are kept, and it is deleted after a day.
 - **Its words are data.** They are shown as plain text, and an agent reads them inside a tag that says they are data
   ([T3 and T20](threat-model.md)).
 
@@ -44,7 +47,7 @@ The script runs in the customer's page with that page's rights, so it is built t
   it" shows the very text that is sent; a browser test compares the two byte for byte.
 - **It has no dependency**, uses no `eval` and no `innerHTML`, and works under a strict content policy with Trusted Types.
 - **The picture is covered before it is made**, never afterwards on our side: passwords, card numbers, frames, `data-private` and what the
-  customer lists ([the guide](../specs/feedback.md#what-a-picture-does-not-show)). When the finding cannot be trusted (a selector of the
+  customer lists ([the guide](../specs/feedback-button.md#what-a-picture-does-not-show)). When the finding cannot be trusted (a selector of the
   customer that is none, or a page that replaced `querySelectorAll`, `getClientRects` or `matches`), there is no picture. A picture
   that the browser takes is used only when it proves to be one of this very tab.
 - **What it cannot know:** a number inside an image or a canvas, a name in a list, a web component with a closed shadow root and content of the
@@ -68,9 +71,16 @@ address, because that is the one thing all these tools can be given. Unlike the 
 - **No signature is asked for**: of the five tools only some sign, each in its own way, and it would be a setting for each. Who can read the
   address in the tool can send with it.
 
+## A project's address for emails (BTN-3)
+
+`…@<the mail domain>`, one for a project, made by an Editor under **Connect**. Whoever knows it can do nothing with it: an email is taken only from
+a member who may give that project feedback, when our mail service proved that it comes from the address they sign in with
+([ADR 0030](../adr/0030-incoming-mail.md)). Everything else is refused and leaves only a count and a reason, never a word of the email. A new address ends the old one
+at once.
+
 ## What the owner sees
 
-- The sender's card says when the last message came and from which address of the application. An address that is not yours, or
+- **Connect** says when the last message came and from which address of the application. An address that is not yours, or
   `signed` where you never made a secret key, does not happen: such messages are refused.
 - The project's inbox shows each message with its sender, the page it came from and how often the same words came. Filter it by
   the source **Your application**.
@@ -82,9 +92,9 @@ address, because that is the one thing all these tools can be given. Unlike the 
 
 | You see | Do this | What happens |
 |---|---|---|
-| Messages that are not from your people | **Change key** on the sender's card, and put the new line into your page | The old key ends at once: it is looked up for every message, never kept in a cache. Pages that people have open go on with the old key and say that feedback cannot be sent now, until they are loaded again |
+| Messages that are not from your people | **Change the key** in the settings of the application under **Connect**, and put the new line into your page | The old key ends at once: it is looked up for every message, never kept in a cache. Pages that people have open go on with the old key and say that feedback cannot be sent now, until they are loaded again |
 | It goes on, because the new key was copied too | Switch the sender off for a while. A key in a public page can always be read again | The button says that it cannot send now. Everything that came before stays |
-| The secret key was copied (it was in a repository, in a log, in an app that people can take apart) | **Make a new secret key**, put it on your server | The old one ends at once. Never put it into an app or a page: the app asks your server, and your server signs |
+| The secret key was copied (it was in a repository, in a log, in an app that people can take apart) | **Make a new secret** there, put it on your server | The old one ends at once. Never put it into an app or a page: the app asks your server, and your server signs |
 | An address on the list is no longer yours | Take it off the list | Pages there are refused from then on |
 | Many customers at once, or our own route is the problem | Support turns `specs.feedback_button` off, for everybody or for one organisation ([kill-switches.md](../runbooks/kill-switches.md#specsfeedback_button)) | 403 on both routes; everything else goes on |
 

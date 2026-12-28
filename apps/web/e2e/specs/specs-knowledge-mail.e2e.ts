@@ -7,17 +7,15 @@
  * - The Owner changes it, with the keyboard, and takes it away: the old one takes no emails at once, and the files stay.
  * - Where the switch is off, nothing is shown. Axe, and a phone's width.
  *
- * No mail server runs here. The test hands the emails to platform-api as our mail Worker does (infra/cloudflare/worker/mail.ts,
- * tested in scripts/__tests__/cloudflare-mail-worker.test.ts), with the secret of this stack (`infra/.env.local`).
+ * No mail server runs here: `support/forwarded-mail.ts` hands the emails to platform-api as our mail Worker does.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { stack } from '../support/stack.ts'
+import { forwardMail } from './support/forwarded-mail.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -31,38 +29,9 @@ const address = (page: Page) => card(page).locator('[data-told="mail"] .select-a
 const row = (page: Page, name: string) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]').getByText(name, { exact: true }) })
 const pathOf = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/knowledge`
 
-/** What the mail Worker sends with each email; read here and never printed. */
-const secret = (): string => /^PLATFORM_INBOUND_MAIL_SECRET=(.+)$/m.exec(readFileSync(resolve(import.meta.dirname, '../../../../infra/.env.local'), 'utf8'))?.[1]?.trim() ?? ''
-
 /** Forwards an email as `from`; `proven: false` is one with a forged sender. */
-async function forward(from: string, to: string, subject: string, { proven = true, attach = false } = {}): Promise<boolean> {
-  const domain = from.split('@')[1]
-  const result = proven ? 'pass' : 'fail'
-  const boundary = `=_${randomUUID()}`
-  const attached = attach ? [`--${boundary}`, 'Content-Type: application/pdf; name="limits.pdf"', 'Content-Disposition: attachment; filename="limits.pdf"', 'Content-Transfer-Encoding: base64', '', PDF.toString('base64').replace(/.{76}/g, '$&\r\n')] : []
-  const raw = [
-    `Authentication-Results: mx.cloudflare.net; dkim=${result} header.d=${domain}; dmarc=${result} header.from=${domain}; spf=${result} smtp.mailfrom=bounces@${domain}`,
-    `Message-ID: <${randomUUID()}@${domain}>`,
-    `Subject: ${subject}`,
-    `From: "Eddie Editor" <${from}>`,
-    `To: <${to}>`,
-    'Date: Mon, 21 Dec 2026 09:30:00 +0000',
-    'MIME-Version: 1.0',
-    `Content-Type: multipart/mixed; boundary="${boundary}"`,
-    '',
-    `--${boundary}`,
-    'Content-Type: text/plain; charset=utf-8',
-    '',
-    'We keep a hired scaffold for 14 days, not longer.',
-    '',
-    ...attached,
-    `--${boundary}--`,
-    '',
-  ].join('\r\n')
-  const answer = await fetch(`${stack.api}/api/v1/webhooks/mail`, { method: 'POST', body: raw, headers: { 'content-type': 'message/rfc822', 'x-nexgile-mail-to': encodeURIComponent(to), 'x-nexgile-mail-secret': secret() } })
-  expect(answer.status).toBe(202)
-  return ((await answer.json()) as { taken: boolean }).taken
-}
+const forward = (from: string, to: string, subject: string, { proven = true, attach = false } = {}): Promise<boolean> =>
+  forwardMail(from, to, subject, { proven, text: 'We keep a hired scaffold for 14 days, not longer.', files: attach ? [{ name: 'limits.pdf', type: 'application/pdf', bytes: PDF }] : [] })
 
 async function shop(team: SpecsTeam, on = true) {
   const project = await createProject(team, { name: 'Scaffolds', key: 'SCF' })

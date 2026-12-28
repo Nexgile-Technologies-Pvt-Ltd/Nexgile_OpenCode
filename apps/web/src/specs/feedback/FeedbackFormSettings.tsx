@@ -4,6 +4,8 @@
  * the intro text it shows, and its link with Copy and **Rotate link**.
  * Rotating replaces the link at once: the old one answers "not found" from then on (for a link that attracts spam).
  * The switches save when changed and go back if the save fails; the intro saves with its button.
+ *
+ * On the new screens it is a part of the page Connect (`connect/OtherWays.tsx`, `isPart`), and the tab leads there.
  */
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -30,6 +32,8 @@ export interface FormSettingsViewProps {
   saved?: boolean
   copied?: boolean
   confirmRotate?: boolean
+  /** BTN-3: it stands under a heading of its own already. */
+  isPart?: boolean
   /** FDB-3: whether messages to people who wrote may go out by themselves is offered here; it belongs to the new screens. */
   showsTelling?: boolean
   onSwitch(change: { enabled?: boolean; allowAnonymous?: boolean; tellByItself?: boolean }): void
@@ -39,6 +43,9 @@ export interface FormSettingsViewProps {
   onRotate(): void
   onConfirmRotate(on: boolean): void
 }
+
+/** What a finger presses is as large as one. */
+const FINGER = 'pointer-coarse:min-h-11'
 
 function Switch({ id, on, label, hint, disabled, onChange, name }: { id: string; on: boolean; label: string; hint: string; disabled: boolean; onChange(on: boolean): void; name: string }) {
   return (
@@ -53,9 +60,11 @@ function Switch({ id, on, label, hint, disabled, onChange, name }: { id: string;
           disabled={disabled}
           onClick={() => onChange(!on)}
           data-form-setting={name}
-          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${on ? 'border-accent-solid bg-accent-solid' : 'border-border bg-foreground/10'}`}
+          className="group inline-flex shrink-0 items-center focus-visible:outline-none disabled:opacity-60 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         >
-          <span aria-hidden="true" className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${on ? 'translate-x-4' : 'translate-x-0.5'}`} />
+          <span aria-hidden="true" className={`inline-flex h-5 w-9 items-center rounded-full border transition-colors group-focus-visible:ring-2 group-focus-visible:ring-accent ${on ? 'border-accent-solid bg-accent-solid' : 'border-border bg-foreground/10'}`}>
+            <span className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${on ? 'translate-x-4' : 'translate-x-0.5'}`} />
+          </span>
         </button>
         <span id={`${id}-label`} className="text-label-sm font-medium">{label}</span>
       </div>
@@ -74,7 +83,7 @@ export function FormSettingsView(props: FormSettingsViewProps) {
   return (
     <div className="grid min-w-0 gap-5 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" data-feedback-form-settings="">
       <div className="col-span-full">
-        <ProjectSettingsHeading title={t('specs.feedback.formSettings.title')} description={t('specs.feedback.formSettings.description')} />
+        {props.isPart ? <p className="text-label-sm">{t('specs.feedback.formSettings.description')}</p> : <ProjectSettingsHeading title={t('specs.feedback.formSettings.title')} description={t('specs.feedback.formSettings.description')} />}
       </div>
       <div className="col-span-full grid gap-3 @xl:grid-cols-2">
         <Switch id={`${id}-enabled`} name="enabled" on={settings.enabled} label={t('specs.feedback.formSettings.enabled')} hint={t('specs.feedback.formSettings.enabledHint')} disabled={busy} onChange={(on) => props.onSwitch({ enabled: on })} />
@@ -96,15 +105,15 @@ export function FormSettingsView(props: FormSettingsViewProps) {
         />
         <p id={`${id}-intro-hint`} className="text-label-sm text-foreground/70">{t('specs.feedback.formSettings.introHint')}</p>
         {introError && <p id={`${id}-intro-error`} className="text-label-sm text-destructive">{introError}</p>}
-        <PrimaryButton onClick={props.onSaveIntro} disabled={busy || props.intro === (settings.intro ?? '')} className="self-start" data-form-intro-save="">
+        <PrimaryButton onClick={props.onSaveIntro} disabled={busy || props.intro === (settings.intro ?? '')} className={`self-start ${FINGER}`} data-form-intro-save="">
           {props.busy === 'intro' ? t('specs.feedback.formSettings.saving') : t('specs.feedback.formSettings.saveIntro')}
         </PrimaryButton>
       </div>
       <div className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-2`}>
         <label htmlFor={`${id}-link`} className="text-label-sm font-medium">{t('specs.feedback.formSettings.link')}</label>
         <div className="flex flex-wrap gap-2">
-          <input id={`${id}-link`} readOnly value={link} className="h-9 min-w-0 flex-1 basis-40 rounded-lg border border-border bg-background px-3 font-mono text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onFocus={(event) => event.target.select()} data-form-link="" />
-          <SecondaryButton onClick={props.onCopy} data-form-copy="">{props.copied ? t('specs.feedback.formSettings.copied') : t('specs.feedback.formSettings.copy')}</SecondaryButton>
+          <input id={`${id}-link`} readOnly value={link} className="h-9 min-w-0 flex-1 basis-40 pointer-coarse:h-11 rounded-lg border border-border bg-background px-3 font-mono text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onFocus={(event) => event.target.select()} data-form-link="" />
+          <SecondaryButton onClick={props.onCopy} className={FINGER} data-form-copy="">{props.copied ? t('specs.feedback.formSettings.copied') : t('specs.feedback.formSettings.copy')}</SecondaryButton>
         </div>
         {!settings.enabled && <p className="text-label-sm text-foreground/70">{t('specs.feedback.formSettings.offNote')}</p>}
       </div>
@@ -113,11 +122,11 @@ export function FormSettingsView(props: FormSettingsViewProps) {
         <p className="text-label-sm text-foreground/70">{t('specs.feedback.formSettings.rotateHint')}</p>
         {props.confirmRotate ? (
           <div className="flex flex-wrap gap-2" role="group" aria-label={t('specs.feedback.formSettings.rotateConfirm')}>
-            <DangerButton onClick={props.onRotate} disabled={busy} data-form-rotate-confirm="">{props.busy === 'rotate' ? t('specs.feedback.formSettings.rotating') : t('specs.feedback.formSettings.rotateConfirm')}</DangerButton>
-            <SecondaryButton onClick={() => props.onConfirmRotate(false)} disabled={busy}>{t('specs.feedback.new.cancel')}</SecondaryButton>
+            <DangerButton onClick={props.onRotate} disabled={busy} className={FINGER} data-form-rotate-confirm="">{props.busy === 'rotate' ? t('specs.feedback.formSettings.rotating') : t('specs.feedback.formSettings.rotateConfirm')}</DangerButton>
+            <SecondaryButton onClick={() => props.onConfirmRotate(false)} disabled={busy} className={FINGER}>{t('specs.feedback.new.cancel')}</SecondaryButton>
           </div>
         ) : (
-          <SecondaryButton onClick={() => props.onConfirmRotate(true)} disabled={busy} className="self-start" data-form-rotate-start="">{t('specs.feedback.formSettings.rotate')}</SecondaryButton>
+          <SecondaryButton onClick={() => props.onConfirmRotate(true)} disabled={busy} className={`self-start ${FINGER}`} data-form-rotate-start="">{t('specs.feedback.formSettings.rotate')}</SecondaryButton>
         )}
       </div>
       <div className="col-span-full empty:-mt-5" aria-live="polite">
@@ -128,7 +137,7 @@ export function FormSettingsView(props: FormSettingsViewProps) {
   )
 }
 
-export function FeedbackFormSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void }) {
+export function FeedbackFormSettings({ org, project, client, onNotAllowed, onChanged, isPart = false }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void; /** What the server has now. */ onChanged?(settings: FormSettings): void; isPart?: boolean }) {
   const newScreens = useNewScreens()
   const [settings, setSettings] = useState<FormSettings | null>(null)
   const [loadProblem, setLoadProblem] = useState<FeedbackProblem | null>(null)
@@ -166,6 +175,7 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed }: { o
     try {
       const answer = await call()
       setSettings(answer)
+      onChanged?.(answer)
       if (what === 'intro') setIntro(answer.intro ?? '')
       setSaved(true)
     } catch (error) {
@@ -191,6 +201,7 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed }: { o
       copied={copied}
       confirmRotate={confirmRotate}
       showsTelling={newScreens}
+      isPart={isPart}
       onSwitch={(change) => {
         setSettings({ ...current, ...change })
         void save('switch', () => client.call('specs.feedback.updateForm', { params, body: change }), current)
