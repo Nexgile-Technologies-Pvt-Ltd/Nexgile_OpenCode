@@ -22,6 +22,8 @@
  *    minutes for a very large one. A caller that can wait says how long (`startingMs`): the connection is then opened
  *    again until the instance takes it or its heartbeat says that the clone is over, and `timeoutMs` counts from there.
  *    For the others the call fails with the detail `starting`, so that a page says that the agent starts;
+ *    A call is sent only when the subscriptions of the same workspace, service and person that were asked for before it
+ *    listen (or could not be opened): the runner may push its answer in the same moment;
  * 4. answers within `timeoutMs` (default 30 s, counted from when the runner is reached) or rejects with
  *    `RunnerCallError`. A call is never sent after its time is up.
  *
@@ -256,6 +258,8 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
   const pool = new Map<string, Connection>()
   /** Connections being opened (their token being signed), by the same key as `pool`. */
   const opening = new Map<string, Promise<Connection>>()
+  /** Subscriptions that are being opened, by workspace, service and person. */
+  const subscribing = new Map<string, Set<Promise<void>>>()
   /** Read again when the file changes: a rotated CA is trusted from the next connection on (tls-ca-file.ts). */
   const caText = caFileReader(o.tlsCaFile, () => new RunnerCallError('disconnected', `RUNNER_TLS_CA_FILE cannot be read: ${o.tlsCaFile}`, 'tls_ca_unreadable'))
 
@@ -393,6 +397,31 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
     return conn
   }
 
+  const listenerKey = (target: RunnerCallTarget, service: string, actSub: string) => `${target.orgId}\u0000${target.workspaceId}\u0000${service}\u0000${actSub}`
+
+  /** Notes a subscription that is being opened, until it listens or could not be opened. */
+  function listenFrom(target: RunnerCallTarget, service: string, actSub: string, opened: Promise<void>): Promise<void> {
+    const key = listenerKey(target, service, actSub)
+    const pending = subscribing.get(key) ?? new Set()
+    subscribing.set(key, pending.add(opened))
+    const over = () => {
+      pending.delete(opened)
+      if (pending.size === 0 && subscribing.get(key) === pending) subscribing.delete(key)
+    }
+    opened.then(over, over)
+    return opened
+  }
+
+  /**
+   * Waits for the subscriptions of the same service, person and workspace that were asked for before a call and are
+   * still being opened. The call may be answered with a push at once (a job whose answer the runner has already), and
+   * a push that nobody listens to is lost.
+   */
+  async function listening(target: RunnerCallTarget, service: string, actSub: string): Promise<void> {
+    const pending = subscribing.get(listenerKey(target, service, actSub))
+    if (pending) await Promise.allSettled([...pending])
+  }
+
   const warmingUp = (running: RunningRunner): boolean => running.readyAt !== null && now() - running.readyAt.getTime() < warmupMs
 
   /**
@@ -475,6 +504,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
         starting = false
         conn.calls++
         try {
+          await listening(target, service, actSub!)
           // The caller was told `timeout` while the connection opened: the call is not sent.
           if (expired()) throw new RunnerCallError('timeout', `${channel} did not answer within ${timeoutMs} ms`)
           return (await conn.client.invoke(channel, ...args)) as T
@@ -590,7 +620,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
 
         return {
           async next(): Promise<IteratorResult<unknown>> {
-            opened ??= start()
+            opened ??= listenFrom(target, service, checked.actSub, start())
             await opened
             if (queue.length > 0) return { value: queue.shift(), done: false }
             if (ended) {
