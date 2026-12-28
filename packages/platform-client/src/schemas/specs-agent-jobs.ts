@@ -566,7 +566,14 @@ export const CompareOldSpecsJobReport = z.object({
 })
 export type CompareOldSpecsJobReport = z.infer<typeof CompareOldSpecsJobReport>
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, ClearedReport])
+/** OLD-2's `sort_code` report (which pieces of code are about the business): counts. What each piece is, is in `specs.codeSorts.pieces`. */
+export const SortCodeJobReport = z.object({
+  kind: z.literal('sort_code'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type SortCodeJobReport = z.infer<typeof SortCodeJobReport>
+
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, ClearedReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

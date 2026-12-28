@@ -1,0 +1,300 @@
+{
+  "policy-demo": {
+    "asm/CHKPOINT.asm": {
+      "CHKPOINT": "technical"
+    },
+    "asm/POLCHECK.asm": {
+      "POLCHECK": "business"
+    },
+    "cobol/AGTCOMM1.cbl": {
+      "AGTCOMM1.cbl": "technical",
+      "0000-MAIN": "technical",
+      "0100-SORT-BY-AGENT": "technical",
+      "0200-OPEN": "technical",
+      "1000-NEXT-LINE": "technical",
+      "1500-ONE-LINE": "technical",
+      "9000-CLOSE": "technical",
+      "2000-COMMISSION": "business",
+      "2100-TAKE-BACK": "business",
+      "3000-PAY-AGENT": "business"
+    },
+    "cobol/CLMPAY02.cbl": {
+      "CLMPAY02.cbl": "technical",
+      "0000-MAIN": "technical",
+      "1000-OPEN-CURSOR": "technical",
+      "1100-FETCH-CLAIM": "technical",
+      "2000-ONE-CLAIM": "technical",
+      "2050-READ-POLICY": "technical",
+      "4000-KEEP-DECISION": "technical",
+      "9000-CLOSE-CURSOR": "technical",
+      "9500-CHECK-SQL": "technical",
+      "2100-REPORTED-IN-TIME": "business",
+      "2200-WAITING-PERIOD": "business",
+      "2300-PAPERS": "business",
+      "3000-AMOUNT": "business",
+      "3100-INTEREST": "business",
+      "3200-TWO-SIGNATURES": "business"
+    },
+    "cobol/CUSTSCR1.cbl": {
+      "CUSTSCR1.cbl": "technical",
+      "0000-MAIN": "technical",
+      "1000-SEND-SCREEN": "technical",
+      "1100-RECEIVE-SCREEN": "technical",
+      "2000-CHANGE": "technical",
+      "3000-SAVE": "technical",
+      "9000-LEAVE": "technical",
+      "2100-MAY-CHANGE": "business",
+      "2200-NEW-SUM": "mixed"
+    },
+    "cobol/DATEUTL1.cbl": {
+      "DATEUTL1.cbl": "technical",
+      "0000-MAIN": "technical",
+      "0100-VALID": "technical",
+      "1000-DAYS": "technical",
+      "2000-MONTHS": "technical"
+    },
+    "cobol/ERRLOG01.cbl": {
+      "ERRLOG01.cbl": "technical",
+      "0000-MAIN": "technical",
+      "1000-OPEN-ONCE": "technical",
+      "2000-WRITE": "technical"
+    },
+    "cobol/POLNEW01.cbl": {
+      "POLNEW01.cbl": "technical",
+      "0000-MAIN": "technical",
+      "1000-OPEN-FILES": "technical",
+      "1100-READ-OFFER": "technical",
+      "2000-ONE-OFFER": "technical",
+      "3000-WRITE-POLICY": "technical",
+      "3100-WRITE-REFUSED": "technical",
+      "9000-CLOSE-FILES": "technical",
+      "9900-ABEND": "technical",
+      "2100-CHECK-AGE": "business",
+      "2200-CHECK-GUARDIANS": "business",
+      "2300-CHECK-SUM": "business",
+      "2400-CHECK-HEALTH": "business",
+      "2500-SET-DATES": "business"
+    },
+    "cobol/PRMCALC1.cbl": {
+      "PRMCALC1.cbl": "mixed",
+      "0000-MAIN": "technical",
+      "0100-START": "technical",
+      "9000-TRACE": "technical",
+      "1000-RATE-BY-AGE": "business",
+      "2000-YEARLY-PREMIUM": "business",
+      "2100-SMOKER": "business",
+      "2200-LARGE-SUM": "business",
+      "3000-INSTALMENTS": "business",
+      "3100-LEAST-PREMIUM": "business",
+      "4000-ADD-TAX": "business"
+    },
+    "cobol/PRMDUE02.cbl": {
+      "PRMDUE02.cbl": "technical",
+      "0000-MAIN": "technical",
+      "0500-START": "technical",
+      "1000-NEXT-POLICY": "technical",
+      "8000-CHECKPOINT": "technical",
+      "9000-END": "technical",
+      "9900-ABEND": "technical",
+      "2000-ONE-POLICY": "mixed",
+      "2100-DAYS-LATE": "business",
+      "2200-REMIND": "business",
+      "2300-LAPSE": "business",
+      "3000-WRITE-LETTER": "business"
+    },
+    "cobol/SURREND1.cbl": {
+      "SURREND1.cbl": "mixed",
+      "0000-MAIN": "technical",
+      "9000-UNKNOWN-REQUEST": "technical",
+      "1000-VALUE": "business",
+      "2000-GIVE-BACK": "business",
+      "2100-PART": "business",
+      "2150-SMALLER-SUM": "business",
+      "3000-LOAN": "business",
+      "3100-LOAN-INTEREST": "business"
+    },
+    "cobol/YEAREND1.cbl": {
+      "YEAREND1.cbl": "technical",
+      "0000-MAIN": "technical",
+      "1000-CONNECT": "technical",
+      "3000-LETTER": "technical",
+      "3100-NEW-PAGE": "technical",
+      "9000-DISCONNECT": "technical",
+      "1500-ALL-CONTRACTS": "mixed",
+      "0100-YEAR": "business",
+      "2000-BONUS": "business",
+      "2100-NO-BONUS-WITH-DEBT": "business"
+    },
+    "copybooks/ERRAREA.cpy": {
+      "ERRAREA.cpy": "technical"
+    },
+    "copybooks/POLCODES.cpy": {
+      "POLCODES.cpy": "business"
+    },
+    "copybooks/POLREC.cpy": {
+      "POLREC.cpy": "technical"
+    },
+    "jcl/MONTHAGT.jcl": {
+      "MONTHAGT.PICK": "mixed",
+      "MONTHAGT.COMM": "technical",
+      "MONTHAGT.SEND": "technical"
+    },
+    "jcl/NIGHTPOL.jcl": {
+      "NIGHTPOL.BACKUP": "technical",
+      "NIGHTPOL.SORTOFF": "technical",
+      "NIGHTPOL.NEWPOL": "technical",
+      "NIGHTPOL.DUE": "technical",
+      "NIGHTPOL.CLAIMS": "technical",
+      "NIGHTPOL.CLEAN": "technical"
+    },
+    "java/src/main/java/life/harbour/portal/AccessFilter.java": {
+      "AccessFilter.java": "technical",
+      "AccessFilter.AccessFilter": "technical",
+      "AccessFilter.isFresh": "technical",
+      "AccessFilter.tokenOf": "technical",
+      "AccessFilter.maySee": "business"
+    },
+    "java/src/main/java/life/harbour/portal/BeneficiaryRules.java": {
+      "BeneficiaryRules.java": "technical",
+      "BeneficiaryRules.check": "business",
+      "BeneficiaryRules.needsSignature": "business",
+      "BeneficiaryRules.nextInLine": "business"
+    },
+    "java/src/main/java/life/harbour/portal/CancellationService.java": {
+      "CancellationService.java": "mixed",
+      "CancellationService.CancellationService": "technical",
+      "CancellationService.mayWithdraw": "business",
+      "CancellationService.lastDay": "business",
+      "CancellationService.payBack": "business",
+      "CancellationService.cancel": "business"
+    },
+    "java/src/main/java/life/harbour/portal/ClaimController.java": {
+      "ClaimController.java": "technical",
+      "ClaimController.ClaimController": "technical",
+      "ClaimController.handle": "technical",
+      "ClaimController.setHeaders": "technical"
+    },
+    "java/src/main/java/life/harbour/portal/ClaimService.java": {
+      "ClaimService.java": "technical",
+      "ClaimService.ClaimService": "technical",
+      "ClaimService.nextNumber": "technical",
+      "ClaimService.report": "business",
+      "ClaimService.missingPapers": "business",
+      "ClaimService.timesTheSum": "business",
+      "ClaimService.decisionDue": "business"
+    },
+    "java/src/main/java/life/harbour/portal/Database.java": {
+      "Database.java": "technical",
+      "Database.Database": "technical",
+      "Database.take": "technical",
+      "Database.giveBack": "technical",
+      "Database.nextValue": "technical",
+      "Database.withRetry": "technical",
+      "Database.pause": "technical"
+    },
+    "java/src/main/java/life/harbour/portal/DiscountTable.java": {
+      "DiscountTable.java": "business",
+      "DiscountTable.discount": "business",
+      "DiscountTable.toString": "technical"
+    },
+    "java/src/main/java/life/harbour/portal/JsonText.java": {
+      "JsonText.java": "technical",
+      "JsonText.write": "technical",
+      "JsonText.read": "technical",
+      "JsonText.escape": "technical",
+      "JsonText.strip": "technical"
+    },
+    "java/src/main/java/life/harbour/portal/ReminderMailJob.java": {
+      "ReminderMailJob.java": "technical",
+      "ReminderMailJob.ReminderMailJob": "technical",
+      "ReminderMailJob.run": "technical",
+      "ReminderMailJob.stop": "technical",
+      "ReminderMailJob.one": "mixed"
+    }
+  },
+  "bank-demo": {
+    "asm/DATECONV.asm": {
+      "DATECONV": "technical",
+      "DAYOFYR": "technical"
+    },
+    "asm/SAVEREGS.mac": {
+      "SAVEREGS": "technical"
+    },
+    "bms/ACCTMAP.bms": {
+      "ACCTMAP.bms": "technical"
+    },
+    "cl/STRNIGHT.clle": {
+      "STRNIGHT.clle": "technical",
+      "CLEANUP": "technical"
+    },
+    "cobol/FEECHECK": {
+      "FEECHECK": "mixed",
+      "0100-START": "technical",
+      "1000-INCOMING-MONEY": "business",
+      "2000-TAKE-FEE": "business"
+    },
+    "cobol/INTCALC.cbl": {
+      "INTCALC.cbl": "mixed",
+      "0000-MAIN.2000-ONE-ACCOUNT": "mixed",
+      "0000-MAIN.0100-START": "technical",
+      "0000-MAIN.1000-READ-ACCOUNT": "technical",
+      "0000-MAIN.2100-CALC-INTEREST": "business"
+    },
+    "copybooks/ACCTREC.cpy": {
+      "ACCTREC.cpy": "mixed"
+    },
+    "dds/LOANSCR.dds": {
+      "LOANSCR.dds": "technical"
+    },
+    "jcl/NIGHTPAY.jcl": {
+      "NIGHTPAY.INTEREST": "technical",
+      "NIGHTPAY.FEES": "technical",
+      "NIGHTPAY.PRINT": "technical"
+    },
+    "pli/MOVEMENT.inc": {
+      "MOVEMENT.inc": "technical"
+    },
+    "pli/STMTPRT.pli": {
+      "STMTPRT": "business",
+      "PRINT_STATEMENT": "technical"
+    },
+    "proclib/STMTPROC.prc": {
+      "STMTPROC.PRINT": "technical"
+    },
+    "rpg/LOANRATE.rpgle": {
+      "LOANRATE.rpgle": "technical",
+      "loanRate": "business",
+      "rateByTerm": "business"
+    },
+    "rpg/PRINTOFR.rpgle": {
+      "printOffer": "technical",
+      "HEADING": "technical"
+    }
+  },
+  "payroll-demo": {
+    "batch/PAYJOB.jcl": {
+      "PAYJOB.STEP010": "technical"
+    },
+    "batch/PAYRUN.cbl": {
+      "PAYRUN.cbl": "technical",
+      "MAIN-PARA": "technical",
+      "WRITE-PAYSLIPS": "business"
+    },
+    "db/salary_api.pkb": {
+      "salary_api.salary_of": "business",
+      "salary_api.raise_salary": "business"
+    },
+    "db/tables.sql": {
+      "tables.sql": "technical"
+    },
+    "interfaces/hr-feed/HRFEED.cbl": {
+      "HRFEED.cbl": "technical",
+      "MAIN-PARA": "technical",
+      "READ-RECORD": "technical",
+      "TAKE-OVER": "technical"
+    },
+    "interfaces/hr-feed/HRJOB.jcl": {
+      "HRJOB.STEP010": "technical"
+    }
+  }
+}

@@ -69,6 +69,19 @@ describe('what one piece is', () => {
     ])
   })
 
+  test('a header is shown with the first piece below it, and is not in its words: another piece in front changes nothing', () => {
+    const fee = '       2000-FEE.\n           ADD 5 TO FEE.\n'
+    const code = (more: string) => codePieces('A.cbl', `       PROCEDURE DIVISION.\n${more}${fee}`)
+    const [alone] = code('')
+    const [first, second] = code('       1000-OPEN.\n           OPEN INPUT X.\n')
+    expect([alone!.name, alone!.from, alone!.words]).toEqual(['2000-FEE', 1, '2000-FEE.\nADD 5 TO FEE.'])
+    expect([first!.from, first!.words, second!.words]).toEqual([1, '1000-OPEN.\nOPEN INPUT X.', alone!.words])
+    // the same for the line of a class, and for the job of a step
+    const words = (path: string, text: string) => codePieces(path, text).map((p) => p.words)
+    expect(words('A.java', 'public class A {\n    int one() {\n        return 1;\n    }\n}\n')[0]).toBe('int one() {\nreturn 1;\n}\n}')
+    expect(words('A.jcl', '//NIGHT    JOB (A),CLASS=A\n//STEP1    EXEC PGM=PAY\n')).toEqual(['//STEP1 EXEC PGM=PAY'])
+  })
+
   test('sections: a header alone belongs to its first paragraph, and names what stands in it', () => {
     expect(pieces('A.cbl', `
        IDENTIFICATION DIVISION.

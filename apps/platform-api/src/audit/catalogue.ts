@@ -80,6 +80,9 @@ import {
   OAUTH_SCOPES,
   ORG_ROLES,
   OLD_SPEC_CHANGES,
+  CODE_SORT_CHANGES,
+  CODE_SORT_KINDS,
+  CODE_SORT_PAUSES,
   OLD_SPEC_PAUSES,
   RECHECK_CHANGES,
   FORK_CHANGES,
@@ -1824,6 +1827,13 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, change: z.enum(OLD_SPEC_CHANGES), files: Count.optional(), run: Count.optional(), reason: z.enum(OLD_SPEC_PAUSES).optional() }),
     description: 'The old specs of a folder or a connected source are compared with the documents of today: somebody sorted the files, started or stopped the comparison, went on with it or deleted it, by the person of the entry, or a run compared some files, or the comparison paused, went on or was done, by the service. `files`: those of the plan, or those the run compared; `run`: its number; `reason`: why it paused. The entry holds no name of a file and no statement.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'compared', files: 10, run: 3 },
+  },
+  'specs.code_sort.changed': {
+    targetType: 'code_sort',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(CODE_SORT_CHANGES), repositories: Count.optional(), pieces: Count.optional(), kind: z.enum(CODE_SORT_KINDS).optional(), reason: z.enum(CODE_SORT_PAUSES).optional() }),
+    description:
+      'The code of a project is sorted into business and technical: somebody had repositories cut into pieces (`created`), started or stopped the agents, went on with them, said what some pieces are (`decided`) or deleted the sorting, by the person of the entry; or a repository was read for the first time, or the sorting paused, went on for new code or was done, by the service. `pieces`: those that wait, those that a person decided, or all when it is done; `kind`: what the person said; `reason`: why it paused. The entry holds no path, no name and nothing of the code.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'decided', pieces: 12, kind: 'technical' },
   },
   'specs.product_fork.changed': {
     targetType: 'product_fork',

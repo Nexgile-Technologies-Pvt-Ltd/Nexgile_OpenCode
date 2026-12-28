@@ -2398,6 +2398,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/old-specs/service.ts (what the answers let a person do), specs/old-specs/work.ts (each run) and specs/old-specs/kind.ts (the agent job and its answer)',
   },
   {
+    key: 'specs.code_sorts',
+    description:
+      'The code of an old system sorted into business and technical (OLD-2): while off, the sortings can be read, nobody has code cut into pieces, starts or goes on with the agents, or says what a piece is (403 feature_disabled), a push is not followed, a sorting that runs pauses before its next agent job, and what an agent at work answers then is not used. A sorting can still be stopped and deleted. Rules are written for all code again, as before.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.codeSorts.create', 'specs.codeSorts.start', 'specs.codeSorts.decide'] },
+    enforcedIn: 'the route gates above, specs/code-sorts/service.ts (what the answers let a person do), specs/code-sorts/read.ts and pushes.ts (the reading), specs/code-sorts/work.ts (each job) and specs/code-sorts/kind.ts (the agent job and its answer)',
+  },
+  {
     key: 'specs.submodules',
     description:
       'Submodules and large files in Git LFS (RPO-11): while off, a checkout gets no submodule (the ones that are there stay as they are), the status, the code coverage and the agent name none, a code link into a submodule is not checked, and the agent has no tool that fetches a large file; the pointer files of Git LFS are still counted as large files, not read. Runners read the switch with their heartbeat.',

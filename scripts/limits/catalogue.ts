@@ -126,6 +126,7 @@ import {
   CUTOVER_LIMITS,
   COMPARISON_LIMITS,
   OLD_SPEC_LIMITS,
+  CODE_SORT_LIMITS,
   FORK_LIMITS,
   RECHECK_LIMITS,
   SECOND_LOOK_LIMITS,
@@ -236,6 +237,7 @@ import { PARTS_MAX } from '../../apps/platform-api/src/specs/frames/content.ts'
 import { ASK_EVERY_MS } from '../../apps/platform-api/src/specs/frames/store.ts'
 import { MAKING_AT_ONCE } from '../../apps/platform-api/src/trackers/send/making.ts'
 import { STEER_WAIT_MS } from '../../apps/platform-api/src/specs/agent-chat/queue.ts'
+import { JOBS_AT_ONCE } from '../../apps/platform-api/src/specs/code-sorts/work.ts'
 import { AREA_TIMEOUT_MS, ROUNDS_PER_TRY } from '../../apps/platform-api/src/specs/recovery/work.ts'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
@@ -577,6 +579,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.retirement.*', 'IMP-11'],
   ['specs.rechecks.*', 'RUL-7'],
   ['specs.oldSpecs.*', 'RUL-9'],
+  ['specs.codeSorts.*', 'OLD-2'],
   ['specs.productMerges.*', 'RPL-8'],
   ['specs.comparisons.*', 'RPO-16'],
   ['specs.forks.*', 'RPO-15'],
@@ -1227,6 +1230,14 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Pairs of features that could be the same, the most alike first', key: 'look', limit: num(COMPARISON_LIMITS.pairs), window: '—', over: 'the others are left out', owner: 'RPO-16' },
       { what: 'Rules that one comparison of systems takes', key: 'comparison', limit: `${num(COMPARISON_LIMITS.rules)}, ${num(COMPARISON_LIMITS.ruleChars)} characters`, window: '—', over: reached('rules_per_feature_comparison'), owner: 'RPO-16' },
       { what: 'Comparisons of systems', key: 'organisation', limit: num(COMPARISON_LIMITS.perOrg), window: '—', over: reached('feature_comparisons_per_org'), owner: 'RPO-16' },
+      { what: 'Sortings of code into business and technical', key: 'project', limit: num(CODE_SORT_LIMITS.sorts), window: '—', over: '409 `conflict` (`details.reason`: `too_many_sorts`)', owner: 'OLD-2' },
+      { what: 'Repositories whose code is sorted together', key: 'sorting', limit: num(CODE_SORT_LIMITS.repositories), window: '—', over: '400 `validation_failed`; without a choice the first ones by name are taken', owner: 'OLD-2' },
+      { what: 'Files with code that are cut into pieces', key: 'repository', limit: num(CODE_SORT_LIMITS.files), window: '—', over: 'the ones after that, by path, are not read, and the answer says so (`truncated`)', owner: 'OLD-2' },
+      { what: 'What sorting code may cost', key: 'sorting', limit: `the amount who starts it says, ${num(CODE_SORT_LIMITS.budgetMinUsd)} to ${num(CODE_SORT_LIMITS.budgetMaxUsd)} US dollars`, window: '—', over: 'it pauses until somebody allows more', owner: 'OLD-2' },
+      { what: 'Jobs that sort code at the same time', key: 'sorting', limit: `the agent jobs an organisation may have at once but one, at most ${num(JOBS_AT_ONCE)}`, window: '—', over: 'the next one starts when one ends', owner: 'OLD-2' },
+      { what: 'Jobs that sort code and fail one after another', key: 'sorting', limit: num(CODE_SORT_LIMITS.failuresInARow), window: '—', over: 'it pauses until somebody starts it again', owner: 'OLD-2' },
+      { what: 'How often an agent is asked what a piece of code is', key: 'piece and agent', limit: num(CODE_SORT_LIMITS.tries), window: '—', over: 'the third agent decides, or a person', owner: 'OLD-2' },
+      { what: 'Pieces of code that a person decides about at once', key: 'request', limit: num(CODE_SORT_LIMITS.decide), window: '—', over: '400 `validation_failed`', owner: 'OLD-2' },
       { what: 'Old specs that are compared together', key: 'folder or source', limit: num(OLD_SPEC_LIMITS.files), window: '—', over: 'the ones after that, by name, are left out, and the page says how many', owner: 'RUL-9' },
       { what: 'Old specs that the agent compares in one run', key: 'run', limit: `${num(OLD_SPEC_LIMITS.filesPerRun)}; ${num(OLD_SPEC_LIMITS.charsPerRun)} characters`, window: '—', over: 'the others, and the rest of a long one, wait for the next run', owner: 'RUL-9' },
       { what: 'Folders and sources of old specs that are compared', key: 'project', limit: num(OLD_SPEC_LIMITS.plans), window: '—', over: '409 `conflict` (`details.reason`: `too_many_plans`)', owner: 'RUL-9' },

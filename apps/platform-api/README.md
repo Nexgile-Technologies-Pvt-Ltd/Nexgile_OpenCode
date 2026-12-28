@@ -1184,6 +1184,32 @@ people read about it: [docs/specs/expert-interviews.md](../../docs/specs/expert-
 - **Events** `specs.old_specs.changed`: ids, counts and codes. Kill switch `specs.old_specs`. Tests: `old-specs/__tests__/`,
   `packages/spec-model/src/__tests__/old-specs.test.ts`.
 
+**The code of an old system, sorted into business and technical (OLD-2, `src/specs/code-sorts/`, migration `0432_code_sorts.sql`).**
+What people read about it: [docs/specs/business-or-technical.md](../../docs/specs/business-or-technical.md). All paths are under
+`/spec-projects/:projectId/code-sorts`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` | `specs.codeSorts.list` | `specs.document.read` |
+| `POST …` | `specs.codeSorts.create` | `specs.document.edit` |
+| `GET …/:sortId`, `…/:sortId/pieces`, `…/:sortId/pieces/:pieceId` | `specs.codeSorts.get`, `.pieces`, `.piece` | `specs.document.read` |
+| `POST …/:sortId/decisions`, `/start`, `/stop` | `specs.codeSorts.decide`, `.start`, `.stop` | `specs.document.edit` |
+| `DELETE …/:sortId` | `specs.codeSorts.delete` | `specs.document.edit` |
+
+- **The pieces** (`read.ts`, job `specs.code_sorts.read`, one repository): `codePieces` of
+  `packages/shared/src/codebase-index/code-pieces.ts` cuts the files of the head, one read each. A file is read again when its blob is
+  another one, and a piece that says the same (`words_hash`) keeps its row. It runs when a sorting is made or started, and after a push
+  (`pushes.ts`). Where a file goes, its pieces stay without one until the reading ends, so that code which moved finds what is known of it.
+- **The work** (`work.ts`, job `specs.code_sorts.work`): starts agent jobs until as many run as the organisation allows but one. It looks
+  when a sorting starts, when a reading or a job ended (`code_sorts.job_finished`), and every 15 minutes while it waits for the
+  day's limit. Pauses and tries are those of a long recovery run.
+- **The agent job** `sort_code` (`kind.ts`): the code of up to 30 pieces is in the prompt, read from the host outside of a transaction;
+  no tools, no checkout. `packages/spec-model/src/code-kinds.ts` has the three prompts and says when two or three agents settle a
+  piece. The prompts of the first two say nothing of each other; `code-sorts.integration.ts` reads them.
+- **Events** `specs.code_sort.changed`: ids, counts and codes. Kill switch `specs.code_sorts`. Tests: `code-sorts/__tests__/`,
+  `packages/spec-model/src/__tests__/code-kinds.test.ts`, `packages/shared/src/codebase-index/__tests__/code-pieces.test.ts`; how well
+  real models do it: `bench/old-systems/`.
+
 **Tests of the system that runs today (RUL-8, `src/testing/`, migration `0326_rule_tests.sql`).** What people read about it:
 [docs/specs/tests.md](../../docs/specs/tests.md#test-the-system-that-runs-today).
 

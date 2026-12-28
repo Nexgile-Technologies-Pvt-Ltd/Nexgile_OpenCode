@@ -8,7 +8,8 @@
  * - A piece of more than `CODE_PIECE_LIMITS.lines` lines is cut into parts, at a record, a label or an empty line where
  *   there is one.
  * - `words` is what the piece says without the columns that hold no code (the numbers on the cards of a mainframe) and
- *   without other spacing: two pieces with the same words are the same code.
+ *   without other spacing: two pieces with the same words are the same code. A header that stands with the first piece below
+ *   it is not in its words, so that piece stays the same when another one is written in front of it.
  *
  * Pure and browser-safe. What is code at all is `isCodeToSort`'s answer: settings, data, documents, styles and what a
  * program does not run are not.
@@ -190,8 +191,9 @@ export function codePieces(relPath: string, text: string): CodePiece[] {
   const file = relPath.slice(relPath.lastIndexOf('/') + 1).slice(0, CODE_PIECE_LIMITS.nameChars)
   const all = startsOf(relPath, language, lines, words)
 
-  type Open = { kind: CodePieceKind; name: string; from: number }
-  const pieces: Open[] = [{ kind: all.some((s) => !s.label) ? 'declarations' : 'lines', name: file, from: 1 }]
+  /** `own`: where its own code begins, below a header that stands with it. */
+  type Open = { kind: CodePieceKind; name: string; from: number; own: number }
+  const pieces: Open[] = [{ kind: all.some((s) => !s.label) ? 'declarations' : 'lines', name: file, from: 1, own: 1 }]
   for (const s of all) {
     const open = pieces.at(-1)!
     let { line } = s
@@ -201,7 +203,7 @@ export function codePieces(relPath: string, text: string): CodePiece[] {
     // a header alone, or nothing at all, stands with what comes behind it
     const alone = codeIn(open.from, line - 1) <= headerLines(language, open.kind, words.slice(open.from - 1, line - 1))
     if (alone) pieces.pop()
-    pieces.push({ kind: s.kind, name: s.name, from: alone ? open.from : line })
+    pieces.push({ kind: s.kind, name: s.name, from: alone ? open.from : line, own: line })
   }
 
   const ranges = pieces.map((p, i) => ({ ...p, to: (pieces[i + 1]?.from ?? lines.length + 1) - 1 }))
@@ -216,7 +218,7 @@ export function codePieces(relPath: string, text: string): CodePiece[] {
   return joined.flatMap((r) => partsOf(r, lines, cuts).flatMap((p, i, parts): CodePiece[] => {
     const codeLines = codeIn(p.from, p.to)
     if (codeLines === 0 && parts.length === 1) return []
-    return [{ kind: r.kind, name: r.name, ...p, ...(parts.length > 1 ? { part: { nth: i + 1, of: parts.length } } : {}), codeLines, words: wordsOf(words, p) }]
+    return [{ kind: r.kind, name: r.name, ...p, ...(parts.length > 1 ? { part: { nth: i + 1, of: parts.length } } : {}), codeLines, words: wordsOf(words, i === 0 && r.own <= p.to ? { from: r.own, to: p.to } : p) }]
   }))
 }
 

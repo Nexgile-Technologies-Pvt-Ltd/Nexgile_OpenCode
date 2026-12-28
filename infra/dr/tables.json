@@ -113,6 +113,21 @@
   "code_imports": {
     "optional": true
   },
+  "code_sort_files": {
+    "optional": true
+  },
+  "code_sort_jobs": {
+    "optional": true
+  },
+  "code_sort_pieces": {
+    "optional": true
+  },
+  "code_sort_repositories": {
+    "optional": true
+  },
+  "code_sorts": {
+    "optional": true
+  },
   "config_table_rows": {
     "optional": true
   },

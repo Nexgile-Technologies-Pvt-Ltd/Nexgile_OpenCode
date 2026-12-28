@@ -40,6 +40,8 @@ import { replaceRows as replaceComparisonRows } from '../src/specs/comparisons/s
 import { createRecheck } from '../src/specs/feature-rechecks/service.ts'
 import { createPlan as createOldSpecPlan } from '../src/specs/old-specs/service.ts'
 import { insertFindings as insertOldSpecFindings, readFiles as readOldSpecFiles, writeFiles as writeOldSpecFiles } from '../src/specs/old-specs/store.ts'
+import { newPieces } from '../src/specs/code-sorts/pieces.ts'
+import { insertRepositories as insertSortRepositories, insertSort, readRepository as readSortRepository, readSort, writeFiles as writeSortFiles, writePieces, writeRepository as writeSortRepository, writeSort } from '../src/specs/code-sorts/store.ts'
 import { insertItems as insertRecheckItems, readItems as readRecheckItems, writeItem as writeRecheckItem, writeRecheck } from '../src/specs/feature-rechecks/store.ts'
 import { insertCells, insertComparison, readCells, readComparisons, writeCell, writeComparison } from '../src/specs/product-forks/store.ts'
 import { setForks } from '../src/specs/product-forks/service.ts'
@@ -1720,6 +1722,36 @@ function oldSpecsFixture(make: (p: { projectId: string; folderId: string; planId
       )
       const input = make({ projectId: p.projectId, folderId, planId }, ctx)
       return { input, ids: [...p.ids, folderId, fileId, planId, 'a-secret-old-spec.md', 'A secret folder of old specs', 'a-secret/old', 'a-secret-old.ts', ...Object.values(words)], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** OLD-2: the code of A's project, sorted into business and technical: one piece that a person has to look at. */
+function codeSortFixture(make: (p: { projectId: string; sortId: string; pieceId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, state: 'paused' | 'running' = 'paused'): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx, { repository: true })
+      const owner = ctx.members.A.owner.userId
+      const at = new Date(ctx.world.clock.now)
+      const file = { id: Bun.randomUUIDv7(), path: 'a-secret/SECRETFE.cbl', blobSha: 'a'.repeat(40), commitSha: 'c'.repeat(40), reason: null }
+      const sort = { id: Bun.randomUUIDv7(), projectId: p.projectId }
+      const pieceId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          await insertSort(tx, { ...sort, createdBy: owner, at })
+          const [id] = await insertSortRepositories(tx, sort, [p.connectionId!], at)
+          await writeSortRepository(tx, { ...(await readSortRepository(tx, id!))!, state: 'read', commitSha: file.commitSha, files: 1, readAt: at })
+          await writeSortFiles(tx, { id: id!, projectId: p.projectId }, [file], at)
+          const [piece] = newPieces(file, id!, '       IDENTIFICATION DIVISION.\n       PROGRAM-ID. SECRETFE.\n       PROCEDURE DIVISION.\n       1000-A-SECRET-FEE.\n           ADD 5 TO FEE.\n')
+          const why = 'A secret reason why'
+          await writePieces(tx, { sortId: sort.id, projectId: p.projectId }, [{ ...piece!, name: 'A-SECRET-FEE', state: 'person', first: { kind: 'business', why }, second: { kind: 'technical', why }, third: { kind: 'mixed', why, sure: false } }], at)
+          await writeSort(tx, { ...(await readSort(tx, sort.id))!, state, pause: state === 'paused' ? 'budget' : null, budgetUsd: 5, startedBy: owner, startedAt: at }, at)
+          return piece!.id
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, sortId: sort.id, pieceId }, ctx)
+      return { input, ids: [...p.ids, sort.id, pieceId, file.path, 'A-SECRET-FEE', 'A secret reason why'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -4644,6 +4676,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.oldSpecs.start': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { budgetUsd: 5 } })),
   'specs.oldSpecs.stop': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
   'specs.oldSpecs.delete': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
+  'specs.codeSorts.list': codeSortFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.codeSorts.create': codeSortFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: {} })),
+  'specs.codeSorts.get': codeSortFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sortId: p.sortId } })),
+  'specs.codeSorts.pieces': codeSortFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sortId: p.sortId } })),
+  'specs.codeSorts.piece': codeSortFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sortId: p.sortId, pieceId: p.pieceId } })),
+  'specs.codeSorts.decide': codeSortFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sortId: p.sortId }, body: { kind: 'technical', pieceIds: [p.pieceId] } })),
+  'specs.codeSorts.start': codeSortFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sortId: p.sortId }, body: { budgetUsd: 9 } })),
+  'specs.codeSorts.stop': codeSortFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sortId: p.sortId } }), 'running'),
+  'specs.codeSorts.delete': codeSortFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sortId: p.sortId } })),
   'specs.forks.get': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.forks.set': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { baseId: p.baseId, forks: [{ repositoryId: p.forkId, name: 'Renamed' }] } })),
   'specs.forks.compare': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: {} })),

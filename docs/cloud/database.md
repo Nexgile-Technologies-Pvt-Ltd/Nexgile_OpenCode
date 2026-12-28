@@ -1704,6 +1704,13 @@ The base tables:
   `app.private_reader` sees no area.
 - `0430_private_areas_indexes.sql` builds their indexes `concurrently`: one area for each person and project, a person's areas, and the
   files that only their person has opened.
+- `0432_code_sorts.sql` (OLD-2, [../specs/business-or-technical.md](../specs/business-or-technical.md)) adds five tables on the
+  tenant convention, with `area_limit`, for the code of an old system sorted into business and technical. `code_sorts`: a sorting, with
+  its state, why it pauses and what it may cost and did. `code_sort_repositories`: the repositories of it, each in one sorting at
+  most, with the commit that was read. `code_sort_files`: the files with code at the blob they were read at. `code_sort_pieces`: a paragraph,
+  function or step, with its lines, a digest of what it says, what each agent said of it, and what it is; never its code.
+  `code_sort_jobs`: the agent jobs, with the pieces each reads. Everything goes with the project, and what belongs to a repository with
+  its connection; people are set to null. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

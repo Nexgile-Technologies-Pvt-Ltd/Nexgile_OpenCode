@@ -179,6 +179,8 @@ export interface CreateAgentJobInput {
   recheckId?: string
   /** RUL-9's `compare_old_specs`: the repository in which the agent looks for what only an old spec says (never taken from a request body). */
   oldSpecs?: { repository: { fullName: string; defaultBranch: string } | null }
+  /** OLD-2's `sort_code`: which look at how many pieces of a sorting (never taken from a request body). */
+  codeSort?: { sortId: string; look: 1 | 2 | 3; pieces: number }
   /** RPO-15's `fork_difference`: the feature or the folder of a fork that the agent reads (never taken from a request body). */
   forkCellId?: string
   /** REG-4's `point_changes`: the number of the open point whose changes the agent writes (never taken from a request body). */

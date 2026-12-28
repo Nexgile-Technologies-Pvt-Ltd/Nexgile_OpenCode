@@ -791,6 +791,18 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
   next heartbeat (within a minute) and checks the submodules out again; the next change to a document, or "Check again",
   checks its links.
 
+### specs.code_sorts
+
+- **When**: sorting code into business and technical (OLD-2) misbehaves: the agents cost more than they should, they call rules
+  technical, or reading the code loads a Git host with its calls.
+- **What stops**: nobody has code cut into pieces, starts or goes on with the agents, or says what a piece is (403
+  `feature_disabled`). A push is not followed. A sorting that runs pauses before its next agent job (`agent_unavailable`), and what an
+  agent at work answers then is not used, although it was paid for.
+- **What stays**: every sorting with its pieces and what people decided can be read, stopped and deleted.
+- **Command and back on**: `kill specs.code_sorts`, then `set specs.code_sorts --enabled true`. A sorting that paused goes on when a
+  person starts it again; that also reads what was pushed meanwhile. Guide:
+  [../specs/business-or-technical.md](../specs/business-or-technical.md).
+
 ### specs.gitlab_code
 
 - **When**: reading the files of GitLab repositories (RPO-2.1) goes wrong: link checks give wrong statuses for them, their

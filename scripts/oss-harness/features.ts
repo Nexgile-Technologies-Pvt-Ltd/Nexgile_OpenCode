@@ -154,11 +154,11 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'old-code',
     title: 'Reading existing code: reverse engineering, features, rules and their evidence',
     pages: [
-      'specs/reverse-engineering', 'specs/recovery-runs', 'specs/features', 'specs/rule-evidence', 'specs/rule-checks', 'specs/feature-rechecks', 'specs/hold-behavior',
+      'specs/reverse-engineering', 'specs/recovery-runs', 'specs/business-or-technical', 'specs/features', 'specs/rule-evidence', 'specs/rule-checks', 'specs/feature-rechecks', 'specs/hold-behavior',
       'specs/oddities', 'specs/feature-flags', 'specs/config-tables', 'specs/measurements', 'specs/quality-targets', 'specs/open-points', 'specs/phase-4-acceptance',
     ],
     routes: [
-      'specs.recovery', 'specs.features', 'specs.featureRules', 'specs.ruleChanges', 'specs.ruleChecks', 'specs.ruleIds', 'specs.ruleWhy', 'specs.rechecks', 'specs.configTables',
+      'specs.recovery', 'specs.codeSorts', 'specs.features', 'specs.featureRules', 'specs.ruleChanges', 'specs.ruleChecks', 'specs.ruleIds', 'specs.ruleWhy', 'specs.rechecks', 'specs.configTables',
       'specs.measurements', 'specs.quality', 'specs.openPoints',
     ],
     channels: [],

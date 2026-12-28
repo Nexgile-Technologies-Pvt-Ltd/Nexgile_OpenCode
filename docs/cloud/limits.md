@@ -456,6 +456,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.codeRules.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
 | `specs.codeRules.noteSeen` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules/note-seen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
 | `specs.codeRules.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
+| `specs.codeSorts.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-sorts) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-2 |
+| `specs.codeSorts.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-sorts/:sortId/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-2 |
+| `specs.codeSorts.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/code-sorts/:sortId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-2 |
+| `specs.codeSorts.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-sorts/:sortId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-2 |
+| `specs.codeSorts.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-sorts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-2 |
+| `specs.codeSorts.piece` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-sorts/:sortId/pieces/:pieceId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-2 |
+| `specs.codeSorts.pieces` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-sorts/:sortId/pieces) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-2 |
+| `specs.codeSorts.start` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-sorts/:sortId/start) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-2 |
+| `specs.codeSorts.stop` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-sorts/:sortId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-2 |
 | `specs.codeUploads.addVersion` (POST /api/v1/orgs/:orgId/code-imports/:importId/uploads) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-17 |
 | `specs.codeUploads.addVersion` (POST /api/v1/orgs/:orgId/code-imports/:importId/uploads) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | RPO-17 |
 | `specs.codeUploads.complete` (POST /api/v1/orgs/:orgId/code-imports/:importId/versions/:number/complete) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-17 |
@@ -2064,6 +2073,14 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Pairs of features that could be the same, the most alike first | look | 200 | — | the others are left out | RPO-16 |
 | Rules that one comparison of systems takes | comparison | 300, 120,000 characters | — | 422 `limit_reached` (`details.limit`: `rules_per_feature_comparison`) | RPO-16 |
 | Comparisons of systems | organisation | 500 | — | 422 `limit_reached` (`details.limit`: `feature_comparisons_per_org`) | RPO-16 |
+| Sortings of code into business and technical | project | 20 | — | 409 `conflict` (`details.reason`: `too_many_sorts`) | OLD-2 |
+| Repositories whose code is sorted together | sorting | 200 | — | 400 `validation_failed`; without a choice the first ones by name are taken | OLD-2 |
+| Files with code that are cut into pieces | repository | 50,000 | — | the ones after that, by path, are not read, and the answer says so (`truncated`) | OLD-2 |
+| What sorting code may cost | sorting | the amount who starts it says, 1 to 10,000 US dollars | — | it pauses until somebody allows more | OLD-2 |
+| Jobs that sort code at the same time | sorting | the agent jobs an organisation may have at once but one, at most 8 | — | the next one starts when one ends | OLD-2 |
+| Jobs that sort code and fail one after another | sorting | 3 | — | it pauses until somebody starts it again | OLD-2 |
+| How often an agent is asked what a piece of code is | piece and agent | 2 | — | the third agent decides, or a person | OLD-2 |
+| Pieces of code that a person decides about at once | request | 200 | — | 400 `validation_failed` | OLD-2 |
 | Old specs that are compared together | folder or source | 1,000 | — | the ones after that, by name, are left out, and the page says how many | RUL-9 |
 | Old specs that the agent compares in one run | run | 10; 120,000 characters | — | the others, and the rest of a long one, wait for the next run | RUL-9 |
 | Folders and sources of old specs that are compared | project | 50 | — | 409 `conflict` (`details.reason`: `too_many_plans`) | RUL-9 |

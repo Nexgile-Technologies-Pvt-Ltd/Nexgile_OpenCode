@@ -1,0 +1,60 @@
+{
+  "billing-demo": {
+    "src/accounts/accounts.ts": {"accounts.ts": "technical", "closeAccount": "business"},
+    "src/billing/charges.ts": {"charges.ts": "technical", "chargeInvoice": "business"},
+    "src/billing/index.ts": {"index.ts": "technical"},
+    "src/billing/invoice.ts": {"invoice.ts": "technical", "createInvoice": "business"},
+    "src/billing/tax.ts": {"taxRateOf": "business"},
+    "src/notifications/email.ts": {"invoiceEmail": "business"}
+  },
+  "shop-demo": {
+    "scripts/seed.ts": {"seed.ts": "technical"},
+    "src/accounts/accounts.ts": {"accounts.ts": "technical", "signUp": "business", "checkPassword": "technical", "accountById": "technical"},
+    "src/accounts/mail.ts": {"mail.ts": "technical", "sendWelcomeMail": "technical"},
+    "src/accounts/sessions.ts": {"sessions.ts": "technical", "signIn": "technical", "currentAccount": "technical", "signOut": "technical"},
+    "src/catalog/products.ts": {"products.ts": "technical", "saveProduct": "business", "listProducts": "technical", "findProduct": "technical", "takeStock": "business"},
+    "src/catalog/search.ts": {"searchProducts": "technical"},
+    "src/checkout/cart.ts": {"cart.ts": "mixed", "Cart.add": "business", "Cart.remove": "technical", "Cart.totalCents": "business"},
+    "src/checkout/checkout.ts": {"checkout.ts": "technical", "placeOrder": "business"},
+    "src/checkout/payments.ts": {"payments.ts": "technical", "chargeOrder": "mixed"}
+  },
+  "laden-demo": {
+    "batch/ZUSCHLAG.cbl": {"ZUSCHLAG.cbl": "technical", "BERECHNE-ZUSCHLAG": "business", "LIES-KUNDE": "technical", "SCHREIBE-BESTELLUNG": "technical"}
+  },
+  "jsp-demo": {
+    "src/main/java/demo/orderdesk/orders/Order.java": {"Order.java": "technical", "Order.getId": "technical", "Order.getRequestedBy": "technical", "Order.getTotal": "technical", "Order.getStatus": "technical", "Order.setStatus": "technical", "Order.getComment": "technical", "Order.setComment": "technical"},
+    "src/main/java/demo/orderdesk/orders/OrderController.java": {"OrderController.java": "technical", "OrderController.OrderController": "technical", "OrderController.list": "technical", "OrderController.review": "technical", "OrderController.approve": "technical"},
+    "src/main/java/demo/orderdesk/orders/OrderService.java": {"OrderService.java": "technical", "OrderService.OrderService": "technical", "OrderService.find": "technical", "OrderService.get": "technical", "OrderService.approve": "business"},
+    "src/main/resources/mail/order-approved.ftl": {"footer": "business"},
+    "src/main/resources/mail/reminder.vm": {"days": "business"},
+    "src/main/webapp/WEB-INF/tags/status.tag": {"status.tag": "business"},
+    "src/main/webapp/WEB-INF/views/orders/approve.jsp": {"approve.jsp": "technical", "shortName": "mixed"},
+    "src/main/webapp/WEB-INF/views/orders/list.jsp": {"list.jsp": "technical"},
+    "src/main/webapp/WEB-INF/views/parts/header.jspf": {"header.jspf": "technical"},
+    "src/main/webapp/returns.xhtml": {"returns.xhtml": "mixed"},
+    "tools/sum.vm": {"sum.vm": "technical"}
+  },
+  "platforms-demo": {
+    "client/COrder.cls": {"COrder.cls": "technical", "Amount": "technical", "IsUrgent": "business"},
+    "force-app/main/default/classes/OrderService.cls": {"OrderService.cls": "business", "OrderService.cancel": "business", "OrderService.OrderException": "technical"},
+    "force-app/main/default/triggers/OrderTrigger.trigger": {"Order__c.OrderTrigger": "business"},
+    "letters/deskletter.cls": {"deskletter.cls": "mixed"},
+    "sap/zcredit/zcl_credit.clas.abap": {"zcl_credit.clas.abap": "technical", "zcl_credit.release_order": "business"}
+  },
+  "dotnet-demo": {
+    "Shop.Desktop/PackingWindow.xaml.cs": {"PackingWindow.xaml.cs": "business", "PackingWindow.btnPack_Click": "business"},
+    "Shop.Portal/Components/Returns.razor.cs": {"Returns.razor.cs": "business"},
+    "Shop.Portal/Views/Order/Details.cshtml": {"Details.cshtml": "technical", "Money": "technical", "CanReturn": "mixed"},
+    "Shop.Web/App_Code/PriceService.vb": {"PriceService.vb": "technical", "PriceService.PriceOf": "technical", "PriceService.LoadPriceLists": "technical", "Lists.Current": "technical", "PriceList": "technical", "ISource.Read": "technical", "PriceList.Kind": "technical"},
+    "Shop.Web/Controls/OrderLines.ascx": {"OrderLines.ascx": "technical", "OrderLines.btnAdd_Click": "business", "btnAdd.btnAdd_Click": "technical"},
+    "Shop.Web/Global.asax.vb": {"Global.asax.vb": "technical", "Global_asax.Application_Start": "technical"},
+    "Shop.Web/Orders/Order.aspx": {"Order.aspx": "technical", "lines.lines_LineAdded": "mixed", "btnSave.btnSave_Click": "technical"},
+    "Shop.Web/Orders/Order.aspx.designer.vb": {"Order.aspx.designer.vb": "technical"},
+    "Shop.Web/Orders/Order.aspx.vb": {"Order.aspx.vb": "business", "OrderPage.Date": "technical", "OrderPage.Page_Load": "technical", "OrderPage.btnSave_Click": "business", "OrderPage.lines_LineAdded": "technical", "OrderPage.MaxDiscount": "business", "OrderPage.SaveOrder": "technical", "OrderPage.ShowOrder": "technical"},
+    "Shop.Web/Site.Master.vb": {"Site.Master.vb": "technical", "SiteMaster.mnuMain_MenuItemClick": "technical"}
+  },
+  "rules-demo": {
+    "service/src/main/java/demo/shop/OrderDesk.java": {"OrderDesk.java": "technical", "OrderDesk.OrderDesk": "technical", "OrderDesk.place": "technical"},
+    "service/src/main/resources/shop/surcharge.drl": {"surcharge.drl": "business"}
+  }
+}
