@@ -73,6 +73,19 @@ describe('drafts from a service', () => {
   })
 })
 
+describe('drafts from examples of calls', () => {
+  test('a Postman collection becomes files, without the keys that stood in it', async () => {
+    const secret = ['Winter', '-', '2027', '-', 'abc'].join('')
+    const collection = { info: { name: 'Ledger', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' }, item: [{ name: 'Give money back', request: { method: 'POST', header: [{ key: 'X-Api-Key', value: secret }], url: '{{baseUrl}}/refunds', body: { mode: 'raw', raw: '{"invoiceId":"inv-1001"}' } } }] }
+    writeFileSync(join(cwd, 'ledger.json'), JSON.stringify(collection))
+    const { exit, error } = await cli.call(['map', 'draft', 'shop', '--from-openapi', 'ledger.json', ...ALL], { cwd })
+    expect(exit).toBe(0)
+    expect(error).toContain('Keys and passwords were taken out of the header X-Api-Key. They belong to the connection, and no draft holds them.')
+    expect(read('shop/ontology/actions/create-refund.yaml')).toContain('title: Give money back')
+    expect([...everything().values()].some((text) => text.includes(secret))).toBe(false)
+  })
+})
+
 describe('what a person did stays', () => {
   /** The service has one field more than before. */
   const withNewField = () => {

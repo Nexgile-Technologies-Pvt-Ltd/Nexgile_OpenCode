@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
-import { basename, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { ENTRY_KINDS, type EntryKind } from '@nexgile/agent-ontology'
 import { byRisk, contentText, keyOf, mergeDrafts, type EntryContent, type MapEntry, type MergeReport, type OpenPoint } from '@nexgile/agent-ontology/entry'
-import { draftFromOpenApi, operationsIn, type LeftOut } from '@nexgile/agent-ontology/from-openapi'
+import { draftFromOpenApi, nameOfFile, operationsIn, sayTaken, type LeftOut } from '@nexgile/agent-ontology/from-openapi'
 import { draftFromDatabase, placeDrafts, placeOf, TooManyObjects, type DraftStep } from '@nexgile/agent-ontology/from-sql'
 import { dateProblem, idProblem, OwnerSchema, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { digestOf, draftBytes, pathOf, type MapOnDisk, type Said } from '../../map/state.ts'
@@ -34,7 +34,7 @@ function chosen<T>(list: readonly T[], patterns: readonly string[], placeIn: (it
 function fromOpenApi(file: string, { options }: Call, around: Surroundings): Source {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(file)) throw wrongUse('Nothing is loaded from the network here. Save the description as a file, and give its path.')
   const path = resolve(around.cwd, file)
-  const name = nameOf(options.name ?? basename(file).replace(/\.(?:json|ya?ml)$/i, ''))
+  const name = nameOf(options.name ?? nameOfFile(file))
   return {
     name,
     async draft({ disk }, said, choose, readAt) {
@@ -58,7 +58,10 @@ function fromOpenApi(file: string, { options }: Call, around: Surroundings): Sou
       return {
         disk: { ...disk, map }, reports: [report], leftOut: drafts.leftOut,
         questions: drafts.open.filter(({ entry }) => entry === null).map(({ text: says }) => says),
-        notes: drafts.counts.actions > 0 ? ['Each action is drafted as final, with a yes for every call and once in a month, until you say something else.'] : [],
+        notes: [
+          ...(drafts.taken.length > 0 ? [sayTaken(drafts.taken)] : []),
+          ...(drafts.counts.actions > 0 ? ['Each action is drafted as final, with a yes for every call and once in a month, until you say something else.'] : []),
+        ],
       }
     },
   }
@@ -116,7 +119,7 @@ export const mapDraft: Command = {
   summary: 'Draft the business map from a service, a database or written procedures',
   words: '[folder]',
   options: {
-    'from-openapi': { value: '<file>', says: 'The description of a service: OpenAPI 3.0 or 3.1, as JSON or YAML.' },
+    'from-openapi': { value: '<file>', says: 'What a service can do: OpenAPI 2.0, 3.0 or 3.1 as JSON or YAML, a Postman collection, or a text with cURL commands.' },
     'from-sql': { value: '<variable>', says: 'The name of the variable with the address of a database: PostgreSQL or SQL Server.' },
     'from-document': { value: '<file>', many: true, says: 'The text of a written procedure, .txt or .md. A model reads it. Several together are compared with each other.' },
     choose: { value: '<pattern>', many: true, says: 'What to draft: "POST /refunds", "GET *", sales.orders, "sales.*". Without it, what there is is listed.' },

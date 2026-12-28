@@ -1,8 +1,10 @@
 /** The operations of an OpenAPI file, so that a person can choose, and how one is called: its path, its inputs and its answer. */
 import { fieldNameProblem, HeaderNameSchema, PACKAGE_LIMITS, PathSchema, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
+import { secretPlaces } from '@nexgile/agent-spec/secrets'
 import { speaksToModel } from '../orders.ts'
 import { field, fieldsOf, listOf, partOf, sayMissing, textOf, type ApiFile, type Fields, type Value } from './file.ts'
 import { flatSchema, shapeOf, type Note, type Shape, type Use } from './shapes.ts'
+import { holdsSecret, isSecretName } from './keep-out.ts'
 import { cleanLine, cleanText, inputName, singular, titleOf, wordsOf } from './words.ts'
 
 const METHODS = ['get', 'head', 'post', 'put', 'patch', 'delete', 'options', 'trace'] as const
@@ -106,6 +108,8 @@ export type CallNote =
   | { code: 'answer_is_no_group' }
   | { code: 'later' }
   | { code: 'renamed'; names: string[] }
+  /** The file has no description of this call, only what somebody sent. */
+  | { code: 'from_example' }
 
 export interface HttpCall {
   method: string
@@ -198,10 +202,14 @@ export function answerOf(root: Fields, raw: Fields): { json: { type: string; sch
   return { json, other: json ? [] : other, later: codes.length > 0 && codes.every((code) => code === '202') }
 }
 
+const MOST_CHARACTERS_OF_PATH = 10_000
+const BAD_PATH: NoCall = { code: 'bad_path', text: 'Its path has a form that a call cannot have.' }
+
 export class Calls {
   readonly shapes: Shapes
   private readonly signIn: ReadonlySet<string>
-  constructor(private readonly root: Fields) {
+  /** `fromExamples`: the file shows calls and describes none. */
+  constructor(private readonly root: Fields, private readonly fromExamples = false) {
     this.shapes = new Shapes(root)
     this.signIn = signInNames(root)
   }
@@ -209,15 +217,18 @@ export class Calls {
   /** How one operation is called, or why no draft can call it. */
   of(operation: ApiOperation): ReadyCall | NoCall {
     const { raw, method, path } = operation
+    // no real path is so long, and each of its parts would be read
+    if (path.length > MOST_CHARACTERS_OF_PATH || secretPlaces(path).length > 0) return BAD_PATH
     const calls: CallNote[] = []
     const inputNotes: Note[] = []
     const properties: Record<string, DataSchema> = {}
     const required: string[] = []
     const from: ReadyCall['from'] = {}
     const names = new Set<string>()
+    const counted = new Map<string, number>()
     const renamed: string[] = []
     const add = (place: 'path' | 'query' | 'body', name: string, schema: DataSchema, needed: boolean): string => {
-      const own = fieldNameProblem(name) === null && !names.has(name) ? name : inputName(name, names)
+      const own = fieldNameProblem(name) === null && !names.has(name) ? name : inputName(name, names, counted)
       if (own !== name) renamed.push(name)
       names.add(own)
       properties[own] = schema
@@ -240,7 +251,7 @@ export class Calls {
       }
       return `{${own}}`
     }).join('')
-    if (!PathSchema.safeParse(callPath).success) return { code: 'bad_path', text: 'Its path has a form that a call cannot have.' }
+    if (!PathSchema.safeParse(callPath).success) return BAD_PATH
 
     const answer = answerOf(this.root, raw)
     if (operation.becomes === 'read' && method !== 'HEAD' && !answer.json && answer.other.length > 0) return { code: 'answer_not_json', text: `It answers with ${answer.other.join(', ')}. Only JSON can be read.` }
@@ -281,7 +292,8 @@ export class Calls {
     const bodyRenamed = Object.entries(bodyFields).some(([name, value]) => value !== `\${input.${name}}`)
     if (renamed.length > 0) calls.push({ code: 'renamed', names: renamed.map((name) => cleanLine(name, 100) ?? '?') })
 
-    const tooMany = Object.keys(properties).filter((name) => !required.includes(name)).slice(Math.max(0, PACKAGE_LIMITS.fields - required.length))
+    const isNeeded = new Set(required)
+    const tooMany = Object.keys(properties).filter((name) => !isNeeded.has(name)).slice(Math.max(0, PACKAGE_LIMITS.fields - required.length))
     if (tooMany.length > 0) {
       for (const own of tooMany) { delete query[from[own]!.name]; delete bodyFields[from[own]!.name]; delete properties[own]; delete from[own] }
       calls.push({ code: 'too_many_inputs', names: tooMany })
@@ -295,6 +307,7 @@ export class Calls {
     }
     if (parameters.cookie.some(({ needed }) => needed)) calls.push({ code: 'cookie', names: parameters.cookie.filter(({ needed }) => needed).map(({ name }) => name) })
     if (answer.later) calls.push({ code: 'later' })
+    if (this.fromExamples && Object.keys(properties).length > 0) calls.push({ code: 'from_example' })
 
     const { output, notes: outputNotes } = this.output(operation, answer.json, calls)
     const call: HttpCall = {
@@ -309,6 +322,7 @@ export class Calls {
 
   private parameters({ parameters }: ApiOperation, calls: CallNote[]): Record<'path' | 'query' | 'header' | 'cookie', Parameter[]> {
     const result: Record<'path' | 'query' | 'header' | 'cookie', Parameter[]> = { path: [], query: [], header: [], cookie: [] }
+    const seen = new Set<string>()
     for (const value of parameters) {
       const part = partOf(this.root, value)
       if (!part.ok) { if (part.missing) calls.push({ code: 'parameter_missing', text: sayMissing(part.missing) }); continue }
@@ -316,7 +330,8 @@ export class Calls {
       const [name, place] = [textOf(field(raw, 'name')), textOf(field(raw, 'in'))]
       if (name === null || name === '' || (place !== 'path' && place !== 'query' && place !== 'header' && place !== 'cookie')) continue
       if (place !== 'path' && this.signIn.has(name.toLowerCase())) continue
-      if (result[place].some((one) => one.name === name)) continue
+      if (seen.has(`${place} ${name}`)) continue
+      seen.add(`${place} ${name}`)
       result[place].push({ name, needed: field(raw, 'required') === true, schema: field(raw, 'schema') ?? field(Object.values(fieldsOf(field(raw, 'content')) ?? {})[0], 'schema') ?? { type: 'string' }, raw })
     }
     return result
@@ -375,7 +390,7 @@ export class Calls {
       if ((key && 'header' in key && key.header === one.name) || NOT_ASKED.test(one.name)) continue
       const { schema } = this.shapes.of(one.schema, 'input')
       const only = schema?.type === 'string' && schema.enum?.length === 1 ? schema.enum[0]! : one.needed ? textOf(field(one.schema, 'default')) : null
-      if (only !== null && only !== undefined && cleanLine(only, 200) === only && !only.includes('${') && HeaderNameSchema.safeParse(one.name).success) fixed[one.name] = only
+      if (only !== null && only !== undefined && cleanLine(only, 200) === only && !only.includes('${') && !isSecretName(one.name) && !holdsSecret(only) && HeaderNameSchema.safeParse(one.name).success) fixed[one.name] = only
       else others.push(one)
     }
     if (others.length > 0) {

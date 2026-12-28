@@ -84,7 +84,7 @@ test('a mistake ends with 2 and a sentence, and writes nothing', async () => {
   expect(await wrong('--openapi', file, '--operations', '*', '--connection', 'ledgerly')).toBe('Say where to write the map: --out <file>')
   expect(await wrong('--openapi', file, '--operations', '*', '--connection', 'My Service', '--out', out)).toStartWith('--connection: An id has only small letters')
   expect(await wrong('--openapi', file, '--name', 'a\nb')).toStartWith('Give the description a name of one line')
-  for (const [text, says] of [['', 'This file is empty.'], ['{"swagger":"2.0"}', 'This file is written in version 2.0.'], ['<html>', 'This file does not describe a service with OpenAPI']] as const) {
+  for (const [text, says] of [['', 'This file is empty.'], ['{"swagger":"1.2"}', 'This file is written in version 1.2.'], ['<html>', 'This file does not describe a service: it is no OpenAPI file, no Postman collection and no cURL command.']] as const) {
     writeFileSync(file, text)
     expect(await wrong('--openapi', file)).toStartWith(`${file}: ${says}`)
   }
@@ -95,4 +95,17 @@ test('a file that is no map is not overwritten', async () => {
   writeFileSync(out, 'my notes')
   expect(await draft('--openapi', file, '--operations', '*', '--connection', 'ledgerly', '--out', out)).toEqual({ code: 2, said: [], err: `${out} is there and is no business map. It was not changed. Name another file with --out.` })
   expect(readFileSync(out, 'utf8')).toBe('my notes')
+})
+
+test('takes a text with cURL commands, says which keys it left out, and writes none of them', async () => {
+  const commands = join(folder, 'refund.txt')
+  const secret = ['Winter', '-', '2027', '-', 'abc'].join('')
+  writeFileSync(commands, `curl -X POST https://ledger.acme.test/refunds -u mia:${secret} -H 'X-Api-Key: ${secret}' -d '{"invoiceId":"inv-1001","amount":"12.50"}'\r\ncurl https://ledger.acme.test/refunds/ref-1`)
+  const listed = await draft('--openapi', commands)
+  expect(listed.said.slice(0, 2)).toEqual(['POST /refunds  action, Create refund', 'GET /refunds/{refundId}  read, Get refund'])
+  const { code, said, err } = await draft('--openapi', commands, '--operations', '*', '--connection', 'ledger', '--out', out)
+  expect([code, err]).toEqual([0, ''])
+  expect(said).toContain('Keys and passwords were taken out of a name and a password, the header X-Api-Key. They belong to the connection, and no draft holds them.')
+  expect([said.join('\n'), readFileSync(out, 'utf8')].some((text) => text.includes(secret) || text.includes('mia'))).toBe(false)
+  expect(map().entries.map(({ kind, content }) => [kind, content.id, (content['source'] as { ref: string }).ref])).toEqual([['read', 'get-refund', 'refund.txt'], ['action', 'create-refund', 'refund.txt']])
 })

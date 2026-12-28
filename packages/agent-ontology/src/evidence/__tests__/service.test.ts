@@ -289,8 +289,20 @@ test('the address of the connection and that of the file can cut the path at dif
   expect(isThere('/api/invoices', [{ url: 'https://{tenant}.ledger.test/api' }], '')).toBe(false)
 })
 
+test('a description in version 2.0 says the same as one in 3.1', () => {
+  const old = (all: Record<string, Part>) => JSON.stringify({ swagger: '2.0', info: { title: 'Made up' }, paths: all, definitions: { Invoice: INVOICE } })
+  const Invoice = { $ref: '#/definitions/Invoice' }
+  const all = {
+    '/invoices/{invoiceId}': { get: { parameters: [{ name: 'invoiceId', in: 'path', required: true, ...text }], responses: { 200: { description: 'ok', schema: Invoice } } } },
+    '/refunds': { post: { parameters: [{ name: 'body', in: 'body', required: true, schema: group({ invoiceId: text, amount: { type: 'number' }, reason: text }, ['invoiceId', 'amount']) }, { name: 'X-Tenant', in: 'header', required: true, ...text }], responses: { 200: { description: 'ok', schema: group({ id: text, ok: { type: 'boolean' } }) } } } },
+  }
+  for (const needs of [get, refund]) expect(told(needs, now, old(all))).toEqual([])
+  expect(told(refund, old(all), old({ '/refunds': all['/invoices/{invoiceId}'] }))).toEqual(['broken: The operation "POST /refunds" is gone.'])
+})
+
 test('a text that is no description, or one without any operation, is no change', () => {
-  for (const [file, why] of [['', 'This file is empty.'], ['<html>Sign in</html>', 'This file does not describe'], [fileOf({}), 'names no operation'], ['{"swagger":"2.0","paths":{}}', 'version 2.0']] as const) expect((DescribedService.read(file) as { why: string }).why).toContain(why)
+  for (const [file, why] of [['', 'This file is empty.'], ['<html>Sign in</html>', 'This file does not describe'], [fileOf({}), 'names no operation'], ['{"swagger":"1.2","paths":{}}', 'version 1.2'], ['{"swagger":"2.0","paths":{}}', 'names no operation'],
+    ['curl https://ledger.test/api/invoices', 'examples of calls'], ['{"info":{"schema":"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},"item":[{"request":"https://ledger.test/api/invoices"}]}', 'examples of calls']] as const) expect((DescribedService.read(file) as { why: string }).why).toContain(why)
   const file = fileOf({ '/invoices/{id}': { $ref: './invoices.yaml' }, '/other': { get: answers(group({ id: text })) } })
   expect(service(file).evidence(get[0] as ServiceNeed)).toEqual({ ok: false, why: 'The description of "GET /invoices/{id}" stands in another file, which is not read.' })
 })

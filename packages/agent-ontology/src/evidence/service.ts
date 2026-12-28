@@ -31,6 +31,8 @@ export class DescribedService {
   static read(text: string, connectionPath = ''): DescribedService | { why: string } {
     const read = readApiFile(text)
     if (!read.ok) return { why: read.message }
+    // somebody kept these calls and left others out, so what is not there says nothing about the service
+    if (read.file.form !== 'openapi') return { why: 'This text shows examples of calls and does not describe the service. What it leaves out says nothing.' }
     const list = operationsOf(read.file)
     if (list.operations.length === 0) return { why: 'The description of the service names no operation.' }
     return new DescribedService(read.file.root, list, connectionPath.replace(/\/+$/, ''))

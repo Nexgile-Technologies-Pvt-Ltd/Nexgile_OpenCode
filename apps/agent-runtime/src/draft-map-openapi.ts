@@ -6,16 +6,15 @@
  *     draft-map --openapi ledgerly.json --operations '*' --connection ledgerly --out map.json
  */
 import { readFileSync } from 'node:fs'
-import { basename } from 'node:path'
 import { parseArgs } from 'node:util'
 import { mergeDrafts } from '@nexgile/agent-ontology/entry'
-import { draftFromOpenApi, operationsIn, type Operation } from '@nexgile/agent-ontology/from-openapi'
+import { draftFromOpenApi, nameOfFile, operationsIn, sayTaken, type Operation } from '@nexgile/agent-ontology/from-openapi'
 import { idProblem } from '@nexgile/agent-spec/schema'
 import { count, number, readMap, sayReport, WrongCall, writeWhole } from './draft-map-file.ts'
 import type { Output } from './main.ts'
 
 export const OPENAPI_USAGE = `Or, for a service instead of a database: draft-map --openapi <file> [--operations <pattern>]... [--connection <name>] [--out <file>]
-  --openapi <file>       The description of the service, OpenAPI 3.0 or 3.1, as JSON or YAML
+  --openapi <file>       What the service can do: OpenAPI 2.0, 3.0 or 3.1 as JSON or YAML, a Postman collection, or a text with cURL commands
   --operations <pattern> 'POST /refunds', 'GET *', '* /invoices*', or '*' for all. Can stand several times. Without it, they are only listed
   --connection <name>    The name of the connection to this service, as in connections.yaml
   --name <name>          What the drafts call this description. Without it, the name of the file`
@@ -45,6 +44,7 @@ export async function draftMapFromOpenApi(args: string[], output: Output): Promi
   output.out(`Found: ${count(counts.objects, 'object')}, ${count(counts.links, 'link')}, ${count(counts.reads, 'read')} and ${count(counts.actions, 'action')} in ${count(counts.chosen, 'chosen operation')} of ${number(counts.operations)}.`)
   output.out(`Entries: ${sayReport(report)}`)
   if (counts.actions > 0) output.out('Each action is drafted as final, with a yes for every call and once in a month, until a person says something else.')
+  if (drafts.taken.length > 0) output.out(sayTaken(drafts.taken))
   if (leftOut.length > 0) {
     output.out('Left out:')
     for (const { place, text: why } of leftOut.slice(0, SHOWN)) output.out(`- ${place}: ${why}`)
@@ -77,7 +77,7 @@ function readOptions(args: string[]): Options {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(openapi)) throw new WrongCall('Nothing is loaded from the network here. Save the description as a file, and write its path after --openapi.')
   const problem = connection === undefined ? null : idProblem(connection)
   if (problem !== null) throw new WrongCall(`--connection: ${problem}`)
-  const name = values.name ?? basename(openapi).replace(/\.(?:json|ya?ml)$/i, '')
+  const name = values.name ?? nameOfFile(openapi)
   if (name.trim() === '' || name.length > 200 || /[\p{Cc}\p{Cf}]/u.test(name)) throw new WrongCall('Give the description a name of one line, at most 200 characters.')
   return { openapi, operations, name, ...(connection === undefined ? {} : { connection }), ...(out === undefined ? {} : { out }) }
 }

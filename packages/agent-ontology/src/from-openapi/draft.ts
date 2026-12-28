@@ -11,7 +11,8 @@ import { byRisk, canonicalText, freeId, idFrom, textDigest, type Find, type Open
 import { speaksToModel } from '../orders.ts'
 import { looksPersonal } from '../from-sql/personal.ts'
 import type { EntryKind } from '../kinds.ts'
-import { field, fieldsOf, listOf, readApiFile, textOf, type ApiFile, type FileRefusal } from './file.ts'
+import { field, fieldsOf, listOf, partOf, readApiFile, textOf, type ApiFile, type FileForm, type FileRefusal } from './file.ts'
+import { cleanProse, type TakenOut } from './requests.ts'
 import { answerOf, Calls, operationsOf, ownNameOf, partsOf, routeOf, type ApiOperation, type Operation, type ReadyCall } from './operations.ts'
 import { linksBetween, type NameReason, type ThingLink, type UnclearField } from './links.ts'
 import { pointOfCall, pointsOfNotes } from './points.ts'
@@ -46,12 +47,46 @@ export type LeftOutCode = 'deprecated' | 'sign_in' | 'body_not_json' | 'answer_n
 /** An operation that became no draft, and why. */
 export interface LeftOut { place: string; title: string; code: LeftOutCode; text: string }
 
+/** What a person looks at before they choose an operation. `bad`: it could hurt. `care`: somebody has to think about it. */
+export interface Look {
+  code:
+    /** A read: it changes nothing, its name says that it changes something, its answer comes in pages, or as a list of any length. */
+    | 'only_reads' | 'may_change' | 'pages' | 'no_limit'
+    /** An action: the same call twice happens once, or it could happen twice. */
+    | 'same_key' | 'no_key'
+    /** Nothing takes it back, the file has no way back, or `way_back` says which operation looks like it. */
+    | 'final' | 'no_way_back' | 'way_back'
+    /** An amount without a highest one, where money goes, who may do what. */
+    | 'no_highest_amount' | 'bank_account' | 'rights'
+  level: 'good' | 'care' | 'bad'
+  /** Of `pages`, how many are on one. Of `way_back`, the place of the other operation. */
+  value?: number | string
+}
+/** An operation in the list from which a person chooses, with what to look at. `cannot`: why it can be no entry. */
+export interface OperationToChoose extends Operation { looks: Look[]; cannot: { code: LeftOutCode; text: string } | null }
+
+/** What the file says about the service as a whole. */
+export interface ServiceInFile {
+  title: string | null
+  form: FileForm
+  /** Of OpenAPI. Null for the others. */
+  version: string | null
+  addresses: string[]
+  /** The names of what the service wants to know who calls: `X-Api-Key`. Never a value. */
+  signIn: { in: string; name: string }[]
+  /** Secrets that stood in examples and are gone. */
+  taken: TakenOut[]
+}
+
 /** A point with the entry that it is about, for one list over all drafts. */
 export type EntryPoint = OpenPoint & { entry: { kind: EntryKind; id: string; title: string } | null }
 
 export interface OpenApiDrafts {
   ok: true
-  service: { title: string; version: string | null; openapi: string; addresses: string[] }
+  /** `openapi`: the version of the file. Null for a Postman collection and for cURL commands. */
+  service: { title: string; version: string | null; openapi: string | null; addresses: string[] }
+  /** Secrets that stood in examples of calls and are in no draft: where, and under which name. */
+  taken: TakenOut[]
   /** For `mergeDrafts`: objects, links, reads, actions. */
   finds: Find[]
   /** Everything that is open, the highest risk first. What concerns the whole service comes with `entry: null`. */
@@ -70,13 +105,36 @@ export function operationsIn(text: string): { ok: true; operations: Operation[] 
   return read.ok ? { ok: true, operations: operationsOf(read.file).operations.map(shown) } : read
 }
 
-/** Drafts for the operations of an OpenAPI file, 3.0 or 3.1. The same file and the same choice give the same result. */
+/** The same list with what to look at, and what the file says about the service. It takes longer, because each call is made once. */
+export function serviceIn(text: string): { ok: true; service: ServiceInFile; operations: OperationToChoose[]; missing: { path: string; text: string }[] } | OpenApiRefusal {
+  const read = readApiFile(text)
+  if (!read.ok) return read
+  const { file } = read
+  const { operations, missing } = operationsOf(file)
+  if (operations.length === 0 && missing.length === 0) return NOTHING_THERE
+  const drafts = new Drafts(file, operations, { text: '', ref: '', connection: '', readAt: '' })
+  const signIn = Object.values(fieldsOf(field(field(file.root, 'components'), 'securitySchemes')) ?? {}).flatMap((value) => {
+    const part = partOf(file.root, value)
+    if (!part.ok) return []
+    const [type, name] = [textOf(field(part.part, 'type')), cleanLine(field(part.part, 'name'), 100)]
+    return type === 'apiKey' && name !== undefined ? [{ in: textOf(field(part.part, 'in')) ?? 'header', name }] : type === 'http' ? [{ in: 'http', name: (textOf(field(part.part, 'scheme')) ?? 'basic').toLowerCase().slice(0, 40) }] : type === 'oauth2' || type === 'openIdConnect' ? [{ in: 'oauth2', name: 'oauth2' }] : []
+  })
+  return {
+    ok: true, missing,
+    service: { title: cleanLine(field(field(file.root, 'info'), 'title'), PACKAGE_LIMITS.title) ?? null, form: file.form, version: file.form === 'openapi' ? file.version : null, addresses: addressesOf(file), signIn: signIn.filter((one, index) => signIn.findIndex((other) => other.in === one.in && other.name === one.name) === index).slice(0, 20), taken: file.taken },
+    operations: operations.map((operation) => ({ ...shown(operation), ...drafts.lookAt(operation) })),
+  }
+}
+const NOTHING_THERE: OpenApiRefusal = { ok: false, code: 'nothing_there', message: 'This file describes no operation.' }
+const addressesOf = ({ root }: ApiFile): string[] => listOf(field(root, 'servers')).flatMap((server) => cleanLine(field(server, 'url'), 500) ?? []).slice(0, 20)
+
+/** Drafts for the operations of an OpenAPI file, a Postman collection or cURL commands. The same file and the same choice give the same result. */
 export async function draftFromOpenApi(input: FromOpenApi): Promise<OpenApiDrafts | OpenApiRefusal> {
   const read = readApiFile(input.text)
   if (!read.ok) return read
   const { operations, missing } = operationsOf(read.file)
   const possible = operations.filter(({ becomes, deprecated }) => becomes !== null && !deprecated)
-  if (operations.length === 0 && missing.length === 0) return { ok: false, code: 'nothing_there', message: 'This file describes no operation.' }
+  if (operations.length === 0 && missing.length === 0) return NOTHING_THERE
   if (input.choose === undefined && possible.length > MOST_WITHOUT_CHOICE) {
     return { ok: false, code: 'choose_first', message: `This file has ${possible.length} operations. Choose those that agents need: nobody can look at so many drafts.`, operations: operations.map(shown) }
   }
@@ -96,6 +154,18 @@ export async function draftFromOpenApi(input: FromOpenApi): Promise<OpenApiDraft
 
 const SMALLEST_LIMIT = { count_of: 'actions', max: 1, per: 'month', for: 'area' } as const
 
+/**
+ * The last look before a draft leaves: a description or a fixed value of a file can hold a key that somebody forgot in it, whatever the form of
+ * the file is. Only the values: a name is needed as it is.
+ */
+function cleanSaid(value: unknown): unknown {
+  if (typeof value === 'string') return cleanProse(value)
+  if (Array.isArray(value)) return value.map(cleanSaid)
+  return value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([name, one]) => [name, cleanSaid(one)])) : value
+}
+
+const cleaned = (entry: Entry): Entry => ({ ...entry, ...(cleanSaid({ content: entry.content, open: entry.open, ...(entry.quote === undefined ? {} : { quote: entry.quote }) }) as Pick<Entry, 'content' | 'open' | 'quote'>) })
+
 interface Taken { operation: ApiOperation; id: string; title: string; ready: ReadyCall }
 interface Entry { kind: EntryKind; place: string; quote: string | undefined; content: Record<string, unknown> & { id: string; title: string }; open: OpenPoint[] }
 
@@ -114,7 +184,7 @@ class Drafts {
   private readonly signInRoutes: ReadonlySet<string>
 
   constructor(private readonly file: ApiFile, private readonly operations: readonly ApiOperation[], private readonly input: FromOpenApi) {
-    this.calls = new Calls(file.root)
+    this.calls = new Calls(file.root, file.form !== 'openapi')
     this.records = recordsOf(this.calls.shapes, operations)
     for (const operation of operations) {
       if (!operation.deprecated) {
@@ -130,16 +200,50 @@ class Drafts {
   /** Takes one operation as a read or an action, or says why not. */
   take(operation: ApiOperation): { code: LeftOutCode; text: string } | null {
     if (this.takenOf.get(operation)) return null
-    if (operation.deprecated) return { code: 'deprecated', text: 'The file says that this operation goes away.' }
-    if (operation.becomes === null) return { code: 'other_method', text: `${operation.method} neither reads nor changes anything.` }
-    if (operation.becomes === 'action' && this.isSignIn(operation)) return { code: 'sign_in', text: 'This is the sign-in of the service. It belongs to the connection, and no agent needs it.' }
-    const ready = this.calls.of(operation)
-    if ('code' in ready) { this.takenOf.set(operation, null); return ready }
+    const ready = this.readyOf(operation)
+    if ('code' in ready) { if (operation.becomes !== null && !operation.deprecated && ready.code !== 'sign_in') this.takenOf.set(operation, null); return ready }
+    if (operation.becomes === null) throw new Error(operation.place)
     const ids = this.ids[operation.becomes]
     const id = freeId(idFrom(ownNameOf(operation), operation.becomes), ids)
     ids.add(id)
     this.takenOf.set(operation, { operation, id, title: operation.title, ready })
     return null
+  }
+
+  /** How the operation is called, or why it can be no entry. */
+  private readyOf(operation: ApiOperation): ReadyCall | { code: LeftOutCode; text: string } {
+    if (operation.deprecated) return { code: 'deprecated', text: 'The file says that this operation goes away.' }
+    if (operation.becomes === null) return { code: 'other_method', text: `${operation.method} neither reads nor changes anything.` }
+    if (operation.becomes === 'action' && this.isSignIn(operation)) return { code: 'sign_in', text: 'This is the sign-in of the service. It belongs to the connection, and no agent needs it.' }
+    return this.calls.of(operation)
+  }
+
+  /** What a person looks at before they choose this operation. */
+  lookAt(operation: ApiOperation): Pick<OperationToChoose, 'looks' | 'cannot'> {
+    const ready = this.readyOf(operation)
+    if ('code' in ready) return { looks: [], cannot: ready }
+    const { input, output, from, key } = ready
+    if (operation.becomes === 'read') {
+      const turns = Object.entries(from).filter(([, one]) => one.in === 'query' && TURNS_PAGES.test(one.name) && !ONLY_SORTS.test(one.name))
+      const sizes = turns.filter(([, one]) => PAGE_SIZE.test(one.name)).flatMap(([own]) => { const one = input.properties[own]!; return (one.type === 'integer' ? one.maximum : undefined) ?? Number(/When it is not given: (\d{1,7})\./.exec(one.description ?? '')?.[1] ?? Number.NaN) }).filter((one) => !Number.isNaN(one))
+      const looks: Look[] = [changingWord(operation.path, operation.name) === null ? { code: 'only_reads', level: 'good' } : { code: 'may_change', level: 'bad' }]
+      if (turns.length > 0) looks.push({ code: 'pages', level: 'good', ...(sizes[0] === undefined ? {} : { value: sizes[0] }) })
+      else if (isList(output)) looks.push({ code: 'no_limit', level: 'care' })
+      return { looks, cannot: null }
+    }
+    const { sort } = sortOf(operation.method, [partsOf(operation.path).filter((part) => !part.includes('{')).slice(-2).join(' '), operation.name ?? '', operation.title])
+    const names = Object.keys(input.properties)
+    const back = this.back(operation)
+    return {
+      looks: [
+        key ? { code: 'same_key', level: 'good' } : { code: 'no_key', level: 'bad' },
+        back ? { code: 'way_back', level: 'good', value: back.place } : sort === 'other' ? { code: 'no_way_back', level: 'care' } : { code: 'final', level: 'bad' },
+        ...(amountsIn(input).some((name) => !hasHighest(input, name)) ? [{ code: 'no_highest_amount', level: 'care' } as const] : []),
+        ...(names.some(isBankField) ? [{ code: 'bank_account', level: 'bad' } as const] : []),
+        ...(names.some(isRightsField) ? [{ code: 'rights', level: 'bad' } as const] : []),
+      ],
+      cannot: null,
+    }
   }
 
   private isSignIn({ path, raw }: ApiOperation): boolean {
@@ -158,15 +262,15 @@ class Drafts {
   }
 
   async result(leftOut: LeftOut[], chosen: number): Promise<OpenApiDrafts> {
-    const actions = [...this.takenOf.values()].filter((one): one is Taken => one?.operation.becomes === 'action').map((one) => this.action(one))
+    const actions = [...this.takenOf.values()].filter((one): one is Taken => one?.operation.becomes === 'action').map((one) => cleaned(this.action(one)))
     // The actions may have taken more reads, for their checks. A map gives its values in the order in which they came.
     const order = new Map(this.operations.map((operation, index) => [operation, index]))
-    const reads = [...this.takenOf.values()].filter((one): one is Taken => one?.operation.becomes === 'read').sort((a, b) => order.get(a.operation)! - order.get(b.operation)!).map((one) => this.read(one))
+    const reads = [...this.takenOf.values()].filter((one): one is Taken => one?.operation.becomes === 'read').sort((a, b) => order.get(a.operation)! - order.get(b.operation)!).map((one) => cleaned(this.read(one)))
     // Every object that the reads and the actions need is known now, and only between those there are links
     const { links: found, unclear } = linksBetween([...this.objects.keys()])
-    const objects = [...this.objects].map(([record, id]) => this.object(record, id, unclear.filter(({ from }) => from === record)))
-    const links = found.map((link) => this.link(link))
-    const { root, version } = this.file
+    const objects = [...this.objects].map(([record, id]) => cleaned(this.object(record, id, unclear.filter(({ from }) => from === record))))
+    const links = found.map((link) => cleaned(this.link(link)))
+    const { root, form, version, taken } = this.file
     const info = field(root, 'info')
     const entries = [...objects, ...links, ...reads, ...actions]
     const finds = await Promise.all(entries.map((entry) => this.find(entry)))
@@ -176,9 +280,10 @@ class Drafts {
       service: {
         title: cleanLine(field(info, 'title'), PACKAGE_LIMITS.title) ?? this.input.ref,
         version: cleanLine(field(info, 'version'), 100) ?? null,
-        openapi: version,
-        addresses: listOf(field(root, 'servers')).flatMap((server) => cleanLine(field(server, 'url'), 500) ?? []).slice(0, 20),
+        openapi: form === 'openapi' ? version : null,
+        addresses: addressesOf(this.file),
       },
+      taken,
       finds,
       open: [...this.aboutTheService(), ...points].sort(byRisk),
       leftOut,
@@ -561,6 +666,19 @@ function lastWord(path: string): string | null {
 /** The fields that look like an amount of money: `amount`, and `amount_money.amount` one level inside. */
 const amountsIn = (group: ObjectData, inside = ''): string[] =>
   Object.entries(group.properties).filter(([name]) => isMoneyName(name)).flatMap(([name, one]) => (one.type === 'integer' || (one.type === 'string' && one.format === 'decimal') ? [`${inside}${name}`] : one.type === 'object' && inside === '' ? amountsIn(one, `${name}.`) : []))
+
+/** Of an amount, whether the file says how high it can be. */
+function hasHighest(input: ObjectData, name: string): boolean {
+  let at: DataSchema | undefined = input
+  for (const part of name.split('.')) at = at?.type === 'object' ? at.properties[part] : undefined
+  return at !== undefined && 'maximum' in at && at.maximum !== undefined
+}
+
+/** Inputs that say how many come at once, and those that only sort. */
+const PAGE_SIZE = /^(?:count|first|limit|max_?results|page_?size|per_?page|size|take|\$?top)$/i
+const ONLY_SORTS = /^(?:direction|expand|fields|include|order|order_?by|pretty|sort|sort_?(?:by|order))$/i
+/** A list, alone or as the one list in a page. */
+const isList = (output: DataSchema | null): boolean => output?.type === 'array' || (output?.type === 'object' && Object.keys(output.properties).length <= 8 && Object.values(output.properties).filter((one) => one.type === 'array' && one.items.type === 'object').length === 1 && !Object.keys(output.properties).some((name) => /^(?:id|uuid|key|number)$/i.test(name)))
 
 const SAID_ONCE: ReadonlySet<string> = new Set(['currency', 'smallest_unit', 'long_number', 'longest_number'])
 /** The notes about an answer without those that the draft of its object says already about the same field. */

@@ -46,12 +46,12 @@ export function titleOf(name: string): string {
   return words === '' ? name : words[0]!.toUpperCase() + words.slice(1)
 }
 
-/** A name that an input can have: `page[size]` becomes `page_size`. It is another one than those in `taken`. */
-export function inputName(name: string, taken: ReadonlySet<string>): string {
+/** A name that an input can have: `page[size]` becomes `page_size`. It is another one than those in `taken`. `counted` knows where to go on counting. */
+export function inputName(name: string, taken: ReadonlySet<string>, counted = new Map<string, number>()): string {
   const plain = (/^[0-9]/.test(name) ? `_${name}` : name).replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+(?=[A-Za-z])|_+$/g, '').slice(0, PACKAGE_LIMITS.fieldName - 4)
   const wanted = plain === '' || fieldNameProblem(plain) !== null ? `field_${plain}`.replace(/_+$/, '') : plain
   if (!taken.has(wanted)) return wanted
-  for (let number = 2; ; number++) if (!taken.has(`${wanted}_${number}`)) return `${wanted}_${number}`
+  for (let number = counted.get(wanted) ?? 2; ; number++) if (!taken.has(`${wanted}_${number}`)) { counted.set(wanted, number + 1); return `${wanted}_${number}` }
 }
 
 /** `is` for one, and `are` for several. */

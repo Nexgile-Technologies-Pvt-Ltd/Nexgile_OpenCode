@@ -1,8 +1,9 @@
 /** The sentences of a draft: what was left out, what was guessed, and what only the person who is responsible can answer. */
 import type { OpenPoint, Risk } from '../entry/index.ts'
 import type { CallNote } from './operations.ts'
+import type { TakenOut } from './requests.ts'
 import type { Note, NoteCode } from './shapes.ts'
-import { agree, sayNames } from './words.ts'
+import { agree, cleanLine, sayNames } from './words.ts'
 
 /** Left out by these, so a call that needs the field cannot be made. */
 const LEFT_OUT: ReadonlySet<NoteCode> = new Set(['circle', 'no_names', 'bad_name', 'too_deep', 'too_many', 'missing_part', 'file', 'longest_number'])
@@ -60,8 +61,20 @@ export function pointOfCall(note: CallNote): OpenPoint {
     case 'body_ignored': return warning('input', 'middle', 'The file describes something that is sent with this read. A read only has an address, so the draft leaves it out.')
     case 'too_many_inputs': return warning('input', 'low', `There are more inputs than a draft can hold. These are left out: ${sayNames(note.names)}.`)
     case 'answer_unknown': return { kind: 'question', code: note.code, field: 'output', risk: 'middle', text: 'What comes back? The file does not name the fields of the answer, and a read has to say them.' }
+    case 'from_example': return { kind: 'question', code: note.code, field: 'input', risk: 'middle', text: 'This comes from an example and not from a description. What else can be sent, what can be left out, and which values are possible?' }
     case 'answer_is_no_group': return warning('output', 'low', 'The answer is a list or a single value. The answer of an action is a group of fields, so the draft leaves it out.')
     case 'later': return { kind: 'question', code: note.code, field: 'check.late', risk: 'middle', text: 'The service answers "accepted" and does the work later. After what time is it done for certain?' }
     case 'renamed': return warning('input', 'low', `${sayNames(note.names)} ${agree(note.names, 'has another name', 'have other names')} here, because a field cannot be called so, or because two inputs would have the same name. The service gets the right one.`)
   }
+}
+
+const PLACES: Readonly<Record<TakenOut['where'], (name: string) => string>> = {
+  header: (name) => `the header ${name}`, query: (name) => `"${name}" in the address`, path: () => 'a part of the address', address: (name) => (name === 'user' ? 'a name and a password in the address' : 'the address itself'),
+  body: (name) => (name === '' ? 'the body' : `the field "${name}"`), cookie: () => 'the cookies', account: (name) => (name === 'user' ? 'a name and a password' : `the sign-in (${name})`),
+}
+/** Which keys stood in the examples of a file, for one sentence. Empty when there was none. */
+export const sayTaken = (taken: readonly TakenOut[], most = 8): string => {
+  const places = [...new Set(taken.map(({ where, name }) => PLACES[where](cleanLine(name, 60) ?? '?')))]
+  if (places.length === 0) return ''
+  return `Keys and passwords were taken out of ${[...places.slice(0, most), ...(places.length > most ? [`${places.length - most} more places`] : [])].join(', ')}. They belong to the connection, and no draft holds them.`
 }

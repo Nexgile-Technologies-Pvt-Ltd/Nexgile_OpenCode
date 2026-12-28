@@ -1,8 +1,14 @@
 /**
- * An OpenAPI file as it was handed in: its text becomes plain values, and a `$ref` is followed inside this one file. Nothing is ever
- * fetched: a reference to another file or to an address is said to be missing.
+ * The description of a service as it was handed in: its text becomes plain values, and a `$ref` is followed inside this one file. Nothing is
+ * ever fetched: a reference to another file or to an address is said to be missing.
+ *
+ * OpenAPI 2.0, a Postman collection and a cURL command get the form of OpenAPI 3 here, so that all of them are drafted by the same code.
  */
 import { parseDocument } from 'yaml'
+import { looksLikeCurl, readCurl, type CurlRefusal } from './curl.ts'
+import { postmanVersion, requestsOfPostman } from './postman.ts'
+import { apiOfRequests, type TakenOut } from './requests.ts'
+import { fromSwagger } from './swagger.ts'
 
 export type Value = null | boolean | number | string | Value[] | Fields
 export interface Fields {
@@ -20,20 +26,32 @@ export const MOST_CHARACTERS = 40_000_000
 /** YAML takes a hundred times longer to read than JSON. */
 export const MOST_CHARACTERS_OF_YAML = 8_000_000
 
-export type FileRefusal = 'empty' | 'too_large' | 'not_readable' | 'not_openapi' | 'other_version'
+export type FileRefusal = 'empty' | 'too_large' | 'not_readable' | 'not_openapi' | 'other_version' | CurlRefusal
+/** What a service can be described with. */
+export type FileForm = 'openapi' | 'postman' | 'curl'
+
+/** What the drafts call a file: its name without the folders and without `.json`. The same for the commands and for Studio, because each entry holds it. */
+export const nameOfFile = (path: string): string => path.split(/[/\\]/).at(-1)!.replace(/\.(?:json|ya?ml)$/i, '')
 
 export interface ApiFile {
   root: Fields
-  /** `3.0.3`, `3.1.0`. */
+  form: FileForm
+  /** Of OpenAPI: `2.0`, `3.0.3`, `3.1.0`. The others are read as 3.0. */
   version: string
+  /** Keys that stood in the examples and are gone. A description has none. */
+  taken: TakenOut[]
 }
 
 const refuse = (code: FileRefusal, message: string) => ({ ok: false as const, code, message })
 
-/** Reads the text of an OpenAPI file, JSON or YAML. It never throws. Of a name that is there twice, the last one counts, as for other readers. */
+/** Examples of calls as the file of a service. */
+const fromExamples = (form: FileForm, title: string, { requests, taken }: { requests: Parameters<typeof apiOfRequests>[1]; taken: TakenOut[] }): { ok: true; file: ApiFile } => ({ ok: true, file: { root: apiOfRequests(title, requests), form, version: '3.0.3', taken } })
+
+/** Reads the text of an OpenAPI file, JSON or YAML, of a Postman collection, or of cURL commands. It never throws. Of a name that is there twice, the last one counts, as for other readers. */
 export function readApiFile(text: string): { ok: true; file: ApiFile } | { ok: false; code: FileRefusal; message: string } {
   const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
   if (clean.trim() === '') return refuse('empty', 'This file is empty.')
+  if (looksLikeCurl(clean)) { const read = readCurl(clean); return read.ok ? fromExamples('curl', '', read) : read }
   if (clean.length > MOST_CHARACTERS) return refuse('too_large', `This file has ${clean.length} characters. At most ${MOST_CHARACTERS} can be read.`)
   let root: unknown
   let why = ''
@@ -53,11 +71,15 @@ export function readApiFile(text: string): { ok: true; file: ApiFile } | { ok: f
   }
   if (root === undefined) return refuse('not_readable', `This file is neither JSON nor YAML.${why}`)
   const fields = fieldsOf(root)
+  const collection = fields && postmanVersion(fields)
+  if (collection === 'v1') return refuse('other_version', 'This Postman collection is written in version 1. Export it again as version 2.1.')
+  if (collection === 'v2') { const read = requestsOfPostman(fields!); return fromExamples('postman', read.title, read) }
   const named = field(fields, 'openapi') ?? field(fields, 'swagger')
-  if (!fields || (typeof named !== 'string' && typeof named !== 'number')) return refuse('not_openapi', 'This file does not describe a service with OpenAPI: it has no field "openapi".')
+  if (!fields || (typeof named !== 'string' && typeof named !== 'number')) return refuse('not_openapi', 'This file does not describe a service: it is no OpenAPI file, no Postman collection and no cURL command.')
   const version = String(named)
-  if (!/^3(\.\d+){0,2}(-.*)?$/.test(version)) return refuse('other_version', `This file is written in version ${version.slice(0, 20)}. OpenAPI 3.0 and 3.1 can be read. Most tools of the service can save it as 3.0, or a converter can.`)
-  return { ok: true, file: { root: fields, version } }
+  if (/^2(\.0){0,2}$/.test(version) && field(fields, 'swagger') !== undefined) return { ok: true, file: { root: fromSwagger(fields), form: 'openapi', version: '2.0', taken: [] } }
+  if (!/^3(\.\d+){0,2}(-.*)?$/.test(version)) return refuse('other_version', `This file is written in version ${version.slice(0, 20)}. OpenAPI 2.0, 3.0 and 3.1 can be read. Most tools of the service can save it as 3.0, or a converter can.`)
+  return { ok: true, file: { root: fields, form: 'openapi', version, taken: [] } }
 }
 
 export type MissingWhy = 'address' | 'other_file' | 'not_there' | 'circle'

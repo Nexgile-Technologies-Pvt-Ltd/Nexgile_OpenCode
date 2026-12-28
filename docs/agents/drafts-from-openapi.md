@@ -1,10 +1,10 @@
 # Drafts from the description of a service
 
-An OpenAPI file says what a service can do. This turns it into drafts for the [business map](business-map.md): its objects, the links between them, its reads and its actions (ONT-3, #1389). The file does not say what may be repeated, what cannot be taken back and who has to say yes, so each draft is careful and brings its questions along. No model reads the file, nothing is loaded from the network, and the service is never called.
+An OpenAPI file says what a service can do. This turns it into drafts for the [business map](business-map.md): its objects, the links between them, its reads and its actions (ONT-3, #1389). A Postman collection and cURL commands work too: they show calls and describe none, so more is asked ([below](#from-examples-of-calls)). The file does not say what may be repeated, what cannot be taken back and who has to say yes, so each draft is careful and brings its questions along. No model reads the file, nothing is loaded from the network, and the service is never called.
 
 ## Use it
 
-Save the description as a file, JSON or YAML, version 3.0 or 3.1. The first line lists its operations, the second drafts those that fit a pattern:
+Save the description as a file, JSON or YAML, version 2.0 ("Swagger"), 3.0 or 3.1. A Postman collection of version 2.0 or 2.1 and a text with cURL commands are read in the same way. The first line lists its operations, the second drafts those that fit a pattern:
 
 ```sh
 bun run apps/agent-runtime/src/main.ts draft-map --openapi ledgerly.json
@@ -20,6 +20,8 @@ const list = operationsIn(text)                       // place, title, group, re
 const drafts = await draftFromOpenApi({ text, ref: 'ledgerly', connection: 'ledgerly', readAt, choose: ['POST /refunds', 'GET /invoices'] })
 if (drafts.ok) await mergeDrafts(map, drafts.finds, { kind: 'program', name: 'from-openapi' }, readAt)
 ```
+
+`serviceIn(text)` gives the same list as `operationsIn` with what to look at before somebody chooses ([below](#what-to-look-at)), and what the file says about the service.
 
 `choose` is needed when the file has more than 200 operations: nobody can look at so many drafts. `owner`, `valid` and `approval` fill in what a person already said for all of them, and then they are not asked again. The answer has the `finds` for the map, all points that are `open` with the highest risk first, and what was `leftOut` with the reason. A file that cannot be read gives a `code` and a sentence, never an error that is thrown.
 
@@ -38,6 +40,33 @@ if (drafts.ok) await mergeDrafts(map, drafts.finds, { kind: 'program', name: 'fr
 **Every action** is drafted as `effect: final` with `undo: null`, a yes for every call, and at most one call in a month for the whole area. That holds whatever the file says. When something looks like the way back (`/cancel`, `/unlock`, `DELETE`), it is a guess beside the draft, and a person decides.
 
 A draft is no finished entry. Who approves, who is responsible, from when it holds and often the check afterwards are missing until a person fills them in, and the check of the package says so.
+
+## What to look at
+
+`serviceIn` says about each operation what a person should know before they choose it. It makes the call as the draft does, so the list never says something else than the draft.
+
+| Code | Says |
+| --- | --- |
+| `only_reads`, `may_change` | It changes nothing, or it is a `GET` whose name says that it does |
+| `pages`, `no_limit` | The answer comes in pages, with how many on one, or it is a list of any length |
+| `same_key`, `no_key` | The same call twice happens once, or it could happen twice |
+| `way_back`, `no_way_back`, `final` | Which operation looks like the way back, that the file has none, or that nothing can take it back |
+| `no_highest_amount` | It takes an amount, and the file names no highest one |
+| `bank_account`, `rights` | It changes where money goes, or who may do what |
+
+An operation that can be no entry has `cannot` with the reason in its place.
+
+## From examples of calls
+
+A cURL command, or a request of a Postman collection, shows one call that somebody made. The draft is made of what stands there:
+
+- **Every key goes first**, before anything else looks at the text: the sign-in, cookies, a name and a password in the address, everything whose name says that it is a secret, and everything that looks like one, whatever its name is. The result names the places (`taken`) and never a value. `readCurl(text)` also gives the command as it can be shown and kept, with `••••` in the place of each key.
+- A part of the address that looks like the number of one thing becomes an input: `/invoices/inv-1001/refund` is `/invoices/{invoiceId}/refund`. A variable such as `$ID`, `%ID%` or `{{id}}` is one too.
+- The type of each input follows from its value, and a harmless value stands in its description ("For example: inv-1001"). A name, an address, a phone number and a long text do not.
+- An example cannot say which fields can be left out and what else they can hold. The point `from_example` asks it. Several examples of the same call are one entry, and only what all of them have is needed.
+- An answer is known only when the collection holds one. Without it, `answer_unknown` asks.
+
+cURL commands are read as bash, the command prompt of Windows and PowerShell write them, with any kind of line ends, up to 200 in one text. They are never run, and a file that one names (`--data-binary @refund.json`) is not opened: the draft asks what is in it. Of a collection, its programs, its variables with keys and the values of its sign-in are not read.
 
 ## Links between the objects
 
@@ -64,6 +93,7 @@ On three large public files this gives 82 links: 64 in the one of a payment serv
 | `who_approves`, `limit`, `same_order` | Who says yes, how much and how often, and when two calls are the same order |
 | `check`, `later` | How one sees afterwards that it happened, and after what time |
 | `repeat` | Does the service notice when the same call comes twice? |
+| `from_example` | The inputs come from an example: which can be left out, and what else can stand there? |
 | `failed_answer` | An answer with a good code and `ok: false` or `error` |
 | `two_ways` | Two routes that do the same, such as `POST /refunds` and `POST /invoices/{id}/refund` |
 | `bank_account`, `rights` | It changes where money goes, or who may do what |
@@ -95,8 +125,8 @@ A draft takes every answer that the file allows, except where it can have only o
 
 - **JSON only.** An operation that takes a form or a file, or a read that answers with something else, is left out with the reason. Stripe's file, for example, takes forms in every `POST`.
 - **One file.** A `$ref` to another file or to an address is not followed; the draft says what is missing. Most tools for OpenAPI can put all parts into one file ("bundle").
-- **OpenAPI 2.0 ("Swagger") is refused.** Converters to 3.0 exist.
+- A Postman collection of version 1 is refused: export it again as 2.1. So is a description of version 1.x.
 - A path with `?` or `#` in it, as some files use for variants, cannot be called.
-- Up to 40 million characters of JSON, or 8 million of YAML, which takes far longer to read.
+- Up to 40 million characters of JSON, or 8 million of YAML, which takes far longer to read. cURL commands: 1 million.
 - **An object inside another one gives no link.** An invoice with `customer: { id, name }` holds the number one level below, and a link names only fields of the object itself. The same goes for a list of numbers, `customerIds`.
 - Names are read in English. In another language, the paths still tell what belongs together, but fewer guesses are made and more is asked.

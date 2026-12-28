@@ -1,11 +1,16 @@
 /**
- * Drafts of objects, reads and actions from the OpenAPI file of a service (ONT-3, docs/agents/drafts-from-openapi.md).
+ * Drafts of objects, reads and actions from the OpenAPI file of a service, a Postman collection or cURL commands (ONT-3, CNX-12,
+ * docs/agents/drafts-from-openapi.md).
  *
- *   const list = operationsIn(text)                                        // for a person who chooses
+ *   const list = operationsIn(text)                                        // for a person who chooses; `serviceIn` also says what to look at
  *   const drafts = await draftFromOpenApi({ text, ref: 'ledgerly', connection: 'ledgerly', readAt })
  *   if (drafts.ok) await mergeDrafts(map, drafts.finds, { kind: 'program', name: 'from-openapi' }, readAt)
  */
-export { draftFromOpenApi, MOST_CHOSEN, MOST_WITHOUT_CHOICE, operationsIn } from './draft.ts'
-export type { EntryPoint, FromOpenApi, LeftOut, LeftOutCode, OpenApiDrafts, OpenApiRefusal } from './draft.ts'
-export type { FileRefusal } from './file.ts'
+export { draftFromOpenApi, MOST_CHOSEN, MOST_WITHOUT_CHOICE, operationsIn, serviceIn } from './draft.ts'
+export type { EntryPoint, FromOpenApi, LeftOut, LeftOutCode, Look, OpenApiDrafts, OpenApiRefusal, OperationToChoose, ServiceInFile } from './draft.ts'
+export { looksLikeCurl, readCurl, type CurlCommands } from './curl.ts'
+export { MOST_CHARACTERS, MOST_CHARACTERS_OF_YAML, nameOfFile, type FileForm, type FileRefusal } from './file.ts'
+export { HIDDEN } from './keep-out.ts'
+export { sayTaken } from './points.ts'
 export type { Operation } from './operations.ts'
+export type { TakenOut } from './requests.ts'

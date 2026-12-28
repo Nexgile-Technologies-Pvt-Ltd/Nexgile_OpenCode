@@ -15,18 +15,21 @@ describe('which files can be read', () => {
     expect(code('openapi: 3.1.1\npaths: {}\n')).toBe('3.1.1')
     // YAML makes a number of it.
     expect(code('openapi: 3.0\n')).toBe('3')
+    expect(code('swagger: 2.0\n')).toBe('2.0')
+    expect(code('{"swagger":"2.0","paths":{}}')).toBe('2.0')
   })
 
   test.each([
     ['', 'empty'], [' \n\t', 'empty'], ['{"openapi": "3.1.0"', 'not_readable'], ['a: b: c', 'not_readable'], ['<html><body>Sign in</body></html>', 'not_openapi'], ['just words', 'not_openapi'], ['[]', 'not_openapi'], ['null', 'not_openapi'],
-    ['{"asyncapi":"3.0.0"}', 'not_openapi'], ['{"openapi":true}', 'not_openapi'], ['{"swagger":"2.0"}', 'other_version'], ['{"openapi":"4.0.0"}', 'other_version'], ['{"openapi":"3.1.0 and more"}', 'other_version'],
+    ['{"asyncapi":"3.0.0"}', 'not_openapi'], ['{"openapi":true}', 'not_openapi'], ['{"swagger":"1.2"}', 'other_version'], ['{"openapi":"2.0"}', 'other_version'], ['{"openapi":"4.0.0"}', 'other_version'], ['{"openapi":"3.1.0 and more"}', 'other_version'],
   ])('%p is refused as %p', (file, wanted) => { expect(code(file)).toBe(wanted) })
 
   test('says what is wrong in words, with the place of a mistake in YAML', () => {
     const read = readApiFile('openapi: 3.1.0\npaths: {a: [}\n')
     expect(read).toMatchObject({ ok: false, code: 'not_readable' })
     expect((read as { message: string }).message).toMatch(/^This file is neither JSON nor YAML\. .+ \(at character \d+\)$/)
-    expect((readApiFile('{"swagger":"2.0"}') as { message: string }).message).toContain('version 2.0')
+    expect((readApiFile('{"swagger":"1.2"}') as { message: string }).message).toContain('version 1.2')
+    expect((readApiFile('<html><body>Sign in</body></html>') as { message: string }).message).toBe('This file does not describe a service: it is no OpenAPI file, no Postman collection and no cURL command.')
   })
 
   test('refuses what is too large before it reads it', () => {
