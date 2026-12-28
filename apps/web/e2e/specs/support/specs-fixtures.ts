@@ -19,6 +19,7 @@
  *   `viewer@acme.test` play the Editor, Commenter and Viewer parts, `admin@acme.test` an organisation admin.
  * - `createProject`, `addProjectMember`, `createSpec`: SPC-01's routes through `@nexgile/platform-client`'s `client.call`
  *   as the organisation's owner (the owner's `page.request`), or as `as` (a member's page) when given.
+ * - `switchNewScreensOn(team)`: the new screens of Specs for this organisation. Off is what every other test sees.
  * - `openSpec(page, team, projectKey, specSlug, doc?)`: the spec's page, once it shows the spec.
  * - `openShown(page, team, url, ready)` and `reloadShown(page, team, ready)`: a load of a page until `ready` shows,
  *   loaded again when a runner's network change on the machine cut a module short (`../../support/load.ts`), with the
@@ -33,6 +34,7 @@
  */
 import type { APIRequestContext, Browser, BrowserContext, Locator, Page, Request } from '@playwright/test'
 import type { ApiTokenScope, CreateSpecProjectRequest, CreateSpecRequest, PlatformClient, Spec, SpecProjectDetail, SpecProjectMember, SpecsRole } from '@nexgile/platform-client'
+import { setFlag } from '../../support/admin.ts'
 import { expect, test as base, type FakeGithubHelpers, type TestOrg } from '../../support/fixtures.ts'
 import { ConsoleGuard } from '../../support/guards.ts'
 import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED, rescueCutLoads } from '../../support/load.ts'
@@ -146,6 +148,9 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
     for (const person of opened) person.consoleGuard.check()
   },
 })
+
+/** The new screens of Specs (UIK-1) for this organisation only. A page that is open already changes over within a minute: load it again. */
+export const switchNewScreensOn = (team: Pick<SpecsTeam, 'orgSlug'>): Promise<string> => setFlag('specs.new_screens', '--allow-org', team.orgSlug)
 
 /** The platform client as the team's owner, or as the person on `as`. */
 export function clientOf(team: SpecsTeam, as?: Page | SpecsPerson): PlatformClient {

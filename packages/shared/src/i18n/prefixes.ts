@@ -385,6 +385,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   rules: 'specs',
   // RUL-3: rules sent to the people who know them.
   ruleChecks: 'specs',
+  // Plan #1848: the lists of one line for each thing (UIK-4).
+  rows: 'specs',
   // IMP-7: what looks wrong and somebody relies on.
   oddities: 'specs',
   // RUL-5: questions to a person who knows the work.

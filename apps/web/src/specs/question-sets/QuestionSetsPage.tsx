@@ -3,11 +3,13 @@
  * yet, several of which go out in one step, the ones people are answering, with how far they are, and the closed ones. What
  * the answers came to is one page on. Who may edit the project's documents sees it.
  */
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { QuestionSetSummary, SpecProjectDetail } from '@nexgile/platform-client'
 import { MessageCircleQuestion } from 'lucide-react'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
+import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { useLoaded } from '../../settings/components/use-loaded'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -19,6 +21,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { dayWords } from '../deputies/model'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { questionAnswersPath, questionSetPath } from '../paths'
@@ -29,6 +32,7 @@ import { SendSetsDialog } from './dialogs'
 import { answersSearch, GAP_WORDS, gapsBesideDate, lacksDate, partsOf, questionSetsProblem } from './model'
 import { SetStateBadge, useSetFacts } from './parts'
 import type { Place } from './SetFields'
+import { SetRows } from './SetRows'
 
 export interface SetRowProps {
   set: QuestionSetSummary
@@ -130,20 +134,26 @@ function Sets({ org, project, client }: { org: CurrentOrg; project: SpecProjectD
   const agent = useTopicsAgent(org.orgId)
   const { state, reload, refresh } = useLoaded(`question-sets:${project.id}`, () => client.call('specs.questionSets.list', { params }))
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
+  const newScreens = useNewScreens()
+  const heading = useRef<HTMLHeadingElement>(null)
   const [sending, setSending] = useState<QuestionSetSummary[] | null>(null)
+  const [ending, setEnding] = useState<{ how: 'close' | 'delete'; set: QuestionSetSummary } | null>(null)
   const [said, setSaid] = useState('')
   useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'question_set.changed' || event.type === 'open_point.changed', refresh)
   const list = state.status === 'ready' ? state.data : null
   const propose = (from: Element) => askForQuestions(params, t('specs.questionSets.agent.request'), from)
   const newSet = <ShellLink href={questionSetPath(org.slug, project.key, null)} className={PRIMARY_BUTTON_CLASS} data-set-new="">{t('specs.questionSets.new')}</ShellLink>
+  /** What the page is for is said while it is empty; then the rows begin high up. */
+  const isShort = newScreens && list !== null && list.items.length > 0
+  const lists = { at, chosen, onChosen: setChosen, onSend: () => setSending(list?.items.filter((s) => chosen.has(s.id) && s.sentAt === null) ?? null) }
   const byAgent = agent && <SecondaryButton onClick={(event) => propose(event.currentTarget)} data-sets-agent="">{t('specs.questionSets.agent.open')}</SecondaryButton>
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="questionSets">
-      <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-5" data-question-sets={state.status}>
-        <div className="specs-intro flex min-w-0 flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
-            <h2 id={`${id}-title`} tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none" data-set-heading="">{t('specs.questionSets.title')}</h2>
-            <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.questionSets.intro')}</p>
+      <section aria-labelledby={`${id}-title`} className={`flex min-w-0 flex-col ${isShort ? 'gap-2.5' : 'gap-5'}`} data-question-sets={state.status}>
+        <div className={isShort ? 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2' : 'specs-intro flex min-w-0 flex-wrap items-start justify-between gap-3'}>
+          <div className={`flex min-w-0 flex-1 flex-col gap-1 ${isShort ? 'basis-52' : 'basis-80'}`}>
+            <h2 ref={heading} id={`${id}-title`} tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none" data-set-heading="">{t('specs.questionSets.title')}</h2>
+            {!isShort && <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.questionSets.intro')}</p>}
           </div>
           {list && list.items.length > 0 && (
             <div className="flex min-w-0 flex-wrap gap-2">
@@ -165,7 +175,9 @@ function Sets({ org, project, client }: { org: CurrentOrg; project: SpecProjectD
             <div className="flex flex-wrap justify-center gap-2">{newSet}{byAgent}</div>
           </ProjectEmpty>
         )}
-        {list && list.items.length > 0 && <SetLists items={list.items} at={at} chosen={chosen} onChosen={setChosen} onSend={() => setSending(list.items.filter((s) => chosen.has(s.id) && s.sentAt === null))} />}
+        {list && list.items.length > 0 && (newScreens
+          ? <SetRows {...lists} items={list.items} onAction={(what, set) => (what === 'send' ? setSending([set]) : setEnding({ how: what, set }))} />
+          : <SetLists {...lists} items={list.items} />)}
       </section>
       {sending && (
         <SendSetsDialog
@@ -180,9 +192,34 @@ function Sets({ org, project, client }: { org: CurrentOrg; project: SpecProjectD
             setChosen(new Set())
             setSending(null)
             setSaid(t('specs.questionSets.said.sent', { count: sent.people }))
+            // "Send" is gone with what was chosen, and the row went on to the others
+            if (newScreens) focusSoon(() => heading.current)
             refresh()
           }}
         />
+      )}
+      {ending && (
+        <ConfirmDialog
+          name={`${ending.how}-question-set`}
+          danger={ending.how === 'delete'}
+          {...(ending.how === 'delete'
+            ? { title: t('specs.questionSets.remove.title'), description: t('specs.questionSets.remove.text'), confirmLabel: t('specs.questionSets.remove.open'), busyLabel: t('specs.questionSets.remove.busy') }
+            : { title: t('specs.questionSets.close.title'), description: t(ending.set.answers < ending.set.asked ? 'specs.questionSets.close.missing' : 'specs.questionSets.close.text'), confirmLabel: t('specs.questionSets.close.open'), busyLabel: t('specs.questionSets.close.busy') })}
+          describe={questionSetsProblem}
+          onClose={() => {
+            setEnding(null)
+            refresh()
+          }}
+          onConfirm={async () => {
+            const { how, set } = ending
+            await client.call(how === 'delete' ? 'specs.questionSets.delete' : 'specs.questionSets.close', { params: { ...params, setId: set.id } })
+            setEnding(null)
+            setSaid(t(how === 'delete' ? 'specs.questionSets.said.deleted' : 'specs.questionSets.said.closed', { title: set.title }))
+            refresh()
+          }}
+        >
+          <p className="text-label-sm font-medium wrap-anywhere" dir="auto">{ending.set.title}</p>
+        </ConfirmDialog>
       )}
     </ProjectFrame>
   )

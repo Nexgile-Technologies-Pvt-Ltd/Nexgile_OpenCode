@@ -2,6 +2,8 @@
 
 Every new screen of Specs is put together from the same few pieces, so that a person who knows one screen knows the others.
 Each piece is tested once, for contrast, keyboard, screen readers and phones. This page says when to use which one, and when not.
+A page asks `useNewScreens()` (`apps/web/src/specs/hooks/useNewScreens.ts`) whether it draws the new screens: the switch
+`specs.new_screens` ([kill switches](../runbooks/kill-switches.md)).
 
 `/dev/pieces` shows the small ones in all their states, in the light and the dark theme beside each other. The page is only in a
 development build (`bun run local:dev --detach --local-db`, then http://localhost:5180/dev/pieces).
@@ -23,3 +25,41 @@ A press on a button of a card or an empty page may give back a promise. Until it
 no button of the piece can be pressed again. What went wrong is for the page to say.
 
 An `AlertCard` that comes while the page is open gets `appeared`: a screen reader then reads it out once, without interrupting.
+
+## Rows of one line
+
+`RowList` (`apps/web/src/specs/components/RowList.tsx`) is a list with one quiet line for each thing. Use it for every list of things that a
+person opens or acts on. Not for a table whose cells are changed in place (`TableView`), and not for texts that have to be read whole.
+
+What stands in a line, from the start to the end:
+
+| Part | What for | When there is little room |
+|---|---|---|
+| `symbol` | what kind of thing it is | stays |
+| `name` | a link (`href`), or a button (`onOpen`); with both, a plain press does `onOpen` and the address is for another tab | cut last, the whole name in a tooltip |
+| `second` | more about it, in grey | cut, then left out |
+| `chips` | at most two: a state, a kind | the second is left out first |
+| `facts` | at most two short facts at the right end: a day, a number, a person | left out before the chips |
+| `actions` | everything that can be done with it, in the menu at the end | stays |
+
+What is left out on a small screen must stand on the page that the row opens. A row is 32 pixels high, 40 for a finger. The menu shows while
+somebody is at the row, and always for a finger. The right button, or the key for menus, opens the same one.
+
+**An action** has words that begin with a verb and an `href` or a `run`. When `run` gives a promise, the row waits: its button turns, a second
+press does nothing. When the promise is refused, the row says why below its line (`problemOf` finds the words), until the next action. An action
+that asks first opens a dialog and gives no promise. Put what takes something away last, `danger` and `apart`.
+
+**Choosing** is there when the page gives `chosen` and `onChosen`. A box takes the place of the symbol while somebody is at the row, and in all
+rows once something is chosen. The page shows what can be done with the chosen ones, above the list.
+
+| Key | What it does |
+|---|---|
+| Tab | enters the list at the row where somebody was, and leaves it |
+| Up, Down, Page Up, Page Down, Home, End | another row |
+| Right, Left | the menu of the row, and back to its name |
+| Enter | opens |
+| Space, with Shift | chooses the row; all rows between |
+| Escape | lets go of what is chosen |
+
+When a row goes away, the one that takes its place has the focus. A list with more than 200 rows draws only the ones in view; give `rowOf` the
+same function on every drawing (`useCallback`) then. The first page with rows is [Questions for people](question-sets.md).

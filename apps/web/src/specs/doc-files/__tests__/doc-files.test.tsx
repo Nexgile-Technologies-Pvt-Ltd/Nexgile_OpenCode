@@ -113,7 +113,7 @@ describe('the request', () => {
     expect(sent.map((s) => s.body)).toEqual([{ format: 'pdf', include: [], timeZone: expect.any(String), of: { module: 'complete', folderId: SPEC_ID } }])
     // the specs of a folder have approvals and sources
     expect(partsFor(folder)).toEqual(['comments', 'suggestions', 'approvals', 'sources'])
-    const html = render(createElement(FileChoices, { target: folder, format: 'docx', include: new Set(), module: 'complete', disabled: false, onFormat: () => {}, onInclude: () => {}, onModule: () => {} }))
+    const html = render(createElement(FileChoices, { target: folder, format: 'docx', include: new Set<DocumentFilePart>(), module: 'complete', disabled: false, onFormat: () => {}, onInclude: () => {}, onModule: () => {} }))
     expect(html).toContain('The file holds the folder 2.1 Checkout with everything in it.')
     expect(html).toContain('Everything in the folder')
   })
