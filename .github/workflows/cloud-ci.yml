@@ -39,6 +39,7 @@ on:
       - "packages/core/**"
       - "packages/curry/**"
       - "packages/db/**"
+      - "packages/feedback-button/**"
       - "packages/pi-agent-server/**"
       - "packages/platform-client/**"
       - "packages/protocol/**"

@@ -356,6 +356,7 @@
         "@nexgile/agent-ontology": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/app-ui": "workspace:*",
+        "@nexgile/feedback-button": "workspace:*",
         "@nexgile/platform-client": "workspace:*",
         "@nexgile/shared": "workspace:*",
         "@nexgile/spec-editor": "workspace:*",
@@ -593,6 +594,10 @@
         "@nexgile/redaction": "workspace:*",
         "postgres": "4.3.0",
       },
+    },
+    "packages/feedback-button": {
+      "name": "@nexgile/feedback-button",
+      "version": "1.0.0",
     },
     "packages/pi-agent-server": {
       "name": "@nexgile/pi-agent-server",
@@ -1531,6 +1536,8 @@
     "@nexgile/db": ["@nexgile/db@workspace:packages/db"],
 
     "@nexgile/electron": ["@nexgile/electron@workspace:apps/electron"],
+
+    "@nexgile/feedback-button": ["@nexgile/feedback-button@workspace:packages/feedback-button"],
 
     "@nexgile/pi-agent-server": ["@nexgile/pi-agent-server@workspace:packages/pi-agent-server"],
 

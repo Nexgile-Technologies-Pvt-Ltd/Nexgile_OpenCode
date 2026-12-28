@@ -37,8 +37,6 @@
  *   fields. The theme's page lists the quote with a link back to the item; the themes list sorts by quotes and by
  *   items; a Viewer reads the quotes without Quote in theme or Remove; Remove on the theme page; axe on both pages.
  */
-import { createServer, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import type { Page } from '@playwright/test'
 import { isPlatformApiError, type AgentJob, type FeedbackItem, type FeedbackSummary, type Theme, type ThemeProposal, type ThemeVerdictState } from '@nexgile/platform-client'
 import { lastMessageRole, lastUserText, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
@@ -50,6 +48,7 @@ import { platformClient } from '../support/platform.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { otherSite } from './support/other-site.ts'
 import { addProjectMember, clientOf, createProject, expect, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -923,16 +922,6 @@ test('FB-1: quote a selected sentence in a theme; typed words by keyboard; refus
   console.log(`[fb-1] quoted a selection and typed words in ${reliability.key} and ${bulk.key}; sorted by quotes and items; a Viewer read them; Remove`)
 })
 
-/** A site of somebody else on this machine: every path answers `html`, with `headers`. */
-async function site(html: (path: string) => string, headers: Record<string, string> = {}): Promise<{ origin: string; server: Server }> {
-  const server = createServer((request, response) => {
-    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...headers })
-    response.end(html(request.url ?? '/'))
-  })
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-  return { origin: `http://localhost:${(server.address() as AddressInfo).port}`, server }
-}
-
 /**
  * What a script in a customer's page does: sends the message, then its picture to the address of the answer. The text of the
  * page is the answer, or "blocked" when the browser keeps it from the page.
@@ -964,12 +953,12 @@ test('BTN-1: pages of an allowed address send feedback with a picture; every oth
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   const project = await newProject(team, 'FBN', { [EDITOR]: 'editor', [VIEWER]: 'viewer' })
   let key = ''
-  const shop = await site(() => shopPage(key))
-  const evil = await site(() => shopPage(key))
+  const shop = await otherSite(() => shopPage(key))
+  const evil = await otherSite(() => shopPage(key))
   // the customer's page allows itself, its own scripts and our address, and nothing else
-  const strict = await site(() => shopPage(key), { 'content-security-policy': `default-src 'none'; script-src 'unsafe-inline'; connect-src ${new URL(stack.web).origin}` })
+  const strict = await otherSite(() => shopPage(key), { 'content-security-policy': `default-src 'none'; script-src 'unsafe-inline'; connect-src ${new URL(stack.web).origin}` })
   // a page of somebody else around the shop's page, and one that takes its address away
-  const around = await site(path => `<!doctype html><body><iframe ${path === '/sandboxed' ? 'sandbox="allow-scripts" ' : ''}src="${shop.origin}/framed#From%20a%20frame%20${path.slice(1)}"></iframe></body>`)
+  const around = await otherSite(path => `<!doctype html><body><iframe ${path === '/sandboxed' ? 'sandbox="allow-scripts" ' : ''}src="${shop.origin}/framed#From%20a%20frame%20${path.slice(1)}"></iframe></body>`)
   const outside = await browser.newContext()
   try {
     const editor = await signedInRequestContext(EDITOR)

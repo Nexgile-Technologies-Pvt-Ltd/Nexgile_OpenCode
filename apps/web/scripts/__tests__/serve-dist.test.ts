@@ -35,6 +35,7 @@ beforeAll(async () => {
   write(join(DIST, 'assets', 'index-abc123.js'), 'console.log(1)')
   write(join(DIST, 'assets', 'index-abc123.js.map'), '{"sources":["secret.ts"]}')
   write(join(DIST, 'assets', 'index-abc123.css'), 'body{}')
+  write(join(DIST, 'button', 'feedback-1.0.0.js'), 'console.log(2)')
   write(join(DIST, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>')
   write(join(DIST, 'bundle-report.json'), '{}')
   write(join(DIST, '.vite', 'manifest.json'), '{}')
@@ -127,6 +128,14 @@ describe('the app files', () => {
     expect(response.headers.get('referrer-policy')).toBe('no-referrer')
     expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin')
     expect(await response.text()).toBe('console.log(1)')
+  })
+
+  test("the feedback button's script: any page may load it, for a year (BTN-2)", async () => {
+    const response = await get('/button/feedback-1.0.0.js')
+    expect([response.status, response.headers.get('access-control-allow-origin'), response.headers.get('cross-origin-resource-policy'), response.headers.get('cache-control')]).toEqual([200, '*', 'cross-origin', ASSET_CACHE_CONTROL])
+    expect(response.headers.get('content-type')).toContain('javascript')
+    // a version that never was
+    expect((await get('/button/feedback-0.0.1.js')).status).toBe(404)
   })
 
   test('HEAD has the headers and no body', async () => {
