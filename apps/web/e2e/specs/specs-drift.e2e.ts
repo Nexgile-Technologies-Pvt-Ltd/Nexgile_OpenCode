@@ -21,11 +21,11 @@
  *   the first check** adds it off and starts the run, which the status links and whose page names it (axe); a
  *   repository with nothing to read adds it without asking; a Viewer reads the entry without Add.
  * - With runner containers and a scripted model, on the fake GitHub and on the fake GitLab (RPO-2; skipped without
- *   `cloud:dev --gitlab=fake`): the first run lists the designs with code links and comments on the
- *   design's limits passage; a push to main that changes the limit leads to a comment on the design's passage in
- *   technical words and one on the feature's in product words, each naming the commit and the file, as the automation
- *   (**Automation "Detect code drift" (runs as <person>)** in the comments panel, axe); a push that touches no linked
- *   file starts no model turn and costs nothing; the pull request check above runs unchanged.
+ *   `cloud:dev --gitlab=fake`): the first run lists the designs with code links and reports that the design's limit is not the
+ *   code's (DFT-2: a difference, with a mark on the passage); a push to main that changes the limit, which still differs, leads to the
+ *   same difference with the feature's passage too, and its marks say what the code says now; no run writes a comment of its own;
+ *   a push that puts the code right ends it before the run looks; a push that touches no linked file starts no model turn and
+ *   costs nothing; the pull request check above runs unchanged.
  */
 import { randomBytes } from 'node:crypto'
 import type { Page } from '@playwright/test'
@@ -657,7 +657,7 @@ test('SYNC-1.2: Add Detect code drift asks before its first check (what it reads
   await expect(status).toContainText(en('specs.automations.recommended.firstRun.started'))
   await expect(status).toBeFocused()
   const [made] = await automationsOf()
-  expect(made).toMatchObject({ name: 'Detect code drift', enabled: false, trigger: { type: 'code_push', repositoryId: demo.id, linkedFilesOnly: true }, recommended: { entryId: DRIFT, version: 1 } })
+  expect(made).toMatchObject({ name: 'Detect code drift', enabled: false, trigger: { type: 'code_push', repositoryId: demo.id, linkedFilesOnly: true }, recommended: { entryId: DRIFT, version: 2 } })
   const runs = (await client.call('specs.automations.runs', { params: { orgId: team.orgId, automationId: made!.id }, query: { limit: 25 } })).items
   expect(runs.map(r => r.triggerSummary)).toEqual([{ type: 'first_run', repositoryId: demo.id, documents: 1 }])
   expect(runs[0]!.requestedBy?.userId).toBe(team.owner.userId)
@@ -682,35 +682,43 @@ test('SYNC-1.2: Add Detect code drift asks before its first check (what it reads
 test.describe('drift on push with runner containers', () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
 
-  for (const host of ['GitHub', 'GitLab'] as const) test(`${host === 'GitLab' ? 'RPO-2, on GitLab, ' : ''}SYNC-1.2: the first run comments on the design that disagrees with the code; a push that changes the limit comments on the design (technical) and the feature (product words) with the commit and file, as Automation "Detect code drift" (runs as <person>); a push of no linked file starts no model turn; axe`, async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
+  for (const host of ['GitHub', 'GitLab'] as const) test(`${host === 'GitLab' ? 'RPO-2, on GitLab, ' : ''}SYNC-1.2 and DFT-2: the first run reports the design that disagrees with the code; a push that changes the limit again brings the same difference with the feature too, and its marks say so; no run comments; a push that puts it right ends it; a push of no linked file starts no model turn; axe`, async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
     test.skip(host === 'GitLab' && !(await fakeGitlabAnswers()), NEEDS_FAKE_GITLAB)
     // a cold agent workspace starts its runner container
     test.setTimeout(1_200_000)
-    const ids = { design: '', feature: '', key: '', repo: '', file: '' }
+    const QUESTION = 'How many items does a list hold?'
+    const ids = { design: '', feature: '', key: '', repo: '', repositoryId: '', file: '', commit: '' }
     const turns = { first: 0, push: 0, all: 0 }
-    const seen: { listed?: string; changes?: string } = {}
-    const comment = { first: '', design: '', feature: '' }
+    const seen: { listed?: string; index?: string; changes?: string; reported: string[] } = { reported: [] }
     const model = await scriptedModel(body => {
       const all = JSON.stringify(body?.messages ?? [])
       if (!all.includes('This message comes from the automation \\"Detect code drift\\"')) return undefined
       turns.all++
       const list = offeredToolName(body, /list_linked_documents$/)
-      const commentOn = offeredToolName(body, /comment_on_document$/)
+      const report = offeredToolName(body, /report_difference$/)
       const changes = offeredToolName(body, /get_push_changes$/)
-      if (!list || !commentOn || !changes || offeredToolName(body, /suggest_spec_change$/)) return { content: 'The tools this automation needs were not offered.' }
+      const index = offeredToolName(body, /get_code_index_status$/)
+      if (!list || !report || !changes || !index || offeredToolName(body, /suggest_spec_change$/)) return { content: 'The tools this automation needs were not offered.' }
       const messages = (Array.isArray(body?.messages) ? body.messages : []) as Array<{ role?: string; content?: unknown }>
       const results = messages.filter(m => m?.role === 'tool').map(m => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))
       const role = lastMessageRole(body)
+      const design = { document: ids.design, quote: DESIGN_LIMIT, value: '50 items' }
+      const feature = { document: ids.feature, quote: FEATURE_LIMIT, value: '50 items' }
+      const difference = (documents: object[], commit: string, limit: number) => ({
+        name: report,
+        arguments: { project: ids.key, question: QUESTION, documents, code: [{ repository: ids.repo, commit, path: ids.file, line: 1, extract: `export const MAX_ITEMS = ${limit}`, value: `${limit} items` }], opinion: { side: 'unsure', reason: 'No document mentions the change.' } },
+      })
       if (all.includes("This is the automation's first run")) {
         if (role === 'user') {
           turns.first++
-          return { toolCalls: [{ name: list, arguments: { project: ids.key, repository: ids.repo } }] }
+          return { toolCalls: [{ name: list, arguments: { project: ids.key, repository: ids.repo } }, { name: index, arguments: { project: ids.key } }] }
         }
-        if (results.length === 1) {
-          seen.listed = results[0]
-          return { toolCalls: [{ name: commentOn, arguments: { document: ids.design, quote: { exact: DESIGN_LIMIT }, body: comment.first } }] }
+        if (results.length === 2) {
+          ;[seen.listed, seen.index] = results
+          return { toolCalls: [difference([design], ids.commit, 20)] }
         }
-        return { content: 'Checked 1 document: Todo service. Comments: Todo service, the limits passage (the code sets no limit).' }
+        seen.reported.push(results.at(-1)!)
+        return { content: 'Checked 1 document: Todo service. Differences: 1, how many items a list holds (the design 50, the code 20).' }
       }
       // a push: its repository and commits are in the first message
       const first = JSON.stringify(messages.find(m => m?.role === 'user')?.content ?? '')
@@ -726,49 +734,46 @@ test.describe('drift on push with runner containers', () => {
         seen.changes = results[0]
         return { toolCalls: [{ name: list, arguments: { project: ids.key, repository: repositoryId, paths: [ids.file] } }] }
       }
-      if (results.length === 2) {
-        comment.design = `${ids.file} now limits a list to MAX_ITEMS = 100; the design says 50.\n\nThe design: at most 50 items. The code: \`MAX_ITEMS = 100\`.\n\nSource: commit ${commit.slice(0, 7)}, ${ids.file}`
-        comment.feature = `People can now keep up to 100 items in a list, not 50.\n\nThe feature says 50; the product now allows 100.\n\nSource: commit ${commit.slice(0, 7)}, ${ids.file}`
-        return {
-          toolCalls: [
-            { name: commentOn, arguments: { document: ids.design, quote: { exact: DESIGN_LIMIT }, body: comment.design } },
-            { name: commentOn, arguments: { document: ids.feature, quote: { exact: FEATURE_LIMIT }, body: comment.feature } },
-          ],
-        }
-      }
-      return { content: `Checked 2 documents: Todo service, Todo lists. Comments: both limits passages (50 is now 100) [code:${ids.repo}/${ids.file}:1].` }
+      if (results.length === 2) return { toolCalls: [difference([design, feature], commit, 100)] }
+      seen.reported.push(results.at(-1)!)
+      return { content: `Checked 2 documents: Todo service, Todo lists. Differences: 1, how many items a list holds (both 50, the code 100) [code:${ids.repo}/${ids.file}:1].` }
     }, { reply: 'ok' })
 
     const team = await specsTeam(browser, [])
     await shareConnection(team, model)
     const todo = host === 'GitLab' ? await gitlabTodo(team) : await githubTodo(team, fakeGithub)
     const { project, demo, design, feature } = await driftProject(team, todo, 'DP')
-    Object.assign(ids, { design, feature, key: project.key, repo: demo.fullName, file: todo.file })
     const client = clientOf(team)
     const page = team.owner.page
-    const commentsOn = async (documentId: string) =>
-      (await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId }, query: { status: 'all' } })).items.flatMap(t => t.comments)
+    // the code as the first run finds it
+    const start = await todo.push({ [todo.file]: 'export const MAX_ITEMS = 20\n' }, 'A list holds 20')
+    Object.assign(ids, { design, feature, key: project.key, repo: demo.fullName, repositoryId: demo.id, file: todo.file, commit: start })
+    const at = { orgId: team.orgId, projectId: project.id }
+    const differences = async () => (await client.call('specs.differences.list', { params: at, query: { state: 'all' } })).items
+    const threadsOn = async (documentId: string) => (await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId }, query: { status: 'all' } })).items
+    const mark = async (documentId: string) => (await threadsOn(documentId)).map(t => [t.kind, t.status, t.difference?.number, t.comments[0]!.body.split('\n')[0]])
 
-    // Add with the first run, from the page (the first run names the file alone: no push started it)
-    comment.first = `${todo.file} sets no limit on a list; the design says 50.\n\nThe design: at most 50 items. The code: no limit.\n\nSource: ${todo.file}`
+    // Add with the first run, from the page
     await page.goto(automationsPage(team.orgSlug, project.key))
     const card = page.locator(`[data-recommended="${DRIFT}"]`)
     await card.locator('[data-recommended-add]').click()
     await card.locator('[data-recommended-first-run-confirm]').click()
     await expect(page.locator('[data-recommended-added-status] [data-recommended-first-run-status="started"]')).toBeVisible()
-    const automationId = (await client.call('specs.automations.list', { params: { orgId: team.orgId, projectId: project.id } })).items[0]!.id
+    const automationId = (await client.call('specs.automations.list', { params: at })).items[0]!.id
     const runsOf = async () => (await client.call('specs.automations.runs', { params: { orgId: team.orgId, automationId }, query: { limit: 25 } })).items
     const startedAt = Date.now()
     await expect(async () => expect((await runsOf()).map(r => r.status)).toEqual(['succeeded'])).toPass({ timeout: 900_000, intervals: [5_000] })
     const firstMs = Date.now() - startedAt
     expect(turns.first, 'the first run reached the model once').toBe(1)
     expect(seen.listed, 'list_linked_documents without paths listed the design').toContain('Todo service')
-    const firstComments = (await commentsOn(design)).filter(c => c.body === comment.first)
-    expect(firstComments).toHaveLength(1)
-    expect(firstComments[0]).toMatchObject({ source: 'automation', authorUserId: team.owner.userId, sourceRef: { automationId, automationName: 'Detect code drift' } })
-    const person = firstComments[0]!.authorName!
+    const [found] = await differences()
+    expect(found, seen.reported.join('\n')).toMatchObject({ number: 1, state: 'open', question: QUESTION, findings: [{ by: 'automation' }], responsible: { userId: team.owner.userId } })
+    expect(found!.places.map(p => [p.kind, p.value])).toEqual([['design', '50 items'], ['code', '20 items']])
+    // the passage has its mark, written by the platform; the run wrote no comment
+    await expect.poll(() => mark(design), { timeout: 60_000 }).toEqual([['differs', 'open', 1, 'The code says something else: `20 items`.']])
+    expect(await mark(feature)).toEqual([])
 
-    // turned on, a push that changes the limit: one comment on each passage, as the automation
+    // turned on, a push that changes the limit, which still differs: the same difference, now with the feature
     expect((await client.call('specs.automations.enable', { params: { orgId: team.orgId, automationId } })).automation.enabled).toBe(true)
     const commit = await todo.push({ [todo.file]: 'export const MAX_ITEMS = 100\n' }, 'Raise the list limit to 100')
     const pushedAt = Date.now()
@@ -779,14 +784,12 @@ test.describe('drift on push with runner containers', () => {
     expect(turns.push).toBe(1)
     expect(seen.changes, 'get_push_changes read the push').toContain(todo.file)
     expect(seen.changes).toContain('MAX_ITEMS = 100')
-    const onDesign = (await commentsOn(design)).filter(c => c.body === comment.design)
-    const onFeature = (await commentsOn(feature)).filter(c => c.body === comment.feature)
-    expect([onDesign.length, onFeature.length]).toEqual([1, 1])
-    for (const c of [...onDesign, ...onFeature]) {
-      expect(c).toMatchObject({ source: 'automation', authorUserId: team.owner.userId, sourceRef: { automationId, automationName: 'Detect code drift', runId: pushRun.id } })
-      expect(c.body).toContain(`Source: commit ${commit.slice(0, 7)}, ${ids.file}`)
-    }
-    expect(onFeature[0]!.body).not.toContain('MAX_ITEMS')
+    expect(seen.reported.at(-1), 'the tool says that it is known').toMatch(/known/)
+    const after = await differences()
+    expect(after.map(d => [d.number, d.state, d.findings.length])).toEqual([[1, 'open', 2]])
+    expect(after[0]!.places.map(p => [p.kind, p.value, p.code?.commit ?? null])).toEqual(expect.arrayContaining([['design', '50 items', null], ['code', '100 items', commit]]))
+    expect(after[0]!.places).toHaveLength(3)
+    for (const documentId of [design, feature]) await expect.poll(() => mark(documentId), { timeout: 60_000 }).toEqual([['differs', 'open', 1, 'The code says something else: `100 items`.']])
     // no suggestion: the automation may not suggest changes
     expect(await pendingOf(team, design)).toEqual([])
 
@@ -796,25 +799,15 @@ test.describe('drift on push with runner containers', () => {
     await expect(cited).toHaveAttribute('href', new RegExp(`^https?://[^/]+/${demo.fullName}/${host === 'GitLab' ? '-/' : ''}blob/[0-9a-f]{40}/${todo.file}#L1$`))
     await expect(cited).toHaveAttribute('title', `${demo.fullName}/${todo.file}:1`)
 
-    // the comments panel names the automation and the person it runs as
+    // the comments panel of the design: the mark, and the way to the difference
     await page.goto(`${specsPaths.project(team.orgSlug, project.key)}/design/todo`)
     await page.locator('[data-side-panel-tab="comments"]').click()
-    const label = `Automation "Detect code drift" (runs as ${person})`
-    const listed = page.locator('[data-comment-thread-author]').filter({ hasText: 'Detect code drift' })
-    await expect(listed).toHaveCount(2)
-    await expect(listed.first()).toHaveText(label)
-    // the whole label shows in the narrow panel (it wraps; the person it runs as is not cut off)
-    for (const el of await listed.all()) expect(await el.evaluate(n => n.scrollWidth <= n.clientWidth)).toBe(true)
-    await listed.first().click()
-    await expect(page.locator('[data-comment-author]').first()).toHaveText(label)
+    await page.locator('[data-comment-thread-author]').first().click()
+    const thread = page.locator('[data-comment-thread-view]')
+    await expect(thread).toContainText('The code says something else: 100 items.')
+    await expect(thread).toContainText(`Source: commit ${commit.slice(0, 7)}, ${todo.file}`)
+    await expect(thread.locator('[data-open-difference="1"]')).toBeVisible()
     await expectNoSeriousViolations(page)
-    // 320 px: still the whole label
-    await page.setViewportSize({ width: 320, height: 720 })
-    await page.goto(`${specsPaths.project(team.orgSlug, project.key)}/design/todo`)
-    await page.locator('[data-side-panel-tab="comments"]').click()
-    await expect(listed.first()).toHaveText(label)
-    expect(await listed.first().evaluate(n => n.scrollWidth <= n.clientWidth)).toBe(true)
-    await page.setViewportSize({ width: 1280, height: 720 })
 
     // a push that touches no linked file: skipped, no model turn, no cost
     const modelTurns = turns.all
@@ -823,6 +816,12 @@ test.describe('drift on push with runner containers', () => {
     expect((await runsOf())[0]!.costUsd).toBeNull()
     expect(turns.all, 'no model turn for a push of no linked file').toBe(modelTurns)
 
-    console.log(`[sync-1.2] e2e on ${host}: first run succeeded ${firstMs} ms after Add; the push's run succeeded ${pushMs} ms after the push, with 2 comments`)
+    // the automation off, the code is put right: the difference ends without a run, and its marks with it
+    expect((await client.call('specs.automations.disable', { params: { orgId: team.orgId, automationId } })).automation.enabled).toBe(false)
+    await todo.push({ [todo.file]: 'export const MAX_ITEMS = 50\n' }, 'Back to 50')
+    await expect.poll(async () => (await differences()).map(d => d.state), { timeout: 60_000 }).toEqual(['gone'])
+    for (const documentId of [design, feature]) await expect.poll(async () => (await threadsOn(documentId)).map(t => t.status), { timeout: 60_000 }).toEqual(['resolved'])
+
+    console.log(`[dft-2] e2e on ${host}: first run succeeded ${firstMs} ms after Add; the push's run succeeded ${pushMs} ms after the push, with 1 difference on 2 documents`)
   })
 })

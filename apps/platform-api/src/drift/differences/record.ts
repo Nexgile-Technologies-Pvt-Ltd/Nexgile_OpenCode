@@ -30,7 +30,7 @@ import type { DifferencesEnv } from './env.ts'
 import { agree, passageAfter } from './follow-text.ts'
 import { askToFollow, askToMark, askToTell } from './queue.ts'
 import { changed, endDifference, openAgain, recordOf, SYSTEM, type Who } from './states.ts'
-import { keyOf, lockDifferences, lockRows, placesOf, textArray, writePlaces, type DifferenceRow, type PlaceRow } from './store.ts'
+import { isShownOtherwise, keyOf, lockDifferences, lockRows, placesOf, textArray, writePlaces, type DifferenceRow, type PlaceRow } from './store.ts'
 import { codeSide, sentence, sideOfDocument, textSide } from './words.ts'
 
 const L = DIFFERENCE_LIMITS
@@ -398,9 +398,9 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
         let isOpenedAgain = false
         // the same check again, or a second time in one call: it said so already
         if (isFirst && !seen.has(row.id) && (counts || row.beforeMerge)) {
-          const before = p.known.places.length
+          const before = p.known.places
           isOpenedAgain = await update(tx, env, who, p.known, p.checked, { counts, at })
-          const hasMore = p.known.places.length > before
+          const isOther = p.known.places.length > before.length || before.some((was, i) => isShownOtherwise(was, p.known!.places[i]!))
           if (counts && (isOpenedAgain || row.beforeMerge)) {
             if (row.beforeMerge) await recordOf(tx, env.events, who, row, 'specs.difference.merged', { found_by: source.by })
             await tx.named('drift.differences.counted')`
@@ -408,8 +408,8 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
               where org_id = ${tx.orgId} and id = ${row.id}`
             toTell.push(row.id)
           }
-          // a document that this check named and the others did not
-          if (hasMore) await askToMark(tx, row.id, { by: who.actorUserId })
+          // a document that this check named and the others did not, or a side that says something else since
+          if (isOther) await askToMark(tx, row.id, { by: who.actorUserId })
           if (pr && (row.prNumber === null || isOpenedAgain)) await tx.named('drift.differences.pull_request')`update drift_differences set ${pullRequestSql(tx, pr)} where org_id = ${tx.orgId} and id = ${row.id}`
         }
         seen.add(row.id)

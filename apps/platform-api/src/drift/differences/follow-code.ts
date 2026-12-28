@@ -31,9 +31,9 @@ import { atMost, CODE_FILE_MAX_BYTES, codeRepositories, hostFailure, READS_AT_ON
 import { codeFileText } from '../../specs/rule-evidence/file-text.ts'
 import type { DifferencesEnv } from './env.ts'
 import { outcome } from './follow-text.ts'
-import { askToFollow, askToTell, DIFFERENCES_PUSH_JOB, PUSH_ATTEMPTS } from './queue.ts'
+import { askToFollow, askToMark, askToTell, DIFFERENCES_PUSH_JOB, PUSH_ATTEMPTS } from './queue.ts'
 import { changed, endDifference, openAgain, SYSTEM } from './states.ts'
-import { lockRows, placesOf, type PlaceRow } from './store.ts'
+import { isShownOtherwise, lockRows, placesOf, type PlaceRow } from './store.ts'
 import { codeSide } from './words.ts'
 
 export const DIFFERENCES_PUSH_SUBSCRIBER = 'drift.differences.pushes'
@@ -260,6 +260,7 @@ async function write(tx: OrgTx, env: DifferencesEnv, id: string, base: string, n
   if (!difference || difference.beforeMerge !== Boolean(push.isPullRequest)) return
   const before = (await placesOf(tx, [id])).get(id) ?? []
   let isNews = false
+  let isOther = false
   const after: PlaceRow[] = []
   for (const p of before) {
     const next = now.get(p.position)
@@ -270,6 +271,7 @@ async function write(tx: OrgTx, env: DifferencesEnv, id: string, base: string, n
     }
     after.push(next)
     isNews ||= next.says !== p.says || (next.goneAt === null) !== (p.goneAt === null)
+    isOther ||= isShownOtherwise(p, next)
     await tx.named('drift.differences.follow_code')`
       update drift_difference_places set commit_sha = ${next.commit}, path = ${next.path}, line_from = ${next.lineFrom}, line_to = ${next.lineTo}, says = ${next.says}, value = ${next.value}, since = ${next.since},
         by_user_id = ${next.byUserId}, by_name = ${next.byName}, changed_at = ${next.changedAt}, gone_at = ${next.goneAt}
@@ -286,6 +288,8 @@ async function write(tx: OrgTx, env: DifferencesEnv, id: string, base: string, n
     await askToTell(tx, push.projectId, `push:${push.repositoryId}:${push.commit}`, push.at.getTime())
     counts.opened++
   } else if (isNews) await tx.named('drift.differences.touch')`update drift_differences set ${changed(tx, push.at)} where org_id = ${tx.orgId} and id = ${id}`
+  // it still differs, in another way or in other lines: its marks say so
+  if (became === null && isOther && !difference.beforeMerge) await askToMark(tx, id, { by: null })
 }
 
 export function registerDifferencePushJob(registry: JobRegistry, envOf: () => DifferencesEnv): void {

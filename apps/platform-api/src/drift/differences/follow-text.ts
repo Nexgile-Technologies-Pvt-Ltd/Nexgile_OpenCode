@@ -10,10 +10,10 @@ import type { OrgTx } from '@nexgile/db'
 import { followRememberedAnchors, sourceAnchorsOf, type RememberedAnchor, type SourceAnchor } from '@nexgile/spec-model'
 import { followValue, passageNow, sidesAgree, wordsUnder } from '@nexgile/spec-model/differences'
 import type { SpecsEventContext } from '../../specs/activity.ts'
-import { askToTell } from './queue.ts'
+import { askToMark, askToTell } from './queue.ts'
 import type { Who } from './states.ts'
 import { changed, endDifference, openAgain } from './states.ts'
-import { lockRows, placesOf, type DifferenceRow, type PlaceRow } from './store.ts'
+import { isShownOtherwise, lockRows, placesOf, type DifferenceRow, type PlaceRow } from './store.ts'
 import { textSide } from './words.ts'
 
 /**
@@ -93,5 +93,6 @@ export async function followDifferencesInTx(tx: OrgTx, events: SpecsEventContext
       await openAgain(tx, events, who, difference, 'text', doc.at)
       await askToTell(tx, difference.projectId, `text:${difference.id}:${difference.version + 1}`, doc.at.getTime())
     } else if (isNews) await tx.named('drift.differences.touch')`update drift_differences set ${changed(tx, doc.at)} where org_id = ${tx.orgId} and id = ${difference.id}`
+    if (became === null && !difference.beforeMerge && [...now].some(([p, next]) => isShownOtherwise(p, next))) await askToMark(tx, difference.id, { by: doc.actorUserId })
   }
 }

@@ -263,12 +263,13 @@ describe("the skill's part of a run's first message", () => {
 describe('SYNC-1.2: Detect code drift, the first entry the app ships', () => {
   const entry = entryOf(RECOMMENDED_AUTOMATIONS, 'detect-code-drift')!
 
-  test('its skill ships, so it is listed; it runs on pushes that change a linked file, may comment and never suggests', () => {
+  test('its skill ships, so it is listed; it runs on pushes that change a linked file, reports differences and never suggests', () => {
     expect(listedOf(SHIPPED_CATALOGUE).map((e) => e.id)).toContain('detect-code-drift')
-    expect(entry).toMatchObject({ skill: 'detect-code-drift', trigger: { type: 'code_push', branches: [], linkedFilesOnly: true }, flag: 'specs.code_drift' })
-    expect(effectiveAgentTools(agentAction(entry), 'editor')).toMatchObject({ comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny', get_push_changes: 'allow', list_linked_documents: 'allow' })
+    expect(entry).toMatchObject({ version: 2, skill: 'detect-code-drift', trigger: { type: 'code_push', branches: [], linkedFilesOnly: true }, flag: 'specs.code_drift' })
+    expect(effectiveAgentTools(agentAction(entry), 'editor')).toMatchObject({ report_difference: 'allow', comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny', get_push_changes: 'allow', list_linked_documents: 'allow' })
     expect(entryCreateBody(entry, REPO).trigger).toEqual({ type: 'code_push', repositoryId: REPO, branches: [], linkedFilesOnly: true })
     expect(entry.instructions.length).toBeLessThanOrEqual(AUTOMATION_LIMITS.agentInstructionsChars)
+    expect(entry.instructions).toContain('Report each difference with report_difference as soon as you have found it')
     expect(entry.firstRun).toEqual({ scope: RECOMMENDED_FIRST_RUN_SCOPES[0], usdPerDocument: 0.05, typicalMonth: { runs: 20, documentsPerRun: 2 } })
     expect([...SPEC_MODEL_FIRST_RUN_SCOPES]).toEqual([...RECOMMENDED_FIRST_RUN_SCOPES])
   })
@@ -408,7 +409,7 @@ describe('KB-5: Weekly decision log and Release notes each Friday', () => {
 
 describe('SYNC-2.2: Requirements and design in step', () => {
   test('its skill (SYNC-2.1) ships, so it is listed, after Detect code drift', () => {
-    expect(IN_STEP).toMatchObject({ id: 'requirements-and-design-in-step', version: 1, name: 'Requirements and design in step', skill: 'requirements-and-design-in-step' })
+    expect(IN_STEP).toMatchObject({ id: 'requirements-and-design-in-step', version: 2, name: 'Requirements and design in step', skill: 'requirements-and-design-in-step' })
     expect(builtinSkillShips(IN_STEP.skill!)).toBe(true)
     expect(entryOf(RECOMMENDED_AUTOMATIONS, IN_STEP.id)).toBe(IN_STEP)
     expect(listedOf(SHIPPED_CATALOGUE).map((e) => e.id).slice(0, 2)).toEqual(['detect-code-drift', 'requirements-and-design-in-step'])
@@ -428,9 +429,10 @@ describe('SYNC-2.2: Requirements and design in step', () => {
     expect(CreateAutomationBody.safeParse({ ...body, trigger: { type: 'document_created', kinds: ['feature'] } }).success).toBe(true)
   })
 
-  test('it only comments: suggestions and work item comments are Deny, a Viewer as the run-as person comments nothing; the default restrictions', () => {
+  test('it reports differences and comments: suggestions and work item comments are Deny, a Viewer as the run-as person writes nothing; the default restrictions', () => {
     const tools = effectiveAgentTools(agentAction(IN_STEP), 'editor')
-    expect([tools.comment_on_document, tools.suggest_spec_change, tools.add_comment]).toEqual(['allow', 'deny', 'deny'])
+    expect([tools.report_difference, tools.comment_on_document, tools.suggest_spec_change, tools.add_comment]).toEqual(['allow', 'allow', 'deny', 'deny'])
+    expect(effectiveAgentTools(agentAction(IN_STEP), 'viewer').report_difference).toBe('deny')
     expect([tools.read_spec_document, tools.list_spec_documents, tools.list_document_comments, tools.search_specs]).toEqual(['allow', 'allow', 'allow', 'allow'])
     expect(effectiveAgentTools(agentAction(IN_STEP), 'commenter').comment_on_document).toBe('allow')
     expect(effectiveAgentTools(agentAction(IN_STEP), 'viewer').comment_on_document).toBe('deny')
@@ -449,7 +451,7 @@ describe('SYNC-2.2: Requirements and design in step', () => {
     const named = [...new Set(IN_STEP.instructions.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [])].filter((w) => tools.has(w))
     const allowed = effectiveAgentTools(agentAction(IN_STEP), 'editor')
     expect(named.filter((t) => allowed[t] !== 'allow')).toEqual([])
-    expect(named).toEqual(expect.arrayContaining(['read_spec_document', 'list_spec_documents', 'list_document_comments', 'comment_on_document']))
+    expect(named).toEqual(expect.arrayContaining(['read_spec_document', 'list_spec_documents', 'list_document_comments', 'report_difference', 'comment_on_document']))
     expect(IN_STEP.instructions).not.toMatch(/suggest_spec_change|propose_document|ask_questions|propose_work_items/)
     expect(IN_STEP.instructions).toContain('these instructions win')
     expect(IN_STEP.instructions).toContain('never comment again on a disagreement an open thread already raises')

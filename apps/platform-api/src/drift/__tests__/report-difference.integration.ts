@@ -10,16 +10,23 @@
  * - A Git host that does not answer: asked again, then kept without the extract, which a later push reads.
  * - 20 a run; the others are counted. Rights, the switch, Confirm, another organisation, no more than the person may read.
  * - Text with instructions, a password in the code, empty, wrong and too large input.
+ * - The ten planted differences of the skill's test repository (test/skill-harness/planted-differences.ts), each pushed and reported.
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { AutomationRestrictions, DIFFERENCE_LIMITS } from '@nexgile/platform-client'
 import type { Person, WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { agentWith, type ToolResult } from '../../../test/helpers/ask-agent.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { createProject, createSpec, putMember } from '../../specs/store.ts'
+import { createProjectDoc } from '../../specs/project-docs.ts'
 import { writeMarkdown } from '../../../test/helpers/feature-rules.ts'
+import { patched } from '../../../test/skill-harness/differences.ts'
+import { SKILL_FIXTURES_DIR } from '../../../test/skill-harness/fixtures.ts'
+import { planted, pushNamed, shop } from '../../../test/skill-harness/planted-differences.ts'
 import {
   A,
   actor,
@@ -563,4 +570,56 @@ test('members of the project see it at once in the list, with who may decide', a
   await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, actor(), s.projectId, P.editor.userId, 'editor'), { userId: P.owner.userId })
   await (await turnOf(s)).call(reported(s))
   expect((await list(s, '')).map((d) => [d.number, d.state])).toEqual([[1, 'open']])
+})
+
+// ── the test repository of the skill ────────────────────────────────────────
+
+test('the ten planted differences of the test repository are each written down as pushed, once, and no comment is made', async () => {
+  const s = await scene()
+  const ids = await w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const made = new Map<string, string>()
+      for (const slug of new Set(shop.documents.flatMap((d) => (d.spec ? [d.spec.slug] : [])))) {
+        const { documents } = await createSpec(tx, sctx, actor(), s.projectId, { name: slug, type: 'feature', description: 'Of the fixture' })
+        for (const d of documents) made.set(`${slug}/${d.kind}`, d.id)
+      }
+      for (const d of shop.documents) {
+        const name = d.kind === 'feature' ? `features/${d.name}` : d.spec ? `${d.spec.slug}/${d.kind}` : null
+        if (!name) continue
+        if (d.kind === 'feature') made.set(name, (await createProjectDoc(tx, sctx, actor(), s.projectId, { kind: 'feature', name: d.name!, title: 'Saved baskets' })).id)
+        if (made.has(name)) await writeMarkdown(tx, made.get(name)!, d.markdown)
+      }
+      return made
+    },
+    { userId: P.owner.userId },
+  )
+  const original = (path: string) => readFileSync(join(SKILL_FIXTURES_DIR, shop.folder, 'repository', path), 'utf8')
+  await push(s, Object.fromEntries(planted.map((k) => [k.file, original(k.file)])))
+  expect(await list(s)).toEqual([])
+
+  const started = performance.now()
+  for (const [i, k] of planted.entries()) {
+    const text = patched(original(k.file), pushNamed(k.push).files.find((f) => f.path === k.file)!.patch)
+    const after = await push(s, { [k.file]: text })
+    const line = text.slice(0, text.indexOf(k.extract)).split('\n').length
+    const report = {
+      project: s.projectId,
+      question: k.question,
+      documents: k.sides.map((x) => ({ document: ids.get(x.document)!, quote: x.quote, value: x.value })),
+      code: [{ repository: GITHUB, commit: after, path: k.file, line, extract: k.extract, value: k.value }],
+      opinion: { side: 'unsure', reason: 'No document mentions the change.' },
+    }
+    expect([k.push, answered(await (await turnOf(s)).call(report))]).toEqual([k.push, { is: 'new', difference: expect.objectContaining({ number: i + 1, state: 'open' }) }])
+    // the run of the next push finds the same
+    expect([k.push, answered(await (await turnOf(s)).call(report)).is]).toEqual([k.push, 'known'])
+    const d = await one(s, i + 1)
+    expect([k.push, d.state, d.places.filter((x) => x.kind === 'code').map((x) => [x.value, x.code!.path, x.code!.commit, x.code!.lineFrom])]).toEqual([k.push, 'open', [[k.value, k.file, after, line]]])
+    expect([k.push, d.places.filter((x) => x.kind !== 'code').map((x) => [x.document!.id, x.says, x.value])]).toEqual([k.push, expect.arrayContaining(k.sides.map((x) => [ids.get(x.document)!, x.quote, x.value]))])
+  }
+  // ten reports and ten more of the same: far from the five minutes that a merge may take
+  expect(performance.now() - started).toBeLessThan(60_000)
+
+  // no run wrote a comment: the mark on each passage is the platform's (differences-marks.integration.ts)
+  expect(await w.t.admin`select t.id from spec_comment_threads t join spec_documents d on d.id = t.document_id where d.project_id = ${s.projectId}`).toHaveLength(0)
 })

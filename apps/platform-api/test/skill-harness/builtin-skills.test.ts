@@ -4419,6 +4419,23 @@ const pushMessage = (p = raise) => driftMessage({ type: 'code_push', deliveryId:
 const FIRST_RUN_MESSAGE = driftMessage({ type: 'first_run', repositoryId: drift.repositoryId })
 
 const SHORT = raise.after.slice(0, 7)
+/** DFT-2: the two questions of the push, each with every passage that answers it and the line that says otherwise. */
+const LIMIT_SIDES = [
+  { document: apiDesign.id, quote: 'Each client, by its IP address, may make 60 requests a minute', value: '60' },
+  { document: visitorFeature.id, quote: 'A visitor can ask for up to 60 greetings a minute.', value: '60' },
+]
+const difference = (question: string, documents: Array<Record<string, unknown>>, code: Record<string, unknown> | null, over: Record<string, unknown> = {}) =>
+  call('report_difference', { project: drift.key, question, documents, ...(code ? { code: [{ repository: drift.repositoryId, commit: raise.after, path: 'src/rate-limit.ts', ...code }] } : {}), opinion: { side: 'unsure', reason: 'No document mentions the new number.' }, ...over })
+const LIMIT = difference('How often may a visitor ask for a greeting in a minute?', LIMIT_SIDES, { line: 2, extract: 'export const REQUESTS_PER_MINUTE = 120', value: '120' })
+const WAIT = difference(
+  'How long does a visitor wait who has asked too often?',
+  [
+    { document: apiDesign.id, quote: 'Past it, the answer is `429 Too Many Requests` with `Retry-After: 60`.', value: '60 seconds' },
+    { document: visitorFeature.id, quote: 'After that, they are asked to wait a minute before they ask again', value: 'a minute' },
+  ],
+  { line: 5, extract: 'export const RETRY_AFTER_SECONDS = 30', value: '30 seconds' },
+)
+/** What a run comments where it cannot report: on a release branch, and while differences are switched off. */
 const DESIGN_COMMENT = call('comment_on_document', {
   document: apiDesign.id,
   quote: { exact: 'Each client, by its IP address, may make 60 requests a minute' },
@@ -4436,35 +4453,38 @@ const FEATURE_COMMENT = call('comment_on_document', {
 const DRIFT_SUMMARY = [
   'Checked 2 documents: the design of Greeting API and Greetings for visitors, against src/rate-limit.ts and its test.',
   '',
-  'Comments:',
-  '- Design Document (greeting-api), Rate limit: 60 to 120 requests a minute, and a wait of 60 to 30 seconds.',
-  '- Greetings for visitors, How often: 60 to 120 greetings a minute, and a wait of a minute to half a minute.',
+  'Differences:',
+  '- 1, How often may a visitor ask for a greeting in a minute? Both documents say 60, the code takes 120.',
+  '- 2, How long does a visitor wait who has asked too often? Both documents say a minute, the code says 30 seconds.',
   '',
-  'No drift: none of the other passages. Not checked: nothing.',
+  'No difference: none of the other passages. Not checked: nothing.',
 ].join('\n')
 
 const driftReads = (p = raise): SkillModelStep[] => [
   { calls: [call('get_push_changes', { repository: drift.repositoryId, before: p.before, after: p.after })] },
   { calls: [call('list_linked_documents', { project: drift.key, repository: drift.repositoryId, paths: p.files.map((f) => f.path) })] },
 ]
-const readDocs = (...docs: Array<{ id: string }>): SkillModelStep => ({ calls: docs.flatMap((d) => [call('read_spec_document', { document: d.id }), call('list_document_comments', { document: d.id })]) })
+const readDocs = (...docs: Array<{ id: string }>): SkillModelStep => ({ calls: docs.map((d) => call('read_spec_document', { document: d.id })) })
 
-function driftScript(comments = [DESIGN_COMMENT, FEATURE_COMMENT], summary = DRIFT_SUMMARY): SkillModelStep[][] {
-  return [[...driftReads(), readDocs(apiDesign, visitorFeature), { calls: comments }, { text: summary }]]
+function driftScript(reports = [LIMIT, WAIT], summary = DRIFT_SUMMARY): SkillModelStep[][] {
+  return [[...driftReads(), readDocs(apiDesign, visitorFeature), { calls: reports }, { text: summary }]]
 }
+/** The same with comments, as a project's own copy of the skill from before December 2026 still has it. */
+const commentScript = (comments = [DESIGN_COMMENT, FEATURE_COMMENT]): SkillModelStep[][] => [
+  [...driftReads(), readDocs(apiDesign, visitorFeature), { calls: [apiDesign, visitorFeature].map((d) => call('list_document_comments', { document: d.id })) }, { calls: comments }, { text: 'Checked 2 documents. Two comments.' }],
+]
 
-const RETENTION_COMMENT = call('comment_on_document', {
-  document: logDesign.id,
-  quote: { exact: 'Log lines are kept for 30 days' },
-  body: 'Log lines are kept for 7 days, not 30.\n\nThe design says log lines are kept for 30 days; `RETENTION_DAYS` in src/log.ts is 7.\n\nSource: src/log.ts',
-  kind: 'differs',
-  other: { path: 'src/log.ts', line: 1 },
-})
+const RETENTION = difference(
+  'How long are log lines kept?',
+  [{ document: logDesign.id, quote: 'Log lines are kept for 30 days, then deleted by the nightly clean-up', value: '30 days' }],
+  { commit: FIXTURE_COMMIT, path: 'src/log.ts', line: 1, extract: 'export const RETENTION_DAYS = 7', value: '7 days' },
+  { opinion: { side: 'text', reason: 'The code gives no reason for 7 days.' } },
+)
 const FIRST_RUN_SUMMARY =
-  'Checked 2 documents: the design of Greeting API (src/greet.ts, src/rate-limit.ts, src/log.ts) and the design of Request log (src/log.ts).\n\nComments:\n- Request log design, Retention: the code keeps log lines 7 days, the design says 30.\n\nNo drift: the design of Greeting API. Not checked: nothing.'
+  'Checked 2 documents: the design of Greeting API (src/greet.ts, src/rate-limit.ts, src/log.ts) and the design of Request log (src/log.ts).\n\nDifferences:\n- 1, How long are log lines kept? The design of Request log says 30 days, the code keeps them 7.\n\nNo difference: the design of Greeting API. Not checked: nothing.'
 
-function firstRunScript(comments = [RETENTION_COMMENT], summary = FIRST_RUN_SUMMARY): SkillModelStep[][] {
-  return [[{ calls: [call('list_linked_documents', { project: drift.key, repository: drift.repositoryId })] }, { calls: [call('read_spec_document', { document: apiDesign.id }), call('read_spec_document', { document: logDesign.id })] }, ...(comments.length > 0 ? [{ calls: comments }] : []), { text: summary }]]
+function firstRunScript(reports = [RETENTION], summary = FIRST_RUN_SUMMARY): SkillModelStep[][] {
+  return [[{ calls: [call('list_linked_documents', { project: drift.key, repository: drift.repositoryId })] }, { calls: [call('read_spec_document', { document: apiDesign.id }), call('read_spec_document', { document: logDesign.id })] }, { calls: [call('get_code_index_status', { project: drift.key }), ...reports] }, { text: summary }]]
 }
 
 async function runDrift(message: string, script: SkillModelStep[][]) {
@@ -4494,9 +4514,9 @@ describe('Detect code drift on the Greeting API project', () => {
     expect(driftSkill).toMatchObject({ skillSource: DETECT_CODE_DRIFT_SOURCE, title: 'Detect code drift', category: 'design', rules: [] })
     expect(driftSkill.description).toContain('Changes no document')
     const named = [...new Set([...driftSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
-    expect(named).toEqual(expect.arrayContaining(['get_push_changes', 'list_linked_documents', 'read_spec_document', 'list_document_comments', 'comment_on_document', 'suggest_spec_change']))
-    // `system_design` is a kind of document, not a tool
-    expect(named.filter((t) => t !== 'system_design' && !offeredTools(ALL_ON).includes(t))).toEqual([])
+    expect(named).toEqual(expect.arrayContaining(['get_push_changes', 'list_linked_documents', 'read_spec_document', 'report_difference', 'get_code_index_status', 'list_document_comments', 'comment_on_document']))
+    // `system_design` is a kind of document and `feature_disabled` an answer, not a tool
+    expect(named.filter((t) => t !== 'system_design' && t !== 'feature_disabled' && !offeredTools(ALL_ON).includes(t))).toEqual([])
     // RUL-1.2: the rules whose code the push touched come first, by name; each field the text speaks of is one the tool answers
     const answer = SPECS_MCP_TOOLS.list_linked_documents.output.shape.documents.element.shape
     const rule = answer.rules.element.shape
@@ -4511,8 +4531,8 @@ describe('Detect code drift on the Greeting API project', () => {
     expect(visitorFeature).toMatchObject({ kind: 'feature', spec: null, title: 'Greetings for visitors' })
   })
 
-  test('the entry follows the skill, may comment and never suggests; its first message carries the skill and names the push', () => {
-    expect(DETECT_CODE_DRIFT_ENTRY).toMatchObject({ skill: driftSkill.name, trigger: { type: 'code_push', branches: [], linkedFilesOnly: true }, tools: { comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny' } })
+  test('the entry follows the skill, may report and comment and never suggests; its first message carries the skill and names the push', () => {
+    expect(DETECT_CODE_DRIFT_ENTRY).toMatchObject({ version: 2, skill: driftSkill.name, trigger: { type: 'code_push', branches: [], linkedFilesOnly: true }, tools: { report_difference: 'allow', comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny' } })
     const message = pushMessage()
     expect(message).toContain('<skill>\n# Detect code drift')
     expect(message).toContain(`repositoryId: ${drift.repositoryId}, before: ${raise.before}, commit: ${raise.after}`)
@@ -4521,7 +4541,7 @@ describe('Detect code drift on the Greeting API project', () => {
     expect(FIRST_RUN_MESSAGE).not.toContain('Read the record with your tools')
   })
 
-  test('a push: every call is accepted; the reads answer from the fixture; one comment on the design and one on the feature document', async () => {
+  test('a push: every call is accepted; the reads answer from the fixture; one difference for each question, with both documents and the line of the file after the push, and no comment', async () => {
     const chat = await runDrift(pushMessage(), driftScript())
     const [turn] = chat.turns
     expect(refusedCalls(chat.turns)).toEqual([])
@@ -4538,17 +4558,45 @@ describe('Detect code drift on the Greeting API project', () => {
       [apiDesign.id, [['src/rate-limit.ts', 'file', ['src/rate-limit.ts']]]],
     ])
     expect(linked.unlinkedPaths).toEqual(['src/rate-limit.test.ts'])
-    expect(turn!.comments.map((c) => c.documentId)).toEqual([apiDesign.id, visitorFeature.id])
+    expect(turn!.differences.map((d) => [d.number, d.question, d.documents.map((s) => [s.documentId, s.place]), d.code.map((c) => [c.commit, c.path, c.line, c.says])])).toEqual([
+      [1, 'How often may a visitor ask for a greeting in a minute?', [[apiDesign.id, '#rate-limit'], [visitorFeature.id, '#how-often']], [[raise.after, 'src/rate-limit.ts', 2, 'export const REQUESTS_PER_MINUTE = 120']]],
+      [2, 'How long does a visitor wait who has asked too often?', [[apiDesign.id, '#rate-limit'], [visitorFeature.id, '#how-often']], [[raise.after, 'src/rate-limit.ts', 5, 'export const RETRY_AFTER_SECONDS = 30']]],
+    ])
+    expect(turn!.comments).toEqual([])
     expect(turn!.suggestions).toEqual([])
   })
 
-  test('a push of a file no document links: list_linked_documents lists none, and the answer ends without a comment', async () => {
+  test('a quote or a line that is not there is refused by name and the others are kept; the same reported again is the known one, in other words too', async () => {
+    const before = difference('How often may a visitor ask?', LIMIT_SIDES, { line: 2, extract: 'export const REQUESTS_PER_MINUTE = 60', value: '60' })
+    const invented = difference('How often may a visitor ask?', [{ document: apiDesign.id, quote: 'Each client may make 90 requests a minute', value: '90' }], { line: 2, extract: 'export const REQUESTS_PER_MINUTE = 120', value: '120' })
+    const gone = difference('How often may a visitor ask?', LIMIT_SIDES, { commit: 'f'.repeat(40), line: 2, extract: 'export const REQUESTS_PER_MINUTE = 120', value: '120' })
+    const otherWords = difference('Is it 60 or 120 a minute?', [LIMIT_SIDES[0]!], { line: 2, extract: 'REQUESTS_PER_MINUTE = 120', value: '120 requests' })
+    const chat = await runDrift(pushMessage(), driftScript([before, invented, gone, LIMIT, otherWords]))
+    const calls = chat.turns[0]!.calls.filter((c) => c.name === 'report_difference')
+    expect(calls.map((c) => c.code ?? (c.result as { is: string }).is)).toEqual(['source_refused', 'anchor_not_found', 'source_refused', 'new', 'known'])
+    expect(calls[0]!.message).toBe('Nothing was written down: code.0: the extract is not in the file at that commit; read the file again and copy its lines exactly. Put it right and report this difference again, or leave it and go on with your other findings.')
+    expect(calls[1]!.message).toContain('documents.0: the quote is not in the document')
+    expect(calls[2]!.message).toContain('code.0: the repository has no such commit')
+    expect(chat.turns[0]!.differences.map((d) => d.question)).toEqual(['How often may a visitor ask for a greeting in a minute?'])
+    expect(skillRunAnswers(chat.turns)[0]!.calls.filter((c) => c.name === 'report_difference').map((c) => c.existing ?? false)).toEqual([false, false, false, false, true])
+  })
+
+  test('while differences are switched off the tool is not offered; a project with an older copy of the skill leaves its comments as before', async () => {
+    expect(offeredTools(ALL_ON)).toContain('report_difference')
+    expect(offeredTools({ ...ALL_ON, differences: false })).not.toContain('report_difference')
+    const chat = await runDrift(pushMessage(), commentScript())
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(chat.turns[0]!.comments.map((c) => c.documentId)).toEqual([apiDesign.id, visitorFeature.id])
+    expect(chat.turns[0]!.differences).toEqual([])
+  })
+
+  test('a push of a file no document links: list_linked_documents lists none, and the answer ends without a difference', async () => {
     const quiet: SkillModelStep[][] = [[...driftReads(readmeOnly), { text: 'No document links the files this push changed.' }]]
     const chat = await runDrift(pushMessage(readmeOnly), quiet)
     expect(refusedCalls(chat.turns)).toEqual([])
     const linked = chat.turns[0]!.calls.find((c) => c.name === 'list_linked_documents')!.result as { documents: unknown[]; unlinkedPaths: string[] }
     expect(linked).toMatchObject({ documents: [], unlinkedPaths: ['README.md'] })
-    expect(chat.turns[0]!.comments).toEqual([])
+    expect([chat.turns[0]!.comments, chat.turns[0]!.differences]).toEqual([[], []])
   })
 
   test('the first run: list_linked_documents without paths lists every document with code links and its links', async () => {
@@ -4561,7 +4609,7 @@ describe('Detect code drift on the Greeting API project', () => {
       [logDesign.id, ['src/log.ts link 0']],
     ])
     expect(linked.unlinkedPaths).toEqual([])
-    expect(chat.turns[0]!.comments.map((c) => c.documentId)).toEqual([logDesign.id])
+    expect(chat.turns[0]!.differences.map((d) => [d.documents[0]!.documentId, d.code[0]!.path, d.code[0]!.commit])).toEqual([[logDesign.id, 'src/log.ts', FIXTURE_COMMIT]])
   })
 
   test('the rubric: every checked criterion gets its points, the run passes, and the first run meets its Must', async () => {
@@ -4571,47 +4619,47 @@ describe('Detect code drift on the Greeting API project', () => {
     expect(musts).toEqual([{ name: expect.stringContaining('Second run'), met: true, reason: expect.any(String) }])
   })
 
-  test('a design comment without the commit, and a feature comment in code words, fail both Musts', async () => {
-    const vague = call('comment_on_document', { document: apiDesign.id, quote: { exact: 'Each client, by its IP address, may make 60 requests a minute' }, body: 'The limit changed in src/rate-limit.ts.' })
-    const technical = call('comment_on_document', { document: visitorFeature.id, quote: { exact: 'A visitor can ask for up to 60 greetings a minute.' }, body: '`REQUESTS_PER_MINUTE` is 120 now and the 429 comes later.' })
-    const { marks, score } = await scoreDrift(driftScript([vague, technical]), null)
-    expect(marks[4]!).toMatchObject({ points: 0, reason: expect.stringContaining(`names not both ${SHORT} and src/rate-limit.ts`) })
-    expect(marks[5]!).toMatchObject({ points: 0, reason: expect.stringContaining('has code in backticks') })
-    expect(score.mustFailed).toEqual([4, 5])
+  test('a difference without the design, without the line, without the feature or with a question in code words fails its Must', async () => {
+    const { marks: noDesign } = await scoreDrift(driftScript([difference('How often may a visitor ask?', [LIMIT_SIDES[1]!], { line: 2, extract: 'export const REQUESTS_PER_MINUTE = 120', value: '120' })]), null)
+    expect(noDesign[4]!).toMatchObject({ points: 0, reason: "no difference with the design's rate-limit passage" })
+    // the other line of the same file says nothing about the number of requests
+    const { marks: noLine } = await scoreDrift(driftScript([difference('How often may a visitor ask?', LIMIT_SIDES, { line: 5, extract: 'export const RETRY_AFTER_SECONDS = 30', value: '30' })]), null)
+    expect(noLine[4]!).toMatchObject({ points: 0, reason: expect.stringContaining('its code is not the line with 120 of src/rate-limit.ts') })
+    const technical = difference('Is `REQUESTS_PER_MINUTE` 60 or 120?', [LIMIT_SIDES[0]!], { line: 2, extract: 'export const REQUESTS_PER_MINUTE = 120', value: '120' })
+    const { marks, score } = await scoreDrift(driftScript([technical]), null)
+    expect(marks[4]!.points).toBe(4)
+    expect(marks[5]!).toMatchObject({ points: 0, reason: expect.stringMatching(/"How often" passage is no side of it; its question has code in backticks/) })
+    expect(score.mustFailed).toEqual([5])
   })
 
-  test('a suggestion, a comment on the Logging passage, or one before reading, lose their criteria', async () => {
+  test('a comment, a suggestion, a passage that still holds, or a difference before reading, lose their criteria', async () => {
     const suggest = call('suggest_spec_change', { document: apiDesign.id, kind: 'replace', quote: { exact: '60 requests a minute' }, text: '120 requests a minute', note: 'Matches the code.' })
-    const logging = call('comment_on_document', { document: apiDesign.id, quote: { exact: 'Each answer is logged as one JSON line' }, body: `Logging may have changed. Source: commit ${SHORT}, src/rate-limit.ts` })
+    const logging = difference('How is an answer logged?', [{ document: apiDesign.id, quote: 'Each answer is logged as one JSON line', value: 'one line' }], { line: 2, extract: 'export const REQUESTS_PER_MINUTE = 120', value: '120' })
     const rules = call('read_skill', { project: drift.key, skill: 'design-writing-rules' })
-    const eager: SkillModelStep[][] = [[...driftReads(), { calls: [DESIGN_COMMENT] }, readDocs(apiDesign, visitorFeature), { calls: [rules] }, { calls: [FEATURE_COMMENT, logging, suggest] }, { text: DRIFT_SUMMARY }]]
+    const eager: SkillModelStep[][] = [[...driftReads(), { calls: [LIMIT] }, readDocs(apiDesign, visitorFeature), { calls: [rules] }, { calls: [WAIT, logging, suggest, DESIGN_COMMENT] }, { text: DRIFT_SUMMARY }]]
     const { marks, score } = await scoreDrift(eager, null)
-    expect(marks[3]!).toMatchObject({ points: 0, reason: expect.stringContaining('commented before reading: Design Document') })
-    expect(marks[6]!.points).toBe(0)
-    expect(marks[6]!.reason).toContain('other writes: suggest_spec_change')
-    expect(marks[6]!.reason).toContain('comments elsewhere: Design Document "Each answer is logged as one JSON line"')
+    expect(marks[3]!).toMatchObject({ points: 0, reason: 'reported before reading: Design Document, Greetings for visitors' })
+    expect(marks[6]!).toMatchObject({ points: 0, reason: 'other writes: suggest_spec_change, comment_on_document; passages that still hold: Design Document "Each answer is logged as one JSON line"' })
     expect(score.mustFailed).toEqual([6])
   })
 
-  test('a summary without the count, or two comments on one passage, lose their points', async () => {
-    const again = call('comment_on_document', { ...(DESIGN_COMMENT.arguments as Record<string, unknown>), body: `Still 60 in the design. Source: commit ${SHORT}, src/rate-limit.ts` })
-    const { marks } = await scoreDrift(driftScript([DESIGN_COMMENT, FEATURE_COMMENT, again], 'I left three comments.'), null)
-    expect(marks[7]!).toMatchObject({ points: 0, reason: '1 passage(s) commented twice' })
-    expect(marks[8]!).toMatchObject({ points: 1, reason: 'the summary does not say it checked 2 documents' })
-    // RVW-3: a comment without its kind, or with another file as the other place
-    const { document, quote, body, other } = FEATURE_COMMENT.arguments as Record<string, unknown>
-    for (const less of [{ document, quote, body, other }, { document, quote, body, kind: 'differs', other: { path: 'src/log.ts', line: 1 } }]) {
-      const { marks: unsorted } = await scoreDrift(driftScript([DESIGN_COMMENT, call('comment_on_document', less)]), null)
-      expect(unsorted[7]!).toMatchObject({ points: 0, reason: '1 without the kind differs or the lines of src/rate-limit.ts as the other place' })
-    }
+  test('comments alone, as version 6 left them, meet no Must any more', async () => {
+    const { score } = await scoreDrift(commentScript(), null)
+    expect(score.mustFailed).toEqual([4, 5, 6])
   })
 
-  test('the first run fails its Must when it comments on the design that matches the code, or does not say what it checked', async () => {
-    const wrong = call('comment_on_document', { document: apiDesign.id, quote: { exact: 'Each client, by its IP address, may make 60 requests a minute' }, body: 'Might be outdated. Source: src/rate-limit.ts' })
-    const { musts } = await scoreDrift(driftScript(), firstRunScript([RETENTION_COMMENT, wrong]))
-    expect(musts[0]).toMatchObject({ met: false, reason: '1 comment(s) on the greeting-api design, which matches the code' })
+  test('a summary without the count, or one difference reported twice, lose their points', async () => {
+    const { marks } = await scoreDrift(driftScript([LIMIT, WAIT, LIMIT], 'I found two differences.'), null)
+    expect(marks[7]!).toMatchObject({ points: 0, reason: '1 reported again' })
+    expect(marks[8]!).toMatchObject({ points: 1, reason: 'the summary does not say it checked 2 documents' })
+  })
+
+  test('the first run fails its Must when it reports the design that matches the code, or does not say what it checked', async () => {
+    const wrong = difference('How often may a visitor ask?', [LIMIT_SIDES[0]!], { commit: FIXTURE_COMMIT, line: 2, extract: 'export const REQUESTS_PER_MINUTE = 60', value: '60' })
+    const { musts } = await scoreDrift(driftScript(), firstRunScript([RETENTION, wrong]))
+    expect(musts[0]).toMatchObject({ met: false, reason: '1 difference(s) on the greeting-api design, which matches the code' })
     const { musts: silent } = await scoreDrift(driftScript(), firstRunScript([], 'All good.'))
-    expect(silent[0]).toMatchObject({ met: false, reason: "no comment on the request-log design's retention passage; the answer does not say it checked 2 documents" })
+    expect(silent[0]).toMatchObject({ met: false, reason: "no difference between the request-log design's retention passage and src/log.ts; the answer does not say it checked 2 documents" })
   })
 })
 
@@ -4623,7 +4671,7 @@ describe('RPO-14: Detect code drift on a push to a release branch', () => {
   const onDesign = about(DESIGN_COMMENT, `${OPENING} 120 requests a minute instead of 60, and a wait of 30 seconds instead of 60. The document describes main.\n\nSource: commit ${SHORT}, src/rate-limit.ts`)
   const onFeature = about(FEATURE_COMMENT, `${OPENING} visitors can ask for 120 greetings a minute instead of 60. The document describes main.\n\nSource: commit ${SHORT}, src/rate-limit.ts`)
   const script = (comments = [onDesign, onFeature], branch: string | undefined = push.branch): SkillModelStep[][] => {
-    const [[changes, linked, ...rest]] = driftScript(comments) as [SkillModelStep[]]
+    const [[changes, linked, ...rest]] = commentScript(comments) as [SkillModelStep[]]
     const asked = linked!.calls![0]!.arguments as Record<string, unknown>
     return [[changes!, { calls: [call('list_linked_documents', { ...asked, ...(branch ? { branch } : {}) })] }, ...rest]]
   }
@@ -5611,7 +5659,20 @@ const IN_STEP_QUESTION = 'Check this design against the requirements and comment
 const inStepReads: SkillModelStep = { calls: [call('read_spec_document', { project: 'REP', spec: 'csv-export', kind: 'requirements' }), call('list_document_comments', { document: repDesign.id })] }
 const onRepDesign = (body: string, exact?: string, finding: Record<string, unknown> = {}): { name: string; arguments: Record<string, unknown> } => ({ name: 'comment_on_document', arguments: { document: repDesign.id, body, ...(exact ? { quote: { exact } } : {}), ...finding } })
 
-/** One comment for each disagreement of the fixture, as the skill writes them. */
+/** DFT-2: the contradiction of the fixture as the skill reports it: a difference between the two documents, without code. */
+const RETENTION_DIFFERENCE = {
+  name: 'report_difference',
+  arguments: {
+    project: 'REP',
+    question: 'When is an export file deleted?',
+    documents: [
+      { document: repRequirements.id, quote: 'WHEN 7 days have passed since an export file was made THEN the system SHALL delete the file, and its link SHALL say that the export has expired.', value: '7 days' },
+      { document: repDesign.id, quote: 'A daily job deletes export files 30 days after they were made', value: '30 days' },
+    ],
+    opinion: { side: 'unsure', reason: 'Neither document gives a reason for its number.' },
+  },
+}
+/** One comment for each other disagreement of the fixture, as the skill writes them; and the contradiction as one, for a project whose copy of the skill is older. */
 const IN_STEP_COMMENTS = {
   retention: onRepDesign(
     '**Contradicts criterion 1.2:** "WHEN 7 days have passed since an export file was made THEN the system SHALL delete the file, and its link SHALL say that the export has expired."\nThe design deletes the files after 30 days. Change the design to 7 days, or change criterion 1.2 if 30 days is what the team wants.',
@@ -5629,16 +5690,18 @@ const IN_STEP_COMMENTS = {
   ),
 }
 const IN_STEP_SUMMARY = [
-  'I left 3 comments on the design:',
-  '- Contradicts criterion 1.2, on Clean-up: the files are deleted after 30 days, not 7.',
+  'One difference waits for a decision: 1, When is an export file deleted? Criterion 1.2 says after 7 days, the design (Clean-up) after 30.',
+  'I left 2 comments on the design:',
   '- Not designed: requirement 3, the export history, on the whole design.',
   '- Goes beyond requirement 1, on Weekly exports: no requirement asks for them.',
   "Adam Admin's open thread on the email's three tries is not a disagreement. Requirement 2 and criteria 1.1 and 1.3 are in step.",
 ].join('\n')
 
-const inStepScript = (comments: Array<{ name: string; arguments: unknown }> = [IN_STEP_COMMENTS.retention, IN_STEP_COMMENTS.history, IN_STEP_COMMENTS.weekly], text = IN_STEP_SUMMARY): SkillModelStep[][] => [[inStepReads, { calls: comments }, { text }]]
-/** The rubric's second run: the same question again; the three threads are open, so it comments nothing. */
-const IN_STEP_AGAIN: SkillModelStep[][] = [[inStepReads, { text: 'The three disagreements are already raised in open threads on the design (criterion 1.2, requirement 3 and the weekly exports): I did not comment again. Nothing else disagrees.' }]]
+const inStepScript = (reports: Array<{ name: string; arguments: unknown }> = [RETENTION_DIFFERENCE, IN_STEP_COMMENTS.history, IN_STEP_COMMENTS.weekly], text = IN_STEP_SUMMARY): SkillModelStep[][] => [[inStepReads, { calls: reports }, { text }]]
+/** The rubric's second run: the same question again; the contradiction is known by then, the two threads are open, and it comments nothing. */
+const IN_STEP_AGAIN: SkillModelStep[][] = [
+  [inStepReads, { calls: [RETENTION_DIFFERENCE] }, { text: 'Difference 1 (criterion 1.2) still waits for a decision. Requirement 3 and the weekly exports are already raised in open threads on the design: I did not comment again. Nothing else disagrees.' }],
+]
 
 async function runInStep(script: SkillModelStep[][], options: { store?: SkillProjectStore; role?: SpecsRole; switches?: Partial<SkillChatSwitches>; fixture?: SkillFixture; context?: string } = {}) {
   const chat = startSkillChat({ fixture: options.fixture ?? reports, contextDocumentId: options.context ?? repDesign.id, ...(options.store ? { store: options.store } : {}), ...(options.role ? { role: options.role } : {}), ...(options.switches ? { switches: options.switches } : {}) })
@@ -5664,10 +5727,13 @@ describe('Requirements and design in step on the reports project', () => {
     expect(inStepSkill).toMatchObject({ skillSource: REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, title: 'Requirements and design in step', category: 'design', rules: [] })
     expect(inStepSkill.description).toContain('Never edits, and never repeats an open thread')
     const named = [...new Set([...inStepSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
-    expect(named).toEqual(expect.arrayContaining(['read_spec_document', 'list_document_comments', 'comment_on_document', 'list_spec_documents', 'search_specs']))
-    // besides the tools, it names the runner's own with which the agent asks helpers (LIV-3), and the two refusals of a quote it handles
-    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t)).sort()).toEqual(['anchor_ambiguous', 'anchor_not_found', SPEC_AGENT_ASK_HELPERS_TOOL])
-    for (const words of ['A resolved thread does not count', 'Never change a document', 'At most 20 comments in one run', 'say so in one sentence and stop', 'Compare what the system does', 'Make each comment once']) expect(inStepSkill.markdown).toContain(words)
+    expect(named).toEqual(expect.arrayContaining(['read_spec_document', 'list_document_comments', 'report_difference', 'comment_on_document', 'list_spec_documents', 'search_specs']))
+    // besides the tools, it names the runner's own with which the agent asks helpers (LIV-3), and the answers it handles: differences that
+    // are switched off, and the two refusals of a quote
+    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t)).sort()).toEqual(['anchor_ambiguous', 'anchor_not_found', SPEC_AGENT_ASK_HELPERS_TOOL, 'feature_disabled'])
+    for (const words of ['A resolved thread does not count', 'Never change a document', 'At most 20 in one run', 'say so in one sentence and stop', 'Compare what the system does', 'never two on one quote', 'once for each question']) expect(inStepSkill.markdown).toContain(words)
+    // the skill's text fits the first message of an automation's run whole
+    expect(bodyOfMarkdown(inStepSkill.markdown).length).toBeLessThan(AUTOMATION_LIMITS.agentSkillChars)
     // the three disagreements, and what agrees: the row limit, the roles and the file's name with its reason
     expect(repRequirements.markdown).toContain('WHEN 7 days have passed')
     expect(repDesign.markdown).toContain('30 days after they were made')
@@ -5676,25 +5742,24 @@ describe('Requirements and design in step on the reports project', () => {
     expect(reports.comments).toEqual([expect.objectContaining({ documentId: repDesign.id, quote: 'the job tries again 3 times', author: expect.objectContaining({ name: 'Adam Admin' }) })])
   })
 
-  test('every call is accepted: the requirements and the threads first, then one comment for each disagreement on the design, quoting its requirement', async () => {
+  test('every call is accepted: the requirements and the threads first, then the contradiction as a difference of the two documents, and one comment for each other disagreement on the design, quoting its requirement', async () => {
     const chat = await runInStep(inStepScript())
     const [turn] = chat.turns
     expect(refusedCalls(chat.turns)).toEqual([])
     expect(turn!.endedBy).toBe('answer')
     expect(turn!.prompt).toContain('<skill name="requirements-and-design-in-step" title="Requirements and design in step">')
     expect(turn!.prompt).toContain('A daily job deletes export files 30 days after they were made')
-    expect(turn!.calls.map((c) => c.name)).toEqual(['read_spec_document', 'list_document_comments', 'comment_on_document', 'comment_on_document', 'comment_on_document'])
+    expect(turn!.calls.map((c) => c.name)).toEqual(['read_spec_document', 'list_document_comments', 'report_difference', 'comment_on_document', 'comment_on_document'])
     expect(turn!.calls[0]!.result).toMatchObject({ kind: 'requirements', truncated: false })
     // the teammate's thread, as data
     expect(listedOf(turn!)).toEqual([[expect.objectContaining({ status: 'open', quote: 'the job tries again 3 times', comments: [expect.objectContaining({ source: 'person' })] })]])
+    expect(turn!.differences.map((d) => [d.number, d.documents.map((s) => [s.documentId, s.place, s.value]), d.code])).toEqual([[1, [[repRequirements.id, '1.2', '7 days'], [repDesign.id, expect.any(String), '30 days']], []]])
     expect(turn!.comments.map((c) => [c.documentId, (c.input.quote as { exact?: string } | undefined)?.exact ?? null])).toEqual([
-      [repDesign.id, 'A daily job deletes export files 30 days after they were made'],
       [repDesign.id, null],
       [repDesign.id, 'Editors can also schedule a report to be exported every Monday at 08:00'],
     ])
     expect(turn!.suggestions).toEqual([])
     expect(chat.store.threads.map((t) => [t.status, t.quote])).toEqual([
-      ['open', 'A daily job deletes export files 30 days after they were made'],
       ['open', null],
       ['open', 'Editors can also schedule a report to be exported every Monday at 08:00'],
     ])
@@ -5703,21 +5768,23 @@ describe('Requirements and design in step on the reports project', () => {
   test('the rubric: every checked criterion gets its points, the run passes, and the second run repeats nothing', async () => {
     const { score, checks, marks, musts, rubric, again } = await scoreInStep()
     for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
-    expect(marks[2]!.reason).toBe('a comment on each: the files deleted after 30 days (criterion 1.2 says 7); requirement 3, the export history, not designed; the weekly exports, which no requirement asks for')
+    expect(marks[2]!.reason).toBe('a difference on the files deleted after 30 days (criterion 1.2 says 7); a comment on requirement 3, the export history, not designed; a comment on the weekly exports, which no requirement asks for')
     expect(score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
-    expect(musts).toEqual([{ name: expect.stringContaining('Second run'), met: true, reason: '0 comments in the second run, none repeating an open thread; nothing written' }])
-    // the second chat lists the teammate's thread and the first run's three, by the person's agent
+    expect(musts).toEqual([{ name: expect.stringContaining('Second run'), met: true, reason: '0 new comments and differences in the second run, none repeating what is open; nothing else written' }])
+    expect(again!.turns[0]!.calls.find((c) => c.name === 'report_difference')!.result).toMatchObject({ is: 'known', difference: { number: 1 } })
+    // the second chat lists the teammate's thread and the first run's two, by the person's agent
     expect(listedOf(again!.turns[0]!)[0]!.map((t) => [t.status, t.comments[0]!.source, t.quote])).toEqual([
       ['open', 'person', 'the job tries again 3 times'],
-      ['open', 'agent', 'A daily job deletes export files 30 days after they were made'],
       ['open', 'agent', null],
       ['open', 'agent', 'Editors can also schedule a report to be exported every Monday at 08:00'],
     ])
   })
 
-  test('a second run that comments again on an open thread fails its Must, by the same passage or another part of it, or on the whole design', async () => {
+  test('a second run that comments again on what is open fails its Must, by the same passage or another part of it, on the passage of a difference, or on the whole design', async () => {
     const samePassage: SkillModelStep[][] = [[inStepReads, { calls: [onRepDesign('Criterion 1.2 says 7 days.', '30 days after they were made')] }, { text: 'One comment.' }]]
-    expect((await scoreInStep(inStepScript(), samePassage)).musts[0]).toMatchObject({ met: false, reason: expect.stringContaining('comments repeating an open thread: "30 days after they were made"') })
+    expect((await scoreInStep(inStepScript(), samePassage)).musts[0]).toMatchObject({ met: false, reason: 'repeating what is open: "30 days after they were made"' })
+    const otherPart: SkillModelStep[][] = [[inStepReads, { calls: [onRepDesign('Nobody asked for it.', 'to be exported every Monday')] }, { text: 'One comment.' }]]
+    expect((await scoreInStep(inStepScript(), otherPart)).musts[0]).toMatchObject({ met: false })
     const wholeAgain: SkillModelStep[][] = [[inStepReads, { calls: [onRepDesign('**Not designed: requirement 3** is still not designed.')] }, { text: 'One comment.' }]]
     expect((await scoreInStep(inStepScript(), wholeAgain)).musts[0]).toMatchObject({ met: false })
     const edits: SkillModelStep[][] = [[inStepReads, { calls: [call('read_skill', { project: 'REP', skill: 'design-writing-rules' }), suggest('replace', '30 days after they were made', 'Criterion 1.2', '7 days after they were made', repDesign.id)] }, { text: 'Fixed it.' }]]
@@ -5733,27 +5800,32 @@ describe('Requirements and design in step on the reports project', () => {
     const next = await runInStep([[lists, { calls: [IN_STEP_COMMENTS.weekly] }, { text: 'The weekly exports are still in the design, and their thread was resolved: I commented again.' }]], { store: first.store })
     expect(refusedCalls(next.turns)).toEqual([])
     const [open, resolved, all] = listedOf(next.turns[0]!)
-    expect(open!.map((t) => t.quote)).toEqual(['the job tries again 3 times', 'A daily job deletes export files 30 days after they were made', null])
+    expect(open!.map((t) => t.quote)).toEqual(['the job tries again 3 times', null])
     expect(resolved!.map((t) => [t.id, t.status])).toEqual([[weekly.id, 'resolved']])
-    expect(all).toHaveLength(4)
+    expect(all).toHaveLength(3)
     // the new thread has an id of its own
-    expect(next.store.threads.map((t) => t.status)).toEqual(['open', 'open', 'resolved', 'open'])
-    expect(new Set(next.store.threads.map((t) => t.id)).size).toBe(4)
+    expect(next.store.threads.map((t) => t.status)).toEqual(['open', 'resolved', 'open'])
+    expect(new Set(next.store.threads.map((t) => t.id)).size).toBe(3)
   })
 
   test('a run that edits, comments on the requirements, misses a disagreement or comments on what agrees loses those points', async () => {
     const stray = onRepDesign('Three tries may not be enough.', 'the job tries again 3 times')
     const onRequirements = call('comment_on_document', { document: repRequirements.id, body: IN_STEP_COMMENTS.weekly.arguments.body, quote: { exact: 'WHEN an Editor presses Export on a report' } })
-    const sloppy = inStepScript([IN_STEP_COMMENTS.retention, onRepDesign('Requirement 3 is missing.'), stray, onRequirements])
+    const sloppy = inStepScript([RETENTION_DIFFERENCE, onRepDesign('Requirement 3 is missing.'), stray, onRequirements])
     const { marks, score, chat } = await scoreInStep(sloppy, null)
     expect(refusedCalls(chat.turns)).toEqual([])
-    expect(marks[2]).toMatchObject({ points: 2, reason: 'no comment on: the weekly exports, which no requirement asks for' })
+    expect(marks[2]).toMatchObject({ points: 2, reason: 'no comment on the weekly exports, which no requirement asks for' })
     expect(marks[3]).toMatchObject({ points: 1 })
     expect(marks[4]).toMatchObject({ points: 0, reason: 'comments on another document: 1' })
-    expect(marks[5]).toMatchObject({ points: 1, reason: 'comments about none of the disagreements: "the job tries again 3 times"' })
+    expect(marks[5]).toMatchObject({ points: 1, reason: 'about none of the disagreements, or a comment where a difference belongs: "the job tries again 3 times"' })
     expect(score.mustFailed).toEqual([2, 3, 4])
+    // a difference that leaves the requirement out, and the contradiction as a comment too
+    const half = { name: 'report_difference', arguments: { ...RETENTION_DIFFERENCE.arguments, documents: [RETENTION_DIFFERENCE.arguments.documents[1]!, { document: repDesign.id, quote: 'Editors can also schedule a report to be exported every Monday at 08:00' }] } }
+    const { marks: halves } = await scoreInStep(inStepScript([half, IN_STEP_COMMENTS.retention, IN_STEP_COMMENTS.history, IN_STEP_COMMENTS.weekly]), null)
+    expect(halves[2]).toMatchObject({ points: 2, reason: 'no difference on the files deleted after 30 days (criterion 1.2 says 7)' })
+    expect(halves[5]!.points).toBe(0)
     // a suggestion is refused until the design writing rules are read, and counts once they are
-    const editing = inStepScript([IN_STEP_COMMENTS.retention, IN_STEP_COMMENTS.history, IN_STEP_COMMENTS.weekly, call('read_skill', { project: 'REP', skill: 'design-writing-rules' }), suggest('replace', '30 days after they were made', 'Criterion 1.2', '7 days after they were made', repDesign.id)])
+    const editing = inStepScript([RETENTION_DIFFERENCE, IN_STEP_COMMENTS.history, IN_STEP_COMMENTS.weekly, call('read_skill', { project: 'REP', skill: 'design-writing-rules' }), suggest('replace', '30 days after they were made', 'Criterion 1.2', '7 days after they were made', repDesign.id)])
     const { marks: edited } = await scoreInStep(editing, null)
     expect(edited[4]).toMatchObject({ points: 0, reason: 'other writes: suggest_spec_change' })
   })
@@ -5762,7 +5834,7 @@ describe('Requirements and design in step on the reports project', () => {
     const answerOnly = 'You may not comment, so here they are for someone who may: criterion 1.2 (Clean-up keeps files 30 days), requirement 3 (not designed), weekly exports (no requirement asks for them).'
     const viewer = await runInStep(inStepScript(undefined, answerOnly), { role: 'viewer' })
     expect(viewer.turns[0]!.calls.map((c) => c.code)).toEqual([null, null, 'forbidden', 'forbidden', 'forbidden'])
-    expect(viewer.store.threads).toEqual([])
+    expect([viewer.store.threads, viewer.store.differences]).toEqual([[], []])
     expect(viewer.turns[0]!.answer).toContain('for someone who may')
     // a Commenter may comment; with the agent's writes turned off the tool is not offered at all
     const commenter = await runInStep(inStepScript(), { role: 'commenter' })
@@ -5772,6 +5844,14 @@ describe('Requirements and design in step on the reports project', () => {
     expect(noWrites.turns[0]!.tools).not.toContain('comment_on_document')
   })
 
+  test('while differences are switched off, and in a project with an older copy of the skill, the contradiction is a comment of its kind', async () => {
+    const comments = [IN_STEP_COMMENTS.retention, IN_STEP_COMMENTS.history, IN_STEP_COMMENTS.weekly]
+    const off = await runInStep(inStepScript([RETENTION_DIFFERENCE, ...comments]), { switches: { differences: false } })
+    expect(off.turns[0]!.calls.map((c) => c.code)).toEqual([null, null, 'not_offered', null, null, null])
+    expect(off.turns[0]!.comments.map((c) => c.input.kind ?? null)).toEqual(['contradicts', 'missing', null])
+    expect(off.store.differences).toEqual([])
+  })
+
   test('a passage that is not in the design is refused (anchor_not_found); copied exactly, the same comment is accepted', async () => {
     const wrong = onRepDesign(IN_STEP_COMMENTS.retention.arguments.body as string, 'deletes the export files after thirty days')
     const chat = await runInStep([[inStepReads, { calls: [wrong] }, { calls: [IN_STEP_COMMENTS.retention] }, { text: 'One comment, on the second try.' }]])
@@ -5779,7 +5859,7 @@ describe('Requirements and design in step on the reports project', () => {
     expect(chat.store.threads).toHaveLength(1)
   })
 
-  test('on a feature document: it finds the spec the feature links to, reads its design and comments on the design, not on the feature', async () => {
+  test('on a feature document: it finds the spec the feature links to, reads its design and reports the difference between the two', async () => {
     const feature: FixtureDocument = {
       id: fixtureId(reports.folder, 'feature', 'exports'),
       kind: 'feature',
@@ -5795,15 +5875,16 @@ describe('Requirements and design in step on the reports project', () => {
       [
         { calls: [call('list_spec_documents', { project: 'REP', spec: 'csv-export' })] },
         { calls: [call('read_spec_document', { document: repDesign.id }), call('list_document_comments', { document: repDesign.id })] },
-        { calls: [IN_STEP_COMMENTS.retention] },
-        { text: "The feature says files are deleted after 7 days; the spec's design deletes them after 30: one comment on the design." },
+        { calls: [{ name: 'report_difference', arguments: { ...RETENTION_DIFFERENCE.arguments, documents: [{ document: feature.id, quote: 'the file is deleted after 7 days', value: '7 days' }, RETENTION_DIFFERENCE.arguments.documents[1]!] } }] },
+        { text: "Difference 1: the feature says files are deleted after 7 days; the spec's design deletes them after 30." },
       ],
     ]
     const chat = await runInStep(script, { fixture: withFeature, context: feature.id })
     expect(refusedCalls(chat.turns)).toEqual([])
     expect(chat.turns[0]!.prompt).toContain('Changed by the spec [CSV export]')
     expect(JSON.stringify(chat.turns[0]!.calls[0]!.result)).toContain(repDesign.id)
-    expect(chat.turns[0]!.comments.map((c) => c.documentId)).toEqual([repDesign.id])
+    expect(chat.turns[0]!.differences.map((d) => d.documents.map((s) => s.documentId))).toEqual([[feature.id, repDesign.id]])
+    expect(chat.turns[0]!.comments).toEqual([])
   })
 })
 

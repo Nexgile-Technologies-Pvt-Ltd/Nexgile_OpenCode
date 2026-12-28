@@ -61,7 +61,7 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
     the last attempt);
   - `drift.differences.checked` (what a check found, `refused` when its quote or its extract is not in the file),
     `drift.differences.pull_request` (what the end of a pull request changed), `drift.differences.host_silent` (the pull request could
-    not be read), `drift.differences.marked` (how many comments on documents were `written`, `resolved` and `reopened`),
+    not be read), `drift.differences.marked` (how many comments on documents were `written`, `renewed`, `resolved` and `reopened`),
     `drift.differences.mark_left_out` (a document that took none, with its `error_code`: `limit_reached` when it is full of comments);
   - the agent job's `specs.agent_job.finished` lines (`kind="drift_check"`, `error_code`, `error_detail`).
 

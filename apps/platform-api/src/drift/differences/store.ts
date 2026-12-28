@@ -175,6 +175,10 @@ export const keyOf = (p: Omit<PlaceRow, 'differenceId' | 'position'>): Differenc
 
 type NewPlace = Omit<PlaceRow, 'differenceId' | 'position' | 'specId'>
 
+/** Whether the marks on the other documents (marks.ts) would say something else of a place now. */
+export const isShownOtherwise = (was: NewPlace, now: NewPlace): boolean =>
+  was.says !== now.says || was.value !== now.value || was.path !== now.path || was.lineFrom !== now.lineFrom || was.lineTo !== now.lineTo || was.anchor !== now.anchor || (was.goneAt === null) !== (now.goneAt === null)
+
 /**
  * Writes the places of a difference: each of `was` as it is now, where it is, and new ones after them. One that is the same
  * object is not written, so that nothing asks for the lock of a document that the caller did not take first. Answers their positions.

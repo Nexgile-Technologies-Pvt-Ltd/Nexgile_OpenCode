@@ -1959,7 +1959,7 @@ describe('Recommended Requirements and design in step (SYNC-2.2)', () => {
     await w.deps.flags.refresh()
   }
 
-  test("listed for every member; an Editor adds it (off, as them, on an edit of a requirements, bugfix, design or feature document after 10 quiet minutes, comments only); a Viewer or a Commenter may not; a second Add is refused", async () => {
+  test("listed for every member; an Editor adds it (off, as them, on an edit of a requirements, bugfix, design or feature document after 10 quiet minutes, differences and comments only); a Viewer or a Commenter may not; a second Add is refused", async () => {
     const p = await project()
     for (const who of [P.viewer, P.commenter, P.editor]) {
       const listed = await w.call(who, 'GET', `${org()}/spec-projects/${p.id}/recommended-automations`)
@@ -1979,8 +1979,8 @@ describe('Recommended Requirements and design in step (SYNC-2.2)', () => {
       enabled: false,
       runAs: { userId: P.editor.userId },
       trigger: { type: 'document_edited', kinds: ['requirements', 'bugfix', 'design', 'feature'], quietMinutes: 10 },
-      action: { type: 'agent_prompt', skill: ENTRY, tools: { comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny' } },
-      recommended: { entryId: ENTRY, version: 1, latestVersion: 1, updateAvailable: false },
+      action: { type: 'agent_prompt', skill: ENTRY, tools: { report_difference: 'allow', comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny' } },
+      recommended: { entryId: ENTRY, version: 2, latestVersion: 2, updateAvailable: false },
     })
     expect(made.body.automation.action.instructions).toContain('never comment again on a disagreement an open thread already raises')
     const again = await add(P.editor, p.id)

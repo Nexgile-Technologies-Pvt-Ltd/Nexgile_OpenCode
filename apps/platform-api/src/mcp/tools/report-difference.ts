@@ -61,7 +61,8 @@ interface Problem {
   says: string
 }
 
-const CODE_PROBLEMS: Readonly<Record<CodeProblem, { code: SpecsMcpErrorCode; says: string }>> = {
+/** What is wrong with a piece of code that was named, as the agent reads it. */
+export const CODE_PROBLEMS: Readonly<Record<CodeProblem, { code: SpecsMcpErrorCode; says: string }>> = {
   repository_not_connected: { code: 'repository_not_connected', says: 'its repository is not connected to this project' },
   commit_not_found: { code: 'source_refused', says: 'the repository has no such commit; name the commit you read the file at' },
   file_not_found: { code: 'source_refused', says: 'there is no such file at that commit; name its path from the root of the repository' },

@@ -434,9 +434,10 @@ knowledge up to date (AUTO-2): **Detect code drift**, **Requirements and design 
 **Architecture standards**, **Document new code**, **Triage feedback**, **Decide on feedback**, **Build it** and **Improve our skills**, each listed once the story that ships its skill has landed (an automation whose skill is not
 there yet is not listed), and the two knowledge automations below (KB-5). Every member of the project sees them;
 Editors and above add them. **Detect code drift** ships (SYNC-1.2): on each push to the default branch that changes a
-linked file it comments on the passages the code now contradicts ([drift-checks.md](drift-checks.md#drift-on-push)).
-**Requirements and design in step** ships (SYNC-2.2): after an edit of a requirements, bugfix, design or feature
-document it comments on the design wherever it and the requirements disagree (below).
+linked file it reports each [difference](drift-checks.md#differences) between the documents and the code, which then waits for a
+person ([drift-checks.md](drift-checks.md#drift-on-push)). **Requirements and design in step** ships (SYNC-2.2): after an edit of a
+requirements, bugfix, design or feature document it reports each contradiction between the two in the same way, and comments on the
+design for the rest (below).
 
 - **Add** creates the automation as you, **turned off**, with the recommended trigger, instructions, skill, tools and
   restrictions. Look it over, change what you like (its name, trigger, restrictions or tools), then press **Turn on**.
@@ -476,13 +477,15 @@ skill of the same name ([checks.md](checks.md#design-against-requirements)).
 - **When**: a spec's requirements, bugfix or design document, or a feature document, was edited and then left alone for
   10 minutes (**A document is edited**; at most once an hour for each document). The edit's document is what started
   the run: the agent finds the design it goes with (for a feature document, the designs it names).
-- **What it does**: reads both sides and the design's open threads, then comments on the design wherever it contradicts
-  a criterion, leaves a requirement without a design, or goes beyond the requirements without saying why, each comment
+- **What it does**: reads both sides and the design's open threads. Where the design contradicts a criterion it reports a
+  [difference](drift-checks.md#differences) with both passages and no code, which waits for a person and is kept once. It comments on
+  the design where a requirement has no design, or the design goes beyond the requirements without saying why, each comment
   quoting the requirement it concerns. A disagreement an open thread already raises is not written again (the server
   holds it back too); a resolved one may be raised again. Its comments save no new revision, so they start no run.
-- **Tools**: the reads (Allow), **Comment on a document** set to **Allow**, and **Suggest a change** and **Comment on
-  a work item** set to **Deny**: it never changes a document. A run-as person who may not comment (a project Viewer)
-  gets the comments as Deny, and the run's answer lists the disagreements instead.
+- **Tools**: the reads (Allow), **Report a difference** and **Comment on a document** set to **Allow**, and **Suggest a change** and
+  **Comment on a work item** set to **Deny**: it never changes a document. A run-as person who may not comment (a project Viewer)
+  gets both as Deny, and the run's answer lists the disagreements instead.
+- **Version 2** (DFT-2) reports; one that was added before comments on contradictions too, until somebody presses **Update**.
 - **Restrictions**: the defaults. Change the kinds (for example, only requirements) or the quiet minutes on the
   automation after you add it; an **Update** of the entry keeps them.
 - **The same check by hand**: **Check design against requirements** in a design's toolbar.

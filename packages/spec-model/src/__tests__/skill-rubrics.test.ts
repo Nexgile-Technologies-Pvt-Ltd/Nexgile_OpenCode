@@ -265,7 +265,7 @@ describe('the shipped rubrics', () => {
     expect(linkedPaths('')).toEqual([])
   });
 
-  it("Requirements and design in step's rubric as written (SYNC-2.1): three disagreements on the reports fixture, comments only, no repeat", () => {
+  it("Requirements and design in step's rubric as written (SYNC-2.1): three disagreements on the reports fixture, a difference and two comments, no repeat", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'requirements-and-design-in-step.rubric.md'), 'utf8'));
     expect(rubric).toMatchObject({ skill: 'builtin/requirements-and-design-in-step', version: 3, points: 20, pass: 15, title: 'Rubric: Requirements and design in step (SYNC-2.1, #741)' });
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 3, 4]);
@@ -309,7 +309,14 @@ describe("Requirements and design in step's checks (SYNC-2.1)", () => {
   const call = (name: string, args: Record<string, unknown>, accepted: boolean | null = true): SkillRunCall => ({ name, arguments: args, accepted });
   const comment = (body: string, exact?: string, document = DESIGN, finding: Record<string, unknown> = {}) => call('comment_on_document', { document, body, ...(exact ? { quote: { exact } } : {}), ...finding });
   const reads = [call('read_spec_document', { document: REQUIREMENTS }), call('list_document_comments', { document: DESIGN })];
-  const RETENTION = comment('**Contradicts criterion 1.2:** "WHEN 7 days have passed since an export file was made THEN the system SHALL delete the file" The design keeps them 30 days.', 'A daily job deletes export files 30 days after they were made', DESIGN, { kind: 'contradicts', other: { documentId: REQUIREMENTS, anchor: '1.2' } });
+  /** DFT-2: the contradiction, a difference of the two documents. */
+  const difference = (sides: Array<[document: string, quote: string]>, existing?: boolean): SkillRunCall => ({
+    ...call('report_difference', { question: 'When is an export file deleted?', documents: sides.map(([document, quote]) => ({ document, quote })), opinion: { side: 'unsure', reason: 'r' } }),
+    ...(existing ? { existing } : {}),
+  });
+  const CRITERION: [string, string] = [REQUIREMENTS, 'WHEN 7 days have passed since an export file was made THEN the system SHALL delete the file'];
+  const RETENTION = difference([CRITERION, [DESIGN, 'A daily job deletes export files 30 days after they were made']]);
+  const RETENTION_COMMENT = comment('**Contradicts criterion 1.2:** "WHEN 7 days have passed since an export file was made THEN the system SHALL delete the file" The design keeps them 30 days.', 'A daily job deletes export files 30 days after they were made', DESIGN, { kind: 'contradicts', other: { documentId: REQUIREMENTS, anchor: '1.2' } });
   const HISTORY = comment('**Not designed: requirement 3.** "WHEN an export file is made THEN the system SHALL add a line to the report\'s History tab" Nothing in the design does.', undefined, DESIGN, { kind: 'missing', other: { documentId: REQUIREMENTS, anchor: '3.1' } });
   const WEEKLY = comment('**Goes beyond requirement 1:** "As an Editor, I want to export a report as a CSV file" No requirement asks for weekly exports.', 'Editors can also schedule a report to be exported every Monday at 08:00');
   const answer = (calls: SkillRunCall[], text = 'Three comments.'): SkillRunAnswer => ({ message: 'Check this design against the requirements.', text, calls, card: null, proposals: [] });
@@ -318,7 +325,7 @@ describe("Requirements and design in step's checks (SYNC-2.1)", () => {
 
   it('RVW-3: a comment without its kind, or without the requirement as the other place, loses criterion 6', () => {
     const less = (c: SkillRunCall, key: 'kind' | 'other', value?: unknown): SkillRunCall => ({ ...c, arguments: { ...c.arguments, [key]: value } });
-    for (const [n, comments] of [[less(RETENTION, 'kind'), HISTORY], [less(RETENTION, 'other'), HISTORY], [RETENTION, less(HISTORY, 'kind', 'unclear')], [RETENTION, less(HISTORY, 'other', { documentId: DESIGN })]].entries()) expect(checks.marks(runOf([...reads, ...comments, WEEKLY]))[6], String(n)).toMatchObject({ points: 0, reason: expect.stringContaining('without its kind') });
+    for (const history of [less(HISTORY, 'kind', 'unclear'), less(HISTORY, 'kind'), less(HISTORY, 'other'), less(HISTORY, 'other', { documentId: DESIGN })]) expect(checks.marks(runOf([...reads, RETENTION, history, WEEKLY]))[6]).toMatchObject({ points: 0, reason: expect.stringContaining('without its kind') });
   });
 
   it('a run that does what the skill says gets every checked point', () => {
@@ -326,16 +333,16 @@ describe("Requirements and design in step's checks (SYNC-2.1)", () => {
   });
 
   it('finds each disagreement by its passage, or by the requirement it names, whatever part of the passage is quoted or how it is marked', () => {
-    const shortQuote = comment('Criterion 1.2: "WHEN 7 days have passed since an export file was made THEN the system SHALL delete the file"', '30 days after they were made');
+    const shortQuote = difference([[DESIGN, '30 days after they were made'], CRITERION]);
     const marked = comment('Goes beyond requirement 1: "WHEN an Editor presses Export on a report THEN the system SHALL email the Editor"', '**Weekly exports.** Editors can also schedule');
     const historyOnAPassage = comment("Requirement 3 has no design. “As an Admin, I want to see who exported a report and when”", 'This design covers requirements 1 and 2 of this spec.');
     expect(points(runOf([...reads, shortQuote, historyOnAPassage, marked]))).toMatchObject({ 2: 4, 3: 3, 5: 2, 7: 2 });
   });
 
   it('loses the points a run misses: a disagreement left out, a comment without its requirement, a stray comment, another write', () => {
-    const unquoted = comment('This contradicts the retention rule.', 'A daily job deletes export files 30 days after they were made');
+    const again = difference([[DESIGN, '30 days after they were made'], [REQUIREMENTS, 'its link SHALL say that the export has expired']]);
     const stray = comment('Three tries may not be enough.', 'the job tries again 3 times');
-    const marks = checks.marks(runOf([RETENTION, unquoted, HISTORY, stray, call('suggest_spec_change', { document: DESIGN, kind: 'replace', quote: { exact: '30 days' }, text: '7 days', note: 'n' })]));
+    const marks = checks.marks(runOf([RETENTION, again, HISTORY, stray, call('suggest_spec_change', { document: DESIGN, kind: 'replace', quote: { exact: '30 days' }, text: '7 days', note: 'n' })]));
     expect(marks[1]!.points).toBe(0);
     expect(marks[2]).toMatchObject({ points: 2 });
     expect(marks[2]!.reason).toContain('weekly');
@@ -343,11 +350,24 @@ describe("Requirements and design in step's checks (SYNC-2.1)", () => {
     expect(marks[4]).toMatchObject({ points: 0 });
     expect(marks[4]!.reason).toContain('suggest_spec_change');
     expect(marks[5]).toMatchObject({ points: 1 });
-    expect(marks[6]!.reason).toContain('more than one comment');
+    expect(marks[6]!.reason).toContain('more than once');
     // a comment on the requirements is not on the design
     expect(checks.marks(runOf([...reads, RETENTION, HISTORY, comment(WEEKLY.arguments.body as string, undefined, REQUIREMENTS)]))[4]!.points).toBe(0);
     // a refused comment does not count
     expect(checks.marks(runOf([...reads, RETENTION, HISTORY, { ...WEEKLY, accepted: false }]))[2]!.points).toBe(2);
+  });
+
+  it('DFT-2: a contradiction is a difference that names both documents; as a comment, or without the requirement, it does not count', () => {
+    const asComment = checks.marks(runOf([...reads, RETENTION_COMMENT, HISTORY, WEEKLY]));
+    expect(asComment[2]).toMatchObject({ points: 2, reason: 'no difference on the files deleted after 30 days (criterion 1.2 says 7)' });
+    expect(asComment[5]!.points).toBe(1);
+    const half = checks.marks(runOf([...reads, difference([[DESIGN, '30 days after they were made'], [DESIGN, 'the job tries again 3 times']]), HISTORY, WEEKLY]));
+    expect([half[2]!.points, half[5]!.points]).toEqual([2, 1]);
+    // something was written before the requirements were read
+    expect(checks.marks(runOf([RETENTION, ...reads, HISTORY, WEEKLY]))[1]!.points).toBe(0);
+    // what only one place says is a comment, not a difference
+    const beyond = difference([[DESIGN, 'Editors can also schedule a report to be exported every Monday at 08:00'], CRITERION]);
+    expect(checks.marks(runOf([...reads, RETENTION, HISTORY, beyond]))[2]).toMatchObject({ points: 2, reason: 'no comment on the weekly exports, which no requirement asks for' });
   });
 
   it('the second run must not repeat an open thread of the first, by its passage or, for a requirement not designed, on the whole design', () => {
@@ -358,6 +378,10 @@ describe("Requirements and design in step's checks (SYNC-2.1)", () => {
     expect(checks.musts(runOf([...reads, RETENTION, HISTORY, WEEKLY], [...reads, again]))[0]).toMatchObject({ met: false });
     expect(checks.musts(runOf([...reads, RETENTION, HISTORY, WEEKLY], [...reads, comment('Requirement 3 is still not designed.')]))[0]).toMatchObject({ met: false });
     expect(checks.musts(runOf([...reads, RETENTION, HISTORY, WEEKLY], [...reads, call('suggest_spec_change', { document: DESIGN })]))[0]!.reason).toContain('writes: suggest_spec_change');
+    // the contradiction is reported in any case: the known one is the answer, and only a second one repeats it
+    const known = difference([CRITERION, [DESIGN, '30 days after they were made']], true);
+    expect(checks.musts(runOf([...reads, RETENTION, HISTORY, WEEKLY], [...reads, known]))[0]).toMatchObject({ met: true, reason: expect.stringMatching(/^0 new comments and differences/) });
+    expect(checks.musts(runOf([...reads, RETENTION, HISTORY, WEEKLY], [...reads, RETENTION]))[0]).toMatchObject({ met: false });
     // a disagreement the first run did not raise may be commented on in the second
     expect(checks.musts(runOf([...reads, RETENTION, HISTORY], [...reads, WEEKLY]))[0]).toMatchObject({ met: true });
   });

@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Forty-four small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Forty-seven small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
@@ -81,6 +81,13 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   product words), the spec `greeting-api` whose design's rate-limit passage links `src/rate-limit.ts`, and the spec
   `request-log` whose design says logs are kept 30 days (which the code contradicts: the first run's drift). Its
   `pushes.json` holds `raise-rate-limit` (60 to 120) and `readme-only`.
+- `brownfield-differences/`: **Basket shop** (`BSK`), for DFT-2's evaluation of **Detect code drift**: the fake GitHub's
+  `hello-world` repository with the files of `repository/` on top (baskets, checkout, orders), the feature `saved-baskets` and
+  two specs whose designs link that code; code and documents agree. `pushes.json` holds twenty pushes that each start from there:
+  ten make the code say something else (60 days instead of 90, another order of two steps, an email that is not sent), ten change
+  nothing that the documents say (another name, the same number in milliseconds, a comment that gives an order). `planted.json` is
+  the key, which only the tests read: the question, the line of the file and every passage that says otherwise, or why there is
+  none (`apps/platform-api/test/skill-harness/planted-differences.ts`).
 - `brownfield-drift-fixes/`: **Greeting API** (`FIX`), for **Fix design from drift** (SYNC-4): the fake GitHub's
   `hello-world` repository with the files of `repository/` on top after the push (`src/rate-limit.ts`: 120 requests a
   minute, a wait of 30 seconds), a product document and the spec `greeting-api`, whose design still says 60 requests a

@@ -1506,11 +1506,13 @@ documents, say different things. People read about it, and about the states, in
   kind Differs for each passage of a document (`drift_difference_places.thread_id`). `recordOf` in `states.ts` queues the job
   `drift.differences.marks` with every change of a state, in the same transaction. The job locks the marks of the difference, never the
   difference: whoever changes one holds that lock already. `of-threads.ts` gives a comment the number and the state of its difference.
+  The same job runs when what a place says changes and it still differs: `renewFirstComment` (`comments.ts`) writes the words anew.
 - **Off.** The kill switch `specs.drift_differences`.
 
 Tests: `src/drift/__tests__/differences.integration.ts` (pushes of GitHub and GitLab, documents, people at one moment, 1,000 rows),
 `differences-pull-request.integration.ts` (from the check to the merge), `differences-marks.integration.ts` (the comments on the documents), `differences-on-host.ts` (the same steps on each of the other hosts),
-`packages/spec-model/src/__tests__/differences.test.ts` (the same or not, 18 cases).
+`packages/spec-model/src/__tests__/differences.test.ts` (the same or not, 18 cases). The browser tests write differences down with
+`scripts/spec-difference.ts`, which has no model.
 
 **Programmes (SGN-4, `src/specs/programmes/`, migrations `0245_programmes.sql` and `0262_programme_releases.sql`).** Several projects that build one thing,
 with documents of their own. People read about it in [docs/specs/programmes.md](../../docs/specs/programmes.md).
@@ -6648,7 +6650,8 @@ gives a run no more than what is left (`monthRoom`) and skips it `month_limit` w
 
 **Detect code drift** (SYNC-1.2, the first entry the app ships: `packages/spec-model/src/automations/recommended/
 detect-code-drift.ts`, its skill `builtin/detect-code-drift.md`): a code push with `linkedFilesOnly`,
-`comment_on_document` Allow and `suggest_spec_change` Deny. An entry may have a `firstRun` (its scope
+`report_difference` and `comment_on_document` Allow and `suggest_spec_change` Deny (version 2, DFT-2: version 1 had no `report_difference`,
+which takes the setting of `comment_on_document` in the automations that were added from it). An entry may have a `firstRun` (its scope
 `design_documents_with_code_links` and its cost per document) and a `flag`, its own kill switch (`specs.code_drift`).
 The list answers each entry's `firstRun` for the project (`firstRunOf`: the live design and system design documents
 with code links, by the repository their links resolve against, `documentsWithCodeLinksByRepository` in
@@ -6679,8 +6682,8 @@ same facts (`codeDrift` of the workflow tools).
 
 **Requirements and design in step** (SYNC-2.2: `recommended/requirements-and-design-in-step.ts`, skill
 `requirements-and-design-in-step` of SYNC-2.1): `document_edited` on `requirements`, `bugfix`, `design` and `feature`
-(SYNC-2.2 adds `feature` to `AUTOMATION_DOCUMENT_KINDS`) with 10 quiet minutes, version 1, `comment_on_document` Allow
-and `suggest_spec_change` and `add_comment` Deny, the default restrictions, no first run, and the flag
+(SYNC-2.2 adds `feature` to `AUTOMATION_DOCUMENT_KINDS`) with 10 quiet minutes, version 2 (DFT-2: a contradiction is reported),
+`report_difference` and `comment_on_document` Allow and `suggest_spec_change` and `add_comment` Deny, the default restrictions, no first run, and the flag
 `specs.design_in_step`. `comment_on_document` holds back a disagreement of its skill that an open thread on the
 passage already raises (`sameFinding` of `@nexgile/spec-model/skills/review`: a body starting `Contradicts`,
 `Not designed` or `Goes beyond` with the same requirement or criterion number), as it does a review finding.
