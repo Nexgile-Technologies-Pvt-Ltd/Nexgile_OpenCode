@@ -50,7 +50,7 @@ export function UserList({ round, talks, open, next, mayEdit, heading, onNew, on
         </ul>
       )}
       {round && (
-        <ul role="list" className="-mx-1 flex max-h-[32rem] min-w-0 flex-col gap-1 overflow-y-auto px-1">
+        <ul role="list" className="-mx-1 flex max-h-[44rem] min-w-0 flex-col gap-1 overflow-y-auto px-1">
           {round.users.map(({ name, title }, user) => {
             const isOpen = now?.user === user
             const place = isOpen ? open! : firstOfUser(round, talks, user, now?.wish ?? 0)
@@ -72,7 +72,7 @@ export function UserList({ round, talks, open, next, mayEdit, heading, onNew, on
                       const talk = byPlace.get(at)
                       return (
                         <li key={wish.id} className="min-w-0">
-                          <ShellLink href={linkTo(at)} onClick={onMove} aria-current={at === open ? 'true' : undefined} className={`flex min-h-8 min-w-0 items-center justify-between gap-2 rounded-md px-2 py-1 text-label-sm hover:bg-fill-hover aria-[current]:font-medium ${FOCUS_INSIDE}`} data-round-talk={at}>
+                          <ShellLink href={linkTo(at)} onClick={onMove} aria-current={at === open ? 'true' : undefined} className={`flex min-h-8 min-w-0 items-center justify-between gap-2 rounded-md px-2 py-1 text-label-sm hover:bg-fill-hover aria-[current]:bg-accent-tint aria-[current]:font-medium ${FOCUS_INSIDE}`} data-round-talk={at}>
                             <span dir="auto" className="min-w-0 wrap-anywhere">{written(wish.title)}</span>
                             {talk ? <Mark tone={TONES[resultOf(talk)]}>{shortWords(t, talk)}</Mark> : <span className="shrink-0 text-secondary">{t('studio.rounds.notYet')}</span>}
                           </ShellLink>
