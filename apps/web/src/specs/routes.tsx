@@ -6,15 +6,18 @@
  *
  * It also registers the `specs.` inbox links (`notification-links.ts`), which `notifications/runtime.ts` imports too.
  */
-import { lazy } from 'react'
+import { lazy, useEffect } from 'react'
 import NotFoundPage from '../shell/NotFoundPage'
+import { useCurrentOrg } from '../shell/OrgRoute'
+import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
 import './notification-links'
 import './components/segments.css'
 import { SpecsPageContext } from './areas/places'
 import { SpecsPageBoundary } from './components/SpecsPageBoundary'
-import { matchSpecsRoute, type SpecsRoute } from './paths'
+import { useNewScreens } from './hooks/useNewScreens'
+import { matchSpecsRoute, projectPath, type SpecsRoute } from './paths'
 import { SpecsSearchBar } from './search/SearchBox'
 import { AgentDrawerHost } from './agent/chat/AgentDrawer'
 import { SideSheetHost } from './components/SideSheet'
@@ -55,9 +58,11 @@ const DemandsPage = lazy(() => import('./demands/DemandsPage'))
 const ReleaseComparePage = lazy(() => import('./releases/ReleaseComparePage'))
 const ReleasePage = lazy(() => import('./releases/ReleasePage'))
 const ReleasesPage = lazy(() => import('./releases/ReleasesPage'))
+const AllToolsPage = lazy(() => import('./pages/AllToolsPage'))
 const NewProjectPage = lazy(() => import('./pages/NewProjectPage'))
 const ProjectHomePage = lazy(() => import('./pages/ProjectHomePage'))
 const ProjectSettingsPage = lazy(() => import('./pages/ProjectSettingsPage'))
+const RequirementsPage = lazy(() => import('./pages/RequirementsPage'))
 const SpecPage = lazy(() => import('./editor/SpecPage'))
 const SharedDocumentPage = lazy(() => import('./shares/SharedDocumentPage'))
 const KnowledgeNotePage = lazy(() => import('./knowledge/KnowledgeNotePage'))
@@ -144,15 +149,14 @@ export function SpecsArea({ params }: ShellPageProps) {
   return (
     <ScrollDialogBodyContext.Provider value={'key' in route || route.page === 'knowledgeNote' || route.page === 'sharedDocument'}>
       <div className="flex min-h-full min-w-0" data-specs-area="">
-        <div className="min-w-0 flex-1">
-          <SideSheetHost />
-          {!hasOwnSearch && route.page !== 'notFound' && <SpecsSearchBar />}
-          <SpecsPageContext.Provider value={route.page}>
-            <SpecsPageBoundary key={'key' in route ? route.key : 'organisation'} route={route}>
-              <SpecsPage route={route} />
-            </SpecsPageBoundary>
-          </SpecsPageContext.Provider>
-        </div>
+        <SpecsPageContext.Provider value={route.page}>
+          <SpecsPageBoundary key={'key' in route ? route.key : 'organisation'} route={route} above={<>
+            <SideSheetHost />
+            {!hasOwnSearch && route.page !== 'notFound' && <SpecsSearchBar />}
+          </>}>
+            <SpecsPage route={route} />
+          </SpecsPageBoundary>
+        </SpecsPageContext.Provider>
         <AgentDrawerHost />
         <DocumentFileDialogHost place={params['*'] ?? ''} />
       </div>
@@ -160,7 +164,15 @@ export function SpecsArea({ params }: ShellPageProps) {
   )
 }
 
+/** All tools is a page of the new screens only (SHL-1): with the switch off its address leads to the project. */
+function ToProjectHome({ projectKey }: { projectKey: string }) {
+  const org = useCurrentOrg()
+  useEffect(() => navigateShell(projectPath(org.slug, projectKey), { replace: true }), [org.slug, projectKey])
+  return null
+}
+
 function SpecsPage({ route }: { route: SpecsRoute }) {
+  const newScreens = useNewScreens()
   switch (route.page) {
     case 'home':
       return <SpecsHomePage />
@@ -207,9 +219,11 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'knowledgeNote':
       return <KnowledgeNotePage key={route.documentId} documentId={route.documentId} />
     case 'project':
-    case 'requirements':
-    case 'tools':
       return <ProjectHomePage key={route.key} projectKey={route.key} />
+    case 'requirements':
+      return newScreens ? <RequirementsPage key={`${route.key}/requirements`} projectKey={route.key} /> : <ProjectHomePage key={route.key} projectKey={route.key} />
+    case 'tools':
+      return newScreens ? <AllToolsPage key={`${route.key}/tools`} projectKey={route.key} /> : <ToProjectHome projectKey={route.key} />
     case 'settings':
       return <ProjectSettingsPage key={route.key} projectKey={route.key} tab={route.tab} />
     case 'spec':

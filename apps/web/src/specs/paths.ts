@@ -721,6 +721,10 @@ export function projectPath(orgSlug: string, key: string): string {
 /** SHL-1: the project's specs. Its home stands at `projectPath`. */
 export const requirementsPath = (orgSlug: string, key: string): string => `${projectPath(orgSlug, key)}/requirements`
 
+/** SHL-1: the steps to get started, on the project's home. */
+export const GET_STARTED_HASH = '#get-started'
+export const getStartedPath = (orgSlug: string, key: string): string => `${projectPath(orgSlug, key)}${GET_STARTED_HASH}`
+
 /** SHL-1: All tools. */
 export const toolsPath = (orgSlug: string, key: string): string => `${projectPath(orgSlug, key)}/tools`
 

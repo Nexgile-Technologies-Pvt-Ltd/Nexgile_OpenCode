@@ -8,6 +8,9 @@
  * tells the drawer which project it is in and which list page shows (the chip, unless the page names something of its
  * own with `useAgentContext`). Not on the Agent page itself.
  *
+ * On the new screens (SHL-1) the places stand in the side menu (`menu/ProjectMenu.tsx`), which `SpecsPageBoundary` draws beside the
+ * page, and the header is one line: the page's own `bar`, or its name with the search and the agent (`FrameBar.tsx`).
+ *
  * Which tabs a person has is in `project-places.ts` (SHL-1), which the side menu of the new screens reads too.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -16,7 +19,7 @@ import { navigateShell } from '../../shell/router'
 import { SpecMenu, menuRow } from './SpecMenu'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
-import { ArrowLeft, Bot } from 'lucide-react'
+import { ArrowLeft, Bot, type LucideIcon } from 'lucide-react'
 import { isMac } from '@/lib/platform'
 import { formatList } from '../../format'
 import { nameProps } from '../../shell/display'
@@ -31,7 +34,10 @@ import { lastDay } from '../../guest/model'
 import { useGuestOrgs } from '../../guest/orgs'
 import { projectAllows, seesLess } from '../permissions'
 import { SpecsSearchBar } from '../search/SearchBox'
-import { useSpecsTitle } from './page-title'
+import { useNewScreens } from '../hooks/useNewScreens'
+import { RequirementsNav } from '../menu/RequirementsNav'
+import { FrameBar } from './FrameBar'
+import { useSpecsTitle, wordsOfHeading } from './page-title'
 import { KeyBadge, RoleBadge, ShellLink, SkeletonRows } from './parts'
 import type { PlaceId } from './project-places'
 import { SPECS_PAGE } from './SpecsScreen'
@@ -63,30 +69,15 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const org = useOptionalCurrentOrg()
-  const tabNav = useRef<HTMLElement>(null)
-  const [navWidth, setNavWidth] = useState<number | null>(null)
-  useBeforePaint(() => {
-    // Avoid painting two rows of tabs before the first ResizeObserver notification.
-    if (tabNav.current) setNavWidth(tabNav.current.clientWidth / textScale())
-  }, [current])
-  useEffect(() => {
-    if (!tabNav.current || typeof ResizeObserver === 'undefined') return
-    // The agent drawer can change the available width without resizing the window.
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) setNavWidth(entry.contentRect.width / textScale())
-    })
-    observer.observe(tabNav.current)
-    return () => observer.disconnect()
-  }, [])
+  const newScreens = useNewScreens()
   // the switches, the rights and the parts of the project decide it for the tabs and for the side menu alike
   const { places, agentOff } = useProjectPlaces(project)
   const tabs = places.flatMap(({ id, tab, path }) => (tab ? [{ id, label: t(tab.words), href: (tab.path ?? path)(orgSlug, project), Icon: tab.icon }] : []))
   const part = seesLess(project)
-  const visible = tabsInLine(tabs, current, navWidth)
-  const overflow = tabs.filter(tab => !visible.includes(tab))
   // AGT-1: the drawer's project and the list page its chip names
   const page = framePageOf(current)
-  const pageLabel = tabs.find(tab => tab.id === current)?.label ?? ''
+  const place = places.find(({ id }) => id === current)
+  const pageLabel = place ? t(newScreens ? place.name : place.tab?.words ?? place.name) : ''
   // A page without a tab or a title of its own is the project itself
   const named = title ?? pageLabel
   useSpecsTitle(named || project.name, named ? project.name : null)
@@ -110,70 +101,11 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
   }, [loading])
   return (
     <div className={SPECS_PAGE} data-project-page={project.key} data-spec-details={specDetails ? '' : undefined}>
-      <header className="specs-project-header">
-        <div className="specs-project-places">
-          <nav aria-label={t('specs.project.breadcrumb')}>
-            <ol>
-              <li>
-                <ShellLink href={specsHomePath(orgSlug)}>
-                  <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
-                  {t('specs.project.home.listLabel')}
-                </ShellLink>
-              </li>
-              {title !== undefined && (
-                <li>
-                  <ShellLink href={projectPath(orgSlug, project.key)} data-breadcrumb-project="">
-                    <span {...nameProps(project.name)} />
-                  </ShellLink>
-                </li>
-              )}
-            </ol>
-          </nav>
-          <nav ref={tabNav} aria-label={t('specs.project.tabs.label')} data-project-tabs="">
-            <ul>
-              {visible.map(tab => {
-                const Icon = tab.Icon
-                return (
-                  <li key={tab.id}>
-                    <ShellLink href={tab.href} aria-current={tab.id === current ? 'page' : undefined} data-project-tab={tab.id}>
-                      <Icon aria-hidden="true" className="size-4 shrink-0" />
-                      <span>{tab.label}</span>
-                    </ShellLink>
-                  </li>
-                )
-              })}
-              {overflow.length > 0 && (
-                <li>
-                  <SpecMenu label={t('specs.project.spec.more')} align="end">
-                    {overflow.map(tab => {
-                      const Icon = tab.Icon
-                      return (
-                        <Item key={tab.id} asChild>
-                          <a href={tab.href} data-project-tab={tab.id} className={menuRow} onClick={event => {
-                            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
-                            event.preventDefault()
-                            navigateShell(tab.href)
-                          }}>
-                            <Icon aria-hidden className="size-4 shrink-0 text-accent" />
-                            {tab.label}
-                          </a>
-                        </Item>
-                      )
-                    })}
-                  </SpecMenu>
-                </li>
-              )}
-            </ul>
-          </nav>
-        </div>
-        {!loading && bar && (
-          <>
-            {project.areas && <PartNote areas={project.areas} />}
-            {project.guest && org && <GuestNote orgId={org.orgId} projectId={project.id} />}
-            {bar}
-          </>
-        )}
-        {(loading || !bar) && <div className="specs-project-heading">
+      <header className="specs-project-header" data-bar={newScreens ? '' : undefined}>
+        {!newScreens && <ProjectTabs orgSlug={orgSlug} project={project} current={current} tabs={tabs} isPlace={title === undefined} />}
+        {!loading && bar}
+        {newScreens && org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} state={current === 'home' && project.kind === 'programme' ? { label: t('specs.programmes.one') } : null} />}
+        {!newScreens && (loading || !bar) && <div className="specs-project-heading">
           <div className="flex min-w-0 flex-col gap-1.5">
             <div className="project-title-row flex min-w-0 flex-wrap items-center gap-2">
               <h1 ref={loading ? null : heading} tabIndex={-1} className={PROJECT_TITLE} data-project-name={title === undefined ? '' : undefined}>
@@ -209,11 +141,95 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
             </div>
           )}
         </div>}
+        {newScreens && !loading && project.areas && <PartNote areas={project.areas} />}
+        {newScreens && !loading && project.guest && org && <GuestNote orgId={org.orgId} projectId={project.id} />}
+        {newScreens && <RequirementsNav orgSlug={orgSlug} project={project} places={places} current={current} />}
         {!loading && band}
       </header>
       {/* RPL-9: the project of a system that was switched off can only be read */}
       {project.switchedOff && <SwitchedOffNote orgSlug={orgSlug} switchedOff={project.switchedOff} />}
       {loading ? <SkeletonRows rows={4} label={t('specs.project.loadingProject')} /> : children}
+    </div>
+  )
+}
+
+type Tab = { id: PlaceId; label: string; href: string; Icon: LucideIcon }
+
+/** The line of the screens of before: the way back, and the project's tabs. SHL-6 takes it away with the switch. */
+function ProjectTabs({ orgSlug, project, current, tabs, isPlace }: { orgSlug: string; project: SpecProjectDetail; current: PlaceId | null; tabs: readonly Tab[]; isPlace: boolean }) {
+  const { t } = useTranslation()
+  const tabNav = useRef<HTMLElement>(null)
+  const [navWidth, setNavWidth] = useState<number | null>(null)
+  useBeforePaint(() => {
+    // Avoid painting two rows of tabs before the first ResizeObserver notification.
+    if (tabNav.current) setNavWidth(tabNav.current.clientWidth / textScale())
+  }, [current])
+  useEffect(() => {
+    if (!tabNav.current || typeof ResizeObserver === 'undefined') return
+    // The agent drawer can change the available width without resizing the window.
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setNavWidth(entry.contentRect.width / textScale())
+    })
+    observer.observe(tabNav.current)
+    return () => observer.disconnect()
+  }, [])
+  const visible = tabsInLine(tabs, current, navWidth)
+  const overflow = tabs.filter(tab => !visible.includes(tab))
+  return (
+    <div className="specs-project-places">
+      <nav aria-label={t('specs.project.breadcrumb')}>
+        <ol>
+          <li>
+            <ShellLink href={specsHomePath(orgSlug)}>
+              <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
+              {t('specs.project.home.listLabel')}
+            </ShellLink>
+          </li>
+          {!isPlace && (
+            <li>
+              <ShellLink href={projectPath(orgSlug, project.key)} data-breadcrumb-project="">
+                <span {...nameProps(project.name)} />
+              </ShellLink>
+            </li>
+          )}
+        </ol>
+      </nav>
+      <nav ref={tabNav} aria-label={t('specs.project.tabs.label')} data-project-tabs="">
+        <ul>
+          {visible.map(tab => {
+            const Icon = tab.Icon
+            return (
+              <li key={tab.id}>
+                <ShellLink href={tab.href} aria-current={tab.id === current ? 'page' : undefined} data-project-tab={tab.id}>
+                  <Icon aria-hidden="true" className="size-4 shrink-0" />
+                  <span>{tab.label}</span>
+                </ShellLink>
+              </li>
+            )
+          })}
+          {overflow.length > 0 && (
+            <li>
+              <SpecMenu label={t('specs.project.spec.more')} align="end">
+                {overflow.map(tab => {
+                  const Icon = tab.Icon
+                  return (
+                    <Item key={tab.id} asChild>
+                      <a href={tab.href} data-project-tab={tab.id} className={menuRow} onClick={event => {
+                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+                        event.preventDefault()
+                        navigateShell(tab.href)
+                      }}>
+                        <Icon aria-hidden className="size-4 shrink-0 text-accent" />
+                        {tab.label}
+                      </a>
+                    </Item>
+                  )
+                })}
+              </SpecMenu>
+            </li>
+          )}
+        </ul>
+      </nav>
     </div>
   )
 }

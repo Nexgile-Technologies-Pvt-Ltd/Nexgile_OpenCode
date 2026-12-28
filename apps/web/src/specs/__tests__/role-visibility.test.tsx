@@ -7,7 +7,7 @@ import { SPECS_ROLES, type OrgRole, type SpecsRole } from '@nexgile/platform-cli
 import { RoleHelp } from '../components/RoleSelect'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SpecsHomeView } from '../pages/SpecsHomePage'
-import { SpecList } from '../pages/ProjectHomePage'
+import { SpecList } from '../pages/SpecsSection'
 import { addableRoles, canCreateProject, canInviteToOrg, memberControls, onlyViews, orgRoleNote, projectAllows, visibleSettingsTabs } from '../permissions'
 import { ALLOWED, en, listItem, project, ready, render, spec, textOf } from './fixtures'
 import { SETTINGS_TABS_BY_ROLE } from './settings-tabs'

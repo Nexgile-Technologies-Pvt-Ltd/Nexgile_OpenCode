@@ -1,0 +1,301 @@
+/* The side menu of a project (SHL-1): 170 px, folded 52 px, in rem so that it grows with the text size of the browser. It stays where it
+   is while the page beside it scrolls. */
+.project-menu {
+  position: sticky;
+  z-index: calc(var(--z-sticky) + 5);
+  top: 0;
+  display: flex;
+  box-sizing: border-box;
+  width: 10.625rem;
+  height: var(--project-menu-height, calc(100dvh - 3rem));
+  flex: none;
+  flex-direction: column;
+  align-self: flex-start;
+  gap: .25rem;
+  padding: .5rem;
+  border-inline-end: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: var(--fs-label-sm);
+
+  & h2 {
+    padding: .625rem .5rem .25rem;
+    color: var(--text-secondary);
+    font-size: var(--fs-caption);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  &[data-folded] {
+    width: 3.25rem;
+
+    /* a line where the name of the group stood */
+    & h2 { height: 0; margin: .4375rem .25rem; padding: 0; border-block-start: 1px solid var(--border); overflow: hidden; }
+  }
+}
+
+/* What does not fit scrolls between the project and the end of the menu */
+.project-menu-places {
+  min-height: 4rem;
+  flex: 1;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+
+  /* room for the ring of the focus */
+  margin-inline: -.25rem;
+  padding-inline: .25rem;
+}
+
+.project-menu-foot { padding-block-start: .375rem; border-block-start: 1px solid var(--border); }
+
+.project-menu-row {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 2rem;
+  align-items: center;
+  gap: .5rem;
+  padding: .25rem .5rem;
+  border-radius: .5rem;
+  color: inherit;
+  font-weight: 500;
+  text-align: start;
+  text-decoration: none;
+
+  & > svg { width: 1rem; height: 1rem; flex: none; color: var(--text-secondary); }
+  &:hover { background: var(--fill-hover); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+  &[aria-current=page] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
+  &[aria-current=page] > svg { color: inherit; }
+
+  @media (pointer: coarse) { min-height: 2.75rem; }
+  @media (forced-colors: active) { &[aria-current=page] { outline: 2px solid Highlight; outline-offset: -2px; } }
+}
+
+.project-menu-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-menu[data-folded] {
+  & .project-menu-row { justify-content: center; padding-inline: 0; }
+  /* the names are read, not seen */
+  & .project-menu-places, & .project-menu-foot, & .project-switcher > button { & .project-menu-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+  /* how many tools there are is said on their page */
+  & [data-place=tools] > [data-count] { display: none; }
+  & .project-menu-row > [data-count] { position: absolute; top: 0; inset-inline-end: 0; min-width: 1rem; padding-inline: .1875rem; background: var(--background); box-shadow: 0 0 0 1px var(--border); font-size: .625rem; line-height: .9375rem; }
+}
+
+/* On a phone the menu is a line above the page */
+[data-specs-area]:has(> .project-menu-line) { flex-direction: column; }
+
+.project-menu-tip {
+  position: fixed;
+  z-index: var(--z-dropdown);
+  max-width: 16rem;
+  padding: .25rem .5rem;
+  border-radius: .4375rem;
+  background: var(--foreground);
+  color: var(--background);
+  font: 500 var(--fs-label-sm)/1.25rem var(--font-sans);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  transform: translateY(-50%);
+
+  &:dir(rtl) { transform: translate(-100%, -50%); }
+  @media (forced-colors: active) { border: 1px solid; }
+}
+
+.project-menu-wait {
+  height: 1.25rem;
+  margin: .375rem .5rem;
+  border-radius: .375rem;
+  background: var(--fill-pressed);
+  @media (prefers-reduced-motion: no-preference) { animation: project-menu-wait 1.6s ease-in-out infinite; }
+}
+
+@keyframes project-menu-wait { 50% { opacity: .45; } }
+
+/* ── The project at the top, and the others ──────────────────────────────────────────────────────────────────── */
+
+.project-switcher {
+  position: relative;
+
+  & > button {
+    display: flex;
+    width: 100%;
+    min-height: 2.25rem;
+    align-items: center;
+    gap: .5rem;
+    padding: .25rem .5rem;
+    border-radius: .5rem;
+    font-weight: 600;
+    text-align: start;
+
+    &:hover, &[aria-expanded=true] { background: var(--fill-hover); }
+    &:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+    @media (pointer: coarse) { min-height: 2.75rem; }
+  }
+}
+
+.project-switcher-letters {
+  display: inline-grid;
+  width: 1.375rem;
+  height: 1.375rem;
+  flex: none;
+  place-items: center;
+  border-radius: .375rem;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: .625rem;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  @media (forced-colors: active) { border: 1px solid; }
+}
+
+.project-switcher-mark { width: .875rem; height: .875rem; flex: none; color: var(--text-secondary); }
+
+.project-menu[data-folded] .project-switcher {
+  & > button { justify-content: center; padding-inline: 0; }
+  & .project-switcher-mark { display: none; }
+}
+
+.project-switcher-panel {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + .25rem);
+  display: flex;
+  width: min(20rem, calc(100vw - 2rem));
+  max-height: min(28rem, calc(var(--project-menu-height, 100dvh) - 4rem));
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+  background: var(--background);
+  box-shadow: var(--elev-2);
+  inset-inline-start: 0;
+
+  & > div:first-child { display: flex; min-height: 0; flex-direction: column; }
+  & .project-menu-name { position: static; width: auto; height: auto; clip-path: none; }
+  & .project-menu-row.project-menu-row { justify-content: flex-start; padding-inline: .5rem; }
+}
+
+.project-switcher-find {
+  padding: .5rem .5rem .25rem;
+  & input { min-height: 2.25rem; border-color: var(--border-control); border-radius: .5rem; }
+}
+
+.project-switcher-says {
+  padding-inline: 1rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  &:has(> :not(.sr-only)), &:not(:has(*)):not(:empty) { padding-block: .5rem; }
+  & > button { color: var(--accent-text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+}
+
+.project-switcher-list { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: .25rem .5rem; }
+.project-switcher-key { flex: none; color: var(--text-secondary); font-size: var(--fs-caption); }
+.project-switcher-foot {
+  flex: none;
+  padding: .375rem .5rem;
+  border-block-start: 1px solid var(--border);
+}
+
+/* ── On a phone: a line above the page, and the menu as a drawer ─────────────────────────────────────────────── */
+
+.project-menu-line {
+  display: flex;
+  height: 2.75rem;
+  flex: none;
+  align-items: stretch;
+  border-block-end: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: var(--fs-label);
+
+  & > button { display: flex; min-width: 0; flex: 1; align-items: center; gap: .625rem; padding-inline: 1rem; font-weight: 600; text-align: start; }
+  & > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  & > button > svg { width: 1.25rem; height: 1.25rem; flex: none; }
+}
+
+.project-menu-drawer {
+  position: fixed;
+  width: min(19rem, calc(100vw - 3rem));
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  inset-block: 0;
+  inset-inline: 0 auto;
+
+  &::backdrop { background: var(--scrim); }
+
+  & > .project-menu {
+    --project-menu-height: 100dvh;
+
+    position: relative;
+    width: 100%;
+    padding-block: calc(.5rem + env(safe-area-inset-top, 0px)) calc(.5rem + env(safe-area-inset-bottom, 0px));
+    font-size: var(--fs-label);
+  }
+  & .project-menu-row, & .project-switcher > button { min-height: 2.75rem; }
+  & .project-switcher { padding-inline-end: 3rem; }
+  & .project-switcher-panel { width: calc(100% - 0rem); max-height: calc(100dvh - 5rem); }
+
+  @media (prefers-reduced-motion: no-preference) { &[open] { animation: project-menu-drawer .18s ease-out; } }
+}
+
+.project-menu-close {
+  position: absolute;
+  top: calc(.375rem + env(safe-area-inset-top, 0px));
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border-radius: .5rem;
+  inset-inline-end: .5rem;
+
+  & > svg { width: 1.25rem; height: 1.25rem; }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+}
+
+@keyframes project-menu-drawer {
+  from { translate: -2rem 0; opacity: 0; }
+}
+
+/* ── The keys ────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+.project-keys {
+  display: grid;
+  gap: 0 2rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  font-size: var(--fs-label-sm);
+
+  & > div { display: flex; min-height: 2.25rem; align-items: center; justify-content: space-between; gap: 1rem; border-block-end: 1px solid var(--border); }
+  & > div[data-off] { color: var(--text-secondary); text-decoration: line-through; }
+  & dd { flex: none; color: var(--text-secondary); }
+  & kbd { display: inline-block; min-width: 1.5rem; padding: .125rem .375rem; border: 1px solid var(--border); border-radius: .375rem; background: var(--surface-raised); color: var(--foreground); font: 500 .75rem/1.25 var(--font-sans); text-align: center; }
+}
+
+.project-keys-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: .625rem;
+  font-size: var(--fs-label-sm);
+  cursor: pointer;
+
+  & > input { margin-block-start: .1875rem; }
+  & small { display: block; color: var(--text-secondary); font-size: var(--fs-caption); }
+}
+
+@media print {
+  .project-menu, .project-menu-line { display: none; }
+}

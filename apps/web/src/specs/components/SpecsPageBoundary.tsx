@@ -1,7 +1,9 @@
 import { Suspense, useMemo, useState, type ReactNode } from 'react'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import type { SpecsRoute } from '../paths'
-import type { ProjectTab } from './project-places'
+import { useNewScreens } from '../hooks/useNewScreens'
+import { ProjectMenu, ProjectMenuLoading } from '../menu/ProjectMenu'
+import { menuPlaceOf, type PlaceId } from './project-places'
 import { ProjectPlaceholder, PublishFrame, type LoadingFrame } from './project-frame-context'
 import { SkeletonRows } from './parts'
 import { SPECS_PAGE } from './specs-styles'
@@ -9,7 +11,7 @@ import { SPECS_PAGE } from './specs-styles'
 // Highlight the destination while its module and project access check are pending.
 // Standalone file viewers have no project tabs.
 type ProjectPage = Extract<SpecsRoute, { key: string }>['page']
-const pageTabs: Record<ProjectPage, ProjectTab | null> = {
+const pagePlaces: Record<ProjectPage, PlaceId | null> = {
   project: 'specs', requirements: 'specs', tools: 'specs', contents: 'specs', spec: 'specs', contract: 'specs', specImpact: 'specs', specPlan: 'specs',
   programme: 'programme', programmeReleases: 'programme', programmeRelease: 'programme', programmeWeeks: 'programme', programmeWeek: 'programme',
   items: 'items', epics: 'items', item: 'items', projectRequests: 'items', projectRequest: 'items', urgentFixes: 'items', urgentFix: 'items',
@@ -32,24 +34,59 @@ const pageTabs: Record<ProjectPage, ProjectTab | null> = {
   changes: 'changes', change: 'changes', history: 'history', settings: 'settings',
 }
 
-export function SpecsPageBoundary({ route, children }: { route: SpecsRoute; children: ReactNode }) {
+/** Pages that show a file and nothing else: no tabs, no menu. */
+const isViewer = (page: SpecsRoute['page']) => page === 'documentFile' || page === 'knowledgeFile'
+
+/** SHL-1: where a page stands on the new screens. A few that stood under a tab have a place of their own. */
+export function placeOf(route: SpecsRoute): PlaceId | null {
+  if (!('key' in route)) return null
+  switch (route.page) {
+    case 'project':
+      return 'home'
+    case 'tools':
+    case 'recovery':
+    case 'parity':
+      return route.page
+    case 'requirementsWithoutSource':
+      return 'specs'
+    case 'stageList':
+      return ({ requirements: 'specs', designs: 'design', tests: 'tests' } as const)[route.stage]
+    case 'settings':
+      return route.tab === 'drift-checks' ? 'differences' : 'settings'
+    default:
+      return pagePlaces[route.page]
+  }
+}
+
+/** The page of `route`, and beside it the project's side menu on the new screens. `above`: what stands over a page without a project. */
+export function SpecsPageBoundary({ route, above, children }: { route: SpecsRoute; above?: ReactNode; children: ReactNode }) {
   const org = useOptionalCurrentOrg()
-  const [frame, publish] = useState<LoadingFrame | null>(null)
+  const newScreens = useNewScreens()
+  const [frame, publish] = useState<LoadingFrame | null | undefined>(undefined)
   const key = 'key' in route ? route.key : null
-  const tab = 'key' in route ? pageTabs[route.page] : null
+  const place = newScreens ? placeOf(route) : 'key' in route ? pagePlaces[route.page] : null
   const placeholder = useMemo(() => {
-    if (!frame || frame.org !== org || frame.key !== key || route.page === 'documentFile' || route.page === 'knowledgeFile') return null
-    return frame.render(tab)
-  }, [frame, key, org, route.page, tab])
+    if (!frame || frame.org !== org || frame.key !== key || isViewer(route.page)) return null
+    return frame.render(place)
+  }, [frame, key, org, route.page, place])
   // Documents, contracts, Impact and Plan share a live editor. Keep it mounted within the same spec.
   const page = 'specSlug' in route ? 'spec' : route.page
+  const isInProject = org !== null && key !== null && frame !== null && (!frame || (frame.org.orgId === org.orgId && frame.key === key))
   return (
-    <PublishFrame.Provider value={publish}>
-      <ProjectPlaceholder.Provider value={placeholder}>
-        <Suspense key={page} fallback={placeholder ?? <div className={SPECS_PAGE}><SkeletonRows rows={4} /></div>}>
-          {children}
-        </Suspense>
-      </ProjectPlaceholder.Provider>
-    </PublishFrame.Provider>
+    <>
+      {newScreens && isInProject && !isViewer(route.page) && (
+        frame ? <ProjectMenu org={org} project={frame.project} current={menuPlaceOf(place)} page={Object.values(route).join('/')} /> : <ProjectMenuLoading />
+      )}
+      <div className="min-w-0 flex-1" data-specs-page="">
+        {above}
+        <PublishFrame.Provider value={publish}>
+          <ProjectPlaceholder.Provider value={placeholder}>
+            <Suspense key={page} fallback={placeholder ?? <div className={SPECS_PAGE}><SkeletonRows rows={4} /></div>}>
+              {children}
+            </Suspense>
+          </ProjectPlaceholder.Provider>
+        </PublishFrame.Provider>
+      </div>
+    </>
   )
 }

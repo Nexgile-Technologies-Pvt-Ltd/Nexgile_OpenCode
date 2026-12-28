@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { SpecList } from '../pages/ProjectHomePage'
+import { SpecList } from '../pages/SpecsSection'
 import { SpecsHomeView } from '../pages/SpecsHomePage'
 import { listItem, project, ready, render, spec, textOf } from './fixtures'
 

@@ -9,7 +9,7 @@ import { createElement } from 'react'
 import { REPO_SYNC_LIMITS } from '@nexgile/platform-client'
 import { createWebPlatformClient } from '../../../shell/platform'
 import { en, ORG_ID, PROJECT_ID, ready, render, spec, textOf } from '../../__tests__/fixtures'
-import { SpecList } from '../../pages/ProjectHomePage'
+import { SpecList } from '../../pages/SpecsSection'
 import { CombinedDownloadButton, combinedFileName, combinedProblem, fetchCombined, SpecsCombinedDownload, tooManySpecs } from '../CombinedDownload'
 
 const A = '00000000-0000-4000-8000-000000000601'

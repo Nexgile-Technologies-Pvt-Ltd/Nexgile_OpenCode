@@ -425,7 +425,9 @@ test.describe('the side sheet', () => {
     await edge.focus()
     await page.keyboard.press('ArrowRight')
     await expect(edge).toHaveAttribute('aria-valuenow', '50')
-    expect(Math.abs((await box()).width - 720)).toBeLessThan(2)
+    // Half of the page, which has the window without the side menu of the project
+    const menu = (await page.locator('[data-project-menu]').boundingBox())!.width
+    expect(Math.abs((await box()).width - (1440 - menu) / 2)).toBeLessThan(2)
     await page.keyboard.press('ArrowRight')
     await expect(edge).toHaveAttribute('aria-valuenow', '50')
     const dragTo = async (x: number) => {

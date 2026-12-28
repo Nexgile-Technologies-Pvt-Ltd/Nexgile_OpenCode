@@ -27,6 +27,6 @@ export function useSearchAndAgent(org: CurrentOrg, project: Pick<SpecProjectDeta
   useSearchShortcut(openSearch)
   return [
     { id: 'search', label: t('specs.search.box.label'), icon: Search, shortcut: searchShortcutLabel(isMac), onSelect: openSearch },
-    mayAsk && { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: from => toggleAgentDrawer({ from }) },
+    mayAsk && { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open && !drawer.folded, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: from => toggleAgentDrawer({ from }) },
   ]
 }

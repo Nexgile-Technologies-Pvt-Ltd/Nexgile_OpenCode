@@ -1,0 +1,355 @@
+/**
+ * The specs of a project: the list with its filters, or the contents in folders (DOC-7), what may be done with all of them, and the
+ * deleted ones. On the screens of before they stand on the project's page; on the new ones they have a page of their own, Requirements
+ * (SHL-1, `RequirementsPage.tsx`).
+ *
+ * The list shows its first page at once and sets `data-ready` once every page is in (500 specs at most). Task progress is not shown:
+ * SPC-01's list carries no task counts (SPC-03's editor reads `tasks.md`). SPC-13's Export to repository, Import from repository and
+ * Download project are above the list (`ProjectRepoActions`), with SPJ-1's **Copy project** for a person whose organisation role may
+ * create projects and IMP-5's **Urgent fix** for people who may change work items; EDT-6's **Download as one file** (the requirements,
+ * or every document, of the specs the filter shows) is under the filters.
+ *
+ * DOC-7: a project with folders starts with its contents (`contents/ContentsView.tsx`), others with **Latest changes**, the flat list;
+ * what the person chose is kept in this browser.
+ */
+import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Spec, SpecProjectDetail } from '@nexgile/platform-client'
+import { Copy, FileText, ListTree, Plus } from 'lucide-react'
+import { relativeTime } from '../../cloud/agents/relative-time'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
+import { nameProps } from '../../shell/display'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { navigateShell } from '../../shell/router'
+import { CopyProjectDialog } from '../components/CopyProjectDialog'
+import { DeletedSpecs } from '../components/DeletedSpecs'
+import { NewSpecDialog } from '../components/NewSpecDialog'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ProjectEmpty } from '../components/ProjectEmpty'
+import { SPECS_CONTROL } from '../components/SpecsScreen'
+import { contentsAgent, useContentsAgentOn } from '../contents/ask-agent'
+import { ContentsView } from '../contents/ContentsView'
+import { folderChoices } from '../contents/model'
+import { usePartDownloads } from '../contents/PartDownloads'
+import { SetUpFolders } from '../contents/SetUpFolders'
+import { useContents } from '../contents/useContents'
+import { useViewState, type SpecsView } from '../contents/view-state'
+import { ViewSwitcher } from '../contents/ViewSwitcher'
+import type { SpecsClient, useProjectSpecs } from '../hooks/useSpecsProject'
+import type { ListSnapshot } from '../list-store'
+import { specPath } from '../paths'
+import { canCreateProject, projectAllows, seesLess } from '../permissions'
+import { flowWords, phaseChoices, phaseOf, phaseWords, PHASE_FILTER_KEYS, TYPE_KEYS, type PhaseFilter } from '../phase'
+import { SpecsCombinedDownload } from '../repo/CombinedDownload'
+import { ProjectRepoActions } from '../repo/ProjectRepoActions'
+import { specsProblem } from '../specs-errors'
+import { UrgentFixButton } from '../urgent/RecordUrgentFix'
+
+type TypeFilter = 'all' | Spec['type']
+
+/** The specs the filters keep, in the list's order (most recently changed first). */
+export function filterSpecs(specs: readonly Spec[], type: TypeFilter, phase: PhaseFilter | 'all'): Spec[] {
+  return specs.filter(spec => (type === 'all' || spec.type === type) && (phase === 'all' || phaseOf(spec) === phase))
+}
+
+function TypeIcon({ type }: { type: Spec['type'] }) {
+  return type === 'bugfix'
+    ? (
+        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <ellipse cx="8" cy="9" rx="3.5" ry="4.5" />
+          <path d="M8 4.5V3M4.5 9H2M14 9h-2.5M5 6 3.5 4.5M11 6l1.5-1.5M5 12l-1.5 1.5M11 12l1.5 1.5" />
+        </svg>
+      )
+    : (
+        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <path d="M8 1.5 9.6 6.4 14.5 8 9.6 9.6 8 14.5 6.4 9.6 1.5 8 6.4 6.4Z" />
+        </svg>
+      )
+}
+
+export interface SpecListProps {
+  orgSlug: string
+  projectKey: string
+  snapshot: ListSnapshot<Spec>
+  now: number
+  mayCreate: boolean
+  actions?: ReactNode
+  onNewSpec(): void
+  onRetry(): void
+  /**
+   * EDT-6's **Download as one file**: undefined `specIds` without a filter, else the ids the filter shows; `ready` once
+   * every page of the list is in.
+   */
+  download?(specIds: readonly string[] | undefined, ready: boolean): ReactElement | null
+  /** DOC-7: the choice between the contents and this list, and the contents while they are chosen. */
+  switcher?: ReactNode
+  contents?: ReactNode
+}
+
+/** The spec list with its filters (unit tests render it with `react-dom/server`). */
+export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, actions, onNewSpec, onRetry, download, switcher, contents }: SpecListProps) {
+  const { t, i18n } = useTranslation()
+  const [type, setType] = useState<TypeFilter>('all')
+  const [phase, setPhase] = useState<PhaseFilter | 'all'>('all')
+  const choices = useMemo(() => phaseChoices(snapshot.items), [snapshot.items])
+  const shown = useMemo(() => filterSpecs(snapshot.items, type, phase), [snapshot.items, type, phase])
+  const filtered = type !== 'all' || phase !== 'all'
+  const shownIds = useMemo(() => (filtered ? shown.map(spec => spec.id) : undefined), [filtered, shown])
+  const problem = snapshot.error ? specsProblem(snapshot.error) : null
+  const showNewSpec = mayCreate && snapshot.status === 'ready' && snapshot.items.length > 0
+  const locale = i18n.language || 'en'
+  const cell = 'px-3 py-2 align-top max-md:block max-md:px-0 max-md:py-0.5'
+  const head = 'px-3 py-2 text-left text-label-sm font-medium text-foreground/70'
+  return (
+    <section aria-labelledby="specs-list-heading" className="specs-intro flex flex-col gap-3" data-spec-list-section="">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+        <h2 id="specs-list-heading" className="text-xl font-semibold tracking-tight">{t('specs.project.specs.title')}</h2>
+        {(actions || showNewSpec) && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
+            {actions}
+            {showNewSpec && (
+              <PrimaryButton className={`${SPECS_CONTROL} gap-2`} onClick={onNewSpec} data-new-spec="">
+                <Plus aria-hidden="true" className="size-4 shrink-0" />
+                {t('specs.project.specs.newSpec')}
+              </PrimaryButton>
+            )}
+          </div>
+        )}
+      </header>
+      {switcher}
+      {contents}
+      {!contents && snapshot.status === 'loading' && <SkeletonRows rows={4} label={t('specs.project.specs.loading')} />}
+      {!contents && snapshot.status === 'error' && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
+      {!contents && snapshot.status === 'ready' && snapshot.items.length === 0 && (
+        <ProjectEmpty icon={FileText} data-specs-empty="specs">
+          <h3 className="text-label-lg font-semibold">{t('specs.project.specs.emptyTitle')}</h3>
+          <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.project.specs.emptyCreate') : t('specs.project.specs.emptyReadOnly')}</p>
+          {mayCreate && <PrimaryButton onClick={onNewSpec} data-new-spec="">{t('specs.project.specs.newSpec')}</PrimaryButton>}
+        </ProjectEmpty>
+      )}
+      {!contents && snapshot.status === 'ready' && snapshot.items.length > 0 && (
+        <>
+          <div className="spec-list-tools">
+            <div className="flex flex-wrap gap-3" role="group" aria-label={t('specs.project.filter.label')}>
+              <label className="flex min-w-0 max-w-full items-center gap-2 text-label-sm">
+                <span className="font-medium">{t('specs.project.filter.type')}</span>
+                <select value={type} onChange={event => setType(event.target.value as TypeFilter)} className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm" data-filter="type">
+                  <option value="all">{t('specs.project.filter.all')}</option>
+                  <option value="feature">{t(TYPE_KEYS.feature)}</option>
+                  <option value="bugfix">{t(TYPE_KEYS.bugfix)}</option>
+                </select>
+              </label>
+              <label className="flex min-w-0 max-w-full items-center gap-2 text-label-sm">
+                <span className="font-medium">{t('specs.project.filter.phase')}</span>
+                <select value={phase} onChange={event => setPhase(event.target.value as PhaseFilter | 'all')} className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm" data-filter="phase">
+                  <option value="all">{t('specs.project.filter.all')}</option>
+                  {choices.map(choice => <option key={choice} value={choice}>{t(PHASE_FILTER_KEYS[choice])}</option>)}
+                </select>
+              </label>
+              <p className="self-center text-label-sm text-foreground/70" aria-live="polite">{t('specs.project.specs.shown', { count: shown.length, total: snapshot.items.length })}</p>
+            </div>
+            {download?.(shownIds, snapshot.complete || !filtered)}
+          </div>
+          <table className="spec-list-table w-full border-collapse bg-raised text-label-sm max-md:block" data-spec-list="" data-ready={snapshot.complete ? '' : undefined} aria-busy={!snapshot.complete}>
+            <caption className="sr-only">{t('specs.project.specs.caption')}</caption>
+            <thead className="max-md:sr-only">
+              <tr>
+                <th scope="col" className={head}>{t('specs.project.specs.columnTitle')}</th>
+                <th scope="col" className={head}>{t('specs.project.specs.columnType')}</th>
+                <th scope="col" className={head}>{t('specs.project.specs.columnFlow')}</th>
+                <th scope="col" className={head}>{t('specs.project.specs.columnPhase')}</th>
+                <th scope="col" className={head}>{t('specs.project.specs.columnUpdated')}</th>
+              </tr>
+            </thead>
+            <tbody className="max-md:block">
+              {shown.map((spec) => {
+                const flow = flowWords(spec)
+                const words = phaseWords(spec)
+                return (
+                  <tr key={spec.id} className="border-t border-border max-md:mb-2 max-md:block max-md:rounded-md max-md:border max-md:p-3" data-spec-row={spec.slug}>
+                    <th scope="row" className={`${cell} text-left font-medium`}>
+                      <ShellLink href={specPath(orgSlug, projectKey, spec.slug)} className="break-words underline-offset-2 hover:underline" data-spec-link="">
+                        <span {...nameProps(spec.title, 120)} />
+                      </ShellLink>
+                    </th>
+                    <td className={cell}>
+                      <span className="inline-flex items-center gap-1.5" data-spec-type={spec.type}><TypeIcon type={spec.type} />{t(TYPE_KEYS[spec.type])}</span>
+                    </td>
+                    <td className={cell}>
+                      {t(flow.flow)}
+                      {flow.designLevel && <span className="text-foreground/70"> ({t(flow.designLevel)})</span>}
+                    </td>
+                    <td className={cell} data-spec-phase={phaseOf(spec)}>{t(words.key, words.values)}</td>
+                    <td className={`${cell} text-foreground/70`}>
+                      <span className="md:hidden">{t('specs.project.specs.columnUpdated')}: </span>
+                      <time dateTime={spec.updatedAt}>{relativeTime(spec.updatedAt, now, locale) ?? ''}</time>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+          {shown.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.project.filter.noMatch')}</p>}
+          {snapshot.error !== null && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
+          {snapshot.truncated && <p className="text-label-sm text-foreground/70">{t('specs.project.specs.truncated', { count: snapshot.items.length })}</p>}
+        </>
+      )}
+    </section>
+  )
+}
+
+interface OfProject {
+  org: CurrentOrg
+  project: SpecProjectDetail
+  client: SpecsClient
+}
+
+/** A new spec that somebody makes, and the folder it starts in; null: the dialog is closed. */
+export type Creating = { folderId: string | null } | null
+
+export interface SpecsSectionProps extends OfProject {
+  specs: ReturnType<typeof useProjectSpecs>
+  creating: Creating
+  onCreating(next: Creating): void
+  /** Goes up when something changed in the project: the deleted specs are read again. */
+  changes: number
+  /** After something that was done here. The contents read an event of the project by themselves. */
+  onChanged(): void
+}
+
+export function SpecsSection({ org, project, client, specs: { snapshot, store }, creating, onCreating, changes, onChanged }: SpecsSectionProps) {
+  const { t } = useTranslation()
+  // SGN-7: with a role on a part of the project: its specs, and not what is about all of it
+  const part = seesLess(project)
+  // DOC-7: the specification in folders; without any the list of the latest changes shows first
+  const { state: contents, reload: reloadContents, actions: contentsActions } = useContents(client, org.orgId, project.id)
+  const [view, setView] = useViewState(project.id)
+  const inFolders = contents.status === 'ready' && contents.contents.tree.folders.length > 0
+  const shownView: SpecsView = view.view ?? (inFolders ? 'contents' : 'changes')
+  const folders = useMemo(() => foldersToChoose(contents), [contents])
+  const [copying, setCopying] = useState(false)
+  const [settingUp, setSettingUp] = useState(false)
+  const mayCreate = projectAllows(project, 'spec.create')
+  // SPJ-1: the server also checks that the person can view this project, which they do here
+  const mayCopy = canCreateProject(org.role) && !part
+  // a project without folders is offered them beside its list too; the contents have the same offer of their own
+  const offersSetUp = !part && shownView === 'changes' && contents.status === 'ready' && contents.contents.enabled && contents.contents.mayEdit && !inFolders
+  const isAgentOn = useContentsAgentOn(org.orgId)
+  const downloads = usePartDownloads({ orgId: org.orgId, projectId: project.id, projectKey: project.key })
+  const specsAgent = isAgentOn && !part && contents.status === 'ready' ? contentsAgent({ orgId: org.orgId, projectId: project.id }, contents.contents.specs.length, t) : null
+  const refresh = () => {
+    onChanged()
+    void reloadContents()
+  }
+  return (
+    <>
+      <SpecList
+        orgSlug={org.slug}
+        projectKey={project.key}
+        snapshot={snapshot}
+        now={serverNow()}
+        mayCreate={mayCreate}
+        actions={part ? undefined : (
+          <>
+            <UrgentFixButton org={org} project={project} client={client} className={SPECS_CONTROL} />
+            <ProjectRepoActions client={client} orgId={org.orgId} project={project} onImported={refresh} />
+            {mayCopy && (
+              <SecondaryButton className={`${SPECS_CONTROL} gap-2`} onClick={() => setCopying(true)} data-copy-project-open="">
+                <Copy aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                {t('specs.project.copy.open')}
+              </SecondaryButton>
+            )}
+          </>
+        )}
+        onNewSpec={() => onCreating({ folderId: null })}
+        onRetry={() => void store.refresh()}
+        switcher={(
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 empty:hidden">
+            {snapshot.status === 'ready' && snapshot.items.length === 0 && !inFolders && shownView === 'changes' ? null : <ViewSwitcher view={shownView} onView={next => setView({ view: next })} />}
+            {offersSetUp && (
+              <SecondaryButton className={`${SPECS_CONTROL} gap-2`} onClick={() => setSettingUp(true)} data-set-up-folders="">
+                <ListTree aria-hidden="true" className="size-4 shrink-0" />
+                {t('specs.contents.setUp.open')}
+              </SecondaryButton>
+            )}
+          </div>
+        )}
+        contents={shownView === 'contents' && (
+          <ContentsView
+            state={contents}
+            actions={contentsActions}
+            orgSlug={org.slug}
+            projectKey={project.key}
+            mayCreate={mayCreate}
+            now={serverNow()}
+            view={view}
+            onView={setView}
+            onRetry={() => void reloadContents()}
+            onNewSpec={folderId => onCreating({ folderId })}
+            onSetUp={part ? undefined : () => setSettingUp(true)}
+            agent={specsAgent}
+            downloads={part ? null : downloads}
+            download={part ? undefined : specIds => <SpecsCombinedDownload orgId={org.orgId} projectId={project.id} projectKey={project.key} specIds={specIds} ready />}
+          />
+        )}
+        download={part ? undefined : (specIds, ready) => <SpecsCombinedDownload orgId={org.orgId} projectId={project.id} projectKey={project.key} specIds={specIds} ready={ready} />}
+      />
+      {projectAllows(project, 'spec.delete') && !part && <DeletedSpecs client={client} orgId={org.orgId} projectId={project.id} refreshKey={changes} onRestored={refresh} />}
+      {settingUp && contents.status === 'ready' && (
+        <SetUpFolders
+          client={client}
+          orgId={org.orgId}
+          projectId={project.id}
+          folders={contents.contents.tree.folders}
+          items={contents.items}
+          mayCreate={mayCreate}
+          actions={contentsActions}
+          onAskAgent={specsAgent ? () => {
+            setSettingUp(false)
+            specsAgent.propose(null)
+          } : undefined}
+          onClose={() => setSettingUp(false)}
+          onDone={() => {
+            setSettingUp(false)
+            setView({ view: 'contents' })
+          }}
+        />
+      )}
+      {copying && <CopyProjectDialog org={org} project={project} client={client} onClose={() => setCopying(false)} />}
+      {creating && <NewSpec org={org} project={project} client={client} folders={folders} folderId={creating.folderId} onClose={() => onCreating(null)} onCreated={spec => store.update(items => [spec, ...items.filter(s => s.id !== spec.id)])} />}
+    </>
+  )
+}
+
+type Contents = ReturnType<typeof useContents>['state']
+
+/** The folders that a new spec may start in. */
+function foldersToChoose(contents: Contents) {
+  return contents.status === 'ready' && contents.contents.enabled && contents.contents.mayEdit ? folderChoices(contents.contents.tree.folders, contents.items) : []
+}
+
+/** **New spec**, which opens the spec once it is made. */
+function NewSpec({ org, project, client, folders, folderId = null, onClose, onCreated }: OfProject & { folders: ReturnType<typeof foldersToChoose>; folderId?: string | null; onClose(): void; onCreated?(spec: Spec): void }) {
+  return (
+    <NewSpecDialog
+      orgId={org.orgId}
+      projectId={project.id}
+      client={client}
+      folders={folders}
+      folderId={folderId}
+      onClose={onClose}
+      onCreated={(spec) => {
+        onCreated?.(spec)
+        onClose()
+        navigateShell(specPath(org.slug, project.key, spec.slug))
+      }}
+    />
+  )
+}
+
+/** The same on a page that does not show the specs: it reads their folders itself. */
+export function NewSpecInFolders({ org, project, client, onClose }: OfProject & { onClose(): void }) {
+  const { state } = useContents(client, org.orgId, project.id)
+  return <NewSpec org={org} project={project} client={client} folders={useMemo(() => foldersToChoose(state), [state])} onClose={onClose} />
+}

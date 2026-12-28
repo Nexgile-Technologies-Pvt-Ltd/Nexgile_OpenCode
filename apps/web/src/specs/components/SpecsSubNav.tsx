@@ -5,7 +5,7 @@ import { matchSpecsRoute } from '../paths'
 import { ShellLink } from './parts'
 
 interface SpecsSubNavProps {
-  name: 'feedback' | 'tests' | 'programme' | 'points' | 'old-specs'
+  name: 'feedback' | 'tests' | 'programme' | 'points' | 'old-specs' | 'requirements'
   label: string
   current: string | null
   links: readonly { id: string; label: string; href: string; icon: LucideIcon }[]

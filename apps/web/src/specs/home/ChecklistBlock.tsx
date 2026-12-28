@@ -92,17 +92,19 @@ export interface ChecklistBlockProps {
   onNewSpec(): void
   /** Takes the focus when it shows (after **Show checklist**). */
   focusOnShow?: boolean
+  /** The person asked for it: it shows with every step done too (SHL-1). */
+  evenDone?: boolean
 }
 
 const LINK = '-mx-2 inline-flex min-h-8 max-w-[calc(100%+1rem)] items-center gap-1.5 self-start rounded-lg px-2 py-1.5 text-start text-label-sm leading-5 font-medium text-accent transition-colors hover:bg-accent-tint focus-visible:bg-accent-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** The checklist, or nothing when it does not apply or the person hid it. */
-export function ChecklistBlock({ items, place, rights, state, onState, onNewSpec, focusOnShow = false }: ChecklistBlockProps) {
+export function ChecklistBlock({ items, place, rights, state, onState, onNewSpec, focusOnShow = false, evenDone = false }: ChecklistBlockProps) {
   const { t } = useTranslation()
   const id = useId()
   const toggle = useRef<HTMLButtonElement>(null)
   const open = state === 'open'
-  const shown = checklistApplies(items) && state !== 'hidden'
+  const shown = (checklistApplies(items) || (evenDone && !!items?.length)) && state !== 'hidden'
   useEffect(() => {
     if (shown && focusOnShow) toggle.current?.focus()
   }, [shown, focusOnShow])

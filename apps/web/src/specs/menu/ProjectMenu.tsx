@@ -1,0 +1,322 @@
+/**
+ * The side menu of a project on the new screens (SHL-1, plan #1848): the project (press it to go to another one), Home, eight places in
+ * four groups, the tools the person pinned, and at the end All tools, Settings and Get started.
+ *
+ * - Who has which place is said in `project-places.ts`, for this menu and for the tabs of before.
+ * - It stands beside every page of the project and stays when the page changes (`SpecsPageBoundary`), 170 pixels wide or, folded, 52
+ *   with the names as tips. The person folds it (`menu-choices.ts`), and it folds by itself while the agent's panel is open in a window
+ *   under 1280 pixels: that is not kept, and pressing the button opens it all the same.
+ * - On a phone it is a line with a button at the top of the page, which opens the same menu as a drawer.
+ * - A tool that is open and not pinned stands in its group as long as it is open, so that the menu always says where the person is.
+ * - Somebody with a part of the project, and a guest, have few tools: those stand in the menu, and there is no All tools.
+ */
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FocusEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { useTranslation } from 'react-i18next'
+import { CircleCheck, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, X, type LucideIcon } from 'lucide-react'
+import type { ProjectMenuCounts, SpecProjectDetail } from '@nexgile/platform-client'
+import { showDialog } from '../../settings/components/show-dialog'
+import { nameProps } from '../../shell/display'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { navigateShell } from '../../shell/router'
+import { useSession } from '../../shell/session'
+import { DRAWER_BESIDE_MIN_PX, useAgentDrawer } from '../agent/chat/drawer-state'
+import { CountChip } from '../components/CountChip'
+import { ShellLink } from '../components/parts'
+import { groupsOf, MENU_GROUPS, TOOL_GROUPS, type Place, type PlaceCounter, type PlaceId } from '../components/project-places'
+import { useProjectPlaces } from '../components/use-project-places'
+import { getStartedPath } from '../paths'
+import { projectAllows, seesLess } from '../permissions'
+import { useLetterKeys } from './letter-keys'
+import { useLetterKeysOn, useMenuFolded, usePins } from './menu-choices'
+import { ProjectSwitcher } from './ProjectSwitcher'
+import { ShortcutsDialog, useQuestionMark } from './ShortcutsDialog'
+import { useMenuCounts } from './use-menu-counts'
+import './project-menu.css'
+
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
+
+function useMedia(query: string): boolean {
+  const watch = useCallback((tell: () => void) => {
+    const media = window.matchMedia(query)
+    media.addEventListener('change', tell)
+    return () => media.removeEventListener('change', tell)
+  }, [query])
+  return useSyncExternalStore(watch, () => window.matchMedia(query).matches, () => false)
+}
+
+export const useIsPhone = () => useMedia('(max-width: 47.99rem)')
+
+/** What a number counts, for a screen reader. */
+const COUNTER_WORDS: Record<PlaceCounter, string> = {
+  requirements: 'specs.menu.count.requirements',
+  work: 'specs.menu.count.work',
+  feedback: 'specs.menu.count.feedback',
+}
+
+export interface ProjectMenuProps {
+  org: CurrentOrg
+  project: SpecProjectDetail
+  /** The place that the page belongs to; null for a page that belongs to none. */
+  current: PlaceId | null
+  /** The page that shows: another one asks for the numbers again, and closes the drawer of a phone. */
+  page: string
+}
+
+/** The menu beside the page, or the line above it on a phone. */
+export function ProjectMenu(props: ProjectMenuProps) {
+  const { org, project, current, page } = props
+  const { t } = useTranslation()
+  const { session } = useSession()
+  const userId = session?.user.id ?? null
+  const isPhone = useIsPhone()
+  const { places } = useProjectPlaces(project)
+  const counts = useMenuCounts(org.orgId, project.id, page)
+  const [isKeysOpen, setKeysOpen] = useState(false)
+  const [lettersOn, setLettersOn] = useLetterKeysOn(userId)
+  useLetterKeys(lettersOn, letter => {
+    const place = places.find(p => p.letter === letter)
+    if (place) navigateShell(place.path(org.slug, project))
+    return place !== undefined
+  })
+  const showKeys = useCallback(() => setKeysOpen(true), [])
+  useQuestionMark(lettersOn, showKeys)
+  const parts = { org, project, current, places, counts, userId, onShowKeys: showKeys }
+  return (
+    <>
+      {isPhone ? <PhoneMenu {...parts} page={page} /> : <SideMenu {...parts} />}
+      {isKeysOpen && <ShortcutsDialog places={places} lettersOn={lettersOn} onLetters={setLettersOn} withAgent={!project.guest || places.some(p => p.id === 'ask')} onClose={() => setKeysOpen(false)} label={t('specs.menu.keys.title')} />}
+    </>
+  )
+}
+
+interface Parts {
+  org: CurrentOrg
+  project: SpecProjectDetail
+  current: PlaceId | null
+  places: readonly Place[]
+  counts: ProjectMenuCounts | null
+  userId: string | null
+  onShowKeys(): void
+}
+
+function SideMenu(parts: Parts) {
+  const { t } = useTranslation()
+  const nav = useRef<HTMLElement>(null)
+  const [keptFolded, keepFolded] = useMenuFolded(parts.userId)
+  const drawer = useAgentDrawer()
+  const isNarrow = useMedia(`(max-width: ${DRAWER_BESIDE_MIN_PX - 0.02}px)`)
+  /** The agent's panel takes the room that the menu had. */
+  const isTight = isNarrow && drawer.open && drawer.project !== null
+  const [openAnyway, setOpenAnyway] = useState(false)
+  useEffect(() => {
+    if (!isTight) setOpenAnyway(false)
+  }, [isTight])
+  const isFolded = isTight ? !openAnyway : keptFolded
+  useHeightOfMain(nav)
+  const words = t(isFolded ? 'specs.menu.unfold' : 'specs.menu.fold')
+  return (
+    <Tips isOn={isFolded} nav={nav}>
+      {tips => (
+        <nav ref={nav} aria-label={t('specs.project.tabs.label')} className="project-menu" data-project-menu="" data-folded={isFolded ? '' : undefined} {...tips}>
+          <MenuBody
+            {...parts}
+            isFolded={isFolded}
+            foldButton={(
+              <button type="button" className="project-menu-row" onClick={() => (isTight ? setOpenAnyway(isFolded) : keepFolded(!isFolded))} data-menu-fold="" data-tip={words}>
+                {isFolded ? <PanelLeftOpen aria-hidden="true" className="rtl:-scale-x-100" /> : <PanelLeftClose aria-hidden="true" className="rtl:-scale-x-100" />}
+                <span className="project-menu-name">{words}</span>
+              </button>
+            )}
+          />
+        </nav>
+      )}
+    </Tips>
+  )
+}
+
+/** The groups that stand in the menu: the eight places, then the tools that are pinned or open. */
+export function menuGroups(places: readonly Place[], pins: readonly PlaceId[], current: PlaceId | null, seesFew: boolean) {
+  const tools = groupsOf(TOOL_GROUPS, places)
+    .map(group => ({ ...group, places: seesFew ? group.places : group.places.filter(place => pins.includes(place.id) || place.id === current) }))
+    .filter(group => group.places.length > 0)
+  return [...groupsOf(MENU_GROUPS, places), ...tools]
+}
+
+function MenuBody({ org, project, current, places, counts, userId, onShowKeys, isFolded = false, foldButton, onFollow }: Parts & { isFolded?: boolean; foldButton?: ReactNode; onFollow?(): void }) {
+  const { t } = useTranslation()
+  const has = useCallback((id: PlaceId) => places.some(place => place.id === id), [places])
+  const pins = usePins({ userId, orgId: org.orgId, projectId: project.id }, has)
+  const seesFew = seesLess(project)
+  const byId = (id: PlaceId) => places.find(place => place.id === id)
+  const tools = groupsOf(TOOL_GROUPS, places).reduce((sum, group) => sum + group.places.length, 0)
+  const row = (place: Place | undefined, count?: ReactNode) => place && (
+    <li key={place.id}>
+      <Row href={place.path(org.slug, project)} icon={place.icon} name={t(place.name)} isCurrent={place.id === current} id={place.id} onFollow={onFollow}>
+        {count ?? (place.counter && <Counter of={place.counter} counts={counts} />)}
+      </Row>
+    </li>
+  )
+  return (
+    <>
+      <ProjectSwitcher org={org} project={project} isFolded={isFolded} onShowKeys={onShowKeys} onFollow={onFollow} />
+      <div className="project-menu-places">
+        <ul>
+          {row(byId('home'))}
+          {row(byId('programme'))}
+        </ul>
+        {menuGroups(places, pins.shown, current, seesFew).map(group => (
+          <section key={group.id} data-menu-group={group.id}>
+            <h2>{t(group.name)}</h2>
+            <ul>{group.places.map(place => row(place))}</ul>
+          </section>
+        ))}
+      </div>
+      <ul className="project-menu-foot">
+        {row(byId('tools'), <CountChip count={tools} words={t('specs.menu.count.tools', { count: tools })} />)}
+        {row(byId('settings'))}
+        {projectAllows(project, 'spec.create') && !seesFew && (
+          <li>
+            <Row href={getStartedPath(org.slug, project.key)} icon={CircleCheck} name={t('specs.menu.place.getStarted')} id="getStarted" isCurrent={false} onFollow={onFollow} />
+          </li>
+        )}
+        {foldButton && <li>{foldButton}</li>}
+      </ul>
+    </>
+  )
+}
+
+function Counter({ of, counts }: { of: PlaceCounter; counts: ProjectMenuCounts | null }) {
+  const { t } = useTranslation()
+  const count = counts?.[of] ?? 0
+  return <CountChip count={count} words={t(COUNTER_WORDS[of], { count })} tone={of === 'requirements' ? 'waiting' : 'quiet'} />
+}
+
+function Row({ href, icon: Icon, name, id, isCurrent, onFollow, children }: { href: string; icon: LucideIcon; name: string; id: string; isCurrent: boolean; onFollow?: (() => void) | undefined; children?: ReactNode }) {
+  return (
+    <ShellLink href={href} className="project-menu-row" aria-current={isCurrent ? 'page' : undefined} data-place={id} data-tip={name} onClick={onFollow}>
+      <Icon aria-hidden="true" />
+      <span className="project-menu-name">{name}</span>
+      {children}
+    </ShellLink>
+  )
+}
+
+/**
+ * The names of the folded menu, one at a time beside the symbol that the pointer or the keyboard is on. Escape takes it away. The names
+ * are in the links for a screen reader, so the tip is for the eye only.
+ */
+function Tips({ isOn, nav, children }: { isOn: boolean; nav: RefObject<HTMLElement | null>; children(on: object): ReactNode }) {
+  const [tip, setTip] = useState<{ words: string; top: number; left: number } | null>(null)
+  const show = (target: EventTarget) => {
+    const row = target instanceof Element ? target.closest<HTMLElement>('[data-tip]') : null
+    if (!row || !nav.current) return setTip(null)
+    const box = row.getBoundingClientRect()
+    const menu = nav.current.getBoundingClientRect()
+    setTip({ words: row.dataset.tip!, top: box.top + box.height / 2, left: getComputedStyle(row).direction === 'rtl' ? menu.left - 8 : menu.right + 8 })
+  }
+  const hide = () => setTip(null)
+  useEffect(() => {
+    if (!tip) return
+    const onKeyDown = (event: KeyboardEvent) => event.key === 'Escape' && setTip(null)
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [tip])
+  return (
+    <>
+      {children(isOn
+        ? {
+            onPointerOver: (event: PointerEvent) => event.pointerType === 'mouse' && show(event.target),
+            onPointerLeave: hide,
+            onFocus: (event: FocusEvent) => event.target.matches(':focus-visible') && show(event.target),
+            onBlur: hide,
+            onClickCapture: hide,
+            onScrollCapture: hide,
+          }
+        : {})}
+      {isOn && tip && <span aria-hidden="true" className="project-menu-tip" style={{ top: tip.top, left: tip.left }} data-menu-tip="">{tip.words}</span>}
+    </>
+  )
+}
+
+/** The menu is as high as the part of the window that scrolls, whatever stands above it (a notice, the header on two lines). */
+function useHeightOfMain(nav: RefObject<HTMLElement | null>): void {
+  useBeforePaint(() => {
+    const main = nav.current?.closest('main')
+    if (!main) return
+    const measure = () => nav.current?.style.setProperty('--project-menu-height', `${main.clientHeight}px`)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(main)
+    return () => observer.disconnect()
+  }, [nav])
+}
+
+function PhoneMenu({ page, ...parts }: Parts & { page: string }) {
+  const { t } = useTranslation()
+  const [isOpen, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  // the page changed: by a link of the drawer, or by the browser's Back
+  useEffect(() => setOpen(false), [page])
+  return (
+    <div className="project-menu-line" data-project-menu="line">
+      <button ref={button} type="button" aria-haspopup="dialog" aria-expanded={isOpen} onClick={() => setOpen(true)} data-project-menu-open="">
+        <MenuIcon aria-hidden="true" />
+        <span className="sr-only">{t('specs.menu.open')}: </span>
+        <span className="truncate" {...nameProps(parts.project.name, 80)} />
+      </button>
+      {isOpen && <PhoneDrawer {...parts} onClose={() => setOpen(false)} />}
+    </div>
+  )
+}
+
+function PhoneDrawer({ onClose, ...parts }: Parts & { onClose(): void }) {
+  const { t } = useTranslation()
+  const dialog = useRef<HTMLDialogElement>(null)
+  useBeforePaint(() => {
+    const shown = dialog.current
+    showDialog(shown)
+    return () => shown?.close()
+  }, [])
+  return (
+    <dialog
+      ref={dialog}
+      className="project-menu-drawer"
+      aria-label={t('specs.menu.title')}
+      onCancel={event => {
+        event.preventDefault()
+        onClose()
+      }}
+      onClose={onClose}
+      onClick={event => event.target === event.currentTarget && onClose()}
+      data-project-menu-drawer=""
+    >
+      <nav aria-label={t('specs.project.tabs.label')} className="project-menu" data-project-menu="">
+        <button type="button" className="project-menu-close" onClick={onClose} aria-label={t('specs.menu.close')} title={t('specs.menu.close')} data-project-menu-close=""><X aria-hidden="true" /></button>
+        <MenuBody
+          {...parts}
+          onFollow={onClose}
+          onShowKeys={() => {
+            onClose()
+            parts.onShowKeys()
+          }}
+        />
+      </nav>
+    </dialog>
+  )
+}
+
+/** While the project is read: the room of the menu, so that the page does not move when it comes. */
+export function ProjectMenuLoading() {
+  const { session } = useSession()
+  const nav = useRef<HTMLDivElement>(null)
+  const isPhone = useIsPhone()
+  const [isFolded] = useMenuFolded(session?.user.id ?? null)
+  useHeightOfMain(nav)
+  if (isPhone) return <div className="project-menu-line" aria-hidden="true" data-project-menu-loading="" />
+  return (
+    <div ref={nav} className="project-menu" aria-hidden="true" data-folded={isFolded ? '' : undefined} data-project-menu-loading="">
+      {Array.from({ length: 10 }, (_, i) => <span key={i} className="project-menu-wait" />)}
+    </div>
+  )
+}

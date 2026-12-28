@@ -41,6 +41,16 @@
   .specs-project-header:has(> .page-bar) > .page-bar { margin-inline: -2rem; padding-inline: 2rem; }
 }
 
+/* the new screens (SHL-1): the bar stands at the top of the page, and what follows it is part of the page */
+.specs-project-header.specs-project-header[data-bar] {
+  gap: 0;
+  padding-block: 0;
+  background: none;
+
+  & > :not(.page-bar, .spec-band) { margin-block-start: 1rem; }
+  & > .spec-band { padding-block-start: .75rem; }
+}
+
 .specs-project-places {
   display: flex;
   min-width: 0;
