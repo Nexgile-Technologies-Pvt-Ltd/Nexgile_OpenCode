@@ -378,7 +378,7 @@ describe('what the report reads', () => {
     open_points: 'kind state source source_ref rule_ref rule_key evidence_keys verdict',
     open_point_sides: 'kind url label heading_path quote_sha256 passage_keys',
     // the pull request's title and author are the Git host's; the names and shapes of code are no sentences
-    drift_differences: 'state sides pr_title pr_author responsible_why opinion_side ended_why ended_commit',
+    drift_differences: 'state sides pr_title pr_author responsible_why opinion_side ended_why ended_commit changes_problem reopened_by',
     drift_difference_places: 'kind anchor commit_sha path names shapes by_name',
     open_point_events: 'event source',
     question_sets: 'state',
