@@ -50,7 +50,7 @@ export function OneKey({ area, access, now, mayTakeBack, ...change }: OneKeyProp
       {agent && <p className="text-label break-words">{t('keys.for.agent', agent)}</p>}
       <p className="text-label">{t(text, { at: moment(at) })}</p>
       <p className="text-label text-secondary">
-        {t('keys.madeBy', { who: access.createdByName === null ? t('undo.somebody') : visible(access.createdByName), at: moment(access.createdAt) })}{' '}
+        {t('keys.madeBy', { who: access.createdByName === null ? t('shell.somebody') : visible(access.createdByName), at: moment(access.createdAt) })}{' '}
         {access.lastUsedAt === null ? t('keys.neverUsed') : t('keys.usedAt', { at: moment(access.lastUsedAt) })}
       </p>
       {mayTakeBack && !isOver && <TakeBack area={area} access={access} {...change} />}

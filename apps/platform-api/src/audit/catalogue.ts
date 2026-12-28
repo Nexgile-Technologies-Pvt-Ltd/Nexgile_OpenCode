@@ -7162,14 +7162,14 @@ export const AUDIT_ACTIONS = {
   },
   'studio.runtime.ordered': {
     targetType: 'studio_runtime',
-    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables', 'text']), orderId: Uuid, projectId: Uuid, version: Count }),
-    description: 'A person let a Runtime run a version of a project in a test area: one try of it, its tests, a judge that looks at marked answers, or a look into a test database (`tables`).',
+    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables', 'text', 'simulate']), orderId: Uuid, projectId: Uuid, version: Count }),
+    description: 'A person let a Runtime run a version of a project in a test area: one try of it, its tests, a judge that looks at marked answers, a look into a test database (`tables`), or a round of simulated users (`simulate`).',
     sample: { kind: 'try', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01', projectId: '01934f5e-7a1b-7c3d-8e9f-000000000f02', version: 7 },
   },
   'studio.runtime.order_stopped': {
     targetType: 'studio_runtime',
-    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables', 'text']), orderId: Uuid }),
-    description: 'A person stopped a try, a test run, the measuring of a judge or a look into a test database that a Runtime had not ended.',
+    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables', 'text', 'simulate']), orderId: Uuid }),
+    description: 'A person stopped a try, a test run, the measuring of a judge, a look into a test database or a round of simulated users that a Runtime had not ended.',
     sample: { kind: 'tests', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01' },
   },
 

@@ -13,7 +13,7 @@ export interface Fact {
   /** Said when there are more values than these. */
   more?: string
   /** Pages of the Console about them, by their addresses below that of the Runtime. */
-  pages?: Array<{ name: string; to: string }>
+  pages?: Array<{ name: string; to: string; /** `search`: not a document as it was then, but a search that can be asked once more. */ is?: 'search' }>
   /** The whole text, for what is only understood line by line, such as a program. */
   written?: string
 }

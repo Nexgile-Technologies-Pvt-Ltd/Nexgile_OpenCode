@@ -88,6 +88,39 @@ describe('a task', () => {
   })
 })
 
+describe('what does not fit', () => {
+  const long = 'x'.repeat(201)
+  const violations = ({ details, data }: { details?: any[]; data?: any[] }): string[] => (data ?? details)!.flatMap(({ fieldViolations }) => fieldViolations ?? []).map(({ field }: any) => field)
+  test.each<[string, string, () => object, string]>([
+    ['a page of nothing', 'ListTasks', () => ({ pageSize: 0 }), 'pageSize'],
+    ['a page that is too long', 'ListTasks', () => ({ pageSize: 101 }), 'pageSize'],
+    ['a page after none of ours', 'ListTasks', () => ({ pageToken: Buffer.from('["yesterday","x"]').toString('base64url') }), 'pageToken'],
+    ['a history of less than nothing', 'ListTasks', () => ({ historyLength: -1 }), 'historyLength'],
+    ['a context with a name that is too long', 'ListTasks', () => ({ contextId: long }), 'contextId'],
+    ['a history of less than nothing for one task', 'GetTask', () => ({ id: task, historyLength: -1 }), 'historyLength'],
+    ['a message whose number is too long', 'SendMessage', () => ({ message: message({ order: 'F-1' }, { messageId: long }) }), 'message.messageId'],
+    ['a message whose number holds a line break', 'SendMessage', () => ({ message: message({ order: 'F-1' }, { messageId: 'one\ntwo' }) }), 'message.messageId'],
+    ['a context with half a sign', 'SendMessage', () => ({ message: message({ order: 'F-1' }, { contextId: 'one \ud83d' }) }), 'message.contextId'],
+    ['a task with the context of another one', 'SendMessage', () => ({ message: message({ note: 'x' }, { taskId: task, contextId: 'another' }) }), 'message.contextId'],
+  ])('%s is refused by the name of its field, and nothing begins', async (_, method, params, field) => {
+    const { result: { totalSize } } = await rpc('tells', 'ListTasks', {})
+    const { error } = await rpc('tells', method, params())
+    expect([error.code, violations(error)]).toEqual([-32602, [field]])
+    expect((await rpc('tells', 'ListTasks', {})).result.totalSize).toBe(totalSize)
+  })
+  let task = ''
+  beforeAll(async () => {
+    task = (await send('tells', message({ order: 'F-1', note: 'x' }))).result.task.id
+  })
+
+  test('is refused with 400 in the address too', async () => {
+    for (const [query, field] of [['pageSize=0', 'pageSize'], ['pageSize=ten', 'pageSize'], ['historyLength=-1', 'historyLength'], [`contextId=${long}`, 'contextId'], ['pageToken=none', 'pageToken']] as const) {
+      const { status, body } = await call(w.program, partner, 'GET', `/a2a/finance/tells/tasks?${query}`, undefined, VERSION)
+      expect([query, status, violations(body.error)]).toEqual([query, 400, [field]])
+    }
+  })
+})
+
 test('a key that only asks does nothing else', async () => {
   for (const [method, path, body] of [['GET', '/api/v1/areas/finance/runs'], ['POST', '/api/v1/areas/finance/workflows/tells/runs', { input: { order: 'A-9' } }], ['GET', '/api/v1/me']] as const) {
     expect([path, (await call(w.program, partner, method, path, body)).status]).toEqual([path, 403])

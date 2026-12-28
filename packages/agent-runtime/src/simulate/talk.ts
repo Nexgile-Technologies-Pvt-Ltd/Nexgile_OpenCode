@@ -72,6 +72,8 @@ class Talk {
   private runId: string | null = null
   private turns = 0
   private lastWords: string | null = null
+  private done: string[] = []
+  private readonly answers: JsonObject[] = []
 
   constructor(private readonly parts: TalkParts) {
     const { models, pkg, plan: { user, wish }, longestMs, signal, userRole } = parts
@@ -219,6 +221,7 @@ class Talk {
     if (taken.kind === 'refused') taken = await this.room.answer(ask, { role: 'outside', ...value })
     if (taken.kind === 'refused') return 'nothing'
     this.add({ by: 'person', text: says === 'yes' ? 'Yes.' : 'No. This is not wanted now.', role: ask.role })
+    this.keep(ask, { by: ask.role, answer: says, ...(value.reason !== null && { reason: value.reason }) })
     return 'answered'
   }
 
@@ -238,6 +241,7 @@ class Talk {
       const taken = await this.room.answer(ask, { role, answer: null, value: (await this.room.reveal(this.runId!, value)) as JsonObject, reason: null })
       if (taken.kind === 'taken') {
         this.add({ by: asked.isForStarter ? 'user' : 'person', text: textOfAnswer(asked, value), role: ask.role })
+        this.keep(ask, { by: role, value })
         return 'answered'
       }
       if (left > 0) before = `The answer was not taken: ${taken.message} Answer once more.`
@@ -256,7 +260,7 @@ class Talk {
 
     const judge = modelJudge(this.judges, () => '', modelOf)
     const { question, wanted, input } = this.goalOf(wish)
-    const done = facts.attempts.filter(({ state }) => state === 'done').map(({ action }) => action)
+    const done = (this.done = facts.attempts.filter(({ state }) => state === 'done').map(({ action }) => action))
     // what the user wrote stands in the report as it was, and no model that judges sees what the area hides
     const conversation = await room.signed(runId, this.messages.map(({ by, text }) => ({ by: BY[by], text })))
     const [asked, rated] = await Promise.all([
@@ -338,6 +342,11 @@ class Talk {
     return cut(Object.hasOwn(actions, action) ? actions[action]!.title : action, 200)
   }
 
+  /** What somebody answered, as a test of this conversation says it. */
+  private keep({ step }: OpenAsk, answer: JsonObject): void {
+    if (this.answers.length < MOST_ANSWERS) this.answers.push({ step: step.split('/')[0]!, ...answer })
+  }
+
   private add(message: TalkMessage): void {
     if (this.messages.length >= MOST_MESSAGES) return
     this.messages.push(message.text.length > L.messageChars ? { ...message, text: cut(message.text, L.messageChars), cut: true } : message)
@@ -361,6 +370,8 @@ class Talk {
       failures: this.failures.slice(0, 100),
       problem: problem ?? (goal || isBroken ? null : { code: 'nothing_said', message: 'The simulated user wrote no message.' }),
       messages: this.messages,
+      done: this.done.slice(0, MOST_MESSAGES),
+      answers: this.answers,
       costUsd: sum(all.map(({ costUsd }) => costUsd)),
       costOf: { user: this.players.used.costUsd, judges: this.judges.used.costUsd },
       tokens: all.reduce((sum, one) => sum + one.tokens, 0),
@@ -371,6 +382,7 @@ class Talk {
 }
 
 const MOST_MESSAGES = 500
+const MOST_ANSWERS = 200
 const BY = { user: 'the person', agent: 'the program', asks: 'the program asks', person: 'a colleague in the company' } as const
 
 /** Judges that every round asks, whatever the package has. The names are none that a file can have. */

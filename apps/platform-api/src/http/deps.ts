@@ -50,6 +50,7 @@ import type { ServiceFileRules } from '../studio/ontology/service-file.ts'
 import { createPackagePlaces, type PackagePlaces } from '../studio/reading/places.ts'
 import { RELEASES } from '../studio/releases/list.ts'
 import { measurementKeeper } from '../studio/judges/measure.ts'
+import { roundKeeper } from '../studio/rounds/told.ts'
 import { tablesKeeper } from '../studio/tables/service.ts'
 import { orgRulesHold, studioEnv } from '../studio/env.ts'
 import { reportKeeper } from '../studio/releases/test-runs.ts'
@@ -383,6 +384,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
           ...studioEnv({ auditSink, db: ownDb, flags, now }),
           encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
         }),
+        simulate: roundKeeper,
         tables: tablesKeeper({
           ...studioEnv({ auditSink, db: ownDb, flags, now }),
           encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),

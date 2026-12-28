@@ -1413,6 +1413,12 @@
   "studio_runtime_numbers": {
     "optional": true
   },
+  "studio_round_talks": {
+    "optional": true
+  },
+  "studio_rounds": {
+    "optional": true
+  },
   "studio_runtime_orders": {
     "optional": true
   },

@@ -120,19 +120,19 @@ function Offers({ area, asked, known, mayChange }: { area: AreaOfMe; asked: Aske
         ) : (
           <ul className={`divide-y divide-subtle ${isLong ? 'max-h-[26rem] overflow-y-auto overscroll-contain' : ''}`}>
             {shown.map((offer) => (
-              <OfferRow key={keyOf(offer)} offer={offer} to={offerPath(area.id, offer, query.get('search') ?? '')} isChosen={chosen === offer} columns={columns} change={mayChange ? (on) => setChanging({ offer, on }) : null} />
+              <OfferRow key={keyOf(offer)} offer={offer} to={offerPath(area.id, offer, query.get('search') ?? '')} isChosen={chosen === offer} columns={columns} timeZone={asked.timeZone} change={mayChange ? (on) => setChanging({ offer, on }) : null} />
             ))}
           </ul>
         )}
       </div>
-      {chosen && <TheirCard key={keyOf(chosen)} area={area} offer={chosen} isRead={asked.on && chosen.on && chosen.release !== null} days={asked.days} />}
+      {chosen && <TheirCard key={keyOf(chosen)} area={area} offer={chosen} isRead={asked.on && chosen.on && chosen.release !== null} days={asked.days} timeZone={asked.timeZone} />}
       {changing && <ChangeOffer area={area} before={changing.offer} now={now ?? null} on={changing.on} shared={shared} close={() => setChanging(null)} done={() => void known.refresh()} />}
     </>
   )
 }
 
 /** `change` null: this person only reads. */
-function OfferRow({ offer, to, isChosen, columns, change }: { offer: Offer; to: string; isChosen: boolean; columns: string; change: ((on: boolean) => void) | null }) {
+function OfferRow({ offer, to, isChosen, columns, timeZone, change }: { offer: Offer; to: string; isChosen: boolean; columns: string; /** Of the area. */ timeZone: string; change: ((on: boolean) => void) | null }) {
   const { t, language } = useTexts()
   const id = useId()
   const { title, packageTitle, name, release, on, needs, callers, asked, kind } = offer
@@ -168,7 +168,7 @@ function OfferRow({ offer, to, isChosen, columns, change }: { offer: Offer; to: 
           <span className="sr-only">{t('a2a.they.who')}: </span>
           {callers.length === 0 ? t('a2a.they.nobody') : callers.map(({ name, hasEnded }) => (hasEnded ? t('a2a.they.ended', { name: visible(name) }) : visible(name))).join(', ')}
         </p>
-        {asked.tasks > 0 && <p className="text-secondary">{t('a2a.they.asked', { count: asked.tasks, at: momentIn(language, Date.parse(asked.lastAt!)) })}</p>}
+        {asked.tasks > 0 && <p className="text-secondary">{t('a2a.they.asked', { count: asked.tasks, at: momentIn(language, Date.parse(asked.lastAt!), timeZone) })}</p>}
         {change && release !== null && callers.length > 0 && (
           <Button className="mt-1" aria-label={t('a2a.they.choose.of', { title: label })} aria-haspopup="dialog" onClick={() => change(on)}>
             {t('a2a.they.choose')}
@@ -271,12 +271,12 @@ function Callers({ area, offer, chosen, choose }: { area: AreaOfMe; offer: Offer
 }
 
 /** The card of one of them, who has asked it, and what was refused. */
-function TheirCard({ area, offer, isRead, days }: { area: AreaOfMe; offer: Offer; isRead: boolean; days: number }) {
+function TheirCard({ area, offer, isRead, days, timeZone }: { area: AreaOfMe; offer: Offer; isRead: boolean; days: number; timeZone: string }) {
   const { t, language } = useTexts()
   const id = useId()
   const { asked, refused, release } = offer
   const cardOf = t(isRead ? 'a2a.they.card' : 'a2a.they.card.would', { title: visible(offer.title) })
-  const moment = (at: string): string => momentIn(language, Date.parse(at))
+  const moment = (at: string): string => momentIn(language, Date.parse(at), timeZone)
   return (
     <section aria-labelledby={id} className="min-w-0 space-y-3 border-t border-subtle pt-4">
       <h3 id={id} className="text-label-lg font-semibold wrap-anywhere">

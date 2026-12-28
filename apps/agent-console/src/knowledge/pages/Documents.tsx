@@ -19,7 +19,7 @@ import { Pill } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { basePath, documentPath } from '../address.ts'
-import { readerName, whyUnreadable } from '../words.ts'
+import { listOf, readerName, whyUnreadable } from '../words.ts'
 import { AddingCard, ArrivedCard, DropPlace, useBaseDesk } from './AddFiles.tsx'
 import type { OfBase } from './BasePage.tsx'
 import { Refused } from './Refused.tsx'
@@ -74,8 +74,6 @@ export function Documents(of: OfBase) {
     </>
   )
 }
-
-const listOf = (language: string, names: readonly string[]): string => new Intl.ListFormat(language, { type: 'disjunction' }).format(new Set(names))
 
 function DocumentList(of: OfBase) {
   const { area, base, known: ofBase } = of

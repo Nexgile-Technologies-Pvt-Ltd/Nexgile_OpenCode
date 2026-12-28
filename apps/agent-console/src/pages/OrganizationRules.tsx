@@ -22,7 +22,7 @@ const EVERY_MS = 10_000
 const listOf = ({ language }: Texts, words: readonly string[]): string => new Intl.ListFormat(language, { type: 'conjunction', style: 'long' }).format(words)
 /** `person:olivia@acme.example`, as the signed file says it. */
 const personOf = (written: string): string => visible(written.replace(/^person:/, ''))
-const throughText = ({ t }: Texts, { kind, name }: Through): string => t(`rules.through.${kind}`, { name: visible(name ?? t('undo.somebody')) })
+const throughText = ({ t }: Texts, { kind, name }: Through): string => t(`rules.through.${kind}`, { name: visible(name ?? t('shell.somebody')) })
 
 const PROBLEMS = ['undecided', 'not_wanted', 'away', 'not_found', 'unknown_key', 'key_revoked', 'key_expired', 'bad_signature', 'format_too_new', 'other_organization', 'older_number', 'not_rules'] as const
 type Problem = (typeof PROBLEMS)[number]

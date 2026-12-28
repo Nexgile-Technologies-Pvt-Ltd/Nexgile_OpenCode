@@ -194,7 +194,7 @@ function Held({ area, id, hold, timeZone, mayEnd, at, refresh }: DeedProps & { h
   return (
     <div className="mb-4">
       <Notice title={t('memories.held.title')}>
-        <p className="break-words">{t('memories.held.by', { who: hold.by.name === null ? t('undo.somebody') : visible(hold.by.name), at: momentIn(language, Date.parse(hold.at), timeZone) })}</p>
+        <p className="break-words">{t('memories.held.by', { who: hold.by.name === null ? t('shell.somebody') : visible(hold.by.name), at: momentIn(language, Date.parse(hold.at), timeZone) })}</p>
         <p className="mb-3 break-words">{t('memory.why', { reason: visible(hold.reason) })}</p>
         {mayEnd && (
           <ReasonDialog

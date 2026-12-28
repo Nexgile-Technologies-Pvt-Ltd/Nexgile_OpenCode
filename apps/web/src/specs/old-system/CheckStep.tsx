@@ -20,7 +20,7 @@ import { Fact, Facts } from './Facts'
 type Numbers = NonNullable<OldSystemStepOf<'check'>['numbers']>
 
 /** What is counted beside the rules that agree, in this order; what is nothing is left out. */
-const FACTS = ['again', 'toAccept', 'person', 'decided', 'left', 'hidden'] as const
+const FACTS = ['again', 'toAccept', 'person', 'decided', 'left', 'hidden', 'noCode'] as const
 const FACT_KEYS = {
   again: 'specs.oldSystem.check.rules.again',
   toAccept: 'specs.oldSystem.check.rules.toAccept',
@@ -28,6 +28,7 @@ const FACT_KEYS = {
   decided: 'specs.oldSystem.check.rules.decided',
   left: 'specs.oldSystem.check.rules.left',
   hidden: 'specs.oldSystem.check.rules.hidden',
+  noCode: 'specs.oldSystem.check.rules.noCode',
 } as const satisfies Record<(typeof FACTS)[number], string>
 
 /** What came of reading each rule beside its code, and the way to those that wait for a person in a run that is not shown here. */

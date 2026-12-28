@@ -110,7 +110,7 @@ function Editing({ area, me, connection, open, setOpen, known, timeZone, onClose
     voice.say(t('models.undone'))
   }
   const other = isBehind && change && (
-    <Notice title={t('models.provider.behind', { who: visible(change.by.name ?? t('undo.somebody')), at: momentIn(language, Date.parse(change.at), timeZone) })}>
+    <Notice title={t('models.provider.behind', { who: visible(change.by.name ?? t('shell.somebody')), at: momentIn(language, Date.parse(change.at), timeZone) })}>
       <p className="wrap-anywhere">{t('changes.reason.is', { reason: visible(change.reason) })}</p>
       <p>{t('connect.behind.next')}</p>
     </Notice>

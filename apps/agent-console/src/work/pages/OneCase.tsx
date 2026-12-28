@@ -71,17 +71,17 @@ export function OneCase({ area, me, id }: Pick<WorkPageProps, 'area' | 'me'> & {
           </div>
           {run.budget && <Notice>{toldSentence(texts, run.budget, { does: 'waits', isTheirs: run.startedBy.kind === 'person' && run.startedBy.id === me.id, moment: times.moment })}</Notice>}
           {(run.values === 'deleted' || run.values === 'hidden') && !run.recordDeleted && <Notice>{t(`runs.head.${run.values}`)}</Notice>}
-          {run.recordDeleted ? <Notice>{t('runs.head.recordDeleted', { count: run.events })}</Notice> : followed.error ? <ErrorNotice error={followed.error} /> : <Told run={run} followed={followed} times={times} />}
+          {run.recordDeleted ? <Notice>{t('runs.head.recordDeleted', { count: run.events })}</Notice> : followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area.id} run={run} followed={followed} times={times} />}
         </div>
       )}
     </Page>
   )
 }
 
-function Told({ run, followed, times }: { run: Run; followed: Followed; times: Times }) {
+function Told({ area, run, followed, times }: { area: string; run: Run; followed: Followed; times: Times }) {
   const { t } = useTexts()
   const { events } = followed
-  const words = useWords(run, followed, times)
+  const words = useWords(area, run, followed, times)
   const items = useMemo(() => storyOf(events, words), [events, words])
   if (events.length === 0) return followed.isComplete ? <Notice>{t('runs.noEvents')}</Notice> : <Waiting />
   return <StoryView items={items} times={times} isWhole={false} />

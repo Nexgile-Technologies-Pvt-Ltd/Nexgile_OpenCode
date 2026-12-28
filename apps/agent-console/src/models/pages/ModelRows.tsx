@@ -207,7 +207,7 @@ function LastTest({ line, index, timeZone, connection }: { line: Line; index: nu
       </p>
       {known?.notAllowed && <p className="text-label font-medium text-destructive wrap-anywhere">{known.notAllowed.labels.length === 0 ? t('models.notAllowed') : t('models.notAllowed.labels', { labels: namesIn(texts, known.notAllowed.labels), count: known.notAllowed.labels.length })}</p>}
       {staysOut === 'no_price' && <p className={`text-label font-medium${isNext ? '' : ' text-destructive'}`}>{t(isNext ? 'models.noPrice' : 'models.noPrice.first')}</p>}
-      {known?.stopped && <p className="text-label font-medium text-destructive wrap-anywhere">{t('models.stopped', { who: visible(known.stopped.by ?? t('undo.somebody')), reason: visible(known.stopped.reason) })}</p>}
+      {known?.stopped && <p className="text-label font-medium text-destructive wrap-anywhere">{t('models.stopped', { who: visible(known.stopped.by ?? t('shell.somebody')), reason: visible(known.stopped.reason) })}</p>}
       {known?.away && <p className="text-label font-medium">{t(`models.away.${known.away.reason}`, { since: clockIn(language, Date.parse(known.away.since), timeZone), next: clockIn(language, Date.parse(known.away.nextTryAt), timeZone) })}</p>}
       {(byLabels.length > 0 || byTests.length > 0) && (
         <details className="text-label">

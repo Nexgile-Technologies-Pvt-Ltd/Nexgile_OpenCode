@@ -72,6 +72,8 @@ export interface SearchedBase {
   /** The best of those that lie under the lowest score, and how many there are. No agent gets them. */
   under: FoundInBase[]
   underCount: number
+  /** The lowest score that was asked for, with what somebody tries. */
+  least: number
   /** They made room for others, because a better part says nearly the same. */
   alike: FoundInBase[]
   without: WithoutMeaning | null
@@ -111,7 +113,7 @@ export interface BaseSearchingParts extends AskParts {
   wakeSorting?(areaId: string): void
 }
 
-const NOTHING_FOUND = { mayNot: false, parts: [], more: false, isHeld: false, under: [], underCount: 0, alike: [], without: null, sortedBy: null, notSorted: null, ms: 0 }
+const NOTHING_FOUND = { mayNot: false, parts: [], more: false, isHeld: false, under: [], underCount: 0, least: 0, alike: [], without: null, sortedBy: null, notSorted: null, ms: 0 }
 
 export class BaseSearching {
   constructor(private readonly parts: BaseSearchingParts) {}
@@ -193,7 +195,7 @@ export class BaseSearching {
     const shown = shownFor(question, known?.marks ?? [], await store.inArea(areaId, (tx) => versionTimes(tx, id, [...new Set(numbers)]), 'bases.found'))
     const { underCount, without, sortedBy, notSorted, ms } = answer
     const { chosen } = choose(answer, given, isForDecision)
-    return { version: edition, mayNot: false, known: known?.id ?? null, parts: chosen.map(shown), more: answer.more || answer.parts.length > chosen.length, isHeld, under: answer.under.map(shown), underCount, alike: answer.alike.map(shown), without, sortedBy, notSorted, draft, notDrafted, ms: Math.round(ms) }
+    return { version: edition, mayNot: false, known: known?.id ?? null, parts: chosen.map(shown), more: answer.more || answer.parts.length > chosen.length, isHeld, under: answer.under.map(shown), underCount, least: (settings ?? EARLIER_SETTINGS).least, alike: answer.alike.map(shown), without, sortedBy, notSorted, draft, notDrafted, ms: Math.round(ms) }
   }
 
   /** For whom somebody can search: everybody with a role in the area, by name. Only for whoever may search as somebody else. */

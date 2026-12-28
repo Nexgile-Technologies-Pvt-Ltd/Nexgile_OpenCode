@@ -222,7 +222,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
           title={t('specs.oldSystem.title')}
           headingRef={heading}
           state={at && { label: at.step ? t('specs.oldSystem.standsAt', { step: t(STEP_KEYS[at.step]), state: t(at.state) }) : t(at.state), tone: at.tone }}
-          fact={system && system.spentUsd !== null && system.spentUsd > 0 ? t('specs.recovery.facts.spent', { spent: usd(system.spentUsd) }) : null}
+          fact={system && system.spentUsd !== null && system.spentUsd > 0 ? t('specs.oldSystem.spent', { spent: usd(system.spentUsd) }) : null}
           actions={[words, publish]}
           menu={[
             { id: 'agent', entries: [{ id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) }] },

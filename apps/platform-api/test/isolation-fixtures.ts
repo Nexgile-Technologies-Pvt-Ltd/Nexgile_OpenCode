@@ -4537,6 +4537,38 @@ function studioTryFixture(request: { ofProject?: true; isChat?: true; body?: unk
   }
 }
 
+/** QUA-4: a fixture of a route about a round of simulated users with an agent of a project of A, and about its one conversation, or one that asks for a new round. */
+function studioRoundFixture(request: { of?: 'project' | 'talk'; body?: unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [roundId, runtimeId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const name = `a-secret-studio-runtime-${++n}`
+      const db = ctx.world.t.admin
+      const { userId } = ctx.members.A.editor
+      const report = {
+        place: 0, user: 'secret-user', wish: 'secret-wish', messages: [{ by: 'user', text: 'a secret message' }], answers: [], done: [], end: 'has_it', turns: 1, goal: { reached: true, why: 'a secret reason', left: [] },
+        judges: [], failures: [], result: 'good', costUsd: '0.01', evidence: null, run: null, endOfRun: null,
+      }
+      const seal = (label: string, id: string, text: string) => ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label, id }, text)))
+      const order = await seal('studio-order', roundId, JSON.stringify({ do: 'simulate', id: roundId, link: 6, area: 'secret-area', round: { users: ['secret-user'], wishes: ['secret-wish'], turns: 1, usd: '1.00', atOnce: 1, seed: 1 } }))
+      const talk = await seal('studio-round-talk', `${roundId}:0`, JSON.stringify(report))
+      await db`insert into studio_runtimes (id, org_id, name, public_key, paired_at, version, last_seen_at) values (${runtimeId}, ${A(ctx)}, ${name}, ${'A'.repeat(43)}, now(), '1.0.0', now())`
+      await db`
+        insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, state, tries, taken_at, taken_until, created_by, created_at, expires_at)
+        values (${roundId}, ${A(ctx)}, ${runtimeId}, 'simulate', 6, 'secret-area', ${p.projectId}, 1, ${order}, 'taken', 1, now(), now() + interval '1 day', ${userId}, now(), now())`
+      await db`
+        insert into studio_rounds (org_id, id, project_id, users, wishes, turns, at_once, seed, usd)
+        values (${A(ctx)}, ${roundId}, ${p.projectId}, ${[{ name: 'secret-user', title: 'A secret user', attacks: false }]}, ${[{ id: 'secret-wish', title: 'A secret wish', refused: false }]}, 1, 1, 1, 1)`
+      await db`insert into studio_round_talks (org_id, round_id, place, result, ended, turns, reached, cost_usd, talk_encrypted) values (${A(ctx)}, ${roundId}, 0, 'good', 'has_it', 1, true, 0.01, ${talk})`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, projectId: p.projectId, ...(request.of !== 'project' && { roundId }), ...(request.of === 'talk' && { place: '0' }) }, ...(request.body !== undefined && { body: request.body }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, roundId, runtimeId, name, 'secret-area', 'secret-user', 'secret-wish', 'A secret wish', 'a secret message', 'a secret reason'], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** FLW-10: a fixture of a route about an answer that somebody of A pinned for the tries of a project. */
 function studioTryPinFixture(request: { ofProject?: true } = {}): IsolationFixture {
   return {
@@ -7439,6 +7471,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.signing.update': studioSigningFixture({ reportDays: 1 }),
   'studio.tries.list': studioTryFixture({ ofProject: true }),
   'studio.tries.start': studioProjectFixture({ body: { runtimeId: crypto.randomUUID(), area: 'try-out', version: 1, start: { kind: 'workflow', id: 'by-b' }, models: [null], input: {} } }),
+  'studio.rounds.get': studioRoundFixture(),
+  'studio.rounds.judge': studioRoundFixture({ of: 'talk', body: { verdict: 'not_good', note: 'It is not.', seen: null } }),
+  'studio.rounds.list': studioRoundFixture({ of: 'project' }),
+  'studio.rounds.start': studioRoundFixture({ of: 'project', body: { version: 1, runtimeId: Bun.randomUUIDv7(), area: 'finance', users: ['ready:impatient'], wishes: ['refund'], turns: 1, usd: '1.00' } }),
+  'studio.rounds.stop': studioRoundFixture(),
+  'studio.rounds.talk': studioRoundFixture({ of: 'talk' }),
   'studio.tries.look': studioTryFixture(),
   'studio.tries.chats': studioTryFixture({ ofProject: true, isChat: true }),
   'studio.tries.chat': studioTryFixture({ isChat: true }),

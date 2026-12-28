@@ -320,7 +320,7 @@ function Told({ area, run, followed, times, depth, rest, starts, again }: { area
   const { texts, address } = useConsole()
   const now = useNow()
   const { events } = followed
-  const words = useWords(run, followed, times)
+  const words = useWords(area.id, run, followed, times)
   const shown = useMemo(() => {
     if (depth === 'steps') return <StepsView steps={stepLines(events, words)} times={times} now={now} repeat={run.endedAt !== null && !run.door && mayRepeat(area) ? (step) => repeatFrom(area.id, run.id, step) : undefined} />
     if (depth === 'picture') return null

@@ -1,9 +1,15 @@
-/** Cuts each file of a language while the Console is built or served: what a start needs, and, with `?budgets&late` behind its name, what a page brings along that shows texts with this beginning (`src/i18n/late.ts`). */
+/**
+ * Cuts each file of a language while the Console is built or served: with `?start&late` behind its name what a start needs, with a list of the files of all others of this language,
+ * and with `?budgets&late` what a page brings along that shows texts with this beginning (`src/i18n/late.ts`).
+ */
 import { readFileSync } from 'node:fs'
+import { basename } from 'node:path'
 import type { Plugin } from 'vite'
 import { LATE, type LateTexts, lateOf } from '../src/i18n/late.ts'
 
-export const LATE_FILE = /[\\/]i18n[\\/]locales[\\/]\w+\.json(?:\?([\w.]+)&late)?$/
+export const LATE_FILE = /[\\/]i18n[\\/]locales[\\/]\w+\.json\?([\w.]+)&late$/
+/** The name of the part that every start loads. No text of a page can begin with it. */
+export const START = 'start'
 
 /** `late` null: the texts of a start. */
 export function partOf(texts: Record<string, string>, late: LateTexts | null): Record<string, string> {
@@ -17,13 +23,14 @@ export function lateTexts(): Plugin {
     load(id) {
       const found = LATE_FILE.exec(id)
       if (!found) return null
+      const [, name] = found
       const file = id.replace(/\?.*$/, '')
       this.addWatchFile(file)
-      const late = LATE.find((one) => one === found[1]) ?? null
-      if (late === null && found[1] !== undefined) throw new Error(`No text of a page begins with "${found[1]}." (src/i18n/late.ts).`)
-      const part = JSON.stringify(partOf(JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>, late))
-      // a name that ends with `.json` is read as JSON, and one with something behind it as code
-      return late === null ? part : `export default ${part}`
+      const late = LATE.find((one) => one === name) ?? null
+      if (late === null && name !== START) throw new Error(`No text of a page begins with "${name}." (src/i18n/late.ts).`)
+      const code = `export default ${JSON.stringify(partOf(JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>, late))}`
+      const files = LATE.map((one) => `${JSON.stringify(one)}: () => import(${JSON.stringify(`./${basename(file)}?${one}&late`)})`)
+      return late === null ? `${code}\nexport const late = { ${files.join(', ')} }` : code
     },
   }
 }

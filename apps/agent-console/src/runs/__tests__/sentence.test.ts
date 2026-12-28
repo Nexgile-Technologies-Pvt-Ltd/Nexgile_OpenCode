@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Actor, BoxLimit, CodeRefusal, ContentGapKind, ContentHarm, ContentKind, ContentMarkKind, ContentPlace, HarmLevel, LeftOut, NotAsked, PassedOver, PassedOverReason, Refusal, RunEvent, RunEventType } from '@nexgile/agent-runtime/contracts'
 import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/all.ts'
 import { sentenceOf } from '../sentence.ts'
-import { NO_NAMES } from '../types.ts'
+import { NO_NAMES, type RunEventView, type RunNames } from '../types.ts'
 import { Words } from '../words.ts'
 import { NAMES, views, wordsFor } from './made-up.ts'
 
@@ -326,6 +326,22 @@ describe('the values of the case', () => {
       }
     }
   })
+})
+
+test('a search in a knowledge base has the way to what it found, for whoever may see the answer and look there', () => {
+  const [done] = views([{ type: 'action.done', v: 1, requestKey: 'read', receipt: 'O-1', output: 'x', allowedBy: [], saw: null }])
+  const [writes] = views([{ type: 'action.done', v: 1, requestKey: 'pay', receipt: 'R-1', output: 'x', allowedBy: [], saw: null }])
+  const looks: RunNames = { ...NAMES, searches: { 'get-invoice': (receipt: string) => `/bases/rules/test?receipt=${receipt}`, 'book-refund': () => '/never' } }
+  const links = (view: RunEventView, names: RunNames = looks) => sentenceOf(view, other, wordsFor('en', events, names)).facts.flatMap(({ label, pages = [] }) => pages.map((page) => ({ label, ...page })))
+  const link = { is: 'search' as const, label: 'Knowledge base', name: 'What did it find?', to: '/bases/rules/test?receipt=O-1' }
+  expect(links(done!)).toEqual([link])
+  // the answer is too long to be shown here, and the test page shows all of it
+  expect(links({ ...done!, values: 'too_large' })).toEqual([link])
+  for (const values of ['hidden', 'other_person', 'conversation', 'deleted'] as const) expect([values, links({ ...done!, values })]).toEqual([values, []])
+  // an action is no search, whatever its name, and without a base that one may ask there is no way
+  expect(links(writes!)).toEqual([])
+  expect(links(done!, NAMES)).toEqual([])
+  for (const id of ['constructor', 'toString']) expect(links(done!, { ...NAMES, searches: { [id]: () => '/never' } })).toEqual([])
 })
 
 test('names that nobody knows are said by their ids, and an id cannot be a part of the language', () => {

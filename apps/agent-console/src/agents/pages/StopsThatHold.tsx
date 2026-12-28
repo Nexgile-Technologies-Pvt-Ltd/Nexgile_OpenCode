@@ -57,7 +57,7 @@ function OneStop({ area, stop, names, at, refresh }: StopsProps & { stop: OpenSt
   const what = coveredBy(texts, stop, names)
   const actions = actionsText(texts, stop.actions)
   const lift = (reason: string): Promise<unknown> => client('stops.lift', { params: { area: area.id, stop: stop.stopId }, body: { reason } })
-  const who = stop.byName === null ? t('undo.somebody') : visible(stop.byName)
+  const who = stop.byName === null ? t('shell.somebody') : visible(stop.byName)
   return (
     <Notice kind="bad" title={t(`agents.stop.held.${stop.form}`, { what })}>
       <p>{t('agents.stop.by', { who, at: times.moment(stop.at) })}</p>

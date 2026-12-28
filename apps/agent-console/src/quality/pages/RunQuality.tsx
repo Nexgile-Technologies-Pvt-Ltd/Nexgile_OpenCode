@@ -60,7 +60,7 @@ export function RunQuality({ area, run, name, isOver, isDeleted, times }: RunQua
                   <li key={by.id} className="flex items-start gap-2 px-4 py-2.5">
                     <Icon name="thumb" className={`mt-0.5 ${good ? '' : 'rotate-180'}`} />
                     <span className="min-w-0">
-                      <span className="font-medium">{t(good ? 'quality.mark.good.by' : 'quality.mark.bad.by', { who: by.name === null ? t('undo.somebody') : visible(by.name) })}</span> <span className="text-secondary">{times.moment(at)}</span>
+                      <span className="font-medium">{t(good ? 'quality.mark.good.by' : 'quality.mark.bad.by', { who: by.name === null ? t('shell.somebody') : visible(by.name) })}</span> <span className="text-secondary">{times.moment(at)}</span>
                       {why !== null && <bdi className="block wrap-anywhere">{visible(why)}</bdi>}
                     </span>
                   </li>

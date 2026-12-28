@@ -349,27 +349,35 @@ test.describe('everything connected', () => {
         const answer = await route.fetch()
         await route.fulfill({ response: answer, json: { ...(await answer.json()), missing: ['tests'], closed: ['feedback'] } })
       })
-      await openShown(page, team, `${gifts}?sheet=links:document:${lonely.id}`, page.locator('[data-connections-missing="1"]'))
-      await expect(page.locator('[data-connections-missing]')).toContainText(c('missing', { parts: c('part.tests') }))
-      await expect(page.locator('[data-connections-closed]')).toHaveText(c('closed', { parts: c('part.feedback') }))
+      await openShown(page, team, `${gifts}?sheet=links:document:${lonely.id}`, sheet(page).locator('[data-connections-missing="1"]'))
+      // the tab beside the text says it as well, and one press is enough for both
+      await expect(page.locator('[data-connected-here] [data-connections-missing="1"]')).toBeAttached()
+      await expect(sheet(page).locator('[data-connections-missing]')).toContainText(c('missing', { parts: c('part.tests') }))
+      await expect(sheet(page).locator('[data-connections-closed]')).toHaveText(c('closed', { parts: c('part.feedback') }))
       await expect(map(page)).toBeVisible()
       isBroken = false
-      await page.locator('[data-connections-missing] button').click()
+      await sheet(page).locator('[data-connections-missing] button').click()
       await expect(page.locator('[data-connections-missing]')).toHaveCount(0)
       await page.unroute('**/connections?*')
     })
     await test.step('an answer of three seconds: the sheet is there and waits, and pressed twice it is asked once', async () => {
-      await openShown(page, team, gifts, ready(page))
       let asked = 0
+      let answer = () => {}
+      const held = new Promise<void>((resolve) => (answer = resolve))
       await page.route('**/connections?*', async (route) => {
         asked++
-        await new Promise((resolve) => setTimeout(resolve, 3_000))
+        await held
         await route.continue()
       })
+      await openShown(page, team, gifts, ready(page))
+      // the tab beside the text asks when the page opens: what it gets, the sheet would show at once
+      await expect.poll(() => asked).toBe(1)
       await button(page).dblclick()
       await expect(page.locator('[data-side-sheet][data-sheet-is="loading"]')).toBeVisible({ timeout: 1_000 })
+      await holds(() => page.locator('[data-side-sheet][data-sheet-is="loading"]').isVisible(), true, 3_000, 'the sheet that waits')
+      expect(asked).toBe(2)
+      answer()
       await expect(map(page)).toBeVisible()
-      expect(asked).toBe(1)
       await page.unroute('**/connections?*')
     })
     await test.step('it fails: Try again; what is not there, and an address that names nothing, are one sentence', async () => {

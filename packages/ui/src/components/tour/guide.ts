@@ -5,13 +5,13 @@
  * What a person has seen is kept by the app with the person, so a tour is offered once, in one browser. Only the tour that is under way is remembered in this window,
  * so that it goes on after the page was loaded again.
  */
-import { focusOn, hasDialog, seen } from './place.ts'
+import { focusOn, hasDialog, hasWords, seen } from './place.ts'
 import { addressOf, type Parts, partsOf, type Tour, type TourPlace, type TourStep } from './tour.ts'
 
 export interface TourLeft {
   /** The step at which the person is. Null: the tour was offered, or it is over. */
   step: string | null
-  /** The page on which it stands. */
+  /** The page on which it stands, without its query. */
   address: string | null
   /** No tour comes by itself any more. */
   quiet?: boolean
@@ -26,7 +26,7 @@ export interface TourWorld<Words extends string, Need extends string> {
   tours: readonly Tour<Words, Need>[]
   /** Who is signed in: another person in the same window begins anew. */
   person: string
-  /** The address of the page, without a slash at its beginning and without its query. */
+  /** The address of the page with its query, without a slash at its beginning. */
   here(): string
   go(address: string): void
   /** Tells of each change of the address. */
@@ -36,7 +36,7 @@ export interface TourWorld<Words extends string, Need extends string> {
   may(need: Need): boolean
   read(): Promise<ToursSeen>
   keep(tour: string, left: TourLeft): Promise<void>
-  /** The person has typed something that is not saved yet: no tour is offered now. */
+  /** The page asks before it is left, because something is not saved yet: no tour is offered now. */
   hasUnsaved(): boolean
 }
 
@@ -52,6 +52,10 @@ export type TourView<Words extends string> =
       count: number
       /** Null: the page is still being read. */
       says: Words | null
+      /** It takes so long that the page may never show it. */
+      isStuck: boolean
+      /** The next page can be opened, or the place leads to it. */
+      hasNext: boolean
       isFirst: boolean
       isLast: boolean
     }
@@ -70,6 +74,7 @@ const OFFERED = 'nexgile-tours-offered'
 const CHANNEL = 'nexgile-tours'
 /** The page is looked at so often at most while it changes. */
 const LOOK_MS = 60
+const STUCK_MS = 10_000
 
 const kept = <T>(key: string, person: string): T | null => {
   try {
@@ -97,9 +102,10 @@ export class Guide<Words extends string, Need extends string> {
   private known: ToursSeen = { tours: [], quiet: false }
   /** Not yet, or it could not be read: then no tour comes by itself. */
   private hasRead = false
+  private readonly whose: string
   private running: UnderWay | null
   private offered: string | null = null
-  /** Those whose place was not there. */
+  /** Those whose place was not there when their page was looked at. */
   private left = new Set<string>()
   /** Which way the person goes, when a step is left out. */
   private isBack = false
@@ -108,6 +114,16 @@ export class Guide<Words extends string, Need extends string> {
   /** The person came to the step by a button of the card, and not by themselves. */
   private isPressed = false
   private place: HTMLElement | null = null
+  /** The tour ends with the step that is shown (`TourPlace`). */
+  private isEnd = false
+  /** From Help or by the offer: the focus goes to the card. */
+  isAsked = false
+  /** A page is being read for a step. */
+  private waiting: ReturnType<typeof setTimeout> | undefined
+  private isStuck = false
+  /** The page on which a tour ended: no other one is offered there right away. */
+  private endedAt: string | null = null
+  private changes = 0
   private sending: Promise<void> = Promise.resolve()
   private readonly listeners = new Set<() => void>()
   private readonly ends: Array<() => void> = []
@@ -115,7 +131,9 @@ export class Guide<Words extends string, Need extends string> {
   private channel: BroadcastChannel | null = null
 
   constructor(private readonly world: TourWorld<Words, Need>) {
-    this.running = kept<UnderWay>(UNDER_WAY, world.person)
+    // in another organisation or area it is not under way
+    this.whose = [world.person, ...Object.values(world.parts)].join(' ')
+    this.running = kept<UnderWay>(UNDER_WAY, this.whose)
     if (this.running && !this.tourOf(this.running.tour)?.steps.some(({ id }) => id === this.running!.step)) this.running = null
   }
 
@@ -124,6 +142,8 @@ export class Guide<Words extends string, Need extends string> {
     return () => void this.listeners.delete(tell)
   }
   readonly get = (): TourView<Words> => (this.isCovered ? NONE : this.view)
+  /** Another number whenever something changed, also what `offers` says. */
+  readonly changed = (): number => this.changes
   /** The place of the step on the page. */
   readonly at = (): HTMLElement | null => this.place
 
@@ -158,50 +178,56 @@ export class Guide<Words extends string, Need extends string> {
     return () => {
       clearTimeout(this.timer)
       this.timer = undefined
+      this.waits(false)
       this.point(null)
       for (const end of this.ends.splice(0)) end()
     }
   }
 
-  /** Those that the person can take, and the number of the step at which they left one. */
+  /** Those that the person can take from here, and the number of the step at which each one would go on. */
   offers(): Array<{ tour: Tour<Words, Need>; at: number | null }> {
-    return this.world.tours.filter((tour) => this.mayTake(tour)).map((tour) => {
-      const at = this.stepsOf(tour).findIndex(({ id }) => id === this.known.tours.find((one) => one.tour === tour.id)?.step)
-      return { tour, at: at > 0 ? at + 1 : null }
+    return this.world.tours.flatMap((tour) => {
+      const from = this.mayTake(tour) ? this.beginOf(tour) : null
+      return from ? [{ tour, at: from.at > 0 ? from.at + 1 : null }] : []
     })
   }
 
   /** From Help or from the offer. It goes on where the person left it, when that page can be found. */
   take(id: string): void {
     const tour = this.tourOf(id)
-    if (!tour) return
+    const from = tour && this.beginOf(tour)
+    if (!from) return
     this.left = new Set()
     this.offered = null
     this.isBack = false
+    this.isAsked = true
+    this.running = { tour: id, step: from.step.id, trail: from.trail }
+    this.reach(from.step)
+  }
+
+  /** The step at which the person left the tour, or the last one before it whose page can be found: the page of a step can be one that nobody knows here, such as that of a project. */
+  private beginOf(tour: Tour<Words, Need>): { step: TourStep<Words, Need>; at: number; trail: Record<string, string> } | null {
     const steps = this.stepsOf(tour)
-    const before = this.known.tours.find((one) => one.tour === id)
-    const trail: Record<string, string> = {}
-    const last = steps.findIndex((step) => step.id === before?.step)
-    if (last > 0 && before?.address && this.isPageOf(tour, steps[last]!, before.address)) trail[steps[last]!.id] = before.address
-    // the page of a step can be one that nobody knows here, such as that of a project: then it begins at the last one before it that has an address
-    let first = Math.max(0, last)
-    while (first > 0 && this.pageOf(tour, steps[first]!, trail) === null) first--
-    this.running = { tour: id, step: steps[first]!.id, trail }
-    this.reach(steps[first]!)
+    const before = this.known.tours.find((one) => one.tour === tour.id)
+    const last = Math.max(0, steps.findIndex(({ id }) => id === before?.step))
+    const page = tour.pages[steps[last]!.on]!
+    const [path] = page.address.split('?')
+    const parts = before?.address ? partsOf(path!, before.address) : null
+    const address = parts && this.isOurs(parts) && addressOf(page.address, { ...page.usual, ...parts, ...this.world.parts })
+    const trail: Record<string, string> = last > 0 && address ? { [steps[last]!.id]: address } : {}
+    const at = steps.findLastIndex((step, i) => i <= last && this.pageOf(tour, step, trail) !== null)
+    return at < 0 ? null : { step: steps[at]!, at, trail }
   }
 
   next(): void {
     const step = this.step()
     if (!step) return
     this.isBack = false
-    const next = this.beside(1)
+    const next = this.isEnd ? null : this.beside(1)
     if (!next) return this.finish()
-    if (this.reach(next)) return
-    // Nobody knows the address yet, because it comes with what the person does: the press is that of the person, and it only opens something
-    if (!this.place) return
-    // a dialog that it opens gives the focus back to it
-    focusOn(this.place)
-    this.place.click()
+    // Where the person was already, the way back there is no second press: that would open the same window again. A window that it opens gives the focus back to the place
+    if (step.leads && this.place && this.running!.trail[next.id] === undefined) focusOn(this.place).click()
+    else this.reach(next)
   }
 
   back(): void {
@@ -235,8 +261,11 @@ export class Guide<Words extends string, Need extends string> {
 
   private end(): void {
     this.running = null
-    keepHere(UNDER_WAY, this.world.person, null)
+    this.endedAt = this.world.here()
+    this.waits(false)
+    keepHere(UNDER_WAY, this.whose, null)
     this.point(null)
+    this.view = NONE
     this.tell()
   }
 
@@ -269,14 +298,29 @@ export class Guide<Words extends string, Need extends string> {
   /** Whether an address is that of the page of a step, in this organisation or area. */
   private isPageOf(tour: Tour<Words, Need>, step: TourStep<Words, Need>, address: string): boolean {
     const parts = partsOf(tour.pages[step.on]!.address, address)
-    return parts !== null && Object.entries(this.world.parts).every(([name, value]) => parts[name] === undefined || parts[name] === value)
+    return parts !== null && this.isOurs(parts)
+  }
+  private isOurs(parts: Parts): boolean {
+    return Object.entries(this.world.parts).every(([name, value]) => parts[name] === undefined || parts[name] === value)
   }
   /** Where a step stands: where it was seen, or as far as its address can be told from the pages that the person has seen. */
   private pageOf(tour: Tour<Words, Need>, step: TourStep<Words, Need>, trail: Readonly<Record<string, string>>): string | null {
     if (trail[step.id] !== undefined) return trail[step.id]!
     const parts: Record<string, string> = {}
     for (const { address } of Object.values(tour.pages)) for (const one of [...Object.values(trail), this.world.here()]) Object.assign(parts, partsOf(address, one))
-    return addressOf(tour.pages[step.on]!.address, { ...parts, ...this.world.parts })
+    const page = tour.pages[step.on]!
+    return addressOf(page.address, { ...page.usual, ...parts, ...this.world.parts })
+  }
+
+  /** Without the pages of another project than the one that is open now, or whatever else the parts of an address name. */
+  private trailWith(tour: Tour<Words, Need>, here: string): Record<string, string> {
+    const those = tour.steps.map(({ id, on }) => [id, tour.pages[on]!.address] as const)
+    const now: Parts = Object.assign({}, ...those.map(([, pattern]) => partsOf(pattern, here)))
+    return Object.fromEntries(those.flatMap(([id, pattern]) => {
+      const address = this.running!.trail[id]
+      const parts = address === undefined ? null : partsOf(pattern, address)
+      return parts && Object.entries(parts).every(([name, value]) => (now[name] ?? value) === value) ? [[id, address!]] : []
+    }))
   }
 
   /** Goes to a step. False: its page is not known yet. */
@@ -337,32 +381,46 @@ export class Guide<Words extends string, Need extends string> {
     }
     const step = steps[at]!
     const isReady = seen(tour.pages[step.on]!.ready) !== null
+    this.waits(!isReady)
+    // what stood there is gone, because the person did something: the sentence stays
+    const wasShown = this.view.kind === 'step' && this.view.tour === tour && this.view.step === step.id && this.view.says !== null
+    if (isReady) {
+      for (const one of steps) {
+        if (one.on !== step.on) continue
+        if (this.find(one.places) || (one === step && wasShown)) this.left.delete(one.id)
+        else this.left.add(one.id)
+      }
+    }
     const found = isReady ? this.find(step.places) : null
-    if (isReady && !found) {
-      // what stood there is gone, because the person did something: the sentence stays
-      if (this.view.kind === 'step' && this.view.step === step.id && this.view.says !== null) return this.point(null)
-      this.left.add(step.id)
+    this.isEnd = found?.isEnd === true
+    if (this.left.has(step.id)) {
       const to = (this.isBack ? this.beside(-1) : null) ?? this.beside(1)
       if (!to) return this.finish()
-      const isPressed = this.isPressed || this.isPageOf(tour, to, here)
-      if (isPressed && !this.reach(to)) return this.finish()
       // nobody is taken to another page who came to this one by themselves
-      if (!isPressed) {
+      if (this.isPageOf(tour, to, here) || !this.isPressed) {
         this.stand(to)
         this.look()
-      }
+      } else if (!this.reach(to)) this.finish()
       return
     }
     const wasAt = this.place
     this.point(found?.place ?? null)
-    if (isReady && this.running!.trail[step.id] !== here) this.running = { ...this.running!, trail: { ...this.running!.trail, [step.id]: here } }
-    keepHere(UNDER_WAY, this.world.person, this.running)
+    // without the rest of the query, in which a search of the person can stand
+    const { address: pattern } = tour.pages[step.on]!
+    const address = addressOf(pattern, partsOf(pattern, here)!)!
+    if (isReady && this.running!.trail[step.id] !== address) this.running = { ...this.running!, trail: { ...this.trailWith(tour, here), [step.id]: address } }
+    keepHere(UNDER_WAY, this.whose, this.running)
     const those = steps.filter(({ id }) => !this.left.has(id))
-    const isNew = this.view.kind !== 'step' || this.view.step !== step.id || this.view.says === null
-    this.show({ kind: 'step', tour, step: step.id, number: those.indexOf(step) + 1, count: those.length, says: found?.says ?? null, isFirst: this.beside(-1) === null, isLast: this.beside(1) === null })
-    if (found && isNew) {
+    const next = this.isEnd ? null : this.beside(1)
+    const says = found?.says ?? (this.view.kind === 'step' && wasShown ? this.view.says : null)
+    const number = those.indexOf(step) + 1
+    this.show({
+      kind: 'step', tour, step: step.id, number, count: this.isEnd ? number : those.length, says, isStuck: this.isStuck, isFirst: this.beside(-1) === null, isLast: next === null,
+      hasNext: next === null || (step.leads === true && found !== null) || this.pageOf(tour, next, this.running!.trail) !== null,
+    })
+    if (found && !wasShown) {
       if (wasAt !== found.place) bring(found.place)
-      this.keep(tour.id, { step: step.id, address: here })
+      this.keep(tour.id, { step: step.id, address: address.split('?')[0]! })
     }
   }
 
@@ -374,11 +432,14 @@ export class Guide<Words extends string, Need extends string> {
       this.offered = null
     }
     this.show(NONE)
-    if (!this.hasRead || this.known.quiet || this.world.hasUnsaved()) return
+    if (this.endedAt !== here) this.endedAt = null
+    if (!this.hasRead || this.known.quiet || this.endedAt !== null || this.world.hasUnsaved() || hasWords()) return
     const before = kept<string[]>(OFFERED, this.world.person) ?? []
     const tour = this.world.tours.find((one) => {
-      const [first] = one.steps
-      return this.mayTake(one) && !before.includes(one.id) && !this.known.tours.some(({ tour }) => tour === one.id) && this.isPageOf(one, first!, here) && seen(one.pages[first!.on]!.ready) !== null && this.find(first!.places) !== null
+      if (!this.mayTake(one) || before.includes(one.id) || this.known.tours.some(({ tour }) => tour === one.id) || !this.isPageOf(one, one.steps[0]!, here)) return false
+      // a tour that has nothing to show here yet is offered when there is something
+      const [first] = this.stepsOf(one).filter((step) => this.isPageOf(one, step, here) && seen(one.pages[step.on]!.ready) !== null).flatMap(({ places }) => this.find(places) ?? [])
+      return first !== undefined && !first.isEnd
     })
     if (!tour) return
     this.offered = tour.id
@@ -391,12 +452,26 @@ export class Guide<Words extends string, Need extends string> {
     return { kind: 'offer', tour, count: this.stepsOf(tour).length }
   }
 
-  private find(places: readonly TourPlace<Words>[]): { place: HTMLElement; says: Words } | null {
-    for (const { at, says } of places) {
+  private find(places: readonly TourPlace<Words>[]): { place: HTMLElement; says: Words; isEnd?: true } | null {
+    for (const { at, ...one } of places) {
       const place = seen(at)
-      if (place) return { place, says }
+      if (place) return { place, ...one }
     }
     return null
+  }
+
+  /** Whether a page is being read for the step, so that a person hears when it takes too long. */
+  private waits(isWaiting: boolean): void {
+    if (!isWaiting) {
+      clearTimeout(this.waiting)
+      this.waiting = undefined
+      this.isStuck = false
+    } else {
+      this.waiting ??= setTimeout(() => {
+        this.isStuck = true
+        this.look()
+      }, STUCK_MS)
+    }
   }
 
   /** The mark around the place is an attribute of it, so it moves with it and covers nothing. */
@@ -426,6 +501,7 @@ export class Guide<Words extends string, Need extends string> {
     this.tell()
   }
   private tell(): void {
+    this.changes += 1
     for (const tell of [...this.listeners]) tell()
   }
 }

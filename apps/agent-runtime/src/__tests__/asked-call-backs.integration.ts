@@ -4,9 +4,9 @@ import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { isSigned, Receiver } from '@nexgile/agent-runtime/programs/testing'
-import { listCallBacks, setOfferCallers } from '@nexgile/agent-runtime/store'
+import { deactivatePerson, listCallBacks, setOfferCallers } from '@nexgile/agent-runtime/store'
 import { testCertificates } from '@nexgile/agent-runtime/telemetry/testing'
-import { type AskedWorld, askedWorld, callerKey, serve } from './asked-world.ts'
+import { type AskedWorld, askedWorld, callerKey, serve, tokenOf } from './asked-world.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { until } from './test-runs.ts'
 import { TokenService } from './token-service.ts'
@@ -37,7 +37,7 @@ beforeAll(async () => {
   receiver = new Receiver(certificates.server)
   stranger = new Receiver(certificates.server)
   service = await TokenService.start()
-  w = await askedWorld((text) => `${service.settings(text)}network: { insideHosts: [localhost], certificates: ["${ca}"] }\n`, undefined, ['a2a', 'files', 'programs'])
+  w = await askedWorld((text) => `${service.settings(text)}network: { insideHosts: [localhost], certificates: ["${ca}"] }\n`, undefined, ['a2a', 'files', 'programs'], certificates.server)
   ada = await addPerson(w.program, 'Ada', { finance: ['administrator'] })
   lead = await addPerson(w.program, 'Lena', { finance: ['finance-lead', 'operator'] })
   partner = await callerKey(w.program)
@@ -90,6 +90,27 @@ describe('an area that has allowed no host', () => {
     secret = body.secret
     host = body.id
     expect((await card()).capabilities.pushNotifications).toBe(true)
+  })
+})
+
+describe('the made-up platform, which holds everybody to the document', () => {
+  test('is called back at its own address, in both ways, and finds nothing wrong', async () => {
+    const { status, body: { id } } = await call(w.program, ada, 'POST', `${AREA}/webhooks/hosts`, { host: w.platformHost, secret: null, reason: 'The platform is called back.' })
+    expect(status).toBe(201)
+    const common = { card: w.cardAt('tells'), sign_in: { token: tokenOf(partner) } }
+    const caller = () => w.apps.state('a2a').caller
+    for (const binding of ['JSONRPC', 'HTTP+JSON']) {
+      const { talk } = await w.other('caller_asks', { ...common, data: order({ note: 'Broken' }), binding, follow: 'call_back' })
+      const calls = () => caller().call_backs.filter((one: any) => one.talk === talk)
+      await until('the platform hears the end', () => calls().at(-1)?.state === 'TASK_STATE_COMPLETED')
+      expect(calls().every(({ signed }: any) => signed)).toBe(true)
+      expect(caller().talks.find((one: any) => one.id === talk).problems).toEqual([])
+    }
+    // with an address to call, the rules about these addresses are tried too
+    const { rules } = await w.other('caller_checks', { ...common, finishes: { data: order({ note: 'Broken' }) } })
+    expect(rules.filter(({ ok }: any) => ok !== true).map(({ rule, why }: any) => [rule, why])).toEqual([])
+    expect(rules.filter(({ rule }: any) => rule === 'call_backs')).toHaveLength(2)
+    expect((await call(w.program, ada, 'POST', `${AREA}/webhooks/${id}/remove`, { reason: 'It was a test.' })).status).toBeLessThan(300)
   })
 })
 
@@ -165,6 +186,14 @@ describe('whoever wants to be called', () => {
     await until('nothing waits', async () => ((await w.t.owner`select 1 from webhook_calls where state = 'waits'`) as unknown[]).length === 0)
     await Bun.sleep(1_500)
     expect(heard('gone')).toHaveLength(1)
+    // nor does whoever the sign-in service has taken out: the program is still allowed, and hears nothing in its own name
+    const third = await addPerson(w.program, 'Omar', { finance: ['finance-lead', 'operator'] })
+    const { result: { task: last } } = await begin('asks', { url: at('left-us') }, { who: { id: 'token', headers: { authorization: `Bearer ${await service.personToken(third.id)}` } } })
+    await until('the call is here', () => heard('left-us').length === 1)
+    await w.program.runtime.store.asAdministrator((tx) => deactivatePerson(tx, third.id, new Date()))
+    await answer(last.id)
+    await until('nothing waits', async () => ((await w.t.owner`select 1 from webhook_calls where task_run_id = ${last.id} and state = 'not_needed'`) as unknown[]).length === 1)
+    expect(heard('left-us')).toHaveLength(1)
   })
 })
 
@@ -204,6 +233,11 @@ describe('an address', () => {
     const [status, second] = await rest('POST', '', { url: at('two') })
     expect([status, second]).toEqual([200, { id: expect.any(String), taskId: task.id, url: at('two') }])
     expect((await rpc('asks', 'ListTaskPushNotificationConfigs', { taskId: task.id })).result).toEqual({ configs: [mine, second], nextPageToken: '' })
+    // there is one page, and no other
+    for (const [field, value] of [['pageSize', -1], ['pageToken', 'next']] as const) {
+      const wrong = await rpc('asks', 'ListTaskPushNotificationConfigs', { taskId: task.id, [field]: value })
+      expect([wrong.error.code, violations(wrong.error).map((one: any) => one.field)]).toEqual([-32602, [field]])
+    }
     const other = await callerKey(w.program)
     await w.program.runtime.store.inArea('finance', (tx) => setOfferCallers(tx, 'asks', [partner.id, other.id]))
     for (const [method, more] of [['CreateTaskPushNotificationConfig', { url: at('other') }], ['GetTaskPushNotificationConfig', { id: 'mine' }], ['ListTaskPushNotificationConfigs', {}], ['DeleteTaskPushNotificationConfig', { id: 'mine' }]] as const) {

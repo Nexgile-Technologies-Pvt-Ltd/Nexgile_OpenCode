@@ -13,7 +13,7 @@ import {
   addKnownQuestion, type AreaTx, type BaseDocumentRow, type BaseRow, beginDrafting, countKnownQuestions, documentCalled, type DraftingRow, endDrafting, findKnownQuestion, getBaseDocument, getDrafting, getKnownQuestion, type KnownQuestionRow, listKnownQuestions, type Mark, questionCounts, type QuestionCounts, type QuestionFilter, type QuestionFrom,
   readDocumentParts, readersOf, removeKnownQuestions, setKnownQuestion, setMarks, type Store,
 } from '../store/index.ts'
-import { baseFor, BaseRefused, editionFor } from './allowed.ts'
+import { baseFor, type BaseRefusal, BaseRefused, editionFor } from './allowed.ts'
 import { isSameText } from './known.ts'
 import { actorOf, madeByOf } from './of-version.ts'
 import { type Asker, mayRead, readerOf } from './rights.ts'
@@ -311,7 +311,8 @@ const PROBLEMS: Record<QuestionProblem['why'], string> = {
   no_text: 'This text does not stand in the document, or it is not for you.',
   too_many: `A knowledge base can have ${MOST_QUESTIONS} questions.`,
 }
-const refusedFor = ({ why, document }: QuestionProblem): BaseRefused => new BaseRefused(why === 'too_many' ? 'too_many_questions' : 'bad_question', `${PROBLEMS[why]}${document === null ? '' : ` It names "${document}".`}`)
+const codeOf = (why: QuestionProblem['why']): BaseRefusal => (why === 'too_many' ? 'too_many_questions' : why === 'no_document' || why === 'no_text' ? 'bad_place' : 'bad_question')
+const refusedFor = ({ why, document }: QuestionProblem): BaseRefused => new BaseRefused(codeOf(why), `${PROBLEMS[why]}${document === null ? '' : ` It names "${document}".`}`)
 function problemOf(question: string): QuestionProblem['why'] | null {
   if (question === '') return 'no_question'
   if ([...question].length > LONGEST_QUESTION) return 'too_long'

@@ -29,11 +29,16 @@ export async function closeStudio(request: APIRequestContext, org: StudioOrg): P
   await reads(request, org, false)
 }
 
-/** A group of new parts of Studio (plan #1959, `studio.gaps.<group>`), off by default like Studio. Close what a test opened. */
-export async function setGaps(request: APIRequestContext, org: StudioOrg, group: 'org' | 'lib' | 'kbs' | 'qua' | 'fil' | 'flw' | 'sbx' | 'opn' | 'dat' | 'mem' | 'saf' | 'cht', on: boolean): Promise<void> {
+/**
+ * A group of new parts of Studio (plan #1959, `studio.gaps.<group>`), off by default like Studio. Close what a test opened. With `lib`, no short tour
+ * comes to whoever asks: its card would lie on a page that the test is not about. A test of the tours (tours.e2e.ts) wants them.
+ */
+export async function setGaps(request: APIRequestContext, org: StudioOrg, group: 'org' | 'lib' | 'kbs' | 'qua' | 'fil' | 'flw' | 'sbx' | 'opn' | 'dat' | 'mem' | 'saf' | 'cht', on: boolean, { tours = false } = {}): Promise<void> {
   const key = `studio.gaps.${group}` as const
   await setFlag(key, on ? '--allow-org' : '--remove-allow-org', org.slug)
-  await expect.poll(async () => (await platformClient(request).call('flags.org', { params: { orgId: org.id } })).flags[key], { timeout: 30_000 }).toBe(on)
+  const client = platformClient(request)
+  await expect.poll(async () => (await client.call('flags.org', { params: { orgId: org.id } })).flags[key], { timeout: 30_000 }).toBe(on)
+  if (group === 'lib' && on && !tours) await client.call('studio.tours.keep', { params: { orgId: org.id, tour: 'first_project' }, body: { step: null, address: null, quiet: true } })
 }
 
 /**

@@ -22,7 +22,7 @@ export const PAYS = flow('pays', {
 })
 /** Takes files, and writes one. */
 export const CLAIMS = flow('claims', {
-  input: '{ type: object, properties: { photo: { type: string, format: file, types: [image/png] }, papers: { type: array, maxItems: 3, items: { type: string, format: file } }, words: { type: string, maxLength: 200 } }, required: [words] }',
+  input: '{ type: object, properties: { photo: { type: string, format: file, types: [image/png] }, papers: { type: array, maxItems: 3, items: { type: string, format: file } }, sender: { type: object, properties: { letter: { type: string, format: file } } }, words: { type: string, maxLength: 200 } }, required: [words] }',
   key: '${run.id}', steps: `  - { id: letter, title: Write a letter, kind: write-file, name: letter, content: "We have read: {{words}}", with: { words: "\${input.words}" }, as: txt }\n${DONE}`,
 })
 /** The files of the shop, without its agent, which would need a model. */

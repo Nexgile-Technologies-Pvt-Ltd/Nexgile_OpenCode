@@ -799,8 +799,8 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
   const area = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<MenuPlace | null>(null)
   const [hasContent, setHasContent] = useState(() => doc.getXmlFragment(SPEC_COLLAB_FIELD).length > 0)
-  const callbacks = useRef({ onRefused, onContentError, documentId: ctx.documentId })
-  callbacks.current = { onRefused, onContentError, documentId: ctx.documentId }
+  const callbacks = useRef({ onRefused, onContentError, documentId: ctx.documentId, t })
+  callbacks.current = { onRefused, onContentError, documentId: ctx.documentId, t }
 
   // Typing waits for the server's copy or a non-empty offline copy: nothing is typed into an empty page that the
   // document's real text then lands around
@@ -877,20 +877,22 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
   }, [editor, editable])
 
   // Suggesting hands the editor to SPC-04's controller while it is on: writing straight into the shared document
-  // while the socket lets this person write, else through the API
+  // while the socket lets this person write, else through the API. Only a change of these turns it off and on: a part of
+  // the app's texts that loads later (another `t`) came while the person typed, and cut their first words in two.
+  const suggestAccess = access ?? 'read'
   useEffect(() => {
     if (!editor || !suggesting || !suggest) return
     suggest.enable(editor, {
       orgId: ctx.orgId,
       documentId: ctx.documentId,
       kind,
-      access: access ?? 'read',
+      access: suggestAccess,
       userId: user.id,
-      t,
+      t: (key, values) => callbacks.current.t(key, values),
       notify: key => callbacks.current.onRefused(key),
     })
     return () => suggest.disable(editor)
-  }, [access, ctx.documentId, ctx.orgId, editor, kind, suggest, suggesting, t, user.id])
+  }, [ctx.documentId, ctx.orgId, editor, kind, suggest, suggestAccess, suggesting, user.id])
 
   // Pending suggestions are drawn in every mode, with who proposed each (SPC-04)
   useEffect(() => {

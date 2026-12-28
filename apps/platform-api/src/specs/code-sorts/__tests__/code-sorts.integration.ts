@@ -1379,8 +1379,9 @@ describe('code of every kind', () => {
     w.clock.now += 20 * 60_000
     await readAll()
     expect(await get(s, id)).toMatchObject({ all: { pieces: 180 }, repositories: [{ state: 'read', files: 90 }] })
-    // only the files that were left were asked for
-    expect(gh.requests.slice(from).filter((r) => /contents\/cobol/.test(r.path)).length).toBeLessThan(91 - half.all.pieces / 2)
+    // only the files that were left were asked for; one that was on its way when the first job gave up may be there twice
+    const asked = new Set(gh.requests.slice(from).flatMap((r) => /contents\/cobol\/(P\d+)/.exec(r.path)?.[1] ?? []))
+    expect(asked.size).toBe(90 - half.all.pieces / 2)
   })
 })
 

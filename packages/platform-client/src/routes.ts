@@ -65,6 +65,7 @@ import { STUDIO_CONTENT_RULES_ROUTES } from './schemas/studio-content-rules.ts'
 import { STUDIO_CASE_TEST_ROUTES } from './schemas/studio-case-tests.ts'
 import { STUDIO_TREND_ROUTES } from './schemas/studio-test-trend.ts'
 import { STUDIO_JUDGE_ROUTES } from './schemas/studio-judges.ts'
+import { STUDIO_ROUND_ROUTES } from './schemas/studio-rounds.ts'
 import { STUDIO_TABLES_ROUTES } from './schemas/studio-tables.ts'
 import { STUDIO_TEXT_ROUTES } from './schemas/studio-texts.ts'
 import { STUDIO_SKILL_ROUTES } from './schemas/studio-skills.ts'
@@ -430,6 +431,7 @@ export const ROUTES = {
   ...STUDIO_CASE_TEST_ROUTES,
   ...STUDIO_TREND_ROUTES,
   ...STUDIO_JUDGE_ROUTES,
+  ...STUDIO_ROUND_ROUTES,
   ...STUDIO_CONTENT_RULES_ROUTES,
   ...STUDIO_TABLES_ROUTES,
   ...STUDIO_MAP_ROUTES,

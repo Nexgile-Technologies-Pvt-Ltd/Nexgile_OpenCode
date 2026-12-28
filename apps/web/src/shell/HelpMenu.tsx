@@ -88,7 +88,7 @@ export function HelpMenu({ links: given }: { links?: HelpLink[] }) {
         className="inline-flex size-8 shrink-0 items-center justify-center gap-1.5 rounded-lg text-label-sm font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-accent-tint data-[state=open]:text-accent sm:h-9 sm:w-auto sm:px-2.5"
       >
         <CircleHelp aria-hidden="true" className="size-4 shrink-0" />
-        <span className="hidden sm:inline">{label}</span>
+        <span className="help-words hidden sm:inline">{label}</span>
       </DropdownMenuTrigger>
       <StyledDropdownMenuContent
         {...menu.content}

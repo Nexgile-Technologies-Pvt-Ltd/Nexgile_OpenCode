@@ -2002,7 +2002,11 @@ The base tables:
   to an agent belongs to (`chat_id`, the id of the first try of its first message), the number of the message in it (`chat_turn`) and the first
   words for the list (`chat_title_encrypted`, with the organisation's key). Empty for every other try. Expand only.
 - `0514_studio_try_chats_index.sql` adds the index `studio_tries_chat_idx` for them, built while the table is in use.
-- `0515_user_tours.sql` (LIB-5, [../agents/tours.md](../agents/tours.md)) adds `user_tours`, a person's table: which short tours of Studio they were
+- `0515_studio_rounds.sql` (QUA-4, [simulated users](../agents/simulated-users.md#start-a-round-in-studio)) adds `studio_rounds` and `studio_round_talks` on the
+  tenant convention, with `project_access`: rounds of simulated users with an agent of a draft, each beside its row in `studio_runtime_orders`, and
+  the conversations of each round, encrypted with the organisation's key, with what a person says of one in place of the judge. They go with the
+  order after 30 days. `studio_runtime_orders.kind` takes `simulate`. Expand only.
+- `0516_user_tours.sql` (LIB-5, [../agents/tours.md](../agents/tours.md)) adds `user_tours`, a person's table: which short tours of Studio they were
   offered, and where they left one. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database

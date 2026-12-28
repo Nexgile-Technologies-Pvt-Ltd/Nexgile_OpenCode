@@ -134,6 +134,10 @@ export const TalkReportSchema = z.object({
   /** Why the conversation is broken, or was not judged. */
   problem: z.object({ code: z.string().max(100), message: Line }).nullable(),
   messages: z.array(TalkMessageSchema).max(500),
+  /** The actions that happened, each as often as it did, by their ids. */
+  done: z.array(Id).max(500),
+  /** What people answered in this conversation, as `answers` of a test has it, with the signs of what the area hides. */
+  answers: z.array(z.record(z.string(), z.unknown())).max(200),
   costUsd: Usd,
   /** What of it the simulated user cost, and those who judge. The rest is the agent. */
   costOf: z.object({ user: Usd, judges: Usd }),
@@ -156,6 +160,14 @@ export const RoundReportSchema = z.object({
   models: z.record(z.string().max(100), z.string().max(2_048)),
 })
 export type RoundReport = z.infer<typeof RoundReportSchema>
+
+/** What comes from a round while it is under way: the conversations that are over since the last time, and what all of it has cost until now. */
+export const RoundProgressSchema = z.object({
+  expectedUsd: Usd.nullable().optional(),
+  spentUsd: Usd,
+  talks: z.array(TalkReportSchema).max(L.conversations),
+})
+export type RoundProgress = z.infer<typeof RoundProgressSchema>
 
 /** How the round stands: what the bar of the page and the sentence below it count. */
 export function countsOf(talks: ReadonlyArray<Pick<TalkReport, 'result' | 'goal'>>): { all: number; good: number; notGood: number; unknown: number; missed: number } {

@@ -1,10 +1,11 @@
 /** Agents of other platforms ask ours (OPN-4), without a database: how a request is read, what a message means for a workflow, and what its card says. */
+import { createPublicKey, verify } from 'node:crypto'
 import { describe, expect, test } from 'bun:test'
 import { readCard } from '@nexgile/agent-spec/a2a'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage, ObjectData } from '@nexgile/agent-spec/schema'
-import { cardOf, fieldForText, FORM_EXTENSION, sampleInput } from '../asked/card.ts'
+import { cardOf, CardSigner, fieldForText, FORM_EXTENSION, sampleInput } from '../asked/card.ts'
 import { meantBy, saidIn } from '../asked/input.ts'
 import { AskedError, assertVersion, type Part, readRequest } from '../asked/protocol.ts'
 
@@ -29,6 +30,20 @@ describe('a request', () => {
   test('can hold more than this Runtime knows, and an empty text is no value', () => {
     expect(readRequest('SendMessage', { message: { ...message, taskId: '', contextId: null, extensions: ['x'] }, tenant: 'x' })).toEqual({ message } as never)
     expect(readRequest('ListTasks', { pageSize: '20', includeArtifacts: 'true', status: '' })).toEqual({ pageSize: 20, includeArtifacts: true })
+  })
+  test('that names no state as the kits do wants every state', () => {
+    expect(readRequest('ListTasks', { status: 'TASK_STATE_UNSPECIFIED', pageSize: 2 })).toEqual({ pageSize: 2 })
+    expect(() => readRequest('ListTasks', { status: 'UNRECOGNIZED' })).toThrow('status is not one of TASK_STATE_SUBMITTED')
+  })
+  test('that is refused says so by a name, in both ways, or the kits lose the words on the way', async () => {
+    const error = new AskedError('INVALID_PARAMS', 'No.', { violations: [{ field: 'message.parts', description: 'is empty' }] })
+    const details = [
+      { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'INVALID_PARAMS', domain: 'nexgile.agent-runtime' },
+      { '@type': 'type.googleapis.com/google.rpc.BadRequest', fieldViolations: [{ field: 'message.parts', description: 'is empty' }] },
+    ]
+    expect(await error.toHttp().json()).toEqual({ error: { code: 400, status: 'INVALID_ARGUMENT', message: 'No.', details } })
+    expect(await error.toRpc(7).json()).toEqual({ jsonrpc: '2.0', id: 7, error: { code: -32602, message: 'No.', data: details } })
+    expect(await new AskedError('TASK_NOT_FOUND', 'No.').toHttp().json()).toMatchObject({ error: { details: [{ reason: 'TASK_NOT_FOUND', domain: 'a2a-protocol.org' }] } })
   })
   test('that does not fit names each field', () => {
     expect(refused(() => readRequest('SendMessage', {}))).toEqual({ code: 'INVALID_PARAMS', fields: { message: 'is missing' } })
@@ -103,6 +118,13 @@ describe('a message to a workflow', () => {
     expect(refused(() => meant([{ data: { order: 'A-1' } }, { raw, metadata: { field: 'order' } }])).fields).toEqual({ 'message.parts[1].metadata.field': 'names the field for this file: photo, bills' })
     expect(refused(() => meant([{ data: { order: 'A-1', photo: 'file-1' } }, { raw, metadata: { field: 'photo' } }])).fields).toEqual({ 'message.parts[1]': 'is for the field photo, which has a value already' })
   })
+  test('names a field for files in a group with its way, as over REST', () => {
+    const form: ObjectData = { type: 'object', properties: { photo: { type: 'string', format: 'file' }, sender: { type: 'object', properties: { letter: { type: 'string', format: 'file' }, name: { type: 'string' } } }, lines: { type: 'array', items: { type: 'object', properties: { bill: { type: 'string', format: 'file' } } } } } }
+    const { files, input, placeOf } = meant([{ data: { sender: { name: 'Ada' } } }, { raw, metadata: { field: 'sender.letter' } }], form)
+    expect([input, files.map(({ field }) => field)]).toEqual([{ sender: { name: 'Ada' } }, ['sender.letter']])
+    expect(['sender.letter', 'sender.name', 'sender'].map(placeOf)).toEqual(['message.parts[1]', 'message.parts[0].data.sender.name', 'message.parts[0].data.sender'])
+    expect(refused(() => meant([{ raw, metadata: { field: 'lines.0.bill' } }], form)).fields).toEqual({ 'message.parts[0].metadata.field': 'names the field for this file: photo, sender.letter' })
+  })
   test('reads base64 of both kinds', () => {
     const bytes = Uint8Array.from({ length: 256 }, (_, index) => index)
     for (const way of ['base64', 'base64url'] as const) expect(new Uint8Array(saidIn({ parts: [{ raw: Buffer.from(bytes).toString(way) }] }, { takesFiles: true }).files[0]!.bytes)).toEqual(bytes)
@@ -141,6 +163,15 @@ describe('the card of a workflow', () => {
     expect(uri).toBe(FORM_EXTENSION)
     expect(params.input).toMatchObject({ type: 'object', required: ['order'], properties: { pieces: { type: 'integer', minimum: 1 } } })
   })
+  test('names the kinds of its files, also of those inside of others, and says so when it needs nothing', () => {
+    const file = (types: string) => `{ type: string, format: file, types: [${types}] }`
+    const takes = (properties: string) => card(withText('gives', (text) => text.replace(/^input:\n( .*\n)+/m, `input: { type: object, properties: { ${properties} } }\n`).replaceAll('${input.order}', '${run.id}')), 'gives')
+    const sender = `sender: { type: object, properties: { letters: { type: array, maxItems: 5, items: ${file('application/pdf, image/png')} }, name: { type: string } } }`
+    expect(takes(`photo: ${file('image/png')}, ${sender}`).defaultInputModes).toEqual(['application/json', 'image/png', 'application/pdf'])
+    // nobody could say for which entry of a list a file is
+    expect(takes(`lines: { type: array, maxItems: 5, items: { type: object, properties: { bill: ${file('text/csv')} } } }`).defaultInputModes).toEqual(['application/json'])
+    expect(takes('').description).toEndWith('It needs no fields: send {} as data.')
+  })
   test('says what comes back: a text where there is a sentence, one text alone or nothing, and data where there is some', () => {
     const outputs = (change: (text: string) => string): string[] => card(withText('gives', change), 'gives').defaultOutputModes
     const gives = (output: string) => (text: string) => text.replace('deadline: 1d', `output: ${output}\ndeadline: 1d`)
@@ -159,6 +190,32 @@ describe('the card of a workflow', () => {
     expect(waysOf('- { id: b, kind: api }')).toEqual(['key', 'program'])
     expect(waysOf('- { id: a, kind: manual }')).toEqual(['person'])
     expect(waysOf('- { id: b, kind: api }', place.signIns)).toEqual(['key'])
+  })
+})
+
+describe('the signature of a card', () => {
+  const signer = new CardSigner({ current: 'new', keys: new Map([['new', new Uint8Array(32).fill(7)], ['old', new Uint8Array(32).fill(8)]]) })
+  const sorted = (value: unknown): unknown => (Array.isArray(value) ? value.map(sorted) : typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).sort(([one], [other]) => (one < other ? -1 : 1)).map(([name, one]) => [name, sorted(one)])) : value)
+  const fits = (card: any, text: string): boolean => card.signatures.some((one: { protected: string; signature: string }) => {
+    const { kid } = JSON.parse(Buffer.from(one.protected, 'base64url').toString()) as { kid: string }
+    const jwk = (signer.publicKeys() as { keys: Array<{ kid: string }> }).keys.find((key) => key.kid === kid)!
+    return verify('sha256', Buffer.from(`${one.protected}.${Buffer.from(text).toString('base64url')}`), { key: createPublicKey({ key: jwk as never, format: 'jwk' }), dsaEncoding: 'ieee-p1363' }, Buffer.from(one.signature, 'base64url'))
+  })
+  const plain = { name: 'Refund', description: 'Looks at refunds.', supportedInterfaces: [], version: '1.0.0', capabilities: {}, defaultInputModes: ['text/plain'], defaultOutputModes: ['text/plain'], skills: [{ id: 'refund', name: 'Refund', description: 'Looks.', tags: ['finance'] }] }
+  test('fits what the document of the protocol covers, and what its kits cover, which leave out what is empty', () => {
+    const { card } = signer.sign(plain, 'https://agents.acme.test/a2a/keys')
+    expect(fits(card, JSON.stringify(sorted(plain)))).toBe(true)
+    const { supportedInterfaces: _, capabilities: __, ...full } = plain
+    expect(fits(card, JSON.stringify(sorted(full)))).toBe(true)
+    expect(fits(card, JSON.stringify(sorted({ ...plain, name: 'Refunds' })))).toBe(false)
+  })
+  test('fits a name in German also for the kits for Python that write each such letter with its number', () => {
+    const german = { ...plain, name: 'Größe prüfen 🚚' }
+    const { card } = signer.sign(german, 'https://agents.acme.test/a2a/keys')
+    const text = JSON.stringify(sorted(german))
+    expect(fits(card, text)).toBe(true)
+    expect(fits(card, text.replace('Größe prüfen 🚚', 'Gr\\u00f6\\u00dfe pr\\u00fcfen \\ud83d\\ude9a'))).toBe(true)
+    expect(fits(card, text.replace('Größe', 'Grösse'))).toBe(false)
   })
 })
 

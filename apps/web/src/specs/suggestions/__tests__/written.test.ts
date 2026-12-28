@@ -18,7 +18,7 @@ const PLACE = { orgId: 'o', documentId: 'd' }
 /** An editor whose document takes no change of the person when `approved`, as `suggest-remote.ts` has it; `arrive` is one of the server. */
 function open({ approved = false } = {}) {
   const schema = specSchema(KIND)
-  let state = EditorState.create({ schema, doc: schema.nodeFromJSON(parseSpecMarkdown(MD, KIND).doc), plugins: approved ? [new Plugin({ key: suggestRemoteKey as never, state: { init: () => ({ drafts: [] }), apply: (_tr, v) => v }, filterTransaction: (tr) => !tr.docChanged || tr.getMeta('server') === true })] : [] })
+  let state = EditorState.create({ schema, doc: schema.nodeFromJSON(parseSpecMarkdown(MD, KIND).doc), plugins: approved ? [new Plugin({ key: suggestRemoteKey as never, state: { init: () => ({ drafts: [], on: true }), apply: (_tr, v) => v }, filterTransaction: (tr) => !tr.docChanged || tr.getMeta('server') === true })] : [] })
   const listeners = new Set<() => void>()
   const editor = {
     get state() {

@@ -168,6 +168,8 @@ export const OldSystemCheck = step('check', {
       /** Agents may not read their code. */
       hidden: Count,
       left: Count,
+      /** Rules without lines of code, which nobody can check; in no other number here. */
+      noCode: Count,
       /** The runs in which rules wait for a person, the one with the last check first. */
       personIn: z.array(z.strictObject({ runId: Id, rules: Count })).max(L.runsNamed),
     })

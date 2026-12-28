@@ -115,8 +115,8 @@ describe('Questions that somebody writes, or brings in a table', () => {
     const added = await w.questions.add(AREA, EDDIE, base, { question: 'How long does the refund take?', right: [{ document: 'The rules for refunds', text: 'within 14 days' }, { document: 'parking', text: null }] })
     expect(added).toMatchObject({ from: 'hand', marks: [{ name: 'refund', title: 'The rules for refunds', isRight: true }, { name: 'parking', passage: null, isHidden: false }] })
     expect(added.marks[0]!.passage).toContain('winter season')
-    expect(await refused(w.questions.add(AREA, EDDIE, base, { question: 'Who?', right: [{ document: 'gone', text: null }] }))).toBe('bad_question')
-    expect(await refused(w.questions.add(AREA, EDDIE, base, { question: 'Who?', right: [{ document: 'refund', text: 'something else that nobody has written' }] }))).toBe('bad_question')
+    expect(await refused(w.questions.add(AREA, EDDIE, base, { question: 'Who?', right: [{ document: 'gone', text: null }] }))).toBe('bad_place')
+    expect(await refused(w.questions.add(AREA, EDDIE, base, { question: 'Who?', right: [{ document: 'refund', text: 'something else that nobody has written' }] }))).toBe('bad_place')
     expect((await list()).count).toBe(1)
   })
 

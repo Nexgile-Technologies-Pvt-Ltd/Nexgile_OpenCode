@@ -24,6 +24,7 @@ import { goingOn } from '../runs/go-on.ts'
 import { maySeeValues, readerOf, runsOf, seesAllRuns } from '../runs/may-see.ts'
 import { othersDataOf, ownDataOf, talkOf } from '../runs/others-data.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
+import { searchesFor } from '../runs/search-of-run.ts'
 import { packageOf } from '../runs/packages.ts'
 import { EVENTS_PAGE, Told, toldOf, WHOLE_EVENT } from '../runs/told.ts'
 import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
@@ -275,6 +276,8 @@ export const runRoutes = [
       /** It decided about a person, is over, and the caller may read its decision record. */
       hasDecisionRecord: z.boolean(),
       names: PackageNames,
+      /** Only in an area with the part `knowledge`: the reads of its release that search a knowledge base in which the caller can test a search, with the id of the base. `knowledge_bases.search_of_run` says what one of them has asked. */
+      searches: z.record(z.string(), z.string()).optional(),
       /** Only in an area with the part `runs`. Null for a run from before an update that is not counted yet. */
       facts: Facts.nullable().optional(),
       /** Only in an area with the part `budgets`, or with budgets from Studio: the budget for which the run waits before it begins. Null: for none. */
@@ -314,6 +317,7 @@ export const runRoutes = [
         hasDecisionRecord: await hasDecisionRecord(runtime, pack, run, facts, caller, area),
         ...(runtime.budgets.isOn(area) && { budget: stop && toldOfBudget(stop, { timeZone: (await runtime.budgets.ready(area))!.timeZone, does: 'waits', isTheirs: caller.kind === 'person' && stop.subject === caller.id }) }),
         names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
+        ...(hasFeature(runtime.settings, area, 'knowledge') && { searches: await searchesFor(runtime, area, caller, pack) }),
       }
     },
   }),

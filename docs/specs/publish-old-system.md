@@ -35,7 +35,9 @@ All four hold the same rules, word for word.
 the share of right rules with its range and how the sample was drawn, and the check number.
 
 **What stands with each rule:** its id, area and text, what its code is about, how sure it is, the lines of code with their file and commit, the
-passage of the handbook, the kind of difference, who confirmed it and when, and its test cases.
+passage of the handbook, the kind of difference, who confirmed it and when, and its test cases. **Somebody says otherwise** stands with a rule that an expert
+called wrong, with their words when they said what is right. It goes when the open point about it is decided, or when the rule has other words. A decision to
+repair the code leaves it: until then the rule is what the code does. While a sample is graded, its answers stand in no file.
 
 In Excel a text never becomes a formula: one that begins with a sign such as `=` gets an apostrophe before it. A text that is longer than a cell can hold
 (32,767 signs) ends with a sentence that says so, and is whole in the other forms.
@@ -56,7 +58,8 @@ December: 14 new and 3 with other words." **Show them** lists those rules.
 
 - **New**: the rule was not in the files before.
 - **Other words**: its text has changed.
-- **Another state**: the text is the same, but somebody confirmed it since, or its lines of code, its passage of the handbook or a difference changed.
+- **Another state**: the text is the same, but somebody confirmed it or called it wrong since, or its lines of code, its passage of the handbook or a difference
+  changed.
 - **Gone**: it is not in the text any more, or no longer part of this choice.
 
 **The files are kept for 30 days.** After that the list still says what was published, and a new publishing gives the files again. The list holds the newest 100.
@@ -75,6 +78,8 @@ Its form is described in [publish-old-system.schema.json](publish-old-system.sch
 
 - `version` is 1. It changes when a member goes away or means something else. A member that is only added does not change it.
 - `rules[].id` stays the same when the words of a rule change. Use it to find a rule again in the next file. `ref` is the id that people see.
+- `rules[].otherwise` says who called the rule wrong. It is empty for most rules. A rule can be `agrees` in `checked` and have one: the code says it, and an expert
+  says that it is not right.
 - `rules[].area` is an `areas[].id`, `rules[].differences` holds numbers of `differences[]`, and `differences[].rule` is a `rules[].id`.
 - `check` is the SHA-256 of the object without `check` and `madeAt`, with the names in order and without spaces. For example with
   [jq](https://jqlang.org):

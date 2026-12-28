@@ -20,7 +20,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
-import { modesOffered } from './support/document-actions.ts'
+import { chooseMode, modesOffered } from './support/document-actions.ts'
 import { expectPanelOpen, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -155,6 +155,15 @@ test('a draft that found no connection says that it is sent later, with Retry; R
   const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
   const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })
   const commenter = team.people[COMMENTER]!.page
+  // another area's texts, which the header loads ahead a moment after the page is ready: they come while the words wait
+  let textsAsked = false
+  let bringTexts = () => {}
+  const textsWanted = new Promise<void>((resolve) => { bringTexts = resolve })
+  await commenter.route('**/assets/locale-en-app-*.js', async (route) => {
+    textsAsked = true
+    await textsWanted
+    await route.continue()
+  })
   await openDocument(commenter, team, target, 'requirements')
   const create = `**/api/v1/orgs/${team.orgId}/documents/${documentId}/suggestions`
   let tries = 0
@@ -171,6 +180,20 @@ test('a draft that found no connection says that it is sent later, with Retry; R
   await expect(draft).toContainText(en('specs.suggestions.errors.notSentYet'), { timeout: 30_000 })
   await expect(draft.locator('[data-suggest-draft-action="retry"]')).toHaveText(en('specs.suggestions.draft.retry'))
   expect(await pending(team, documentId)).toEqual([])
+  await expect.poll(() => textsAsked, { timeout: 15_000 }).toBe(true)
+  const texts = commenter.waitForResponse(/locale-en-app-/)
+  bringTexts()
+  await (await texts).finished()
+  // still in its own sentence: the page draws the whole text anew then
+  const inItsSentence = editorContent(commenter).locator('li, p').filter({ hasText: 'SHALL refuse it' }).locator('[data-suggest-draft] .spec-suggest-draft-insert').first()
+  await expect(inItsSentence).toHaveText(' and log it')
+  // Suggesting turned off takes nothing back: the words stay with Retry, and go on being sent
+  await chooseMode(commenter, 'viewing')
+  await expect(commenter.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'viewing')
+  await expect(inItsSentence).toHaveText(' and log it')
+  await chooseMode(commenter, 'suggesting')
+  await expect(commenter.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
+  await expect(inItsSentence).toHaveText(' and log it')
   // the page tries again by itself after 1, 2 and 4 seconds, each time with three requests (`client.ts`), and then after
   // 8 seconds: time to press Retry before it does
   await expect.poll(() => tries, { timeout: 45_000 }).toBeGreaterThanOrEqual(12)
@@ -181,6 +204,34 @@ test('a draft that found no connection says that it is sent later, with Retry; R
   await expect.poll(() => inserted(commenter), soon(5_000)).toBe(' and log it')
   await expect(commenter.locator('[data-suggest-draft]')).toHaveCount(0)
   expect((await pending(team, documentId)).map(s => [s.kind, s.afterText])).toEqual([['insert', ' and log it']])
+  await expect(editorContent(commenter)).toContainText('SHALL refuse it and log it')
+})
+
+test('words that wait for the connection are still sent after the person went to another page of the app', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })
+  const commenter = team.people[COMMENTER]!.page
+  await openDocument(commenter, team, target, 'requirements')
+  const create = `**/api/v1/orgs/${team.orgId}/documents/${documentId}/suggestions`
+  let tries = 0
+  await commenter.route(create, (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    tries++
+    return route.abort('failed')
+  })
+  team.people[COMMENTER]!.consoleGuard.allow(/suggestions|Failed to load resource|ERR_FAILED/)
+  await caretAtEndOf(commenter, 'SHALL refuse it')
+  await commenter.keyboard.type(' and log it')
+  await expect(commenter.locator('[data-suggest-draft="refused"]')).toContainText(en('specs.suggestions.errors.notSentYet'), { timeout: 30_000 })
+  // through the menu, without loading the page again
+  await commenter.getByRole('navigation', { name: en('web.shell.products.label') }).getByRole('link', { name: en('web.shell.products.home') }).click()
+  await expect(commenter.locator('[data-editor-ready]')).toHaveCount(0)
+  const before = tries
+  await expect.poll(() => tries, { timeout: 30_000 }).toBeGreaterThan(before)
+  expect(await pending(team, documentId)).toEqual([])
+  await commenter.unroute(create)
+  await commenter.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect.poll(async () => (await pending(team, documentId)).map(s => [s.kind, s.afterText]), { timeout: 30_000 }).toEqual([['insert', ' and log it']])
 })
 
 test('what cannot be suggested is said; Enter in a paragraph is a suggested line break', async ({ browser, specsTeam }) => {

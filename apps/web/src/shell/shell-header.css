@@ -142,6 +142,13 @@
   .shell-tools [data-org-switcher] > span span + span { display: none; }
 }
 
+/* A thumb needs 44 pixels. What the controls grow by, the bar and the gaps between them give, so that the header stays as high as it is. */
+@media (pointer: coarse) {
+  .shell-brand a, .shell-tools :is([data-notification-bell], [data-help-menu], [data-org-switcher]) { height: 2.75rem; min-width: 2.75rem; }
+  .shell-tools { gap: 0; }
+  @media (max-width: 43rem) { .shell-bar { padding-block: .3125rem; } }
+}
+
 @media (max-width: 24rem) {
   .shell-tools { flex: 0 1 auto; }
   .shell-tools [data-org-switcher] > span { display: none; }

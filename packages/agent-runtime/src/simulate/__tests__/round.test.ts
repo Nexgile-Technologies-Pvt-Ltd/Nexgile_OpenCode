@@ -253,11 +253,13 @@ describe('a round', () => {
     }
   })
 
-  test('a model without a price: nothing is asked of it, because nobody could keep the limit', async () => {
-    const { report, talks, bench } = await round(world({}, { pricesOf: async () => null }), ONE)
-    expect(report.expectedUsd).toBeNull()
-    expect(talks).toHaveLength(1)
-    expect(bench.scripted.requests.length).toBeGreaterThan(0)
+  test('a model without a price, or none at all: nobody writes a word, because nobody could keep the limit', async () => {
+    const benches: TalkBench[] = []
+    const pricesOf = async (role: string) => (role === 'main' ? null : { prices: PRICES, thinks: false })
+    const begin = (options: Partial<TalkWorld['options']>) => round(world({}, options), ONE, undefined, (bench) => void benches.push(bench))
+    await expect(begin({ pricesOf })).rejects.toThrow('of the role "main", so a round cannot keep to its limit of money.')
+    await expect(begin({ pricesOf, modelOf: (role) => (role === 'main' ? null : 'x') })).rejects.toThrow('This area has no model for the role "main", which this round needs.')
+    expect(benches.map(({ scripted }) => scripted.requests)).toEqual([[], []])
   })
 
   test('it begins again where it was: what is done is not paid twice, and its reasons count for the sentence at the end', async () => {

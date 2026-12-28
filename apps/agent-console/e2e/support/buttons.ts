@@ -4,7 +4,7 @@
  */
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { API_ROUTES, type RouteId } from '../../src/api/routes.ts'
-import { BASE_AREA, type GivenBase, handIn, madeBase, rule } from './bases.ts'
+import { BASE_AREA, type GivenBase, type GivenText, handIn, madeBase, rule } from './bases.ts'
 import type { Bench } from './bench.ts'
 import { settled } from './settled.ts'
 import { answerOf, invoice, read, summed, talking } from './talk.ts'
@@ -137,11 +137,12 @@ async function agreed(bench: Bench, context: BrowserContext, connection: string)
 }
 
 /** A page of a knowledge base of its own, for an administrator who owns it (#1996). */
-async function ofBase(bench: Bench, context: BrowserContext, path: string, { files = [], ...base }: GivenBase & { files?: string[] } = {}) {
+async function ofBase(bench: Bench, context: BrowserContext, path: string, { files = [], ...base }: GivenBase & { files?: string[] } = {}, first?: (send: Send, id: string) => Promise<unknown>) {
   const id = await madeBase(bench, base)
   const opened = await at(bench, context, base.area ?? BASE_AREA, `knowledge-bases/${id}${path}`, ['administrator', 'support'], {
-    async first() {
+    async first(send) {
       for (const file of files) await handIn(bench, context, id, file, '%PDF-1.7 nothing')
+      await first?.(send, id)
     },
   })
   const { page, get } = opened
@@ -156,6 +157,22 @@ async function ofBase(bench: Bench, context: BrowserContext, path: string, { fil
   }
   const its = (more = ''): Promise<any> => get(`knowledge-bases/${id}${more}`)
   return { page, id, button, confirm, its }
+}
+
+/** One with a question whose answer is known (#1998). */
+const withQuestion = (bench: Bench, context: BrowserContext, path = '/test/questions', first?: (send: Send, id: string) => Promise<unknown>, area = BASE_AREA) =>
+  ofBase(bench, context, path, { area, changes: [[rule('late')]] }, async (send, id) => {
+    await send('POST', `knowledge-bases/${id}/questions`, { question: 'How much of a late order?', right: [{ document: 'late' }] })
+    await first?.(send, id)
+  })
+/** Long enough that a model finds a question in it. */
+const toAsk = (key: string): GivenText => ({ key, title: `Rule for ${key}`, text: `# ${key}\n\nWhoever waits longer than ten days for an order of the kind ${key} gets a fifth of the price back, and the whole price after thirty days.` })
+/** And one with a question that a model has written, before a person has looked at it. */
+async function withDraft(bench: Bench, context: BrowserContext) {
+  await bench.tell('holdMeaning', { writesMs: 0 })
+  const opened = await ofBase(bench, context, '/test/questions?state=draft', { area: 'papyrus', changes: [[toAsk('late')]] }, (send, id) => send('POST', `knowledge-bases/${id}/questions/drafting`, { count: 1 }))
+  await read(main(opened.page).locator('[data-question]'))
+  return opened
 }
 
 /** An approval that waits for a role of its own, open on the page. */
@@ -2425,6 +2442,133 @@ export const BUTTONS: Record<string, PressedButton> = {
       const button = main(page).getByRole('button', { name: 'Give it up' })
       await button.click()
       return { page, button: () => dialog(page).getByRole('button', { name: 'Give it up' }), shows: isGone(() => main(page).getByRole('progressbar')), count: async () => ((await get(`knowledge-bases/${id}/settings`)).rebuild === null ? 1 : 0) }
+    },
+  },
+  'a part that answers a question': {
+    route: 'knowledge_bases.mark_part',
+    isToldBySecond: true,
+    hears: /^Kept as a known question with this part as a right one/,
+    async open(bench, context) {
+      const { page, button, its } = await ofBase(bench, context, '/test', { changes: [[rule('late')]] })
+      await main(page).getByLabel('Question', { exact: true }).fill('late order')
+      await button('Search')().click()
+      await read(button('Right one')())
+      return { page, button: button('Right one'), shows: () => expect(button('Right one')()).toHaveAttribute('aria-pressed', 'true'), count: async () => (await its('/questions')).counts.marked }
+    },
+  },
+  'a question whose answer is known': {
+    route: 'knowledge_bases.add_question',
+    isToldBySecond: true,
+    hears: /^The question is kept\./,
+    async open(bench, context) {
+      const { page, confirm, its } = await ofBase(bench, context, '/test/questions', { changes: [[rule('late')]] })
+      const form = await confirm('Add a question', 'Keep the question')
+      const written = (): Locator => dialog(page).getByRole('textbox', { name: 'Question' })
+      await written().fill('How much of a late order?')
+      return { page, ...form, written, words: 'How much of a late order?', shows: () => expect(main(page).locator('[data-question]')).toContainText('How much of a late order?'), count: async () => (await its('/questions')).count }
+    },
+  },
+  'other words of a known question': {
+    route: 'knowledge_bases.set_question',
+    isToldBySecond: true,
+    hears: /^The question is kept\./,
+    async open(bench, context) {
+      const { page, confirm, its } = await withQuestion(bench, context)
+      const form = await confirm('Change', 'Keep the question')
+      const written = (): Locator => dialog(page).getByRole('textbox', { name: 'Question' })
+      await written().fill('Another one?')
+      return { page, ...form, written, words: 'Another one?', shows: () => expect(main(page).locator('[data-question] > h3')).toHaveText('Another one?'), count: async () => (await its('/questions')).questions.filter(({ question }: any) => question === 'Another one?').length }
+    },
+  },
+  'a known question that is deleted': {
+    route: 'knowledge_bases.remove_questions',
+    hears: /^Deleted\./,
+    async open(bench, context) {
+      const { page, confirm, its } = await withQuestion(bench, context)
+      return { page, ...(await confirm('Delete', 'Delete')), shows: () => expect(main(page).locator('[data-question]')).toHaveCount(0), count: async () => 1 - (await its('/questions')).count }
+    },
+  },
+  'questions out of a table': {
+    route: 'knowledge_bases.bring_questions',
+    isToldBySecond: true,
+    hears: /^2 questions are there and count from the next measurement on\./,
+    async open(bench, context) {
+      const { page, button, its } = await ofBase(bench, context, '/test/questions', { changes: [[rule('late')]] })
+      await main(page).locator('input[type=file]').setInputFiles({ name: 'questions.csv', mimeType: 'text/csv', buffer: Buffer.from('question,document\nHow much?,late\nWhen?,late\n') })
+      await expect(button('Bring 2 questions')()).toBeVisible()
+      await settled(page)
+      return { page, button: button('Bring 2 questions'), shows: () => expect(main(page).locator('[data-question]')).toHaveCount(2), count: async () => (await its('/questions')).count / 2 }
+    },
+  },
+  'drafts of questions that a model writes': {
+    route: 'knowledge_bases.draft_questions',
+    hears: /^The model begins to write\./,
+    async open(bench, context) {
+      await bench.tell('holdMeaning', { writesMs: 1_000 })
+      const { page, confirm, its } = await ofBase(bench, context, '/test/questions', { area: 'papyrus', changes: [['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(toAsk)] })
+      return { page, ...(await confirm('Let a model write drafts', 'Write drafts')), shows: () => expect(main(page)).toContainText(/A model writes questions: \d of 20/), count: async () => ((await its('/questions')).drafting === null ? 0 : 1) }
+    },
+  },
+  'a model that writes no more drafts': {
+    route: 'knowledge_bases.stop_drafting',
+    hears: /^Somebody stopped it\./,
+    async open(bench, context) {
+      await bench.tell('holdMeaning', { writesMs: 5_000 })
+      const { page, button, its } = await ofBase(bench, context, '/test/questions', { area: 'papyrus', changes: [['a', 'b', 'c', 'd', 'e', 'f'].map(toAsk)] }, (send, id) => send('POST', `knowledge-bases/${id}/questions/drafting`, { count: 6 }))
+      return { page, button: button('Stop'), shows: isGone(button('Stop')), count: async () => ((await its('/questions')).drafting.endedAt === null ? 0 : 1) }
+    },
+  },
+  'a draft of a question that is right': {
+    route: 'knowledge_bases.set_question',
+    hears: /^The question counts from the next measurement on\./,
+    async open(bench, context) {
+      const { page, button, its } = await withDraft(bench, context)
+      return { page, button: button('Right, use it'), shows: () => expect(main(page).locator('[data-question]')).toHaveCount(0), count: async () => (await its('/questions')).counts.known }
+    },
+  },
+  'a draft of a question that is no good': {
+    route: 'knowledge_bases.remove_questions',
+    hears: /^Deleted\./,
+    async open(bench, context) {
+      const { page, button, its } = await withDraft(bench, context)
+      return { page, button: button('Throw away'), shows: () => expect(main(page).locator('[data-question]')).toHaveCount(0), count: async () => 1 - (await its('/questions')).counts.drafts }
+    },
+  },
+  'a measurement of a knowledge base': {
+    route: 'knowledge_bases.measure',
+    hears: /^The measurement runs\./,
+    async open(bench, context) {
+      const { page, button, its } = await withQuestion(bench, context, '/test')
+      return { page, button: button('Run them'), shows: () => expect(main(page).locator('[data-way=own]')).toBeVisible(), count: async () => (await its('/measurements')).measurements.length }
+    },
+  },
+  'settings that are compared no more': {
+    route: 'knowledge_bases.compare_no_more',
+    hears: /^It is not compared any more/,
+    async open(bench, context) {
+      const { page, button, its } = await withQuestion(bench, context, '/test', async (send, id) => {
+        await send('PUT', `knowledge-bases/${id}/measured/compared`, { limit: 2 })
+        await send('POST', `knowledge-bases/${id}/measurements`, {})
+      })
+      const one = (): Locator => main(page).locator('[data-way=limit]').getByRole('button', { name: 'Compare no more' })
+      await read(one())
+      void button
+      return { page, button: one, shows: isGone(one), count: async () => ((await its('/measured')).compared.some(({ tries }: any) => tries.limit === 2) ? 0 : 1) }
+    },
+  },
+  'a measurement that is stopped': {
+    route: 'knowledge_bases.stop_measuring',
+    hears: /^Stopped\. What was measured stays\./,
+    async open(bench, context) {
+      await bench.tell('holdMeaning', { writesMs: 3_000 })
+      // each question waits for a draft of its answer
+      const { page, button, its } = await withQuestion(bench, context, '/test', async (send, id) => {
+        const { seen } = await (await context.request.get(`${bench.address}/api/v1/areas/papyrus/knowledge-bases/${id}/settings`)).json()
+        await send('PATCH', `knowledge-bases/${id}/settings`, { draft: true, seen })
+        for (let i = 0; i < 12; i++) await send('POST', `knowledge-bases/${id}/questions`, { question: `And what of number ${i}?`, right: [{ document: 'late' }] })
+        await send('POST', `knowledge-bases/${id}/measurements`, {})
+      }, 'papyrus')
+      return { page, button: button('Stop'), shows: isGone(button('Stop')), count: async () => ((await its('/measured')).newest.state === 'open' ? 0 : 1) }
     },
   },
   'the way out': {

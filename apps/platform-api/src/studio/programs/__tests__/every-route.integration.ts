@@ -30,7 +30,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
     units.create units.sight units.get units.rename units.lookAtMove units.move units.lookAtClose units.close units.people units.find units.addPerson units.changePerson units.removePerson
     units.rules units.setRules units.placeProject units.placeRuntime units.placeText units.placeEntry`,
   unlock: 'locks.lock locks.unlock tests.updateSet tests.deleteSet tests.decide tests.lock',
-  marks: 'judges.mark',
+  marks: 'judges.mark rounds.judge',
   store: 'store.delete store.withdraw store.bringBack store.decide',
   skills: 'skills.decide',
   runtimes: 'runtimes.create runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack',
@@ -134,6 +134,8 @@ const REFUSED_TO_HIM: Record<string, number> = {
   // no Runtime for tests stands ready
   'studio.tries.start': 404,
   'studio.judges.measure': 404,
+  // there is no such try
+  'studio.tryPins.add': 404,
   // no repository is connected
   'studio.skills.look': 404,
 }

@@ -23,6 +23,8 @@ The page **Knowledge bases** of the [Console](console.md) does all of this witho
 | The list | All bases that you may see, with the owner, how many documents there are, which agents search in them, the last change and the state. A search, the owner and the state narrow it, and the address keeps that |
 | **Documents** | Adds files or a whole folder, by a button or dropped anywhere on the page. Finds, chooses and takes out documents, one, a page of them, or all that a search finds |
 | **How it searches** | The [settings](#how-it-is-searched). What is wrong is said beside its field before anything is sent, and the question before saving names each change with what holds now |
+| **Test a search** | [Asks a question](#test-a-search) as an agent would, or as another person, and says for each part why it is there. **Right one** and **Wrong one** keep the question with its answer. Beside it stand the settings, to try others without keeping them, and below it how many of the [known questions](#questions-whose-answer-is-known) find their answer with each way, before and after. **Run again** measures, **Each question** shows what each of them found with each way, and **Keep these settings** makes yours those of the base |
+| **Questions with a known answer**, behind that tab | Writes, changes and deletes them, brings and saves them as a table, and lets a model write drafts that a person reads one by one |
 | **Who may** | Who sees, reads and changes the base, in words, and the form for the people whom it needs |
 | **Versions** | Each version with what changed, who did it and what the owner said, two of them side by side, and the way back to one. The owner gives an approval again here, or withdraws it |
 | One document | The text as an agent reads it, and what the reading left out. Its title, address and fields, who may read it, another file for it, and what is different to an older version |
@@ -31,6 +33,7 @@ The page **Knowledge bases** of the [Console](console.md) does all of this witho
 - **Each file says how far it is**, and a file that is not taken or that nobody can read says why and what helps. The others come all the same. When the folder is added again, nothing is there twice.
 - **You can go to other pages of the Console** while files are sent, and find them again when you come back. Only the tab has to stay open. When the line breaks, it goes on by itself. After the page was loaded anew it offers what had arrived, and the rest of the folder has to be chosen again.
 - **A page shows only what its person may do.** Somebody who may not do a thing gets no button for it, and somebody for whom the base is not hears that there is none.
+- **From a run:** beside each search of a base in the story of a [run](console.md) stands **What did it find?** It asks the same again in the version of then, and shows what the agent got and what lay under the lowest score. It is there for whoever may see the answer and may search in the base.
 - **When somebody else was faster**, the page says what they have changed. Then only what you have changed yourself is sent.
 
 The rest of this page does the same with commands, for programs and for whoever wants to know exactly what happens.
@@ -203,7 +206,7 @@ There are four ways to get one:
 
 ## Measure a base
 
-`POST …/measurements` asks every known question as an agent would, in the version that answers, in the background. The answer is a list of `ways`: first the settings of the base, then the others that are compared with them. When nobody has said anything, these are the words alone and the meaning alone. `PUT …/measured/compared` adds other ones, up to six, and nothing changes for an agent by it.
+`POST …/measurements` asks every known question as an agent would, in the version that answers, in the background. The answer is a list of `ways`: first the settings of the base, then the others that are compared with them. When nobody has said anything, these are the words alone and the meaning alone. `PUT …/measured/compared` adds other ones, up to six, and nothing changes for an agent by it. The body of `POST …/measurements` is `{}`, or `{"compare": {"limit": 8}}` to do both in one request.
 
 | Number | What it says |
 | --- | --- |

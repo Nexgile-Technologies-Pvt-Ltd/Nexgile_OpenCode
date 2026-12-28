@@ -19,6 +19,8 @@
  *   it is not kept.
  * - PGE-1: on a document's page of the new screens the drawer lies in the panel of that page (`setAgentSeat`), whose tabs
  *   and edges stand in the place of the drawer's own.
+ * - SHL-6: on a phone the drawer fills the screen, so no page begins behind it: it is closed when the app starts there
+ *   (`beginsOpen`), and goes with the page it was opened on (a link in it, Back, or leaving the page of a document).
  * - `openAgentDrawer` remembers where the focus was, so Escape and the close button give it back.
  *
  * The shortcut is Alt+J (⌥J on a Mac), which no browser of the policy keeps (docs/cloud/supported-browsers.md).
@@ -168,11 +170,20 @@ export function contextKey(context: AgentChatMessageContext | null | undefined):
   return context ? JSON.stringify(context) : ''
 }
 
+/** On a phone it lies over the whole page. */
+const fillsScreen = (): boolean => typeof window !== 'undefined' && window.innerWidth < DRAWER_SHEET_MAX_PX
+
+/** SHL-6: whether the drawer that was open last time is open from the start. */
+const beginsOpen = (wasOpen: boolean): boolean => wasOpen && !fillsScreen()
+
 const kept = readKept()
-let state: AgentDrawerState = { project: null, frame: null, target: null, removed: null, open: kept.open, folded: false, sheet: false, seat: null, width: kept.width, focusRequest: 0, newChatRequest: 0, newChatQuestion: '' }
+let state: AgentDrawerState = { project: null, frame: null, target: null, removed: null, open: beginsOpen(kept.open), folded: false, sheet: false, seat: null, width: kept.width, focusRequest: 0, newChatRequest: 0, newChatQuestion: '' }
 const listeners = new Set<() => void>()
 /** Where the focus was when the drawer opened (given back when it closes). */
 let returnFocus: HTMLElement | null = null
+/** The path of the page it was opened on. */
+let openedOn: string | null = null
+const pathNow = (): string | null => (typeof window === 'undefined' ? null : (window.location?.pathname ?? null))
 /** What the drawer that was closed last was opened from. */
 let askedFrom: HTMLElement | null = null
 /** RVW-4: the frame of a document asks for it: a button of its panel lies behind the drawer until that is closed, and takes the focus once it is drawn. */
@@ -303,12 +314,14 @@ export function openAgentDrawer(opts: { from?: Element | null } = {}): void {
   // a focus inside the drawer is not given back to itself
   if (typeof HTMLElement !== 'undefined' && from instanceof HTMLElement && !from.closest('[data-agent-drawer]')) returnFocus = from
   keep(true, state.width)
+  openedOn = pathNow()
   set({ open: true, folded: false, focusRequest: state.focusRequest + 1 })
 }
 
 /** PGE-1: its tab was reached with the arrow keys, or something in it was asked for: it opens, and the focus stays where it is. */
 export function showAgentDrawer(): void {
   keep(true, state.width)
+  openedOn = pathNow()
   set({ open: true, folded: false })
 }
 
@@ -317,6 +330,7 @@ export function setAgentSeat(seat: AgentDrawerState['seat']): void {
   const was = state.seat
   if (was === seat || (was !== null && seat !== null && typeof was === 'object' && typeof seat === 'object' && was.top === seat.top && was.left === seat.left && was.width === seat.width && was.height === seat.height)) return
   set({ seat })
+  if (seat === null) agentPageLeft()
 }
 
 /** Closes the drawer (an answer that streams goes on) and gives the focus back to where it was, when it still is. */
@@ -343,11 +357,17 @@ function focusOnceBack(button: HTMLElement): void {
 }
 
 /**
- * A link in the drawer was followed. On a phone the drawer fills the screen and would hide where the link leads, so it
- * closes there; the focus belongs to the page then. The chat stays as it is for the next time it opens.
+ * Another page comes: a link in the drawer was followed, the browser went back, or the page of a document closed. On a phone
+ * the drawer fills the screen and would hide that page, so it closes there; the focus belongs to the page then. The chat stays
+ * as it is for the next time it opens.
  */
-export function agentLinkFollowed(): void {
-  if (state.open && !state.folded && window.innerWidth < DRAWER_SHEET_MAX_PX) closeAgentDrawer({ restoreFocus: false })
+export function agentPageLeft(): void {
+  if (state.open && !state.folded && fillsScreen()) closeAgentDrawer({ restoreFocus: false })
+}
+
+/** The browser went back or forward: to another page, or only to another place on the page the drawer was opened on. */
+export function agentWentBack(): void {
+  if (pathNow() !== openedOn) agentPageLeft()
 }
 
 /**
@@ -417,6 +437,6 @@ export function resetAgentDrawer(): void {
   returnFocus = null
   isOpenForPage = false
   // the drawer remembers the last new-chat request it answered: the count goes on
-  state = { project: null, frame: null, target: null, removed: null, open: k.open, folded: false, sheet: false, seat: null, width: k.width, focusRequest: 0, newChatRequest: state.newChatRequest, newChatQuestion: '' }
+  state = { project: null, frame: null, target: null, removed: null, open: beginsOpen(k.open), folded: false, sheet: false, seat: null, width: k.width, focusRequest: 0, newChatRequest: state.newChatRequest, newChatQuestion: '' }
   for (const listener of [...listeners]) listener()
 }

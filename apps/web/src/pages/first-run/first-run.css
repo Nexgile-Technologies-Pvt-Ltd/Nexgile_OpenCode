@@ -83,6 +83,9 @@
   .first-run-card { border: 1px solid CanvasText; }
 }
 
+/* What stands behind a `:has(…)` below ends in a class, not in a tag: these styles stay when somebody goes on to the app, and with
+   a tag each element added there styles every `div` and `label` of the page again (shell/__tests__/has-selectors.test.ts). */
+
 /* Keep the header in flow so a long form scrolls below the brand, even when the tools wrap. */
 [data-shell-frame]:has(form[data-first-run]) > .shell-header {
   position: static;
@@ -108,9 +111,9 @@
     .auth-heading { gap: .25rem; margin-bottom: 0; }
     .auth-title { font-size: clamp(1.5rem, 3.7cqh, 1.875rem); }
     [data-first-run] { gap: clamp(.5rem, 1.6cqh, .875rem); }
-    [data-work-area] label { padding-block: clamp(.375rem, 1cqh, .625rem); }
-    :is(#first-run-name, #first-run-company, button[type='submit']) { min-height: 2.5rem; }
-    > footer { padding-block: .375rem; }
+    .work-area { padding-block: clamp(.375rem, 1cqh, .625rem); }
+    :is(#first-run-name, #first-run-company, .first-run-press) { min-height: 2.5rem; }
+    > .auth-footer { padding-block: .375rem; }
   }
 }
 
@@ -120,14 +123,14 @@
     .auth-side { padding: .5rem 1rem; }
     .auth-card, [data-first-run] { gap: .5rem; }
     [data-work-area] { gap: .25rem; }
-    [data-work-area] > div { gap: .375rem; }
-    [data-work-area] label { padding-block: .375rem; }
+    .work-areas { gap: .375rem; }
+    .work-area { padding-block: .375rem; }
     .auth-description { font-size: .875rem; }
     [data-first-run-other] { min-height: 2rem; }
     .auth-aside { padding-block: 1rem; }
     .first-run-notes { margin-top: 1rem; }
     .first-run-head { padding-block: .875rem; }
-    > footer { padding-block: .25rem; }
+    > .auth-footer { padding-block: .25rem; }
   }
 }
 
@@ -137,8 +140,8 @@
     .auth-card { flex-grow: 1; }
     .auth-panel { grid-template-rows: auto 1fr auto; }
     [data-first-run] { justify-content: space-between; }
-    [data-first-run='personal'] [data-work-area] label { padding-block: clamp(.5rem, 4cqh - 1.25rem, 1.125rem); }
-    :is(#first-run-name, button[type='submit']) { min-height: clamp(2.5rem, 6cqh, 3.25rem); }
+    [data-first-run='personal'] .work-area { padding-block: clamp(.5rem, 4cqh - 1.25rem, 1.125rem); }
+    :is(#first-run-name, .first-run-press) { min-height: clamp(2.5rem, 6cqh, 3.25rem); }
   }
 }
 
@@ -146,7 +149,7 @@
   .auth-page:has(form[data-first-run='create']) {
     .auth-side { padding-block: .5rem; }
     .auth-card, [data-first-run] { gap: .5rem; }
-    [data-work-area] label { padding-block: .375rem; }
+    .work-area { padding-block: .375rem; }
     .auth-description { font-size: .875rem; }
   }
 }
@@ -167,7 +170,7 @@
     .first-run-head, .first-run-row, .first-run-after { padding-block: .5rem; }
     .auth-side { padding: .5rem 1rem; }
     .auth-card, [data-first-run] { gap: .375rem; }
-    [data-work-area] label { padding-block: .25rem; }
-    [data-work-area] > div { gap: .375rem; }
+    .work-area { padding-block: .25rem; }
+    .work-areas { gap: .375rem; }
   }
 }

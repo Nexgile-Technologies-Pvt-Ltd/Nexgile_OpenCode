@@ -65,7 +65,7 @@ export function OneEntry({ area, entry, now, mayChange, isAsked, me, at, refresh
         </p>
       ))}
       {title === null && <p className="text-label">{t('identities.notActive')}</p>}
-      {identity && <p className="text-label text-secondary">{t('identities.changed', { who: identity.changedBy.name === null ? t('undo.somebody') : visible(identity.changedBy.name), at: momentIn(language, Date.parse(identity.changedAt)) })}</p>}
+      {identity && <p className="text-label text-secondary">{t('identities.changed', { who: identity.changedBy.name === null ? t('shell.somebody') : visible(identity.changedBy.name), at: momentIn(language, Date.parse(identity.changedAt)) })}</p>}
       <Said className="mt-2 empty:hidden">{isKept && <Notice kind="good">{t('identities.kept')}</Notice>}</Said>
       <Lingers isShown={mayChange && shows === 'words'}>
         <div className="mt-2 flex flex-wrap gap-3">

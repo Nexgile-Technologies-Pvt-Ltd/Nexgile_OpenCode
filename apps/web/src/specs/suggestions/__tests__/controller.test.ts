@@ -6,10 +6,11 @@
 import { describe, expect, test } from 'bun:test'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { ySyncPlugin } from '@tiptap/y-tiptap'
+import { PlatformApiError } from '@nexgile/platform-client'
 import { N, SPEC_COLLAB_FIELD, specSchema, suggestionsIn, yjsAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
 import { createSuggestModeController, REFUSAL_KEYS, UNREGISTERED_STORAGE_PREFIX } from '../controller'
-import { draftsOf } from '../suggest-remote'
+import { draftsOf, isSuggesting, suggestsRemotely } from '../suggest-remote'
 import { fakeEditor, settle } from './fake-editor'
 
 const KIND: SpecDocumentKind = 'design'
@@ -116,6 +117,32 @@ describe('createSuggestModeController', () => {
     expect(draftsOf(view.state)).toMatchObject([{ status: 'sent', id: 'created1' }])
     controller.disable(editor as never)
     expect(draftsOf(view.state)).toEqual([])
+  })
+
+  test('a commenter whose words wait for the connection: off and on again keeps them, and a second plugin is not made', async () => {
+    const call = (async (id: string) => {
+      if (id === 'specs.suggestions.create') throw new PlatformApiError({ status: 0, code: 'network', message: 'x' })
+      return { items: [], nextCursor: null }
+    }) as never
+    const controller = createSuggestModeController({ client: { call }, storage: null, target: null })
+    const { editor, view, plugins } = fakeEditor(bound())
+    controller.enable(editor as never, ctx('read', []))
+    const plugin = plugins()[0]!
+    ;(plugin.props as { handleTextInput: (...a: unknown[]) => boolean }).handleTextInput(view, 3, 3, ' and log it')
+    controller.disable(editor as never)
+    await settle()
+    expect(draftsOf(view.state)).toMatchObject([{ status: 'refused', text: ' and log it' }])
+    controller.enable(editor as never, ctx('read', []))
+    expect(plugins().filter((p) => p !== plugin && (p as unknown as { key: string }).key.startsWith('specSuggest'))).toEqual([])
+    expect(plugins()).toContain(plugin)
+    expect(draftsOf(view.state)).toHaveLength(1)
+    // given the right to write, the person writes marks; the words that wait are still there
+    controller.enable(editor as never, ctx('write', []))
+    expect(isSuggesting(view.state)).toBe(true)
+    expect(suggestsRemotely(view.state)).toBe(false)
+    expect(draftsOf(view.state)).toMatchObject([{ text: ' and log it' }])
+    controller.disable(editor as never)
+    expect(isSuggesting(view.state)).toBe(false)
   })
 
   test('a writer’s unregistered ids wait in storage per person and document', async () => {

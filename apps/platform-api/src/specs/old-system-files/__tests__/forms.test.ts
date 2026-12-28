@@ -58,6 +58,21 @@ describe('a rule', () => {
     expect(book.get('Evidence')!.slice(1).map((r): unknown[] => [r.B, r.C, r.D, r.E, r.F ?? null])).toEqual([['acme/policies', 'cobol/RATE.cbl', 7, 9, 'a'.repeat(40)], ['acme/policies', 'cobol/RATE.cbl', 12, 12, 'a'.repeat(40)], ['acme/policies', 'cobol/OTHER.cbl', 1, 2, null]])
   })
 
+  test('that somebody calls it wrong stands with it in every form, with their words, and how many there are at the beginning', () => {
+    const said = [
+      { by: 'Expert 3', at: '2026-12-02T09:30:00.000Z', right: '=Late from day 16', codeWrong: false },
+      { by: 'Expert 4', at: '2026-12-03T09:30:00.000Z', right: null, codeWrong: false },
+      { by: null, at: '2026-12-04T09:30:00.000Z', right: '<b>90</b> percent', codeWrong: true },
+    ]
+    const d = data(1, { rules: [rule(0, A, { ref: 'REQ-1', checked: 'agrees', otherwise: said })], differences: [] })
+    inAll(d, 'Somebody says otherwise', 'Expert 3, 2026-12-02 09:30 UTC: This rule is not right. Right is: =Late from day 16', 'Expert 4, 2026-12-03 09:30 UTC: This rule is not right.', 'The code does it wrong. Right is: <b>90</b> percent')
+    for (const [form, text] of Object.entries(read(d))) expect([form, /Rules that somebody calls wrong\W+1\b/.test(text)]).toEqual([form, true])
+    // nobody: not a word of it
+    const nobody = read(data(1, { rules: [rule(0, A, { ref: 'REQ-1', otherwise: [] })], differences: [] }))
+    for (const text of [nobody.pages, nobody.pdf]) expect(text).not.toMatch(/says otherwise|calls wrong/)
+    expect(nobody.excel).not.toContain('calls wrong')
+  })
+
   test('without a handbook that the reader may open, it says so; what is not known has no line at all', () => {
     const [closed, bare] = [rule(0, A, { ref: 'REQ-1', handbook: null, handbookLeftOut: true }), rule(1, A, { ref: 'REQ-2', text: 'It ends.', reason: null, kind: null, checked: null, state: 'read', code: [], handbook: null, tests: [] })]
     inAll(data(1, { rules: [closed], differences: [] }), 'Left out: whoever published this may not open the file')

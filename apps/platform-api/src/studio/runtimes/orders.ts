@@ -1,6 +1,6 @@
 /**
- * Orders for a Runtime (STU-12): a try of a draft (STU-10), its tests (EVL-1), answers for a judge (QUA-1), or what is in a test database
- * (DAT-4), in an area that the Runtime's settings mark as one for tests. Whoever orders calls `makeOrder` in the transaction of the request, and reads what came of it with `readOrder`.
+ * Orders for a Runtime (STU-12): a try of a draft (STU-10), its tests (EVL-1), answers for a judge (QUA-1), what is in a test database
+ * (DAT-4), or a round of simulated users (QUA-4), in an area that the Runtime's settings mark as one for tests. Whoever orders calls `makeOrder` in the transaction of the request, and reads what came of it with `readOrder`.
  *
  * A Runtime takes an order with its next question, which is open most of the time. It names what it works on in every question; after
  * `LEASE_MS` without a word the order is given to the next one. The id of the order is the id of the work, so a Runtime that gets it a
@@ -60,7 +60,7 @@ type Work = StudioLinkOrder extends infer O ? (O extends unknown ? Omit<O, 'id' 
 export type NewOrder = Work & { runtimeId: string; projectId: string; version: number }
 
 /** The first number of the messages that has what an order of this kind needs. One that needs more says so in `linkOf`. */
-export const LINK_OF: Record<StudioLinkOrderKind, number> = { try: 1, tests: 1, judge: 2, tables: 3, text: 6 }
+export const LINK_OF: Record<StudioLinkOrderKind, number> = { try: 1, tests: 1, judge: 2, tables: 3, text: 6, simulate: 8 }
 const linkOf = (work: Work): number => (work.do !== 'try' ? LINK_OF[work.do] : work.chat ? LINK_OF_CHAT : work.pins ? LINK_OF_PINS : 'step' in work.start ? 4 : LINK_OF.try)
 
 const TOO_LARGE: Record<StudioLinkOrderKind, string> = {
@@ -69,7 +69,11 @@ const TOO_LARGE: Record<StudioLinkOrderKind, string> = {
   judge: 'The answers are too large: one measurement',
   tables: 'These entries of the map are too large: one check',
   text: 'This text is too large: one',
+  simulate: 'This round is too large: one order',
 }
+
+/** What our test Runtime does not do, because it has the connections and the models of nobody. */
+const NOT_LENT: Record<Exclude<StudioLinkOrderKind, 'try'>, string> = { tests: 'The tests of a draft run', judge: 'A judge is measured', tables: 'A database is asked', text: 'A text is looked at', simulate: 'Simulated users talk' }
 
 const refuse = (reason: string, message: string): never => {
   throw new ApiError('conflict', message, { details: { reason } })
@@ -92,7 +96,7 @@ export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, or
   // ORG-3: the agents of a unit reach the systems of that unit alone
   if (!(await isUnder(tx, project.unitId, runtime.unitId)) && !(await isUnder(tx, runtime.unitId, project.unitId))) refuse('other_unit', 'This Runtime belongs to another unit than the project. Choose one of the unit of the project, or one of the whole organisation.')
   // a report lets a release be approved, and the locked cases are nobody else's to read
-  if (runtime.isLent && work.do !== 'try') refuse('order_not_taken', `Our test Runtime does tries alone. ${work.do === 'tests' ? 'The tests of a draft run' : work.do === 'judge' ? 'A judge is measured' : work.do === 'text' ? 'A text is looked at' : 'A database is asked'} in a Runtime that your organisation has connected.`)
+  if (runtime.isLent && work.do !== 'try') refuse('order_not_taken', `Our test Runtime does tries alone. ${NOT_LENT[work.do]} in a Runtime that your organisation has connected.`)
   const state = stateOf(runtime, env.now())
   if (state === 'waiting' || state === 'taken_back') refuse('runtime_not_connected', 'This Runtime is not connected. Pair it first.')
   if (state === 'silent' || !('areas' in runtime.said)) refuse('runtime_silent', 'Nothing is heard of this Runtime now. Look whether its program runs and reaches Studio.')

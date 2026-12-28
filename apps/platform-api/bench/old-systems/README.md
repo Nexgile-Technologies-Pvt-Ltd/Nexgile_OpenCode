@@ -200,3 +200,31 @@ The same in the running application, with runner containers and `deepseek-flash`
 | Texts | 120 of 120 read well | 9 stay as they are, 27 go to a person: the code says other numbers, and it does |
 
 From these runs come the numbers in `src/specs/word-changes/estimate.ts`; `estimate.test.ts` holds them to a quarter of what the rest cost.
+
+## A real program through all steps (epic OLD, #1864)
+
+The other measurements use code that was written for them. This one puts a program that people have worked with for years through the steps of
+the page in the running application, with runner containers and `deepseek-flash`: SQL-Ledger 3.0.8, an accounting program in Perl under the GPL,
+as the Ubuntu archive has it. Three of its modules (invoices, payments, reconciliation) and two files with the tables: 5 files, 3,489 lines.
+Nothing of it is in this repository.
+
+| Step | What came | Time | Cost |
+|---|---|---|---|
+| Read and sort | 36 pieces. 22 needed a third agent, none a person. 98 % of the lines are about the business | 3 min | US$0.06 |
+| Write | 3 features and 3 designs, 73 rules: 60 with a number and lines of code, 13 sentences without | 14 min | US$0.22 |
+| Check | 56 of 60 agree with their code, 13 of them after they were written again. 4 wait for a person | 10 min | US$0.19 |
+| Publish | Pages 22 kB, Excel 30 kB, PDF 123 kB with 12 pages, JSON 98 kB | seconds | none |
+| **Together** | With the time until somebody accepted the documents | **28 min** | **US$0.47** |
+
+How to read this:
+
+- **The check finds real mistakes.** One rule said that a price with tax included is divided by 1 plus the rate of the account. The code adds up
+  the rates of all accounts first. The rule was written again, and says so now.
+- **Ten rules that chance picked, read beside the code** by the agent that made this measurement, not by a person who knows accounting: nine are
+  right. One makes a single amount of two, the difference of the rate and the gain or loss.
+- **The steps Compare and Experts were not measured.** There is no old handbook for this program. The grades of the sample came from a script,
+  only to have a figure in the files.
+- The server sent the first proposals back three times, because rules named no lines of code. That is what it is there for.
+- **What it showed about the application** and is repaired: the estimate for sorting was five to fifty times too high, because it rested on small
+  pieces (`src/specs/code-sorts/estimate.ts`); the check did not say that 13 rules name no lines of code; the published files did not say that
+  an expert called a rule wrong; a goal that is missed with every rule graded was told as "at most".

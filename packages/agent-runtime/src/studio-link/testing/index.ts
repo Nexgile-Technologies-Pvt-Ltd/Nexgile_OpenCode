@@ -5,6 +5,7 @@
  */
 import { createHash, createPublicKey, verify } from 'node:crypto'
 import { packPackage } from '@nexgile/agent-spec/release'
+import type { RoundProgress } from '@nexgile/agent-spec/simulate'
 import { type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkOrder, type StudioLinkReleases, type StudioLinkRules, takesOrder, type TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
@@ -39,6 +40,8 @@ export class MadeUpStudio {
   readonly answers = new Map<string, StudioLinkAnswer[]>()
   /** What came of tries while they ran, by order. */
   readonly progress = new Map<string, TryProgress[]>()
+  /** What came of rounds of simulated users while they ran, by order. */
+  readonly rounds = new Map<string, RoundProgress[]>()
   /** What somebody handed in for tries, by its number. */
   readonly handedIn = new Map<string, Uint8Array>()
   /** The drafts of orders; without one, `DRAFT`. */
@@ -108,6 +111,14 @@ export class MadeUpStudio {
     this.waiting.set(order.id, { order, takenUntil: null, tries: 0 })
     this.tell()
     return order.id
+  }
+
+  /** A round that another program has had: with what that one told, as `goingOn` of the real Studio (apps/platform-api/src/studio/rounds/told.ts). */
+  private goingOn(order: Extract<StudioLinkOrder, { do: 'simulate' }>): StudioLinkOrder {
+    const told = this.rounds.get(order.id) ?? []
+    const done = [...new Map(told.flatMap(({ talks }) => talks).map((talk) => [talk.place, talk])).values()].map(({ place, result, failures }) => ({ place, wrong: result === 'not_good' ? (failures[0]?.message ?? null) : null }))
+    const spentUsd = told.map(({ spentUsd }) => spentUsd).toSorted((a, b) => Number(b) - Number(a))[0] ?? '0'
+    return { ...order, round: { ...order.round, done, spentUsd } }
   }
 
   /** Nobody waits for it any more. */
@@ -206,7 +217,10 @@ export class MadeUpStudio {
     if (what === 'package') return order?.takenUntil && order.order.do !== 'judge' ? new Response(this.drafts.get(name!) ?? (DRAFT.ok ? DRAFT.archive : null)) : refuse(404, 'not_found')
     if (what === 'progress') {
       // of an order that was stopped it hears how it ended
-      if (order?.takenUntil || this.stopped.has(name!)) this.progress.set(name!, [...(this.progress.get(name!) ?? []), JSON.parse(body) as TryProgress])
+      const isTaken = order?.takenUntil || this.stopped.has(name!)
+      const told = JSON.parse(body) as TryProgress | RoundProgress
+      if (isTaken && 'talks' in told) this.rounds.set(name!, [...(this.rounds.get(name!) ?? []), told])
+      else if (isTaken) this.progress.set(name!, [...(this.progress.get(name!) ?? []), told as TryProgress])
       return new Response(null, { status: 204 })
     }
     if (what === 'answer') {
@@ -249,7 +263,7 @@ export class MadeUpStudio {
           if (orders.length >= ask.free || ask.busy.includes(one.order.id) || !takesOrder(ask.takes, one.order.do)) continue
           if (one.takenUntil !== null && one.takenUntil >= now) continue
           Object.assign(one, { takenUntil: now + LEASE_MS, tries: one.tries + 1 })
-          orders.push(one.order)
+          orders.push(one.order.do === 'simulate' && one.tries > 1 ? this.goingOn(one.order) : one.order)
         }
         const releases = ask.takes.includes('releases') && ask.releases !== this.releases.digest && !(ask.releases === null && this.releases.releases.length === 0) ? this.releases : null
         const rules = ask.takes.includes('rules') && this.rules !== null && ask.rules !== this.rules.digest ? this.rules : null
