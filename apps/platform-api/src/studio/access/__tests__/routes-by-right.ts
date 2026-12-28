@@ -9,12 +9,12 @@ import type { Action } from '../../../authz/actions.ts'
 export const NEEDS: Record<StudioProjectRight, string> = {
   look: `
     access.get locks.list projects.get versions.list versions.sittings versions.get versions.files versions.file versions.package versions.download versions.compare store.origin texts.ofProject git.get
-    map.list map.reviewers map.get map.history map.source tables.asked tables.places tables.work tests.get tests.files tests.cases caseTests.list caseTests.get testReports.list testReports.get testReports.file judges.ofProject tries.list tries.look tries.input tryFiles.list releases.page releases.list releases.get releases.file pipeline.tests pipeline.release`,
+    map.list map.reviewers map.get map.history map.source tables.asked tables.places tables.work tests.get tests.files tests.cases caseTests.list caseTests.get testReports.list testReports.get testReports.file judges.ofProject tries.list tries.look tryPins.list tries.input tryFiles.list releases.page releases.list releases.get releases.file pipeline.tests pipeline.release`,
   change: `
     locks.ask projects.update versions.save versions.restore store.take texts.take notes.people git.look git.decide map.drafts map.compare map.serviceFile map.checks tables.ask tables.stop documents.read
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
     judges.use judges.measure judges.stop caseTests.take caseTests.decline
-    tests.make tests.createSet tests.lookPast tests.keepPast tries.start tries.say tries.stop tryFiles.add tryFiles.text tryFiles.delete releases.ask releases.withdraw releases.addReport releases.runTests releases.stopTests pipeline.send pipeline.check`,
+    tests.make tests.createSet tests.lookPast tests.keepPast tries.start tries.say tries.stop tryFiles.add tryFiles.text tryFiles.delete tryPins.add tryPins.delete releases.ask releases.withdraw releases.addReport releases.runTests releases.stopTests pipeline.send pipeline.check`,
   release: `
     locks.lock locks.unlock map.settings map.decide map.approve tests.updateSet tests.deleteSet tests.decide tests.lock releases.approve releases.refuse releases.allow releases.statement releases.sign releases.takeBack`,
   manage: `access.open access.find access.add access.change access.remove units.placeProject git.connect git.disconnect projects.delete projects.bringBack`,
