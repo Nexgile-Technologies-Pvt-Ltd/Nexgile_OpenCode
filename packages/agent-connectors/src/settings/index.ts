@@ -18,3 +18,16 @@ export function fieldProblems({ name, settings = {}, addresses, sign_in }: Pick<
   }
   return problems
 }
+
+export interface ExampleSettings {
+  app: string
+  sign_in: 'key' | { program: { client_id: string } } | { person: { client_id: string } }
+  fields?: Record<string, string>
+}
+
+/** Settings in the right form, to be filled in: the first way to sign in that the system has, and each field with its example. */
+export function exampleSettings({ id, sign_in, settings = {} }: Pick<AppDescription, 'id' | 'sign_in' | 'settings'>): ExampleSettings {
+  const client = { client_id: 'the-id-of-your-program' }
+  const fields = Object.entries(settings).map(([field, { example }]) => [field, example] as const)
+  return { app: id, sign_in: sign_in.key ? 'key' : sign_in.program ? { program: client } : { person: client }, ...(fields.length > 0 && { fields: Object.fromEntries(fields) }) }
+}

@@ -4,6 +4,7 @@
  */
 import { z } from 'zod'
 import { connectorsOf, type Connectors, type ConnectorsParts } from '@nexgile/agent-runtime/connectors'
+import { appSettingsSchema } from '@nexgile/agent-runtime/connectors/app'
 import { HttpSettingsSchema } from '@nexgile/agent-runtime/connectors/http'
 import { McpSettingsSchema } from '@nexgile/agent-runtime/connectors/mcp'
 import { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
@@ -45,6 +46,8 @@ export const connectionsSchema = z
       .discriminatedUnion(
         'kind',
         [
+          // a system of the catalogue: its addresses and requests stand there (docs/agents/ready-connections.md)
+          z.strictObject({ kind: z.literal('app'), settings: appSettingsSchema(), secret, test: testOrWorlds }),
           z.strictObject({ kind: z.literal('http'), settings: HttpSettingsSchema, secret, test: testOrWorlds }),
           z.strictObject({ kind: z.literal('mcp'), settings: McpSettingsSchema, secret, test: testOrWorlds }),
           z.strictObject({ kind: z.literal('servicenow'), settings: ServiceNowSettingsSchema, secret, test: testOrWorlds }),
@@ -53,7 +56,7 @@ export const connectionsSchema = z
           // a program of the customer: it comes to the Runtime with an access key, and gets for each function the secrets that stand here
           z.strictObject({ kind: z.literal('worker'), settings: WorkerSettingsSchema.prefault({}), secrets: z.record(z.string().regex(WORKER_SECRET), outerPlace).default({}), test: testOrWorlds }),
         ],
-        { error: 'is not a kind of connection that this version knows: http, mcp, servicenow, sharepoint, sql or worker' },
+        { error: 'is not a kind of connection that this version knows: app, http, mcp, servicenow, sharepoint, sql or worker' },
       )
       .superRefine((connection, ctx) => {
         if (connection.kind === 'worker') return checkWorker(connection, ctx)
@@ -61,6 +64,7 @@ export const connectionsSchema = z
         const signsIn = !('sign_in' in settings && settings.sign_in === 'none')
         if (signsIn && place === undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: `is missing: ${SECRET_PLACES}` })
         if (!signsIn && place !== undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: 'is never sent, because "sign_in" is none' })
+        if (connection.kind === 'app' && connection.settings.made_up !== undefined && connection.test !== true) ctx.addIssue({ code: 'custom', path: ['settings', 'made_up'], message: 'leads to a made-up copy of the system. Write "test: true" beside "settings", so that nobody takes it for the real one' })
       }),
   )
   .superRefine((all, ctx) => {
@@ -95,6 +99,7 @@ export function checkSwitches({ connections, features }: { connections: readonly
   // after a mistake in one of the two it is not in its form yet, and that mistake is said first
   if (!Array.isArray(connections) || !Array.isArray(features) || features.includes('connections')) return
   for (const { name, kind, settings } of connections) {
+    if (kind === 'app') ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a ready connection, and those are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
     if (kind !== 'sql' || BEFORE_THE_SWITCH.includes(settings.system as string)) continue
     ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', 'system'], message: 'is one of the new databases, which are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
   }
@@ -119,7 +124,7 @@ export interface TestWorlds {
 
 export interface ConnectionSettings {
   name: string
-  kind: 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'sql' | 'worker'
+  kind: 'app' | 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'sql' | 'worker'
   settings: JsonObject
   /** A draft that somebody tries may reach it as it is: the settings say `test: true`, or the program is one for development. */
   forTests: boolean

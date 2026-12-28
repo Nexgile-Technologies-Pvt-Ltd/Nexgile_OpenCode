@@ -3,9 +3,12 @@
  * is a version of its own, `1.0.0-dev.<number>`, because a release never changes. Open runs stay with theirs.
  */
 import { createHash } from 'node:crypto'
+import { stringify } from 'yaml'
+import { APPS } from '@nexgile/agent-connectors/all'
+import { exampleSettings } from '@nexgile/agent-connectors/settings'
 import { digestPackage, keySigner, signRelease } from '@nexgile/agent-spec/release'
 import { bytesOfDraft } from '@nexgile/agent-spec/files'
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { AgentPackage, Connection } from '@nexgile/agent-spec/schema'
 import { CommandError } from '../exit.ts'
 import { MEMORY, type Finding, type Hidden } from '../findings.ts'
 import { checkFolder, openPackage } from '../folder.ts'
@@ -20,6 +23,11 @@ const EXAMPLES: Record<string, string> = {
   http: '{ kind: http, settings: { url: "http://127.0.0.1:8080", sign_in: none } }',
   mcp: '{ kind: mcp, settings: { url: "http://127.0.0.1:8080/mcp", sign_in: none } }',
   sql: '{ kind: sql, settings: { system: postgresql, host: 127.0.0.1, database: orders, user: reader, tls: "off" }, secret: { env: ORDERS_PASSWORD } }',
+}
+
+function exampleFor({ kind, app }: Partial<Connection> = {}): string {
+  if (kind !== 'app' || app === undefined || !Object.hasOwn(APPS, app)) return EXAMPLES[kind ?? 'http'] ?? EXAMPLES.http!
+  return stringify({ kind, settings: exampleSettings(APPS[app]!), secret: { env: `${app.toUpperCase().replaceAll('-', '_')}_KEY` } }, { collectionStyle: 'flow', lineWidth: 0 }).trim()
 }
 
 export interface Source {
@@ -108,7 +116,8 @@ export class Deployer {
         ...(missingConnections.length === 0 ? [] : [
           `The package uses ${listed(missingConnections, 'connection')}. Say in ${this.settingsFile} where to find ${missingConnections.length === 1 ? 'it' : 'them'}, for example:`,
           'connections:',
-          ...missingConnections.map((name) => `  ${name}: ${EXAMPLES[pkg.connections?.connections[name]?.kind ?? 'http'] ?? EXAMPLES.http}`),
+          ...missingConnections.map((name) => `  ${name}: ${exampleFor(pkg.connections?.connections[name])}`),
+          ...(missingConnections.some((name) => pkg.connections?.connections[name]?.kind === 'app') ? ['features: [connections]'] : []),
         ]),
       ])
     }

@@ -294,7 +294,7 @@ export const CONNECTION_PLACES: readonly Place[] = [
     file: 'packages/adk/src/cli/dev/test-runs.ts',
     what: 'Whether a test at a terminal brings all that stands behind it, so that nothing has to be set up.',
     knows: has((name) => `\\[(?:'\\w+', )*'${name}'(?:, '\\w+')*\\]\\.includes\\(`),
-    nothing: { for: ['http', 'mcp', 'sql', 'servicenow', 'worker'], because: 'a system has to be there for a test' },
+    nothing: { for: ['http', 'mcp', 'sql', 'servicenow', 'worker', 'app'], because: 'a system has to be there for a test' },
   },
   // --- The Runtime ---
   {
@@ -331,7 +331,7 @@ export const CONNECTION_PLACES: readonly Place[] = [
     file: 'apps/agent-runtime/src/package-tests/bench.ts',
     what: 'What stands behind it in a test when that is not a made-up system with a world for each test.',
     knows: or(compared, inside('const IN_TEST')),
-    nothing: { for: ['http', 'mcp', 'sql', 'servicenow'], because: 'the settings of the test name a made-up system' },
+    nothing: { for: ['http', 'mcp', 'sql', 'servicenow', 'app'], because: 'the settings of the test name a made-up system' },
   },
   { file: 'infra/dev', what: 'A made-up service that refuses what the real one refuses, with the address of the page that says so. `agents:dev` starts it.', knows: has((name) => `\\b${name}\\b`) },
   // --- Studio, and the pages ---

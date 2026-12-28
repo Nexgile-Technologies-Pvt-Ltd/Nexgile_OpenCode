@@ -23,7 +23,7 @@ import { HttpWay, type HttpWayOptions, type OpenSystem } from '../http/way.ts'
 import { outputSchemaOf } from '../output.ts'
 import { entriesIn, entryIn, outputFrom, refusedBehind, type Run, versionIn } from './answer.ts'
 import { boundProblem } from './bounds.ts'
-import { type Apps, type OpenApp, openAppSchema } from './settings.ts'
+import { actionIn, type Apps, type OpenApp, openAppSchema } from './settings.ts'
 import { uuidOf, valuesOf } from './values.ts'
 
 /** A list that never ends would keep a run for nothing. */
@@ -254,12 +254,6 @@ function operationOf(kind: 'read' | 'write', operation: JsonObject): Operation {
   const result = (kind === 'read' ? ReadOperationSchema : WriteOperationSchema).safeParse(operation)
   if (!result.success) throw new TypeError(`The operation is no ${kind} of a ready connection: ${result.error.issues[0]!.path.join('.')} ${result.error.issues[0]!.message}`)
   return result.data
-}
-
-/** The action in the version that the package was tested with. */
-function actionIn(app: AppDescription, { action, version }: Pick<Operation, 'action' | 'version'>): ActionDescription | null {
-  const all = Object.hasOwn(app.actions, action) ? [app.actions[action]!, ...(Object.hasOwn(app.older ?? {}, action) ? app.older![action]! : [])] : []
-  return all.find((one) => one.version === version) ?? null
 }
 
 /** A request that cannot be made from this input says which field it is. */

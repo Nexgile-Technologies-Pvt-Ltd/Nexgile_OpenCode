@@ -238,6 +238,7 @@ export function runtimeSettings(place: Place, file: DevFile, { port, database, m
         ...(own.features === undefined ? {} : { features: own.features }),
         ...(own.connections === undefined ? {} : { connections: own.connections }),
         ...(own.events === undefined ? {} : { events: own.events }),
+        ...(own.features === undefined ? {} : { features: own.features }),
         roles: Object.fromEntries(ROLES.map((role) => [role, { people: PEOPLE }])),
       },
     },
