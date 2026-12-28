@@ -668,6 +668,15 @@
     &:hover { background: var(--fill-hover); }
     &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
     &[data-kind=part], &[data-kind=more] { padding-inline-start: calc(var(--at) + .25rem); }
+    /* a heading of the tree of the knowledge files, with what it holds below it */
+    &[data-kind=group] {
+      color: var(--text-tertiary);
+      font-size: var(--fs-label-sm);
+      font-weight: 500;
+
+      &:not(:first-child) { margin-block-start: .5rem; }
+      & > .tree-arrow { inset-inline: auto .25rem; }
+    }
     /* found only for what is below it */
     &[data-on-the-way] > .tree-name { color: var(--text-tertiary); }
     &[aria-current=location] { color: var(--foreground); font-weight: 600; }
@@ -764,6 +773,60 @@
   }
 }
 
+/* A file or a connected source needs somebody (`bad`, `wait`), or is on its way (`quiet`): the words stand in its title */
+.tree-sign {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: none;
+  margin-inline-end: .25rem;
+  color: var(--text-secondary);
+
+  & > svg { width: 1rem; height: 1rem; }
+  &[data-tone=bad] { color: var(--destructive-text); }
+  &[data-tone=wait] { color: var(--info-text); }
+}
+.tree-sign[data-tone=quiet] > svg,
+.document-tree > [data-kind=waiting] > .tree-icon,
+.tree-reading-ring { animation: tree-turn 1.2s linear infinite; }
+@keyframes tree-turn { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) {
+  .tree-sign[data-tone=quiet] > svg,
+  .document-tree > [data-kind=waiting] > .tree-icon,
+  .tree-reading-ring { animation: none; }
+}
+
+/* How many files are on their way */
+.tree-reading {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  padding: .25rem .375rem;
+  color: var(--text-secondary);
+  font-size: var(--fs-label-sm);
+}
+.tree-reading-ring {
+  width: .75rem;
+  height: .75rem;
+  flex: none;
+  border: 2px solid var(--border);
+  border-block-start-color: var(--accent-solid);
+  border-radius: 50%;
+}
+
+/* What the files say to a search stands in the middle: only on a phone does the tree lie over it */
+.tree-passages {
+  display: none;
+  min-height: 2.75rem;
+  align-items: center;
+  padding-inline: .375rem;
+  color: var(--accent-text);
+  font-size: var(--fs-label-sm);
+  font-weight: 500;
+
+  [data-phone] & { display: flex; }
+}
+
 /* It takes room only while somebody is at the row */
 .tree-menu {
   position: relative;
@@ -809,6 +872,25 @@
 }
 
 /* On paper the text stands alone, at its whole length (print.css has the rules for every page) */
+/* Files from the computer are over the page (KNW-1): it says over the text where they go */
+.knowledge-drop {
+  position: sticky;
+  z-index: 2;
+  display: grid;
+  height: 6rem;
+  margin-block-end: -6rem;
+  border: 2px dashed var(--accent-solid);
+  border-radius: .75rem;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-weight: 600;
+  inset-block-start: .5rem;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  place-items: center;
+  text-align: center;
+}
+
 @media print {
   .project-page-whole,
   .document-frame,

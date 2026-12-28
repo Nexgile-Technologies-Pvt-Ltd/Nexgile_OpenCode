@@ -35,7 +35,7 @@ import { FileLabels } from './FileLabels'
 import { TrustBadge } from './FileTrust'
 import { ValidityBadge } from './FileValidity'
 import { WithdrawnBadge, WithdrawnReason } from './FileWithdrawn'
-import { KnowledgePreview, type KnowledgePreviewClient } from './KnowledgePreview'
+import { KnowledgePreview, type KnowledgePreviewClient, type KnowledgePreviewProps } from './KnowledgePreview'
 import { KnowledgeTextView } from './KnowledgeText'
 import { knowledgeDownloadPath } from './model'
 import { OpenAtSource } from './OpenAtSource'
@@ -89,7 +89,7 @@ export default function KnowledgeFilePage({ projectKey, fileId, client = platfor
   )
 }
 
-interface FileTextProps {
+export interface FileTextProps {
   detail: KnowledgeFileDetail
   text: KnowledgeText
   read: ReturnType<typeof useKnowledgeText>
@@ -98,9 +98,45 @@ interface FileTextProps {
   /** The version the address names. */
   asked: number | null
   client: KnowledgePreviewClient
+  /** KNW-1: the page of the file, which shows also what is not a PDF as it looks, and where the text of a scanned page is corrected. */
+  look?: Pick<KnowledgePreviewProps, 'canManage' | 'person' | 'onCorrected'>
 }
 
-function FileText({ detail, text, read, projectKey, passageId, asked, client }: FileTextProps) {
+/** The file's version, what is said of it, and its content. */
+function FileText(props: FileTextProps) {
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language || 'en'
+  const org = useCurrentOrg()
+  const { detail: { file, versions }, text } = props
+  const isDownloadable = versions.find((v) => v.version === text.version)?.downloadable === true
+  return (
+    <>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-label-sm">
+        <span data-knowledge-file-version={text.version}>{t('specs.sources.version', { version: formatNumber(text.version, { locale }) })}</span>
+        {isDownloadable && (
+          <a href={knowledgeDownloadPath(org.orgId, file.id, text.version)} className={LINK} aria-label={t('specs.knowledge.preview.downloadOf', { name: file.name })} data-knowledge-file-download="">
+            {t('specs.knowledge.versions.download')}
+          </a>
+        )}
+        {file.trust && <TrustBadge level={file.trust.level} />}
+        <OpenAtSource file={file} className={`inline-flex items-center gap-1 ${LINK}`} />
+        {file.validity && <ValidityBadge mark={file.validity} />}
+        {file.withdrawn && (
+          <>
+            <WithdrawnBadge mark={file.withdrawn} />
+            <WithdrawnReason mark={file.withdrawn} />
+          </>
+        )}
+      </div>
+      <FileSource name={file.name} source={file.source} withdrawn={file.withdrawn != null} canManage={false} locale={locale} openedElsewhere={file.atSource !== undefined} />
+      <FileLabels file={file} busy={false} locale={locale} />
+      <FileContent {...props} />
+    </>
+  )
+}
+
+/** What the file says: a PDF as it looks, the text as agents read it, and the passage that the address names, marked. */
+export function FileContent({ detail, text, read, projectKey, passageId, asked, client, look }: FileTextProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const org = useCurrentOrg()
@@ -108,7 +144,11 @@ function FileText({ detail, text, read, projectKey, passageId, asked, client }: 
   const { passage } = text
   const shown = versions.find((v) => v.version === text.version)
   // the pages of a PDF are what it looks like; the preview of any other type has no place to go to
-  const isPdf = shown?.downloadable === true && knowledgePreviewKind(shown.contentType) === 'pdf'
+  const kind = shown?.downloadable === true ? knowledgePreviewKind(shown.contentType) : null
+  const isPdf = kind === 'pdf'
+  const canLook = look !== undefined && (kind === 'markdown' || kind === 'html')
+  const [isLooking, setLooking] = useState(false)
+  const looks = isPdf || (look !== undefined && kind === 'image') || (canLook && isLooking)
   const mark = useMemo(() => (isPdf ? pdfMark(passage) : null), [isPdf, passage])
   /** Where the sentence is on the PDF's pages: not known yet, on none, or on this one. */
   const [onPage, setOnPage] = useState<number | null | undefined>(undefined)
@@ -139,25 +179,6 @@ function FileText({ detail, text, read, projectKey, passageId, asked, client }: 
 
   return (
     <>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-label-sm">
-        <span data-knowledge-file-version={text.version}>{t('specs.sources.version', { version: number(text.version) })}</span>
-        {download && (
-          <a href={download} className={LINK} aria-label={t('specs.knowledge.preview.downloadOf', { name: file.name })} data-knowledge-file-download="">
-            {t('specs.knowledge.versions.download')}
-          </a>
-        )}
-        {file.trust && <TrustBadge level={file.trust.level} />}
-        <OpenAtSource file={file} className={`inline-flex items-center gap-1 ${LINK}`} />
-        {file.validity && <ValidityBadge mark={file.validity} />}
-        {file.withdrawn && (
-          <>
-            <WithdrawnBadge mark={file.withdrawn} />
-            <WithdrawnReason mark={file.withdrawn} />
-          </>
-        )}
-      </div>
-      <FileSource name={file.name} source={file.source} withdrawn={file.withdrawn != null} canManage={false} locale={locale} openedElsewhere={file.atSource !== undefined} />
-      <FileLabels file={file} busy={false} locale={locale} />
       {!text.kept && asked !== null && (
         <div data-knowledge-file-not-kept={asked}>
           <Notice tone="info">{t(text.total > 0 ? 'specs.knowledge.file.versionNotKept' : 'specs.knowledge.file.versionNoText', { asked: number(asked), version: number(text.version) })}</Notice>
@@ -197,19 +218,25 @@ function FileText({ detail, text, read, projectKey, passageId, asked, client }: 
             {t(withText ? 'specs.knowledge.file.hideText' : 'specs.knowledge.file.showText')}
           </SecondaryButton>
         )}
+        {canLook && (
+          <SecondaryButton onClick={() => setLooking((on) => !on)} aria-expanded={isLooking} data-knowledge-look-toggle="">
+            {t(isLooking ? 'specs.knowledge.preview.hide' : 'specs.knowledge.preview.show')}
+          </SecondaryButton>
+        )}
       </div>
-      <div className={isPdf && withText ? 'grid min-w-0 gap-4 xl:grid-cols-2' : 'min-w-0'}>
-        {isPdf && (
+      <div className={isPdf && withText ? 'grid min-w-0 gap-4 xl:grid-cols-2' : looks ? 'flex min-w-0 flex-col gap-4' : 'min-w-0'}>
+        {looks && (
           <KnowledgePreview
             orgId={org.orgId}
             client={client}
-            file={{ ...file, contentType: shown!.contentType, sizeBytes: shown!.sizeBytes, currentVersion: text.version, readingReport: [] }}
+            file={{ ...file, contentType: shown!.contentType, sizeBytes: shown!.sizeBytes, currentVersion: text.version, readingReport: look && text.version === file.currentVersion ? file.readingReport : [] }}
             downloadHref={download!}
             locale={locale}
             startPage={passage?.page ?? null}
             mark={mark}
             onMark={setOnPage}
             onProblem={onProblem}
+            {...look}
           />
         )}
         {withText &&

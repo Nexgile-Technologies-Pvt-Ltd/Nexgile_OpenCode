@@ -50,11 +50,13 @@ interface Frame {
   slots: Partial<Record<FrameSlot, HTMLElement | null>>
   /** Shows the tab This page, because something in it was asked for. */
   reveal(by?: RevealedBy): void
+  /** Shows the tree, because something in it was asked for (KNW-1). */
+  showTree(): void
 }
 const FrameContext = createContext<Frame | null>(null)
 
 /** The frame around, or null on a screen of before. */
-export function useDocumentFrame(): Pick<Frame, 'reveal'> | null {
+export function useDocumentFrame(): Pick<Frame, 'reveal' | 'showTree'> | null {
   return useContext(FrameContext)
 }
 
@@ -84,10 +86,12 @@ export interface DocumentFrameProps {
   tree: ReactNode
   /** A table, a plan or a source text uses all of the room; a text has lines that can be read. */
   isWide?: boolean
+  /** Nothing is open yet: a phone, which shows one part at a time, begins with the tree (KNW-1). */
+  isTreeFirst?: boolean
   children: ReactNode
 }
 
-export function DocumentFrame({ label, tree, isWide = false, children }: DocumentFrameProps) {
+export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false, children }: DocumentFrameProps) {
   const { t } = useTranslation()
   const id = useId()
   const userId = useSession().session?.user.id ?? null
@@ -115,6 +119,9 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   const isAgentOpen = hasAgent && drawer.open && !drawer.folded
   const fit = fitFrame(page, { ...choice, panel: { ...choice.panel, isOpen: choice.panel.isOpen || isAgentOpen || isPageAsked } }, over)
   const { isPhone } = fit
+  useBeforePaint(() => {
+    if (isTreeFirst && isPhone) setOver('tree')
+  }, [isTreeFirst, isPhone])
   const tab: PanelTab = isAgentOpen && !isPageAsked ? 'agent' : 'page'
   const isPanelShown = fit.panel.place === 'beside' || fit.panel.place === 'over'
   const isTreeShown = fit.tree.place === 'beside' || fit.tree.place === 'over'
@@ -132,11 +139,13 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   /** The other tab was chosen: the drawer closes, and the panel stays. */
   const isSwitching = useRef(false)
 
-  const openTree = () => {
+  const openTree = useCallback(() => {
+    const { fit: at, userId: who } = now.current
+    if (at.tree.place === 'beside' || at.tree.place === 'over') return
     focusNext.current = 'tree'
-    if (canStand(fit.tree.place, page, 'tree')) chooseFrame(userId, 'tree', { isOpen: true })
+    if (canStand(at.tree.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'tree')) chooseFrame(who, 'tree', { isOpen: true })
     else setOver('tree')
-  }
+  }, [])
   const foldTree = (giveFocus = true) => {
     if (giveFocus) focusNext.current = 'treeToggle'
     if (fit.tree.place === 'beside') chooseFrame(userId, 'tree', { isOpen: false })
@@ -303,7 +312,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   }, [])
   const [menu] = useState(() => new DocumentMenu())
   const [alerts] = useState(() => new PageList<DocumentAlert>())
-  const context = useMemo<Frame>(() => ({ slots, reveal: showPage }), [slots, showPage])
+  const context = useMemo<Frame>(() => ({ slots, reveal: showPage, showTree: openTree }), [slots, showPage, openTree])
 
   // LIV-4: while the agent works out of sight, its button says so
   const works = useAgentWorks(drawer.project) && !isAgentShown

@@ -41,6 +41,7 @@ const ThemePage = lazy(() => import('./feedback/ThemePage'))
 const CompareCasesPage = lazy(() => import('./feedback/CompareCasesPage'))
 const ThemesPage = lazy(() => import('./feedback/ThemesPage'))
 const KnowledgePage = lazy(() => import('./knowledge/KnowledgePage'))
+const KnowledgeScreen = lazy(() => import('./knowledge/KnowledgeScreen'))
 const LibrarySkillPage = lazy(() => import('./skills-library/LibrarySkillPage'))
 const SkillsLibraryPage = lazy(() => import('./skills-library/SkillsLibraryPage'))
 const StandardsPage = lazy(() => import('./standards/StandardsPage'))
@@ -279,9 +280,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'history':
       return <ProjectHistoryPage key={route.key} projectKey={route.key} />
     case 'knowledge':
-      return <KnowledgePage key={route.key} projectKey={route.key} />
+      return newScreens ? <KnowledgeScreen key={`${route.key}/knowledge`} projectKey={route.key} /> : <KnowledgePage key={route.key} projectKey={route.key} />
     case 'knowledgeFile':
-      return <KnowledgeFilePage key={`${route.key}/knowledge/${route.fileId}`} projectKey={route.key} fileId={route.fileId} />
+      // on the new screens a file opens beside the others (KNW-1)
+      return newScreens ? <KnowledgeScreen key={`${route.key}/knowledge`} projectKey={route.key} fileId={route.fileId} /> : <KnowledgeFilePage key={`${route.key}/knowledge/${route.fileId}`} projectKey={route.key} fileId={route.fileId} />
     case 'orgKnowledgeFile':
       return <KnowledgeFilePage key={route.fileId} projectKey={null} fileId={route.fileId} />
     case 'ask':

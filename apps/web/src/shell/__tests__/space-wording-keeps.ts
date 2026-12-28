@@ -372,6 +372,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.knowledge.mail.whoChanges': 'team',
   // the customer's organisation at Microsoft
   'specs.knowledge.places.closed.rights': 'otherSpace',
+  // the owner of a personal space may connect a system
+  'specs.knowledge.source.cannotConnect': 'team',
   'specs.knowledge.sources.countedOther_one': 'team',
   'specs.knowledge.sources.countedOther_other': 'team',
   'specs.knowledge.sources.question.whoDecides': 'team',

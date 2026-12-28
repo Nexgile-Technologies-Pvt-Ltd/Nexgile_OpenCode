@@ -16,12 +16,15 @@ export function joinParts(a: KnowledgeText['parts'], b: KnowledgeText['parts']):
   return [...new Map([...a, ...b].map((p) => [p.part, p])).values()].sort((x, y) => x.part - y.part)
 }
 
-export function useKnowledgeText(client: Pick<PlatformClient, 'call'>, orgId: string, fileId: string, { version, passage }: KnowledgePlace) {
+/** `known`: the page has the file already, and only its text is read (KNW-1). */
+export function useKnowledgeText(client: Pick<PlatformClient, 'call'>, orgId: string, fileId: string, { version, passage }: KnowledgePlace, known: KnowledgeFileDetail | null = null) {
   const [state, setState] = useState<FileTextState>({ status: 'loading' })
   const [loading, setLoading] = useState<TextLoading>(null)
   const [problem, setProblem] = useState<unknown>(null)
   const [target, setTarget] = useState<{ part: number; round: number } | null>(null)
   const round = useRef(0)
+  const has = useRef(known)
+  has.current = known
 
   const load = useCallback(async () => {
     const mine = ++round.current
@@ -31,7 +34,7 @@ export function useKnowledgeText(client: Pick<PlatformClient, 'call'>, orgId: st
     try {
       const params = { orgId, fileId }
       const query = { ...(version ? { version } : {}), ...(passage ? { passage } : {}) }
-      const [detail, text] = await Promise.all([client.call('specs.knowledge.get', { params }), client.call('specs.knowledge.text', { params, query })])
+      const [detail, text] = await Promise.all([has.current ?? client.call('specs.knowledge.get', { params }), client.call('specs.knowledge.text', { params, query })])
       if (mine !== round.current) return
       setState({ status: 'ready', detail, text })
       setTarget(text.passage?.start ? { part: text.passage.start.part, round: 0 } : null)
