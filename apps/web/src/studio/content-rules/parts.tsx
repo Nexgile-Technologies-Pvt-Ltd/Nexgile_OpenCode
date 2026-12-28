@@ -36,13 +36,14 @@ export function Card({ title, name, aside, children }: { title: string; name: st
   )
 }
 
-/** A refusal as a notice in the page, and a lost connection as everywhere else. */
-export function Refused({ error, problemOf = rulesProblem }: { error: unknown; problemOf?: ProblemOf }) {
+/** A refusal as a notice in the page, and a lost connection as everywhere else. `stays`: that too, because the button to try again stands beside it. */
+export function Refused({ error, problemOf = rulesProblem, stays = false }: { error: unknown; problemOf?: ProblemOf; stays?: boolean }) {
   const { t } = useTranslation()
   if (error === null) return null
   const problem = problemOf(t, error)
   if ('text' in problem) return <Notice><p data-rules-refused="">{problem.text}</p></Notice>
-  return problem.silent ? null : <RequestError problem={problem} />
+  if (problem.silent) return null
+  return stays ? <Notice><p data-rules-refused="">{t(problem.key, problem.values)}</p></Notice> : <RequestError problem={problem} />
 }
 
 /** A dialog that changes one part of the draft. `change`: null when something is wrong with it, and then the dialog has said so. */
@@ -94,7 +95,7 @@ export function Choice<T extends string>({ label, value, options, onChange, name
   return (
     <div className={`flex min-w-0 flex-col gap-1 ${className}`}>
       <label htmlFor={id} className={hidesLabel ? 'sr-only' : LABEL}>{label}</label>
-      <select id={id} value={value} onChange={(event) => { if (event.target.value !== '') onChange(event.target.value as T) }} className={`${SELECT} ${isLong ? 'select-long-label' : ''}`} disabled={disabled} data-rules-choice={name}>
+      <select id={id} value={value} onChange={(event) => { if (event.target.value !== '') onChange(event.target.value as T) }} className={`${SELECT} ${isLong ? 'select-long-label max-md:[--select-line:2.625rem]' : ''}`} disabled={disabled} data-rules-choice={name}>
         {options.map(([one, words]) => <option key={one} value={one} disabled={one === '' ? true : undefined}>{words}</option>)}
       </select>
     </div>

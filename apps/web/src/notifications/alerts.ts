@@ -48,6 +48,22 @@ export interface AlertDeps {
 
 export type AlertKind = 'toast' | 'browser' | null
 
+/** A space of the person: what its address and its name are. */
+interface AlertSpace {
+  slug: string
+  name: string
+}
+
+/**
+ * What an alert is about, with the name of its space when that is not the one in front of the person: a project's name alone
+ * ("POL") could be in any of them. `space` is null for one that the person is not in any more; `current` is the space of the
+ * session, for a page whose address names none.
+ */
+export function alertSubject(words: string, space: AlertSpace | null, pathname: string, current: string | null): string | null {
+  const inFront = /^\/o\/([^/]+)/.exec(pathname)?.[1] ?? current
+  return [words, space && space.slug !== inFront && space.name].filter(Boolean).join(' · ') || null
+}
+
 /** Whether `link` leads to the project that `location` shows: the same workspace and the same `?route=`. */
 export function showsProjectOf(link: string | null, location: { pathname: string; search: string }): boolean {
   if (!link) return false

@@ -50,6 +50,8 @@ const WITHOUT: Record<string, string> = {
   studio_rounds: 'the same: a round of simulated users with an agent of it (QUA-4)',
   studio_try_pins: 'answers of its tries that somebody keeps for the next ones (FLW-10): the same, and one that is somebody\'s own is told to them alone (studio/tries/pins.ts)',
   studio_versions: 'the same',
+  studio_class_cases: 'the same: a case of a step whose right class people say (FLW-6)',
+  studio_class_measurements: 'the same: how sure the model of a Runtime was of these cases (FLW-6)',
   studio_case_tests: 'the same: a test that a Runtime proposes for it (QUA-3)',
   studio_test_numbers: 'the same: the numbers of one of its test reports (QUA-6)',
   studio_chats: 'the same; each chat with the assistant is for its own person only (studio/assistant/service.ts)',

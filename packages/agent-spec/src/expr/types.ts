@@ -46,6 +46,8 @@ export interface ExprTypes {
   keptLists?: readonly string[]
   /** True where a connector fills in the values: it knows the input and nothing of the run. */
   hasNoRun?: boolean
+  /** True where the connector opens the files of the input: what a file is called and what is in it are its fields (`FIELDS_OF_FILE`). */
+  opensFiles?: true
   /** True in a step `data`, whose expressions can use a hash key of the area. */
   hasHashKeys?: true
   /** True in the words of an email that says something waits: `${deadline.day}`. */
@@ -71,6 +73,14 @@ export const DECIMAL: ExprType = { kind: 'decimal' }
 export const BOOLEAN: ExprType = { kind: 'boolean' }
 export const DATE: ExprType = { kind: 'date' }
 export const TIME: ExprType = { kind: 'time' }
+
+/**
+ * What a call can say of a file in its input: `${input.letter.name}`. `base64` is all of it as a text, for a system that takes files inside of JSON
+ * or XML. `sha256` is written in small hexadecimal digits.
+ */
+export const FIELDS_OF_FILE = { name: TEXT, type: TEXT, size: WHOLE, sha256: TEXT, base64: TEXT } as const satisfies Readonly<Record<string, ExprType>>
+export type FileField = keyof typeof FIELDS_OF_FILE
+export const isFileField = (name: string): name is FileField => Object.hasOwn(FIELDS_OF_FILE, name)
 
 export const isNumber = (type: ExprType): boolean => type.kind === 'whole' || type.kind === 'decimal'
 

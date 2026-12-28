@@ -251,7 +251,8 @@ yet, it says so and comments nothing. At most 20 comments a run.
 
 On the new screens the panel beside a document says at its top what somebody has to look at on this page (PGE-6). Each alert is a card
 with one sentence and one button that does it, or leads to the exact place. The heaviest two are shown, **N more** opens the others. While
-the agent works in the chat they fold to one line; a card that stops the person, such as a comment that is not sent, stays.
+the agent works in the chat they fold to one line; a card that stops the person, such as a comment that is not sent, stays. Over the
+**Comments** tab there is no card for the open flags, because the list itself ends with **Start**.
 
 | Alert, the heaviest first | It is there when | Its button |
 |---|---|---|

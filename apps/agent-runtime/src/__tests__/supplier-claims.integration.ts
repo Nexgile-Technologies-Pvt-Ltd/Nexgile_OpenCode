@@ -7,7 +7,7 @@ import { createDocumentReader } from '@nexgile/agent-runtime/documents'
 import { sha256 } from '@nexgile/agent-runtime/store'
 import { eachRowOfWorkbook, type SheetCell } from '@nexgile/file-readers/table-rows'
 import type { Program } from '../program.ts'
-import { activeClaims, AREA, delivery, type Desk, forClaims, type MadeUpOffice, startMadeUpOffice, startSuppliers, type Suppliers, writeKey } from './claims-desk.ts'
+import { activeClaims, AREA, delivery, type Desk, forClaims, type MadeUpOffice, OFFICE_KEY, startMadeUpOffice, startSuppliers, type Suppliers, writeKey } from './claims-desk.ts'
 import { call, type TestCaller } from './callers.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -160,4 +160,20 @@ test('somebody stops the run while the letter is printed: nobody is asked, nothi
   await Bun.sleep(1_000)
   expect((await filesOf(runId)).map(({ name }) => name).toSorted()).toEqual(before)
   expect(suppliers.asked.filter(({ order }) => order === 'O-STOP')).toEqual([])
+})
+
+/** Where the values of a run stand (docs/agents/database.md): its input, what its steps gave, what somebody is asked, and what is kept for the next run. */
+const OF_VALUES = /^(agent_engine_dbos\.|agent_engine\.signals|public\.(runs|run_steps|action_attempts|approvals|decisions|questions|limit_reservations|kept_values|kept_changes))/
+
+test('what stands in the letters is in no log, in no event and in no row about a file, and the key of the service that prints is nowhere', async () => {
+  const tables = (await t.owner`select format('%I.%I', table_schema, table_name) as name from information_schema.tables where table_type = 'BASE TABLE' and table_schema not in ('pg_catalog', 'information_schema') order by 1`) as Array<{ name: string }>
+  const names = tables.map(({ name }) => name)
+  expect(names).toContain('public.files')
+  const words = ['Ms Jansen', 'Please close the boxes', 'Part 1', '17283.84', OFFICE_KEY]
+  const found: string[] = []
+  const look = (where: string, all: unknown) => words.filter((word) => JSON.stringify(all).includes(word)).forEach((word) => found.push(`${where}: ${word}`))
+  for (const name of names) look(name, await t.owner.unsafe(`select row_to_json(one)::text as row from ${name} one`))
+  look('log', t.lines)
+  expect(found).toContain('public.run_steps: Ms Jansen')
+  expect(found.filter((one) => !OF_VALUES.test(one) || one.endsWith(OFFICE_KEY))).toEqual([])
 })

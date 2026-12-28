@@ -106,7 +106,7 @@ const RefusalsSchema = z.strictObject({
   codes: MeaningsSchema.refine((value) => Object.keys(value).length > 0, { error: 'Name at least one code.' }),
   unless: z.array(z.strictObject({ code: line(200), says: line(200).describe('Words in the answer. Capitals do not count.'), means: z.enum(MEANINGS) })).max(10).describe('When one code means two things: the words that tell them apart.').optional(),
   statuses: z.record(z.string().regex(/^4\d\d$/, 'A status is a number such as "409".'), z.enum(MEANINGS)).describe('What a status means here when its code says nothing.').optional(),
-  details: z.array(z.strictObject({ at: PlaceSchema.describe('Where they stand. "*" is each entry of a list, and each field of an object.'), says: line(500).describe('What a person reads of each one: "{fieldLabel}: {message}".') })).max(5).describe('Where the answer says more than in its first sentence, such as which field is wrong.').optional(),
+  details: z.array(z.strictObject({ at: PlaceSchema.describe('Where they stand. "*" is each entry of a list, and each field of an object.'), says: line(500).describe('What a person reads of each one: "{fieldLabel}: {message}". Without it, what stands there is the text itself.').optional() })).max(5).describe('Where the answer says more than in its first sentence, such as which field is wrong.').optional(),
 })
 export type Refusals = z.infer<typeof RefusalsSchema>
 
@@ -174,9 +174,12 @@ const OwnFieldsSchema = z
     output: FieldNameSchema.describe('The field of the output, or of one of its entries, that gives them. There it is an object without fields.').optional(),
     at: PlaceSchema.describe('Where they stand in an entry of the answer. Without it, beside the other ones.').optional(),
     named: z.strictObject({ name: PlaceSchema, value: PlaceSchema }).describe('When they stand there as a list: where each has its name and its value.').optional(),
+    is_new: z.literal(true).describe('The action makes a new record, so the fields that the company needs in one are needed here.').optional(),
+    filled: z.record(FieldNameSchema, FieldNameSchema).describe('The fields over there that other fields of the input fill, by the names of those: { lastName: LastName }. Nobody has to choose them a second time.').optional(),
     texts: z.strictObject({ between: line(5).describe('What stands between two choices.') }).describe('Every value stands there as a text: "3", "true", and nothing as an empty one.').optional(),
   })
   .refine(({ input, output }) => input !== undefined || output !== undefined, { error: 'Say which field takes them ("input") or gives them ("output").' })
+  .refine(({ input, is_new: isNew, filled }) => input !== undefined || (isNew === undefined && filled === undefined), { error: '"is_new" and "filled" are about the fields that go in, so they need "input".' })
 export type OwnFields = z.infer<typeof OwnFieldsSchema>
 
 /** What a system does with the same change twice. */
@@ -199,12 +202,13 @@ export const ActionDescriptionSchema = z
     codes: CodesSchema.optional(),
     bounds: z.record(FieldNameSchema, BoundSchema).describe('Fields of the input that an area can hold to a list.').optional(),
     record: line(500).describe('Names the record that it reads or changes: "task/{task}". A read and a change with the same name are about the same record, and the change is refused when somebody else was faster.').optional(),
+    holds_version: z.literal(true).describe('The system takes no version with a change. The function in "prepare" or "code" reads the record right before it and holds it against ${run.version}, as the request would say it elsewhere.').optional(),
     own_fields: OwnFieldsSchema.describe('Fields that a company has added over there.').optional(),
     prepare: IdSchema.describe('The function in src/run/<app>.ts that makes ${made.…} from the input before the request. It may read something first.').optional(),
     request: RequestSchema.optional(),
     code: IdSchema.describe('The function in src/run/<app>.ts that does it, when one request cannot.').optional(),
     answer: AnswerSchema.optional(),
-    look: z.strictObject({ request: RequestSchema.optional(), code: IdSchema.describe('The function in src/run/<app>.ts that looks for it, when one request cannot. It only reads.').optional(), answer: AnswerSchema, mark: PlaceSchema.describe('Where our mark stands in an entry, when others are in the list too. Those are not counted.').optional() }).describe('For "repeat: look": how what was made is found again by ${run.attempt}.').optional(),
+    look: z.strictObject({ request: RequestSchema.optional(), code: IdSchema.describe('The function in src/run/<app>.ts that looks for it, when one request cannot. It only reads.').optional(), answer: AnswerSchema, mark: PlaceSchema.describe('Where our mark stands in an entry, when others are in the list too. Those are not counted.').optional(), late: DurationSchema.describe('How long the system may need until it finds what is new, when this is longer than the 5 minutes that hold everywhere: "11m". An action of a package waits so long before it says that nobody knows.').optional() }).describe('For "repeat: look": how what was made is found again by ${run.attempt}.').optional(),
   })
   .superRefine((action, ctx) => actionProblems(action, ctx))
 export type ActionDescription = z.infer<typeof ActionDescriptionSchema>
@@ -380,6 +384,7 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   }
   if (prepare !== undefined && request === undefined) say(['prepare'], 'It makes values for a request. A function in "code" makes its own.')
   if (prepare !== undefined && !referencesIn(request).some(([root]) => root === 'made')) say(['prepare'], 'Nothing in the request takes what it makes. Put ${made.…} where it belongs.')
+  if (action.holds_version && (!changes || record === undefined || (prepare === undefined && code === undefined))) say(['holds_version'], 'Only a function can hold a record against its version. It needs "changes: true", "record", and "prepare" or "code".')
   if (look?.mark !== undefined && look.answer.list === undefined) say(['look', 'mark'], 'Only the entries of a list have a mark. Write "list" into the answer.')
   if (own) ownProblems(own, action, say)
   if ((repeat === 'look') !== (look !== undefined)) say(['look'], 'Beside "repeat: look" stands "look", and only there.')
@@ -404,6 +409,7 @@ function ownProblems(own: OwnFields, { input, output }: Pick<ActionDescription, 
   const at = (name: string) => ['own_fields', name]
   if ('field' in own.of && !(input.properties[own.of.field]?.type === 'string' && input.required?.includes(own.of.field))) say(at('of'), `The input needs a text "${own.of.field}" that has to be there: it says which record these fields belong to.`)
   if (own.input !== undefined && !isOpen(input.properties[own.input])) say(at('input'), `"${own.input}" has to be a field of the input, with "type: object" and "properties: {}".`)
+  for (const name of Object.keys(own.filled ?? {})) if (!Object.hasOwn(input.properties, name) || name === own.input) say([...at('filled'), name], `The input has no field "${name}".`)
   if (own.output !== undefined && !isOpen(entryOf(output)[own.output])) say(at('output'), `"${own.output}" has to be a field of the output, with "type: object" and "properties: {}".`)
 }
 

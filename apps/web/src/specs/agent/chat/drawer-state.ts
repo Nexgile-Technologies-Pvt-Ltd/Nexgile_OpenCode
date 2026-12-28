@@ -244,7 +244,8 @@ export function setAgentProject(project: AgentProject | null, frame: AgentTarget
   set({ project: same ? state.project : project, frame })
 }
 
-function setTarget(target: AgentTarget | null): void {
+/** What the page shows, or null (`useAgentContext`). */
+export function setAgentTarget(target: AgentTarget | null): void {
   const before = contextKey(state.target?.context)
   const after = contextKey(target?.context)
   // another target: a chip removed for the last one comes back
@@ -258,13 +259,36 @@ function setTarget(target: AgentTarget | null): void {
 export function useAgentContext(target: AgentTarget | null): void {
   const key = target ? `${contextKey(target.context)}\u0000${target.label}\u0000${target.quote ?? ''}\u0000${target.quoteTooLong ? 1 : 0}` : ''
   useEffect(() => {
-    setTarget(target)
+    setAgentTarget(target)
     return () => {
-      if (state.target === target) setTarget(null)
+      if (state.target === target) setAgentTarget(null)
     }
     // the key says when the target changed; the object itself changes every render
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
+}
+
+/** The document that the page shows, as its editor named it. */
+const shownDocument = (): string | null => (state.target?.context.kind === 'document' ? state.target.context.documentId : null)
+
+/**
+ * For a question that leads to a document and is written into the box there: to be called before the address changes. Resolves once the
+ * page has named its document, which its editor does when it is there; sent before that, the question would go without it. A page that never
+ * does (it could not be read) keeps nobody waiting for longer than `ms`.
+ */
+export function whenDocumentOpens(path: string, ms = 10_000): Promise<void> {
+  const before = pathNow() === path ? null : shownDocument()
+  const isThere = () => pathNow() === path && shownDocument() !== null && shownDocument() !== before
+  if (isThere()) return Promise.resolve()
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(late)
+      stop()
+      resolve()
+    }
+    const late = setTimeout(done, ms)
+    const stop = subscribeAgentDrawer(() => isThere() && done())
+  })
 }
 
 /** The chip's ×: the next questions go without it, until the person looks at something else. */

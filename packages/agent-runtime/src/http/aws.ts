@@ -16,6 +16,8 @@ export interface AwsRequest {
   query?: Record<string, string> | readonly (readonly [string, string])[]
   headers?: Record<string, string>
   body?: Uint8Array | string
+  /** SHA-256 of the body in hexadecimal digits, from whoever has it already: a file is not read twice into the memory. */
+  bodyDigest?: string
 }
 
 /** Everything but letters, digits and `-._~`. */
@@ -34,7 +36,7 @@ const sha256 = (data: Uint8Array | string): string => createHash('sha256').updat
 /** The headers of a request with its signature. `service` is the name that AWS signs with, such as `s3` or `bedrock`. */
 export function signedForAws(request: AwsRequest, { accessKeyId, secretAccessKey, sessionToken }: AwsCredentials, { service, region, now }: { service: string; region: string; now: Date }): Record<string, string> {
   const isS3 = service === 's3'
-  const digest = sha256(request.body ?? '')
+  const digest = request.bodyDigest ?? sha256(request.body ?? '')
   const time = now.toISOString().replace(/[-:]|\.\d{3}/g, '')
   const scope = `${time.slice(0, 8)}/${region}/${service}/aws4_request`
   const headers: Record<string, string> = { ...request.headers, host: request.host, ...(isS3 && { 'x-amz-content-sha256': digest }), 'x-amz-date': time, ...(sessionToken === undefined ? {} : { 'x-amz-security-token': sessionToken }) }

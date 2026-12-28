@@ -79,7 +79,7 @@ export function SecondLooks({ numbers, featuresHref, under }: { numbers: Numbers
   )
 }
 
-export function CheckStep({ org, project, client, numbers, seq, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; numbers: OldSystemStepOf<'check'>['numbers']; seq: number; onChanged(): void }) {
+export function CheckStep({ org, project, client, numbers, seq, starting, onStarting, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; numbers: OldSystemStepOf<'check'>['numbers']; seq: number; starting: string | null; onStarting(id: string | null): void; onChanged(): void }) {
   const { session } = useSession()
   const { query, onQuery } = useRunQuery()
   if (!numbers) return null
@@ -89,7 +89,7 @@ export function CheckStep({ org, project, client, numbers, seq, onChanged }: { o
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <CheckedRules rules={rules} shownRun={runId} runHref={(id) => recoveryPath(org.slug, project.key, id)} />
-      {runId && session && <RunView key={runId} org={org} project={project} client={client} runId={runId} userId={session.user.id} seq={seq} query={query} onQuery={onQuery} onChanged={onChanged} />}
+      {runId && session && <RunView key={runId} org={org} project={project} client={client} runId={runId} userId={session.user.id} seq={seq} query={query} isStarting={starting === runId} onStarted={() => onStarting(null)} onQuery={onQuery} onChanged={onChanged} />}
       {looks}
     </div>
   )

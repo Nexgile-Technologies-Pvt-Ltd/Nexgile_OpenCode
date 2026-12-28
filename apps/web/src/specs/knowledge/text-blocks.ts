@@ -3,7 +3,7 @@
  * piece keeps where it stands in the part, so that a passage is marked by its characters. No Markdown is read: the page
  * shows what agents read.
  */
-import { KNOWLEDGE_LEFT_OUT_MARKS, type KnowledgeLeftOut, type KnowledgeTextPassage } from '@nexgile/platform-client/schemas/knowledge-text'
+import { KNOWLEDGE_LEFT_OUT_MARKS, withoutKnowledgeImageLine, type KnowledgeLeftOut, type KnowledgeText, type KnowledgeTextPassage } from '@nexgile/platform-client/schemas/knowledge-text'
 
 /** The kill switch: while off, no text of a file opens, and its address leads to the files. */
 export const KNOWLEDGE_PASSAGES_FLAG = 'specs.knowledge_passages'
@@ -100,4 +100,24 @@ export function leftOutPieces(text: string, leftOut: readonly KnowledgeLeftOut[]
     from = mark.index + mark[0].length
   }
   return from < text.length ? [...pieces, text.slice(from)] : pieces
+}
+
+/**
+ * KB-1: the text of an image without the line that tells an agent to look at it: a person sees the image itself. A passage
+ * keeps its words; one that stands in that line leaves the text as it is.
+ */
+export function imageTextToRead(text: KnowledgeText): KnowledgeText {
+  const [first, ...others] = text.parts
+  if (first?.part !== 0) return text
+  const words = withoutKnowledgeImageLine(first.text)
+  const cut = first.text.length - words.length
+  const { start, end } = text.passage ?? {}
+  if (cut === 0 || (start?.part === 0 && start.at < cut)) return text
+  const moved = <P extends { part: number; at: number } | null | undefined>(place: P): P => (place?.part === 0 ? { ...place, at: place.at - cut } : place)
+  return {
+    ...text,
+    total: words === '' && text.total === 1 ? 0 : text.total,
+    parts: words === '' ? others : [{ ...first, text: words }, ...others],
+    passage: text.passage && { ...text.passage, start: moved(text.passage.start), end: moved(text.passage.end) },
+  }
 }

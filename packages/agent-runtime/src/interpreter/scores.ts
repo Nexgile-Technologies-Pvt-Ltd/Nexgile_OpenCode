@@ -58,7 +58,7 @@ export async function improve(run: WorkflowRun, work: Work<ImproveStep>): Promis
       ctx: run.ctx,
       record: services.record,
       make: async (key, draft, observationIds) => {
-        const request = agentRequest(run, step.agent, key, value, observationIds)
+        const request = agentRequest(run, step, key, value, observationIds)
         const { limits } = request.agent
         const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
         const asked: AgentStepRequest = { ...request, draft, budgets, until, allowed: asker.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }

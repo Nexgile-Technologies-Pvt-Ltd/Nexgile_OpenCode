@@ -1,5 +1,5 @@
 /** A no of the gateway. The checks throw it, and `act` makes a result of it: nobody outside of this folder sees an exception. */
-import { CannotLookYet, type JsonObject, type Problem, REFUSALS, type Refusal } from '../contracts/index.ts'
+import { CannotLookYet, type JsonObject, NotNow, type Problem, REFUSALS, type Refusal } from '../contracts/index.ts'
 
 export class Refused extends Error {
   override readonly name = 'Refused'
@@ -67,6 +67,9 @@ export class SystemSilent extends Refused {
     super('unavailable', message, details)
   }
 }
+
+/** The system takes no more calls for now, so nobody can see what became of one that has left. The run waits and asks again: this proves nothing. */
+export class SystemBusy extends NotNow {}
 
 /** Something that a check needs is away: that passes, and the same request can have an answer then. */
 export class RefusedForNow extends Refused {

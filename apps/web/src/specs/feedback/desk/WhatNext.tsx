@@ -42,6 +42,10 @@ export interface WhatNextProps {
   onAsk(): void
   /** Lets Cowork build the item of the decision: the page shows what it costs first. */
   onStart(itemKey: string): void
+  /** The item that a run was started for here: it is in the backlog until the run begins. */
+  startedKey?: string | null
+  /** Says since when it is live, for who may: what is left once the item is done. */
+  onMark?: (() => void) | undefined
 }
 
 const CHIP_KEYS: Readonly<Record<'pending' | 'decided' | 'looked', string>> = {
@@ -145,7 +149,7 @@ export function DecisionLine({ given, orgSlug, projectKey }: { given: ThemeAnswe
 export const personWords = (given: Pick<ThemeAnswerGiven, 'decidedBy'>, t: (key: string) => string): string => given.decidedBy?.name || t(given.decidedBy ? 'specs.feedback.desk.decision.unnamed' : 'specs.feedback.desk.decision.gonePerson')
 
 export function WhatNext(props: WhatNextProps) {
-  const { orgSlug, projectKey, theme, canTriage, now, giving, problem, wasDecided, isAsking, onAnswer, onAsk, onStart } = props
+  const { orgSlug, projectKey, theme, canTriage, now, giving, problem, wasDecided, isAsking, onAnswer, onAsk, onStart, startedKey, onMark } = props
   const { t, i18n } = useTranslation()
   const id = useId()
   const { current } = theme.next
@@ -179,7 +183,10 @@ export function WhatNext(props: WhatNextProps) {
   }
   const chip = pending ? 'pending' : current && !asks ? 'decided' : verdict ? 'looked' : null
   const item = current?.answer === 'fix' && !current.asked && theme.next.fix === 'may' ? current.workItem : null
-  const isStartable = item !== null && ['backlog', 'ready', 'blocked'].includes(item.status)
+  const isStartable = item !== null && ['backlog', 'ready', 'blocked'].includes(item.status) && !(startedKey === item.key && item.status !== 'blocked')
+  const isBuilt = current?.workItem?.status === 'done'
+  // What the links alone say of the item that this decision made, the decision says itself
+  const saysNew = !(current?.workItem && !asks && verdict?.source === 'rule' && verdict.verdict === 'known_gap')
 
   return (
     <section aria-labelledby={`${id}-question`} className="flex min-w-0 flex-col gap-3 rounded-xl border-2 border-accent/60 bg-raised p-4" data-desk-question={current ? 'decided' : 'open'}>
@@ -192,7 +199,7 @@ export function WhatNext(props: WhatNextProps) {
           </span>
         )}
       </div>
-      <Verdict theme={theme} canTriage={canTriage} isAsking={isAsking} onAsk={onAsk} />
+      {saysNew && <Verdict theme={theme} canTriage={canTriage} isAsking={isAsking} onAsk={onAsk} />}
 
       <div aria-live="polite" className="flex min-w-0 flex-col gap-2 empty:hidden">
         {wasDecided && <Notice tone="info">{t(current ? 'specs.feedback.desk.meanwhile' : 'specs.feedback.desk.meanwhileOpen')}</Notice>}
@@ -207,6 +214,7 @@ export function WhatNext(props: WhatNextProps) {
           {canTriage && !isArchived && !asks && (
             <div className="flex flex-wrap gap-2 pt-1">
               {item && isStartable && <PrimaryButton className="min-h-9 text-label-sm pointer-coarse:min-h-11" onClick={() => onStart(item.key)} data-desk-start="">{t('specs.feedback.desk.decision.start')}</PrimaryButton>}
+              {isBuilt && onMark && <PrimaryButton className="min-h-9 text-label-sm pointer-coarse:min-h-11" onClick={onMark} data-desk-mark-built="">{t('specs.feedback.desk.connected.markLive')}</PrimaryButton>}
               <SecondaryButton
                 className="min-h-9 text-label-sm pointer-coarse:min-h-11"
                 onClick={() => {

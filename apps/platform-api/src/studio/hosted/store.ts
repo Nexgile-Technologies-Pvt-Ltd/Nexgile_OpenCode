@@ -1,5 +1,5 @@
 /**
- * The trials in the database (HST-1; migration 0518_studio_trials.sql says what each column is). What happens to one is steps.ts, what people do
+ * The trials in the database (HST-1; migration 0521_studio_trials.sql says what each column is). What happens to one is steps.ts, what people do
  * service.ts.
  *
  * One program at a time works on a trial: it takes it for a minute (`claimTrial`), says again and again that it is still there, and each of its

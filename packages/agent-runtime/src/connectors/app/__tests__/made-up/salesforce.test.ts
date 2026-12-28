@@ -398,6 +398,8 @@ describe('only Salesforce', () => {
     expect(found.fields.slice(0, 5).map(({ name }: any) => name).every((name: string) => name.endsWith('__c'))).toBeTrue()
     expect(found.fields.find(({ name }: any) => name === 'Margin__c')).toBeUndefined()
     expect(found.fields.find(({ name }: any) => name === 'CaseNumber')).toMatchObject({ isFixed: true })
+    // whose number goes in there
+    expect(found.fields.find(({ name }: any) => name === 'Machine__c')).toMatchObject({ type: 'record', to: [{ kind: 'Machine__c', key: 'Machine__c' }] })
     expect(await connector.fields('office', 'mine', null, 'Nothing__c')).toMatchObject({ ok: false })
   })
 })

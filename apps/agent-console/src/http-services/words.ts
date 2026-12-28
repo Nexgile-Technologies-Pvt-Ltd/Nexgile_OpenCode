@@ -149,6 +149,8 @@ export interface FormWords {
   way(way: string): Words
   field(place: string): Words
   part(part: { name: string; isLong: boolean }): Words
+  /** Over the fields of a group that nobody has to fill in. */
+  more?(place: string): TextKey | null
 }
 export const OF_SERVICE: FormWords = { way: wayWords, field: fieldWords, part: partWords }
 /** SharePoint finds nothing without a right to read, and it must not ask for more. */
@@ -180,6 +182,6 @@ const PLACES_OF_APP: Readonly<Record<string, Words>> = {
 export const OF_APP: FormWords = {
   ...OF_SERVICE,
   way: (way) => (Object.hasOwn(WAYS_OF_APP, way) ? WAYS_OF_APP[way as SignInWay] : NO_WORDS),
-  field: (place) => PLACES_OF_APP[place] ?? (CLIENT.test(place) ? words('connect.field.application') : fieldWords(place)),
+  field: (place) => PLACES_OF_APP[place] ?? (CLIENT.test(place) ? words('connect.app.client') : fieldWords(place)),
 }
 export const wordsOfKind = (kind: string): FormWords => (kind === 'sharepoint' ? OF_SITES : kind === 'app' ? OF_APP : OF_SERVICE)

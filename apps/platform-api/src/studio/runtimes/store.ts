@@ -73,7 +73,7 @@ export function runtimeJson(r: RuntimeRow, now: number, hidden: Hidden = NOTHING
     takes: said?.takes ?? [],
     health: said?.health ?? null,
     // not its databases: they are for those who may see a project (tables/places.ts)
-    areas: said?.areas.map(({ databases: _, ...area }) => ({ ...area, active: area.active.filter(({ digest }) => !hidden.digests.has(digest)), models: area.models ?? [], files: area.files ?? false, chat: area.chat ?? false, code: area.code ?? 'not_here', pins: area.isTest && (r.link ?? 0) >= LINK_OF_PINS, texts: area.isTest && looksAtTexts(r) })) ?? [],
+    areas: said?.areas.map(({ databases: _, systems: __, ...area }) => ({ ...area, active: area.active.filter(({ digest }) => !hidden.digests.has(digest)), models: area.models ?? [], files: area.files ?? false, chat: area.chat ?? false, code: area.code ?? 'not_here', pins: area.isTest && (r.link ?? 0) >= LINK_OF_PINS, texts: area.isTest && looksAtTexts(r) })) ?? [],
     ...(r.isTrial && { isTrial: true as const }),
     ...unitOfThing(r),
   }

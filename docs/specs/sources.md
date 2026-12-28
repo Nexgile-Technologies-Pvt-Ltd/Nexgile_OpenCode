@@ -161,6 +161,7 @@ A source named with a suggestion **waits with it** (`state` `proposed`):
 | The suggestion is | Its sources |
 | --- | --- |
 | accepted, alone or with others | count from then on, in the transaction of the decision, at the place the text has now; the same source of the same place from two suggestions counts once |
+| taken back after it was accepted (the change that a [finding](comments.md#take-the-offered-change) offered) | count no more, as if the person had taken them away; an older source that gave way to one of them counts again |
 | changed by a person, then accepted | the same, marked **changed after the source was named** (`changedAfterNamed`) |
 | rejected, withdrawn or outdated | are deleted |
 

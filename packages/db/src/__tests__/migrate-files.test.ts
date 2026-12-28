@@ -202,6 +202,7 @@ describe('readGlobalTables', () => {
       'user_git_link_attempts',
       'user_identities',
       'user_sessions',
+      'user_tours',
       'users',
       'waitlist',
       'webhook_deliveries',

@@ -19,7 +19,7 @@ import { createHash } from 'node:crypto'
 import type { Validator } from '@earendil-works/pi-schema'
 import { fitData } from '@nexgile/agent-spec/schema'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
-import { type ActionRequest, type Actor, type ContentAbout, type ContentAllowed, type ContentRequest, type HarmFinding, type Json, type JsonObject, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RunEvent, type ToolRef, type UsedTool } from '../contracts/index.ts'
+import { type ActionRequest, type Actor, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type Json, type JsonObject, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UsedTool } from '../contracts/index.ts'
 import { CALCULATE, CALCULATED, type FolderFile } from '../calculations/index.ts'
 import { type Decided, repeats } from '../knowledge/compare.ts'
 import { isPassedOnInside } from '../observations/passed-on.ts'
@@ -35,6 +35,7 @@ import { askPerson, checkAnswer, type CheckedAnswer, checkForModel, type Checked
 import { markAsData } from './data-text.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
 import { LONGEST_TOOL_NAME } from './from-package.ts'
+import { levelIn, type LevelNote, levelRequest, type MovedWhy, ruleFor } from './level.ts'
 import { MOST_FILES, MOST_OF_ALL_FILES, mostOf, placeOf, readEvent, textOfFile } from './input-files.ts'
 import { asMoney, emptyUse, moneyToBillionths, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
 import { type AnswerReader, betweenParts, LiveAnswer } from './live-answer.ts'
@@ -57,6 +58,10 @@ import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServ
 
 /** How often the model may repair an answer that does not fit the output schema. */
 const MOST_REPAIRS = 2
+/** After so many answers of another shape, the small model has had its chance. */
+const MOST_OF_SMALL = 2
+/** So long the step waits to hear how hard its request is. */
+const LONGEST_LEVEL_MS = 15_000
 /** To the model, after its answer was held back. It knows the rule by its name alone, so it is told that it may also say no. */
 const WITHOUT_IT = 'A program looks for it in every answer, so the same words are held back again. Write the whole answer again without them. When nothing is left of it then, write in the answer that you may not say it.'
 /** How many reading tools of one answer run at the same time. */
@@ -169,6 +174,16 @@ class AgentStep {
   private refusals = 0
   private repairs = 0
   private repair: string | null = null
+  /** How hard its request is, so which model works on it (MDL-3). It only ever goes up. */
+  private level: RequestLevel = 'normal'
+  /** The place of the first answer of the small model that had another shape. The model of the role does not hear of them. */
+  private firstMisshapen: number | null = null
+  /** The model of the role begins where the small one began to fail, without a message about it. */
+  private beginsAnew = false
+  /** What the last answer cost, or would have cost with the model of the role. */
+  private lastNormalUsd: Decimal | null = null
+  /** What has become of the level, until it is written down. */
+  private readonly levelNotes: Array<Pick<LevelNote, 'level' | 'by' | 'why' | 'lostUsd'>> = []
   /** It heard that it can call no more tools, and has one more answer. */
   private hasHeardTheEnd = false
   /** How many answers were looked at before they got out. */
@@ -262,6 +277,7 @@ class AgentStep {
       const parts = { ...this.parts, serverPrompts, folder: await this.openFolder() }
       this.system = buildInstructions(parts)
       this.messages.push(...this.first(parts, files, older))
+      await this.findLevel()
       await this.work()
     }
     if (this.escaped) throw this.escaped.error
@@ -411,8 +427,9 @@ class AgentStep {
           return this.isOver() ? { action: 'end' } : undefined
         },
         getFollowUpMessages: async () => {
-          if (this.repair === null || this.isOver()) return []
-          this.messages.push({ role: 'user', text: this.repair })
+          if ((this.repair === null && !this.beginsAnew) || this.isOver()) return []
+          this.beginsAnew = false
+          if (this.repair !== null) this.messages.push({ role: 'user', text: this.repair })
           this.repair = null
           return [{ role: 'user', content: '', timestamp: 0 }]
         },
@@ -459,9 +476,20 @@ class AgentStep {
       this.hasHeardTheEnd = true
       this.messages.push({ role: 'user', text: LAST_ANSWER })
     }
-    const answered = await this.ask(`${this.request.key}/model-${++this.modelCalls}`, this.modelRequest(), this.counted, mostCalls, true)
+    const key = `${this.request.key}/model-${++this.modelCalls}`
+    await this.writeLevel(key)
+    const { level } = this
+    const answered = await this.ask(key, this.modelRequest(), this.counted, mostCalls, true)
     if (answered === null) return null
-    const { ended, message, usage } = answered
+    const { ended, message, usage, normalUsd } = answered
+    this.lastNormalUsd = normalUsd ?? null
+    // whether something is changed is no question for a small model, also when a person has to agree to it afterwards
+    if (level === 'easy' && this.level === 'easy' && message.toolCalls.some(({ name }) => this.changes(name))) {
+      if (this.request.chat) this.said = withPart(this.said, message.text)
+      this.readingCalls++
+      this.goUp('changes')
+      return this.nextAnswer()
+    }
     const toolCalls = withUniqueCallIds(message.toolCalls, this.callIds)
     for (const call of toolCalls) this.callIds.add(call.callId)
     const answer: Answer = { ...message, toolCalls }
@@ -475,6 +503,51 @@ class AgentStep {
     this.use.toolCalls += toolCalls.length
     if (toolCalls.length > 0) this.said = withPart(this.said, message.text)
     return { answer, ended }
+  }
+
+  private changes(name: string): boolean {
+    const tool = this.tools.get(name)
+    return tool !== undefined && (tool.ref?.kind === 'action' || tool.helper !== undefined)
+  }
+
+  /** Which model works on this request (MDL-3). Whatever goes wrong here, the step goes on with the model of the role. */
+  private async findLevel(): Promise<void> {
+    const { models } = this.services
+    const { agent, key, scope } = this.request
+    const about = { ...this.whoAsks, releaseDigest: scope.releaseDigest }
+    const levels = await models.levelsFor?.({ ...about, agentId: agent.id })
+    if (!levels) return
+    const rule = ruleFor(this.request)
+    let text: string | null = null
+    if (rule === null || levels.hasHard) {
+      const use = emptyUse()
+      const result = await this.call(`${key}/level`, levelRequest(this.request, about), { messages: 0, tokens: 0 }, {
+        // a rule of the area that wants a person asks for the request itself, and not twice
+        use, isAskedOnce: true, goesElsewhere: true, ask: async () => false,
+        limits: { ...agent.limits, modelCalls: Number.MAX_SAFE_INTEGER, activeMs: Math.min(LONGEST_LEVEL_MS, agent.limits.activeMs) },
+      })
+      this.addUse(use)
+      if (result.kind === 'answered' && result.answer.ended === 'finished') text = result.answer.message.text
+    }
+    const said = levelIn(text, levels, rule)
+    this.level = said.level
+    await this.written.write(`${key}/level/said`, [this.levelEvent({ ...said, lostUsd: null })])
+  }
+
+  /** The model of the role goes on. It gets what was read until now, and none of the answers that nobody could use. */
+  private goUp(why: MovedWhy): void {
+    this.level = 'normal'
+    this.levelNotes.push({ level: 'normal', by: 'moved', why, lostUsd: why === 'no_answer' ? null : this.lastNormalUsd })
+  }
+
+  private levelEvent({ level, by, why, sure = null, lostUsd }: Omit<LevelNote, 'sure'> & { sure?: string | null }): RunEvent {
+    const { key, agent } = this.request
+    return { type: 'model.level', v: 1, step: key, role: agent.model, level, by, why, sure, lostUsd }
+  }
+
+  private async writeLevel(callKey: string): Promise<void> {
+    const notes = this.levelNotes.splice(0)
+    if (notes.length > 0) await this.written.write(`${callKey}/level`, notes.map((note) => this.levelEvent(note)))
   }
 
   /** Who only reads can still say what they found. Who can change something could say that it was done, so that step ends. */
@@ -512,11 +585,16 @@ class AgentStep {
         costUsd: limits.costUsd === null ? null : asMoney(Math.floor(moneyToBillionths(limits.costUsd) / 2)), tokens: limits.tokens === null ? null : Math.floor(limits.tokens / 2),
       },
     })
-    for (const field of ['cost', 'tokens', 'modelCalls', 'activeMs', 'unsaid'] as const) this.use[field] += use[field] - before[field]
-    this.readingCalls += use.modelCalls - before.modelCalls
+    this.addUse(use, before)
     if (result.kind === 'answered') return { text: result.answer.message.text, isCut: result.answer.ended === 'length' }
     if (result.kind === 'not_wanted' || result.kind === 'overdue') return this.endWith(result)
     return { problem: whyNoAnswer(result) }
+  }
+
+  /** What a question beside the work of the agent has used. It is none of the calls that its file allows. */
+  private addUse(use: StepUse, before: StepUse = emptyUse()): void {
+    for (const field of ['cost', 'tokens', 'modelCalls', 'activeMs', 'unsaid'] as const) this.use[field] += use[field] - before[field]
+    this.readingCalls += use.modelCalls - before.modelCalls
   }
 
   /** One call of the model for the work of the agent. Null: the step is over, and `ending` says why. */
@@ -526,12 +604,20 @@ class AgentStep {
       limits: { ...this.request.agent.limits, modelCalls: mostCalls },
       ...(reader && isAnswer && chat && { watch: () => this.watch(reader) }),
       ...(isAnswer && this.request.onAsked && { onAsked: (given: ModelRequest) => this.request.onAsked!({ request: given, call: this.modelCalls }) }),
+      ...(request.level === 'easy' && { goesElsewhere: true }),
     })
+    if (result.kind === 'failed' && request.level === 'easy' && !result.isShown) {
+      const before = this.use.modelCalls
+      this.goUp('no_answer')
+      await this.writeLevel(key)
+      this.readingCalls += this.use.modelCalls - before
+      return this.ask(`${key}/up`, this.modelRequest(), counted, mostCalls + 1, isAnswer)
+    }
     return result.kind === 'answered' ? result.answer : this.endWith(result)
   }
 
   /** With everything that is around every call: the stops, the content checks, the limits and budgets, and the record. */
-  private call(key: string, request: ModelRequest, counted: { messages: number; tokens: number }, { onAsked, ...more }: Pick<ModelStepInput, 'limits'> & Partial<Pick<ModelStepInput, 'use' | 'ask' | 'isAskedOnce' | 'watch'>> & { onAsked?(given: ModelRequest): Promise<void> }): Promise<ModelStepResult> {
+  private call(key: string, request: ModelRequest, counted: { messages: number; tokens: number }, { onAsked, ...more }: Pick<ModelStepInput, 'limits'> & Partial<Pick<ModelStepInput, 'use' | 'ask' | 'isAskedOnce' | 'goesElsewhere' | 'watch'>> & { onAsked?(given: ModelRequest): Promise<void> }): Promise<ModelStepResult> {
     const { ctx, models, stops, content, questions, budgets } = this.services
     const { agent, scope, workflowId, until = null, waitsForModel = false, waitsForRepair = [], calledBy, reader } = this.request
     return callModel({
@@ -563,7 +649,7 @@ class AgentStep {
       counted,
       report: (callKey, answer, note, shown) => {
         if (answer?.kind === 'answer') for (const name of [answer.model.model, answer.model.version]) if (name !== null) this.models.add(name)
-        return this.written.call(callKey, request.role, answer, note, shown)
+        return this.written.call(callKey, request, answer, note, shown)
       },
       ...more,
     })
@@ -632,6 +718,7 @@ class AgentStep {
     const { agent, scope } = this.request
     return {
       ...this.whoAsks,
+      ...(this.level !== 'normal' && { level: this.level }),
       releaseDigest: scope.releaseDigest,
       instructions: this.system,
       messages: [...this.messages],
@@ -648,7 +735,7 @@ class AgentStep {
   }
 
   /** Whoever reads the answer hears that a tool works, when it waits for a person, and how it ended. */
-  private async told(key: string, tool: UsedTool, title: string, work: (onWait?: HearsWaits) => Promise<ToolOutcome>): Promise<ToolOutcome> {
+  private async told(key: string, tool: UsedTool, title: string, work: (onWait?: HearsWaits) => Promise<ToolOutcome>, { ofTables = false } = {}): Promise<ToolOutcome> {
     const { reader } = this.request
     if (!reader) return work()
     const which = { key, tool, title }
@@ -660,7 +747,7 @@ class AgentStep {
     }
     const outcome = await work((kind, id, state) => reader.tell(kind === 'approval' ? { type: kind, ...which, id, state } : { type: kind, key, id, state }))
     const ended = outcome.kind === 'unknown' ? { state: 'unknown' as const, id: outcome.attemptId } : { state: outcome.isError ? ('not_done' as const) : ('done' as const), id: outcome.receipt }
-    await reader.tell({ type: 'tool.ended', ...which, title: (outcome.kind === 'told' && outcome.title) || title, ...ended, ms: outcome.ms })
+    await reader.tell({ type: 'tool.ended', ...which, title: (outcome.kind === 'told' && outcome.title) || title, ...ended, ms: outcome.ms, ...(ofTables && ended.state === 'done' && { ofTables }) })
     return outcome
   }
 
@@ -679,7 +766,7 @@ class AgentStep {
         return this.callGateway(ref, requestKey, answersQuestions ? rest : given, observationIds, {
           ...(answersQuestion && { answersQuestion }), ...(asks && { tells: answerText }), keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null), ...(this.calculates && ref.kind === 'read' && { keepsFile: (output: Json) => answerFile(this.services.calculations!, this.request.scope, output) }), ...(onWait && { onWait }),
         })
-      }),
+      }, { ofTables: asks !== undefined }),
     }
   }
 
@@ -1155,6 +1242,16 @@ class AgentStep {
   private askAgain(message: string, code: AgentStepFailure, problem: string): void {
     // it writes the whole answer again
     if (code !== 'answer_invalid') this.said = ''
+    if (this.level === 'easy') {
+      this.firstMisshapen ??= this.messages.length - 1
+      if (this.repairs + 1 >= MOST_OF_SMALL) {
+        this.goUp('shape')
+        this.messages.splice(this.firstMisshapen)
+        Object.assign(this, { counted: { messages: 0, tokens: 0 }, repairs: 0, beginsAnew: true })
+        return
+      }
+      this.levelNotes.push({ level: 'easy', by: 'again', why: 'shape', lostUsd: this.lastNormalUsd })
+    }
     if (this.repairs >= MOST_REPAIRS) {
       this.ending = { kind: 'failed', code, message: `The agent gave no usable answer in ${MOST_REPAIRS + 1} tries. The last problem: ${problem}`, attemptId: null }
       return

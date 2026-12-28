@@ -1,3 +1,10 @@
+/** "Good evening, Olivia", for the hour on the person's clock; without a name when nobody told it. */
+export function greetingFor(t: (key: string, values?: Record<string, unknown>) => string, displayName: string | null | undefined, now: Date | number): string {
+  const greeting = greetingKey(new Date(now).getHours())
+  const name = displayName?.trim().split(/\s+/)[0] ?? ''
+  return name ? t(greeting.named, { name }) : t(greeting.plain)
+}
+
 /** The greeting for the hour on the person's clock. */
 export function greetingKey(hour: number): { named: string; plain: string } {
   if (hour >= 5 && hour < 12) return { named: 'web.home.greeting.morning', plain: 'web.home.greeting.morningPlain' }

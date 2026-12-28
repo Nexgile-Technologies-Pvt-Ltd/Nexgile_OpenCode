@@ -423,6 +423,8 @@ test('100 users, 200 wishes and a full round: on the page within a second, and f
   await runtime.ends(round.id, { costUsd: '1.2' })
   const { rounds, ...list } = await platformClient(page.request).call('studio.rounds.list', { params: { orgId: org.id, projectId: project.id }, query: {} })
   await page.route(/\/rounds$/, (route) => (route.request().method() === 'GET' ? route.fulfill({ json: { ...list, rounds: [...rounds, ...Array.from({ length: 1_000 }, (_, index) => ({ ...rounds[0]!, id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`, startedAt: '2026-12-01T00:00:00.000Z' }))] } }) : route.fallback()))
+  // Two seconds after a page is there, the other areas of the product are fetched ahead. Here that is a thousand files, and in the product one
+  await page.addInitScript(() => Object.assign(window, { requestIdleCallback: undefined }))
   const { value: times } = await alone(async () => {
     const all: number[] = []
     for (let count = 0; count < 20; count++) {

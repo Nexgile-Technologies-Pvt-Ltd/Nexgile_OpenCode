@@ -48,6 +48,7 @@ import { DocumentToolbar, SelectionMenu, type MenuPlace } from './DocumentAction
 import { useClosedAlert } from './closed-alerts'
 import { useDocumentAlerts } from './DocumentAlerts'
 import { DocumentPageBar, type DocumentBar } from './DocumentPageBar'
+import { followChosenWords } from './chosen-words'
 import { placeOfSelection, SelectionBar } from './SelectionBar'
 import { SlashMenu } from './SlashMenu'
 import { TextMenu } from './TextMenu'
@@ -164,6 +165,8 @@ export interface SpecDocumentEditorProps {
   mentionPeople?: MentionPeopleFrom
   /** KB-3: the project's event stream answers although `shared` (a knowledge note; `SpecDocumentContext`). */
   projectEvents?: boolean
+  /** The project whose home remembers that the document was opened, where it is not `projectId` (a knowledge note, `NoteEditor.tsx`). */
+  openedIn?: string
   /** PGE-1: what the bar over the document says, on a page with a `DocumentFrame`; the people here are added to it. */
   bar?: DocumentBar
   /** PGE-1: the level 1 heading that the text begins with, or null; a page that writes the document's name above the text leaves it out then. */
@@ -183,7 +186,7 @@ const SELECTION_TEXT_MAX = 20_000
 const NO_RIGHTS: readonly string[] = []
 
 export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
-  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, onUnsent, shared = false, guest = false, part = false, specTitle, agentLabel, mentionPeople, projectEvents = false, bar, onFirstHeading, underTitle, above, instead } = props
+  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, onUnsent, shared = false, guest = false, part = false, specTitle, agentLabel, mentionPeople, projectEvents = false, openedIn, bar, onFirstHeading, underTitle, above, instead } = props
   const { t, i18n } = useTranslation()
   const frame = useDocumentFrame()
   const { hasOutline } = useFrameTabs()
@@ -353,7 +356,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   // AGT-1: the agent drawer reads this document first, with the passage selected and the heading at the caret
   useEditorAgentContext({ documentId: documentInfo.id, title: agentLabel ?? documentInfo.title, kind: documentInfo.kind, editor, selection })
   // ACC-3: the project home's Continue where you left off (this browser's list); not a document shared from outside
-  useRecordOpened(!shared || documentInfo.kind === 'knowledge' ? { userId: user.id, orgId, projectId } : null, { kind: 'document', id: documentInfo.id, label: agentLabel ?? documentInfo.title })
+  useRecordOpened(!shared || documentInfo.kind === 'knowledge' ? { userId: user.id, orgId, projectId: openedIn ?? projectId } : null, { kind: 'document', id: documentInfo.id, label: agentLabel ?? documentInfo.title })
 
   // SPC-08: the checks of the document as it is typed (underlines, the Checks tab), from when the editor first holds
   // the document (synced, or its offline copy), so the first run never competes with opening it
@@ -498,7 +501,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     <>
       {underTitle && underName && createPortal(underTitle.children, underName)}
       <CheckAtCaret editor={editor} />
-      {!outside && !source && <PlaceFollower editor={editor} ctx={ctx} />}
+      {!outside && !source && <PlaceFollower editor={editor} ctx={ctx} isOpen={checkedEditor === editor} />}
       {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
       {!outside && !source && <QualityTargetsHost ctx={ctx} orgSlug={orgSlug} />}
       {!outside && !source && documentInfo.kind === 'requirements' && <AiBehaviorHost ctx={ctx} orgSlug={orgSlug} projectKey={projectKey} />}
@@ -510,7 +513,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     </>
   )
   const refused = refusal && <Notice>{refusal.words}</Notice>
-  const said = <div className="sr-only" role="status" data-editor-announcement="">{announcement}</div>
+  // Whoever approved the document hears that, and not also that it can be read only now
+  const said = <div className="sr-only" role="status" data-aside={shownReason && announcement === t(shownReason) ? '' : undefined} data-editor-announcement="">{announcement}</div>
 
   if (frame) return (
     <div className="flex min-w-0 flex-col gap-3" data-spec-editor={documentInfo.kind} data-editor-mode={mode}>
@@ -798,6 +802,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
   const guest = ctx.guest === true
   const area = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<MenuPlace | null>(null)
+  const [chosenByPage, setChosenByPage] = useState(0)
   const [hasContent, setHasContent] = useState(() => doc.getXmlFragment(SPEC_COLLAB_FIELD).length > 0)
   const callbacks = useRef({ onRefused, onContentError, documentId: ctx.documentId, t })
   callbacks.current = { onRefused, onContentError, documentId: ctx.documentId, t }
@@ -935,8 +940,10 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
     if (!editor) return
     let had = false
     let shown = false
+    const words = followChosenWords(editor)
     const putMenu = () => {
       shown = true
+      setChosenByPage(words.turn())
       if (area.current) setPlace(placeOfSelection(editor, area.current) ?? { top: 0, left: 0 })
     }
     const hideMenu = () => {
@@ -973,6 +980,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
     editor.on('focus', read)
     document.addEventListener('focusin', elsewhere)
     return () => {
+      words.stop()
       editor.off('selectionUpdate', read)
       editor.off('focus', read)
       document.removeEventListener('focusin', elsewhere)
@@ -1037,7 +1045,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
       <EditorContent editor={editor} />
       {/* EDT-4: the table menu while the caret is in a table, in Editing only */}
       {!kindIsSource(kind) && <TableMenu editor={editor} area={area} enabled={editable && !suggesting} />}
-      {isInFrame ? <SelectionBar ctx={ctx} place={place} /> : <SelectionMenu ctx={ctx} place={place} />}
+      {isInFrame ? <SelectionBar ctx={ctx} place={place} chosenByPage={chosenByPage} /> : <SelectionMenu ctx={ctx} place={place} />}
       {isInFrame && <SlashMenu ctx={ctx} area={area} enabled={editable} />}
     </div>
   )

@@ -124,7 +124,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
   const body = (
     <>
       {doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.productDocs.document.loading')} />}
-      {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void load(false)} />}
+      {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void load(false)} comesBack={() => load(true)} />}
       {ready && (
         <div ref={page} className={`flex min-w-0 flex-col gap-4 ${tab === 'product' ? 'product-document' : ''}`} data-project-doc={ready.name} data-project-doc-kind={ready.kind}>
           {/* DOC-7: its folders, its number, and the parts before and after it */}

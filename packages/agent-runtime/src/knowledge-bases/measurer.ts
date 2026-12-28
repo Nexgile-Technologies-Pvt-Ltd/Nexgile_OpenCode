@@ -15,7 +15,7 @@ import { peopleNamed } from '../people/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import type { SearchAnswer } from '../search/index.ts'
 import {
-  addKnownQuestion, addMeasured, addNotices, type AreaTx, type BaseRow, type DraftingRow, endDrafting, endMeasurement, findKnownQuestion, forgetMeasurements, getArea, getBase, getBaseDocument, getKnownQuestion, holdMeasurement, keepDraftOfQuestion, type KnownQuestionRow, letGoDrafting, letGoMeasurements, listMeasuredShort, listMeasurements,
+  addKnownQuestion, addMeasured, addNotices, type AreaTx, type BaseRow, countWithoutVectors, type DraftingRow, endDrafting, endMeasurement, findKnownQuestion, forgetMeasurements, getArea, getBase, getBaseDocument, getKnownQuestion, holdMeasurement, isVersionMeasured, keepDraftOfQuestion, type KnownQuestionRow, letGoDrafting, letGoMeasurements, listMeasuredShort, listMeasurements,
   listToMeasure, listUnmeasured, measureAgain, type MeasuredRow, type MeasuredWay, type MeasurementRow, notePartLooked, partToAsk, questionCounts, readDocumentParts, setMarks, type Store, takeDrafting, takeMeasurement,
 } from '../store/index.ts'
 import { askBase, type AskParts, type BaseAnswer } from './ask.ts'
@@ -142,8 +142,9 @@ export class Measurer {
     for (const id of await store.inArea(areaId, (tx) => listToMeasure(tx, { quietSince, model: modelOf(areaId) }), 'measurer.due')) {
       await store.inArea(areaId, async (tx) => {
         const base = await getBase(tx, id, { holds: true })
+        const [newest] = await listMeasurements(tx, id, { limit: 1 })
         // another program can have been faster
-        if (base && (await listMeasurements(tx, id, { limit: 1 }))[0]?.version !== base.inUse) await beginMeasurement(tx, base, { why: 'changed', madeBy: MEASURES_ITSELF }, clock.now())
+        if (base && (newest?.version !== base.inUse || (newest.state === 'done' && !(await isVersionMeasured(tx, id, base.inUse))))) await beginMeasurement(tx, base, { why: 'changed', madeBy: MEASURES_ITSELF }, clock.now())
       }, 'measurer.begin')
     }
   }
@@ -158,12 +159,12 @@ export class Measurer {
     const begun = performance.now()
     if (ways.some(({ settings }) => settings?.sort)) wakeSorting?.(areaId)
     for (;;) {
-      const next = await store.inArea(areaId, (tx) => listUnmeasured(tx, id, number, { ways: ways.length, madeAt }, 20), 'measurer.next')
+      const { next, isWaiting } = await store.inArea(areaId, async (tx) => ({ next: await listUnmeasured(tx, id, number, { ways: ways.length, madeAt }, 20), isWaiting: await this.isWaiting(tx, areaId, one) }), 'measurer.next')
       if (next.length === 0) break
       for (const { question, ways: missing } of next) {
         signal.throwIfAborted()
         if (await isStopped(areaId)) return void (await store.inArea(areaId, (tx) => letGoMeasurements(tx, this.holder), 'measurer.let_go'))
-        const rows = await this.ask(areaId, one, question, missing, signal)
+        const rows = await this.ask(areaId, one, question, missing, isWaiting, signal)
         const isOurs = await store.inArea(areaId, async (tx) => {
           if (!(await holdMeasurement(tx, id, number, this.holder, this.until()))) return false
           await addMeasured(tx, id, number, rows)
@@ -175,8 +176,14 @@ export class Measurer {
     await this.finish(areaId, one, performance.now() - begun)
   }
 
+  /** Some documents of the version have no vectors yet. Somebody who measures right after a change would hear that the search is bad. */
+  private async isWaiting(tx: AreaTx, areaId: string, { base: id, version }: Held): Promise<boolean> {
+    const [base, model] = [await getBase(tx, id), this.parts.modelOf(areaId)]
+    return base !== null && model !== null && (await countWithoutVectors(tx, { shelf: base.shelf, edition: version, model }, 1)) > 0
+  }
+
   /** One question in each of the ways that are missing. */
-  private async ask(areaId: string, { base: id, version, ways }: Held, question: string, missing: readonly number[], signal: AbortSignal): Promise<MeasuredRow[]> {
+  private async ask(areaId: string, { base: id, version, ways }: Held, question: string, missing: readonly number[], isWaiting: boolean, signal: AbortSignal): Promise<MeasuredRow[]> {
     const { store, clock } = this.parts
     const known = await store.inArea(areaId, async (tx) => {
       const base = await getBase(tx, id)
@@ -201,7 +208,7 @@ export class Measurer {
       rows.push({
         question, way, ...places,
         // whatever the base says, it was found
-        why: places.place === null ? why : null, lacks: lacksOf(got.answer, got.notDrafted),
+        why: places.place === null ? why : null, lacks: lacksOf(got.answer, got.notDrafted) ?? (isWaiting && got.by !== 'words' ? 'meaning: not_ready' : null),
         ms: Math.round((got.answer ? got.answer.ms + got.answer.savedMs : 0) + got.draftMs),
         found: parts.slice(0, SHOWN).map(({ of: document, number, score }, at) => ({ d: document.id, n: number, s: Math.round(score * 1000) / 1000, is: said[at]! })),
       })
@@ -222,7 +229,7 @@ export class Measurer {
         return { state: 'later', lost: 0, won: 0, questions: own.length }
       }
       const { before, lost, won } = await differenceTo(tx, id, { number, version, before: null }, own)
-      const wasMeasured = (await listMeasurements(tx, id, { before: number, state: 'done', limit: 100 })).some((other) => other.version === version)
+      const wasMeasured = await isVersionMeasured(tx, id, version, number)
       await endMeasurement(tx, id, number, { state: 'done', before, lost: lost.length, won: won.length }, at)
       await forgetMeasurements(tx, id, KEPT)
       const isWorse = lost.length > won.length

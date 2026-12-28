@@ -37,8 +37,10 @@ import {
   setAgentDrawerWidth,
   setAgentProject,
   setAgentSeat,
+  setAgentTarget,
   toggleAgentDrawer,
   unfoldAgentDrawer,
+  whenDocumentOpens,
   type AgentProject,
   type AgentTarget,
 } from '../drawer-state'
@@ -360,6 +362,49 @@ describe('SHL-6: no page of a phone begins behind the drawer', () => {
       setAgentSeat(null)
       expect(agentDrawerSnapshot().open).toBe(isOpen)
     }
+  })
+})
+
+describe('a question that is written for the page that opens', () => {
+  const DOCUMENTS = '/o/lamps/specs/RL/s/basket'
+  const at = (pathname: string) => (g.window = { innerWidth: 1440, location: { pathname } })
+  const shows = (documentId: string) => setAgentTarget({ context: { kind: 'document', documentId }, label: documentId })
+  /** Whether it has come true, a moment later. */
+  const isTrue = async (promise: Promise<void>) => Promise.race([promise.then(() => true), new Promise<boolean>((done) => setTimeout(() => done(false), 5))])
+  afterEach(() => {
+    delete g.window
+  })
+
+  test('it waits until the page that opens has named its document; the one before does not count, nor does the list between them', async () => {
+    at(`${DOCUMENTS}/requirements`)
+    shows('requirements')
+    const opens = whenDocumentOpens(`${DOCUMENTS}/tasks`)
+    expect(await isTrue(opens)).toBe(false)
+    at(`${DOCUMENTS}/tasks`)
+    // the page before still stands there
+    shows('requirements')
+    expect(await isTrue(opens)).toBe(false)
+    setAgentTarget(null)
+    setAgentProject(project, itemsPage)
+    expect(await isTrue(opens)).toBe(false)
+    shows('tasks')
+    expect(await isTrue(opens)).toBe(true)
+  })
+
+  test('on the page itself it waits for nothing, and while that page is still read for its document', async () => {
+    at(`${DOCUMENTS}/tasks`)
+    const reads = whenDocumentOpens(`${DOCUMENTS}/tasks`)
+    expect(await isTrue(reads)).toBe(false)
+    shows('tasks')
+    expect(await isTrue(reads)).toBe(true)
+    expect(await isTrue(whenDocumentOpens(`${DOCUMENTS}/tasks`))).toBe(true)
+  })
+
+  test('a page that never names one keeps nobody waiting', async () => {
+    at('/list')
+    const opens = whenDocumentOpens(`${DOCUMENTS}/tasks`, 20)
+    expect(await isTrue(opens)).toBe(false)
+    await opens
   })
 })
 

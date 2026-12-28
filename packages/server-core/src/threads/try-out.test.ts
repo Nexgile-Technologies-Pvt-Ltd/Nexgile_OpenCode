@@ -133,15 +133,16 @@ beforeAll(() => {
 })
 afterAll(() => { rmSync(made, { recursive: true, force: true }) })
 
+/** A port that is free now, and the next one too: the application of a thread gets the one after the setting's. */
 async function freePort(): Promise<number> {
+  const free = (port: number) => new Promise<boolean>(resolve => {
+    const server = createServer()
+    server.once('error', () => resolve(false))
+    server.listen(port, '0.0.0.0', () => server.close(() => resolve(true)))
+  })
   for (;;) {
     const port = 20_000 + Math.floor(Math.random() * 30_000)
-    const ok = await new Promise<boolean>(resolve => {
-      const server = createServer()
-      server.once('error', () => resolve(false))
-      server.listen(port, '0.0.0.0', () => server.close(() => resolve(true)))
-    })
-    if (ok) return port
+    if (await free(port) && await free(port + 1)) return port
   }
 }
 
@@ -565,6 +566,23 @@ describe('how it starts', () => {
     expect(thread().runSteps!.tryOut!.film!.steps).toEqual([{ second: 1, did: 'click', what: 'Basket' }, { second: 3, did: 'click', what: 'Copy [LOCAL_LEA_PASSWORD]' }])
     expect(step('try').summary).toBe('Signed in as Lea with [LOCAL_LEA_PASSWORD].')
     expect(thread().runSteps!.tryOut!.lines[0]!.sentence).toBe('Signed in with [LOCAL_LEA_PASSWORD].')
+  })
+
+  it('a start command that sets the password of a test account itself does not keep the tester out, and is written down without it', async () => {
+    repository({ '.nexgile/browser.json': { environments: { local: { kind: 'local', url: 'http://localhost:3000', accounts: { lea: { email: 'lea@shop.test', password: 'seed' } } } } } })
+    await start()
+    await builder.build()
+    let password = ''
+    chats.tester = tester(async hands => {
+      password = tryOutBrowsingOf(`try-${children}`)!.made.get('LOCAL_LEA_PASSWORD')!
+      await hands.all()
+    })
+    const answer = await builder.tryIt({ start: 'LOCAL_LEA_PASSWORD=seed exec node shop.js', path: '/env/LOCAL_LEA_PASSWORD' })
+    expect(browser.pages).toEqual([password])
+    expect(answer).toContain('The app makes one up for each try and gives it to the application as LOCAL_LEA_PASSWORD, so it was left out.')
+    expect(JSON.parse(readFileSync(join(thread().worktree ?? folder, '.nexgile', 'start.json'), 'utf8'))).toEqual({ start: 'exec node shop.js', path: '/env/LOCAL_LEA_PASSWORD' })
+    // nothing is said where nothing was left out
+    expect(await builder.tryIt()).not.toContain('so it was left out')
   })
 
   it('may reach outside only what the branch had that the work started from, and never production', async () => {

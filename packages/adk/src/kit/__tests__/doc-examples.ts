@@ -7,7 +7,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { action, agent, agentPackage, all, any, askTables, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, template, testCase, text, time, today, uri, wish, workflow, workingDaysBetween } from '@nexgile/adk'
+import { aboutFile, action, agent, agentPackage, all, any, askTables, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, template, testCase, text, time, today, uri, wish, workflow, workingDaysBetween } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -67,6 +67,14 @@ export const turnover = number('turnover', {
 export const getInvoice = read('get-invoice', {
   object: invoice, connection: 'ledgerly', call: { method: 'GET', path: '/invoices/{invoiceId}' },
   input: { invoiceId: 'text' }, output: { id: 'text', status: oneOf('open', 'paid'), total: 'decimal' },
+  state: 'approved', source: { kind: 'service', ref: 'ledgerly' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+})
+// @end
+
+// @example map.ts aboutFile
+export const findLetter = read('find-letter', {
+  object: invoice, connection: 'ledgerly', input: { letter: file({ title: 'Letter' }) }, output: { found: 'boolean' },
+  call: ({ input }) => ({ method: 'GET', path: '/letters', query: { sha256: aboutFile(input.letter).sha256 } }),
   state: 'approved', source: { kind: 'service', ref: 'ledgerly' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
 })
 // @end
@@ -565,7 +573,7 @@ export const everyExample = agentPackage({
   owner: role('finance-head'),
   connections: { ledgerly: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'itself' }, worker: { kind: 'worker', access: 'itself' } },
   models: { main: {} },
-  contents: [turnover, askSales, refund, steps, invoiceCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy, claimLetters],
+  contents: [turnover, askSales, findLetter, refund, steps, invoiceCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy, claimLetters],
 })
 
 /** Writes the package into a folder. */

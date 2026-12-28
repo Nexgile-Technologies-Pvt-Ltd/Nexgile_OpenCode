@@ -1,0 +1,12 @@
+id: not-signed
+title: A contract that nobody has signed stays where it is
+workflow: file-signed-contract
+start:
+  archive:
+    files:
+      - { folder: Tray, name: Contract Nordwind.pdf, type: application/pdf, text: "%PDF-1.7\nWe deliver for two years.\n%%EOF\n" }
+input: { id: doc-1001, folder: Contracts 2027 }
+expect:
+  result: not-signed
+  actions:
+    - { action: file-contract, times: 0 }

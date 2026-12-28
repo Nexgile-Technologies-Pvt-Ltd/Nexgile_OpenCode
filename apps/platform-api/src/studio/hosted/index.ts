@@ -16,7 +16,9 @@ import type { TrialEnv } from './steps.ts'
 /** The place where they run. */
 export function trialMachinesFor(config: PlatformConfig, trials: TrialsConfig, logger: Logger): TrialMachines {
   if (trials.provider === 'made-up' || !trials.runners) return new MadeUpMachines({ database: trials.database!, logger })
-  return machinesOf(providerFor({ ...config, runners: trials.runners }, logger)!, trials.runners.image)
+  // what the end deletes has no copy anywhere
+  const fly = trials.runners.fly && { ...trials.runners.fly, withoutCopies: true as const }
+  return machinesOf(providerFor({ ...config, runners: { ...trials.runners, fly } }, logger)!, trials.runners.image)
 }
 
 export const trialCalls = (trials: TrialsConfig): Calls => ({

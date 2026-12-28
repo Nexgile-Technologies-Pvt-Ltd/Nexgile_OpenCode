@@ -60,7 +60,7 @@ export function Fields({ fields, place, draft, change, wrong, beside, more: abou
       )}
       {more.length > 0 && (
         <details open={isOpen || isWrong} onToggle={(event) => setOpen(event.currentTarget.open)}>
-          <summary className="flex min-h-9 items-center gap-1 text-label font-medium underline underline-offset-2 pointer-coarse:min-h-11">{aboutMore ?? t(place === '' ? 'connect.more.place' : 'connect.more')}</summary>
+          <summary className="flex min-h-9 items-center gap-1 text-label font-medium underline underline-offset-2 pointer-coarse:min-h-11">{aboutMore ?? t(words?.more?.(place) ?? (place === '' ? 'connect.more.place' : 'connect.more'))}</summary>
           <div className="pt-3">
             <FormGrid>{list(more)}</FormGrid>
           </div>

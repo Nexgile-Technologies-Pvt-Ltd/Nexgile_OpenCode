@@ -8,6 +8,7 @@ import { OwnTopicContent, OwnTopicList, PlatformApiError, ProjectTopicList, TOPI
 import { MISSING_TOPICS_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
 import { PROJECT_TOPICS } from '@nexgile/spec-model/topic-catalogue'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { DOCUMENT_NAME_KEYS } from '../../phase'
 import { TOPICS_SKILL_SOURCE } from '../ask-agent'
 import { actionsOf, byState, formOf, placeOf, STATE_KEYS, topicOf, topicsProblem, type OwnTopicForm, type TopicRights } from '../model'
 import { OwnTopicsView } from '../OwnTopicsPage'
@@ -117,6 +118,9 @@ describe('a project’s topics', () => {
     expect(placeOf(design, AT, t)).toEqual({ name: 'Orders service, “Outages”', href: '/o/acme/specs/WINE/design/orders?place=%23outages' })
     expect(placeOf({ ...design, anchor: null, headingPath: [] }, AT, t)).toEqual({ name: 'Orders service', href: '/o/acme/specs/WINE/design/orders' })
     expect(placeOf({ ...design, document: null }, AT, t)).toBeNull()
+    // a document of a spec by the name on its tab, where the page gives one
+    expect(placeOf(PLACE, AT, t)?.name).toBe('Orders, requirements.md, Criterion 2.1')
+    expect(placeOf(PLACE, AT, t, (kind) => en(DOCUMENT_NAME_KEYS[kind]))?.name).toBe('Orders, Requirements, Criterion 2.1')
     const html = view(list([topic('undo', { state: 'outdated', found: found('covered', null, [{ ...PLACE, document: null, anchor: null, isGone: true }]) })]))
     expect(textOf(html)).toContain('In a document that was deleted')
   })

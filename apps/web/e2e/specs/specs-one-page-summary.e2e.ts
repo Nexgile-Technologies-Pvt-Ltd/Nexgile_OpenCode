@@ -126,6 +126,10 @@ test('PGE-7, the normal way: made for the product, corrected, its PDF on one pag
   await expect(bar.state).toHaveText(RIGHT, { timeout: 20_000 })
   await showTab(page, 'connections')
   await expect(bar.from).toContainText(en('specs.summary.from.right'))
+  // the phase that it names is there by its name, not as a web page with a bare address
+  const phase = page.locator(SIDE_PANEL).getByRole('listitem').filter({ hasText: en('specs.connections.kind.phase') }).filter({ hasText: 'Payments' })
+  await expect(phase).toHaveCount(1)
+  await expect(page.locator(SIDE_PANEL)).not.toContainText(en('specs.sources.kind.web'))
 
   // ── a source changes: the panel says which one, and the button stands there ──
   await seedDocument(team, s.basket.requirements, BASKET.replace('30 days', '45 days'))
@@ -320,7 +324,8 @@ test('PGE-7, when something fails: slow answers and a double press, an error, tw
     for (const [entry, isThere] of [['copy', true], ['update', false]] as const) expect(await offers(page, entry), entry).toBe(isThere)
     await expect(onePage(page).right).toHaveCount(0)
     await openOverview(page, s)
-    expect(await offers(page, 'open')).toBe(true)
+    // the entry comes with an answer of its own
+    await expect.poll(() => offers(page, 'open'), { timeout: 20_000 }).toBe(true)
     await openDocument(page, team, { project: s.project, spec: s.basket } as never, 'requirements')
     expect(await offers(page, 'make')).toBe(false)
   } finally {

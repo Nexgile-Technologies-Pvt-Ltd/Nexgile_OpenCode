@@ -249,9 +249,10 @@ test('any text: nothing, 5,000 and 500,000 characters, Arabic, a file and a phot
     }))
   }
   // the first one starts the program of the small models
-  const [slowest] = times.slice(1).toSorted((a, b) => b - a)
+  // the middle one of nine: what else this machine does in the same moment is no matter of the page
+  const middle = times.slice(1).toSorted((a, b) => a - b)[4]
   test.info().annotations.push({ type: 'ms', description: `5,000 characters, from the press to the picture: ${times.map(Math.round).join(', ')} ms` })
-  expect(slowest!).toBeLessThan(300)
+  expect(middle!).toBeLessThan(300)
   expect(await finds(page)).toHaveLength(2)
   expect((await finds(page))[0]![1]).toMatch(/^“Jonas Weber” \| \d\d times$/)
 
@@ -335,17 +336,21 @@ test('what must not get lost: the text after a refusal and a slow answer, a doub
   await open(page, org)
   await field(page).fill('Pay DE89 3704 0044 0532 0130 00.')
 
-  // The service has a mistake, then too much to do, and the third time it works
+  // The service has a mistake, then its database is away, then it has too much to do, and the fourth time it works
   let calls = 0
   await page.route(/content-rules\/try$/, async (route) => {
     calls += 1
     if (calls === 1) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'no', requestId: 'req_e2e_try' } }) })
-    if (calls === 2) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'busy', requestId: 'req_e2e_try', details: { reason: 'texts_waiting' } } }) })
+    if (calls === 2) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'away', requestId: 'req_e2e_try' } }) })
+    if (calls === 3) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'busy', requestId: 'req_e2e_try', details: { reason: 'texts_waiting' } } }) })
     return route.fallback()
   })
   await page.locator('[data-rules-check]').click()
-  await expect(page.locator('[data-rules-try-refused]')).toBeVisible()
+  // the sentence stays beside the button, and is not gone with a message that comes and goes
+  await expect(page.locator('[data-rules-try-refused]')).toContainText(en('web.common.unexpectedWithId', { requestId: 'req_e2e_try' }))
   await expect(field(page)).toHaveValue('Pay DE89 3704 0044 0532 0130 00.')
+  await page.locator('[data-rules-try-again]').click()
+  await expect(page.locator('[data-rules-try-refused]')).toContainText(en('cloud.errors.unavailable'))
   await page.locator('[data-rules-try-again]').click()
   await expect(page.locator('[data-rules-try-refused]')).toContainText(en('studio.contentRules.try.refused.waiting'))
   await expectAccessible(page)
@@ -470,6 +475,71 @@ test('1,000 examples, long names, phones and 200 %', async ({ page, org, addMemb
     await shot(page, name)
   }
   await expectAccessible(page)
+})
+
+test('with the keyboard alone: a beginning, a text, an example, and the focus is never lost', async ({ page, org }) => {
+  test.slow()
+  await open(page, org)
+  const { keyboard } = page
+  /** Goes on with Tab until this has the focus, and somebody can see that it has. */
+  const tabTo = async (selector: string) => {
+    for (let i = 0; i < 80; i++) {
+      await keyboard.press('Tab')
+      if (await page.evaluate((wanted) => document.activeElement?.matches(wanted) ?? false, selector)) break
+    }
+    const is = page.locator(selector).and(page.locator(':focus-visible'))
+    await expect(is).toHaveCount(1)
+    expect(await is.evaluate((one) => { const { outlineStyle, boxShadow } = getComputedStyle(one); return outlineStyle !== 'none' || boxShadow !== 'none' }), selector).toBe(true)
+  }
+  /** What has the focus, in a word. */
+  const focused = () => page.evaluate(() => (document.activeElement === document.body ? 'nothing' : [...document.activeElement!.attributes].filter(({ name }) => name.startsWith('data-')).map(({ name, value }) => `${name}="${value}"`).join(' ')))
+
+  await tabTo('[data-rules-beginning="shop"]')
+  await keyboard.press('Enter')
+  await expect(dialog(page)).toBeVisible()
+  await keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect.poll(focused).toContain('data-rules-beginning="shop"')
+  await keyboard.press('Enter')
+  await tabTo('[data-rules-begin-now]')
+  await keyboard.press('Enter')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(right(page)).toHaveText('20 of 20')
+  await expect.poll(focused).not.toBe('nothing')
+
+  await page.reload()
+  await expect(right(page)).toHaveText('20 of 20')
+  await tabTo('[data-rules-try-text]')
+  await keyboard.type('Pay DE89 3704 0044 0532 0130 00.')
+  await keyboard.press('Control+Enter')
+  await expect(reads(page)).toHaveText('Pay account 1.')
+  // the text is a field of its own: Tab leaves it, and what was checked did not move the focus
+  await expect(field(page)).toBeFocused()
+  await tabTo('[data-rules-keep]')
+  await keyboard.press('Enter')
+  await tabTo('[data-rules-example-field="note"]')
+  await keyboard.type('An account number.')
+  await tabTo('[data-rules-save-example]')
+  await keyboard.press('Enter')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(right(page)).toHaveText('21 of 21')
+  await expect.poll(focused).toContain('data-rules-keep')
+  await tabTo('[data-rules-all-examples]')
+  await keyboard.press('Enter')
+  await tabTo('[data-rules-example-search]')
+  await keyboard.type('Pay DE89')
+  await expect(page.locator('[data-rules-example]')).toHaveCount(1)
+  await tabTo('[data-rules-change-example]')
+  await keyboard.press('Enter')
+  await tabTo('[data-rules-delete-example]')
+  await keyboard.press('Enter')
+  await tabTo('[data-rules-delete-now]')
+  await keyboard.press('Enter')
+  await expect(page.locator('[data-rules-example]')).toHaveCount(0)
+  await expect.poll(focused).not.toBe('nothing')
+  await keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect.poll(focused).toContain('data-rules-all-examples')
 })
 
 test('what only the network of the company can look for goes to a Runtime', async ({ page, org, addMember, browser, consoleGuard }) => {

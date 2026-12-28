@@ -9,6 +9,10 @@ import { knownOf, NOTHING_AROUND, type AroundDifference, type AroundRelease, typ
 import { documentId, inputOf } from './shop.ts'
 import { SHOP, type ShopDocument } from './shop-documents.ts'
 
+/** A level of the map; the suggestions that wait are read beside it. */
+const Level = DesignMap.omit({ waiting: true })
+type Level = Omit<DesignMap, 'waiting'>
+
 const [CHECKOUT, CLEARING, WEB, GATEWAY, OVERVIEW] = ['checkout-service', 'clearing-job', 'web-shop', 'payment-gateway', 'whole-system'].map(documentId) as [string, string, string, string, string]
 const FEATURE = '00000000-0000-7000-8000-000000000900'
 /** The shop with the design of a feature that names the clearing job and, with `#`, the merge of baskets. */
@@ -26,12 +30,12 @@ interface Asked {
   input?: MapInput
   level?: string
 }
-const answer = (around: Partial<MapAround>, { input = inputOf(SHOP), level = 'system' }: Asked = {}): DesignMap => {
+const answer = (around: Partial<MapAround>, { input = inputOf(SHOP), level = 'system' }: Asked = {}): Level => {
   const map = buildMap(input)
-  return DesignMap.parse(levelOf(map, level, knownOf(map, { ...NOTHING_AROUND, ...around })))
+  return Level.parse(levelOf(map, level, knownOf(map, { ...NOTHING_AROUND, ...around })))
 }
-const box = (map: DesignMap, name: string): DesignMapBox => map.boxes.find((b) => b.name === name)!
-const states = (map: DesignMap, ...names: string[]) => names.map((n) => [box(map, n).state, box(map, n).differences])
+const box = (map: Level, name: string): DesignMapBox => map.boxes.find((b) => b.name === name)!
+const states = (map: Level, ...names: string[]) => names.map((n) => [box(map, n).state, box(map, n).differences])
 const difference = (number: number, ...places: AroundDifference['places'][number][]): AroundDifference => ({ number, state: 'waits', isMine: false, itemId: null, places })
 const inDocument = (documentId: string, heading: string | null = null) => ({ documentId, heading })
 const inCode = (path: string, repository: string | null = null) => ({ repository, path })

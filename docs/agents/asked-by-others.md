@@ -10,13 +10,13 @@ It is off until the area has `features: [a2a]` ([new-parts.md](new-parts.md)). F
 
 Under **Connections**, **Agents of other platforms**, the part **They ask ours** lists each workflow of an active release that a program or a person can start, and each agent with which people can chat. An administrator:
 
-1. turns on **Others may ask agents of this area**. While it is off, no address of the area answers,
+1. turns on the switch beside **They ask ours**. While it is off, no address of the area answers,
 2. turns on the workflow or the agent, and chooses who may ask it,
 3. sends the address of its card to the other side.
 
 Each change needs a reason, and stands in the record of the area. Everything is off at first. Whoever asks for something that is not on, or not there, gets 404, and learns nothing else, also with a key that holds.
 
-**Who may ask** is a list of programs. A program is one of two things, and both are made under **Access keys** with the role "asks agents":
+**Who may ask** is a list of programs. A program is one of two things, and both are made under **People and keys**, **Access keys of programs**, with the role "Platform that asks our agents":
 
 | | How it signs in | Good for |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ The card stands at `https://<your Runtime>/a2a/<area>/<name>/.well-known/agent-c
 curl https://agents.acme.example/a2a/finance/refund \
   -H "Authorization: Bearer $KEY" -H "A2A-Version: 1.0" -H "Content-Type: application/json" \
   -d '{ "jsonrpc": "2.0", "id": 1, "method": "SendMessage", "params": { "message": {
-        "messageId": "order-4711", "role": "ROLE_USER", "parts": [{ "data": { "invoiceId": "INV-7", "reason": "Broken" } }] } } }'
+        "messageId": "order-4711", "role": "ROLE_USER", "parts": [{ "data": { "invoiceId": "INV-7", "letter": "The lamp came broken." } }] } } }'
 ```
 
 ### A message
@@ -68,7 +68,7 @@ curl https://agents.acme.example/a2a/finance/refund \
 | `raw`, with `filename` and `mediaType` | A file, for the field that `metadata.field` names. In a group it is named with its way, such as `sender.letter`; a file that belongs to one entry of a list of groups cannot come this way. With one field for files, it needs no name. A message has 20 MB at most, and 1 MB when nothing takes a file |
 | `url` | Is refused: the Runtime fetches nothing that a stranger names |
 
-A field that does not fit is refused with its place in the message, such as `message.parts[0].data.amount`.
+A field that does not fit is refused with its place in the message, such as `message.parts[0].data.invoiceId`.
 
 The same `messageId` is the same request: whoever gets no answer sends the message once more and gets the same task. With another content it is refused. When somebody else has handed in the same [case](starts.md#what-happens-at-every-start) before, the answer says so, without the number of their run.
 
@@ -76,7 +76,7 @@ The same `messageId` is the same request: whoever gets no answer sends the messa
 
 | State | When |
 | --- | --- |
-| `SUBMITTED` | It waits in the line of a [limit](starts.md#limits-and-the-line) |
+| `SUBMITTED` | It has not begun: it waits in the line of a [limit](starts.md#limits-and-the-line), or until a stop of the area is over |
 | `WORKING` | It works, or waits for somebody here. The message says for what: "It waits for a person here who approves the next step." |
 | `INPUT_REQUIRED` | It waits for the person in whose name it was asked. The message holds the question with its fields, or the approval with what it is about |
 | `COMPLETED` | The result is there |

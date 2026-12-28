@@ -65,11 +65,11 @@ function Scores({ area, me, rest: [name, agent] }: ConsolePageProps) {
     <Page title={t('quality.title')} known={known} actions={<LinkButton to={areaPath(area.id, 'quality', 'judged')}>{t('quality.judged')}</LinkButton>}>
       <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('quality.what')}</p>
       {data && (
-        <div className="space-y-6">
+        <div data-tour-at="scores" className="space-y-6">
           {maySee({ needs: 'case_tests.list' }, area.roles) && <TestsOfCases area={area.id} />}
           {all.length === 0 && (
             <div className="max-w-3xl">
-              <Notice title={t('quality.none')}>
+              <Notice title={t('quality.none')} data-tour-at="no-scores">
                 <p>{t(maySee({ needs: 'settings.set' }, area.roles) ? 'quality.none.you' : 'quality.none.other')}</p>
                 {maySee({ needs: 'settings.set' }, area.roles) && (
                   <p className="mt-2">

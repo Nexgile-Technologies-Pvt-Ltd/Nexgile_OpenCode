@@ -40,7 +40,9 @@ import { focusSoon } from '@nexgile/ui/focus-soon'
 import { openThread } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
 import { ShellLink } from '../components/parts'
+import { choosingWords } from '../editor/chosen-words'
 import { uncoverText } from '../editor/document-frame'
+import { showPlace } from '../editor/reveal'
 import type { SpecDocumentContext } from '../editor/registries'
 import { shownText } from '../editor/shown-text'
 import { asksForRequest, WriteRequestLink } from '../change-requests/WriteRequestLink'
@@ -511,10 +513,8 @@ export function showSuggestion(editor: Editor | null, id: string): boolean {
   const s = suggestionsIn(editor.state.doc, id).get(id)
   if (!s) return false
   uncoverText()
-  editor.chain().setTextSelection({ from: s.from, to: s.to }).focus().scrollIntoView().run()
-  const at = editor.view.domAtPos(s.from)
-  const node = at.node.nodeType === 1 ? (at.node as HTMLElement) : at.node.parentElement
-  node?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+  choosingWords(editor, s).focus().scrollIntoView().run()
+  showPlace(editor.view, s.from, 'smooth')
   return true
 }
 

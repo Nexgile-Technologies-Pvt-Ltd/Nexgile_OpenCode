@@ -19,7 +19,7 @@ import type { DesignMapBox, DesignMapChanged, DesignMapFact, DesignMapShow, Spec
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { useScrollableMenu } from '../../shell/menu-scroll'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { usePageHeadingFocus } from '../../shell/page-heading'
+import { useLateHeadingFocus } from '../../shell/page-heading'
 import { navigateShell, useShellHash, useShellSearch } from '../../shell/router'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -39,7 +39,7 @@ import { projectAllows, seesLess } from '../permissions'
 import '../components/print-sheet.css'
 import { BoxSheet, BoxText } from './BoxSheet'
 import { EmptyMap } from './EmptyMap'
-import { CodeReadingCard, useCodeReading } from './FromCode'
+import { CodeReadingCard, useCodeReading, Waiting } from './FromCode'
 import { BOX_TABS, boxSheet, readBoxSheet, readMapPlace, withMapPlace, type BoxTab, type MapPlace, type MapViewName } from './map-address'
 import { savePicture } from './map-file'
 import { INSIDE, groupId, inOrder, shownMap, viewShowing } from './map-model'
@@ -100,7 +100,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const at = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
   const isPartly = seesLess(project)
   const mayChange = projectAllows(project, 'document.suggest') && !isPartly
-  const heading = usePageHeadingFocus()
+  const heading = useLateHeadingFocus()
   const hasAgent = useAgentDrawer().project !== null
   const ask = useAskAgent(org.orgId, project)
 
@@ -222,14 +222,16 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   )
   const failed = system.map?.failed ?? []
   const isStale = place.part !== null && system.map !== null && open === null && !system.isReading
+  const waiting = (open && part.map ? part.map : system.map)?.waiting ?? []
   const notes = (
     <>
+      {waiting.length > 0 && <Notice tone="info"><Waiting waiting={waiting} at={at} /></Notice>}
       {isStale && <Notice tone="info"><span data-map-stale="">{t('specs.designMap.stale')}</span></Notice>}
       {failed.length > 0 && <Notice><span data-map-failed={failed.join(' ')}>{failed.map((fact) => t(FAILED_KEYS[fact])).join(' ')}</span> <SecondaryButton className="map-legend-button" onClick={reload} disabled={system.isReading} data-map-again="">{t('specs.project.retry')}</SecondaryButton></Notice>}
       {system.map?.truncated && <Notice tone="info"><span data-map-truncated="">{t('specs.designMap.truncated')}</span></Notice>}
     </>
   )
-  const hasNotes = isStale || failed.length > 0 || system.map?.truncated === true
+  const hasNotes = waiting.length > 0 || isStale || failed.length > 0 || system.map?.truncated === true
   const level = open && part.map ? part.map : system.map
   const onShow = (show: DesignMapShow) => go({ show }, { isStep: false })
   // on a phone the list begins at the top of the page
@@ -239,7 +241,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   let content: ReactNode
   if (view === 'text') content = open && system.map ? <div className="map-text"><BoxText org={org} at={at} system={system.map} documents={open.documents} /></div> : <><PlaceTip />{documents}</>
   else if (!system.map || !shown || !scene) content = system.problem ? <SpecsProblemNotice problem={system.problem} onRetry={() => void system.reload()} retrying={system.isReading} /> : <SkeletonRows rows={6} label={t('specs.designMap.loading')} />
-  else if (isEmpty) content = <EmptyMap org={org} project={project} client={client} onDraft={mayChange && ask ? () => ask('design') : null} onFromCode={onUpdate} isReading={reading.isRunning} onNewPart={mayChange ? () => setForm({ what: 'part' }) : null} hasAgent={hasAgent} onText={system.map.documents.length + system.map.others.length + system.map.decisions.length > 0 ? () => go({ view: 'text' }) : null} />
+  else if (isEmpty) content = <EmptyMap at={at} waiting={system.map.waiting} org={org} project={project} client={client} onDraft={mayChange && ask ? () => ask('design') : null} onFromCode={onUpdate} isReading={reading.isRunning} onNewPart={mayChange ? () => setForm({ what: 'part' }) : null} hasAgent={hasAgent} onText={system.map.documents.length + system.map.others.length + system.map.decisions.length > 0 ? () => go({ view: 'text' }) : null} />
   else if (view === 'list') content = (
     <div className="map-rows">
       <PlaceTip />

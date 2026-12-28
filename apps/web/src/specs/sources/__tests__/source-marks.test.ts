@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import type { EditorState } from '@tiptap/pm/state'
 import { serializeSpecDocWithLines } from '@nexgile/spec-editor/codec'
 import { criterionTestsKey, criterionTestsPlugin, setCriterionAnchors, setCriterionCounts } from '../../tests/criterion-tests'
-import { anchorAt, markElement, placeAnchors, setSourceMarks, sourceMarksKey, sourceMarksPlugin, type SourceMark } from '../source-marks'
+import { anchorAt, followPlaces, markElement, placeAnchors, setSourceMarks, sourceMarksKey, sourceMarksPlugin, type SourceMark } from '../source-marks'
 import { en } from '../../__tests__/fixtures'
 import { groupSources, placesOfList } from '../model'
 import { marksOf } from '../useRequirementSources'
@@ -67,6 +67,22 @@ describe('the place of the caret', () => {
     expect(anchorAt(placed, at('1.2~2').to)?.id).toBe('1.2~2')
     expect(anchorAt(placed, at('#introduction').to + 3)?.id).toBe('#introduction')
     expect(anchorAt(placed.slice(1), 1)).toBeNull()
+  })
+  test('while the text changes each place moves with its line, and one that is deleted names nothing any more', () => {
+    const criterion = at('1.2')
+    const typed = state.tr.insertText('More. ', at('1.1').from).insertText(' Always.', criterion.to + 6)
+    const moved = followPlaces(placed, typed.mapping)
+    const wordsAt = (id: string) => {
+      const one = moved.find((p) => p.anchor.id === id)!
+      return typed.doc.textBetween(one.from, one.to)
+    }
+    expect([wordsAt('1.1'), wordsAt('1.2'), wordsAt('1.2~2')]).toEqual([`More. ${A}`, `${B} Always.`, A])
+    expect(moved.find((p) => p.anchor.id === '1.2')!.itemTo).toBe(criterion.itemTo! + 'More.  Always.'.length)
+    const { tr } = state
+    tr.delete(criterion.from, criterion.to)
+    const left = followPlaces(placed, tr.mapping)
+    expect(left.map((p) => p.anchor.id)).not.toContain('1.2')
+    expect(anchorAt(left, tr.mapping.map(at('1.2~2').from) + 3)?.id).toBe('1.2~2')
   })
   test('the criterion, also from the lines below its first one: how a quality target is measured', () => {
     const more = stateOf(text([1, `${A}\n   _Quality target: Refund. Measured with: a load test._`], [2, B]))

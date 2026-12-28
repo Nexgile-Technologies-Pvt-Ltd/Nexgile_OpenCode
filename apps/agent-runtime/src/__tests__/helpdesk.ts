@@ -205,14 +205,14 @@ export interface Took { conversation: string; turn: number; run: string; isNew: 
 
 /** What a person does with conversations, over HTTP. */
 export class Talker {
-  constructor(private readonly program: () => Program, readonly who: TestCaller, private readonly area = 'finance') {}
+  constructor(private readonly program: () => Program, readonly who: TestCaller, private readonly area = 'finance', private readonly agent = HELPER) {}
 
   ask(method: string, path: string, body?: unknown, headers?: Record<string, string>) {
     return call(this.program(), this.who, method, `/api/v1/areas/${this.area}${path}`, body, headers)
   }
 
   async begin(text: string, key?: string): Promise<Took> {
-    return this.took(await this.ask('POST', '/conversations', { ...HELPER, text }, key === undefined ? {} : { 'idempotency-key': key }))
+    return this.took(await this.ask('POST', '/conversations', { ...this.agent, text }, key === undefined ? {} : { 'idempotency-key': key }))
   }
 
   async send({ conversation }: Pick<Took, 'conversation'>, text: string, key?: string): Promise<Took> {

@@ -248,7 +248,7 @@ describe('the map', () => {
 
   test('a project without a design has an empty map, and one part of it is not there', async () => {
     const p = await x.project()
-    expect(await mapOf(p)).toEqual({ level: 'system', documents: [], boxes: [], arrows: [], decisions: [], marks: [], features: [], others: [], truncated: false, differences: [], shows: ['state', 'work', 'tests', 'changes'], release: null, failed: [] })
+    expect(await mapOf(p)).toEqual({ level: 'system', documents: [], waiting: [], boxes: [], arrows: [], decisions: [], marks: [], features: [], others: [], truncated: false, differences: [], shows: ['state', 'work', 'tests', 'changes'], release: null, failed: [] })
     expect((await x.w.call(P.viewer, 'GET', mapPath(p, 'name:checkout'))).status).toBe(404)
   })
 
@@ -342,12 +342,20 @@ describe('update from the code', () => {
     expect(checkout).toMatchObject({ status: 'pending', source: 'agent', kind: 'insert' })
     expect(checkout.note).toContain('Seen in docker-compose.yml, services/checkout/package.json')
     expect(checkout.afterText).toContain('responsibility: Takes a basket and makes an order of it.')
-    // nothing is on the map before somebody accepts
-    expect((await mapOf(p)).boxes).toEqual([])
+    // nothing is on the map before somebody accepts, and the map says where it waits, to a reader too
+    for (const who of [P.editor, P.viewer]) {
+      const before = await mapOf(p, undefined, who)
+      expect(before.boxes).toEqual([])
+      expect(before.waiting).toEqual([{ document: out.document!, suggestionId: expect.any(String), count: parts.length }])
+      expect(waiting.map((g) => g.id)).toContain(before.waiting[0]!.suggestionId)
+    }
+    await decide(waiting[0]!.id, 'accept')
+    expect((await mapOf(p)).waiting[0]!.count).toBe(parts.length - 1)
 
-    for (const g of waiting) await decide(g.id, 'accept')
+    for (const g of waiting.slice(1)) await decide(g.id, 'accept')
     await until(async () => (await mapOf(p)).boxes.length === parts.length)
     const map = await mapOf(p)
+    expect(map.waiting).toEqual([])
     expect(map.boxes.map((b) => `${b.kind} ${b.name}`).sort()).toEqual(parts.map(([name, kind]) => `${kind} ${name}`).sort())
     expect(arrowsOf(map)).toEqual(arrows.map(([from, to]) => `${from} > ${to}`).sort())
     expect(box(map, 'Checkout')).toMatchObject({ component: 'Checkout', line: 'Takes a basket and makes an order of it.', state: 'not_checked', code: [{ repository: 'octo-org/shop', path: 'services/checkout' }] })

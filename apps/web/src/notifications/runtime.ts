@@ -18,7 +18,8 @@ import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { sessionStore } from '../shell/session'
 import { wordingOfSpace } from '../shell/space-wording'
-import { alertOf, isSaidOn, showBrowserNotification, type Alert, type NotificationConstructor } from './alerts'
+import { spaceName } from '../shell/spaces'
+import { alertOf, alertSubject, isSaidOn, showBrowserNotification, type Alert, type NotificationConstructor } from './alerts'
 import { isEmailOnly, linesOf, notificationTypeInfo, titleKeyOf } from './catalogue'
 import { InboxStores, type InboxFailure, type InboxItem, type InboxScope, type InboxStore } from './inbox-store'
 import { linkFor } from './links'
@@ -158,7 +159,11 @@ export function describeItem(item: InboxItem): Omit<Alert, 'item'> {
   // Outside React, so outside `SpaceWording`: the item's own space decides the wording (ADR 0014)
   const { subject, detail } = linesOf(item, { somebody: i18n.t('web.notifications.email.specs.deputy.somebody'), locale: i18n.language || 'en' })
   const words = [subject, detail && i18n.t(detail.key, detail.values)].filter(Boolean).join(' · ')
-  return { title: i18n.t(titleKeyOf(item.type), wordingOfSpace(sessionStore.snapshot().session?.memberships, item.orgId)), subject: words || null, link: itemLink(item) }
+  const session = sessionStore.snapshot().session
+  const own = session?.memberships.find(m => m.orgId === item.orgId)
+  const space = own ? { slug: own.slug, name: spaceName(own, key => i18n.t(key)) } : orgOfItem(item)
+  const current = session?.memberships.find(m => m.orgId === session.currentOrgId)?.slug ?? null
+  return { title: i18n.t(titleKeyOf(item.type), wordingOfSpace(session?.memberships, item.orgId)), subject: alertSubject(words, space, window.location.pathname, current), link: itemLink(item) }
 }
 
 let alertsOff: (() => void) | null = null

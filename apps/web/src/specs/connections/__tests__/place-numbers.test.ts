@@ -1,6 +1,7 @@
 /** The numbers of the criteria as buttons (LNK-3): which places have one, and that they stay with their item while the text is written. */
 import { describe, expect, test } from 'bun:test'
 import { EditorState } from '@tiptap/pm/state'
+import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { parseSpecMarkdown, specSchema, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { placesIn } from '../../sources/useRequirementSources'
 import { hasPlaceNumbers, numbersOfPlaces, placeNumbersKey, placeNumbersPlugin, setPlaceNumbers, showsNumbers } from '../place-numbers'
@@ -45,6 +46,12 @@ describe('the number of each criterion', () => {
     expect(showsNumbers(above, numbersOf(above))).toBe(true)
     const gone = drawn.apply(drawn.tr.delete(second!.pos, second!.pos + drawn.doc.nodeAt(second!.pos)!.nodeSize))
     expect(shown(gone)).toEqual([['1.1', A]])
+  })
+  test('while somebody else writes, whose text comes as a whole list in the place of the one before, each stays too', () => {
+    const { drawn } = opened(REQUIREMENTS(A, B))
+    const theirs = opened(REQUIREMENTS(A.replace('every item', 'each item'), B)).drawn.doc
+    const after = drawn.apply(drawn.tr.replaceWith(0, drawn.doc.content.size, theirs.content).setMeta(ySyncPluginKey, { isChangeOrigin: true }))
+    expect(shown(after)).toEqual([['1.1', A.replace('every item', 'each item')], ['1.2', B]])
   })
   test('nothing of them is in the text, and none is drawn after they were taken away', () => {
     const { drawn, numbersOf } = opened(REQUIREMENTS(A, B))

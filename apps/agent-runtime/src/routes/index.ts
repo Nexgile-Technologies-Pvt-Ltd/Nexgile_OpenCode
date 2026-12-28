@@ -4,6 +4,7 @@ import { a2aRoutes } from './a2a.ts'
 import { accessKeyRoutes } from './access-keys.ts'
 import { actionRoutes } from './actions.ts'
 import { agentRoutes } from './agents.ts'
+import { alertRoutes } from './alerts.ts'
 import { apiFileRoute } from './api-file.ts'
 import { areaAccountRoutes } from './area-accounts.ts'
 import { areaSettingRoutes } from './area-settings.ts'
@@ -58,6 +59,7 @@ import { studioRoutes } from './studio.ts'
 import { telemetryRoutes } from './telemetry.ts'
 import { toolRoutes } from './tools.ts'
 import { troubleRoutes } from './troubles.ts'
+import { toursRoutes } from './tours.ts'
 import { usageRoutes } from './usage.ts'
 import { workRoutes } from './work.ts'
 import { workerRoutes } from './worker.ts'
@@ -82,6 +84,7 @@ export const ROUTES: readonly Route[] = [
   ...identityRoutes,
   ...agentRoutes,
   ...budgetRoutes,
+  ...alertRoutes,
   ...usageRoutes,
   ...qualityRoutes,
   ...caseTestRoutes,
@@ -113,6 +116,7 @@ export const ROUTES: readonly Route[] = [
   ...fileVersionRoutes,
   ...conversationRoutes,
   ...workRoutes,
+  ...toursRoutes,
   ...runRoutes,
   ...findRunRoutes,
   ...runPictureRoutes,

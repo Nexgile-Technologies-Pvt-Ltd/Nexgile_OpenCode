@@ -67,7 +67,7 @@ describe('nothing leaves', () => {
     expect([isRead, got]).toEqual([false, []])
   })
   test('and the gateway knows before which files an input names', () => {
-    const opened = (action: string, input: JsonObject, operation: JsonObject = {}) => connector.opens!(callOf(action, input, {}, operation))
+    const opened = (action: string, input: JsonObject, operation: JsonObject = {}) => connector.opens!(callOf(action, input, {}, operation), 'write')
     expect(opened('attach-papers', { papers: ['f-1', 'f-2'] })).toEqual(['f-1', 'f-2'])
     expect(opened('put-paper', { name: 'f-9', scan: 'f-3' }, { values: { paper: '${input.scan}' } })).toEqual(['f-3'])
     expect([opened('add-file', { name: 'f-1', text: 'f-2' }), opened('fly', { paper: 'f-1' }), opened('put-paper', { paper: 7 })]).toEqual([[], [], []])

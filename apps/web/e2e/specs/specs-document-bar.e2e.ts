@@ -371,7 +371,8 @@ test('selected text has one small bar: bold, a link, a comment, the agent, a wor
   // the agent is asked about the words beside the text; without a key it says there what it needs
   await selectText(page, 'ninety days')
   await runSelectionAction(page, 'agent.ask')
-  await expect(page.locator('.frame-panel').locator('[data-agent-setup], [data-agent-selection]').first()).toBeVisible()
+  await expect(page.locator('[data-agent-setup]')).toHaveCount(1)
+  await expect(page.locator('[data-agent-setup]')).toBeInViewport({ ratio: 1 })
 
   // a suggestion holds no looks: neither bold nor a link
   await chooseMode(page, 'suggesting')
@@ -435,12 +436,67 @@ test('the bar never lies on the change that has to be decided: not on its first 
   await expect(atText(page)).toBeVisible()
   await expect.poll(isFree).toBe(true)
 
-  // the next one is chosen by the press: what stood above it is shorter now
+  // the next change stands lower or higher than the words that are still selected: what stood above it is shorter now
   await change.locator('[data-change-decision="accept"]').click()
   await expect(framed).toContainText('Every shop keeps it for')
   await expect(atText(page)).toBeVisible()
   await expect.poll(isFree).toBe(true)
   await holds(isFree, true, 500, 'the bar beside the next change')
+})
+
+test('a change that is opened covers nothing: the bar at selected text comes when the person selects words, or with Alt+F10', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, TEAM)
+  const { url, requirements } = await shop(team)
+  const params = { orgId: team.orgId, documentId: requirements }
+  await clientOf(team).call('specs.suggestions.create', { params, body: { kind: 'replace', anchor: { quote: { exact: 'ninety days' } }, text: 'thirty days' } })
+  const { items } = await clientOf(team).call('specs.suggestions.list', { params, query: { status: 'pending' } })
+  const change = page.locator('[data-change-card]')
+  const selected = () => page.evaluate(() => getSelection()?.toString() ?? '')
+  for (const [viewport, exact] of [[{ width: 1280, height: 800 }, 'signs in'], [{ width: 390, height: 780 }, 'fill it']] as const) {
+    await page.setViewportSize(viewport)
+    await openShown(page, team, `${url()}?suggestion=${items[0]!.id}`, ready(page))
+    await expect(change).toBeInViewport({ timeout: 20_000 })
+    await holds(() => atText(page).isVisible(), false, 1_000, `the bar at ${viewport.width} pixels`)
+    await expect(change).toBeInViewport()
+    await expectNoSeriousViolations(page)
+    // somebody else writes: still nobody selected anything
+    await clientOf(team).call('specs.suggestions.create', { params, body: { kind: 'insert', anchor: { quote: { exact } }, text: ' once more' } })
+    await holds(() => atText(page).isVisible(), false, 1_000, 'the bar after a change of somebody else')
+    // the keyboard comes into the text, where the change is selected
+    await editorContent(page).focus()
+    await expect.poll(selected).toContain('days')
+    await holds(() => atText(page).isVisible(), false, 500, 'the bar once the text has the focus')
+    await page.keyboard.press('Alt+F10')
+    await expect(atText(page).getByRole('button').first()).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(editorContent(page)).toBeFocused()
+    // the person's own words, also when they are a part of the change
+    await selectText(page, 'The shop')
+    await expect(atText(page)).toBeVisible()
+    await expectNoSeriousViolations(page)
+  }
+})
+
+test('on a phone a link to a suggestion shows it in the text, and the list over the text only once it is decided', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, TEAM)
+  const { url, requirements } = await shop(team)
+  const params = { orgId: team.orgId, documentId: requirements }
+  await clientOf(team).call('specs.suggestions.create', { params, body: { kind: 'replace', anchor: { quote: { exact: 'ninety days' } }, text: 'thirty days' } })
+  const { items } = await clientOf(team).call('specs.suggestions.list', { params, query: { status: 'pending' } })
+  const change = page.locator('[data-change-card]')
+  const panel = page.locator('[data-frame-part="panel"]')
+  await page.setViewportSize({ width: 390, height: 780 })
+  // the text and the panel come in another order each time
+  for (let load = 1; load <= 4; load++) {
+    await openShown(page, team, `${url()}?suggestion=${items[0]!.id}&load=${load}`, ready(page))
+    await expect(change).toBeInViewport({ timeout: 20_000 })
+    await holds(async () => (await panel.isVisible()) ? 'over the text' : 'away', 'away', 1_500, `the panel, load ${load}`)
+  }
+  await change.locator('[data-change-decision="accept"]').click()
+  await expect(change).toHaveCount(0)
+  await openShown(page, team, `${url()}?suggestion=${items[0]!.id}&load=5`, ready(page))
+  await expect(page.locator(`[data-suggestions-decided] [data-suggestion-id="${items[0]!.id}"]`)).toBeInViewport({ timeout: 20_000 })
+  await expectNoSeriousViolations(page)
 })
 
 test('"/" in the text opens the list of what can be added', async ({ page, browser, specsTeam }) => {

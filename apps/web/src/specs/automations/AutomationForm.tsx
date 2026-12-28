@@ -133,6 +133,8 @@ export interface AutomationFormProps {
   programme?: boolean
   busy: boolean
   isNew: boolean
+  /** What came of Save, said beside the button (new screens). */
+  said?: ReactNode
   onSubmit(): void
   onCancel(): void
   /** AUTO-3: add a trigger (up to `AUTOMATION_LIMITS.triggers`), or remove another trigger (`index` in `moreTriggers`). */
@@ -157,7 +159,7 @@ function FieldText({ id, hint, error }: { id: string; hint?: string; error?: str
 
 function Select({ id, label, value, onChange, disabled, hint, error, children, field }: { id: string; label: string; value: string; onChange(v: string): void; disabled?: boolean; hint?: string; error?: string | null; children: ReactNode; field: string }) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       <label htmlFor={id} className="text-label-sm font-medium">{label}</label>
       <select id={id} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} aria-invalid={error ? true : undefined} aria-describedby={described(id, Boolean(hint), Boolean(error))} className={`h-9 ${INPUT} ${error ? 'border-destructive' : 'border-border'}`} data-automation-field={field}>
         {children}
@@ -169,7 +171,7 @@ function Select({ id, label, value, onChange, disabled, hint, error, children, f
 
 function Area({ id, label, value, onChange, disabled, hint, error, rows = 4, field, maxLength }: { id: string; label: string; value: string; onChange(v: string): void; disabled?: boolean; hint?: string; error?: string | null; rows?: number; field: string; maxLength?: number }) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       <label htmlFor={id} className="text-label-sm font-medium">{label}</label>
       <textarea id={id} value={value} rows={rows} maxLength={maxLength} disabled={disabled} onChange={(e) => onChange(e.target.value)} aria-invalid={error ? true : undefined} aria-describedby={described(id, Boolean(hint), Boolean(error))} className={`${INPUT} ${error ? 'border-destructive' : 'border-border'}`} data-automation-field={field} />
       <FieldText id={id} hint={hint} error={error} />
@@ -192,7 +194,7 @@ function Check({ id, label, checked, onChange, disabled, hint, field }: { id: st
 /** A set of checkboxes (document kinds, statuses). */
 function Choices<V extends string>({ id, legend, options, chosen, onChange, disabled, hint, error, labelOf, field }: { id: string; legend: string; options: readonly V[]; chosen: readonly V[]; onChange(v: V[]): void; disabled?: boolean; hint?: string; error?: string | null; labelOf(v: V): string; field: string }) {
   return (
-    <fieldset className="flex flex-col gap-1.5" aria-describedby={described(id, Boolean(hint), Boolean(error))} data-automation-field={field}>
+    <fieldset className="flex min-w-0 flex-col gap-1.5" aria-describedby={described(id, Boolean(hint), Boolean(error))} data-automation-field={field}>
       <legend className="text-label-sm font-medium">{legend}</legend>
       <div className="flex flex-wrap gap-x-4 gap-y-1">
         {options.map((o) => (
@@ -457,7 +459,7 @@ function Starters({ uid, field, draft: d, members, disabled, error, onChange: se
           ))}
         </ul>
       )}
-      <div className="flex flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5">
         <label htmlFor={`${uid}-starter`} className="text-label-sm font-medium">{t('specs.automations.editor.startedByAdd')}</label>
         <select
           ref={add}
@@ -731,7 +733,7 @@ export function AutomationForm(p: AutomationFormProps) {
           </>
         )}
         {d.actionType !== 'webhook' && mayChooseModel(modelWords) && (
-          <div className="flex flex-col gap-1.5" data-automation-field="modelWord">
+          <div className="flex min-w-0 flex-col gap-1.5" data-automation-field="modelWord">
             <ModelWordSelect
               id={`${uid}-model`}
               value={d.modelWord || (saidBy ? null : 'recommended')}
@@ -855,6 +857,7 @@ export function AutomationForm(p: AutomationFormProps) {
         </Select>
       </Section>
 
+      {p.said}
       {p.canManage && (
         <div className="flex flex-wrap gap-2">
           <PrimaryButton type="submit" disabled={p.busy} data-automation-save="">

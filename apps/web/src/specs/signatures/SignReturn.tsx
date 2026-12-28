@@ -16,6 +16,7 @@ import { reasonOf } from '../../shell/errors'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { approvalProblem, type ApprovalProblem } from '../approvals/model'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { isState, leaveToSignIn, signerWords, signingIdOf, STATE_KEYS, withoutSigning } from './model'
 
@@ -49,6 +50,7 @@ type Loaded = { status: 'loading' } | { status: 'ready'; request: SigningRequest
 
 export function SignDialog({ client, orgId, id, onClose, onSigned }: SignReturnProps & { id: string; onClose(): void }) {
   const { t } = useTranslation()
+  const documentName = useDocumentNames()
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [busy, setBusy] = useState<'sign' | 'leave' | 'cancel' | null>(null)
   const [problem, setProblem] = useState<ApprovalProblem | null>(null)
@@ -127,7 +129,7 @@ export function SignDialog({ client, orgId, id, onClose, onSigned }: SignReturnP
   return (
     <SettingsDialog
       name="sign-approval"
-      title={request ? t('specs.signatures.sign.title', { file: SPEC_DOC_FILE_NAMES[request.phase] }) : t('specs.signatures.sign.titleAny')}
+      title={request ? t('specs.signatures.sign.title', { file: documentName(request.phase) }) : t('specs.signatures.sign.titleAny')}
       busy={busy !== null}
       wide
       onClose={() => void cancel()}

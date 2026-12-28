@@ -884,6 +884,398 @@ exports[`every event has a sentence in every language en 1`] = `
     (bad)"
 ,
   
+"model.called: The model model-a, which is there for easy requests, answered.
+    (plain)"
+,
+  
+"model.called: The model model-a gave no answer (server_error).
+    (bad)"
+,
+  
+"model.called: The model model-a, which is there for hard requests, answered.
+    (plain)"
+,
+  
+"model.called: The model model-a gave no answer (server_error).
+    (bad)"
+,
+  
+"model.called: The model model-a said how hard the request is.
+    (plain)"
+,
+  
+"model.called: The model model-a gave no answer (server_error).
+    (bad)"
+,
+  
+"model.level: “refund” works with the model of its role, because numbers or dates have to be worked out.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because numbers or dates have to be worked out (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because numbers or dates have to be worked out (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because numbers or dates have to be worked out.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because numbers or dates have to be worked out.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because something is to be done or changed.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because something is to be done or changed (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because something is to be done or changed (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because something is to be done or changed.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because something is to be done or changed.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because something is to be changed, and the model for easy requests never does that.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because something is to be changed, and the model for easy requests never does that (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because something is to be changed, and the model for easy requests never does that (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because something is to be changed, and the model for easy requests never does that.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because something is to be changed, and the model for easy requests never does that.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because it is a complaint, or things contradict each other.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because it is a complaint, or things contradict each other (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because it is a complaint, or things contradict each other (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because it is a complaint, or things contradict each other.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because it is a complaint, or things contradict each other.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because an action uses the answer.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because an action uses the answer (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because an action uses the answer (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because an action uses the answer.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because an action uses the answer.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the usual rules do not cover it.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because the usual rules do not cover it (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because the usual rules do not cover it (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because the usual rules do not cover it.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the usual rules do not cover it.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the request has files.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because the request has files (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because the request has files (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because the request has files.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the request has files.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the request is long.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because the request is long (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because the request is long (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because the request is long.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the request is long.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the model for easy requests did not answer.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because the model for easy requests did not answer (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because the model for easy requests did not answer (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because the model for easy requests did not answer.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the model for easy requests did not answer.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the small model could not say how hard the request is.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because the small model could not say how hard the request is (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because the small model could not say how hard the request is (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because the small model could not say how hard the request is.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the small model could not say how hard the request is.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because one fact is asked for.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because one fact is asked for (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because one fact is asked for (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because one fact is asked for.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because one fact is asked for.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the last answer is to be said again.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because the last answer is to be said again (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because the last answer is to be said again (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because the last answer is to be said again.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the last answer is to be said again.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because facts from several places belong together.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because facts from several places belong together (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because facts from several places belong together (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because facts from several places belong together.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because facts from several places belong together.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the model for easy requests gave an answer of the wrong shape twice.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because the model for easy requests gave an answer of the wrong shape twice (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because the model for easy requests gave an answer of the wrong shape twice (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because the model for easy requests gave an answer of the wrong shape twice.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the model for easy requests gave an answer of the wrong shape twice.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because it is a greeting, thanks or a yes.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because it is a greeting, thanks or a yes (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because it is a greeting, thanks or a yes (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because it is a greeting, thanks or a yes.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because it is a greeting, thanks or a yes.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the agent has many tools, or helpers.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because the agent has many tools, or helpers (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because the agent has many tools, or helpers (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because the agent has many tools, or helpers.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the agent has many tools, or helpers.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the request can mean more than one thing.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because the request can mean more than one thing (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because the request can mean more than one thing (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because the request can mean more than one thing.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the request can mean more than one thing.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because nobody was sure enough that the request is easy.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because nobody was sure enough that the request is easy (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because nobody was sure enough that the request is easy (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because nobody was sure enough that the request is easy.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because nobody was sure enough that the request is easy.
+    (plain)"
+,
+  
+"model.level: The model for easy requests writes its answer once more, because the last one had the wrong shape.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because a-newer-reason.
+    (plain)"
+,
+  
 "model.called: The model model-a answered, because model-b has not answered since 4 Dec 2026, 09:12.
     (plain)"
 ,
@@ -2456,6 +2848,398 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "model.called: Das Modell für „reasoning“ hat nicht geantwortet (no_model).
     (bad)"
+,
+  
+"model.called: Das Modell model-a für einfache Anfragen hat geantwortet.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a hat nicht geantwortet (server_error).
+    (bad)"
+,
+  
+"model.called: Das Modell model-a für schwere Anfragen hat geantwortet.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a hat nicht geantwortet (server_error).
+    (bad)"
+,
+  
+"model.called: Das Modell model-a hat gesagt, wie schwer die Anfrage ist.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a hat nicht geantwortet (server_error).
+    (bad)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil mit Zahlen oder Tagen gerechnet werden muss.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil mit Zahlen oder Tagen gerechnet werden muss (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil mit Zahlen oder Tagen gerechnet werden muss (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil mit Zahlen oder Tagen gerechnet werden muss.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil mit Zahlen oder Tagen gerechnet werden muss.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil etwas getan oder geändert werden soll.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil etwas getan oder geändert werden soll (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil etwas getan oder geändert werden soll (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil etwas getan oder geändert werden soll.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil etwas getan oder geändert werden soll.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil etwas geändert werden soll und das Modell für einfache Anfragen das nie tut.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil etwas geändert werden soll und das Modell für einfache Anfragen das nie tut (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil etwas geändert werden soll und das Modell für einfache Anfragen das nie tut (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil etwas geändert werden soll und das Modell für einfache Anfragen das nie tut.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil etwas geändert werden soll und das Modell für einfache Anfragen das nie tut.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil es eine Beschwerde ist oder sich etwas widerspricht.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil es eine Beschwerde ist oder sich etwas widerspricht (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil es eine Beschwerde ist oder sich etwas widerspricht (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil es eine Beschwerde ist oder sich etwas widerspricht.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil es eine Beschwerde ist oder sich etwas widerspricht.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil eine Aktion die Antwort verwendet.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil eine Aktion die Antwort verwendet (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil eine Aktion die Antwort verwendet (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil eine Aktion die Antwort verwendet.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil eine Aktion die Antwort verwendet.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil die üblichen Regeln dafür nicht reichen.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil die üblichen Regeln dafür nicht reichen (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil die üblichen Regeln dafür nicht reichen (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil die üblichen Regeln dafür nicht reichen.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil die üblichen Regeln dafür nicht reichen.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil Dateien dabei sind.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil Dateien dabei sind (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil Dateien dabei sind (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil Dateien dabei sind.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil Dateien dabei sind.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil die Anfrage lang ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil die Anfrage lang ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil die Anfrage lang ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil die Anfrage lang ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil die Anfrage lang ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil das Modell für einfache Anfragen nicht geantwortet hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil das Modell für einfache Anfragen nicht geantwortet hat (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil das Modell für einfache Anfragen nicht geantwortet hat (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil das Modell für einfache Anfragen nicht geantwortet hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil das Modell für einfache Anfragen nicht geantwortet hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil das kleine Modell nicht sagen konnte, wie schwer die Anfrage ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil das kleine Modell nicht sagen konnte, wie schwer die Anfrage ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil das kleine Modell nicht sagen konnte, wie schwer die Anfrage ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil das kleine Modell nicht sagen konnte, wie schwer die Anfrage ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil das kleine Modell nicht sagen konnte, wie schwer die Anfrage ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil nur eine Angabe gefragt ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil nur eine Angabe gefragt ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil nur eine Angabe gefragt ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil nur eine Angabe gefragt ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil nur eine Angabe gefragt ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil die letzte Antwort noch einmal gesagt werden soll.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil die letzte Antwort noch einmal gesagt werden soll (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil die letzte Antwort noch einmal gesagt werden soll (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil die letzte Antwort noch einmal gesagt werden soll.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil die letzte Antwort noch einmal gesagt werden soll.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil Angaben aus mehreren Stellen zusammengehören.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil Angaben aus mehreren Stellen zusammengehören (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil Angaben aus mehreren Stellen zusammengehören (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil Angaben aus mehreren Stellen zusammengehören.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil Angaben aus mehreren Stellen zusammengehören.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil das Modell für einfache Anfragen zweimal in der falschen Form geantwortet hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil das Modell für einfache Anfragen zweimal in der falschen Form geantwortet hat (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil das Modell für einfache Anfragen zweimal in der falschen Form geantwortet hat (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil das Modell für einfache Anfragen zweimal in der falschen Form geantwortet hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil das Modell für einfache Anfragen zweimal in der falschen Form geantwortet hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil es ein Gruß, ein Dank oder ein Ja ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil es ein Gruß, ein Dank oder ein Ja ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil es ein Gruß, ein Dank oder ein Ja ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil es ein Gruß, ein Dank oder ein Ja ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil es ein Gruß, ein Dank oder ein Ja ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil der Agent viele Werkzeuge oder Helfer hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil der Agent viele Werkzeuge oder Helfer hat (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil der Agent viele Werkzeuge oder Helfer hat (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil der Agent viele Werkzeuge oder Helfer hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil der Agent viele Werkzeuge oder Helfer hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil die Anfrage mehr als eine Bedeutung haben kann.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil die Anfrage mehr als eine Bedeutung haben kann (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil die Anfrage mehr als eine Bedeutung haben kann (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil die Anfrage mehr als eine Bedeutung haben kann.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil die Anfrage mehr als eine Bedeutung haben kann.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil nicht sicher genug ist, dass die Anfrage einfach ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil nicht sicher genug ist, dass die Anfrage einfach ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil nicht sicher genug ist, dass die Anfrage einfach ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil nicht sicher genug ist, dass die Anfrage einfach ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil nicht sicher genug ist, dass die Anfrage einfach ist.
+    (plain)"
+,
+  
+"model.level: Das Modell für einfache Anfragen schreibt seine Antwort noch einmal, weil die letzte die falsche Form hatte.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil a-newer-reason.
+    (plain)"
 ,
   
 "model.called: Das Modell model-a hat geantwortet, weil model-b seit 4. Dez. 2026, 09:12 nicht mehr antwortet.

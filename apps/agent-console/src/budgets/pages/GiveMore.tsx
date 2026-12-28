@@ -51,7 +51,7 @@ export function GiveMore({ area, budget, timeZone, mayGive, picked, at, refresh,
   const parts = stoppedParts(budget)
   const waiting = waitingIn(budget)
   return (
-    <section aria-labelledby={id} data-budget={budget.id} className="rounded-lg border bg-paper px-4 py-4">
+    <section aria-labelledby={id} data-budget={budget.id} data-tour-at="at-end" className="rounded-lg border bg-paper px-4 py-4">
       <h2 id={id} tabIndex={-1} className="text-label-lg font-semibold break-words">
         {titleOf(texts, budget, parts, area.name)}
       </h2>

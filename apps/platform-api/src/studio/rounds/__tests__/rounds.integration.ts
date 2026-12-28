@@ -115,10 +115,17 @@ describe('a round', () => {
     await Promise.all(Array.from({ length: 6 }, (_, n) => tell(order, [bad(0), told(1 + (n % 3))], `0.0${n + 1}`, { expectedUsd: '0.9' })))
     const { round: now, talks } = await look(round.id)
     expect(talks.map(({ place, result }) => [place, result])).toEqual([[0, 'good'], [1, 'good'], [2, 'good'], [3, 'good']])
-    expect([now.costUsd, now.expectedUsd]).toEqual(['0.06', '0.1'])
+    // a round before it says what it is going to cost, and no later guess replaces that
+    expect(Number(round.expectedUsd)).toBeGreaterThan(0)
+    expect([now.costUsd, now.expectedUsd]).toEqual(['0.06', round.expectedUsd])
     // a place that the round does not have
     expect((await tell(order, [told(4)], '0.06')).status).toBe(200)
     expect((await look(round.id)).talks).toHaveLength(4)
+    // one that is not over, or that the round does not have, is not there: neither to read nor to judge
+    for (const [place, status] of [[4, 404], [199, 404], [-1, 400], ['x', 400]] as const) {
+      await j.refused(A.viewer, 'GET', at(`/${round.id}/talks/${place}`), undefined, status, status === 404 ? 'not_found' : 'validation_failed')
+      await j.refused(A.editor, 'PUT', at(`/${round.id}/talks/${place}/verdict`), { verdict: 'good', note: 'Fine.', seen: null }, status, status === 404 ? 'not_found' : 'validation_failed')
+    }
     await runtime.answer(round.id, report({ costUsd: '0.01' }))
     expect((await look(round.id)).round.costUsd).toBe('0.06')
   })
@@ -237,10 +244,11 @@ describe('the list', () => {
     const [old, slow] = [await j.runtime('An old one', { link: 7 }), await j.runtime('Takes no tests', { link: 8, takes: ['releases', 'try'] })]
     const first = await j.ok(A.editor, 'POST', at('', own), wanted(), 201)
     await taken()
-    await tell(first, [told(0, { costUsd: '0.01' }), told(1, { costUsd: '0.03' }), told(2, { end: 'broken', result: 'unknown', costUsd: '0.9' })], '0.94')
+    await tell(first, [told(0, { costUsd: '0.01' }), told(1, { costUsd: '0.03' }), told(2, { end: 'broken', result: 'unknown', costUsd: '0.9' })], '0.94', { expectedUsd: '0.1' })
     await runtime.answer(first.id, report())
     const { rounds, places, eachUsd } = StudioRoundList.parse(await j.ok(A.viewer, 'GET', at('', own)))
-    expect([rounds.map(({ id }) => id), eachUsd]).toEqual([[first.id], '0.02'])
+    // the very first one has only the guess of the Runtime, and keeps the first that it was told
+    expect([rounds.map(({ id, expectedUsd }) => [id, expectedUsd]), eachUsd]).toEqual([[[first.id, '0.1']], '0.02'])
     expect(places.map(({ name, area, isThere, isTooOld, roles }) => [name, area, isThere, isTooOld, roles])).toContainEqual(['Test machine', TEST_AREA.id, true, false, ['judge', 'main']])
     expect(places.find(({ runtimeId }) => runtimeId === old.id)).toMatchObject({ isTooOld: true })
     expect(places.some(({ runtimeId, area }) => runtimeId === slow.id || area === REAL_AREA.id)).toBe(false)
@@ -248,7 +256,9 @@ describe('the list', () => {
     expect((await list()).rounds.some(({ id }) => id === first.id)).toBe(false)
     const ids = [first.id]
     for (let i = 0; i < 2; i++) {
-      const { id } = await j.ok(A.editor, 'POST', at('', own), wanted(), 201)
+      const { id, expectedUsd, users, wishes } = await j.ok(A.editor, 'POST', at('', own), wanted(), 201)
+      // what the page says before the start is what the round is held against
+      expect([first.expectedUsd, Number(expectedUsd)]).toEqual([null, expect.closeTo(0.02 * users.length * wishes.length, 6)])
       await j.ok(A.editor, 'POST', at(`/${id}/stop`, own))
       ids.unshift(id)
     }

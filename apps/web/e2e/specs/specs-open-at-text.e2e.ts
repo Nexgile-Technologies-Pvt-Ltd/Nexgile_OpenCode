@@ -11,7 +11,8 @@ import { holds } from '../support/waits.ts'
 import { editorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, HAS_NEW_SCREENS, openShown, openSpec, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
 
-const firstLine = (page: Page) => page.locator('.ProseMirror > *').first()
+/** On the new screens the properties of a design are among the facts under its name, and not shown at the top of its text. */
+const firstLine = (page: Page) => page.locator('.ProseMirror > *').filter({ visible: true }).first()
 /** Whether the first 24 px of the text, one line, are in the window with nothing over them. */
 const lineShows = (page: Page) => firstLine(page).evaluate((element) => {
   const { left, top } = element.getBoundingClientRect()

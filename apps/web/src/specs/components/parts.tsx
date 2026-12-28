@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import type { SpecsRole } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { useComesBack } from '../hooks/use-comes-back'
 import type { SpecsProblem } from '../specs-errors'
 
 export { ShellLink } from '../../shell/ShellLink'
@@ -19,9 +20,13 @@ export const ROLE_KEYS: Record<SpecsRole, string> = {
   viewer: 'specs.members.role.viewer',
 }
 
-/** An error's sentence, with Retry when `onRetry` is given. A 401 (`silent`) shows nothing. */
-export function SpecsProblemNotice({ problem, onRetry, retrying = false }: { problem: SpecsProblem | null; onRetry?: () => void; retrying?: boolean }) {
+/**
+ * An error's sentence, with Retry when `onRetry` is given. A 401 (`silent`) shows nothing. `comesBack` is for what a page cannot do without:
+ * it reads that again by itself while the server is out of reach (`use-comes-back.ts`).
+ */
+export function SpecsProblemNotice({ problem, onRetry, comesBack, retrying = false }: { problem: SpecsProblem | null; onRetry?: () => void; comesBack?: () => Promise<unknown>; retrying?: boolean }) {
   const { t } = useTranslation()
+  useComesBack(problem, comesBack)
   if (!problem || problem.silent) return null
   return (
     <div className="flex flex-col items-start gap-2" data-specs-problem={problem.key}>

@@ -1,0 +1,23 @@
+id: remove-note
+title: Take a note away
+object: document
+connection: archive
+call: { method: DELETE, path: "/files/{id}" }
+input:
+  type: object
+  properties:
+    id: { type: string, minLength: 1, maxLength: 40 }
+    folder: { type: string, minLength: 1, maxLength: 200 }
+    note: { type: string, title: The note, format: file }
+  required: [id, folder, note]
+effect: reversible
+undo: add-note
+key: ["${run.caseId}", "${input.id}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: find-document, with: { folder: "${input.folder}", file: "${input.note}" }, expect: "len(${output.files}) == 0" }
+limit: { count_of: actions, max: 500, per: day, for: area }
+approval: { when: never, reason: "The archive is as it was before." }
+state: approved
+source: { kind: service, ref: archive, place: "DELETE /files/{id}" }
+owner: role:legal-lead
+valid: { from: 2026-12-01, until: null }

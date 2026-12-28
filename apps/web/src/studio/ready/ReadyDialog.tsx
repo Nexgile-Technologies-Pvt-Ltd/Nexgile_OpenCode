@@ -16,6 +16,7 @@ import { LoadingRows } from '../../shell/LoadingState'
 import { FOCUS_INSIDE } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import { CONTROL } from '../form/inputs'
+import type { Company } from './company-fields'
 import { TakeIn, type Adding } from './TakeIn'
 import type { What } from './take'
 
@@ -24,6 +25,7 @@ export type Wanted = 'reads' | 'actions' | 'all'
 
 export interface ReadyDialogProps {
   files: PackageFiles
+  company: Company
   wanted: Wanted
   /** The workflow on the page, which gets a start. Without one, no start is offered. */
   hasWorkflow: boolean
@@ -58,7 +60,7 @@ function linesOf(apps: readonly AppSummary[], wanted: Wanted, hasWorkflow: boole
   }))
 }
 
-export function ReadyDialog({ files, wanted, hasWorkflow, first, problem, onAdd, onClose, apps = SUMMARIES }: ReadyDialogProps) {
+export function ReadyDialog({ files, company, wanted, hasWorkflow, first, problem, onAdd, onClose, apps = SUMMARIES }: ReadyDialogProps) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const [group, setGroup] = useState<Group | ''>('')
@@ -97,7 +99,7 @@ export function ReadyDialog({ files, wanted, hasWorkflow, first, problem, onAdd,
     setWhat({ app: line.app, kind: line.kind, id: line.id })
   }
   if (what) {
-    return <Known key={nameOf(what)} files={files} what={what} problem={problem} onAdd={onAdd} onClose={onClose} onBack={() => setWhat(null)} />
+    return <Known key={nameOf(what)} files={files} company={company} what={what} problem={problem} onAdd={onAdd} onClose={onClose} onBack={() => setWhat(null)} />
   }
   return (
     <SettingsDialog
@@ -171,13 +173,13 @@ const nameOf = ({ app, kind, id }: What) => `${app}/${kind}/${id}`
 const doesOf = ({ kind, changes }: Line) => WORDS[kind === 'start' ? 'start' : changes ? 'yes' : 'no']
 
 /** What the system says in full is loaded when somebody has chosen something of it. */
-function Known({ files, what, problem, onAdd, onClose, onBack }: { files: PackageFiles; what: What; problem: string | null; onAdd(adding: Adding): void; onClose(): void; onBack(): void }) {
+function Known({ files, company, what, problem, onAdd, onClose, onBack }: { files: PackageFiles; company: Company; what: What; problem: string | null; onAdd(adding: Adding): void; onClose(): void; onBack(): void }) {
   const { t } = useTranslation()
   const { app } = what
   const read = useCallback(async () => (await factsFor([app]))[app] ?? null, [app])
   const { value: facts, error, reading, again } = useRead(read)
   const summary = SUMMARIES.find(({ id }) => id === app)
-  if (facts) return <TakeIn files={files} facts={facts} what={what} isTried={summary?.triedWith !== 'made_up_service'} problem={problem} onAdd={onAdd} onClose={onClose} onBack={onBack} />
+  if (facts) return <TakeIn files={files} company={company} facts={facts} what={what} isTried={summary?.triedWith !== 'made_up_service'} problem={problem} onAdd={onAdd} onClose={onClose} onBack={onBack} />
   return (
     <SettingsDialog
       name="ready-connections" title={t('studio.ready.title')} wide="lg" scrollBody onClose={onClose}

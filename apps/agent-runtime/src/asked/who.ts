@@ -1,6 +1,6 @@
 /** Who asks one of our agents (OPN-4): a program that an administrator has named, and perhaps the person in whose name it asks. */
 import { findPersonOfToken, getPerson, hashOfClient, type PersonRow, rolesInAreas } from '@nexgile/agent-runtime/store'
-import { callerByHash, KEY_START, type KeyCaller, keyCaller, type PersonCaller } from '../http/caller.ts'
+import { callerByHash, KEY_START, type KeyCaller, keyCaller, noteCaller, type PersonCaller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import type { Runtime } from '../runtime.ts'
 import { type ProvenProgram, ServiceDown, SignInRefused } from '../sign-in/service.ts'
@@ -22,6 +22,12 @@ const TOKEN = /^[\w-]+\.[\w-]+\.[\w-]+$/
 const LONGEST_TOKEN = 16_000
 
 export async function askerOf(runtime: Runtime, request: Request, area: string): Promise<Asker> {
+  const asker = await whoSends(runtime, request, area)
+  noteCaller(request, asker.key)
+  return asker
+}
+
+async function whoSends(runtime: Runtime, request: Request, area: string): Promise<Asker> {
   const header = request.headers.get('authorization')
   if (header === null) throw notSignedIn('Sign in first: send an access key as "Authorization: Bearer <key>". The card says which other ways there are.')
   const sent = /^Bearer +(\S+)$/i.exec(header)?.[1] ?? ''

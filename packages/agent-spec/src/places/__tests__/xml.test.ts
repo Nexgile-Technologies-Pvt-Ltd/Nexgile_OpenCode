@@ -50,7 +50,7 @@ describe('what is sent', () => {
     }
     for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) expect(parse({ method, path: '/x', xml: '<a/>' })).toEqual([])
     expect(parse({ method: 'PUT', path: '/x', soap: SOAP })).toEqual(['call.method: SOAP is always sent with "method: POST".'])
-    for (const answer of [{ kind: 'text', limit: 5 }, 'xml']) expect(parse(post({ answer }))[0]).toContain('{ kind: json } or { kind: xml }')
+    for (const answer of [{ kind: 'text', limit: 5 }, 'xml']) expect(parse(post({ answer }))[0]).toContain('{ kind: json }, { kind: xml } or { kind: file }')
   })
 
   test('a text that is no XML is refused with its line', () => {

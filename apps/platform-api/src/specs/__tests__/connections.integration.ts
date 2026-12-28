@@ -319,6 +319,21 @@ describe('the other links', () => {
     expect(await lines(p, names.wiki, 3, { ...names, law: law.ref })).toEqual(edgesOf(a, { ...names, law: law.ref }))
   })
 
+  test('a page that names a phase and an open point by their addresses: each has its name, and not in the address of another organisation', async () => {
+    const p = await x.project()
+    const page = await x.document(p, { kind: 'product', name: 'one-page', title: 'One page' })
+    const phase = Bun.randomUUIDv7()
+    await x.w.t.admin`insert into spec_project_phases (id, org_id, project_id, name, position) values (${phase}, ${x.A}, ${p.id}, 'Payments', 0)`
+    await x.w.t.admin`insert into open_points (id, org_id, project_id, number, kind, state, title, source) values (${Bun.randomUUIDv7()}, ${x.A}, ${p.id}, 3, 'assumption', 'open', 'Which bank?', 'person')`
+    const at = (path: string, org: string = x.c.orgA.slug, key = p.key) => `https://app.nexgile.test/o/${org}/specs/${key}/${path}`
+    const links = [at(`items/roadmap#phase-${phase}`), at('open-points/OP-3'), at('open-points/OP-3', 'somebody-else'), at('open-points/OP-3', undefined, 'OTHER'), at('open-points/OP-39'), at(`items/roadmap#phase-${Bun.randomUUIDv7()}`)]
+    await x.write(page.id, `# One page\n\n${links.map((href, i) => `[Link ${i}](${href})`).join(', ')}\n`)
+    const a = await x.connections(p, `page:${page.id}`)
+    expectSound(a)
+    const named = new Map(a.nodes.filter(isOpen).filter((n) => n.kind === 'source').map((n) => [n.place.url, n.title]))
+    expect(links.map((href) => named.get(href))).toEqual(['Payments', 'OP-3 Which bank?', ...links.slice(2)])
+  })
+
   test('each kind of source of one criterion', async () => {
     const s = await aShop()
     const said = await x.ok(P.editor, 'POST', `/documents/${s.returns.requirements}/comment-threads`, { anchor: { type: 'document' }, body: 'Fourteen days, please.' })

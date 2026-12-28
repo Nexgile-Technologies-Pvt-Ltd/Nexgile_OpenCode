@@ -4,6 +4,7 @@ import { readTool } from '@nexgile/agent-spec/mcp'
 import { MadeUpServer, ManualClock, type MadeUpTool } from '@nexgile/agent-runtime/testing'
 import { packageOf } from '@nexgile/agent-runtime/triggers/testing'
 import type { Program } from '../program.ts'
+import { callerKey, serve } from './asked-world.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
@@ -53,7 +54,7 @@ beforeAll(async () => {
   const server = () => new MadeUpServer({ protocol: '2026-07-28', tools: [GET], run: (_, input) => ({ result: { content: [], structuredContent: { id: String(input.id) } } }) }).open()
   servers = await Promise.all([server(), server()])
   const connections = `    connections:\n      tools: { kind: mcp, settings: { url: "${servers[0]!.url}", sign_in: none, pass_on: [X-Acme-Tenant, x-request-language] } }\n      others: { kind: mcp, settings: { url: "${servers[1]!.url}", sign_in: none } }\n    forTests: true\n`
-  t = await createInstallation((text) => withFeatures('mcp')(text).replace('  sales:\n', `${connections}  sales:\n`))
+  t = await createInstallation((text) => withFeatures('mcp', 'a2a')(text).replace('  sales:\n', `${connections}  sales:\n`))
   program = await t.start({ clock: new ManualClock(new Date('2027-01-04T09:00:00Z')) })
   const releaseId = await installedRelease(program, { files: await files() })
   const active = await program.runtime.releases.activate({ areaId: 'finance', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'New' })
@@ -92,6 +93,18 @@ test('an event that shows an access key brings them, and a person who starts by 
   const { body: record } = await call(program, olga, 'GET', `/api/v1/areas/finance/runs/${body.id}/events`)
   expect(record.events[0].event).toMatchObject({ type: 'run.started', v: 2, headers: {} })
 })
+
+test('a program of another platform that asks over A2A brings them too (OPN-4)', async () => {
+  const partner = await callerKey(program)
+  await serve(program, ['look'], [partner])
+  const before = servers.map(({ asked }) => asked.length)
+  const ask = async (id: string, headers: Record<string, string>) =>
+    (await call(program, partner, 'POST', '/a2a/finance/look/message:send', { message: { messageId: id, role: 'ROLE_USER', parts: [{ data: { id } }] } }, { 'a2a-version': '1.0', ...headers })).body
+  expect((await ask('A-5', { 'X-Acme-Tenant': 'west', 'X-Request-Language': 'de', 'X-Other': 'no' })).task.status.state).toBe('TASK_STATE_COMPLETED')
+  expect(servers.map((server, i) => seenAt(server, before[i]!))).toEqual([[WEST, WEST], [[]]])
+  expect((await ask('A-6', { 'x-acme-tenant': 'w\u00e9st' })).error).toMatchObject({ code: 400, message: expect.stringContaining('x-acme-tenant') })
+})
+const WEST = ['x-acme-tenant: west', 'x-request-language: de']
 
 test('one that no server can get starts nothing', async () => {
   expect(await look(key, 'A-4', { 'x-acme-tenant': 'n\u00f6rth' })).toMatchObject({ status: 400, body: { error: { reason: 'header_wrong' } } })

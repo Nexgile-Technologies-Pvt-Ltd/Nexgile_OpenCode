@@ -129,6 +129,7 @@ export interface EgressRules {
 /**
  * The gateway's rules from its environment, or every problem (each a line to print before exit 78).
  * `role: 'runner'` checks only what the runner itself reads (`NEXGILE_EGRESS_ALLOWED_DOMAINS`).
+ * `NEXGILE_EGRESS_ONLY_LISTED=1` (the machine of a trial, HST-1): that list is all there is, without the starting list and the provider hosts.
  */
 export function readEgressRules(env: Record<string, string | undefined>, role: 'gateway' | 'runner' = 'gateway'): { rules?: EgressRules; problems: string[] } {
   const problems: string[] = []
@@ -139,7 +140,9 @@ export function readEgressRules(env: Record<string, string | undefined>, role: '
   const allow: AllowEntry[] = []
   const extra = (env.NEXGILE_EGRESS_ALLOWED_DOMAINS ?? '').split(',').map(entry => entry.trim()).filter(Boolean)
   const seen = new Set<string>()
-  for (const text of role === 'gateway' ? [...GATEWAY_START_ALLOW_LIST, ...PROVIDER_HOSTS, ...extra] : extra) {
+  const only = env.NEXGILE_EGRESS_ONLY_LISTED?.trim() ?? ''
+  if (only !== '' && only !== '0' && only !== '1') problems.push('NEXGILE_EGRESS_ONLY_LISTED must be 0 or 1')
+  for (const text of role === 'gateway' && only !== '1' ? [...GATEWAY_START_ALLOW_LIST, ...PROVIDER_HOSTS, ...extra] : extra) {
     const entry = parseAllowEntry(text)
     if ('problem' in entry) {
       // The gateway names the entry (RUN-09); the runner names only the variable, as all its config lines do

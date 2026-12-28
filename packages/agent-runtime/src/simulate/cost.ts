@@ -13,10 +13,10 @@ import { userInstructions } from './user.ts'
 
 /** About so many characters are one token, in the languages with letters. */
 const TOKEN = 4
-/** Most people have it, or go, after so many messages. */
-const TURNS = 4
-/** Characters of a message, of an answer, of one tool with its description, and of the frame around every question. */
-const LENGTH = { message: 150, answer: 500, tool: 700, frame: 3_000 }
+/** Most people have it, or go, after so many messages: some at once, few after more than five. */
+const TURNS = 3
+/** Characters of a message, of an answer, of one tool with its description, and of the frame around every question. Measured with the example `helpdesk`. */
+const LENGTH = { message: 120, answer: 400, tool: 450, frame: 3_000 }
 /** Tokens that a model writes beside that, when it thinks before. */
 const THINKS = 400
 

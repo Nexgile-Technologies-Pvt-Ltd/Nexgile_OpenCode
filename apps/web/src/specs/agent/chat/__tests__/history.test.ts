@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AgentChat } from '@nexgile/platform-client'
 import { titleProblem, chatMenuActions } from '../ChatHistory'
-import { chatFileName, chatGroups, chatMark, chatTabsKey, closeChatTab, dayBefore, chatRows, MAX_CHAT_TABS, openChatTab, readChatTabs, writeChatTabs } from '../history'
+import { chatFileName, chatGroups, chatMark, chatTabsKey, chatThatGoesOn, closeChatTab, dayBefore, chatRows, MAX_CHAT_TABS, openChatTab, readChatTabs, writeChatTabs } from '../history'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const chat = (n: number, updatedAt: string, over: Partial<AgentChat> = {}): AgentChat => ({
@@ -160,6 +160,27 @@ describe('the drawer tabs', () => {
     expect(() => writeChatTabs(refusing, 'k', [id(1)])).not.toThrow()
     expect(readChatTabs(null, 'k')).toEqual([])
   })
+})
+
+test('a page that is loaded again begins with the chat opened last that still goes on, and with none for the others', () => {
+  const day = '2026-12-28T10:00:00.000Z'
+  const chats = [
+    chat(1, day, { needsInput: true }),
+    chat(2, day, { streaming: true }),
+    chat(3, day),
+    chat(4, day, { unread: true, pinnedAt: day }),
+    chat(5, day, { needsInput: true, archivedAt: day }),
+    chat(6, day, { needsInput: true }),
+  ]
+  const tabs = (...of: number[]) => of.map(id)
+  expect(chatThatGoesOn(chats, tabs(1, 2, 3))).toBe(id(2))
+  expect(chatThatGoesOn(chats, tabs(2, 3, 1))).toBe(id(1))
+  // read or not, over is over; what is archived was put away
+  expect(chatThatGoesOn(chats, tabs(3, 4, 5))).toBeNull()
+  // chat 6 waits too, and was not opened in this browser; 7 is no longer there
+  expect(chatThatGoesOn(chats, tabs(7, 3))).toBeNull()
+  expect(chatThatGoesOn([], tabs(1))).toBeNull()
+  expect(chatThatGoesOn(chats, [])).toBeNull()
 })
 
 describe('Rename and Download', () => {

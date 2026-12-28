@@ -191,6 +191,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['step.input', { as: v.fieldNames }],
   ['step.language', { as: v.languageOf }],
   ['step.as', { as: v.word('written') }],
+  ['call.as', { as: v.word('sentFile') }],
   ['step.columns', { as: v.columns }],
   ['step.limits', { as: v.scriptLimits }],
   ['step.limits.memory_mb', { as: v.megabytes }],

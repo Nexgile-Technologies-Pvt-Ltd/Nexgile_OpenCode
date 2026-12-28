@@ -29,7 +29,7 @@ docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runt
 | `draft-map` | Drafts the business map from a SQL database ([business-map.md](business-map.md#drafts-from-a-database)), from the OpenAPI file of a service ([drafts-from-openapi.md](drafts-from-openapi.md)), or from written procedures ([drafts-from-documents.md](drafts-from-documents.md)). It needs no settings and no running Runtime |
 | `try-read` | [Tests a connection](connections.md#the-test), such as one to a database ([databases.md](databases.md#try-a-connection-and-a-read)) or to a system of the catalogue ([ready-connections.md](ready-connections.md#try-it)), names the tools, texts and prompts of an MCP server ([mcp.md](mcp.md#find-a-tool-and-its-digest)), and tries a read of a package with it, also from an HTTP service ([http.md](http.md#try-a-connection-and-a-read)), from ServiceNow ([servicenow.md](servicenow.md#try-it)) or from SharePoint ([sharepoint.md](sharepoint.md#try-it)). It needs no settings and no running Runtime |
 | `check-map` | Holds the business map of a package in a folder against its databases, its systems and past cases ([map-checks.md](map-checks.md#reads-and-actions)): `nexgile-agents map check`, and with it the reads and the actions. It needs no settings and no running Runtime |
-| `try-models` | Asks every model of the settings one short question: does it answer, can it call a tool, what did it cost ([models.md](models.md#try-the-models)). It needs no running Runtime and no database |
+| `try-models` | Asks every model of the settings three short questions: does it answer, can it call a tool, answer in a shape, read a picture, what did it cost ([models.md](models.md#try-the-models)). It needs no running Runtime and no database |
 | `simulate` | Lets simulated users talk with the agents of a package, within a limit of money, and says how each conversation went ([simulated-users.md](simulated-users.md#run-a-round-by-a-command)) |
 | `version` | Prints the version |
 
@@ -146,7 +146,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `models` | no | The connections to models, and which model each area has for `main`, `reserve` and `judge` ([models.md](models.md#settings)). Without it, steps that ask an agent fail |
 | `secrets` | no | The company's key services, where secrets of connections can lie: `vault`, `aws` and `azure` ([secrets.md](secrets.md#how-the-runtime-gets-into-a-key-service)) |
 | `studio.address` | no | Nexgile Studio, which this Runtime can be [connected with](connect-studio.md). Without it the program calls no Studio, and packages are installed as files |
-| `studio.orders` | no | What Studio may ask for: `releases` (hear which releases there are), `try` ([run a draft once](try-a-draft.md)), `tests` ([run the tests of a draft](connect-studio.md#the-tests-of-a-draft)), `tables` ([look at the tables of a database for tests](connect-studio.md#the-tables-of-a-database)) and `rules` ([hold the rules and budgets of units](units.md#in-a-runtime)). `[releases]` without it, `[]` for nothing. Drafts run only in areas with `forTests` |
+| `studio.orders` | no | What Studio may ask for: `releases` (hear which releases there are), `try` ([run a draft once](try-a-draft.md)), `tests` ([run the tests of a draft](connect-studio.md#the-tests-of-a-draft)), `tables` ([look at the tables of a database for tests](connect-studio.md#the-tables-of-a-database)), `fields` ([say which fields the company has in its systems](connect-studio.md#the-fields-of-the-company)) and `rules` ([hold the rules and budgets of units](units.md#in-a-runtime)). `[releases]` without it, `[]` for nothing. Drafts run only in areas with `forTests` |
 | `studio.contentRules` | no | `true` or `false`: whether new versions of [the rules of the whole organization](content-rules.md) come in from Studio by themselves. Without it, an administrator of every area decides it on a page |
 | `studio.testDatabase` | with `tests` in `studio.orders` | A PostgreSQL server with the two logins as in `database`, for the [tests of a draft](connect-studio.md#the-tests-of-a-draft): `url` for the program, `ownerUrl` for a login that may make databases there. It is not the database of this Runtime |
 | `boxes` | no | The service that runs code in [sealed boxes](sealed-box.md#install-it): its `address` and the `key` (secret) that both have. `requireTls: false` lets the address begin with `http://`, only for a machine in the same closed network. Without it, code is refused everywhere |
@@ -222,6 +222,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | Name | What it is |
 | --- | --- |
 | `a2a` | Agents ask [agents of other platforms](other-agents.md): suppliers, customers, other departments. And [theirs can ask yours](asked-by-others.md), as soon as an administrator switches one on |
+| `alerts` | [Alerts](alerts.md): somebody is told by email, in Teams or Slack, or with a signed call when agents fail, cost too much, get worse or wait |
 | `budgets` | [Budgets for a day, a week and a month](budgets.md): what an area, a package, an agent, a person or an access key may use, and what waits or is refused at its end |
 | `channels` | [People talk with agents](channels.md) in the chat program that they use anyway |
 | `chat` | [Conversations with agents](conversations.md), and the [pages for employees](work.md) at `/work` |
@@ -242,6 +243,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `sealed_box` | [Code in a sealed box](sealed-box.md) |
 | `settings` | [Settings of the area that administrators change in the Console](area-settings.md), with every change in a list and a way back |
 | `signs` | [Agents are asked whether they answer](connect-studio.md#whether-an-agent-answers), with the question that their package has for it |
+| `tours` | [Short tours of the Console](tours.md): a card shows one step after the other, once for each person, and again under **Help** |
 | `usage` | [Reports of what agents cost](usage.md) by the month, for a person, a program or a cost centre, as a page, a file and a route for finance. They stay when the runs are deleted |
 
 A name turns a part on when it is there. The names of parts that are still being built change nothing. The page **Overview** of the area shows in the Console what is on. How a new part is built behind its switch: [new parts](new-parts.md#the-switches-of-an-area).

@@ -3,9 +3,11 @@
  * More what is needed less. It holds the registered actions with the place `selection`; bold and link are the text's own, and
  * there only while the person writes into it (a suggestion holds text and no looks).
  *
- * Alt+F10 goes from the text to the bar, the arrows go along it, and Escape goes back to the text, which stays selected.
+ * Alt+F10 goes from the text to the bar, the arrows go along it, and Escape goes back to the text, which stays selected. At words that
+ * the page chose for the person, such as the next change of a review, the bar waits for that key.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import type { Editor } from '@tiptap/core'
@@ -62,7 +64,8 @@ function putBar(bar: HTMLElement, editor: Editor, before: MenuPlace): void {
   bar.style.top = `${from + above >= seenFrom ? above : card.bottom - from + GAP_PX}px`
 }
 
-export function SelectionBar({ ctx, place }: { ctx: SpecDocumentContext; place: MenuPlace | null }) {
+/** `chosenByPage`: 0 while the person chose the words, else another number for each time that the page did. */
+export function SelectionBar({ ctx, place, chosenByPage = 0 }: { ctx: SpecDocumentContext; place: MenuPlace | null; chosenByPage?: number }) {
   const { t } = useTranslation()
   useFlagsVersion()
   const actions = actionsAt(useSpecDocumentActions(), 'selection', ctx, report).sort((a, b) => orderOf(a) - orderOf(b))
@@ -70,6 +73,7 @@ export function SelectionBar({ ctx, place }: { ctx: SpecDocumentContext; place: 
   const thirdClickDue = useThirdClickDue()
   const bar = useRef<HTMLDivElement>(null)
   const [isLinking, setLinking] = useState(false)
+  const [asked, setAsked] = useState(0)
   const { editor, selection } = ctx
   const isWriting = ctx.mode === 'editing' && editor?.isEditable === true && !kindIsSource(ctx.kind)
   const isThere = place !== null && (actions.length > 0 || isWriting)
@@ -101,11 +105,12 @@ export function SelectionBar({ ctx, place }: { ctx: SpecDocumentContext; place: 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'F10' || !event.altKey || event.ctrlKey || event.metaKey) return
       event.preventDefault()
+      flushSync(() => setAsked(chosenByPage))
       bar.current?.querySelector<HTMLElement>('button')?.focus()
     }
     text.addEventListener('keydown', onKeyDown)
     return () => text.removeEventListener('keydown', onKeyDown)
-  }, [editor, isThere])
+  }, [chosenByPage, editor, isThere])
 
   if (!isThere && !said) return null
   const toText = () => editor && !editor.isDestroyed && editor.view.focus()
@@ -144,6 +149,7 @@ export function SelectionBar({ ctx, place }: { ctx: SpecDocumentContext; place: 
       role="toolbar"
       aria-label={t('specs.editor.selectionMenu.label')}
       className="selection-bar"
+      hidden={chosenByPage !== 0 && asked !== chosenByPage && !said}
       style={{ pointerEvents: thirdClickDue ? 'none' : undefined }}
       onKeyDown={onKeyDown}
       data-selection-menu=""

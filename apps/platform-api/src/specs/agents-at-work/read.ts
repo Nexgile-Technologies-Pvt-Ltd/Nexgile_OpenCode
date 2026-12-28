@@ -15,6 +15,7 @@ import {
   AGENT_WORK_KINDS,
   AGENT_WORK_LIMITS,
   AGENT_WORK_STATES,
+  CLOUD_RUN_AI_WAITS,
   isAgentWorkOver,
   workItemKey,
   type AgentJobKindName,
@@ -115,11 +116,11 @@ interface CloudRow extends Row {
   mayAgain: boolean | null
 }
 
-/** A run that finished and whose thread goes on is at work again, or asks something (`threadGoesOn` of the web's cloud-run-model.ts). */
+/** A run that finished and whose thread goes on is at work again, or asks something (`threadGoesOn` of the web's cloud-run-model.ts). One whose AI model did not answer waits until it asks it again (`cloudRunAiWait`). */
 const cloudState = (tx: OrgTx): SqlFragment => tx.fragment`
   case when r.status = 'queued' and (r.waits_for <> '{}' or r.held_by is not null) then 'waits'
     when r.status in ('queued', 'starting') then 'running'
-    when r.status = 'running' then case when r.thread_state = 'queued' then 'waits' else 'running' end
+    when r.status = 'running' then case when r.thread_state = 'queued' or r.error_code = any(${Object.keys(CLOUD_RUN_AI_WAITS)}::text[]) then 'waits' else 'running' end
     when r.status = 'needs_you' then 'needs_you'
     when r.status = 'finished' then case when r.thread_state in ('working', 'queued') then 'running' when r.thread_state in ('needs_you', 'blocked') then 'needs_you' else 'done' end
     when r.status = 'stopped' then 'stopped' else 'failed' end`
@@ -127,7 +128,7 @@ const cloudState = (tx: OrgTx): SqlFragment => tx.fragment`
 function cloudWaitsFor(r: CloudRow): Cloud['waitsFor'] {
   if (r.state === 'needs_you') return 'answer'
   if (r.state !== 'waits') return null
-  if (r.status !== 'queued') return 'turn'
+  if (r.status !== 'queued') return r.threadState === 'queued' ? 'turn' : 'ai'
   return r.waitsFor.length > 0 ? 'work' : r.heldBy === 'daily_budget' ? 'budget' : 'place'
 }
 

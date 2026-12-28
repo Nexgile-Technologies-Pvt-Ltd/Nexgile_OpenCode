@@ -6,7 +6,7 @@
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { FileBeside } from '@nexgile/agent-runtime/files'
 import {
-  addAskedTask, addContext, type AreaTx, type AskedTaskRow, countAskedTasks, findContext, getAskedTask, holdAskedTask, listAskedTasks, setTaskAnswers,
+  addAskedTask, addContext, type AreaTx, type AskedTaskRow, countAskedTasks, findContext, getAskedTask, holdAskedTask, isSaveable, listAskedTasks, setTaskAnswers,
 } from '@nexgile/agent-runtime/store'
 import type { TalkRefusal, TalkRefused } from '@nexgile/agent-runtime/conversations'
 import type { StartRefusal, StartRefused } from '@nexgile/agent-runtime/triggers'
@@ -38,7 +38,7 @@ const MOST_LOOKED_AT = 1_000
 
 /** The task, or that there is none: also for one of somebody else. */
 export async function taskRow({ runtime, offer, asker }: Asking, id: string): Promise<AskedTaskRow> {
-  const row = id.length > LONGEST_ID ? null : await runtime.store.inArea(offer.area, (tx) => getAskedTask(tx, id, ownerOf(asker, offer.row.address)), 'a2a.task')
+  const row = id.length > LONGEST_ID || !isSaveable(id) ? null : await runtime.store.inArea(offer.area, (tx) => getAskedTask(tx, id, ownerOf(asker, offer.row.address)), 'a2a.task')
   if (!row) throw noSuchTask(id)
   return row
 }

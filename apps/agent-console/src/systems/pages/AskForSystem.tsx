@@ -15,7 +15,7 @@ export function AskForSystem({ suggested }: { suggested: string }) {
   return (
     <>
       <Button aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        {t('connections.ask')}
+        {t('connections.ask.title')}
       </Button>
       {isOpen && <Asking suggested={suggested} close={() => setOpen(false)} />}
     </>
@@ -36,7 +36,7 @@ function Asking({ suggested, close }: { suggested: string; close(): void }) {
     <dialog ref={dialog} aria-labelledby={id} onClose={close} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-xl border border-subtle bg-floating p-0 text-foreground shadow-elev-3">
       <div className="flex max-h-[calc(100dvh-3rem-2px)] flex-col">
         <h2 id={id} className="shrink-0 border-b border-subtle px-4 py-4 text-title break-words sm:px-6">
-          {t('connections.ask')}
+          {t('connections.ask.title')}
         </h2>
         <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 sm:px-6 sm:py-5">
           <div>

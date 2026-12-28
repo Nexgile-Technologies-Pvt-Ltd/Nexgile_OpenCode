@@ -254,7 +254,7 @@ describe('state, status and reasons', () => {
     const cloud = { cloudRunId: chat.agentChatId }
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'thread_failed', threadRef: cloud })))).toBe('The thread failed.')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'folder_not_trusted', threadRef: cloud })))).toContain('not trusted in the workspace yet')
-    expect(words(runReasonWords(run({ status: 'canceled', errorCode: 'stopped_by_person', threadRef: cloud })))).toBe('Stopped by a person.')
+    expect(words(runReasonWords(run({ status: 'canceled', errorCode: 'stopped_by_person', threadRef: cloud })))).toBe('A person stopped it.')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'thread_failed' })))).toBe('Failed (thread_failed).')
     const job = chat.agentChatId
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'timeout', agentJobId: job })))).toBe('The agent took too long and was stopped. No changes were suggested.')

@@ -940,6 +940,37 @@ describe('bulk decisions', () => {
     expect(rejected.body.decided.map((s: { id: string }) => s.id)).toEqual([again.id])
   })
 
+  // #1954: she put one word of the agent's text right herself, and "Accept all" left just that text behind
+  test('a bulk accept takes a suggestion that only the person who accepts typed in; it leaves it when anybody else wrote in the document since', async () => {
+    // what is typed is stored with the time of the wall, and the tests before this one moved the clock of the suggestions
+    const now = { ...agentEnv(), now: () => Date.now() }
+    for (const others of ['nobody', 'somewhere else in the document', 'in the same suggestion']) {
+      const doc = await newDoc('Deploy the service. Rotate the keys.')
+      const [owner, editor] = [await connect(P.owner, doc), await connect(P.editor, doc)]
+      const typedIn = await createSuggestion(now, agentOf('run_own'), A, doc.id, { kind: 'insert', anchor: { quote: { exact: 'Deploy' } }, text: kept(' and verify') })
+      const untouched = await createSuggestion(now, agentOf('run_own'), A, doc.id, { kind: 'replace', anchor: { quote: { exact: 'keys' } }, text: kept('vault-held secrets') })
+      const part = async (who: typeof owner) => {
+        await until(() => marksIn(who, doc.kind).has(typedIn.id) && marksIn(who, doc.kind).has(untouched.id), 'marks seen')
+        return marksIn(who, doc.kind).get(typedIn.id)!.parts.find((p) => p.kind === 'insert')!
+      }
+      if (others !== 'nobody') {
+        const { from } = await part(editor)
+        yjsAdapter.edit(editor.doc(), doc.kind, (tr) => tr.insertText(others.startsWith('in') ? 'soon ' : 'Now: ', others.startsWith('in') ? from + ' and '.length : 1), 'editor')
+        await until(() => yjsAdapter.read(owner.doc(), doc.kind).textContent.includes(others.startsWith('in') ? 'soon' : 'Now: '), `the word ${others}`)
+      }
+      const { from } = await part(owner)
+      yjsAdapter.edit(owner.doc(), doc.kind, (tr) => tr.insertText('carefully ', from + ' and '.length), 'editor')
+      await until(() => marksIn(editor, doc.kind).get(typedIn.id)!.inserted.includes('carefully'), 'the typed word reached the server')
+
+      const res = await bulk(P.owner, doc, { decision: 'accept', source: 'agent' })
+      expect(res.status, others).toBe(200)
+      expect(res.body.skipped, others).toEqual(others === 'nobody' ? [] : [{ id: typedIn.id, reason: 'changed_after_proposal' }])
+      expect(await statusOf(typedIn.id), others).toBe(others === 'nobody' ? 'accepted' : 'pending')
+      expect(await statusOf(untouched.id), others).toBe('accepted')
+      if (others === 'nobody') expect(await markdownOf(doc.id)).toContain('Deploy and carefully verify the service. Rotate the vault-held secrets.')
+    }
+  })
+
   // #1121: Get started wrote the requirements of a spec, then changed them itself; Accept all left its first text pending
   test('a bulk accept takes an agent suggestion that other suggestions changed, waiting or accepted, and still leaves one somebody typed in', async () => {
     const doc = await newDoc('Deploy the service.')

@@ -99,11 +99,11 @@ export async function costOfEach(tx: OrgTx, projectId: string): Promise<string |
   return row?.usd ?? null
 }
 
-export type NewRound = Pick<RoundRow, 'id' | 'users' | 'wishes' | 'turns' | 'atOnce' | 'seed' | 'usd'>
-export async function insertRound(tx: OrgTx, projectId: string, { id, users, wishes, turns, atOnce, seed, usd }: NewRound): Promise<void> {
+export type NewRound = Pick<RoundRow, 'id' | 'users' | 'wishes' | 'turns' | 'atOnce' | 'seed' | 'usd' | 'expectedUsd'>
+export async function insertRound(tx: OrgTx, projectId: string, { id, users, wishes, turns, atOnce, seed, usd, expectedUsd }: NewRound): Promise<void> {
   await tx.named('studio.rounds.insert')`
-    insert into studio_rounds (org_id, id, project_id, users, wishes, turns, at_once, seed, usd)
-    values (${tx.orgId}, ${id}, ${projectId}, ${users}, ${wishes}, ${turns}, ${atOnce}, ${seed}, ${usd}::numeric)`
+    insert into studio_rounds (org_id, id, project_id, users, wishes, turns, at_once, seed, usd, expected_usd)
+    values (${tx.orgId}, ${id}, ${projectId}, ${users}, ${wishes}, ${turns}, ${atOnce}, ${seed}, ${usd}::numeric, ${expectedUsd}::numeric)`
 }
 
 export const listTalks = (tx: OrgTx, roundId: string): Promise<StudioRoundLine[]> =>

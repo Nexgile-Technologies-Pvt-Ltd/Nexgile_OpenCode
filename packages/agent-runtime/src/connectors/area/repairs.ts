@@ -194,6 +194,14 @@ export class ConnectionRepairs {
     return found
   }
 
+  /**
+   * For whoever wants to know whether the connection answers, such as an alert: the Runtime tests it now as itself, and what it finds is kept. Nothing leaves
+   * over a connection that a person holds back.
+   */
+  async look(areaId: string, connection: string, signal: AbortSignal): Promise<void> {
+    if (!(await this.deps.stopped({ areaId, connection }))) await this.lookAt(areaId, connection, 0, signal)
+  }
+
   /** How each connection of the area stands that somebody has tested or for which a run waits. */
   async list(areaId: string): Promise<Map<string, RepairState>> {
     const [tests, waits] = await this.deps.store.inArea(areaId, async (tx) => [await listConnectionTests(tx), await countConnectionWaits(tx)] as const, 'connection_repairs.list')
@@ -269,7 +277,8 @@ export class ConnectionRepairs {
   /** Keeps what a test has found, and lets the runs go on when the system takes the connection. True: it is refused now. */
   private async keep(areaId: string, connection: string, { mark, test, by, at, looks }: { mark: Mark; test: ConnectionTest; by: string | null; at: Date; looks: number }): Promise<boolean> {
     const { store, clock, log } = this.deps
-    const isRefused = mark.isOfPeople ? false : isRefusedIn(test)
+    // where no run waits for it, it is not looked after either
+    const isRefused = mark.isOfPeople || !this.deps.isOn(areaId) ? false : isRefusedIn(test)
     const { looksMs, silentMs } = this.times
     const isQuick = isRefused === null || test.code === 'sign_in_not_possible'
     const kept = await store.inArea(areaId, async (tx) => {

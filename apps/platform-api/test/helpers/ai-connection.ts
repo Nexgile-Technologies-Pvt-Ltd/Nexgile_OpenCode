@@ -56,6 +56,8 @@ export async function shareAiConnection(
     201,
   )
   if (options.asDefault !== false) await setDefaultAiConnection(app, who, orgId, slug)
+  // the first one of an organisation becomes the default by itself
+  else if ((await ok(app.call(who, 'GET', `/api/v1/orgs/${orgId}/ai-policy`), 'reading the AI policy')).body.policy.defaultConnectionSlug === slug) await setDefaultAiConnection(app, who, orgId, null)
   return { id: created.body.connection.id as string, slug, name, version: created.body.connection.version as number }
 }
 

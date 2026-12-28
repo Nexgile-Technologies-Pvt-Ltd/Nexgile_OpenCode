@@ -5,7 +5,9 @@ import type { Json, JsonObject, ToolCall, ToolOutcome } from '../../../contracts
 import { connectorTests, type ConnectorRig } from '../../../testing/index.ts'
 import { closedPort } from '../../http/__tests__/world.ts'
 import { meantBy } from '../answer.ts'
+import { CallFailure } from '../../failure.ts'
 import { appSettingsProblem, openApp, rightsLackingIn } from '../index.ts'
+import { valuesOf } from '../values.ts'
 import { ODD } from './odd-app.ts'
 import { callOf, connectorTo, OddSystem, settingsAt, text } from './system.ts'
 
@@ -234,6 +236,26 @@ test('settings that are wrong say where and what is right', () => {
   // a system that signs in in one way only says which
   const { consent: _, program: __, ...key } = ODD.sign_in
   expect(appSettingsProblem({ ...settingsAt('http://127.0.0.1:1'), sign_in: { person: { client_id: 'c' } } }, { odd: { ...ODD, sign_in: key } })).toBe('"sign_in": Odd Records does not sign in like this. It takes key.')
+})
+
+test('null empties a field that may be null, wherever the call takes it from, and says nothing about any other one', () => {
+  const schema = { type: 'object', properties: { id: { type: 'string' }, note: { type: 'string', nullable: true }, name: { type: 'string' } }, required: ['id'] } as const
+  const valued = (input: JsonObject, values?: JsonObject) => valuesOf({ action: 'change', ...(values && { values }) }, { input: schema as never }, input, (message) => new CallFailure('not_sent', 'bad_input', message))
+  expect(valued({ id: 'r-1', note: null })).toEqual({ id: 'r-1', note: null })
+  expect(valued({ id: 'r-1' })).toEqual({ id: 'r-1' })
+  expect(valued({ id: 'r-1', name: null })).toEqual({ id: 'r-1' })
+  expect(valued({ id: 'r-1', answer: { note: null } }, { note: '${input.answer.note}' })).toEqual({ id: 'r-1', note: null })
+  // nobody has said that it is empty
+  for (const input of [{ id: 'r-1' }, { id: 'r-1', answer: null }, { id: 'r-1', answer: {} }] as JsonObject[]) expect(valued(input, { note: '${input.answer.note}' })).toEqual({ id: 'r-1' })
+})
+
+test('a setting that is the whole host may have a port and a path, and nothing that leads elsewhere', () => {
+  const app = { ...ODD, addresses: { api: 'https://${settings.site}/rest', files: 'https://${settings.site}' }, sign_in: { key: ODD.sign_in.key! }, settings: { ...ODD.settings!, site: { ...ODD.settings!.site!, pattern: '^.*$' } } }
+  const problem = (site: string, more: Partial<typeof app> = {}) => appSettingsProblem({ ...settingsAt('http://127.0.0.1:1'), sign_in: 'key', fields: { site, mail: 'mia@acme.test' } }, { odd: { ...app, ...more } })
+  for (const site of ['jira.acme.test', 'jira.acme.test:8443', 'tools.acme.test/jira', 'tools.acme.test:8443/a/b.c']) expect({ site, problem: problem(site) }).toEqual({ site, problem: null })
+  for (const site of ['a@evil.test', 'evil.test/?', 'evil.test#', 'a b', 'a.test/..', 'a.test/../b', 'a.test/./b', 'a.test//b', 'a.test/', 'a.test:x', 'a.test:123456', 'a.test/%2e%2e', 'a.test\\b', '.', '-a.test']) expect({ site, problem: problem(site) }).toEqual({ site, problem: expect.stringContaining('is not in the form') as never })
+  // a part of a host stays a part
+  for (const files of ['https://files.${settings.site}', 'https://${settings.site}.test', 'https://odd.test/${settings.site}', 'https://${settings.site}/${settings.site}']) expect(problem('jira.acme.test/a', { addresses: { ...app.addresses, files } })).toContain('is not in the form')
 })
 
 test('without a made-up copy, every address is the one of the vendor', () => {

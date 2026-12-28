@@ -44,7 +44,7 @@ An upgrade may skip versions: the migrations run in their order. Both are tested
 
 ## Areas
 
-An area is a part of the company with its own agents, people, connections and limits, such as Finance. Every table except `people`, `sign_ins`, `receivers`, `studio_link`, `organization_rules`, `installation`, `encryption_keys`, `program_versions` and `schema_migrations` has the area in each row, and two walls keep the areas apart:
+An area is a part of the company with its own agents, people, connections and limits, such as Finance. Every table except `people`, `sign_ins`, `person_tours`, `receivers`, `studio_link`, `organization_rules`, `installation`, `encryption_keys`, `program_versions` and `schema_migrations` has the area in each row, and two walls keep the areas apart:
 
 1. Every function of the store works in a transaction of one area and names the area in its query. The functions over all areas are in one file, `admin.ts`.
 2. PostgreSQL shows a transaction only the rows of its area (row-level security on the setting `agent_runtime.area_id`). A query that forgets the area finds nothing. A row cannot point to a row of another area, because each foreign key holds the area too.
@@ -58,11 +58,12 @@ An area is a part of the company with its own agents, people, connections and li
 | `areas` | Name, time zone, settings, and the end of the area's record | Program, from its settings file | Always. An area that left the settings is closed, not deleted |
 | `people` | Who signed in: the id at the sign-in service, name, email address, and the number in the directory of the company, when the service is Microsoft Entra | Sign-in | Always, because the record names them. Whose account the sign-in service has closed is deactivated until their next sign-in (`closed_by_service`) |
 | `sign_ins` | Sessions: the hash of the token, the groups | Sign-in | Until 30 days after their end |
+| `person_tours` | Which [short tours](tours.md) of the Console a person was offered, the step at which they left one with the address of its page, and whether they want none to come by itself. For all areas | The person | Always, one row for each tour |
 | `area_roles` | Who has which role in an area, through a group or by hand | Sign-in, administrators | Until the role ends |
 | `access_keys` | Keys of programs: hash, role, end date (at most a year), for an [action worker](workers.md) which functions it may offer, and for an agent of another kit which agent of which package it is ([open door](open-door.md)). Never the key | Administrators | Always, to say later who a key belonged to |
 | `area_settings` | Each [change of a setting](area-settings.md) in the Console: number, name, value, who agreed to it, when and why, and which change it replaces. No secret. Sealed with an `encryptionKeys` | Administrators, **only added** | Always |
 | `model_states` | The [models that do not answer now](models.md#models-in-their-order): why, since when, how often in a row, and when somebody may ask again. No word of a case | Program | Until the model answers again |
-| `model_tests` | The last [test of each model](models.md#the-test-of-a-model) that may step in, with its values: whether it was good, the time, the version, what it does not take, the cost | Program, administrators | 90 days after the last test |
+| `model_tests` | The last [test of each model](models.md#the-test-of-a-model) that may step in, with its values: whether it was good, what each question brought, the time, the version, what it does not take, the cost | Program, administrators | 90 days after the last test |
 | `area_setting_proposals` | Changes that wait for a second administrator, and what became of each | Administrators | Always |
 | `releases` | Installed packages: version, digest, who signed it, state | Operators, the watched folder | Until an operator deletes one that no run used |
 | `active_releases` | Which release new runs take | Operators | One row for each package |
@@ -101,6 +102,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `usage_lines`, `usage_days` | What was used on a day: runs, calls, tokens, tools and cost, for each person or access key, workflow, release, agent, model and cost centre. Of a person only the id, and of somebody who has left a number. No content | A trigger, in the transaction that adds the event to the record | 24 months, or as the area says |
 | `usage_runs` | With which day, agent and model a run is counted already | The same trigger | Until the month is over |
 | `usage_gone` | The number that stands for somebody who has left, for the runs that still work in their name | Program, when somebody has left | Until the month is over |
+| `model_levels` | What the models for [easy and hard requests](models.md#easy-requests-go-to-a-cheaper-model) of a role did in each quarter of an hour: steps, calls, their cost, and what the same work costs with the model of the role. No content | A trigger, in the transaction that adds the event | 62 days |
 | `quality_agents` | Up to which day the runs of an agent are chosen that [judges look at](quality.md) | Program | Always |
 | `quality_runs`, `quality_scores` | The runs that judges look at after their end, and what each judge said. Why it said so is encrypted with the key of the case | Program | With the records of the run, or until the personal data of the case is deleted |
 | `quality_days`, `quality_day_scores` | How many runs of a day were judged, their scores and the marks of people, for each agent, release and judge. No content | Program, in the transaction that ends a judgement | Always |
@@ -132,6 +134,10 @@ An area is a part of the company with its own agents, people, connections and li
 | `webhooks`, `run_webhooks` | Which [addresses are called](programs.md#a-call-when-something-happens) for what, who added them, and how they do; the address that the start of a run named | Administrators; whoever starts the run | Until the area is gone. One that was removed keeps its row without a secret. That of a run goes 30 days after the end of the run |
 | `webhook_secrets` | The secret of an address, encrypted, or its place in a key service | Administrators | Until the address is removed, and one of before for a day |
 | `webhook_calls` | What was sent and what waits: for which event of which run, how often it was tried, what came back. No content | Program | 30 days after its end |
+| `alert_times` | When there was a cause for an [alert](alerts.md), what it was about with its numbers, who has taken it, and when it was over. No content | Program; whoever takes it | 90 days after its end |
+| `alert_messages` | Whom each of them told, by which way, how often it was tried, and what came back | Program | With its alert |
+| `alert_secrets` | What signs the calls of an alert, or the address that a chat has given, encrypted | Administrators | Until no way of an alert needs it, and one of before for a day |
+| `alert_rounds`, `alert_looks` | When somebody looked at the alerts of an area for the last time, and when a connection is asked again. So several programs do not do the same | Program | Always |
 | `decisions` | What a person answered, in which role, in which chat program (none: in the Console), and the text that they saw | Inbox, **only added** | With their run |
 | `observations` | [What an agent read](observations.md): the question, the digest of the answer, where the encrypted answer lies. Of a search for documents also the pages with their versions, and the step that [held them to approved sources](knowledge.md#before-something-is-done) | Gateway | The row with its run, the answer after the `observationDays` of the area |
 | `case_signs` | The letters and the last numbers of the signs that stand in place of hidden values in a case ([content checks](content-checks.md)) | Content checks | Always, so that no value gets the sign of an older one |

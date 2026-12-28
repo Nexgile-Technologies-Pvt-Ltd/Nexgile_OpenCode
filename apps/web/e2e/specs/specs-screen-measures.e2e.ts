@@ -60,9 +60,12 @@ const PAGES: Record<string, Row> = {
   // MAP-2: the ground of the map, in whose middle its boxes stand; on a phone the list of the same. One control more than
   // elsewhere, where the agent stands beside it: the switch has the list too, for whoever does not read a picture
   'design': { path: '/design', content: '[data-map-room], [data-design-map-list]', reached: ['first', 'controls'], target: { wide: [160, 16] }, today: { wide: [364, 24], laptop: [416, 23], phone: [709, 14] }, presses: { today: 2, target: 1 } },
-  'skills': { path: '/skills', content: '[data-skill]', today: { wide: [423, 25], laptop: [423, 24], phone: [662, 15] }, presses: { today: 2, target: 1 }, list: { row: '[data-skill]', today: { rows: 4, shown: 42 }, target: { rows: 18 } } },
+  // LRN-2: above the first skill stand the one that nobody uses though there is work for it, the search with the order, and the name of the
+  // area; on a phone that is two lines, two lines and one
+  'skills': { path: '/skills', content: '[data-skill-area] [data-row]', reached: ['first', 'controls', 'rows', 'shown'], target: { wide: [240, 15], laptop: [240, 15], phone: [359, 15] }, today: { wide: [423, 25], laptop: [423, 24], phone: [662, 15] }, presses: { today: 2, target: 1 }, list: { row: '[data-skill-area] [data-row]', today: { rows: 4, shown: 42 }, target: { rows: 18, shown: 34 } } },
   'ask the agent': { path: '/ask', content: '[data-chat-column]', today: { wide: [368, 20], laptop: [368, 20], phone: [690, 11] }, presses: { today: 2, target: 2 } },
-  'automations': { path: '/automations', content: '[data-automations-list]', today: { wide: [326, 21], laptop: [378, 21], phone: [517, 11] }, presses: { today: 2, target: 1 } },
+  // On a phone the bar ends at 145 pixels; the first words stand in a box, one gap and one edge of the box below it
+  'automations': { path: '/automations', content: '[data-automation-figure], [data-automations-list]', reached: ['first', 'controls'], target: { phone: [168, 15] }, today: { wide: [326, 21], laptop: [378, 21], phone: [517, 11] }, presses: { today: 2, target: 1 } },
   'security': { path: '/security', content: '[data-findings-empty]', today: { wide: [451, 22], laptop: [451, 22], phone: [621, 12] }, presses: { today: 2, target: 2 } },
   'open points': { path: '/open-points', content: '[data-points-list]', today: { wide: [543, 35], laptop: [561, 35], phone: [994, 28] }, presses: { today: 2, target: 2 } },
   'question sets': { path: '/question-sets', content: '[data-set-part]', today: { wide: [359, 23], laptop: [359, 23], phone: [613, 12] }, presses: { today: 2, target: 2 } },
@@ -98,8 +101,8 @@ const PAGES: Record<string, Row> = {
   'themes': { path: '/feedback/themes', content: '[data-themes-list]', today: { wide: [443, 26], laptop: [443, 26], phone: [588, 16] } },
   'theme': { path: shop => `/feedback/themes/${shop.themes[0]}`, content: '[data-theme-item]', today: { wide: [991, 38], laptop: [1009, 37], phone: [1409, 25] } },
   'feedback item': { path: shop => `/feedback/${shop.feedback[0]}`, content: '[data-feedback-body]', today: { wide: [353, 24], laptop: [353, 23], phone: [496, 14] } },
-  'automation': { path: shop => `/automations/${shop.automationId}`, content: '[data-automation-form]', today: { wide: [593, 26], laptop: [611, 25], phone: [788, 16] } },
-  'run of an automation': { path: shop => `/automations/runs/${shop.automationRunId}`, content: '[data-automation-run-page] dl', today: { wide: [287, 22], laptop: [317, 21], phone: [502, 12] } },
+  'automation': { path: shop => `/automations/${shop.automationId}`, content: '[data-automation-form]', reached: ['first', 'controls'], target: { phone: [172, 15] }, today: { wide: [593, 26], laptop: [611, 25], phone: [788, 16] } },
+  'run of an automation': { path: shop => `/automations/runs/${shop.automationRunId}`, content: '[data-run-reason], [data-automation-run-page] dl', reached: ['first', 'controls'], today: { wide: [287, 22], laptop: [317, 21], phone: [502, 12] } },
 }
 
 /** So many pages at a time, and one that counts presses: a person may have five live connections to a project. */

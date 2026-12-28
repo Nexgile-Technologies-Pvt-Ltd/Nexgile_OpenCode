@@ -2,10 +2,11 @@
  * Where agents of other platforms ask ours (OPN-4), over the protocol A2A 1.0 in both of its ways: JSON-RPC at the address of an agent, and HTTP
  * below it. An agent that is not switched on is not there. docs/agents/asked-by-others.md is the page for whoever connects one.
  */
-import { isBelowTaskOf, listOffersFor } from '@nexgile/agent-runtime/store'
+import { isBelowTaskOf, isSaveable, listOffersFor } from '@nexgile/agent-runtime/store'
 import { hasFeature } from '../features.ts'
 import { type Places, readJson, MAX_BODY } from '../http/body.ts'
-import { HttpError, httpError } from '../http/errors.ts'
+import { isOpenedByPerson } from '../http/error-page.ts'
+import { HTTP_ERRORS, HttpError, httpError, type HttpErrorCode } from '../http/errors.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { givenFile } from '../inbox/given-file.ts'
 import { errorWords } from '../log.ts'
@@ -95,9 +96,9 @@ async function enter({ runtime, request, params: { place = '', offer: address = 
 }
 
 /** An error of any kind as the protocol says it, and counted for the people of the area. */
-function refusalOf({ runtime, requestId }: Ctx, { offer, asker }: Known, err: unknown): AskedError {
+function refusalOf({ runtime, request, requestId }: Ctx, { offer, asker }: Known, err: unknown): AskedError {
   const error = err instanceof AskedError ? err : asked(httpError(err))
-  if (error.code === 'INTERNAL' || (error.code === 'AWAY' && !(err instanceof AskedError))) runtime.log.error('request_failed', { request: requestId, route: 'a2a', ...errorWords(err) })
+  if (!isPage(request) && (error.code === 'INTERNAL' || (error.code === 'AWAY' && !(err instanceof AskedError)))) runtime.log.error('request_failed', { request: requestId, route: 'a2a', ...errorWords(err) })
   if (offer) {
     // what somebody sent can stand in the sentence about it
     const message = error.more.violations || error.code === 'INVALID_PARAMS' ? 'What was sent does not fit what this agent takes.' : error.message
@@ -105,6 +106,17 @@ function refusalOf({ runtime, requestId }: Ctx, { offer, asker }: Known, err: un
   }
   return error
 }
+/** Somebody has opened the address of a card or of a task in a browser. */
+const isPage = (request: Request): boolean => request.method !== 'POST' && isOpenedByPerson(request)
+function refusedOverHttp(ctx: Ctx, known: Known, err: unknown): Response {
+  const error = refusalOf(ctx, known, err)
+  const answer = error.toHttp()
+  if (!isPage(ctx.request)) return answer
+  // whoever takes the requests makes the page out of it, as for every other address, and writes down what went wrong here
+  if (!(err instanceof AskedError)) throw err
+  throw new HttpError(CODES.find((code) => HTTP_ERRORS[code] === answer.status) ?? 'bad_request', error.message, error.more.headers && { headers: error.more.headers })
+}
+const CODES = Object.keys(HTTP_ERRORS) as HttpErrorCode[]
 function asked(error: HttpError): AskedError {
   const { headers } = error.more
   switch (error.code) {
@@ -163,7 +175,7 @@ async function answerHttp(ctx: Ctx, name: Operation | 'SendStreamingMessage', pa
     const given = await methodNamed(name)!(asking, sent, (event) => event)
     return 'line' in given ? given.line : new Response(JSON.stringify(given.value), { headers: { 'content-type': MEDIA_TYPE } })
   } catch (err) {
-    return refusalOf(ctx, known, err).toHttp()
+    return refusedOverHttp(ctx, known, err)
   } finally {
     for (const end of places) end()
   }
@@ -183,7 +195,7 @@ async function noSuchPath(ctx: Ctx): Promise<Response> {
     await enter(ctx, known)
     throw new AskedError('METHOD_NOT_FOUND', 'There is no such address in A2A 1.0.')
   } catch (err) {
-    return refusalOf(ctx, known, err).toHttp()
+    return refusedOverHttp(ctx, known, err)
   }
 }
 
@@ -220,8 +232,8 @@ export const a2aRoutes = [
       const { runtime, request, params: { place = '' } } = ctx
       try {
         if (!hasFeature(runtime.settings, place, 'a2a')) throw notThere()
-        const { key } = await askerOf(runtime, request, place)
-        const rows = await runtime.store.inArea(place, (tx) => listOffersFor(tx, key.id), 'a2a.offers')
+        const asker = await askerOf(runtime, request, place)
+        const rows = await runtime.store.inArea(place, (tx) => listOffersFor(tx, asker.key.id), 'a2a.offers')
         const agents: Array<{ url: string; card: unknown }> = []
         for (const { address } of rows) {
           // one whose release has gone since is not there
@@ -229,11 +241,11 @@ export const a2aRoutes = [
             if (err instanceof AskedError && err.code === 'NOT_THERE') return null
             throw err
           })
-          if (offer) agents.push({ url: cardUrlOf(runtime.settings, place, address), card: (await signedCardOf(runtime, place, address, offer.offered, { isLong: false })).card })
+          if (offer && (await whyNot(runtime, offer, asker)) === null) agents.push({ url: cardUrlOf(runtime.settings, place, address), card: (await signedCardOf(runtime, place, address, offer.offered, { isLong: false })).card })
         }
         return Response.json({ agents })
       } catch (err) {
-        return refusalOf(ctx, {}, err).toHttp()
+        return refusedOverHttp(ctx, {}, err)
       }
     },
   }),
@@ -254,7 +266,7 @@ export const a2aRoutes = [
         if (known.includes('*') || known.includes(etag.replace(/^W\//, ''))) return new Response(null, { status: 304, headers })
         return Response.json(card, { headers })
       } catch (err) {
-        return refusalOf(ctx, {}, err).toHttp()
+        return refusedOverHttp(ctx, {}, err)
       }
     },
   }),
@@ -297,13 +309,14 @@ export const a2aRoutes = [
       try {
         const asking = await enter(ctx, known)
         const { runtime, offer: { area, row: { address } }, asker } = asking
-        const found = await givenFile(runtime, area, readerOf(asker), ctx.params.file!)
+        const id = ctx.params.file!
+        const found = isSaveable(id) ? await givenFile(runtime, area, readerOf(asker), id) : null
         const run = found?.kind === 'start' ? found.file.runId : null
         const isTheirs = run !== null && (await runtime.store.inArea(area, (tx) => isBelowTaskOf(tx, run, ownerOf(asker, address)), 'a2a.file'))
         if (!found || !isTheirs) throw new AskedError('NOT_THERE', 'There is no such file.')
         return await fileAnswer(runtime, area, found)
       } catch (err) {
-        return refusalOf(ctx, known, err).toHttp()
+        return refusedOverHttp(ctx, known, err)
       }
     },
   }),

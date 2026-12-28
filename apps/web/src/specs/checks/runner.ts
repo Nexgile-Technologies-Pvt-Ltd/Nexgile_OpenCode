@@ -39,6 +39,7 @@ import { SPEC_PLACEHOLDER, hasPlaceholder } from '@nexgile/spec-model/placeholde
 import type { Term } from '@nexgile/spec-model/terms'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
+import { waitAfter } from '../editor/edit-mapping'
 import { revealRange } from '../editor/reveal'
 import { isComment } from '../editor/nodes/RawBlockView'
 import { checkDecorationsKey, checkDecorationsPlugin, checkRange, clearCheckMarks, setCheckMarks, type CheckMark } from './CheckDecorations'
@@ -365,10 +366,10 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
   const differs = api ? followProjectVariants(api, target, () => schedule()) : null
   const testSets = api && SPEC_KINDS.has(target.kind) ? followTestSets(api, target, () => schedule()) : null
 
-  const schedule = () => {
+  const schedule = (ms = debounceMs) => {
     if (stopped) return
     if (timer !== null) clearTimeout(timer)
-    timer = setTimeout(() => void run(), debounceMs)
+    timer = setTimeout(() => void run(), ms)
   }
 
   const reveal = (id: string) => {
@@ -436,7 +437,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
         schedule()
       })
     : null
-  const onUpdate = () => schedule()
+  const onUpdate = (event?: { transaction?: Transaction }) => schedule(waitAfter(event, debounceMs))
   editor.on('update', onUpdate)
   schedule()
 

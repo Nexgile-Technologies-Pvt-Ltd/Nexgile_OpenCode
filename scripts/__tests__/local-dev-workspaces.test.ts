@@ -151,6 +151,14 @@ describe('a runner reaches its developer’s platform-api', () => {
 })
 
 describe('platform-api reaches a runner through the proxy', () => {
+  // a machine that keeps some addresses out of its own proxy (a Claude Code web session) would ask them itself, and not ours
+  const kept = { NO_PROXY: process.env.NO_PROXY, no_proxy: process.env.no_proxy }
+  beforeAll(() => {
+    for (const name of ['NO_PROXY', 'no_proxy']) delete process.env[name]
+  })
+  afterAll(() => {
+    for (const [name, value] of Object.entries(kept)) if (value !== undefined) process.env[name] = value
+  })
   const proxy = (): string => `http://127.0.0.1:${tunnel.port}`
 
   test("the RPC WebSocket: by the runner's name, which this machine cannot resolve, with the runner's certificate checked end to end", async () => {

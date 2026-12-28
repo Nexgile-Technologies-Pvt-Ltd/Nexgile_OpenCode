@@ -63,6 +63,12 @@ export function personOf(people: Awaited<ReturnType<typeof peopleOf>>, id: strin
 
 export const stepsOf = (s: Steps): OldSystemStep[] => [s.read, s.sort, s.write, s.check, s.compare, s.experts, s.publish]
 
+/** The first answer again; what fails is asked anew. */
+function readOnce<T>(read: () => Promise<T>): () => Promise<T> {
+  let answer: { value: T } | null = null
+  return async () => (answer ??= { value: await read() }).value
+}
+
 export async function factsOf(env: FactsEnv, tx: OrgTx, system: SystemRow): Promise<SystemFacts> {
   const { projectId } = system
   const repositories = await repositoriesOf(tx, system.id)
@@ -124,12 +130,12 @@ export async function factsOf(env: FactsEnv, tx: OrgTx, system: SystemRow): Prom
     })
   })
 
-  // its features and their rules: three steps count them
-  const features = async () => featuresOf(tx, projectId, ids, (await listSystems(tx, projectId)).length === 1 && (await freeRepositories(tx, projectId)).length === 0)
-  const rulesOfNow = async () => {
+  // its features and their rules: three steps count them, and what one of them read counts for the next
+  const features = readOnce(async () => featuresOf(tx, projectId, ids, (await listSystems(tx, projectId)).length === 1 && (await freeRepositories(tx, projectId)).length === 0))
+  const rulesOfNow = readOnce(async () => {
     await syncProjectRules(tx, projectId, new Date(env.now()))
     return countRulesOf(tx, await features())
-  }
+  })
   const write = await one('write', async () => {
     const { rules, withRules } = await rulesOfNow()
     const isOver = run !== null && (run.state === 'done' || run.state === 'stopped' || run.state === 'failed')

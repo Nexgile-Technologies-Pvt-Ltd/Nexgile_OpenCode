@@ -1427,6 +1427,60 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     expect(await featuresOf((await created('p5')).specId)).toEqual([])
   })
 
+  test('MAP-4: the design that Reverse engineering writes for a feature is the design of that feature, whichever is created first; one that is no feature\'s, a second one and another scope stay what they are', async () => {
+    const tag = Date.now().toString(36)
+    const feature = (name: string, title: string) => documentProposal({ documentType: 'feature', title, name: `${name}-${tag}`, markdown: '## Overview\n\nPremiums are chased.\n' })
+    const design = (name: string, title: string, scope: NewDocumentProposal['scope'] = 'module') => documentProposal({ documentType: 'system_design', title, name: `${name}-${tag}-design`, scope, markdown: '## Overview\n\nA nightly job writes the letters.\n' })
+    const { chatId, messageId } = await proposed(P.features, [
+      feature('chasing', `Chasing ${tag}`),
+      design('chasing', `Chasing ${tag} design`),
+      design('letters', `Letters ${tag} design`),
+      feature('letters', `Letters ${tag}`),
+      // by its title, when its name was taken or cut
+      feature('claims', `Death claims ${tag}`),
+      documentProposal({ documentType: 'system_design', title: `death claims ${tag} DESIGN`, name: `claims-2-${tag}`, scope: 'module' }),
+      design('logging', `Logging ${tag} design`),
+      feature('bonus', `Bonus ${tag}`),
+      design('bonus', `Bonus ${tag} design`, 'service'),
+      design('unmade', `Unmade ${tag} design`),
+      feature('unmade', `Unmade ${tag}`),
+    ])
+    const create = async (id: string) => {
+      const res = await apply(P.features, chatId, messageId, id)
+      expect([id, res.status, res.body.error ?? null]).toEqual([id, 200, null])
+      return res.body.proposal.applied as AgentChatApplied
+    }
+    const designs = async () =>
+      (await w.t.admin`select d.name, d.design_scope as scope, f.name as feature, d.markdown from spec_documents d left join spec_documents f on f.id = d.design_feature_id
+                       where d.project_id = ${projectId} and d.kind = 'system_design' and d.name like ${`%${tag}%`} and d.deleted_at is null order by d.created_at, d.id`) as Array<{ name: string; scope: string; feature: string | null; markdown: string }>
+    await create('p1')
+    const made = await create('p2')
+    // its text waits as suggestions, below its title alone, and the file says whose design it is
+    expect(made.suggestionIds).toHaveLength(1)
+    expect((await designs())[0]!.markdown).toMatch(new RegExp(`^---\\n[\\s\\S]*scope: feature\\nfeature: chasing-${tag}\\n---\\n+# Chasing ${tag} design\\n$`))
+    // the design first: a piece until its feature is there
+    const early = await create('p3')
+    expect((await designs()).find((d) => d.name === `letters-${tag}-design`)).toMatchObject({ scope: 'module', feature: null })
+    await create('p4')
+    expect(early.created!.id).toBeTruthy()
+    for (const id of ['p5', 'p6', 'p7', 'p8', 'p9']) await create(id)
+    // one that a person deleted before its feature was created is not brought back
+    const unmade = await create('p10')
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${unmade.created!.id}`
+    await create('p11')
+    expect((await designs()).map(({ name, scope, feature: of }) => [name, scope, of])).toEqual([
+      [`chasing-${tag}-design`, 'feature', `chasing-${tag}`],
+      [`letters-${tag}-design`, 'feature', `letters-${tag}`],
+      [`claims-2-${tag}`, 'feature', `claims-${tag}`],
+      [`logging-${tag}-design`, 'module', null],
+      [`bonus-${tag}-design`, 'service', null],
+    ])
+    // the feature has its design already: another one is a piece of the system
+    const again = await proposed(P.features, [documentProposal({ documentType: 'system_design', title: `Chasing ${tag} design`, name: `chasing-${tag}-2`, scope: 'module' })])
+    expect((await apply(P.features, again.chatId, again.messageId, 'p1')).status).toBe(200)
+    expect((await designs()).at(-1)).toMatchObject({ name: `chasing-${tag}-2`, scope: 'module', feature: null })
+  })
+
   test('BRN-1.2: a feature document is created with its sections as suggestions, under the feature it names when the project has it by then, else at the top', async () => {
     const tag = Date.now().toString(36)
     const [checkout, payment, refunds] = [`checkout-${tag}`, `payment-${tag}`, `refunds-${tag}`]

@@ -468,7 +468,12 @@ export function RepositoryPicker({ org, project, client, repositories, connected
   }
 
   if (offered.length === 0 && !truncated) {
-    return <p className="text-label-sm text-foreground/70" data-no-repositories-left="">{repositories.length === 0 ? t('specs.project.repositories.noneInOrg') : t('specs.project.repositories.allConnected')}</p>
+    return (
+      <div className="flex flex-col gap-1.5">
+        <p className="text-label-sm text-foreground/70" data-no-repositories-left="">{repositories.length === 0 ? t('specs.project.repositories.noneInOrg') : t('specs.project.repositories.allConnected')}</p>
+        <NotInTheList org={org} />
+      </div>
+    )
   }
   return (
     <form noValidate onSubmit={event => void submit(event)} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-4`} aria-labelledby={`${id}-title`} data-connect-repository="">
@@ -515,6 +520,7 @@ export function RepositoryPicker({ org, project, client, repositories, connected
         </select>
         {touched && !chosen && <p id={`${id}-repository-error`} className="text-label-sm text-destructive">{t('specs.project.repositories.chooseRequired')}</p>}
         {sharedWith.length > 0 && <p id={`${id}-shared`} className="text-label-sm text-foreground/70" data-shared-note="">{t('specs.project.repositories.sharedNote', { projects: sharedWith.join(', ') })}</p>}
+        <NotInTheList org={org} />
       </div>
       <div className="grid gap-4 @lg:grid-cols-2">
         <RootField id={`${id}-specs`} label={t('specs.project.repositories.specsFolder')} hint={t('specs.project.repositories.specsFolderHint')} value={specsRoot} onChange={setSpecsRoot} fault={specsFault} disabled={busy} />
@@ -527,6 +533,17 @@ export function RepositoryPicker({ org, project, client, repositories, connected
         </PrimaryButton>
       </div>
     </form>
+  )
+}
+
+/** Where a repository comes from that this list does not have, and who can bring it. */
+function NotInTheList({ org }: { org: CurrentOrg }) {
+  const { t } = useTranslation()
+  return (
+    <p className="text-label-sm text-foreground/70" data-repository-missing="">
+      {t(roleAllows(org.role, 'git.installation.manage') ? 'specs.project.repositories.missing' : 'specs.project.repositories.missingWho')}{' '}
+      <ShellLink href={orgGitSettingsPath(org.slug)} className="font-medium text-accent underline underline-offset-4">{t('specs.project.repositories.gitSettings')}</ShellLink>
+    </p>
   )
 }
 

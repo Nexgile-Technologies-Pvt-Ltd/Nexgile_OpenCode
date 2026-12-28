@@ -245,14 +245,21 @@ export function BudgetDialog({ client, params, run, onClose, onStale, onSaved }:
 export type RunStep = 'start' | 'continue' | 'stop'
 const STEP_ROUTES = { start: 'specs.recovery.start', continue: 'specs.recovery.continue', stop: 'specs.recovery.stop' } as const
 
-/** Start, continue for another person, and stop: what it means, before it happens. */
-export function StepDialog({ client, params, step, run, onClose, onStale, onSaved }: DialogProps & { params: RunParams; step: RunStep; run: Pick<RecoveryRun, 'kind' | 'areas' | 'rules' | 'budgetUsd' | 'state'>; onSaved(run: RecoveryRun): void }) {
+/** Start, continue for another person, and stop: what it means, before it happens. A start without a budget asks for one: whoever may say it needs no other dialog. */
+export function StepDialog({ client, params, step, run, onClose, onStale, onSaved }: DialogProps & { params: RunParams; step: RunStep; run: Pick<RecoveryRun, 'kind' | 'areas' | 'rules' | 'budgetUsd' | 'spentUsd' | 'estimate' | 'state'>; onSaved(run: RecoveryRun): void }) {
   const { t } = useTranslation()
+  const id = useId()
   const { busy, problem, send } = useSend(onStale)
+  const [asksBudget] = useState(step === 'start' && run.budgetUsd === null)
+  const [typed, setTyped] = useState('')
+  const [touched, setTouched] = useState(false)
+  const amountFault = useAmountFault()
+  const fault = asksBudget ? amountFault(typed) : null
+  const shown = touched ? fault : null
   // OLD-3: a run that only checks rules
   const isCheck = isCheckRun(run)
   const open = run.rules?.open ?? 0
-  const budget = usd(run.budgetUsd ?? 0)
+  const budget = asksBudget ? t('specs.recovery.start.yourBudget') : usd(run.budgetUsd ?? 0)
   const words = {
     start: isCheck
       ? { title: t('specs.recovery.check.start.title'), text: t('specs.recovery.check.start.text', { count: open, number: formatNumber(open), budget }), save: t('specs.recovery.start.save') }
@@ -275,9 +282,21 @@ export function StepDialog({ client, params, step, run, onClose, onStale, onSave
       }
       busy={busy}
       onClose={onClose}
-      onSubmit={() => void send(async () => onSaved(await client.call(STEP_ROUTES[step], { params })))}
+      onSubmit={() => {
+        setTouched(true)
+        if (fault) return void document.getElementById(id)?.focus()
+        void send(async () => {
+          if (asksBudget) await client.call('specs.recovery.setBudget', { params, body: { budgetUsd: amountOf(typed)! } })
+          onSaved(await client.call(STEP_ROUTES[step], { params }))
+        })
+      }}
       actions={<Buttons busy={busy} onClose={onClose} save={words.save} danger={step === 'stop'} />}
     >
+      {asksBudget && (
+        <Field id={id} label={t('specs.recovery.budget.label')} hint={run.estimate ? t('specs.recovery.budget.hint', { low: usd(run.estimate.lowUsd), high: usd(run.estimate.highUsd), spent: usd(run.spentUsd) }) : undefined} fault={shown}>
+          <AmountInput id={id} value={typed} busy={busy} fault={shown} hint={run.estimate !== null} onChange={setTyped} />
+        </Field>
+      )}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

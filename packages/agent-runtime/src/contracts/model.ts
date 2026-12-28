@@ -41,6 +41,9 @@ export interface ModelTool {
   input: JsonObject
 }
 
+/** How hard a request is, for a role that has other models for easy and hard ones (MDL-3). Everything else is for the model of the role itself. */
+export type RequestLevel = 'easy' | 'normal' | 'hard'
+
 export interface ModelRequest {
   areaId: string
   /** The run that asks: it keeps the models that it began with. Missing: a question outside of a run, which gets the models of now. */
@@ -70,6 +73,11 @@ export interface ModelRequest {
   onePaid?: true
   /** Of whoever asks the same again after a while: since when nothing has answered. It is for the operators, and no vendor sees it. */
   awaySince?: Date
+  /**
+   * In place of the model of the role: the one for easy or hard requests, or the one that says how hard a request is. Only for a role to which
+   * `levelsFor` has given levels, and then no other model steps in for it.
+   */
+  level?: 'easy' | 'hard' | 'decides'
 }
 
 /** The model that answered, by its exact name and version, for the record. */
@@ -152,12 +160,20 @@ interface OfList {
   left?: LeftCall
 }
 
+interface OfLevel {
+  /**
+   * The model of another level than the usual one was asked (`level` of the request): what the same tokens cost with the model of the role, in US
+   * dollars. `"0"` for a question how hard a request is, which nobody asks without levels. Null: nobody set a price for one of the two.
+   */
+  normalUsd?: Decimal | null
+}
+
 interface WithPictures {
   /** Pictures went along to a model. Missing: there were none, or no model that was asked can see. */
   hadPictures?: true
 }
 
-export type ModelAnswer = OfList & WithPictures & AnswerOfOne
+export type ModelAnswer = OfList & OfLevel & WithPictures & AnswerOfOne
 type AnswerOfOne =
   | {
       kind: 'answer'
@@ -230,6 +246,16 @@ export interface ModelClient {
    * - Cancel: does not concern it.
    */
   takesPictures?(request: Pick<ModelRequest, 'areaId' | 'runId' | 'role' | 'labels'>): Promise<number | null>
+
+  /**
+   * The levels of a role that this agent may use (MDL-3). Null: all of its requests go to the model of the role, because the settings name no others,
+   * its release has not proved that its answers stay as good, or one of the models may not work for it. Without this method: null.
+   *
+   * - Repeat: the same answer, until somebody changes the settings.
+   * - Restart: nothing is kept.
+   * - Cancel: does not concern it.
+   */
+  levelsFor?(request: Pick<ModelRequest, 'areaId' | 'runId' | 'releaseDigest' | 'role' | 'labels'> & { agentId: string }): Promise<{ hasHard: boolean; sureFrom: number } | null>
 
   /**
    * This run has waited for somebody to repair what the settings say of its models. It began with others than those that hold now, and from

@@ -17,6 +17,7 @@ import { useCurrentOrg } from '../shell/OrgRoute'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { watchForms } from './first-wrong'
+import { useGap } from './gaps'
 import { useKeptPlaces } from './kept-place'
 import { matchStudioRoute, studioNewSkillPath, studioSkillPath, studioSkillsPath, type StudioRoute } from './paths'
 import StudioHomePage from './StudioHomePage'
@@ -43,6 +44,7 @@ const NewTextPage = lazy(() => import('./texts/TextPage').then(({ NewTextPage: p
 const SkillsPage = lazy(() => import('./skills/SkillsPage'))
 const SkillFormPage = lazy(() => import('./skills/SkillFormPage'))
 const CompareSkillPage = lazy(() => import('./skills/ComparePage'))
+const StudioTours = lazy(() => import('./tours/StudioTours'))
 const TextPage = lazy(() => import('./texts/TextPage').then(({ TextPage: page }) => ({ default: page })))
 
 /** The shared texts became the library of skills (LIB-2): with its switch, their addresses lead there. */
@@ -133,12 +135,14 @@ export function StudioArea({ params }: ShellPageProps) {
   const route = matchStudioRoute(params['*'] ?? '')
   useKeptPlaces()
   useEffect(watchForms, [])
+  const hasTours = useGap('lib', useCurrentOrg().orgId)
   return (
     // A project fills the window, and what is in it scrolls by itself
     <div className={route.page === 'project' ? 'h-full min-w-0' : 'min-h-full min-w-0'} data-studio-area="">
       <ScrollDialogBodyContext.Provider value={true}>
         <StudioPage route={route} />
       </ScrollDialogBodyContext.Provider>
+      {hasTours && <Suspense fallback={null}><StudioTours /></Suspense>}
     </div>
   )
 }

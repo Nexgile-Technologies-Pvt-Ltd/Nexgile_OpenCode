@@ -4,7 +4,7 @@
  */
 import type { JudgeResult, ModelJudge } from '@nexgile/agent-spec/judges'
 import type { AgentPackage, Fault, PackageTest, TestFile } from '@nexgile/agent-spec/schema'
-import type { ActionResult, AttemptState, Clock, Decimal, Json, JsonObject, Problem } from '../contracts/index.ts'
+import type { ActionResult, AttemptState, Clock, Decimal, Json, JsonObject, Problem, RequestLevel } from '../contracts/index.ts'
 import type { AskedKept, KeptAtTheEnd } from '../kept-values/index.ts'
 import type { Change } from './changes.ts'
 
@@ -83,8 +83,13 @@ export interface RunFacts {
   attempts: AttemptFact[]
   /** What the systems changed while no action was under way, also when their end does not show it any more. */
   unasked: AttemptFact['changes']
+  /** How many steps of agents the model of each level did, also in the runs that this one started (MDL-3). Left out: no role has levels. */
+  levels?: LevelCounts
   costUsd: Decimal
 }
+
+/** How many steps the model for easy requests did, that of the role, and that for hard ones. */
+export type LevelCounts = Record<RequestLevel, number>
 
 /** What a judge needs beside the end of a run (QUA-1). All of it has the signs of what the area hides: a model that judges sees no more than the one that wrote. */
 export interface Evidence {
@@ -243,6 +248,8 @@ export interface TestResult {
   changed: ActionChanges[]
   runId: string | null
   areaId: string | null
+  /** Which models did the steps of its agents. Left out: no role has levels. */
+  levels?: LevelCounts
   costUsd: Decimal
   ms: number
 }

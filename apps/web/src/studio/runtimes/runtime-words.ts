@@ -30,6 +30,7 @@ export function clockLine(t: TFunction, behindMs: number | null): string | null 
 /** The kinds that the Runtime has, in the same words as in its Console. A newer one may have others: they are shown with their code. */
 const TROUBLES: Readonly<Record<string, string>> = {
   'agent.silent': 'studio.runtimes.trouble.agent.silent',
+  'alert.not_sent': 'studio.runtimes.trouble.alert.not_sent',
   'area.recovering': 'studio.runtimes.trouble.area.recovering',
   'budget.near': 'studio.runtimes.trouble.budget.near',
   'budget.used_up': 'studio.runtimes.trouble.budget.used_up',
@@ -108,7 +109,7 @@ export function troubleLines(t: TFunction, troubles: readonly { code: string; co
 }
 
 const TAKES: Readonly<Record<StudioRuntime['takes'][number], string>> = {
-  releases: 'studio.runtimes.takes.releases', try: 'studio.runtimes.takes.try', tests: 'studio.runtimes.takes.tests', tables: 'studio.runtimes.takes.tables', rules: 'studio.runtimes.takes.rules',
+  releases: 'studio.runtimes.takes.releases', try: 'studio.runtimes.takes.try', tests: 'studio.runtimes.takes.tests', tables: 'studio.runtimes.takes.tables', fields: 'studio.runtimes.takes.fields', rules: 'studio.runtimes.takes.rules',
 }
 export const takesWords = (t: TFunction, takes: StudioRuntime['takes']): string[] => takes.map((one) => t(TAKES[one]))
 

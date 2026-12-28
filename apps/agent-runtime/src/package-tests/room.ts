@@ -8,7 +8,7 @@ import { bytesTold } from '@nexgile/agent-runtime/files'
 import { type InboxClockwork, StoredCaseFiles } from '@nexgile/agent-runtime/people'
 import { type AskedKept, type KeptAtTheEnd, keptAtTheEnd } from '@nexgile/agent-runtime/kept-values'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
-import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
+import { type ApprovalRow, type AreaTx, countLevels, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
 import { CHAT_STEP, chatAgentOf } from '@nexgile/agent-spec/chats'
 import { withoutSigns } from '@nexgile/agent-runtime/agent-step'
 import { type AgentPackage, agentOfStep, mediaTypeOf, readPart, type TestFile, TestFileSchema, walkSteps } from '@nexgile/agent-spec/schema'
@@ -334,10 +334,10 @@ export class ProgramRoom implements Room {
   async facts(runId: string): Promise<RunFacts> {
     const { runtime: { store, content }, areaId, writes, outputOf } = this.parts
     await writes.end()
-    const { runs, run, steps, agents, attempts } = await store.inArea(areaId, async (tx) => {
+    const { runs, run, steps, agents, attempts, levels } = await store.inArea(areaId, async (tx) => {
       const runs = await runsOf(tx)
       const all = await Promise.all(runs.map(async ({ id }) => ({ id, steps: await listSteps(tx, id) })))
-      return { runs, run: (await getRun(tx, runId))!, steps: all.find(({ id }) => id === runId)!.steps, agents: all.flatMap((one) => one.steps).filter(({ kind }) => kind === 'agent'), attempts: (await Promise.all(runs.map(({ id }) => listAttempts(tx, { list: 'run', runId: id })))).flat() }
+      return { runs, run: (await getRun(tx, runId))!, steps: all.find(({ id }) => id === runId)!.steps, agents: all.flatMap((one) => one.steps).filter(({ kind }) => kind === 'agent'), attempts: (await Promise.all(runs.map(({ id }) => listAttempts(tx, { list: 'run', runId: id })))).flat(), levels: await countLevels(tx, runs.map(({ id }) => id)) }
     }, 'tests.facts')
     const load = async (kept: Kept | undefined): Promise<Json> => (kept === undefined ? null : await store.load(areaId, kept))
     const failed = (some: typeof steps) => some.filter(({ state }) => state === 'failed').map(({ key, error }) => ({ step: key, problem: error && { code: error.code, message: error.message } }))
@@ -356,6 +356,7 @@ export class ProgramRoom implements Room {
       failedAgents: failed(agents),
       attempts: await Promise.all(attempts.map(async ({ id, caseId, requestKey, action, input, state }) => ({ attemptId: id, step: requestKey, action, input: (await known(caseId, await load(input))) as JsonObject, state, changes: writes.changesOf(id) }))),
       unasked: writes.unasked,
+      ...(levels && { levels }),
       costUsd: sum(runs.map(({ costUsd }) => costUsd)),
     }
   }

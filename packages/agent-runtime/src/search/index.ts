@@ -8,6 +8,7 @@ export { joinByRank, RANK_CONSTANT, type FoundBy, type Joined, type Lists } from
 export { MOST_PARTS_ASKED, baseCondition, changedSettings, EARLIER_SETTINGS, fixedConditions, settingsProblem, USUAL_PARTS, USUAL_SETTINGS } from './settings.ts'
 export { type Scale, UNKNOWN_SCALE } from './order.ts'
 export { sortingHere, type SortingModel } from './sorting.ts'
+export { type SearchModelTried, trySorting, tryVectors } from './try.ts'
 export { createVectorModels, type VectorModels, type VectorModelsParts } from './models.ts'
 export { DocumentSearch, type DocumentSearchParts, type FoundPart, type HowToOrder, type NotSorted, type ReleaseIndex, type SearchAnswer, type SearchQuestion, type WithoutMeaning } from './search.ts'
 export { digestOf, putDocument, Shelves, type ShelvedDocument } from './shelves.ts'

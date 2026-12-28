@@ -322,13 +322,13 @@ async function whoHears(tx: OrgTx, askedBy: string | null): Promise<string[]> {
   return rows.map(({ id }) => id)
 }
 
-/** What the program in the machine reads of itself. Nothing of it is a secret, and nothing says whose it is. Its gateway to the internet reads it too, and lets it reach Studio alone. */
+/** What the program in the machine reads of itself. Nothing of it is a secret, and nothing says whose it is. Its gateway to the internet reads it too, and lets it reach Studio alone: not even the hosts that every workspace reaches. */
 export function machineEnv({ config, nexgileEnv, studioAddress }: Pick<TrialEnv, 'config' | 'nexgileEnv' | 'studioAddress'>, trial: Pick<TrialRow, 'label'>): Record<string, string> {
   return {
     NEXGILE_ENV: nexgileEnv,
-    NEXGILE_PLATFORM_URL: studioAddress,
     NEXGILE_EGRESS_BROWSE_MODE: 'allowlist',
     NEXGILE_EGRESS_ALLOWED_DOMAINS: new URL(studioAddress).hostname,
+    NEXGILE_EGRESS_ONLY_LISTED: '1',
     NEXGILE_TRIAL_ADDRESS: addressOf(config, trial.label),
     NEXGILE_TRIAL_STUDIO: studioAddress,
     NEXGILE_TRIAL_MODELS: config.models.list.map(({ role, model, inputUsd, outputUsd }) => `${role}=${model}:${inputUsd}:${outputUsd}`).join(','),

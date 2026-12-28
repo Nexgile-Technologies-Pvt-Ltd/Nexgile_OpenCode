@@ -1,0 +1,18 @@
+{
+  "systems": [{ "connection": "salesforce", "app": "salesforce" }, { "connection": "service-desk", "app": "zendesk" }],
+  "kinds": { "do": "fields", "id": "0194b6a2-0000-7000-8000-0000000000f7", "link": 10, "area": "sales-tests", "connection": "salesforce", "work": { "do": "kinds" } },
+  "fields": { "do": "fields", "id": "0194b6a2-0000-7000-8000-0000000000f8", "link": 10, "area": "sales-tests", "connection": "salesforce", "work": { "do": "fields", "kind": "Machine__c" } },
+  "foundKinds": { "system": "Salesforce", "kinds": [{ "kind": "Case", "title": "Case" }, { "kind": "Machine__c", "title": "Maschine “groß”" }], "more": 0 },
+  "foundFields": {
+    "system": "Salesforce", "kind": "Machine__c", "title": "Machine", "more": 1,
+    "fields": [
+      { "name": "Name", "title": "Name", "type": "text", "most": 80, "isNeeded": true },
+      { "name": "Contract_Level__c", "title": "Contract level", "type": "choice", "choices": [{ "value": "gold", "title": "Gold" }, { "value": "silver", "title": "Silver" }], "about": "What the customer pays for" },
+      { "name": "Places__c", "title": "Places", "type": "choices", "choices": [{ "value": "1", "title": "Berlin" }], "hasMoreChoices": true },
+      { "name": "Customer__c", "title": "Customer", "type": "record", "to": ["Account", "Contact"] },
+      { "name": "Built__c", "title": "Built", "type": "integer" },
+      { "name": "Refund__c", "title": "Refund", "type": "decimal", "isFixed": true },
+      { "name": "Map__c", "title": "Place on the map", "type": "other" }
+    ]
+  }
+}

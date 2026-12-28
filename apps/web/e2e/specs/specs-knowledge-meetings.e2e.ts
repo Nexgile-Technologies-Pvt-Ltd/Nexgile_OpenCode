@@ -20,7 +20,7 @@ import { literal, systemSql } from './support/chat-turns.ts'
 import { connectModel } from './support/connect-model.ts'
 import { barAction, DESK, dialogOf, fileOf, noWiderThanScreen } from './support/knowledge-shop.ts'
 import { cardLines, cardOf, cards, keepRecording, meetingOf, meetingShop, panelOf, PRICES_MEETING, putFound, RETURNS_MEETING, uploadFile, uploadMeeting, WEEKLY_MEETING, type MeetingShop } from './support/meeting.ts'
-import { clientOf, expect, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -107,6 +107,15 @@ test('a meeting becomes suggestions in the right pages with two presses, and a r
     await second.close()
   })
 
+  await test.step('the box for a question stands whole under the cards, in a low window too', async () => {
+    for (const height of [720, 800, DESK.height]) {
+      await page.setViewportSize({ width: DESK.width, height })
+      await expect(page.locator('[data-chat-form]'), `at ${height} pixels`).toBeInViewport({ ratio: 1 })
+      await expect(suggestButton(page)).toBeInViewport({ ratio: 1 })
+      await expect(cards(page).first()).toBeInViewport({ ratio: 1 })
+    }
+  })
+
   await test.step('the second press writes the ticked ones as suggestions, and nothing more', async () => {
     await suggestButton(page).click()
     await expect(panelOf(page).locator('[data-meeting-taken]')).toHaveText(words('taken.done_other', { count: 3 }))
@@ -168,6 +177,38 @@ test('another page for a decision, a contradiction with both sides, and what was
     await expectNoSeriousViolations(page)
   })
 
+  await test.step('what nobody decided stays as an open point, once, and says where it comes from', async () => {
+    const open = panelOf(page).locator('[data-meeting-talked] li').first()
+    const keep = open.locator('[data-meeting-keep-open]')
+    const points = async () => (await clientOf(team).call('specs.openPoints.list', { params: shop.params, query: {} })).items
+    // an answer that does not come is said, and the same press tries it again
+    await page.route(/\/open-points$/, (route) => route.abort())
+    team.people[EDITOR]!.consoleGuard.allow(/ERR_FAILED/)
+    await keep.click()
+    await expect(open.getByRole('alert')).toBeVisible()
+    await page.unroute(/\/open-points$/)
+    await keep.click()
+    await expect(open.locator('[data-meeting-kept]')).toContainText(words('keptOpen'))
+    await expect(keep).toHaveCount(0)
+    await expectNoSeriousViolations(page)
+    const [kept, ...more] = await points()
+    expect(more).toEqual([])
+    expect(kept).toMatchObject({ kind: 'assumption', state: 'open', assumed: null, ownerId: userIdOf(team, EDITOR) })
+
+    // after a reload the page does not know of it, and leads to the one that is there
+    await reloadShown(page, team, panelOf(page))
+    team.people[EDITOR]!.consoleGuard.allow(/status of 409/)
+    await keep.focus()
+    await page.keyboard.press('Enter')
+    await expect(open.locator('[data-meeting-open-point]')).toHaveText(words('openPoint', { number: kept!.number }))
+    expect(await points()).toHaveLength(1)
+    await open.locator('[data-meeting-open-point]').click()
+    await expect(page.getByRole('heading', { name: kept!.title })).toBeVisible()
+    await expect(page.locator('main')).toContainText('It was not decided:')
+    await page.goBack()
+    await expect(cards(page)).toHaveCount(5)
+  })
+
   await test.step('Put them elsewhere: a page that is there, and one that is not', async () => {
     await panelOf(page).locator('[data-meeting-elsewhere]').click()
     // what is taken away is taken away where it stands
@@ -215,6 +256,19 @@ test('another page for a decision, a contradiction with both sides, and what was
     await page.waitForURL(new RegExp(shop.pages.Refunds!.slug))
     await expect(page.locator('[data-comment-thread-view]')).toContainText('THE SYSTEM SHALL not pay back the shipping costs')
     await expect(page.locator('.document-tree')).toContainText('Broken items')
+  })
+
+  await test.step('taken, the statement says what was decided, and its source is the minute in which it was said', async () => {
+    const thread = page.locator('[data-comment-thread-view]')
+    const { documentId } = shop.pages.Refunds!
+    const sources = async () =>
+      (await clientOf(team).call('specs.sources.list', { params: { orgId: team.orgId, documentId } })).items.filter((s) => s.state === 'active' && s.anchorText.includes('not pay back')).map((s) => [s.anchorText, s.spoken?.second])
+    await thread.locator('[data-offer-main]').click()
+    await expect(thread.locator('[data-offer-waits]')).toBeVisible()
+    await thread.locator('[data-offer-accept]').click()
+    await expect.poll(sources).toEqual([['THE SYSTEM SHALL not pay back the shipping costs', 202]])
+    await page.locator('.frame-panel').getByRole('tab', { name: en('specs.frame.connections') }).click()
+    await expect(page.locator('.frame-panel [data-source-kind="knowledge"]').filter({ hasText: 'we do not pay it back any more' }).locator('[data-source-headings]')).toContainText('3:22')
   })
 })
 

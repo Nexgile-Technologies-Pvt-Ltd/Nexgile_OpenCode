@@ -12,13 +12,13 @@ import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_TABLES_LIMITS as L, StudioMapChecks, type StudioMapChecked, type StudioTablesAsk, type StudioTablesPlaces, type StudioTablesWork, type StudioTablesWorkKind } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
-import { unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
+import type { DecryptForOrg, EncryptForOrg } from '../../notifications/email-data.ts'
 import { currentMap } from '../ontology/catch-up.ts'
 import { putChecks } from '../ontology/checks.ts'
 import { readEntries, type MapRow } from '../ontology/store.ts'
 import { openProject, type StudioActor, type StudioEnv } from '../projects/service.ts'
-import { person } from '../projects/store.ts'
-import { makeOrder, ORDER_LABEL, readOrder, stopOrder, type OrderFailure, type OrderKeeper } from '../runtimes/orders.ts'
+import { makeOrder, stopOrder, type OrderKeeper } from '../runtimes/orders.ts'
+import { workOfOrder } from '../runtimes/work.ts'
 import { databasesOf, othersOf } from './places.ts'
 
 export interface TablesEnv extends StudioEnv {
@@ -27,17 +27,9 @@ export interface TablesEnv extends StudioEnv {
 }
 
 type TablesOrder = Extract<StudioLinkOrder, { do: 'tables' }>
-type Head = Omit<StudioTablesWork, 'message' | 'result' | 'checked'>
 
 const refuse = (reason: string, message: string): never => { throw new ApiError('conflict', message, { details: { reason } }) }
 const noWork = () => new ApiError('not_found', 'There is no such work in this project.')
-
-/** Why there is no result, when no answer came. */
-const WHY: Partial<Record<OrderFailure, string>> = {
-  not_taken: 'The Runtime did not take the work within 15 minutes. Look whether its program runs and reaches Studio, and start again.',
-  lost: 'The program of the Runtime stopped while it worked, again and again. Its log says more.',
-  key_taken_back: 'The Runtime was disconnected before the work was over.',
-}
 
 export async function tablesPlaces(env: TablesEnv, tx: OrgTx, userId: string, projectId: string): Promise<StudioTablesPlaces> {
   await openProject(tx, projectId)
@@ -68,21 +60,11 @@ export async function tablesWork(env: TablesEnv, tx: OrgTx, projectId: string, i
 }
 
 async function workOf(env: TablesEnv, tx: OrgTx, projectId: string, id: string): Promise<StudioTablesWork | null> {
-  const found = await readOrder(env.decryptForOrg, tx, id)
-  if (!found || found.order.projectId !== projectId || found.order.kind !== 'tables') return null
-  const { order, answer } = found
-  const [row] = await tx.named('studio.tables.asked')<{ runtime: string; person: string | null; asked: Uint8Array }>`
-    select r.name as runtime, u.display_name as person, o.order_encrypted as asked
-    from studio_runtime_orders o join studio_runtimes r on r.org_id = o.org_id and r.id = o.runtime_id left join users u on u.id = o.created_by where o.org_id = ${tx.orgId} and o.id = ${id}`
-  const { connection, work } = JSON.parse(new TextDecoder().decode(await env.decryptForOrg(tx, { label: ORDER_LABEL, id }, unpackEncrypted(new Uint8Array(row!.asked))))) as TablesOrder
-  const head: Head = {
-    id, do: work.do satisfies StudioTablesWorkKind, runtimeId: order.runtimeId, runtime: row!.runtime, area: order.area, connection, state: order.state === 'taken' ? 'running' : order.state,
-    startedBy: person(order.createdBy, row!.person), startedAt: order.createdAt.toISOString(), endedAt: order.endedAt?.toISOString() ?? null,
-  }
-  const result = order.state === 'done' && answer && 'result' in answer ? (answer.result as Record<string, unknown>) : null
+  const found = await workOfOrder(env, tx, projectId, id, 'tables')
+  if (!found) return null
+  const { asked: { work }, head, message, result } = found
   return {
-    ...head,
-    message: order.state !== 'failed' ? null : answer && 'failed' in answer ? answer.message : (WHY[order.failed!] ?? 'The Runtime could not do this.'),
+    ...head, do: work.do satisfies StudioTablesWorkKind, message,
     result: work.do === 'check' ? null : result,
     checked: work.do === 'check' && result ? (result as unknown as StudioTablesWork['checked']) : null,
   }

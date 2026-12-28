@@ -5,7 +5,7 @@ import { costOfEach, expectedCost, judgingRoles, type JudgeResult, withLast } fr
 import { oneAgentOf } from '@nexgile/agent-spec/one-agent'
 import { packPackage } from '@nexgile/agent-spec/release'
 import { type AgentPackage, type PackageTest, testedBy } from '@nexgile/agent-spec/schema'
-import { type TestReportFile, writeReport } from '@nexgile/agent-spec/test-report'
+import { comparedLevels, type TestReportFile, writeReport } from '@nexgile/agent-spec/test-report'
 import type { Call, Command, Result, Surroundings } from '../command.ts'
 import { runsCode } from '../dev/boxes.ts'
 import { deleteDatabase, useDocker, useServer, type Database } from '../dev/database.ts'
@@ -316,7 +316,7 @@ class Tests {
     else if (of?.isBefore) {
       this.before.version = of.version
       this.before.runs.push(run)
-    } else if (!of?.reserveFor) this.own.get(run.test)?.push(run)
+    } else if (!of?.reserveFor && !of?.levelsFor) this.own.get(run.test)?.push(run)
     for (const note of run.notes) this.notes.add(note)
     tell(sayRun(run, of, this.numberOf(run, of), this.work.runs))
   }
@@ -348,7 +348,7 @@ class Tests {
         ...(this.judged.length > 0 && { judging: { judgements: this.judged.length, expected_usd: this.expected === null ? null : amount(this.expected), cost_usd: sumOfJudging(this.judged) } }),
         results: all.flat().map(({ runId, costUsd: cost, ...run }) => ({ ...run, run: runId, cost_usd: cost })),
         ...(beside && { against: { with: 'one-agent', notes: alone, ...beside } }),
-        ...(report && { release: { result: report.result, rules: report.parts.map(({ reserve_for, decision }) => ({ reserve_for, ...decision })) } }),
+        ...(report && { release: { result: report.result, rules: report.parts.map(({ reserve_for, decision }) => ({ reserve_for, ...decision })), ...(report.levels && { levels: report.levels.map(({ role }) => ({ role, ...comparedLevels(report, role)! })) }) } }),
         ...(reportPath !== null && { report: show(reportPath) }),
       },
       lines: [

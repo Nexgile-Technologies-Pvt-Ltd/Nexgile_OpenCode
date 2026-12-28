@@ -40,6 +40,7 @@ import { checkXml } from './xml.ts'
 
 export { checkHttpCall, sentAs } from './http.ts'
 export { checkRowsOfRoles } from './meanings.ts'
+export { movesFiles } from './moves-files.ts'
 
 export type PlacePath = (string | number)[]
 
@@ -587,13 +588,15 @@ export function placesOfAction(action: Action, known: Known): Place[] {
   return places
 }
 
-function placesOfHttp(call: Extract<Action['call'] | Read['call'], { method: string }>, types: ExprTypes, output: DataSchema | undefined): Place[] {
+function placesOfHttp(call: Extract<Action['call'] | Read['call'], { method: string }>, given: ExprTypes, output: DataSchema | undefined): Place[] {
+  const types: ExprTypes = { ...given, opensFiles: true }
   return [
     // a field that is only one reference is left out while there is no value, as in what is sent
     ...(call.query === undefined ? [] : [{ form: 'value' as const, path: ['call', 'query'], value: call.query, types, kinds: IN_ADDRESS }]),
     ...(call.body === undefined ? [] : [{ form: 'value' as const, path: ['call', 'body'], value: call.body, types }]),
     ...(call.xml === undefined ? [] : [{ form: 'xml' as const, path: ['call', 'xml'], text: call.xml, types }]),
     ...(['header', 'body'] as const).flatMap((name) => (call.soap?.[name] === undefined ? [] : [{ form: 'xml' as const, path: ['call', 'soap', name], text: call.soap[name], types }])),
+    ...(call.answer?.kind !== 'file' || call.answer.name === undefined ? [] : [{ form: 'template' as const, path: ['call', 'answer', 'name'], text: call.answer.name, types: given, result: ONE_VALUE }]),
     // it is decided with the answer alone: who calls the system does not know the shape of the input any more
     ...(call.is_error === undefined ? [] : [{ form: 'expression' as const, path: ['call', 'is_error'], text: call.is_error, types: { hasNoRun: true, ...asOutput(output ? fieldOfData(output, true) : surely(UNKNOWN)) }, result: CONDITION }]),
   ]

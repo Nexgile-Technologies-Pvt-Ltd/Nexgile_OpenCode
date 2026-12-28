@@ -6,10 +6,12 @@ import { FirstStepsDrawer } from '../first-steps/FirstStepsDrawer'
 import { useFirstSteps } from '../first-steps/use-first-steps'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { ProjectMenu, ProjectMenuLoading } from '../menu/ProjectMenu'
+import { PageCatch } from './PageCatch'
 import { menuPlaceOf, type PlaceId } from './project-places'
 import { ProjectPlaceholder, PublishFrame, type LoadingFrame } from './project-frame-context'
 import { SkeletonRows } from './parts'
 import { SPECS_PAGE } from './specs-styles'
+import './made-larger.css'
 import './thumb.css'
 
 // Highlight the destination while its module and project access check are pending.
@@ -100,6 +102,8 @@ export function SpecsPageBoundary({ route, above, children }: { route: SpecsRout
   const isInProject = org !== null && key !== null && frame !== null && (!frame || (frame.org.orgId === org.orgId && frame.key === key))
   const isWithMenu = newScreens && isInProject && !isViewer(route.page, newScreens)
   const address = Object.values(route).join('/')
+  /** The page that did not come: its project will not either, so its menu is not waited for. */
+  const [failedAt, setFailedAt] = useState<string | null>(null)
   // SHL-6: the windows and menus that open over the page are made for a thumb too (thumb.css)
   useEffect(() => {
     if (!newScreens) return
@@ -112,14 +116,16 @@ export function SpecsPageBoundary({ route, above, children }: { route: SpecsRout
   useAddHelpEntry('getStarted', firstSteps && 'specs.firstSteps.help', () => firstSteps?.open())
   return (
     <>
-      {isWithMenu && (project ? <ProjectMenu org={org} project={project} current={menuPlaceOf(place)} page={address} firstSteps={firstSteps} /> : <ProjectMenuLoading />)}
+      {isWithMenu && (project ? <ProjectMenu org={org} project={project} current={menuPlaceOf(place)} page={address} firstSteps={firstSteps} /> : failedAt !== address && <ProjectMenuLoading />)}
       <div className={`min-w-0 flex-1 outline-none ${newScreens ? 'specs-thumb' : ''}`} data-specs-page="" {...(isWithMenu && { tabIndex: -1, 'data-skip-target': '' })}>
         {above}
         <PublishFrame.Provider value={publish}>
           <ProjectPlaceholder.Provider value={placeholder}>
-            <Suspense key={page} fallback={placeholder ?? <div className={SPECS_PAGE}><SkeletonRows rows={4} /></div>}>
-              {children}
-            </Suspense>
+            <PageCatch address={address} onFailed={setFailedAt}>
+              <Suspense key={page} fallback={placeholder ?? <div className={SPECS_PAGE}><SkeletonRows rows={4} /></div>}>
+                {children}
+              </Suspense>
+            </PageCatch>
           </ProjectPlaceholder.Provider>
         </PublishFrame.Provider>
       </div>

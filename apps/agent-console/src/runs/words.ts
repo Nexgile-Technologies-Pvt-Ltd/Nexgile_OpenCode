@@ -113,6 +113,9 @@ export class Words {
   channels = (kinds: readonly (string | null)[]): string | null => this.list(kinds.filter((kind) => kind !== null).map((kind) => channelName(this.texts, kind))) || null
 
   /** A number that is a text in the record, such as the score `4.6`, with all its digits. */
+  /** `0.92`: 92 %. */
+  percent = (part: string): string => new Intl.NumberFormat(this.texts.language === 'en' ? 'en-GB' : 'de-DE', { style: 'percent', maximumFractionDigits: 0 }).format(Number(part))
+
   number = (value: string): string => new Intl.NumberFormat(this.texts.language === 'en' ? 'en-GB' : 'de-DE', { maximumFractionDigits: 20 }).format(value as `${number}`)
 
   list(items: readonly string[]): string {

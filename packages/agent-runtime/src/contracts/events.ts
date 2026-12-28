@@ -3,7 +3,7 @@ import type { ApprovalDecision } from './approvals.ts'
 import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
-import type { ModelName, ModelUsage } from './model.ts'
+import type { ModelName, ModelUsage, RequestLevel } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
 import type { ExchangeMark, ReadUse } from './tools.ts'
 
@@ -43,6 +43,7 @@ export type RunEvent =
   | CodeEnded
   | CodeKept
   | ModelCalled
+  | ModelLevelSaid
   | ActionAsked
   | ActionDone
   | ActionRefused
@@ -552,7 +553,7 @@ interface CodeKept {
   receipt: string
 }
 
-type ModelCalled = ModelCalled1 | ModelCalled2
+type ModelCalled = ModelCalled1 | ModelCalled2 | ModelCalled3
 
 interface ModelCalled1 {
   type: 'model.called'
@@ -572,6 +573,30 @@ interface ModelCalled2 extends Omit<ModelCalled1, 'v'> {
   v: 2
   /** The ones before it in the list, in their order, each with why it did not answer, and since when when it is away. */
   passedOver: Array<{ connection: string; model: string; reason: string; since: Time | null }>
+}
+
+/** The model for easy or for hard requests answered, or the one that says how hard a request is (MDL-3). */
+interface ModelCalled3 extends Omit<ModelCalled1, 'v'> {
+  v: 3
+  level: 'easy' | 'hard' | 'decides'
+  /** What the same tokens cost with the model of the role. `"0"`: without levels nobody would have asked. Null: nobody set a price. */
+  normalUsd: Decimal | null
+}
+
+/** How hard the request of an agent step is, so which model works on it (MDL-3). A step can move up in the middle, and never down. */
+interface ModelLevelSaid {
+  type: 'model.level'
+  v: 1
+  step: string
+  role: string
+  level: RequestLevel
+  /** `again`: the model of this level writes its answer once more, because the last one had another shape. */
+  by: 'rule' | 'model' | 'moved' | 'again'
+  why: string
+  /** How sure the small model was, from 0 to 1: "0.92". Null when it was not asked. */
+  sure: string | null
+  /** What the answers that nobody used cost with the model of the role: they have saved nothing. */
+  lostUsd: Decimal | null
 }
 
 /**
@@ -1083,7 +1108,8 @@ export const RUN_EVENTS = {
   'code.asked': [1],
   'code.ended': [1],
   'code.kept': [1],
-  'model.called': [1, 2],
+  'model.called': [1, 2, 3],
+  'model.level': [1],
   'action.asked': [1],
   'action.done': [1, 2, 3, 4, 5],
   'action.refused': [1, 2],

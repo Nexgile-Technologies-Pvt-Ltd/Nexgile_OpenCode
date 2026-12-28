@@ -680,7 +680,8 @@ function ProposalCard({
   const { t } = useTranslation()
   const applied = proposal.applied
   const line = proposalLine(proposal, t)
-  const href = createdHref(proposal, place)
+  const notesHavePages = useNewScreens()
+  const href = createdHref(proposal, place, { notesHavePages })
   // an answer can propose twenty documents: each "Create" says of which proposal it is
   const aboutId = useId()
   const Button = proposal.kind === 'delete' ? DangerButton : PrimaryButton
@@ -1206,7 +1207,12 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
     </div>
   )
   // in a chat that is under way they stand over the box, and scroll away with the answer
-  const suggestions = isDocked && offer && onChooseSkill && <SuggestedSkills skills={suggestedSkills(offer.state.skills, offer.categories)} chosen={state.skill} onChoose={onChooseSkill} />
+  const onSuggested = (skill: ChatSkill | null) => {
+    onChooseSkill?.(skill)
+    // the question is still to be written
+    if (skill) document.getElementById(questionId)?.focus()
+  }
+  const suggestions = isDocked && offer && onChooseSkill && <SuggestedSkills skills={suggestedSkills(offer.state.skills, offer.categories)} chosen={state.skill} onChoose={onSuggested} />
   return (
     <>
       {props.setup}
@@ -1342,7 +1348,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
             onDraft={onQuestion}
             onPaste={onPaste}
             onSubmit={submit}
-            placeholder={t(refsOn ? 'specs.agent.chat.questionPlaceholderRefs' : 'specs.agent.chat.questionPlaceholder')}
+            placeholder={state.skill ? t('specs.agent.chat.skills.placeholder', { title: state.skill.title }) : t(refsOn ? 'specs.agent.chat.questionPlaceholderRefs' : 'specs.agent.chat.questionPlaceholder')}
             tooLong={tooLong}
             offer={offer}
             isDocked={isDocked}

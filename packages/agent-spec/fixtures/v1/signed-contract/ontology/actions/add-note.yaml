@@ -1,0 +1,28 @@
+id: add-note
+title: Put a note beside a contract
+description: The bytes of the note are all that is sent, and its name stands in the address. A note with the same name gets a new version.
+object: document
+connection: archive
+call: { method: PUT, path: "/folders/{folder}/{note.name}", query: { when_there: version }, as: file, body: "${input.note}" }
+input:
+  type: object
+  properties:
+    folder: { type: string, minLength: 1, maxLength: 200 }
+    note: { type: string, title: The note, format: file }
+  required: [folder, note]
+output:
+  type: object
+  properties:
+    id: { type: string, title: Its number in the archive }
+  required: [id]
+effect: reversible
+undo: remove-note
+key: ["${input.folder}", "${input.note}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: find-document, with: { folder: "${input.folder}", file: "${input.note}" }, expect: "len(${output.files}) > 0" }
+limit: { count_of: actions, max: 500, per: day, for: area }
+approval: { when: never, reason: "A note can be taken away, and changes no contract." }
+state: approved
+source: { kind: service, ref: archive, place: "PUT /folders/{folder}/{name}" }
+owner: role:legal-lead
+valid: { from: 2026-12-01, until: null }

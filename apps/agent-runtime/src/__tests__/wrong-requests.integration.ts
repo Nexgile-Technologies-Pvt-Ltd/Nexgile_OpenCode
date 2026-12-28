@@ -110,10 +110,12 @@ async function wordsOf(response: Response): Promise<string> {
 
 /** The runs and the conversations that a fixture or a request before has started go on, and what they do is counted. */
 const GOES_ON = ['conversation_events', 'run_events', 'run_steps', 'event_counts', 'unsent_events', 'studio_days', 'studio_agent_days', 'studio_agents', 'case_signs', 'hidden_values', 'run_news', 'run_news_unnumbered']
+/** A file that was deleted, or whose document is read, is gone at once. Its row goes in the background, many of them one after the other. */
+const STILL_THERE: Record<string, string> = { files: " where state <> 'gone'" }
 /** How many rows each table has: a request that was refused adds none and takes none away. */
 async function rows(): Promise<Record<string, number>> {
   const tables = (await t.owner`select tablename as name from pg_tables where schemaname = 'public' order by 1`) as Array<{ name: string }>
-  const [counted] = (await t.owner.unsafe(`select ${tables.filter(({ name }) => !GOES_ON.includes(name)).map(({ name }) => `(select count(*)::int from ${name}) as ${name}`).join(', ')}`)) as Array<Record<string, number>>
+  const [counted] = (await t.owner.unsafe(`select ${tables.filter(({ name }) => !GOES_ON.includes(name)).map(({ name }) => `(select count(*)::int from ${name}${STILL_THERE[name] ?? ''}) as ${name}`).join(', ')}`)) as Array<Record<string, number>>
   return { ...counted }
 }
 

@@ -135,3 +135,16 @@ test.skipIf(!existsSync(BIN) || process.getuid?.() === 0)('its own PostgreSQL ke
   expect(await second.exited).toBe(0)
   expect((await readdir(own)).sort()).toEqual(['pg'])
 }, 60_000)
+
+test('it listens for other machines only with a certificate, and where the place says', async () => {
+  const [cert, key] = [join(folder, 'rpc.crt'), join(folder, 'rpc.key')]
+  await writeFile(cert, 'a certificate')
+  await writeFile(key, 'its key')
+  const of = async (more: Record<string, string>) => (await readMachine(await envOf(more), BUSINESS)).listen
+  expect(await of({})).toEqual({ host: '127.0.0.1', port: 0 })
+  expect(await of({ NEXGILE_RPC_HOST: '::' })).toEqual({ host: '127.0.0.1', port: 0 })
+  const tls = { NEXGILE_RPC_TLS_CERT: cert, NEXGILE_RPC_TLS_KEY: key }
+  expect(await of(tls)).toEqual({ host: '0.0.0.0', port: 0, tls: { cert: 'a certificate', key: 'its key' } })
+  // the private network of Fly.io has no other addresses
+  expect((await of({ ...tls, NEXGILE_RPC_HOST: '::' })).host).toBe('::')
+})

@@ -1,5 +1,5 @@
 /** What an expression can refer to at a place: `${steps.look.output.amount}`, with its type. It follows the one list of places (`../places`). */
-import { FUNCTION_NAMES, functionOf, typeOfData, whyNotInto, type ExprField, type ExprType, type ExprTypes } from '../expr/index.ts'
+import { FIELDS_OF_FILE, FUNCTION_NAMES, functionOf, typeOfData, whyNotInto, type ExprField, type ExprType, type ExprTypes } from '../expr/index.ts'
 import { placesOfAction, placesOfAgent, placesOfJudge, placesOfRead, placesOfTest, placesOfWorkflow, type Place } from '../places/index.ts'
 import type { Action } from '../schema/actions.ts'
 import type { DataSchema } from '../schema/data.ts'
@@ -30,12 +30,13 @@ export interface Around {
 const DEEPEST = 3
 const MOST = 2_000
 
-function referencesOf({ input, output, steps, kept, item, hasNoRun, hasDeadline }: ExprTypes): Referred[] {
+function referencesOf({ input, output, steps, kept, item, hasNoRun, hasDeadline, opensFiles }: ExprTypes): Referred[] {
   const found: Referred[] = []
   const add = (name: string, { type, optional = false }: ExprField, deep = 0) => {
     if (found.length >= MOST) return
     found.push({ name, type, isOptional: optional })
     if (type.kind === 'object' && deep < DEEPEST) for (const [field, inner] of Object.entries(type.fields)) add(`${name}.${field}`, { type: inner.type, optional: optional || inner.optional === true }, deep + 1)
+    if (opensFiles && type.kind === 'text' && type.isFile) for (const [field, inner] of Object.entries(FIELDS_OF_FILE)) add(`${name}.${field}`, { type: inner, optional }, deep + 1)
   }
   if (item) {
     add('item', { type: item })

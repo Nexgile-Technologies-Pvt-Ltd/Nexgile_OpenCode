@@ -1,7 +1,7 @@
 /** Measuring a base with questions whose answer is known (KBS-5): the numbers, what happens after a change, what the owner hears, and a program that ends in the middle. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { VectorProblem } from '../../search/index.ts'
-import { giveRole, listTroubles, type SearchSettings, takeRole } from '../../store/index.ts'
+import { addKnownQuestion, giveRole, listTroubles, type SearchSettings, takeRole } from '../../store/index.ts'
 import { madeUpModels, madeUpVectorModel } from '../../testing/index.ts'
 import { type Asker, BaseRefused, type GivenDocument, type MeasuredQuestion, type MeasurerParts, numbersOf } from '../index.ts'
 import { ADA, AREA, type BasesWorld, basesWorld, BRITTA, EDDIE, NILS, OLGA, RULES, SVEN } from './world.ts'
@@ -215,9 +215,22 @@ describe('After a change', () => {
     await w.read()
     await quiet()
     expect((await now()).newest!.number).toBe(1)
-    await w.indexer.round(AREA, signal)
-    await work()
+    // somebody presses at once: what counts the meaning says that it can do better, and nobody hears that the search got worse
+    const early = await measure()
+    expect(early.ways.map(({ numbers: { counted, lacking } }) => [counted, lacking])).toEqual([[4, 4], [4, 0], [4, 4]])
+    expect([early.state, early.lost, (await now()).worse]).toEqual(['done', 0, null])
+    const found = (by?: 'words') => w.searching.search(AREA, EDDIE, base, { question: 'Something new', ...(by && { by }) })
+    expect([(await found()).waiting, (await found('words')).waiting]).toEqual([1, 0])
+    // of the version before, all is there
+    expect((await w.searching.search(AREA, EDDIE, base, { question: 'Something new', version: 1 })).waiting).toBe(0)
+    await quiet()
     expect((await now()).newest!.number).toBe(2)
+    await w.indexer.round(AREA, signal)
+    expect((await found()).waiting).toBe(0)
+    // so it is measured by itself all the same, once
+    await quiet()
+    await quiet()
+    expect((await now()).newest).toMatchObject({ number: 3, version: 2, why: 'changed', state: 'done', ways: [{ numbers: { counted: 4, lacking: 0 } }, {}, { numbers: { lacking: 0 } }] })
   })
 
   test('that makes it worse the owner hears it once, and whoever looks after the base sees it until it is better', async () => {
@@ -378,6 +391,22 @@ describe('When something is in the way', () => {
     await work({ search: broken })
     expect((await now()).newest).toMatchObject({ state: 'failed', done: 0, total: 12 })
     expect(await measure()).toMatchObject({ number: 2, state: 'done' })
+  })
+
+  test('a question that comes meanwhile waits for the next one, and a draft that no person has read is never asked', async () => {
+    await make()
+    await w.t.store.inArea(AREA, (tx) => addKnownQuestion(tx, base, { question: 'Written by a model?', state: 'draft', from: 'model', madeBy: { kind: 'person', id: 'eddie' } }, new Date()), 'test.draft')
+    await w.measurements.start(AREA, EDDIE, base)
+    w.later(1)
+    searches = async (nth) => {
+      if (nth === 2) await ask({ 'May I park for a week?': 'parking' })
+    }
+    await work()
+    expect((await now()).newest).toMatchObject({ state: 'done', questions: 4, done: 12, total: 12 })
+    const asked = async (number: number) => (await list(number)).questions.map(({ question }) => question).sort()
+    expect(await asked(1)).toEqual(Object.keys(ASKED).sort())
+    expect(await measure()).toMatchObject({ number: 2, questions: 5, done: 15, total: 15 })
+    expect(await asked(2)).toEqual([...Object.keys(ASKED), 'May I park for a week?'].sort())
   })
 
   test('a question is deleted while it is measured, or the whole base', async () => {

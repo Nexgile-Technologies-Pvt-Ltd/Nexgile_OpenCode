@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -11,6 +11,9 @@ import { COMMANDS } from '../commands/index.ts'
 import { ONE_FILE } from '../../../scripts/build.ts'
 import { buildCli, type TestCli } from './cli.ts'
 import { broken, refund } from './exit-codes.ts'
+
+// each command starts a program of its own, and some tests need several, which takes seconds on a busy machine
+setDefaultTimeout(60_000)
 
 /** Links, rights and signals are other things on Windows. */
 const onUnix = test.skipIf(process.platform === 'win32')

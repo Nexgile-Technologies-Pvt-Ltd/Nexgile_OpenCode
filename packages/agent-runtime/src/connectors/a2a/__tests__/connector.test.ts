@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { FREIGHT_HOST } from '../../../../../../infra/dev/fake-apps.ts'
 import { type AnsweredBack, ASKS_BACK, AT_WORK, type ToolOutcome } from '../../../contracts/index.ts'
+import { bytesOfCame } from '../../../testing/came-along.ts'
 import { ANSWER } from '../work.ts'
 import { CHANGE, codeOf, dayAhead, FIND, INVOICE, KEY, world, type World } from './world.ts'
 
@@ -38,7 +39,7 @@ describe('a task that goes the usual way', () => {
       expect((outcome.output as { text: string }).text).toStartWith('Shipment 88213 is in Linz, on the way.')
       expect(outcome.files).toHaveLength(1)
       expect(outcome.files![0]).toMatchObject({ name: 'delivery-note-88213.pdf', mediaType: 'application/pdf' })
-      expect(Buffer.from(outcome.files![0]!.bytes).toString('latin1')).toStartWith('%PDF-1.4')
+      expect(Buffer.from(bytesOfCame(outcome.files![0]!)).toString('latin1')).toStartWith('%PDF-1.4')
       expect(outcome.exchange).toMatchObject({ turn: 1, agent: 'Freight agent', skill: 'find-shipment', sent: { text: 'Where is shipment 88213?', data: null }, said: { state: 'completed', files: ['delivery-note-88213.pdf'] } })
       expect(w.tasks()).toHaveLength(1)
       expect(w.book.talks).toMatchObject([{ state: 'over', turn: 1, taskId: w.tasks()[0]!.id }])

@@ -179,6 +179,13 @@ export async function placesOfReceipts(tx: AreaTx, runId: string, receipts: read
   )
 }
 
+/** The last query with which this request asked a database. Null: it asked none. */
+export async function placeOfQuery(tx: AreaTx, { runId, requestKey }: Pick<ReceiptPlace, 'runId' | 'requestKey'>): Promise<number | null> {
+  const row = one(await sqlOf(tx)<{ number: number | null }>`
+    select max(number) as number from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'database.asked' and details->>'requestKey' = ${requestKey}`)
+  return row?.number ?? null
+}
+
 /** The steps that decided by a rule, used a memory or ran a program, are over, and rest on none of these observations. One that has failed does not say on what it rests, so it is none of them. */
 export async function rulesWithout(tx: AreaTx, runId: string, observationIds: readonly string[]): Promise<Set<string>> {
   const rows = await sqlOf(tx)<{ step: string }>`

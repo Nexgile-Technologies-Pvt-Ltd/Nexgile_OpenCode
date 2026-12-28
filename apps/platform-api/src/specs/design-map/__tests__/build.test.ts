@@ -10,11 +10,14 @@ import { documentId, inputOf } from './shop.ts'
 import { SHOP, type ShopDocument } from './shop-documents.ts'
 
 const mapOf = (docs: readonly ShopDocument[], more?: Parameters<typeof inputOf>[1]) => buildMap(inputOf(docs, more))
-const system = (docs: readonly ShopDocument[], more?: Parameters<typeof inputOf>[1]) => DesignMap.parse(levelOf(mapOf(docs, more), 'system'))
+/** A level of the map; the suggestions that wait are read beside it. */
+const Level = DesignMap.omit({ waiting: true })
+type Level = Omit<DesignMap, 'waiting'>
+const system = (docs: readonly ShopDocument[], more?: Parameters<typeof inputOf>[1]) => Level.parse(levelOf(mapOf(docs, more), 'system'))
 const doc = (title: string, scope: ShopDocument['scope'], ...text: string[]): ShopDocument => ({ title, name: title.toLowerCase().replace(/[^a-z0-9]+/g, '-'), scope, text: text.join('\n\n') })
 const block = (...lines: string[]) => ['```component', ...lines, '```'].join('\n')
 /** Boxes and arrows by name, as one reads the picture. */
-const read = (map: DesignMap) => {
+const read = (map: Level) => {
   const names = new Map(map.boxes.map((b) => [b.id, b.name]))
   return {
     boxes: map.boxes.map((b) => [b.name, b.kind, b.parent === null ? null : names.get(b.parent), b.line]),
@@ -69,7 +72,7 @@ describe('the shop of the picture', () => {
   })
   test('a part shows its pieces with the arrows between them, and the parts it has to do with', () => {
     const map = levelOf(mapOf(SHOP), documentId('checkout-service'))!
-    const { boxes, arrows } = read(DesignMap.parse(map))
+    const { boxes, arrows } = read(Level.parse(map))
     expect(boxes.map(([name, , at]) => [name, at])).toEqual([
       ['Baskets and orders', null],
       ['CardProvider', null],

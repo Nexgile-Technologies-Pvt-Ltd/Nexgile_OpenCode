@@ -488,11 +488,11 @@ actions:
         more: *more
       required: [type, title]
     output: { type: object, properties: { ticket: { type: string, title: Number of the ticket for these actions }, shownAs: { type: string, title: Number that people see in Intercom } }, required: [ticket] }
-    own_fields: { of: { field: type }, input: more }
+    own_fields: { of: { field: type }, input: more, is_new: true }
     prepare: make-ticket
     request: { method: POST, path: /tickets, body: { ticket_type_id: "${made.type}", contacts: "${made.contacts}", created_at: "${made.at}", ticket_attributes: "${made.attributes}", assignment: "${made.to}" } }
     answer: { fields: &made_ticket { ticket: id, shownAs: ticket_id } }
-    look: { code: made-ticket, answer: { list: found, fields: *made_ticket } }
+    look: { code: made-ticket, late: 11m, answer: { list: found, fields: *made_ticket } }
 
   change-ticket:
     version: "1"
@@ -593,7 +593,7 @@ actions:
     input: { type: object, properties: { ticket: *ticket_number }, required: [ticket] }
     output: *nothing
     request: { method: DELETE, path: "/tickets/{ticket}" }
-    look: { code: deleted-ticket, answer: { list: found } }
+    look: { code: deleted-ticket, late: 11m, answer: { list: found } }
 
   find-customers:
     version: "1"
@@ -691,11 +691,11 @@ actions:
         more: *more
       required: [mail]
     output: { type: object, properties: { customer: { type: string, title: Number of the customer } }, required: [customer] }
-    own_fields: { of: { kind: contact }, input: more }
+    own_fields: { of: { kind: contact }, input: more, is_new: true }
     prepare: make-customer
     request: { method: POST, path: /contacts, body: "${made.values}" }
     answer: { fields: &made_customer { customer: id } }
-    look: { code: made-customer, answer: { list: found, fields: *made_customer } }
+    look: { code: made-customer, late: 11m, answer: { list: found, fields: *made_customer } }
 
   change-customer:
     version: "1"
@@ -745,7 +745,7 @@ actions:
     input: *one_customer
     output: *nothing
     request: { method: DELETE, path: "/contacts/{customer}" }
-    look: { code: deleted-customer, answer: { list: found } }
+    look: { code: deleted-customer, late: 11m, answer: { list: found } }
 
   find-companies:
     version: "1"
@@ -852,7 +852,7 @@ actions:
         more: *more
       required: [ourNumber, name]
     output: { type: object, properties: { company: { type: string, title: Number of the company } }, required: [company] }
-    own_fields: { of: { kind: company }, input: more }
+    own_fields: { of: { kind: company }, input: more, is_new: true }
     prepare: make-company
     request: { method: POST, path: /companies, body: "${made.values}" }
     answer: { fields: &made_company { company: id } }
@@ -906,7 +906,7 @@ actions:
     input: *one_company
     output: *nothing
     request: { method: DELETE, path: "/companies/{company}" }
-    look: { code: deleted-company, answer: { list: found } }
+    look: { code: deleted-company, late: 11m, answer: { list: found } }
 
   add-customer-to-company:
     version: "1"

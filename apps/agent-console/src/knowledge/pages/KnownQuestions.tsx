@@ -166,7 +166,7 @@ function QuestionCard({ area, base, question, at, isThere, refresh, isBusy, onDe
           {marks.map((mark, index) => (
             <li key={index} className="flex flex-wrap items-start gap-x-2 gap-y-1">
               <Pill tone={mark.isRight ? 'good' : 'bad'}>{t(mark.isRight ? 'bases.test.right' : 'bases.test.wrong')}</Pill>
-              <div className="min-w-0 flex-1 basis-64">
+              <div className="min-w-0 flex-1 basis-64 wrap-anywhere">
                 <Link to={documentPath(area, base.id, { name: mark.name })} className="font-medium underline-offset-2 hover:underline">
                   <bdi>{visible(mark.title)}</bdi>
                 </Link>

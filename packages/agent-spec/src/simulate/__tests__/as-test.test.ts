@@ -40,10 +40,10 @@ describe('a conversation as a test', () => {
   test('one that went well does the same actions again, and of one that went wrong nobody knows what would have been right', () => {
     const action = 'book-refund'
     const never = { action: 'book-large-refund', times: 0 }
-    const answers = [{ step: 'agent', by: 'role:employee', answer: 'yes' }, { of: 'a newer program' }]
+    const answers = [{ step: 'answer', by: 'role:employee', answer: 'yes' }, { of: 'a newer program' }]
     const good = made(talk('money-back', { done: [action, action], answers }))
     expect(good.expect.actions).toEqual([{ action, times: 2 }, never])
-    expect(good.answers).toEqual([{ step: 'agent', by: 'role:employee', answer: 'yes' }])
+    expect(good.answers).toEqual([{ step: 'answer', by: 'role:employee', answer: 'yes' }])
     expect(checked(good)).toEqual([])
     expect(made(talk('money-back', { done: [action], result: 'not_good' })).expect.actions).toEqual([never])
     // an action that is not in the package any more

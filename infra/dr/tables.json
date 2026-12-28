@@ -1624,6 +1624,9 @@
   "user_sessions": {
     "optional": true
   },
+  "user_tours": {
+    "optional": true
+  },
   "users": {
     "optional": false
   },
@@ -1769,6 +1772,12 @@
     "optional": true
   },
   "studio_judges": {
+    "optional": true
+  },
+  "studio_class_cases": {
+    "optional": true
+  },
+  "studio_class_measurements": {
     "optional": true
   },
   "studio_judge_versions": {

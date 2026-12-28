@@ -247,6 +247,7 @@ export function providerFor(config: PlatformConfig, logger?: Logger, metrics?: P
         egressImageRepository: f.egressImageRepository,
         region: f.region,
         scope: f.scope,
+        ...(f.withoutCopies && { withoutCopies: true }),
         ...(f.platformAddresses ? { addresses: { [new URL(f.platformUrl).hostname]: f.platformAddresses } } : {}),
         encryptionKeyId: FLY_VOLUME_KEY_ID,
         // the Machines' root init, from the folder the runner profile and docker-egress.ts come from

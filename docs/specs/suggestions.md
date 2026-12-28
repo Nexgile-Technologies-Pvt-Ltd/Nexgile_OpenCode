@@ -72,9 +72,10 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
 - Filter by **Author** and **Source**, then **Accept all from…** or **Reject all from…** decides every suggestion
   the filters show at once (at most 500), after you confirm. Without a filter they decide all of the document's
   pending suggestions.
-- A bulk accept leaves out a suggestion of the spec agent, an automation or another program that someone typed in after
+- A bulk accept leaves out a suggestion of the spec agent, an automation or another program that someone else typed in after
   it was proposed: it shows "Changed after it was proposed". Read it and accept it on its own. What another suggestion
-  proposes inside it does not count as typed, nor does what an accepted one left in it.
+  proposes inside it does not count as typed, nor does what an accepted one left in it. Words that you put right yourself are
+  accepted with the rest, as long as nobody else wrote in the document since the suggestion was made.
 - Suggestions that write different words for the same text wait for you as well: a bulk accept takes neither, and says that
   one of them has to be chosen. Accept the one you want; its words take the place of the text, and the others for that text
   become **Outdated**. Words suggested inside a text that another suggestion takes away wait in the same way: accepted
@@ -198,7 +199,7 @@ Two routes of the chat (EDT-1; its owner only, like the chat) do the work:
   withdrawn, outdated) and the comments its agent wrote; and whether your role may accept and reject (`canDecide`).
 - `POST /api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide` with `{ "decision": "accept" }` or `"reject"`, and
   optionally `documentIds`, decides the chat's pending suggestions document by document, with the same rules as the
-  panel's **Accept all**: Editors and above, all or nothing in each document, and a suggestion someone typed in after
+  panel's **Accept all**: Editors and above, all or nothing in each document, and a suggestion someone else typed in after
   the agent proposed it is left pending and reported as changed. Each document answers on its own: decided, refused
   (your role cannot decide there, the document is approved, or it is gone) or failed (try again; nothing changed in it).
 

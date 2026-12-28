@@ -52,6 +52,36 @@ describe('the summary of a test runner', () => {
   })
 })
 
+describe('the same tests more than once in a command', () => {
+  const node = (pass: number, fail = 0) => `# tests ${pass + fail}\n# suites 0\n# pass ${pass}\n# fail ${fail}\n# cancelled 0\n# skipped 0\n# todo 0\n`
+  const bun = (pass: number, fail = 0, skip = 0) => ` ${pass} pass\n${skip ? ` ${skip} skip\n` : ''} ${fail} fail\n 9 expect() calls\nRan ${pass + fail + skip} tests across 2 files. [80.00ms]\n`
+  const eight = { passed: 8, failed: 0, skipped: 0, total: 8 }
+
+  test('count once, whichever runner or however often', () => {
+    for (const command of [
+      'node --check a.mjs && node --test a.test.mjs b.test.mjs 2>&1; echo "--- $?"; bun test b.test.mjs a.test.mjs 2>&1; echo "--- $?"',
+      'cd shop && node --test; bun test', '(node --experimental-strip-types --test a.test.ts) && (bun test --bail a.test.ts > out.txt)',
+      'npx vitest run a.test.ts && npx jest a.test.ts', 'TZ=UTC npm test && TZ=Asia/Tokyo npm test',
+    ]) expect({ command, ...readTestOutput(node(8) + bun(8), command) }).toEqual({ command, ...eight })
+    for (const command of ['cd shop && for i in 1 2 3; do bun test a.test.ts; done', 'for i in 1 2 3; do\n  bun test a.test.ts || break\ndone']) {
+      expect(readTestOutput(bun(8) + bun(8) + bun(8), command)).toEqual(eight)
+    }
+  })
+
+  test('one that failed in either has failed, and the longer run has the number', () => {
+    expect(readTestOutput(bun(9, 1) + node(8), 'bun test; node --test')).toEqual({ passed: 9, failed: 1, skipped: 0, total: 10 })
+    expect(readTestOutput(bun(7, 0, 1) + node(6, 2), 'bun test a.test.js; node --test a.test.js')).toEqual({ passed: 5, failed: 2, skipped: 1, total: 8 })
+    expect(readTestOutput(bun(0, 0, 8) + node(0, 8), 'bun test a.test.js; node --test a.test.js')).toEqual({ passed: 0, failed: 8, skipped: 0, total: 8 })
+  })
+
+  test('others are added: other files, other folders, other scripts, or several packages in one', () => {
+    for (const command of [
+      'node --test a.test.mjs; bun test b.test.mjs', 'cd api && bun test && cd ../web && bun test', 'npm test && npm run test:e2e', 'npm test -w a', 'npx vitest run && npx jest',
+      'for f in a b; do bun test $f; done', 'for f in a b\ndo\n  (cd $f && bun test)\ndone', '', 'make',
+    ]) expect({ command, ...readTestOutput(node(8) + bun(8), command) }).toEqual({ command, passed: 16, failed: 0, skipped: 0, total: 16 })
+  })
+})
+
 describe('a command that runs tests', () => {
   test('of the usual runners, with what stands before and after it', () => {
     for (const command of [

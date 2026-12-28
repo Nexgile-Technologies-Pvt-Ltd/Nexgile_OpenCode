@@ -635,6 +635,8 @@ export interface FlyRunnerConfig {
    * null (staging, production) sees the runners that carry none.
    */
   scope: string | null
+  /** No setting: `trialMachinesFor` says it for the Runtimes for trials (HST-1). Fly.io then takes no daily copy of a volume, which nobody could delete at the end. */
+  withoutCopies?: true
   /** RUNNER_FLY_IMAGE_REPOSITORY: the only repository runner images come from; default RUNNER_IMAGE's repository. */
   imageRepository: string
   /** RUNNER_FLY_EGRESS_IMAGE_REPOSITORY: where the gateways' app pulls the same image from; default the runners' repository. */

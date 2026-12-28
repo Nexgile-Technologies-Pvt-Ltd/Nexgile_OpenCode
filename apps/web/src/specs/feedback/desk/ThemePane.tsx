@@ -34,7 +34,7 @@ import { Connected } from './Connected'
 import { HowOften } from './HowOften'
 import { isUnderWay } from './live-model'
 import { CameBackBox, LiveBox, MarkLiveDialog } from './LiveBox'
-import { answerProblem, holdsMore } from './model'
+import { answerProblem, holdsMore, isBeingBuilt } from './model'
 import type { Movable, Moves } from './moves'
 import { DotsMenu } from './parts'
 import { ThemeHistory } from './ThemeHistory'
@@ -340,7 +340,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
             {view.made.kind === 'work_item' ? <>{t('specs.feedback.theme.madeWorkItem')} <ShellLink href={workItemPath(org.slug, project.key, view.made.key)} className={`${SPECS_LINK} font-mono`}>{view.made.key}</ShellLink></> : <>{t('specs.feedback.theme.madeSpec')} <ShellLink href={specPath(org.slug, project.key, view.made.slug)} className={SPECS_LINK}>{view.made.slug}</ShellLink></>}
           </Notice>
         )}
-        {started && <Notice tone="info">{t('specs.feedback.desk.started')} <ShellLink href={workItemPath(org.slug, project.key, started)} className={`${SPECS_LINK} font-mono`} data-desk-started="">{started}</ShellLink></Notice>}
+        {started && isBeingBuilt(theme, started) && <Notice tone="info">{t('specs.feedback.desk.started')} <ShellLink href={workItemPath(org.slug, project.key, started)} className={`${SPECS_LINK} font-mono`} data-desk-started="">{started}</ShellLink></Notice>}
         <FeedbackProblemNotice problem={view.problem ?? null} />
       </div>
       {theme.live.back && <CameBackBox back={theme.live.back} orgSlug={org.slug} projectKey={project.key} now={now} />}
@@ -349,7 +349,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
       ) : (
         <>
           {!isMarking && <FeedbackProblemNotice problem={live.problem} />}
-          <WhatNext orgSlug={org.slug} projectKey={project.key} theme={theme} canTriage={canTriage} now={now} giving={giving} problem={problem} wasDecided={wasDecided} isAsking={isAsking} onAnswer={(input) => void give(input)} onAsk={() => void ask()} onStart={openRun} />
+          <WhatNext orgSlug={org.slug} projectKey={project.key} theme={theme} canTriage={canTriage} now={now} giving={giving} problem={problem} wasDecided={wasDecided} isAsking={isAsking} onAnswer={(input) => void give(input)} onAsk={() => void ask()} onStart={openRun} startedKey={started} onMark={mark} />
         </>
       )}
       <div className="grid min-w-0 grid-cols-1 items-start gap-4 @xl:grid-cols-[minmax(0,1fr)_minmax(14rem,20rem)]">

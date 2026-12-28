@@ -198,6 +198,12 @@ describe('the frame', () => {
     expect(files).not.toContain(en('specs.frame.closeTree'))
   })
 
+  test('opens at Comments; at Connections where nobody can comment', () => {
+    const open = (html: string) => html.match(/<button[^>]*aria-selected="true"[^>]*>/)?.[0].match(/(?<=data-frame-tab=")\w+/)?.[0]
+    expect(open(draw())).toBe('comments')
+    expect(open(render(<DocumentFrame label="Prices" tree={<p>files</p>} isWithoutComments><p>the text</p></DocumentFrame>))).toBe('connections')
+  })
+
   test('each edge is a separator with its limits', () => {
     const html = draw()
     expect(html).toMatch(new RegExp(`role="separator" aria-orientation="vertical" aria-label="${en('specs.frame.treeWidth')}" aria-valuemin="180" aria-valuemax="400" aria-valuenow="206" tabindex="0"`))

@@ -1,0 +1,3 @@
+export { type AnswerCell, type AnswerChart, type AnswerColumn, amountText, cellText, type CellWords, chartFor, csvOf, readAnswer, sizeText, type TableAnswer } from './answer'
+export { AnswerFigure, type FigureWords } from './AnswerFigure'
+export { type AnswerWords, HowItWasAsked, type HowItWasAskedProps, TableAnswerCard, type TableAnswerProps } from './TableAnswer'

@@ -8,7 +8,7 @@ import { freePort } from './free-port.ts'
 import { activate } from './orders.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 
-const asking = (id: string, change: (text: string) => string = (text) => text, key = '${run.id}'): Record<string, string> =>
+export const asking = (id: string, change: (text: string) => string = (text) => text, key = '${run.id}'): Record<string, string> =>
   Object.fromEntries(Object.entries(workflow({ id, key, triggers: '- { id: by-hand, kind: manual, open_to: [role:shop-floor] }\n  - { id: from-shop, kind: api }' })).map(([path, text]) => [path, change(text)]))
 const SURE = '  - { id: sure, title: Is it sure?, kind: ask, to: role:finance-lead, question: "Take back ${input.order}?", form: [{ id: note, label: Why?, kind: text, required: true, max_length: 1000 }], deadline: 48h }\n'
 

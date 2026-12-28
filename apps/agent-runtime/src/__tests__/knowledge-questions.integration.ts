@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { readPastFile } from '@nexgile/agent-spec/make-tests'
+import { deletePersonalData } from '@nexgile/agent-runtime/record'
 import { type HandbookOptions, handbookFiles, madeUpModels, madeUpVectorModel } from '@nexgile/agent-runtime/testing'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
@@ -51,12 +52,19 @@ async function newBase(texts: Record<string, string | { text: string; readers: s
   const id = `known-${++count}`
   await good(as('ada', 'POST', BASES, { id, title: 'Refund rules', owner: 'finance-head', editors: ['editors'], searchers: ['clerk'], agents: ['*'] }), 201)
   await change(id, texts)
+  if (Object.keys(texts).length > 0) await ready(id)
   return id
 }
 async function change(id: string, texts: Record<string, string | { text: string; readers: string[] }>, remove: string[] = []): Promise<void> {
   const put = Object.entries(texts).map(([name, given]) => ({ name, ...(typeof given === 'string' ? { text: given } : given) }))
   if (put.length + remove.length > 0) await good(as('olga', 'POST', `${BASES}/${id}/changes`, { put, remove }), 201)
 }
+/** All vectors of its documents are there: until then a search finds more with each of them, and two that follow each other can differ. */
+const ready = (id: string): Promise<void> =>
+  until('the vectors are there', async () => {
+    const { version, waiting, withoutMeaning } = await good(as('olga', 'POST', `${BASES}/${id}/search`, { question: 'Is it there?' }))
+    return version > 0 && waiting === 0 && withoutMeaning === null
+  })
 const RULES = { limits: '# Limits\n\nThe refund is 80 euros for a night.', times: '# Times\n\nThe money comes after 14 days.', people: '# People\n\nAsk Mia when a letter is missing.' }
 
 async function measured(id: string): Promise<any> {
@@ -282,6 +290,13 @@ describe('with the switch on', () => {
     // an administrator sees that the case was there, and not what stands in it
     expect((await as('ada', 'GET', path)).status).toBeGreaterThanOrEqual(403)
     for (const receipt of ['nothing', 'x'.repeat(10)]) expect(reasonOf(await as('olga', 'GET', `${AREA}/runs/${runId}/searches/${receipt}`))).toEqual([404, 'no_search'])
+    // what a person has asked goes with the other data of their case
+    const { store, clock, settings, engine } = program!.runtime
+    const [{ case_id: caseId }] = (await t.owner`select case_id from runs where id = ${runId}`) as [{ case_id: string }]
+    await deletePersonalData({ store, clock, keys: settings.encryptionKeys, engine }, 'finance', caseId, { actor: { kind: 'system' }, reason: 'asked for' })
+    const gone = await as('olga', 'GET', path)
+    expect(reasonOf(gone)).toEqual([409, 'deleted'])
+    expect(JSON.stringify(gone.body)).not.toContain('for a night')
   })
 
   test('fifty questions: the page, the measurement and an agent find the same parts, in the same order', async () => {

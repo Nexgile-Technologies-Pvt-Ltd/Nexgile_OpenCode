@@ -17,6 +17,10 @@
  * the card still names the missing connection first, then says that agent drafting is off, while Ask the agent (a kill
  * switch of its own) keeps its question box; when the readiness read fails, Draft with agent is refused by the platform
  * with the sentence, writes no job, and the card shows once the read answers again.
+ *
+ * The third test is on the new screens, beside a meeting's notes: **Set up** asks for the provider and its key only. The key picks its
+ * provider until the person did, More choices opens by itself for a provider with an address or models to say and for a mistake inside
+ * it, and once the connection is there the page says nothing of a missing one any more.
  */
 import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
@@ -24,8 +28,10 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { documentAction, runDocumentAction } from './support/document-actions.ts'
+import { DESK, noWiderThanScreen } from './support/knowledge-shop.ts'
+import { meetingShop, panelOf as meetingPanel, uploadMeeting, WEEKLY_MEETING } from './support/meeting.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
-import { clientOf, expect, HAS_NEW_SCREENS, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, HAS_NEW_SCREENS, openShown, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -239,4 +245,119 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
   await expect(card(home(editor))).toHaveAttribute('data-agent-setup', 'no_default_connection', { timeout: 15_000 })
   await expect(panel(editor).locator('[data-agent-problem]')).toHaveCount(0)
   expect(await jobsOf(team, target.project.id)).toBe(0)
+})
+
+test('on the new screens, a provider and its key are enough: the rest is folded, and the page stops asking once it is set up', async ({ browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(240_000)
+  const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await setNewScreens(team, true)
+  const shop = await meetingShop(team, { [EDITOR]: 'editor' })
+  const file = await uploadMeeting(shop, WEEKLY_MEETING)
+  const owner = team.owner.page
+  const dialog = owner.locator('[data-settings-dialog="add-ai-connection"]')
+  const more = dialog.locator('[data-ai-more]')
+  const setUp = owner.locator('[data-agent-setup-start]')
+  const connections = async () => (await clientOf(team).call('ai.connections.list', { params: { orgId: team.orgId } })).items
+
+  await test.step('who may set it up is told so, everybody else whom to ask', async () => {
+    for (const [person, isOwner] of [[team.owner, true], [team.people[EDITOR]!, false]] as const) {
+      person.consoleGuard.allow(/status of 409/)
+      await person.page.setViewportSize(DESK)
+      await openShown(person.page, team, shop.filePath(file), person.page.locator('[data-meeting-hint-open]'))
+      await person.page.locator('[data-meeting-hint-open]').click()
+      await expect(meetingPanel(person.page).locator('[data-meeting-setup]')).toHaveCount(isOwner ? 1 : 0)
+      if (isOwner) await expect(meetingPanel(person.page)).toContainText(en('specs.agent.setup.title'))
+      await expect(meetingPanel(person.page).getByText(en('specs.agent.errors.agentNotReady'))).toHaveCount(isOwner ? 0 : 1)
+    }
+  })
+
+  await test.step('two fields, the first with the focus, and what is folded is said', async () => {
+    await setUp.click()
+    await expect(dialog).toHaveAccessibleName(en('web.settings.ai.connectTitle'))
+    await expect(field(owner, 'preset')).toBeFocused()
+    await expect(dialog.locator('[data-ai-field]')).toHaveCount(2)
+    await expect(more).toHaveAttribute('aria-expanded', 'false')
+    await expect(dialog).toContainText(en('web.settings.ai.moreChoicesHint'))
+    await expectNoSeriousViolations(owner)
+    // all of it in sight, on a small phone too
+    for (const width of [320, 390]) {
+      await owner.setViewportSize({ width, height: 700 })
+      for (const one of [field(owner, 'apiKey'), more, dialog.locator('[data-ai-connection-save]')]) await expect(one).toBeInViewport({ ratio: 1 })
+      await noWiderThanScreen(owner)
+    }
+    await owner.setViewportSize(DESK)
+  })
+
+  await test.step('a key picks its provider, until the person did', async () => {
+    const owned = dialog.locator('[data-ai-key-owner]')
+    await field(owner, 'apiKey').fill('sk-e2e-plain')
+    await expect(field(owner, 'preset')).toHaveValue('openai')
+    await expect(owned).toHaveCount(0)
+    await field(owner, 'apiKey').fill('sk-ant-e2e-fake')
+    await expect(field(owner, 'preset')).toHaveValue('anthropic')
+    await expect(owned).toHaveText(en('web.settings.ai.keyOwner', { provider: 'Anthropic' }))
+    await field(owner, 'apiKey').fill('sk-or-e2e-fake')
+    await expect(field(owner, 'preset')).toHaveValue('openrouter')
+    await field(owner, 'preset').selectOption('deepseek')
+    await expect(owned).toHaveText(en('web.settings.ai.keyOfAnother', { provider: 'OpenRouter' }))
+    await field(owner, 'apiKey').fill('sk-ant-e2e-fake')
+    await expect(field(owner, 'preset')).toHaveValue('deepseek')
+    await expect(owned).toHaveText(en('web.settings.ai.keyOfAnother', { provider: 'Anthropic' }))
+  })
+
+  await test.step('the name follows the provider, until the person wrote one', async () => {
+    await more.click()
+    await expect(more).toHaveAttribute('aria-expanded', 'true')
+    await expect(field(owner, 'name')).toHaveValue('DeepSeek')
+    await field(owner, 'preset').selectOption('groq')
+    await expect(field(owner, 'name')).toHaveValue('Groq')
+    await field(owner, 'name').fill('Our model')
+    await field(owner, 'preset').selectOption('openai')
+    await expect(field(owner, 'name')).toHaveValue('Our model')
+    await more.click()
+    await expect(field(owner, 'name')).toHaveCount(0)
+  })
+
+  await test.step('a missing key is named, and a mistake in a folded field unfolds it', async () => {
+    await field(owner, 'apiKey').fill('')
+    await dialog.locator('[data-ai-connection-save]').click()
+    await expect(dialog.locator('[data-error-summary]')).toContainText(en('web.settings.ai.keyRequired'))
+    await expect(field(owner, 'apiKey')).toBeFocused()
+    await expect(more).toHaveAttribute('aria-expanded', 'false')
+    await field(owner, 'apiKey').fill(MODEL_KEY)
+    // a server of one's own has an address and models to say
+    await field(owner, 'preset').selectOption('custom')
+    await expect(more).toHaveAttribute('aria-expanded', 'true')
+    await more.click()
+    await dialog.locator('[data-ai-connection-save]').click()
+    await expect(more).toHaveAttribute('aria-expanded', 'true')
+    await expect(field(owner, 'baseUrl')).toBeFocused()
+    await expect(dialog.locator('[data-error-summary] li')).toHaveCount(2)
+    await expectNoSeriousViolations(owner)
+    expect(await connections()).toEqual([])
+  })
+
+  await test.step('saved, it is the default, and nothing on the page says any more that one is missing', async () => {
+    await field(owner, 'baseUrl').fill(model.baseUrl)
+    await field(owner, 'models').fill(model.model)
+    await field(owner, 'models').press('Tab')
+    await dialog.locator('[data-ai-connection-save]').click()
+    await expect(dialog).toHaveCount(0, { timeout: 30_000 })
+    await expect(setUp).toHaveCount(0, { timeout: 15_000 })
+    await expect(meetingPanel(owner).locator('[data-meeting-setup]')).toHaveCount(0)
+    await expect(meetingPanel(owner)).not.toContainText(en('specs.agent.errors.agentNotReady'))
+    const [connection] = await connections()
+    expect([connection!.name, connection!.presetId, connection!.workspaceScope]).toEqual(['Our model', 'custom', 'all'])
+    expect((await clientOf(team).call('ai.policy.get', { params: { orgId: team.orgId } })).policy.defaultConnectionSlug).toBe(connection!.slug)
+    // the button of the meeting now does what it says
+    await meetingPanel(owner).locator('[data-meeting-find-decisions]').click()
+    await expect(owner.locator('[data-meeting-reading]')).toBeVisible()
+  })
+
+  await test.step('for the Editor too, once they come back to the page', async () => {
+    const editor = team.people[EDITOR]!.page
+    await editor.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(meetingPanel(editor).getByText(en('specs.agent.errors.agentNotReady'))).toHaveCount(0)
+  })
 })

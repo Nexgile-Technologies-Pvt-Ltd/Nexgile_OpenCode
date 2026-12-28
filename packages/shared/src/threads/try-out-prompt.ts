@@ -87,7 +87,7 @@ export function tryOutMessage(input: TryOutMessageInput): string {
     ...(asked ? ['', 'Somebody looked at the result before and asked for this change; see that it is there too, with the lines it belongs to:', '<asked_for>', asked, '</asked_for>'] : []),
     '',
     ...where(input),
-    ...(input.accounts?.length ? ['', `Test accounts, which you type by name with \`fill\` or \`type\`: ${input.accounts.join(', ')}.`] : []),
+    ...(input.accounts?.length ? ['', `Test accounts, which you type by name with \`fill\` or \`type\`: ${input.accounts.join(', ')}. A password for them that you read anywhere else no longer fits.`] : []),
     ...(lookAt ? ['', 'Where it is to be found, from the agent that built it. It may be wrong, and it says nothing on whether it works:', '<look_at>', lookAt, '</look_at>'] : []),
     ...(input.sites?.length ? ['', `Besides the application itself it may load from ${input.sites.join(', ')}.`] : []),
     '',

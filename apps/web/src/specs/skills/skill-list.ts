@@ -98,10 +98,6 @@ export function usedMost(uses: SkillUseList, count = 3): { month: string; isNow:
 /** The team has a skill of its own: one that it wrote, brought, took from its library or changed, and not only those that came with the project. */
 export const isBegun = (items: readonly SkillSummary[]): boolean => items.some((skill) => (!skill.protected && (skill.source === null || isLibraryCopy(skill))) || skill.changedHere === true)
 
-/** HLP-3: nobody began with skills here, neither by having one nor by using one. Without the numbers it is not known. */
-export const isBare = (items: readonly SkillSummary[], uses: SkillUseList | null): boolean =>
-  items.length === 0 || (!isBegun(items) && uses !== null && uses.items.every((row) => usedInYear(row) === 0))
-
 // ── the list ────────────────────────────────────────────────────────────────
 
 /** Without the numbers nothing is said to be unused. */

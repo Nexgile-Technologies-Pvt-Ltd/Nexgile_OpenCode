@@ -290,6 +290,13 @@ describe('a meeting that was read', () => {
     expect(await markdownOf(returns)).toMatch(/1\. WHEN a parcel was delivered less than 30 days ago .*\n3\. WHEN a return is registered THE SYSTEM SHALL send a label by email at once\n/)
     expect(await markdownOf(returns)).not.toContain('reason')
     expect(await markdownOf(shop.pages.Refunds!)).toMatch(/2\. THE SYSTEM SHALL pay back the shipping costs\n+3\. IF the item is broken THEN THE SYSTEM SHALL pay back the shipping costs\n/)
+
+    // one press takes what was decided, and the statement keeps the minute in which it was said
+    const taken = await w.call(P.eddie, 'POST', `/api/v1/orgs/${A}/documents/${shop.pages.Refunds}/comment-threads/take-offers`, { threadIds: [thread.id], accept: true })
+    expect([taken.status, taken.body.items?.[0]?.state]).toEqual([200, 'accepted'])
+    expect(await markdownOf(shop.pages.Refunds!)).toMatch(/2\. THE SYSTEM SHALL not pay back the shipping costs\n/)
+    const sources = await w.call(P.victor, 'GET', `/api/v1/orgs/${A}/documents/${shop.pages.Refunds}/sources`)
+    expect(sources.body.items.find((s: { anchorText: string }) => s.anchorText === 'THE SYSTEM SHALL not pay back the shipping costs')).toMatchObject({ fileId: file, quote: 'The customer pays for the shipping, we do not pay it back any more.', spoken: { second: 202 } })
   })
 
   test('two languages and nobody named: the pages keep their language, the quotes stay as they were said, and no name is made up', async () => {

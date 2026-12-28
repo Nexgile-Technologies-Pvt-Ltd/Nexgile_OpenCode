@@ -65,6 +65,10 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 
 describe('the kinds', () => {
   const samples: Record<keyof typeof SETTINGS_OF_PAGES, Json[]> = {
+    alerts: [
+      { when: { kind: 'queue_long', runs: 100 }, tell: [{ by: 'email', roles: ['operator'] }] },
+      { when: { kind: 'approval_waits' }, forMinutes: 1440, tell: [{ by: 'email', group: true }, { by: 'teams', name: 'Finance' }, { by: 'webhook', address: 'https://on-call.example.com/agents', onlyIfFailed: true }], againMinutes: null, quiet: { from: '22:00', to: '07:00', weekends: true }, on: false },
+    ],
     budgets: [{ for: 'area', per: 'day', money: '20.00', atEnd: 'wait' }, { for: 'agent', package: 'help-desk', agent: 'clerk', per: 'month', tokens: 1_000_000, atEnd: 'refuse' }, { for: 'person', per: 'week', runs: 1, atEnd: 'warn' }],
     channels: [
       { appId: '0f1e2d3c-4b5a-4968-8776-655443322110', tenant: 'acme.onmicrosoft.com', name: 'Finance agents', agents: ['help-desk.clerk'] },

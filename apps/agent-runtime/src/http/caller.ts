@@ -34,6 +34,11 @@ export interface KeyCaller {
 
 export type Caller = PersonCaller | KeyCaller | { kind: 'nobody' }
 
+const proven = new WeakMap<Request, Caller>()
+/** For a door that anyone may knock at, and that finds out by itself who it is: so the log says who that was. */
+export const noteCaller = (request: Request, caller: Caller): void => void proven.set(request, caller)
+export const notedCaller = (request: Request): Caller | undefined => proven.get(request)
+
 /** Who did it, for the record of an area. */
 export function actorOf(caller: Caller): { kind: 'person' | 'access_key'; id: string } {
   if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')

@@ -1,0 +1,25 @@
+id: get-document
+title: Fetch a document
+description: The file itself, as the archive has it.
+object: document
+connection: archive
+call:
+  method: GET
+  path: "/files/{id}/content"
+  answer: { kind: file, name: "Contract ${input.id}.pdf" }
+input:
+  type: object
+  properties:
+    id: { type: string, minLength: 1, maxLength: 40 }
+  required: [id]
+output:
+  type: object
+  properties:
+    file: { type: string, title: The document, format: file, types: [application/pdf], max_bytes: 25000000 }
+    name: { type: string, title: Its name }
+    sha256: { type: string, title: The digest of its bytes }
+  required: [file, name, sha256]
+state: approved
+source: { kind: service, ref: archive, place: "GET /files/{id}/content" }
+owner: role:legal-lead
+valid: { from: 2026-12-01, until: null }

@@ -872,6 +872,8 @@ export const knowledgeBaseRoutes = [
       alike: z.array(Found),
       /** Why only words were compared. Null: nothing was left out. */
       withoutMeaning: z.string().nullable(),
+      /** Documents of this version, at most a thousand, whose meaning is still being worked out. Until then they are found by their words alone. */
+      waiting: z.int(),
       /** The model that has read the best parts again. Null: nobody has. */
       sortedBy: z.string().nullable(),
       /** Why they were not read again, although the settings want it: `no_model`, `away`, `late`, `kept`. */

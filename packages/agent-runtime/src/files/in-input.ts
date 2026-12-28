@@ -121,7 +121,7 @@ export interface FileFieldProblem {
 }
 
 export const mostOf = (bytes: number): string => (bytes % (1024 * 1024) === 0 ? `${bytes / 1024 / 1024} MB` : `${bytes} bytes`)
-const kindsIn = (types: readonly string[]): string => wordsOfTypes(types).map((word) => (typeof word === 'string' ? word : word.type)).join(', ')
+export const kindsIn = (types: readonly string[]): string => wordsOfTypes(types).map((word) => (typeof word === 'string' ? word : word.type)).join(', ')
 
 const WHY_REFUSED: Record<NonNullable<FileRow['why']>, (finding: string) => string> = {
   virus: (finding) => `The program that looks for viruses found "${finding}" in this file. Nobody gets it.`,

@@ -53,7 +53,7 @@ export function BudgetList({ area, budgets, timeZone, settings, onPick }: Budget
         <p className="text-label">{t('budgets.found', { count: 0 })}</p>
       ) : (
         // a phone is too narrow for four columns: they stand below each other there, and the roles say that it is a table all the same
-        <div className="overflow-hidden rounded-lg border bg-paper">
+        <div data-tour-at="budgets" className="overflow-hidden rounded-lg border bg-paper">
           <table role="table" aria-label={t('budgets.title')} className="w-full table-fixed border-collapse text-start text-label max-sm:block">
             <thead role="rowgroup" className="max-sm:sr-only">
               <tr role="row" className="text-secondary">

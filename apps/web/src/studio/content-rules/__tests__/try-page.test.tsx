@@ -170,5 +170,6 @@ describe('the examples', () => {
     has(shown, ['Running…'])
     expect(shown).toContain('aria-busy="true"')
     has(card([kept(1)], runs([], { counts: null, error: Object.assign(new Error('no'), { code: 'unavailable', status: 503, details: { reason: 'texts_waiting' } }) })), ['Some long texts are being checked already.'])
+    has(card([kept(1)], runs([], { counts: null, error: Object.assign(new Error('no'), { code: 'unavailable', status: 503 }) })), [i18n.t('cloud.errors.unavailable')])
   })
 })

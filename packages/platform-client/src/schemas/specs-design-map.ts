@@ -213,6 +213,15 @@ export const DesignMapDifference = z.strictObject({
 })
 export type DesignMapDifference = z.infer<typeof DesignMapDifference>
 
+/** A text of this level with suggestions that nobody answered yet: what they add is drawn when somebody accepts them. */
+export const DesignMapWaiting = z.strictObject({
+  document: DesignMapDocument,
+  /** The first of them, whose review leads to the others. */
+  suggestionId: Id,
+  count: z.number().int().min(1),
+})
+export type DesignMapWaiting = z.infer<typeof DesignMapWaiting>
+
 export const DesignMapQuery = z.strictObject({
   level: z.string().trim().min(1).max(DESIGN_MAP_LIMITS.levelChars).default('system'),
   show: z.enum(DESIGN_MAP_SHOWS).default('state'),
@@ -224,6 +233,8 @@ export const DesignMap = z.strictObject({
   level: BoxId,
   /** The text of this level: the overviews of the system, or the documents of the part. */
   documents: z.array(DesignMapDocument).max(DESIGN_MAP_LIMITS.entries),
+  /** Those of `documents` with suggestions that wait. */
+  waiting: z.array(DesignMapWaiting).max(DESIGN_MAP_LIMITS.entries),
   boxes: z.array(DesignMapBox).max(DESIGN_MAP_LIMITS.boxes),
   arrows: z.array(DesignMapArrow).max(DESIGN_MAP_LIMITS.arrows),
   decisions: z.array(DesignMapDecision).max(DESIGN_MAP_LIMITS.entries),

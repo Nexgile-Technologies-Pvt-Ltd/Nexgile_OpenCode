@@ -9,6 +9,7 @@ import { Link } from '../ui/Link.tsx'
 import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { PRODUCT } from '../ui/product.ts'
 import { AfterRestore } from './AfterRestore.tsx'
+import { Help } from './Help.tsx'
 import { Notices } from './Notices.tsx'
 import { useSignOut } from './use-sign-out.ts'
 
@@ -50,7 +51,7 @@ function AreaChoice({ areas, area, page }: { areas: readonly AreaOfMe[]; area: A
 }
 
 export interface FrameProps {
-  me: { name: string; areas: readonly AreaOfMe[] }
+  me: { id: string; name: string; areas: readonly AreaOfMe[] }
   area: AreaOfMe | null
   /** The page that is open, or an empty text. */
   page: string
@@ -74,6 +75,7 @@ export function Frame({ me, area, page, children }: FrameProps) {
         {me.areas.length > 0 && <AreaChoice areas={me.areas} area={area} page={page} />}
         <div className="ms-auto flex min-w-0 flex-wrap items-center gap-2">
           <span className="min-w-0 truncate text-label text-secondary">{me.name}</span>
+          {area && <Help key={area.id} area={area} me={me.id} isAtWork={false} />}
           <LanguageChoice />
           <Button disabled={isLeaving} onClick={signOut}>{t('shell.signOut')}</Button>
         </div>
@@ -107,7 +109,7 @@ export function Frame({ me, area, page, children }: FrameProps) {
             </ul>
           </nav>
         )}
-        <main ref={main} tabIndex={-1} className="min-w-0 max-w-full flex-1 bg-paper px-4 pt-3 pb-4 sm:px-8 sm:pt-6 sm:pb-10">
+        <main ref={main} tabIndex={-1} data-tour-room="" className="min-w-0 max-w-full flex-1 bg-paper px-4 pt-3 pb-4 sm:px-8 sm:pt-6 sm:pb-10">
           {children}
         </main>
       </div>

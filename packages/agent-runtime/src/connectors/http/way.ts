@@ -14,6 +14,7 @@ import { CallFailure, clockWords, mayWriteAgain, networkFailure, outcomeOf, SIGN
 import { problemIn } from '../settings.ts'
 import type { Uses } from '../test-over-http.ts'
 import { failureIn, type Means } from './answer.ts'
+import { FileBody } from './file-body.ts'
 import { Gate, MOST_WAIT_MS } from './gate.ts'
 import type { HttpRequest } from './request.ts'
 import { DEFAULT_AT_ONCE, type HttpSettings } from './settings.ts'
@@ -259,7 +260,9 @@ export class HttpWay<S extends WaySettings> {
       const leave = await gate.enter({ atOnce: settings.at_once ?? DEFAULT_AT_ONCE, perSecond: settings.per_second ?? null }, signal, mayWait())
       try {
         // made before anything is told: a request that cannot be signed has not left
+        if (request.body instanceof FileBody && (access?.readsBody || request.body.size === null)) await request.body.measure(signal)
         const ready = access?.signed(request, this.now(), (one) => void secrets.push(one)) ?? request
+        if (ready.body instanceof FileBody && ready.body.size === null) await ready.body.measure(signal)
         if (certificate && way === 'write') await this.lines.check(settings.url, certificate, fetch, signal, system)
         const at = this.now()
         tell('sent')
@@ -305,9 +308,11 @@ const isMoved = ({ status }: Response): boolean => [301, 302, 303, 307, 308].inc
 /** One request, and for a read also the next address of the same system. Nothing goes to another host, and so no secret does. `signedFor`: the same one, signed for that address. */
 async function follow(fetch: Fetch, first: HttpRequest, { way, signal, system, takesRedirects }: Pick<Under, 'way' | 'signal' | 'system' | 'takesRedirects'>, signedFor: (url: string) => HttpRequest): Promise<Response> {
   for (let request = first, redirects = 0; ; redirects++) {
-    const { method, url: at, headers, body } = request
+    const { method, url: at, body } = request
+    // a server of other days takes nothing without its length
+    const headers = body instanceof FileBody ? new Headers([...request.headers, ['content-length', String(body.size)]]) : request.headers
     // on a line that stood open, a write can be lost without anybody knowing whether it arrived
-    const response = await fetch(at, { method, headers, body, signal, redirect: 'manual', keepalive: way === 'read' })
+    const response = await fetch(at, { method, headers, body: body instanceof FileBody ? body.stream(signal) : body, signal, redirect: 'manual', keepalive: way === 'read' })
     if (!isMoved(response) || takesRedirects || way === 'write' || method === 'POST') return response
     await response.body?.cancel()
     const place = response.headers.get('location')

@@ -7,6 +7,7 @@ import { awsMachine } from '../../../secrets/index.ts'
 import { SecretUnreadable } from '../../../secrets/unreadable.ts'
 import { CallFailure, clockWords, networkFailure, SIGN_IN_NEEDED } from '../../failure.ts'
 import { textOf } from '../../json.ts'
+import { FileBody } from '../file-body.ts'
 import type { HttpRequest } from '../request.ts'
 import { digestOf, Kept } from '../tokens.ts'
 import type { Parts } from './secret.ts'
@@ -116,7 +117,7 @@ export function signedByAws(request: HttpRequest, who: AwsCredentials, { service
   const url = new URL(request.url)
   const query = [...url.searchParams]
   const type = request.headers.get('content-type')
-  const { host: _, ...signed } = signedForAws({ method: request.method, host: url.host, path: url.pathname, query, ...(type !== null && { headers: { 'content-type': type } }), body: request.body ?? '' }, who, { service, region, now })
+  const { host: _, ...signed } = signedForAws({ method: request.method, host: url.host, path: url.pathname, query, ...(type !== null && { headers: { 'content-type': type } }), ...(request.body instanceof FileBody ? { bodyDigest: request.body.digest } : { body: request.body ?? '' }) }, who, { service, region, now })
   const headers = new Headers(request.headers)
   for (const [name, value] of Object.entries(signed)) headers.set(name, value)
   return { ...request, url: `${url.origin}${url.pathname}${query.length === 0 ? '' : `?${encodedQuery(query)}`}`, headers }

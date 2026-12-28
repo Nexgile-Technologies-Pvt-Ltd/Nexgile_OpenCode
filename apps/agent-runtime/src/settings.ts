@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import type { MemoryPeople } from '@nexgile/agent-runtime/agent-memory'
+import { ALERT_ID, type AlertRules, alertSchema, MOST_ALERTS } from '@nexgile/agent-runtime/alerts'
 import { BUDGET_ID, budgetSchema, type OwnBudgets } from '@nexgile/agent-runtime/budgets'
 import { parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
@@ -28,6 +29,7 @@ import { ContentSchema, OwnName } from '@nexgile/agent-spec/content-rules'
 import { STUDIO_LINK_TAKES, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
 import { z } from 'zod'
+import { alertProblems } from './alert-problems.ts'
 import { isSettingName, SETTINGS_OF_PAGES } from './area-settings/names.ts'
 import { channelProblems, type ChannelSettings, channelsSchema, programOf } from './channel-programs.ts'
 import { cloudChecks, cloudServer, nemoCheck } from './cloud-check-settings.ts'
@@ -99,6 +101,8 @@ export interface AreaSettings {
   doorRequestsPerMinute: number
   /** The roles that may say which documents agents may decide with. Empty: nobody may, and an agent that has to decide finds nothing. */
   pageOwners: string[]
+  /** When somebody is told that something is wrong, who, and by which way. They work where the feature `alerts` is on. */
+  alerts: AlertRules
   /** How much the area, a package, an agent, each person or each access key may use in a day, a week or a month. They count where the feature `budgets` is on. */
   budgets: OwnBudgets
   /** Whose work is judged after it is done, by whom and for how much money. It happens where the feature `quality` is on. */
@@ -399,6 +403,7 @@ export const AREA_VALUES = {
   doorRequestsPerMinute: z.int().min(1).max(100_000),
   testsFromCases: z.boolean(),
   usage: usageSchema,
+  alerts: z.record(z.string().regex(ALERT_ID, 'is not a name: small letters, digits and "-", at most 64'), alertSchema).refine((all) => Object.keys(all).length <= MOST_ALERTS, `has more than ${MOST_ALERTS}`),
   budgets: z.record(z.string().regex(BUDGET_ID, 'is not a name: small letters, digits and "-", at most 64'), budgetSchema),
   quality: z.record(z.string().regex(QUALITY_ID, 'is not a name: small letters, digits and "-", at most 64'), qualitySchema).superRefine((all, ctx) => {
     for (const { key, other } of twiceIn(all)) ctx.addIssue({ code: 'custom', message: `is about the same agent as "${other}"`, path: [key] })
@@ -589,6 +594,7 @@ function schemas({ folder, env }: SettingsSource) {
     pageOwners: AREA_VALUES.pageOwners.nullish().transform((v) => v ?? []),
     confirmWithinDays: AREA_VALUES.confirmWithinDays.nullish().transform((v) => v ?? CONFIRM_WITHIN_DAYS),
     doorRequestsPerMinute: AREA_VALUES.doorRequestsPerMinute.nullish().transform((v) => v ?? DOOR_REQUESTS_PER_MINUTE),
+    alerts: AREA_VALUES.alerts.nullish().transform((v): AlertRules => v ?? {}),
     budgets: AREA_VALUES.budgets.nullish().transform((v) => v ?? {}),
     quality: AREA_VALUES.quality.nullish().transform((v) => v ?? {}),
     testsFromCases: AREA_VALUES.testsFromCases.nullish().transform((v) => v ?? true),
@@ -881,6 +887,16 @@ function checkChannels({ areas = [], signIn, development }: Partial<Settings>, p
   }
 }
 
+/** An alert that asks about a part which is off would never come, and nobody would know why. */
+function checkAlerts({ areas = [], development }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
+  for (const { id, features, alerts } of areas) {
+    for (const [name, rule] of Object.entries(alerts)) {
+      if (!features.includes('alerts')) problem(['areas', id, 'alerts', name], 'needs "alerts" under "features" of the area')
+      for (const { path, message } of alertProblems(rule, features, { plain: Boolean(development) })) problem(['areas', id, 'alerts', name, ...path.map(String)], message)
+    }
+  }
+}
+
 /** Of the text of a settings file. */
 export const digestOfSettings = (text: string): string => createHash('sha256').update(text).digest('hex')
 
@@ -954,6 +970,7 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   checkModels(settings, problem)
   checkMemory(settings, problem)
   checkChannels(settings, problem)
+  checkAlerts(settings, problem)
   if (problems.length === 0 && settings.record.copies && placeOf(settings.record.copies) === placeOf(settings.objects)) {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')
   }

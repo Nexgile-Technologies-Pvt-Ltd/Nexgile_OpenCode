@@ -253,8 +253,9 @@ function Choice({ id, name, n, choice, isChosen, isLocked, onChoose }: { id: str
       title={what}
       data-walk-choice={n}
     >
+      {/* a child of the label itself: the rule for thumbs (thumb.css) then knows that the whole card is its area */}
+      <input type="radio" name={name} className="absolute inset-0 size-full cursor-[inherit] opacity-0" checked={isChosen} disabled={isLocked} onChange={onChoose} aria-labelledby={`${id}-title`} aria-describedby={`${id}-sides ${id}-what`} />
       <span className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1">
-        <input type="radio" name={name} className="absolute inset-0 size-full cursor-[inherit] opacity-0" checked={isChosen} disabled={isLocked} onChange={onChoose} aria-labelledby={`${id}-title`} aria-describedby={`${id}-sides ${id}-what`} />
         <span aria-hidden="true" className={`inline-flex size-5 shrink-0 items-center justify-center rounded-full text-label-sm font-medium ${isChosen ? 'bg-accent-solid text-on-accent' : 'bg-foreground/[0.07]'}`}>
           {n}
         </span>

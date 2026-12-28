@@ -13,7 +13,7 @@ import { dayOf } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { EARLIER_SETTINGS, type FoundPart, MOST_PARTS_ASKED, type NotSorted, settingsProblem, type WithoutMeaning } from '../search/index.ts'
 import {
-  type AreaTx, type BaseDocumentRow, type BaseRow, draftCostOf, dropRebuild, findKnownQuestion, getArea, getPersonInArea, getRebuild, getVersion, listAreaPeople, type MadeBy, makeSettingsVersion, type Mark, needsRebuild, type RebuildProgress, rebuildProgress, type RebuildRow, type SearchSettings, setFirstSettings, setRebuild, type Store, versionTimes,
+  type AreaTx, type BaseDocumentRow, type BaseRow, countWithoutVectors, draftCostOf, dropRebuild, findKnownQuestion, getArea, getPersonInArea, getRebuild, getVersion, listAreaPeople, type MadeBy, makeSettingsVersion, type Mark, needsRebuild, type RebuildProgress, rebuildProgress, type RebuildRow, type SearchSettings, setFirstSettings, setRebuild, type Store, versionTimes,
 } from '../store/index.ts'
 import { baseFor, BaseRefused, editionFor } from './allowed.ts'
 import { approvedOn } from './approval.ts'
@@ -77,6 +77,8 @@ export interface SearchedBase {
   /** They made room for others, because a better part says nearly the same. */
   alike: FoundInBase[]
   without: WithoutMeaning | null
+  /** Documents of this version, at most a thousand, whose meaning is still being worked out. Until then they are found by their words alone. */
+  waiting: number
   /** The model that has read the best ones again. */
   sortedBy: string | null
   notSorted: NotSorted | null
@@ -113,7 +115,9 @@ export interface BaseSearchingParts extends AskParts {
   wakeSorting?(areaId: string): void
 }
 
-const NOTHING_FOUND = { mayNot: false, parts: [], more: false, isHeld: false, under: [], underCount: 0, least: 0, alike: [], without: null, sortedBy: null, notSorted: null, ms: 0 }
+const NOTHING_FOUND = { mayNot: false, parts: [], more: false, isHeld: false, under: [], underCount: 0, least: 0, alike: [], without: null, waiting: 0, sortedBy: null, notSorted: null, ms: 0 }
+
+const MOST_WAITING = 1_000
 
 export class BaseSearching {
   constructor(private readonly parts: BaseSearchingParts) {}
@@ -173,15 +177,16 @@ export class BaseSearching {
 
   /** What somebody finds in it, with their own rights. Only whoever may change the settings tries others. */
   async search(areaId: string, asker: Asker, id: string, { question, version, tries, signal, as, where, isForDecision = false, ...own }: AskedOfBase): Promise<SearchedBase> {
-    const { store, clock } = this.parts
-    const { edition, settings, day, reader, known, isHeld } = await store.inArea(areaId, async (tx) => {
+    const { store, clock, modelsOf } = this.parts
+    const { edition, settings, day, reader, known, isHeld, waiting } = await store.inArea(areaId, async (tx) => {
       const { base, may } = await baseFor(tx, asker, id, as === undefined || as === 'nobody' ? 'search' : 'set', { ...(as === 'nobody' && { orElse: 'set' }) })
       if (tries && !may.change) throw new BaseRefused('not_allowed', 'Only whoever may change this knowledge base tries other settings.')
       const edition = await editionFor(tx, base, may, version)
       const row = edition === base.startsAfter ? null : (await getVersion(tx, id, edition))!
       const day = await today(tx, clock)
       const reader = as === undefined ? readerOf(asker) : as === 'nobody' ? NO_READER : await this.readerAs(tx, base, asker, as.person, edition)
-      return { edition: edition === base.startsAfter ? 0 : edition, settings: tried(row ? row.settings : base.settings, tries), day, isHeld: isForDecision && row !== null && approvedOn(base, row, day) === null, reader, known: may.change ? await findKnownQuestion(tx, id, question.trim()) : null }
+      const model = modelsOf(areaId).meaning
+      return { edition: edition === base.startsAfter ? 0 : edition, settings: tried(row ? row.settings : base.settings, tries), day, isHeld: isForDecision && row !== null && approvedOn(base, row, day) === null, reader, known: may.change ? await findKnownQuestion(tx, id, question.trim()) : null, waiting: row && model !== null ? await countWithoutVectors(tx, { shelf: base.shelf, edition, model }, MOST_WAITING) : 0 }
     }, 'bases.may_search')
     const nothing = { known: known?.id ?? null, draft: null, notDrafted: null, ...NOTHING_FOUND }
     if (edition === 0) return { ...nothing, version: 0 }
@@ -189,13 +194,13 @@ export class BaseSearching {
     const limit = own.limit === undefined ? undefined : Math.min(own.limit, MOST_PARTS_ASKED)
     // before a base had settings, a person who did not say how got both ways
     const by = own.by ?? (settings === null ? 'both' : undefined)
-    const { answer, draft, notDrafted, limit: given } = await askBase(this.parts, { areaId, base: id, version: edition, settings, reader, question, day, isForDecision, isTry: tries !== undefined, ...(where && { where }), ...(by !== undefined && { by }), ...(limit !== undefined && { limit }), ...(signal && { signal }) })
+    const { answer, draft, notDrafted, limit: given, by: way } = await askBase(this.parts, { areaId, base: id, version: edition, settings, reader, question, day, isForDecision, isTry: tries !== undefined, ...(where && { where }), ...(by !== undefined && { by }), ...(limit !== undefined && { limit }), ...(signal && { signal }) })
     if (!answer) return { ...nothing, version: edition, draft, notDrafted }
     const numbers = [...answer.parts, ...answer.under, ...answer.alike].map(({ of }) => Number(of.about.version))
     const shown = shownFor(question, known?.marks ?? [], await store.inArea(areaId, (tx) => versionTimes(tx, id, [...new Set(numbers)]), 'bases.found'))
     const { underCount, without, sortedBy, notSorted, ms } = answer
     const { chosen } = choose(answer, given, isForDecision)
-    return { version: edition, mayNot: false, known: known?.id ?? null, parts: chosen.map(shown), more: answer.more || answer.parts.length > chosen.length, isHeld, under: answer.under.map(shown), underCount, least: (settings ?? EARLIER_SETTINGS).least, alike: answer.alike.map(shown), without, sortedBy, notSorted, draft, notDrafted, ms: Math.round(ms) }
+    return { version: edition, mayNot: false, known: known?.id ?? null, parts: chosen.map(shown), more: answer.more || answer.parts.length > chosen.length, isHeld, under: answer.under.map(shown), underCount, least: (settings ?? EARLIER_SETTINGS).least, alike: answer.alike.map(shown), without, waiting: way === 'words' || without !== null ? 0 : waiting, sortedBy, notSorted, draft, notDrafted, ms: Math.round(ms) }
   }
 
   /** For whom somebody can search: everybody with a role in the area, by name. Only for whoever may search as somebody else. */

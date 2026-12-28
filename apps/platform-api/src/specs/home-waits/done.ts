@@ -43,6 +43,8 @@ const DONE: Partial<Record<ProjectWaitKind, (tx: OrgTx, projectId: string, id: s
     select f.closed_by as by, f.closed_at as at from urgent_fixes f where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.id = ${id}`,
   contract_clause: (tx, projectId, id, { userId }) => tx.fragment`
     select a.accepted_by as by, a.accepted_at as at from demand_answers a where a.org_id = ${tx.orgId} and a.project_id = ${projectId} and a.demand_id = ${id} and a.owner_user_id = ${userId}`,
+  open_point: (tx, projectId, id) => tx.fragment`
+    select p.decided_by as by, p.decided_at as at from open_points p where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.id = ${id}`,
   question_set: (tx, projectId, id, { userId }) => tx.fragment`
     select s.closed_by as by, s.closed_at as at from question_sets s where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.id = ${id}
       and exists (select 1 from question_set_people p where p.org_id = s.org_id and p.set_id = s.id and p.user_id = ${userId})`,

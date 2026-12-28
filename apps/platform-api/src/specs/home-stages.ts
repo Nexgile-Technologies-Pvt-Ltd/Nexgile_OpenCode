@@ -181,9 +181,7 @@ async function readStages(env: StagesEnv, tx: OrgTx, projectId: string, reader: 
     await tx.named('specs.home.stage_begin')`savepoint home_stage`
     try {
       env.beforeStage?.(stage)
-      const value = await read()
-      await tx.named('specs.home.stage_end')`release savepoint home_stage`
-      return value
+      return await read()
     } catch (err) {
       await tx.named('specs.home.stage_undo')`rollback to savepoint home_stage`
       env.logger.warn('A number of a project home could not be counted', { event: 'specs.home.stage_failed', stage, project_id: projectId, err })

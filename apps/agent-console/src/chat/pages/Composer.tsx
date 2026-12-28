@@ -167,7 +167,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
     void go()
   }
   return (
-    <form onSubmit={submit} className="space-y-2">
+    <form onSubmit={submit} data-tour-at="ask" className="space-y-2">
       <NotTaken error={error} at={at} />
       {own.length > 0 && (
         <ul aria-label={t('chat.files')} className="max-h-60 space-y-2 overflow-y-auto">

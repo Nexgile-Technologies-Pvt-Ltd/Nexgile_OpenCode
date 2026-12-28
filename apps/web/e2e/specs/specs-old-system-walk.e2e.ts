@@ -214,12 +214,9 @@ test.describe('The whole way of an old system, with runner containers', () => {
 
       // 3. write: an amount, the start, one document with all rules, and its text
       await press(next(page, 'write start').getByRole('button', { name: w('next.write.button') }))
-      await press(page.locator('[data-recovery-press="budget"]'))
       await write(page.locator('[data-recovery-amount]'), '20')
       await press(page.locator('[data-recovery-save]'))
       await expect(dialog(page)).toHaveCount(0)
-      await press(page.locator('[data-recovery-press="start"]'))
-      await press(page.locator('[data-recovery-save]'))
       await expect(card(page, 'write')).toHaveAttribute('data-state', 'needs_you', { timeout: 600_000 })
       await looks('the rules that wait')
       await press(page.locator('[data-recovery-area-press="create"]').first())

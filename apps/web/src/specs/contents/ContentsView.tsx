@@ -13,9 +13,10 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_SELECT } from '../components/specs-styles'
 import { NothingFound } from '../help/NothingFound'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { contentsPath } from '../paths'
-import { phaseChoices, PHASE_FILTER_KEYS, TYPE_KEYS } from '../phase'
+import { phaseChoices, phaseFilterWords, TYPE_KEYS } from '../phase'
 import type { SpecsProblem } from '../specs-errors'
 import type { ContentsAgent } from './ask-agent'
 import { ContentsTable, type RowAction } from './ContentsTable'
@@ -58,6 +59,7 @@ export interface ContentsViewProps {
 
 export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, now, view, onView, onRetry, onNewSpec, onSetUp, agent = null, summary = null, downloads = null, download }: ContentsViewProps) {
   const { t } = useTranslation()
+  const documentName = useDocumentNames()
   const newScreens = useNewScreens()
   const [filter, setFilter] = useState<PartFilter>(NO_FILTER)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -143,7 +145,10 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
           </select>
           <select aria-label={t('specs.contents.filter.state')} value={filter.phase} onChange={(event) => change({ phase: event.target.value as PartFilter['phase'] })} className={`${SPECS_SELECT} h-9`} data-contents-state="">
             <option value="all">{t('specs.contents.filter.allStates')}</option>
-            {phases.map((p) => <option key={p} value={p}>{t(PHASE_FILTER_KEYS[p])}</option>)}
+            {phases.map((p) => {
+              const words = phaseFilterWords(p, documentName)
+              return <option key={p} value={p}>{t(words.key, words.values)}</option>
+            })}
             <option value="finished">{t('specs.contents.finished')}</option>
           </select>
           {!noFolders && (

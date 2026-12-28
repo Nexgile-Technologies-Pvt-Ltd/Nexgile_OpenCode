@@ -21,6 +21,7 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { InDocumentMenu, type DocumentMenuEntry } from '../editor/document-menu'
 import { InFrame, useDocumentFrame, useFrameTabs } from '../editor/DocumentFrame'
 import { useOpenAtText } from '../editor/open-at-text'
+import { useRecordOpened } from '../home/recent'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useAgentContext } from '../agent/chat/drawer-state'
 import { FileDecisions } from '../old-specs/FileDecisions'
@@ -222,6 +223,7 @@ function MeetingOf(p: KnowledgeFileViewProps & { meeting: OpenMeeting | null }) 
           at={{ orgId: actions.orgId, projectId: p.projectId, fileId: file.id }}
           address={{ orgSlug: p.orgSlug, projectKey: p.projectKey }}
           client={p.client}
+          fileName={file.name}
           isTranscript={isTranscript(file)}
           hasRecording={canListen(file)}
           onDescribe={isImageFile(file) && actions.canManage ? describe : null}
@@ -252,6 +254,9 @@ function FileView(p: KnowledgeFileViewProps) {
   useAgentContext(file.status === 'ready' ? { context: { kind: 'knowledgeFile', fileId: file.id }, label: file.name } : null)
   // KB-3: a note from before the editor gets its document when somebody opens it, and is written here from then on
   const isOldNote = file.kind === 'note' && file.status !== 'uploading' && !p.isPart
+  // "Go on where you were" on the home. A note is remembered as the document that it is or becomes
+  const userId = useSession().session?.user.id
+  useRecordOpened(userId && !isOldNote ? { userId, orgId: actions.orgId, projectId: p.projectId } : null, { kind: 'file', id: file.id, label: file.name })
   const asked = useRef<string | null>(null)
   useEffect(() => {
     if (!isOldNote || asked.current === file.id) return
@@ -343,9 +348,9 @@ function NoteView(p: KnowledgeFileViewProps & { documentId: string }) {
         {!file.private && <FileDecisions key={`decided:${file.id}`} orgId={actions.orgId} orgSlug={p.orgSlug} projectId={p.projectId} projectKey={p.projectKey} fileId={file.id} client={client} />}
         <MeetingOf {...p} meeting={meeting} />
         {note.status === 'loading' && waits}
-        {note.status === 'error' && <SpecsProblemNotice problem={knowledgeProblem(note.error)} onRetry={() => void load(false)} />}
+        {note.status === 'error' && <SpecsProblemNotice problem={knowledgeProblem(note.error)} onRetry={() => void load(false)} comesBack={() => load(true)} />}
         {(note.status === 'notFound' || note.status === 'ended') && <p className="text-label-sm">{t('specs.knowledge.notePage.ended')}</p>}
-        {note.status === 'ready' && <Suspense fallback={<>{ownBar}{waits}</>}><NoteEditor note={note.value} documentId={documentId} onRightsChanged={() => void load(true)} bar={bar} /></Suspense>}
+        {note.status === 'ready' && <Suspense fallback={<>{ownBar}{waits}</>}><NoteEditor note={note.value} documentId={documentId} onRightsChanged={() => void load(true)} bar={bar} openedIn={p.projectId} /></Suspense>}
         {p.below}
       </div>
     </>
@@ -421,14 +426,14 @@ function FileTabs({ file, row }: { file: KnowledgeFileDetail['file']; row: FileR
 }
 
 /** The file of the address is being read, or it is not there for this person, or not any more. `name`: what the tree calls it. */
-export function NoFile({ open, name, orgSlug, projectKey, headingRef, onRetry }: { open: Exclude<OpenFile, { state: 'ready' }>; name: string | null; orgSlug: string; projectKey: string; headingRef: Ref<HTMLHeadingElement>; onRetry(): void }) {
+export function NoFile({ open, name, orgSlug, projectKey, headingRef, onRetry, comesBack }: { open: Exclude<OpenFile, { state: 'ready' }>; comesBack(): Promise<unknown>; name: string | null; orgSlug: string; projectKey: string; headingRef: Ref<HTMLHeadingElement>; onRetry(): void }) {
   const { t } = useTranslation()
   const title = (open.state === 'gone' ? open.name : name) ?? t(open.state === 'loading' ? 'specs.knowledge.file.opening' : 'specs.knowledge.file.title')
   return (
     <>
       <InFrame part="bar"><PageBar title={title} headingRef={headingRef} /></InFrame>
       {open.state === 'loading' && <SkeletonRows rows={6} label={t('specs.knowledge.file.opening')} />}
-      {open.state === 'failed' && <SpecsProblemNotice problem={specsProblem(open.error)} onRetry={onRetry} />}
+      {open.state === 'failed' && <SpecsProblemNotice problem={specsProblem(open.error)} onRetry={onRetry} comesBack={comesBack} />}
       {open.state === 'gone' && (
         <div data-knowledge-file-gone="">
           <EmptyWays icon={CircleHelp} heading={t('specs.knowledge.page.gone.title')} sentence={t('specs.knowledge.page.gone.text')} main={{ label: t('specs.knowledge.page.gone.back'), href: knowledgePath(orgSlug, projectKey) }} />

@@ -65,8 +65,10 @@ import { STUDIO_CONTENT_RULES_ROUTES } from './schemas/studio-content-rules.ts'
 import { STUDIO_RULE_TRY_ROUTES } from './schemas/studio-rule-tries.ts'
 import { STUDIO_CASE_TEST_ROUTES } from './schemas/studio-case-tests.ts'
 import { STUDIO_TREND_ROUTES } from './schemas/studio-test-trend.ts'
+import { STUDIO_CLASS_ROUTES } from './schemas/studio-classes.ts'
 import { STUDIO_JUDGE_ROUTES } from './schemas/studio-judges.ts'
 import { STUDIO_ROUND_ROUTES } from './schemas/studio-rounds.ts'
+import { STUDIO_SYSTEMS_ROUTES } from './schemas/studio-systems.ts'
 import { STUDIO_TRIAL_ROUTES, TRIAL_OPERATOR_ROUTES } from './schemas/studio-trials.ts'
 import { STUDIO_TABLES_ROUTES } from './schemas/studio-tables.ts'
 import { STUDIO_TEXT_ROUTES } from './schemas/studio-texts.ts'
@@ -80,6 +82,7 @@ import { STUDIO_RELEASE_ROUTES } from './schemas/studio-releases.ts'
 import { STUDIO_TESTS_ROUTES } from './schemas/studio-tests.ts'
 import { STUDIO_TRIES_ROUTES } from './schemas/studio-tries.ts'
 import { STUDIO_TRY_FILE_ROUTES } from './schemas/studio-try-files.ts'
+import { STUDIO_TOUR_ROUTES } from './schemas/studio-tours.ts'
 import { STUDIO_TRY_PIN_ROUTES } from './schemas/studio-try-pins.ts'
 import { SPECS_ROUTES } from './schemas/specs.ts'
 import { SETUP_HANDOVER_ROUTES } from './schemas/setup-handovers.ts'
@@ -433,10 +436,12 @@ export const ROUTES = {
   ...STUDIO_TREND_ROUTES,
   ...STUDIO_JUDGE_ROUTES,
   ...STUDIO_ROUND_ROUTES,
+  ...STUDIO_CLASS_ROUTES,
   ...STUDIO_TRIAL_ROUTES,
   ...TRIAL_OPERATOR_ROUTES,
   ...STUDIO_CONTENT_RULES_ROUTES,
   ...STUDIO_RULE_TRY_ROUTES,
+  ...STUDIO_SYSTEMS_ROUTES,
   ...STUDIO_TABLES_ROUTES,
   ...STUDIO_MAP_ROUTES,
   ...STUDIO_PROJECT_ROUTES,
@@ -446,6 +451,7 @@ export const ROUTES = {
   ...STUDIO_TESTS_ROUTES,
   ...STUDIO_TRIES_ROUTES,
   ...STUDIO_TRY_FILE_ROUTES,
+  ...STUDIO_TOUR_ROUTES,
   ...STUDIO_TRY_PIN_ROUTES,
 } as const
 

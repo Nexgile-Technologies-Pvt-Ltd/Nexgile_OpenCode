@@ -35,11 +35,14 @@ import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { workflowOfNote } from '../notes/model'
 import { useNotes } from '../notes/use-notes'
-import { studioProjectPath } from '../paths'
+import { studioProjectPath, studioRuntimesPath } from '../paths'
 import { useNameInTitle } from '../project/title'
+import { useJoinedMarks, useScoreMarks } from '../classes/ScoreMarks'
 import { usePinMarks } from '../try/Pins'
 import { usePins } from '../try/use-pins'
 import type { ProjectViewProps } from '../project/views'
+import type { Company } from '../ready/company-fields'
+import { ownIn } from '../ready/own-choice'
 import { headFor, takeAction, takeStart } from '../ready/take'
 import type { Adding } from '../ready/TakeIn'
 import { whatOfName } from '../ready/standing'
@@ -61,13 +64,14 @@ import { RemoveDialog } from './RemoveDialog'
 import { StepPanel } from './StepPanel'
 import type { OnNew } from './ThingForm'
 import { ThingPanel } from './ThingPanel'
-import { nameOfThing, partWord, sameThing, thingOfName, titleOfThing, type Thing } from './things'
+import { nameOfThing, partWord, placeOfThing, sameThing, thingOfName, titleOfThing, valueOfThing, type Thing } from './things'
 import { deskOf, FileDeskContext } from '../given/kept-files'
 import { useEditing } from './use-editing'
 
 // The catalogue comes along only for whoever opens it
 const ReadyDialog = lazy(() => import('../ready/ReadyDialog').then(({ ReadyDialog: dialog }) => ({ default: dialog })))
 const NewTemplateDialog = lazy(() => import('./NewTemplateDialog').then(({ NewTemplateDialog: dialog }) => ({ default: dialog })))
+const OwnFieldsDialog = lazy(() => import('../ready/OwnFieldsDialog').then(({ OwnFieldsDialog: dialog }) => ({ default: dialog })))
 const NewConnection = lazy(() => import('../ready/NewConnection').then(({ NewConnection: dialog }) => ({ default: dialog })))
 
 const isWriting = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
@@ -121,7 +125,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const notesOf = useNotes({ client, projectId: project.id, files, model, workflows, workflow: shownId, picture, noteId: wantedNote, editing, asFile, go })
   const closeNotes = notesOf?.closePage
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
-  const marks = usePinMarks(usePins(client, params, true), model, shownId)
+  const marks = useJoinedMarks(usePinMarks(usePins(client, params, true), model, shownId), useScoreMarks({ client, projectId: project.id, model, workflow: shownId, picture }))
   const thing = thingOfName(wantedThing)
   const [panel, setPanel] = useState<Panel | null>(null)
   /** Where the person came from, the last one at the end. */
@@ -259,6 +263,10 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const [making, setMaking] = useState<{ part: PartName; use?: (id: string) => void; forWhat?: TemplateFor; problem: string | null } | null>(null)
   /** What of a ready connection is taken into the project (`../ready`). */
   const [taking, setTaking] = useState<{ wanted: Wanted; first?: What; use?: (id: string) => void; problem: string | null } | null>(null)
+  /** What Runtimes have said about the fields of the company stays as long as this page. */
+  const company = useMemo<Company>(() => ({ client, params, runtimesHref: studioRuntimesPath(org.slug), kept: new Map() }), [client, params, org.slug])
+  const ownFields = useMemo(() => (thing && (thing.part === 'reads' || thing.part === 'actions') ? ownIn(files, valueOfThing(files, thing), editing.systems) : null), [files, thing, editing.systems])
+  const [owning, setOwning] = useState<{ thing: Thing; problem: string | null } | null>(null)
   // The assistant proposed it, or the page for services led here
   const wantedReady = editing.hasConnections && !isLocked ? query.get('ready') : null
   useEffect(() => {
@@ -406,7 +414,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
         <FileDeskContext.Provider value={desk}>
           <ThingPanel
             key={nameOfThing(thing)} ref={heading} editing={editing} thing={thing} back={back} mapHref={mapHrefOf(thing)} onClose={closeThing} onOpen={(part, id) => { if (!sameThing(thing, { part, id })) openThing({ part, id }, thing) }}
-            onNew={onNew} onRemove={removeThing} onRenamed={(id) => renamedThing(thing, id)}
+            onNew={onNew} onRemove={removeThing} onOwnFields={ownFields ? () => setOwning({ thing, problem: null }) : null} onRenamed={(id) => renamedThing(thing, id)}
           />
         </FileDeskContext.Provider>
       )
@@ -516,7 +524,18 @@ export default function EditWorkflows({ project, version, files: saved, findings
           ))}
       {taking && (
         <Suspense>
-          <ReadyDialog files={files} wanted={taking.wanted} first={taking.first} hasWorkflow={shown !== undefined} problem={taking.problem} onAdd={take} onClose={() => setTaking(null)} />
+          <ReadyDialog files={files} company={company} wanted={taking.wanted} first={taking.first} hasWorkflow={shown !== undefined} problem={taking.problem} onAdd={take} onClose={() => setTaking(null)} />
+        </Suspense>
+      )}
+      {owning && ownFields && sameThing(owning.thing, thing) && (
+        <Suspense>
+          <OwnFieldsDialog
+            company={company} file={placeOfThing(owning.thing).file} value={valueOfThing(files, owning.thing)} title={titleOfThing(files, owning.thing)} about={ownFields} problem={owning.problem} onClose={() => setOwning(null)}
+            onChange={(commands) => {
+              const done = attempt(commands, t('studio.edit.did.changed', { field: t('studio.ready.own.title'), title: titleOfThing(files, owning.thing) }))
+              setOwning(done.ok ? null : { ...owning, problem: done.problem.message })
+            }}
+          />
         </Suspense>
       )}
       {leave && (

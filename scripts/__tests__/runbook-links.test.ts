@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { alertFiles, checkAlerts, headingAnchor, ISSUE_ID, promRuleFiles, readAlertFile, RUNBOOK_SECTIONS, runbookProblems } from '../../infra/observability/check-alerts.ts'
+import { ALERT_NUMBERS } from '../../packages/agent-runtime/src/alerts/rule.ts'
 import { readRunbooks } from '../runbooks/runbooks.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
@@ -30,6 +31,22 @@ describe('the repository', () => {
     expect(problems).toEqual([])
     for (const r of runbooks) expect([r.file, named.has(`docs/runbooks/${r.file}`)]).toEqual([r.file, r.alerts.length > 0])
   })
+})
+
+test('the rules about agents and the alerts of the Runtime itself have the same numbers (OBS-4)', () => {
+  const { groups } = Bun.YAML.parse(readFileSync(join(ROOT, 'infra', 'observability', 'alerts', 'agents.yaml'), 'utf8')) as { groups: Array<{ rules: Array<{ alert?: string; expr: string; for?: string }> }> }
+  const rules = groups.flatMap((group) => group.rules)
+  /** The number behind the last comparison of a rule, and for how many minutes it has to hold. */
+  const numbersOf = (alert: string): [limit: number, minutes: number] => {
+    const { expr, for: lasts = '0m' } = rules.find((rule) => rule.alert === alert)!
+    return [Number(/[<>]=? (\d+)(?: \* \d+)?\s*$/.exec(expr.trim())![1]), Number(lasts.replace('m', ''))]
+  }
+  const { failed, approvalMinutes, scheduleMinutes, unknownActionMinutes, queue } = ALERT_NUMBERS
+  expect({ fail: numbersOf('AgentRunsFail'), waits: numbersOf('AgentApprovalWaits'), late: numbersOf('AgentScheduleLate'), unknown: numbersOf('AgentActionUnknown'), queue: numbersOf('AgentQueueLong') })
+    .toEqual({ fail: [failed.atLeast, 0], waits: [approvalMinutes * 60, 0], late: [scheduleMinutes * 60, 0], unknown: [unknownActionMinutes * 60, 0], queue: [queue.runs, queue.minutes] })
+  const share = rules.find(({ alert }) => alert === 'AgentRunsFail')!.expr
+  expect(share).toContain(`> ${failed.percent}\n`)
+  expect([...share.matchAll(/increase(\d+)h/g)].map(([, hours]) => Number(hours) * 60)).toEqual([failed.withinMinutes, failed.withinMinutes, failed.withinMinutes])
 })
 
 const RUNBOOK = RUNBOOK_SECTIONS.map((s) => `## ${s}\n\ntext\n`).join('\n')

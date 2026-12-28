@@ -175,9 +175,12 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
           join spec_documents t on t.org_id = l.org_id and t.project_id = l.project_id and t.kind = 'feature' and t.deleted_at is null and t.id <> o.id and position('/features/' || t.name in l.href) > 0
         where o.whole
       ) z where ${taken}` },
-    // the other addresses of a text; reader.ts leaves out those that name a thing of the project
+    // the other addresses of a text; reader.ts leaves out those that name a thing of the project. One of a phase or of an open point, which
+    // are no things here, has its name
     { part: 'documents', from: DOCUMENTS, ways: START, sql: tx.fragment`
-      select o.r, 'source:' || l.id, 'refers_to', 'out', null::text, null::text, jsonb_build_object('link', true, 'id', l.id, 'kind', 'web', 'url', l.href)
+      select o.r, 'source:' || l.id, 'refers_to', 'out', null::text, null::text, jsonb_build_object('link', true, 'id', l.id, 'kind', 'web', 'url', l.href, 'label', coalesce(
+        (select h.name from spec_project_phases h where h.org_id = ${org} and h.project_id = l.project_id and l.href like '%/items/roadmap#phase-' || h.id),
+        (select 'OP-' || op.number || ' ' || op.title from open_points op where op.org_id = ${org} and op.project_id = l.project_id and l.href like ${`%/specs/${likeEscape(c.projectKey)}/open-points/OP-`} || op.number)))
       from own o join spec_document_links l on l.org_id = ${org} and l.document_id = o.id and l.kind = 'external' and l.href ~* '^https?://'
       where o.whole and o.w = 'start'` },
     // contradictions: an open point that nobody decided, and two specs that want something else of one rule

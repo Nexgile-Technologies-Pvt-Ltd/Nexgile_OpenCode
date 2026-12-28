@@ -68,7 +68,7 @@ export function StepList({ message, steps = NO_STEPS, place, onRead, helper, onF
     <div className="min-w-0 border-s border-border ps-3 text-foreground/80" data-answer-steps="">
       {shown.length > 0 && (
         // a long list scrolls in itself, so that the answer under it is not far
-        <ol aria-label={t(helper === undefined ? 'specs.agent.chat.progress.steps' : 'specs.agent.chat.helpers.steps')} tabIndex={0} className={`max-h-80 min-w-0 overflow-y-auto overscroll-contain rounded-sm pe-1 ${PRESSED}`}>
+        <ol aria-label={t(helper === undefined ? 'specs.agent.chat.progress.steps' : 'specs.agent.chat.helpers.steps')} tabIndex={0} className={`relative max-h-80 min-w-0 overflow-y-auto overscroll-contain rounded-sm pe-1 ${PRESSED}`}>
           {shown.map((step) => <Step key={step.position} message={message} step={step} place={place} by={helper === undefined && step.helper ? titles.get(step.helper) : undefined} onFollow={onFollow} />)}
         </ol>
       )}

@@ -17,12 +17,21 @@ const SECTIONS = new Set(['thead', 'tbody', 'tfoot'])
 const numberOf = (written: string | undefined): number => Math.max(1, Number.parseInt(written ?? '1', 10) || 1)
 const HIDDEN = /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|font-size\s*:\s*0(?:[a-z%]*)?\s*(?:;|$|!)|opacity\s*:\s*0(?:\.0+)?\s*(?:;|$|!))/i
 
-export function addHtml(html: string, blocks: Blocks): void {
+type Attributes = Readonly<Record<string, string>>
+/** Which part of a page counts. */
+export interface OfPage {
+  /** What stands in none of these is left out. Without it, everything counts. */
+  isIn?(name: string, attributes: Attributes): boolean
+  /** What stands in one of these is left out, such as a menu. */
+  isOut?(name: string, attributes: Attributes): boolean
+}
+
+export function addHtml(html: string, blocks: Blocks, { isIn, isOut }: OfPage = {}): void {
   let text = ''
   let level: number | undefined
   /** How many of the open elements hide what is in them; each open element says whether it is one. */
-  let hidden = 0
-  const open: Array<{ isHidden: boolean; isStruck: boolean }> = []
+  let hidden = isIn ? 1 : 0
+  const open: Array<{ isHidden: boolean; isStruck: boolean; isIn: boolean }> = []
   let preformatted = 0
   let quoted = 0
   let struckOut = 0
@@ -37,11 +46,13 @@ export function addHtml(html: string, blocks: Blocks): void {
   }
   const parser = new Parser({
     onopentag(name, attributes) {
-      const isHidden = SKIPPED.has(name) || 'hidden' in attributes || HIDDEN.test(attributes.style ?? '')
+      const isHidden = SKIPPED.has(name) || 'hidden' in attributes || HIDDEN.test(attributes.style ?? '') || isOut?.(name, attributes) === true
+      const isInside = isIn?.(name, attributes) === true
       const isStruck = STRUCK.has(name) || LINE_THROUGH.test(attributes.style ?? '') || (struckClasses.size > 0 && (attributes.class ?? '').split(/\s+/).some((one) => struckClasses.has(one)))
-      open.push({ isHidden, isStruck })
+      open.push({ isHidden, isStruck, isIn: isInside })
       if (name === 'style') rules = ''
       if (isHidden) hidden++
+      if (isInside) hidden--
       if (hidden > 0) return
       if (name === 'br') text += '\n'
       else if (name === 'img' && attributes.alt) text += ` [picture: ${plainWords(attributes.alt)}] `
@@ -64,7 +75,7 @@ export function addHtml(html: string, blocks: Blocks): void {
       text += struckOut > 0 ? struck(words) : words
     },
     onclosetag(name) {
-      const { isHidden: wasHidden = false, isStruck = false } = open.pop() ?? {}
+      const { isHidden: wasHidden = false, isStruck = false, isIn: wasIn = false } = open.pop() ?? {}
       if (name === 'style' && rules !== null) {
         for (const rule of rules.split('}')) {
           const [names, look] = rule.split('{').slice(-2)
@@ -84,6 +95,7 @@ export function addHtml(html: string, blocks: Blocks): void {
         if (/^h[1-6]$/.test(name)) level = undefined
       }
       if (wasHidden) hidden--
+      if (wasIn) hidden++
     },
   })
   parser.write(html)

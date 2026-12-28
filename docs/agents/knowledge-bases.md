@@ -183,6 +183,7 @@ A base says itself how it is searched, so that no package has to be changed for 
 `POST …/search` answers a person as an agent would be answered, and says why: for each part its `number` in the document, its `score`, by what it was found and at which place, and the `words` of the question that stand in it. `under` holds the parts that the lowest score keeps away.
 
 - **As another person** (`as: {"person": "<id>"}`): the owner and an administrator see what somebody else finds, with the rights and the roles of that person now. `GET …/people` names whom they can choose. The record of the area says who has looked as whom, and never the question. `as: "nobody"` finds what an agent finds that works for nobody, and everybody who may search can ask so.
+- **Right after a change:** a new document is found by its words at once, and by its meaning as soon as the model has read it. `waiting` says how many documents of the version still wait for that.
 - **As a read of a package does it:** `isForDecision` for a read with `use: decide`, and `where` for its conditions.
 - **What did the agent find?** `GET …/runs/<run>/searches/<receipt>` says what a run has asked: the question, the version of then, the settings of the package and for whom. With these the same search finds the same parts, also after the documents have changed. Conditions that hang on a field of the case are named only, because the record does not keep the values. Whoever may not see what the search has answered does not see the question either.
 
@@ -216,12 +217,12 @@ There are four ways to get one:
 | `first` | It is the first one |
 | `wrong` | A part that somebody has marked as wrong is among the first five |
 | `gone`, `notMarked` | They do not count: the text is not there any more, or nobody has marked a right part |
-| `lacking` | A model did not answer while they were asked, so they may do better another time |
+| `lacking` | A model did not answer while they were asked, or the meaning of some documents was still being worked out, so they may do better another time |
 | `p50`, `p95` | Milliseconds in which half of the searches, and 95 of 100, were over. A vector or a draft that is remembered counts with the time that it took when it was made |
 
 - `GET …/measurements/<number>` shows what each question found with each of the settings. `?only=missed`, `lost`, `won`, `gone` or `wrong` narrows it. `GET …/measurements/<number>/file` is the same as a table. **Whoever counts its rows gets the numbers above.**
 - **A question whose right part only some may read** is asked as one of them, so that a right does not look like a bad search.
-- **By itself:** when another version answers, it is measured as soon as nobody has changed the base for a minute and its meaning is read. When more questions have lost their right part than won it, the base says `worse` and its owner gets one email. It names the base and no question.
+- **By itself:** when another version answers, it is measured as soon as nobody has changed the base for a minute and its meaning is read. When more questions have lost their right part than won it, the base says `worse` and its owner gets one email. It names the base and no question. When somebody has measured this version before its meaning was read, it is measured by itself all the same.
 - **It may stop at any moment** (`POST …/measurements/<number>/stop`, a stop of the area, a restart). What was measured stays, a restart goes on with the rest, and nothing is asked twice.
 - The last 30 measurements of a base are kept.
 

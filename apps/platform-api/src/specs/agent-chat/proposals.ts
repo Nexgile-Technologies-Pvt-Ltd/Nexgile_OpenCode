@@ -436,7 +436,8 @@ export async function createProposedDocument(
     return { type: 'product', id: page.id, specId: null, specSlug: null, name: page.name }
   }
   const name = proposal.name ?? ''
-  const scope = proposal.scope ?? 'overview'
+  const featureId = proposal.documentType === 'system_design' ? await featureOfProposedDesign(tx, projectId, proposal) : null
+  const scope = featureId ? 'feature' : (proposal.scope ?? 'overview')
   const hasSections = agentChatDocumentSections(proposal.markdown).length > 0
   const doc = await createProjectDoc(
     tx,
@@ -444,7 +445,7 @@ export async function createProposedDocument(
     person,
     projectId,
     proposal.documentType === 'system_design'
-      ? { kind: 'system_design', name, title: proposal.title, scope, ...(hasSections ? { compose: (start: string) => designStartFor(scope, start, proposal.markdown) } : {}) }
+      ? { kind: 'system_design', name, title: proposal.title, scope, ...(featureId ? { featureId } : {}), ...(hasSections ? { compose: (start: string) => designStartFor(scope, start, proposal.markdown) } : {}) }
       : // GRN-1.2: a feature document gets its sections from the proposal's suggestions, not twice; so does a design
         proposal.documentType === 'feature'
         ? { kind: 'feature', name, title: proposal.title, titleOnly: true }
@@ -462,6 +463,9 @@ export async function createProposedDocument(
     // still at the top: an answer's proposals are in the order its tool calls ended, so Create may come child first
     const early = answer.filter((p) => p.kind === 'document' && p.id !== proposal.id && p.documentType === 'feature' && p.parent === name && p.applied?.created?.type === 'feature')
     await placeEarlyChildren(tx, s, person, projectId, early.map((p) => p.applied!.created!.id), doc.id)
+    // MAP-4: and the answer's design of it, created before it, becomes its design
+    const design = answer.find((p) => p.kind === 'document' && p.applied?.created?.type === 'system_design' && isDesignOf(p, { name, title: proposal.title }))
+    if (design) await becomesDesignOf(tx, s, person, design.applied!.created!.id, doc.id)
     // and the answer's spec of the same name, created before it, changes it
     const sameTitle = (title: string) => title.trim().toLowerCase() === proposal.title.trim().toLowerCase() || projectDocNameOf(title) === name
     for (const p of answer) {
@@ -473,6 +477,35 @@ export async function createProposedDocument(
   }
   if (proposal.folder) await inFolder(tx, s, person, projectId, proposal.folder, { kind: 'document', id: doc.id })
   return { type: proposal.documentType, id: doc.id, specId: null, specSlug: null, name: doc.name }
+}
+
+type ProposedDesign = Pick<DocumentProposal, 'documentType' | 'scope' | 'name' | 'title'>
+
+/**
+ * Whether a proposed design is the one of this feature. Reverse engineering (its skill, step 7) writes one design for each feature of its
+ * tree, which it calls `<name>-design` and "<title> design", of the scope Module: that is how the feature works inside (MAP-4).
+ */
+const isDesignOf = (design: ProposedDesign, feature: { name: string; title: string }): boolean =>
+  design.documentType === 'system_design' && design.scope === 'module' && (design.name === `${feature.name}-design` || design.title.trim().toLowerCase() === `${feature.title.trim()} design`.toLowerCase())
+
+/** The feature of the project that a proposed design is about, while that has no design yet; the one with its name goes first. */
+async function featureOfProposedDesign(tx: OrgTx, projectId: string, design: ProposedDesign): Promise<string | null> {
+  if (design.scope !== 'module') return null
+  const [feature] = await tx.named('specs.agent_chat.design_feature')<{ id: string }>`
+    select f.id from spec_documents f
+    where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.spec_id is null and f.kind = 'feature' and f.deleted_at is null and f.retired_at is null
+      and (f.name || '-design' = ${design.name ?? ''} or lower(trim(f.title)) || ' design' = lower(${design.title.trim()}))
+      and not exists (select 1 from spec_documents d where d.org_id = f.org_id and d.design_feature_id = f.id and d.deleted_at is null)
+    order by f.name || '-design' = ${design.name ?? ''} desc, f.created_at, f.id
+    limit 1`
+  return feature?.id ?? null
+}
+
+/** A design that was created before its feature becomes the design of it; one that is gone, or that a person made something else of, stays as it is. */
+async function becomesDesignOf(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor, designId: string, featureId: string): Promise<void> {
+  const [design] = await tx.named('specs.agent_chat.early_design')<{ id: string }>`
+    select id from spec_documents where org_id = ${tx.orgId} and id = ${designId} and kind = 'system_design' and design_scope = 'module' and deleted_at is null and retired_at is null`
+  if (design) await updateProjectDoc(tx, s.specs, person, designId, { scope: 'feature', featureId })
 }
 
 /** DOC-7: into the folder the card names. While the folders are turned off the document is made all the same and stands in none. */

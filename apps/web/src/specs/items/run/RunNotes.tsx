@@ -3,7 +3,7 @@
  * item and on the run's page (CWK-2). `RunWays` are the buttons that go with them.
  */
 import { useTranslation } from 'react-i18next'
-import type { CloudRun } from '@nexgile/platform-client'
+import { CLOUD_RUN_AI_WAITS, cloudRunAiWait, type CloudRun } from '@nexgile/platform-client'
 import { formatList } from '../../../format'
 import { PRIMARY_BUTTON_CLASS } from '../../../pages/page-parts'
 import { AnswerMarkdown } from '../../agent/chat/AnswerMarkdown'
@@ -28,6 +28,7 @@ export function RunNotes({ orgSlug, projectKey, run, now }: RunNotesProps) {
   const trust = trustHref(orgSlug, projectKey, run)
   const resume = resumeHref(orgSlug, run)
   const held = waitsForRoom(run)
+  const wait = cloudRunAiWait(run)
   return (
     <>
       {run.statusSync === 'off' && <p className="text-label-sm" data-run-status-by-people="">{t('specs.cloudRun.panel.statusByPeople')}</p>}
@@ -36,6 +37,12 @@ export function RunNotes({ orgSlug, projectKey, run, now }: RunNotesProps) {
           <p className="font-medium">{t(end)}</p>
           {trust ? <p className="text-foreground/70">{t('specs.cloudRun.panel.trustHint')}</p> : run.errorMessage && run.errorMessage !== t(end) && <p className="whitespace-pre-line break-words text-foreground/70">{run.errorMessage}</p>}
           {resume && <p className="text-foreground/70">{t('specs.cloudRun.panel.resumeHint')}</p>}
+        </div>
+      )}
+      {wait && (
+        <div className="flex flex-col gap-1 text-label-sm" data-run-tries-again={wait}>
+          <p className="font-medium">{t(CLOUD_RUN_AI_WAITS[wait])}</p>
+          {run.errorMessage && <p className="whitespace-pre-line break-words text-foreground/70">{run.errorMessage}</p>}
         </div>
       )}
       {run.status === 'finished' && run.mode === 'chat' && <p className="text-label-sm" data-run-answered="">{t('specs.cloudRun.panel.answered')}</p>}

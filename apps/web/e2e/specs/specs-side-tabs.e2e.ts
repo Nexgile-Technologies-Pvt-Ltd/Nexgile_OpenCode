@@ -66,6 +66,15 @@ ${extra}`
 
 const ready = (page: Page) => page.locator('[data-editor-ready="true"]')
 const tab = (page: Page, name: SideTab) => page.locator(`[data-frame-tab="${name}"]`)
+/** The tabs whose word does not fit in the room that it has. Where a tab is a picture, its word is for who hears the page. */
+const wordsCut = (page: Page) =>
+  page.locator('[data-frame-tab]').evaluateAll((all) =>
+    all.filter((each) => {
+      const words = each.querySelector<HTMLElement>('.frame-tab-words')!
+      const isCut = getComputedStyle(words).position !== 'absolute' && words.scrollWidth > words.clientWidth
+      return isCut || each.scrollWidth > each.clientWidth + 1
+    }).map((each) => each.textContent),
+  )
 const count = (page: Page, name: SideTab) => tab(page, name).locator('.frame-mark-count')
 const isUnsent = (page: Page, name: SideTab) => tab(page, name).locator('[data-tab-unsent]')
 const section = (page: Page, id: string) => page.locator(`[data-side-section="${id}"]`)
@@ -191,6 +200,9 @@ test.describe('the four tabs beside a document', () => {
     // A version of somebody else is new until the person looks; their own is not
     await clientOf(team, team.people[EDDIE]).call('specs.versions.create', { params: { orgId: team.orgId, documentId: documents.requirements! }, body: { name: 'Before the review' } })
     await expect(tab(page, 'history').locator('[data-tab-new]')).toBeVisible({ timeout: 20_000 })
+    // two marks take their room from the space around the words, and not from the words
+    expect(await wordsCut(page)).toEqual([])
+    for (const name of SIDE_TABS) expect((await tab(page, name).locator('.frame-tab-words').boundingBox())!.width, name).toBeGreaterThan(20)
     await showTab(page, 'history')
     await expect(section(page, 'history')).toContainText('Before the review')
     await expect(tab(page, 'history').locator('.frame-mark')).toHaveCount(0)
@@ -262,6 +274,15 @@ test.describe('the four tabs beside a document', () => {
         await expect(question(page)).toBeInViewport({ ratio: 1, timeout: 20_000 })
         await expect(send).toBeInViewport({ ratio: 1 })
         await expect(page.locator('[data-chat-skill-suggestion]').first()).toBeInViewport({ ratio: 1 })
+        // a suggested skill is a part of a question that is still to be written: the box is there for it, and says so
+        const suggested = page.locator('[data-chat-skill-suggestion]').first()
+        await suggested.click()
+        await expect(suggested).toHaveAttribute('aria-pressed', 'true')
+        await expect(question(page)).toBeFocused()
+        await expect(question(page)).toHaveAttribute('placeholder', en('specs.agent.chat.skills.placeholder', { title: (await suggested.textContent())!.trim() }))
+        await expect(send).toBeDisabled()
+        await suggested.click()
+        await expect(page.locator('[data-chat-skill]')).toHaveCount(0)
         // the starts of a new chat scroll above it, and the last of them can be read whole
         const [all, before] = [await boxOf(chat), await boxOf(dock)]
         expect(Math.abs(all.y + all.height - before.y - before.height)).toBeLessThanOrEqual(1)
@@ -664,7 +685,7 @@ test.describe('the four tabs beside a document', () => {
       await expect(page.locator(`#${CSS_ID(await tab(page, name).getAttribute('aria-controls'))}`)).toBeVisible()
     }
     // The words of the tabs are whole at the first width, and at the smallest each still has its name
-    const cut = () => page.locator('[data-frame-tab]').evaluateAll((all) => all.filter((each) => each.scrollWidth > each.clientWidth + 1).map((each) => each.textContent))
+    const cut = () => wordsCut(page)
     expect(await cut()).toEqual([])
     const separator = page.locator('[data-frame-separator="panel"]')
     await separator.focus()

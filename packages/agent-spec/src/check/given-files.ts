@@ -58,7 +58,7 @@ function sentences({ part, id }: Receiver, field: string, isInText: boolean): { 
     case 'workflows': return { message: `${gets} No agent in it can read the file.`, fix: `Write ${declare}, and for the field of the agent that gets it there.` }
     case 'rules': return { message: `${gets} A rule cannot open it.`, fix: `Let an agent read the file in a step before, and give the rule its answer ${HERE}. Or write ${declare}, when the rule only looks whether there is a file.` }
     case 'reads':
-    case 'actions': return { message: `${gets} The system that is called cannot open it.`, fix: `Take it out ${HERE}, or let an agent read the file and give its answer. Or write ${declare}, when the system shall only keep the number.` }
+    case 'actions': return { message: `${gets} The system that is called cannot open it.`, fix: `Write ${declare}. Then its call can send the file itself: over HTTP with "as: multipart", "as: file" or "${'$'}{input.${field}.base64}". Or let an agent read the file, and give its answer ${HERE}.` }
   }
 }
 

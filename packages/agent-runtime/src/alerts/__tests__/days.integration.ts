@@ -1,0 +1,189 @@
+/**
+ * Thirty made-up days of an area with one alert of each kind (OBS-4). Beside each trouble that should be told stand others that are none: too few, too short,
+ * tests, what a person did on purpose, values that jump around their limit. Whatever is told and does not stand here is a mistake.
+ */
+import { afterAll, beforeAll, expect, test } from 'bun:test'
+import type { BudgetToSee } from '../../budgets/index.ts'
+import { ALERT_KINDS, ALERT_NUMBERS, type AlertKind } from '../index.ts'
+import { AlertsWorld, MINUTE } from './world.ts'
+
+let w: AlertsWorld
+beforeAll(async () => {
+  w = await AlertsWorld.open('2026-12-01T00:00:00.000Z')
+})
+afterAll(() => w?.close())
+
+/** `5 14:30` is the fifth of December. All times are UTC; the area is one hour ahead. */
+const timeOf = (text: string): Date => new Date(`2026-12-${text.split(' ')[0]!.padStart(2, '0')}T${text.split(' ')[1] ?? '00:00'}:00.000Z`)
+const dayOf = (day: number): string => `2026-12-${String(day).padStart(2, '0')}`
+const plus = (at: Date, minutes: number): Date => new Date(at.getTime() + minutes * MINUTE)
+
+type Deed = (at: Date) => unknown
+interface Month {
+  when: Record<string, unknown>
+  forMinutes?: number
+  /** What every day brings, at this time. */
+  daily?: [time: string, deed: (at: Date, day: number) => unknown]
+  does: Array<[time: string, deed: Deed]>
+  /** What is told: when the first message goes out, and when the last. Null: it still lasts at the end. */
+  told: Array<[about: Record<string, string>, opened: string, over: string | null]>
+}
+
+const budget = (percent: number): Deed => () => {
+  w.budgets = [{ id: 'month', budget: {}, what: 'money', window: { start: timeOf('1'), end: timeOf('31') }, all: { subject: '', name: null, used: String(percent * 5), limit: '500' }, each: null } as unknown as BudgetToSee]
+}
+const runs = (done: number, failed: number, more: { isTest?: boolean; canceled?: number } = {}): Deed => (at) => w.ended(at, { done, failed, ...more })
+const slow = (seconds: number, workflow: string): Deed => async (at) => {
+  // it worked for so long, and is over now
+  await w.over(await w.begun(new Date(at.getTime() - seconds * 1000), 'running', workflow), at, seconds * 1000)
+}
+const says = (how: 'away' | 'refused' | 'yes', name = 'orders'): Deed => () => void w.connections.set(name, how)
+const queued = new Set<string>()
+const queue = (more: number): Deed => async (at) => {
+  for (; more > 0; more--) queued.add(await w.begun(at, 'queued', 'queue'))
+  for (const id of [...queued].slice(0, -more || 0)) {
+    await w.over(id, at, 0, 'canceled')
+    queued.delete(id)
+  }
+}
+
+const REFUNDS = { package: 'refunds', agent: 'clerk' }
+const MONTH: Record<AlertKind, Month> = {
+  runs_failed: {
+    when: { percent: ALERT_NUMBERS.failed.percent },
+    // the usual share of failed runs
+    daily: ['06:00', runs(97, 3)],
+    does: [
+      // a fifth of them, and yet only two
+      ['2 10:00', runs(8, 2)],
+      ['3 10:00', runs(40, 0)], ['3 10:20', runs(0, 4)],
+      // tests of a person, and runs that somebody stopped
+      ['7 10:00', runs(0, 30, { isTest: true })], ['7 11:00', runs(20, 0, { canceled: 30 })],
+      // around the limit: 6 %, a little less, more again. The runs of two hours before count no more
+      ['12 10:00', runs(94, 6)], ['12 10:30', runs(25, 0)], ['12 10:50', runs(0, 3)], ['12 11:20', runs(80, 5)],
+      ['25 23:30', runs(0, 5)],
+    ],
+    told: [[{}, '3 10:20', '3 11:20'], [{}, '12 10:00', '12 12:20'], [{}, '25 23:30', '26 00:30']],
+  },
+  run_slow: {
+    when: { seconds: ALERT_NUMBERS.slowSeconds },
+    does: [
+      ...[1, 5, 9, 13, 28].map((day): [string, Deed] => [`${day} 09:00`, slow(29, 'refund')]),
+      ['4 09:00', slow(45, 'refund')], ['4 09:20', slow(20, 'refund')],
+      // one works for ten minutes, and waits for a person for two days after
+      ['17 12:00', async (at) => void (late = await w.begun(at, 'running', 'letter'))],
+      ['17 12:10', () => w.sql`update run_facts set worked_ms = 600000, working_since = null where run_id = ${late}`],
+      ['19 12:10', (at) => w.over(late, at, 600_000)],
+      ['21 09:00', (at) => w.begun(at, 'waiting', 'waits')],
+    ],
+    told: [[{ package: 'refunds', workflow: 'refund' }, '4 09:00', '4 10:00'], [{ package: 'refunds', workflow: 'letter' }, '17 12:01', '19 13:10']],
+  },
+  cost: {
+    when: { usd: '50.00', per: 'day' },
+    // on the 11th it is the limit itself
+    daily: ['08:00', (_, day) => w.cost(dayOf(day), day === 11 ? '50' : '31.5')],
+    does: [
+      ['14 15:00', () => w.cost(dayOf(14), '18.5')], ['14 16:00', () => w.cost(dayOf(14), '0.01')],
+      // the last hour of the day of the area
+      ['20 22:30', () => w.cost(dayOf(20), '40')],
+    ],
+    told: [[{}, '14 16:00', '14 23:00'], [{}, '20 22:30', '20 23:00']],
+  },
+  budget: {
+    when: { percent: ALERT_NUMBERS.budgetPercent },
+    does: [['2 08:00', budget(20)], ['9 08:00', budget(79.9)], ['10 08:00', budget(80)], ['15 08:00', budget(100)], ['18 08:00', budget(50)], ['30 08:00', budget(60)]],
+    told: [[{ budget: 'month' }, '10 08:00', '18 08:00']],
+  },
+  score: {
+    when: { under: ALERT_NUMBERS.scoreUnder },
+    // one bad day alone, on the 6th, and a whole week from the 15th on. A day counts when it is over, and two days together have to be under it
+    daily: ['21:00', (_, day) => w.scored(dayOf(day), 20, day === 6 ? 3.6 : day >= 15 && day <= 21 ? 2.5 : 4.6)],
+    does: [],
+    told: [[REFUNDS, '15 23:00', '23 23:00']],
+  },
+  connection_away: {
+    when: {}, forMinutes: ALERT_NUMBERS.connectionMinutes,
+    does: [
+      ['1 00:01', () => w.connection('orders')],
+      ['2 10:00', says('away')], ['2 10:09', says('yes')],
+      ['8 10:00', says('away')], ['8 16:00', says('yes')],
+      // it answers one time of three
+      ...Array.from({ length: 10 }, (_, turn): [string, Deed] => [`14 10:${String(turn * 3).padStart(2, '0')}`, says('away')]),
+      ...Array.from({ length: 10 }, (_, turn): [string, Deed] => [`14 10:${String(turn * 3 + 2).padStart(2, '0')}`, says('yes')]),
+      // nobody asks again with a sign-in that was refused, until somebody has given a new one
+      ['22 10:00', says('refused')], ['22 11:00', async () => { w.connections.set('orders', 'yes'); await w.test('orders') }],
+    ],
+    told: [[{ connection: 'orders' }, '8 10:10', '8 16:00'], [{ connection: 'orders' }, '22 10:10', '22 11:00']],
+  },
+  approval_waits: {
+    when: {}, forMinutes: ALERT_NUMBERS.approvalMinutes,
+    does: [
+      ['2 08:00', (at) => w.approval('quick', at)], ['3 07:30', (at) => w.decide('quick', at)],
+      ['8 08:00', (at) => w.approval('slow', at)], ['8 20:00', (at) => w.approval('second', at)], ['9 14:00', (at) => w.decide('slow', at)], ['9 15:00', (at) => w.decide('second', at)],
+      ['27 12:00', (at) => w.approval('other', at, 'legal')],
+    ],
+    told: [[{ role: 'finance-lead' }, '9 08:00', '9 14:00'], [{ role: 'legal' }, '28 12:00', null]],
+  },
+  schedule_late: {
+    when: {}, forMinutes: ALERT_NUMBERS.scheduleMinutes,
+    does: [
+      ['1 00:01', () => w.schedule('nightly', timeOf('3 02:00'))], ['3 02:05', () => w.schedule('nightly', timeOf('6 02:00'))],
+      ['6 03:00', () => w.schedule('nightly', timeOf('20 02:00'))],
+      // a person holds it: that is on purpose
+      ['19 12:00', (at) => w.schedule('nightly', timeOf('20 02:00'), at)],
+    ],
+    told: [[{ schedule: 'nightly' }, '6 02:15', '6 03:00']],
+  },
+  queue_long: {
+    when: { runs: 10 }, forMinutes: ALERT_NUMBERS.queue.minutes,
+    does: [
+      ['5 10:00', queue(12)], ['5 10:10', queue(-12)],
+      ['11 10:00', queue(12)], ['11 11:00', queue(-3)], ['11 11:20', queue(3)], ['11 12:00', queue(-12)],
+      // the area is held: then they wait because of that
+      ['24 10:00', () => void (w.isStopped = true)], ['24 10:01', queue(12)], ['24 11:00', queue(-12)], ['24 11:01', () => void (w.isStopped = false)],
+    ],
+    told: [[{}, '11 10:15', '11 12:00']],
+  },
+  ends_soon: {
+    when: { days: ALERT_NUMBERS.endsInDays },
+    // the last day of an agent is over at midnight of the area
+    does: [['1 00:01', () => w.lastDay('2026-12-23')], ['10 09:00', () => w.lastDay('2027-06-30')], ['12 09:00', () => w.lastDay('2027-03-01', 'other')]],
+    told: [[{ what: 'agent', package: 'refunds', agent: 'clerk' }, '9 23:00', '10 09:00']],
+  },
+  action_unknown: {
+    when: {}, forMinutes: ALERT_NUMBERS.unknownActionMinutes,
+    does: [['4 10:00', (at) => w.action('soon', at)], ['4 10:08', (at) => w.cleared('soon', at)], ['16 10:00', (at) => w.action('late', at)], ['16 18:00', (at) => w.cleared('late', at)]],
+    told: [[{}, '16 10:10', '16 18:00']],
+  },
+}
+let late = ''
+
+test('each kind comes when it should, and not when it should not', async () => {
+  for (const kind of ALERT_KINDS) {
+    const { when, forMinutes = 0 } = MONTH[kind]
+    w.rule(kind.replaceAll('_', '-'), { when: { kind, ...when }, forMinutes, tell: [{ by: 'email', roles: ['operator'] }], againMinutes: null })
+  }
+  const daily = Object.values(MONTH).flatMap(({ daily: each }) => (each ? Array.from({ length: 30 }, (_, day) => ({ at: timeOf(`${day + 1} ${each[0]}`), deed: (at: Date) => each[1](at, day + 1), isDaily: true })) : []))
+  const deeds = [...daily, ...Object.values(MONTH).flatMap(({ does }) => does.map(([time, deed]) => ({ at: timeOf(time), deed, isDaily: false })))].toSorted((a, b) => a.at.getTime() - b.at.getTime())
+  const told = Object.entries(MONTH).flatMap(([kind, month]) => month.told.map(([about, opened, over]) => ({ alert: kind.replaceAll('_', '-'), about, opened: timeOf(opened), over: over === null ? null : timeOf(over) })))
+  // every minute around whatever happens or should happen, and at most half an hour else
+  const near = [...deeds.filter(({ isDaily }) => !isDaily).map(({ at }) => at), ...told.flatMap(({ opened, over }) => [opened, ...(over ? [over] : [])])].map((at) => at.getTime())
+  const desk = w.desk()
+  for (const end = timeOf('31').getTime(); w.clock.at.getTime() < end;) {
+    while (deeds[0] && deeds[0].at <= w.clock.at) {
+      const { at, deed } = deeds.shift()!
+      await deed(at)
+    }
+    await w.step(desk)
+    const now = w.clock.at.getTime()
+    const next = Math.min(...near.map((at) => at - 6 * MINUTE).filter((from) => from > now))
+    w.later(near.some((at) => now >= at - 6 * MINUTE && now < at + 12 * MINUTE) ? MINUTE : Math.min(30 * MINUTE, next - now))
+  }
+  const found = await w.told()
+  const isNear = (is: Date | null, should: Date | null): boolean => (is === null || should === null ? is === should : is >= should && is <= plus(should, 2))
+  const strange = found.filter((one) => !told.some(({ alert, about, opened, over }) => alert === one.alert && Bun.deepEquals(about, one.about) && isNear(one.opened, opened) && isNear(one.over, over)))
+  expect(strange).toEqual([])
+  expect(found.length).toBe(told.length)
+  // one message for its beginning and one for its end
+  expect(w.mails.length).toBe(told.length + told.filter(({ over }) => over !== null).length)
+}, 600_000)

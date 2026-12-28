@@ -130,6 +130,95 @@ tests:
               description: 'In the area sales, it is late by 16m 0s.'
               runbook_url: docs/runbooks/agent-watch-stopped.md#a-schedule-is-late
 
+  # Finance: 200 runs in the first hour are fine. From minute 80 on every tenth fails, one in ten minutes, so the third one
+  # comes at minute 100, and then 3 of the 120 of this hour are only 2.5 %. From minute 120 on each second one fails. The
+  # Runtime is updated at minute 130, and for some minutes the old version stands beside the new one. Sales: two of four
+  # fail, which are too few. Service: many are canceled, and none fails. Letters: the first runs that there ever were fail.
+  - interval: 1m
+    input_series:
+      - series: 'nexgile_runs_finished_total{nexgile_area="finance",nexgile_workflow="refund",nexgile_result="done",service_version="1"}'
+        values: '0+2x120 240+1x14 stale'
+      - series: 'nexgile_runs_finished_total{nexgile_area="finance",nexgile_workflow="refund",nexgile_result="done",service_version="2"}'
+        values: '_x130 250+1x70'
+      - series: 'nexgile_runs_finished_total{nexgile_area="finance",nexgile_workflow="refund",nexgile_result="failed",service_version="1"}'
+        values: '_x79 1x9 2x9 3x20 4+1x14 stale'
+      - series: 'nexgile_runs_finished_total{nexgile_area="finance",nexgile_workflow="refund",nexgile_result="failed",service_version="2"}'
+        values: '_x130 13+1x70'
+      - series: 'nexgile_runs_finished_total{nexgile_area="sales",nexgile_workflow="refund",nexgile_result="done",service_version="1"}'
+        values: '0x59 2x140'
+      - series: 'nexgile_runs_finished_total{nexgile_area="sales",nexgile_workflow="refund",nexgile_result="overdue",service_version="1"}'
+        values: '0x59 2x140'
+      - series: 'nexgile_runs_finished_total{nexgile_area="service",nexgile_workflow="refund",nexgile_result="canceled",service_version="1"}'
+        values: '0+5x200'
+      - series: 'nexgile_runs_finished_total{nexgile_area="service",nexgile_workflow="refund",nexgile_result="done",service_version="1"}'
+        values: '0+1x200'
+    alert_rule_test:
+      - { eval_time: 79m, alertname: AgentRunsFail, exp_alerts: [] }
+      - { eval_time: 119m, alertname: AgentRunsFail, exp_alerts: [] }
+      - eval_time: 133m
+        alertname: AgentRunsFail
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OBS-4, service: nexgile-agent-runtime, nexgile_area: finance }
+            exp_annotations:
+              title: Runs of agents fail
+              summary: 'More than 5 % of the runs of the last hour failed, and at least three of them.'
+              description: 'In the area finance, 13.71 % of the runs of the last hour.'
+              runbook_url: docs/runbooks/agent-runs-fail.md
+
+  # The very first runs of an area fail, before there was any number of them. An hour after the last one it is quiet.
+  - interval: 1m
+    input_series:
+      - series: 'nexgile_runs_finished_total{nexgile_area="letters",nexgile_workflow="reply",nexgile_result="overdue",service_version="1"}'
+        values: '_x9 1+1x3 4x120'
+    alert_rule_test:
+      - { eval_time: 10m, alertname: AgentRunsFail, exp_alerts: [] }
+      - eval_time: 15m
+        alertname: AgentRunsFail
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OBS-4, service: nexgile-agent-runtime, nexgile_area: letters }
+            exp_annotations:
+              title: Runs of agents fail
+              summary: 'More than 5 % of the runs of the last hour failed, and at least three of them.'
+              description: 'In the area letters, 100 % of the runs of the last hour.'
+              runbook_url: docs/runbooks/agent-runs-fail.md
+      - { eval_time: 80m, alertname: AgentRunsFail, exp_alerts: [] }
+
+  # An approval waits since minute 0 and is decided a day and an hour later. A hundred runs wait from minute 10 on, for half
+  # an hour in finance, and for ten minutes in sales. In finance many others work, which do not count.
+  - interval: 1m
+    input_series:
+      - series: 'nexgile_approvals_oldest_age_seconds{nexgile_area="finance"}'
+        values: '0+60x1500 0x20'
+      - series: 'nexgile_runs_open{nexgile_area="finance",nexgile_state="queued"}'
+        values: '5x9 100x30 5x1500'
+      - series: 'nexgile_runs_open{nexgile_area="finance",nexgile_state="running"}'
+        values: '400x1540'
+      - series: 'nexgile_runs_open{nexgile_area="sales",nexgile_state="queued"}'
+        values: '0x9 900x10 0x1500'
+    alert_rule_test:
+      - { eval_time: 1440m, alertname: AgentApprovalWaits, exp_alerts: [] }
+      - eval_time: 1441m
+        alertname: AgentApprovalWaits
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OBS-4, service: nexgile-agent-runtime, nexgile_area: finance }
+            exp_annotations:
+              title: An approval waits for more than a day
+              summary: 'A run waits for the yes or no of a person, and nobody has given it for more than a day.'
+              description: 'In the area finance, the first one waits for 1d 0h 1m 0s.'
+              runbook_url: docs/runbooks/agent-work-waits.md
+      - { eval_time: 1505m, alertname: AgentApprovalWaits, exp_alerts: [] }
+      - { eval_time: 24m, alertname: AgentQueueLong, exp_alerts: [] }
+      - eval_time: 26m
+        alertname: AgentQueueLong
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OBS-4, service: nexgile-agent-runtime, nexgile_area: finance }
+            exp_annotations:
+              title: Many runs wait for their turn
+              summary: 'For 15 minutes, 100 runs or more have been waiting for their turn.'
+              description: 'In the area finance, 100 runs wait.'
+              runbook_url: docs/runbooks/agent-work-waits.md#many-runs-wait-for-their-turn
+      - { eval_time: 45m, alertname: AgentQueueLong, exp_alerts: [] }
+
   # The Runtime ends at minute 30. Prometheus takes a number to be there for five minutes more, then five minutes pass.
   # It pages once and not for each area, and a day after the last number it is quiet: then somebody took it away.
   - interval: 1m

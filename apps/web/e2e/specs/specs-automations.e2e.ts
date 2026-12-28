@@ -377,7 +377,7 @@ test.describe('automations with runner containers', () => {
     expect(suggestions).toHaveLength(1)
     expect(suggestions[0]).toMatchObject({ source: 'automation', authorUserId: team.owner.userId, sourceRef: { automationId, automationName: AP_NAME } })
     // the run goes on with the outcome and ends
-    await expect(page.locator('[data-automation-run-page] [data-run-status]').first()).toHaveAttribute('data-run-status', 'succeeded', { timeout: 300_000 })
+    await expect(page.locator('[data-run-status]').first()).toHaveAttribute('data-run-status', 'succeeded', { timeout: 300_000 })
     await expect(page.locator('[data-run-conversation-messages] [data-run-message="agent"]').last()).toContainText('The review is done.', { timeout: 15_000 })
     await expectNoSeriousViolations(page)
 
@@ -438,7 +438,7 @@ test.describe('automations with runner containers', () => {
     await expect(waiting).toBeFocused()
     await expect(waiting).toContainText('Thirty minutes is too short for a locked account.')
     expect(await pending(team, ids.design), 'Reject makes no suggestion (the one pending is the first run\'s)').toHaveLength(1)
-    await expect(page.locator('[data-automation-run-page] [data-run-status]').first()).toHaveAttribute('data-run-status', 'succeeded', { timeout: 300_000 })
+    await expect(page.locator('[data-run-status]').first()).toHaveAttribute('data-run-status', 'succeeded', { timeout: 300_000 })
     await expect(page.locator('[data-run-conversation-messages] [data-run-message="agent"]').last()).toContainText('The suggestion was rejected.', { timeout: 15_000 })
     await expectNoSeriousViolations(page)
 
@@ -813,7 +813,7 @@ test('AUTO-2.2: the owner adds a design review and a code push entry from Recomm
     })
     // turned on, it stays on through the next update
     await page.locator('[data-automation-toggle="on"]').click()
-    await expect(page.locator('[data-automation-controls] [data-automation-toggle="off"]')).toBeVisible()
+    await expect(page.locator('[data-automation-toggle="off"]')).toBeVisible()
 
     // version 4: a Viewer sees the entries and the notice, with no Add and no Review
     write(review(4, V4, { comment_on_document: 'confirm', suggest_spec_change: 'deny' }, null))

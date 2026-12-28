@@ -3,7 +3,7 @@
  * code**, and what can be taken away. It measures itself: what has no room keeps its picture, and in a narrow bar **Update from the
  * code** goes into the menu. On a phone the switch is in the menu too, so that the name of the page can be read.
  */
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ArrowLeft, Check, Download, Ellipsis, FileText, Image, List, Map as MapIcon, Printer, Sparkles, type LucideIcon } from 'lucide-react'
@@ -24,7 +24,8 @@ const VIEWS: Readonly<Record<MapViewName, { icon: LucideIcon; key: string }>> = 
 const ROOM = { words: 32, update: 46, button: 28, switch: 22 } as const
 
 export interface MapBarProps {
-  heading: RefObject<HTMLHeadingElement>
+  /** Is given the heading once it is drawn. */
+  heading: Ref<HTMLHeadingElement>
   /** The open part. */
   part: { name: string; back: string; onBack(): void } | null
   view: MapViewName

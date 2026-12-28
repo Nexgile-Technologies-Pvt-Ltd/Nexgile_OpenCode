@@ -3,8 +3,8 @@
  * words of a card, what one press suggests, which lines of the text decided something, and the pages a decision can be put on.
  */
 import type { TFunction } from 'i18next'
-import { KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES, type KnowledgeFile, type MeetingPlace, type MeetingPoint, type MeetingPointProblem, type SpecTree } from '@nexgile/platform-client'
-import type { ShownLine } from '@nexgile/file-readers/transcript-text'
+import { KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES, OPEN_POINT_LIMITS, type CreateOpenPointBody, type KnowledgeFile, type MeetingPlace, type MeetingPoint, type MeetingPointProblem, type SpecTree } from '@nexgile/platform-client'
+import { clockOf, type ShownLine } from '@nexgile/file-readers/transcript-text'
 import { isDecision } from '@nexgile/spec-model/meeting-points'
 import { folderPath } from '@nexgile/spec-model/spec-contents'
 import { treeItems } from '../../contents/spec-tree'
@@ -35,8 +35,21 @@ export function decisionsIn(points: readonly MeetingPoint[]): MeetingPoint[] {
   return [...pages.values()].flat()
 }
 export const todosIn = (points: readonly MeetingPoint[]) => points.filter((p) => p.kind === 'todo' && p.state !== 'dropped')
-/** Without a button: what nobody decided, and what the meeting took back. */
+/** What nobody decided, and what the meeting took back. */
 export const talkedAbout = (points: readonly MeetingPoint[]) => points.filter((p) => p.kind === 'discussed' || p.state === 'dropped')
+
+/**
+ * What the meeting did not decide, as an open point of the project: the question, with nothing assumed yet. Who said what, and where, goes
+ * with it, so the point still tells where it comes from when the file is gone; not from a `file` that not everybody can open (null).
+ */
+export function openPointOf(t: TFunction, point: MeetingPoint, file: string | null): CreateOpenPointBody {
+  const title = (point.text || point.short).replace(/\s+/g, ' ').trim()
+  const body = { kind: 'assumption', title: Array.from(title).slice(0, OPEN_POINT_LIMITS.titleChars).join('') } as const
+  if (file === null) return body
+  const name = point.speaker ?? t('specs.knowledge.meeting.participant')
+  const said = point.second === null ? t('specs.knowledge.meeting.keptFrom', { file }) : t('specs.knowledge.meeting.keptFromAt', { file, name, time: clockOf(point.second) })
+  return { ...body, note: `${said}\n${point.quote}` }
+}
 
 /** The same press may work the next time. After every other problem the point needs another place, or the meeting has to be read again. */
 const TRY_AGAIN: ReadonlySet<MeetingPointProblem> = new Set<MeetingPointProblem>(['failed', 'full', 'not_allowed'])

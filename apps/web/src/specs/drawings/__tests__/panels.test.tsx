@@ -81,6 +81,12 @@ describe('Comments', () => {
     expect(page).toContain('<details')
     expect(words).toContain(en('specs.drawings.comments.done_one', { count: 1 }))
   })
+  test('a comment of an earlier version says so in a sentence of its own, after the one that names its place', () => {
+    const place = { x: 0.5, y: 0.5, words: 'Go to the cart', criterion: '4.1', slide: null }
+    const words = textOf(comments(drawing({ comments: [comment(1, { place }), comment(2, { version: 2 })] }), { version: 2 }))
+    expect(words).toContain(`${en('specs.drawings.comments.at', { words: 'Go to the cart' })} ${en('specs.drawings.comments.onVersion', { version: 1 })}`)
+    expect(words).not.toContain(en('specs.drawings.comments.onVersion', { version: 2 }))
+  })
   test('delete stands only at those that the person may delete, and Mark as done only for who may comment', () => {
     const both = [comment(1, { mayDelete: true }), comment(2)]
     const page = comments(drawing({ comments: both }))

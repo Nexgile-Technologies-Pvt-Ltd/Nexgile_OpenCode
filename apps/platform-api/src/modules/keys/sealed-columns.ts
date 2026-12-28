@@ -199,6 +199,33 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update studio_judge_measurements set reasons_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and reasons_encrypted = ${r.value}`,
   },
   {
+    name: 'studio_class_cases.about_encrypted',
+    label: 'studio-class-case-about',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_class_about_read')<SealedRow>`
+      select id::text as id, about_encrypted as value from studio_class_cases
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(about_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_class_about_write')`
+      update studio_class_cases set about_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and about_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_class_cases.content_encrypted',
+    label: 'studio-class-case',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_class_case_read')<SealedRow>`
+      select id::text as id, content_encrypted as value from studio_class_cases
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(content_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_class_case_write')`
+      update studio_class_cases set content_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and content_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_class_measurements.reasons_encrypted',
+    label: 'studio-class-reasons',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_class_reasons_read')<SealedRow>`
+      select id::text as id, reasons_encrypted as value from studio_class_measurements
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(reasons_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_class_reasons_write')`
+      update studio_class_measurements set reasons_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and reasons_encrypted = ${r.value}`,
+  },
+  {
     name: 'studio_content_rules.rules_encrypted',
     label: 'studio-content-rules',
     read: (tx, before, after, limit) => tx.named('keys.sealed_content_rules_read')<SealedRow>`

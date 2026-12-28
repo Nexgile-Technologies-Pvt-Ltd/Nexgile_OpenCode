@@ -724,7 +724,11 @@ function resolveAll(doc: CollabDoc, kind: SpecDocumentKind, anchors: ReadonlyArr
   })
 }
 
-/** `unchangedPassages`: by the relative positions; where these are gone (its text was cut and pasted), by the quote with all that stood around it. */
+/**
+ * `unchangedPassages`: by the relative positions; where these are gone (its text was cut and pasted), by the quote with all that stood
+ * around it. Words that were changed and put back as they were (an accepted change that is taken back) are new text to the positions,
+ * which hold what stayed of them: there the quote decides too, at this place and at no other.
+ */
 function unchangedOf(doc: CollabDoc, kind: SpecDocumentKind, anchors: readonly SpecAnchor[]): Array<{ from: number; to: number } | null> {
   if (anchors.length === 0) return []
   const texts = textsOf(projectDoc(doc, kind))
@@ -732,9 +736,11 @@ function unchangedOf(doc: CollabDoc, kind: SpecDocumentKind, anchors: readonly S
   return anchors.map(({ quote }, i) => {
     if (!quote.exact) return null
     const own = places[i]
-    if (own && own.from < own.to) return saysQuote(texts, own, quote) ? own : null
+    const isStanding = own != null && own.from < own.to
+    if (isStanding && saysQuote(texts, own, quote)) return own
     const found = findQuoteIn(texts, quote)
-    return found.count === 1 ? { from: found.from!, to: found.to! } : null
+    if (found.count !== 1 || (isStanding && (found.from! > own.to || found.to! < own.from))) return null
+    return { from: found.from!, to: found.to! }
   })
 }
 

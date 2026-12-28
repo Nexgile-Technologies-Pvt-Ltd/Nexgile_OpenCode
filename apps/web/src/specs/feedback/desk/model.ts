@@ -163,6 +163,7 @@ export function answerWords(answer: ThemeVerdictAnswerKind, next: ThemeDetail['n
 /** A decision in one sentence: "SHOP-2 was raised to urgent". */
 export function decisionWords(given: Pick<ThemeAnswerGiven, 'answer' | 'workItem' | 'spec' | 'lookAgainOn' | 'asked'>): Words {
   const { workItem, spec, lookAgainOn } = given
+  if (workItem?.status === 'done') return { key: 'specs.feedback.desk.decision.done', values: { key: workItem.key } }
   switch (given.answer) {
     case 'raise':
       return workItem ? { key: 'specs.feedback.desk.decision.raise', values: { key: workItem.key } } : { key: 'specs.feedback.desk.decision.raiseGone' }
@@ -174,6 +175,12 @@ export function decisionWords(given: Pick<ThemeAnswerGiven, 'answer' | 'workItem
     case 'not_now':
       return lookAgainOn ? { key: 'specs.feedback.desk.decision.notNow', values: { day: formatDay(lookAgainOn) } } : { key: 'specs.feedback.desk.decision.notNowNoDay' }
   }
+}
+
+/** Whether the item that a run was started for here is still being built: once it is not, the decision and the item say how it stands. */
+export function isBeingBuilt({ next }: Pick<ThemeDetail, 'next'>, itemKey: string): boolean {
+  const item = next.current?.workItem
+  return item?.key !== itemKey || !['in_review', 'done', 'canceled'].includes(item.status)
 }
 
 /** Why the question was asked again: the day of a "Not now" came, or something that was live came back (FDB-3). */

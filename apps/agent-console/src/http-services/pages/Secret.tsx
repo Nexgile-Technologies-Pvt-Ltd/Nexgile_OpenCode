@@ -50,13 +50,14 @@ export function Kept({ parts, replace, words = OF_SERVICE }: { parts: readonly S
   return (
     <div>
       <p className="mb-1 text-label font-medium">{t('connect.part.label', { part: names.length === 0 ? t('connect.secret') : new Intl.ListFormat(language).format(names) })}</p>
-      <div className="flex min-h-11 items-center justify-between gap-3 rounded-lg border bg-paper ps-3 pe-1">
+      {/* as high as the field beside it, with the button at its end */}
+      <div className="flex min-h-9 items-center justify-between gap-3 rounded-lg border border-subtle bg-paper ps-3 pointer-coarse:min-h-11">
         <span>
           <span aria-hidden="true">••••••••</span>
           <span className="sr-only">{t('connect.secret.kept')}</span>
         </span>
         {replace && (
-          <Button onClick={replace} aria-label={t('connect.secret.replace.of')}>
+          <Button onClick={replace} className="-my-px -me-px" aria-label={t('connect.secret.replace.of')}>
             {t('connect.secret.replace')}
           </Button>
         )}

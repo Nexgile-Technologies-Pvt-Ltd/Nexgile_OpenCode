@@ -53,13 +53,11 @@ import type { PlaceId } from './project-places'
 import { SPECS_PAGE } from './SpecsScreen'
 import { SwitchedOffNote } from './SwitchedOff'
 import { tabsInLine } from './tabs-in-line'
+import { textScale } from './text-scale'
 import { useProjectPlaces } from './use-project-places'
 import './project-frame.css'
 
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
-
-/** How much larger than usual the browser shows text: the tabs that fit are counted in letters. */
-const textScale = () => (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16
 
 interface FrameProps {
   orgSlug: string
@@ -133,7 +131,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
   if (whole) return (
     <PlaceWordContext.Provider value={about}>
       <div className="project-page-whole" data-project-page={project.key}>
-        {children}
+        {children ?? (loading && <div className="p-4 sm:p-6"><SkeletonRows rows={8} label={t('specs.project.loadingProject')} /></div>)}
         {sheet}
       </div>
     </PlaceWordContext.Provider>
@@ -143,7 +141,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
       <header className="specs-project-header" data-bar={newScreens ? '' : undefined}>
         {!newScreens && <ProjectTabs orgSlug={orgSlug} project={project} current={current} tabs={tabs} isPlace={title === undefined} />}
         {!loading && bar}
-        {newScreens && org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} newChange={current === 'home' && seesNewChange(project)} connections={withConnections ? connections : null} state={current === 'home' && project.kind === 'programme' ? { label: t('specs.programmes.one') } : null} />}
+        {newScreens && org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} isHome={current === 'home'} newChange={current === 'home' && seesNewChange(project)} connections={withConnections ? connections : null} state={current === 'home' && project.kind === 'programme' ? { label: t('specs.programmes.one') } : null} />}
         {!newScreens && (loading || !bar) && <div className="specs-project-heading">
           <div className="flex min-w-0 flex-col gap-1.5">
             <div className="project-title-row flex min-w-0 flex-wrap items-center gap-2">

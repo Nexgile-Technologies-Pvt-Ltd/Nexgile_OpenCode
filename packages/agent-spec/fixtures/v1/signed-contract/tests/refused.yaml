@@ -1,0 +1,16 @@
+id: refused
+title: After a no of the legal desk nothing is filed, and the note is taken away
+workflow: file-signed-contract
+start:
+  archive:
+    files:
+      - { folder: Tray, name: Contract Nordwind.pdf, type: application/pdf, text: "%PDF-1.7\nWe deliver for two years.\nSigned by: Jo Miller\n%%EOF\n" }
+input: { id: doc-1001, folder: Contracts 2027 }
+answers:
+  - { step: file, by: role:legal-desk, answer: "no", reason: The second page is missing. }
+expect:
+  state: failed
+  actions:
+    - { action: add-note, times: 1 }
+    - { action: remove-note, times: 1 }
+    - { action: file-contract, times: 0 }

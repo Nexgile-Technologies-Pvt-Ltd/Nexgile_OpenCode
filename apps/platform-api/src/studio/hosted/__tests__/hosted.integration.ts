@@ -23,7 +23,7 @@ afterEach(() => all.clear())
 
 const rowOf = async (id: string) => (await all.w.t.admin`select * from studio_trials where id = ${id}`)[0]!
 const runtimesOf = async (org = all.c.orgA.id) => (await all.w.t.admin`select id from studio_runtimes where org_id = ${org}`).length
-const actionsOf = async (id: string) => (await all.w.t.admin`select action from audit_events where target_id = ${id} order by occurred_at, id`).map(({ action }: { action: string }) => action)
+const actionsOf = async (id: string): Promise<string[]> => (await all.w.t.admin`select action from audit_events where target_id = ${id} order by occurred_at, id`).map(({ action }: { action: string }) => action)
 
 test('made, used, asleep, awake, ended, and the page says each of it', async () => {
   const { c, w, host } = all
@@ -423,7 +423,9 @@ test('what a machine reads of itself says nothing about whose it is, and nothing
   await all.ready()
   const { request } = [...host.sandboxes.values()][0]!
   const text = JSON.stringify(request.env)
-  expect(request.env).toMatchObject({ NEXGILE_TRIAL_MODELS: 'main=claude-sonnet-5-6:2:10,small=claude-haiku-5-5:0.5:2.5', NEXGILE_EGRESS_BROWSE_MODE: 'allowlist', NEXGILE_EGRESS_ALLOWED_DOMAINS: 'localhost', NEXGILE_ENV: 'test' })
+  expect(request.env).toMatchObject({ NEXGILE_TRIAL_MODELS: 'main=claude-sonnet-5-6:2:10,small=claude-haiku-5-5:0.5:2.5', NEXGILE_EGRESS_BROWSE_MODE: 'allowlist', NEXGILE_EGRESS_ALLOWED_DOMAINS: 'localhost', NEXGILE_EGRESS_ONLY_LISTED: '1', NEXGILE_ENV: 'test' })
+  // the one address that needs no gateway is the platform's internal one, never the public address of Studio
+  expect(request.env.NEXGILE_PLATFORM_URL).not.toBe(request.env.NEXGILE_TRIAL_STUDIO)
   for (const secret of [config.models.key, all.keys[0]!.door, all.keys[0]!.models, all.keys[0]!.code!, c.orgA.name, c.orgA.slug, c.members.A.owner.email]) expect(text).not.toContain(secret)
   // nor is it in anything else that is written down
   const rows = JSON.stringify(await all.w.t.admin`select row_to_json(t)::text as t from studio_trials t`) + JSON.stringify(await all.w.t.admin`select details from audit_events`) + all.w.lines.join('\n')

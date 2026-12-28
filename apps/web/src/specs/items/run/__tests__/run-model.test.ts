@@ -1,11 +1,12 @@
 /** CWK-2: the steps of a run in words: how far, how long, how much, why not, and what a person has to do. */
 import { describe, expect, test } from 'bun:test'
-import { CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, CLOUD_RUN_STEPS } from '@nexgile/platform-client'
+import { CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, CLOUD_RUN_STEPS, type CloudRun } from '@nexgile/platform-client'
 import { en, i18n } from '../../../__tests__/fixtures'
 import { workItem } from '../../__tests__/fixtures'
 import {
   barOf, barWords, dollars, effortWords, factWords, hasSteps, isNearLimit, nowWords, pullRequestNumber, pullRequestStateOf, reasonWords, secondsOf, secondsOfRun,
   STAGE_CHIPS, STAGE_TITLES, stageOf, startedWords, STEP_NAMES, STEP_STATES, stepNow, stepsOf, stateWords, stepTime, stepTitle, timeWords,
+  withoutPrice,
 } from '../run-model'
 import { AT_TESTS, before, cloudRun, FINISHED, finishedRun, notSetUp, NOW, PR_URL, step } from './fixtures'
 
@@ -75,6 +76,11 @@ describe('time and money', () => {
     expect(effortWords(cloudRun({ seesCosts: false, spentUsd: null }), NOW, t, 'en')).toBe('18 minutes')
     expect(effortWords(cloudRun({ steps: [step('plan', 'running', { activeSince: before(0) })], spentUsd: null }), NOW, t, 'en')).toBe('Under a minute, $0 of $5')
     expect(effortWords(cloudRun({ steps: [step('plan', 'waits')] }), NOW, t, 'en')).toBe('')
+    // built, and nothing was counted: "$0 of $5" would say that the limit holds
+    const built = [step('plan', 'done', { seconds: 60 }), step('build', 'done', { seconds: 60 }), step('check', 'waits')]
+    expect(effortWords(cloudRun({ steps: built, spentUsd: 0 }), NOW, t, 'en')).toBe('2 minutes, cost not known')
+    expect(effortWords(cloudRun({ steps: built, spentUsd: 0.004 }), NOW, t, 'en')).toBe('2 minutes, $0.0040 of $5')
+    expect(effortWords(cloudRun({ steps: built, spentUsd: null, seesCosts: false }), NOW, t, 'en')).toBe('2 minutes')
   })
   test('near the limit from four fifths on, and never said to who may not see costs', () => {
     expect(isNearLimit(cloudRun({ spentUsd: 3.99 }))).toBe(false)
@@ -227,5 +233,20 @@ describe('what the run is for the reader', () => {
     expect(startedWords(cloudRun({ source: 'automation' }), t)).toBe('started by an automation')
     // CWK-6: the words of the picture
     expect(startedWords(cloudRun({ source: 'automation', startedByLabel: { label: 'build it', byName: 'Olivia Owner' } }), t)).toBe('started when the label “build it” was added')
+  })
+})
+
+describe('a model without a price', () => {
+  const run = (over: Partial<CloudRun>): boolean => withoutPrice(cloudRun({ status: 'running', spentUsd: 0, steps: [step('plan', 'done'), step('build', 'running')], ...over }))
+  test('is told once something is built or the run is over, and only to who may see costs', () => {
+    expect(run({})).toBe(false)
+    expect(run({ steps: [step('plan', 'done'), step('build', 'done')] })).toBe(true)
+    expect(run({ steps: [step('plan', 'done'), step('build', 'done')], spentUsd: null })).toBe(true)
+    expect(run({ steps: [step('plan', 'done'), step('build', 'done')], spentUsd: 0.01 })).toBe(false)
+    expect(run({ steps: [step('plan', 'done'), step('build', 'done')], seesCosts: false, spentUsd: null })).toBe(false)
+    expect(run({ steps: [step('plan', 'done'), step('build', 'failed')] })).toBe(false)
+    // a run without steps, of before they were followed
+    expect(run({ steps: [], status: 'finished' })).toBe(true)
+    expect(run({ steps: [], status: 'failed' })).toBe(false)
   })
 })

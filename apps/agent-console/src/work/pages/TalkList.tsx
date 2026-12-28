@@ -128,7 +128,7 @@ function Pages({ area, search, open, changes }: Pick<TalkListProps, 'area' | 'op
   const { t } = useTexts()
   const [count, setCount] = useState(1)
   return (
-    <ul aria-label={t('work.talks')}>
+    <ul aria-label={t('work.talks')} data-tour-at="talks">
       <OnePage area={area} search={search} open={open} changes={changes} before={null} left={count} behind={null} found={0} onMore={() => setCount(count + 1)} />
     </ul>
   )

@@ -23,6 +23,7 @@ const RULES = { path: 'overview/rules', load: async () => (await withLateTexts(i
 
 const NEW_PARTS: Record<Feature, { name: TextKey; does: TextKey }> = {
   a2a: { name: 'part.a2a', does: 'part.a2a.does' },
+  alerts: { name: 'part.alerts', does: 'part.alerts.does' },
   budgets: { name: 'part.budgets', does: 'part.budgets.does' },
   channels: { name: 'part.channels', does: 'part.channels.does' },
   chat: { name: 'part.chat', does: 'part.chat.does' },
@@ -43,6 +44,7 @@ const NEW_PARTS: Record<Feature, { name: TextKey; does: TextKey }> = {
   sealed_box: { name: 'part.sealedBox', does: 'part.sealedBox.does' },
   settings: { name: 'part.settings', does: 'part.settings.does' },
   signs: { name: 'part.signs', does: 'part.signs.does' },
+  tours: { name: 'part.tours', does: 'part.tours.does' },
   usage: { name: 'part.usage', does: 'part.usage.does' },
 }
 

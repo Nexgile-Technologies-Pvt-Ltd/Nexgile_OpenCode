@@ -204,6 +204,10 @@ describe('every rule of the gateway holds', () => {
     apps.fault({ fault: 'lost_answer', service: 'todoist', method: 'POST', path: '/sync' })
     const lost = done(await act('add-task', { title: 'Lost once' }))
     expect(named('Lost once').map(({ id }) => id)).toEqual([(lost.output as { task: string }).task])
+    // the third call is the last one. Then the check shows it, and the next step still gets its number
+    apps.fault({ fault: 'lost_answer', service: 'todoist', method: 'POST', times: 3 })
+    const seen = done(await act('add-task', { title: 'Lost three times' }))
+    expect(named('Lost three times').map(({ id }) => id)).toEqual([(seen.output as { task: string }).task])
   })
 })
 

@@ -135,6 +135,15 @@ export function writeChatTabs(storage: Pick<Storage, 'setItem' | 'removeItem'> |
   }
 }
 
+/**
+ * The chat with which a page that is loaded again begins: of the chats opened here, the one opened last whose agent asked something that
+ * nobody answered, or still writes. Null: none of them goes on, and the panel begins with a new chat as ever.
+ */
+export function chatThatGoesOn(chats: ReadonlyArray<Pick<AgentChat, 'id' | 'streaming' | 'needsInput' | 'archivedAt'>>, tabs: readonly string[]): string | null {
+  const goesOn = (id: string) => chats.some((chat) => chat.id === id && chat.archivedAt === null && (chat.needsInput || chat.streaming))
+  return tabs.findLast(goesOn) ?? null
+}
+
 /** The saved file's name: the answer's `filename*` (any script), its `filename`, or `chat.md`. */
 export function chatFileName(header: string | null): string {
   if (header) {

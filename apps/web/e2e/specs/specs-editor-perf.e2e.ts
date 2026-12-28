@@ -254,6 +254,29 @@ test('AC16: a 512 KB document opens synced and drawn (times logged; its target i
   await holds(() => storedMarkdown(team, documentId), markdown, 3_000, 'the stored Markdown')
 })
 
+test('a long document opens before the numbers of its criteria are drawn, and has all of them then, also after somebody typed', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [])
+  await setNewScreens(team, true)
+  const target = await editorSpec(team, {})
+  const markdown = requirementsOfSize(200 * 1024)
+  await seedDocument(team, target.documents.requirements!, markdown)
+  const criteria = markdown.match(/^\d+\. /gm)!.length
+  await openDocument(page, team, target, 'requirements')
+  const numbers = editorContent(page).locator('[data-place-number]')
+  await expect(numbers).toHaveCount(criteria, { timeout: 30_000 })
+  await expect(numbers.first()).toHaveAttribute('data-number', '1.1')
+  // the numbers stay while somebody types, and a criterion that is new gets its own, the next free one
+  await caretAtEndOf(page, INTRODUCTION)
+  await page.keyboard.type(' typing words')
+  await expect(numbers).toHaveCount(criteria)
+  await caretAtEndOf(page, 'WHEN item 1 is saved THEN THE system SHALL keep it')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('WHEN one is added THE SYSTEM SHALL number it')
+  await expect(numbers).toHaveCount(criteria + 1, { timeout: 15_000 })
+  await expect(editorContent(page).locator('.spec-numbered', { hasText: 'WHEN one is added' }).locator('[data-place-number]')).toHaveAttribute('data-number', '1.3')
+})
+
 test('@perf AC16: a 512 KB document is synced and drawn in under 3 s, p95 of 10 opens (Chromium, built app)', async ({ page, browser, browserName, specsTeam }) => {
   test.skip(browserName !== 'chromium', 'the target is for Chromium')
   test.skip(await onDevelopmentServer(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')

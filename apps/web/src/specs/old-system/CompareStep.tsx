@@ -11,17 +11,20 @@ import { SPECS_FIELD, SPECS_LINK_WRAP } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
 import { KindBars } from '../old-specs/KindBars'
-import { oldSpecsProblem, oldSpecsSearch, placeGroups, placeName, placeValue, type OldSpecsProblem } from '../old-specs/model'
+import { oldSpecsProblem, oldSpecsSearch, placeGroups, placeName, placeValue, type OldSpecsProblem, type OldSpecsQuery } from '../old-specs/model'
 import { PlanSummary } from '../old-specs/PlanView'
 import { StartDialog } from '../old-specs/StartDialog'
 import { describedBy, Field } from '../parity/parts'
-import { knowledgePath, oldSpecsPlanPath } from '../paths'
+import { forOldSystem, knowledgePath, oldSpecsPlanPath } from '../paths'
 import { Fact, Facts } from './Facts'
+import { giveFolder, readLooseFiles, type LooseFile } from './loose-files'
 import { stepOf } from './model'
 import { RESTING_REFRESH_MS, WORKING_REFRESH_MS, type ProjectParams } from './useOldSystem'
 
 /** A comparison of the project in the list, beside the folders and sources with old documents. */
 const PLAN = 'plan:'
+/** A file of Knowledge that lies in no folder yet: it gets one. */
+const FILE = 'file:'
 
 export function HandbookForm({ client, params, project, orgSlug, systemId, now, handbooks, onClose, onSaved }: {
   client: SpecsClient
@@ -40,12 +43,18 @@ export function HandbookForm({ client, params, project, orgSlug, systemId, now, 
   const id = useId()
   const { orgId, projectId } = params
   const [there, setThere] = useState<OldSpecPlans | null>(null)
+  const [loose, setLoose] = useState<LooseFile[]>([])
   const [unread, setUnread] = useState<OldSpecsProblem | null>(null)
   const read = useCallback(
     () =>
-      client.call('specs.oldSpecs.list', { params: { orgId, projectId } }).then(
-        (plans) => {
+      Promise.all([
+        client.call('specs.oldSpecs.list', { params: { orgId, projectId } }),
+        // without them the folders and sources can still be chosen
+        readLooseFiles(client, { orgId, projectId }).catch(() => []),
+      ]).then(
+        ([plans, files]) => {
           setThere(plans)
+          setLoose(plans.enabled && plans.mayRun ? files : [])
           setUnread(null)
         },
         (error: unknown) => setUnread(oldSpecsProblem(error)),
@@ -58,7 +67,7 @@ export function HandbookForm({ client, params, project, orgSlug, systemId, now, 
   const [touched, setTouched] = useState(false)
   const others = handbooks.filter((h) => h.id !== now)
   const places = there?.mayRun ? there.places : []
-  const values = [...others.map((h) => `${PLAN}${h.id}`), ...places.map(placeValue), ...(now ? [PLAN] : [])]
+  const values = [...others.map((h) => `${PLAN}${h.id}`), ...places.map(placeValue), ...loose.map((f) => `${FILE}${f.id}`), ...(now ? [PLAN] : [])]
   const value = values.includes(chosen) ? chosen : ''
   const fault = touched && value === '' ? t('specs.oldSpecs.place.missing') : null
   const save = () => {
@@ -67,7 +76,10 @@ export function HandbookForm({ client, params, project, orgSlug, systemId, now, 
     void send(async () => {
       let handbookId: string | null = value.startsWith(PLAN) ? value.slice(PLAN.length) || null : ''
       if (handbookId === '') {
-        const place = places.find((p) => placeValue(p) === value)!
+        const file = loose.find((f) => value === `${FILE}${f.id}`)
+        const place = file ? { kind: 'folder' as const, id: await giveFolder(client, params, file) } : places.find((p) => placeValue(p) === value)!
+        // it is a folder like any other from now on, whatever comes after
+        if (file) await read().then(() => setChosen(placeValue(place)))
         try {
           handbookId = (await client.call('specs.oldSpecs.create', { params, body: { place: { kind: place.kind, id: place.id } } }, { idempotencyKey: createIdempotencyKey() })).id
         } catch (error) {
@@ -100,7 +112,7 @@ export function HandbookForm({ client, params, project, orgSlug, systemId, now, 
       }}
       data-old-handbook-form=""
     >
-      <Field id={id} label={t('specs.oldSystem.compare.which')} hint={t('specs.oldSystem.compare.hint')} fault={fault}>
+      <Field id={id} label={t('specs.oldSystem.compare.which')} hint={t(value.startsWith(FILE) ? 'specs.oldSystem.compare.looseHint' : 'specs.oldSystem.compare.hint')} fault={fault}>
         <select id={id} className={`${SPECS_FIELD} truncate`} value={value} disabled={busy} onChange={(event) => setChosen(event.target.value)} aria-invalid={fault ? true : undefined} aria-describedby={describedBy(id, true, fault !== null)}>
           <option value="">{t('specs.oldSpecs.place.choose')}</option>
           {others.length > 0 && <optgroup label={t('specs.oldSystem.compare.there')}>{others.map((h) => <option key={h.id} value={`${PLAN}${h.id}`}>{h.name}</option>)}</optgroup>}
@@ -109,6 +121,7 @@ export function HandbookForm({ client, params, project, orgSlug, systemId, now, 
               {g.places.map((p) => <option key={placeValue(p)} value={placeValue(p)}>{t('specs.oldSpecs.place.option', { name: placeName(p), count: p.files, number: formatNumber(p.files) })}</option>)}
             </optgroup>
           ))}
+          {loose.length > 0 && <optgroup label={t('specs.oldSystem.compare.loose')}>{loose.map((f) => <option key={f.id} value={`${FILE}${f.id}`}>{f.name}</option>)}</optgroup>}
           {now && <option value={PLAN}>{t('specs.oldSystem.compare.without')}</option>}
         </select>
       </Field>
@@ -216,7 +229,8 @@ export function CompareStep({ client, params, project, orgSlug, system, handbook
     />
   )
   if (!planId) return mayChange ? form(null) : null
-  const plan = oldSpecsPlanPath(orgSlug, project.key, planId)
+  // the page of the comparison leads back to this system
+  const listOf = (q: Partial<OldSpecsQuery>) => `${oldSpecsPlanPath(orgSlug, project.key, planId)}${oldSpecsSearch({ show: 'differs', ...q }, forOldSystem(system.id))}`
   return (
     <div className="flex min-w-0 flex-col gap-4" data-old-compare={planId}>
       <Facts>
@@ -224,8 +238,8 @@ export function CompareStep({ client, params, project, orgSlug, system, handbook
         <Fact name="compared" label={t('specs.oldSystem.compare.compared')}>{t('specs.oldSystem.compare.of', { done: formatNumber(numbers!.compared), all: formatNumber(numbers!.files) })}</Fact>
         {numbers!.rules && <Fact name="rules" label={t('specs.oldSystem.compare.rules')}>{t('specs.oldSystem.compare.of', { done: formatNumber(numbers!.rules.looked), all: formatNumber(numbers!.rules.all) })}</Fact>}
       </Facts>
-      {numbers!.compared > 0 && <KindBars kinds={numbers!.kinds} same={numbers!.same} hrefOf={(kind, state) => `${plan}${oldSpecsSearch({ show: 'differs', kind, state })}`} />}
-      <Comparison key={planId} client={client} params={params} planId={planId} href={plan} seq={seq} isStarting={starting === planId} isOffered={offered === planId} onStarting={onStarting} onChanged={onChanged} />
+      {numbers!.compared > 0 && <KindBars kinds={numbers!.kinds} same={numbers!.same} hrefOf={(kind, state) => listOf({ kind, state })} />}
+      <Comparison key={planId} client={client} params={params} planId={planId} href={listOf({})} seq={seq} isStarting={starting === planId} isOffered={offered === planId} onStarting={onStarting} onChanged={onChanged} />
       {mayChange && (isOther ? form(() => setOther(false)) : <SecondaryButton className="self-start" onClick={() => setOther(true)} data-old-handbook-other="">{t('specs.oldSystem.compare.other')}</SecondaryButton>)}
     </div>
   )

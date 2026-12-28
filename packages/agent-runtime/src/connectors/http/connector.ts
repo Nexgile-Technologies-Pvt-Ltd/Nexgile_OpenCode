@@ -5,16 +5,16 @@
  * Every end is one of four: done, refused, not sent, or not known. A read that may work in a moment is repeated; a write never is, because
  * only the ledger may decide that. (docs/agents/http.md)
  */
-import { checkExpression, evaluateCondition, typeOfData } from '@nexgile/agent-spec/expr'
+import { checkExpression, evaluateCondition, fillFromInput, typeOfData } from '@nexgile/agent-spec/expr'
 import { fitData, type DataSchema } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
-import type { Json, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import type { Json, JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
 import { textOf } from '../json.ts'
 import { numbersFor } from '../numbers.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { answerIn, saidBy, type Answer } from './answer.ts'
-import { isSameAddress, operationOf, requestOf, type HttpRequest } from './request.ts'
+import { filesOfCall, type HttpRequest, isSameAddress, type Operation, operationOf, requestOf } from './request.ts'
 import { HttpSettingsSchema } from './settings.ts'
 import { testHttp } from './test.ts'
 import { HttpWay, type HttpWayOptions } from './way.ts'
@@ -44,12 +44,12 @@ export function createHttpConnector(options: HttpConnectorOptions): HttpConnecto
       const request = requestOf(kind, operation, call, system.settings.url)
       return system.ask(request, async (response, at, secrets) => {
         const turns = new Turns()
-        const read = await answerIn(response, operation, schema, system.name, secrets)
+        const read = await answerIn(response, operation, schema, system.name, secrets, { name: calledIn(operation, call.input, request.url), ...(call.takeFile && { takeFile: call.takeFile }) })
         await turns.rest()
         const answer = withNumbers(schema, read)
         await turns.rest()
         if (answer.value !== undefined && isError?.(answer.value, system.name)) throw new CallFailure('refused', 'error_in_answer', `${system.name} answered with an error in place of a result.${saidBy(read.value, secrets)}`)
-        return done(kind, call, schema, answer, response, at, system.name)
+        return { ...done(kind, call, schema, answer, response, at, system.name), ...(answer.files && { files: answer.files }) }
       }, { hasKey: call.key !== null })
     }, signal)
   }
@@ -76,8 +76,25 @@ export function createHttpConnector(options: HttpConnectorOptions): HttpConnecto
     read: (call, signal) => run('read', call, signal),
     write: (call, signal) => run('write', call, signal),
     isSameRecord: isSameAddress,
+    opens: (call, kind) => filesOfCall(kind, call).opened,
+    tellsOf: (call, kind) => filesOfCall(kind, call).named,
     description,
     test: (asked) => testHttp(options, asked),
+  }
+}
+
+/** What a file is called when its system does not say it: as the package writes, or the end of the address. */
+function calledIn({ answer }: Operation, input: JsonObject, url: string): string | null {
+  if (answer?.kind !== 'file') return null
+  if (answer.name !== undefined) {
+    const filled = fillFromInput(answer.name, input)
+    if (filled.ok && filled.value !== null) return String(filled.value)
+  }
+  const [last = ''] = new URL(url).pathname.split('/').filter((part) => part !== '').slice(-1)
+  try {
+    return decodeURIComponent(last) || null
+  } catch {
+    return last
   }
 }
 

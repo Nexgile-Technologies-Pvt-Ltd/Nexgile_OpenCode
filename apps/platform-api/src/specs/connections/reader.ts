@@ -184,12 +184,14 @@ export async function walkConnections(tx: OrgTx, reader: ConnectionsReader, proj
       }
       return l.x?.inFile ? documentFilePath(roots, l.x.inFile as Parameters<typeof documentFilePath>[1]) === l.x.targetPath : false
     }
+    /** The number of an open point is one of this project only in an address of this organisation. */
+    const isOfOtherOrg = (l: LinkRow) => l.x?.link === true && l.x.label != null && !slugs.has(/^https?:\/\/[^/]+\/o\/([^/]+)\//i.exec(String(l.x.url))?.[1] ?? '')
     const next = new Map<string, Way>()
     for (const l of links) {
       if ((typeof l.x?.page === 'string' && !isOfFeature(l)) || isNoLink(l)) continue
       const t = l.t.startsWith('place:') ? placeRef(idOf(l.t).slice(0, 36), idOf(l.t).slice(37)) : l.t
       if (t === l.f) continue
-      rows.push({ ...l, t })
+      rows.push(isOfOtherOrg(l) ? { ...l, t, x: { ...l.x, label: null } } : { ...l, t })
       const way = wayOf(l)
       if (!found.has(t)) found.set(t, i)
       // found twice in one step: it goes on if one of the links says so

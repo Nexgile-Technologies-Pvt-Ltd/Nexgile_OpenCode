@@ -167,14 +167,22 @@ function stopClock(step: RunStep, at: string): void {
   step.activeSince = undefined
 }
 
-/** `step` is at work from `at` on. Another that is still at work ends as it stands, which is not a way to be done: `stopped`. */
+/**
+ * `step` is at work from `at` on. One before it that is still at work ends as it stands, which is not a way to be done: `stopped`. One after
+ * it waits again: its turn comes once this one is over.
+ */
 export function beginRunStep(record: ThreadRunSteps, step: RunStepName, at: string): void {
   const next = runStepOf(record, step)
   if (!next || next.reason === 'not_wanted') return
+  let passed = false
   for (const other of record.steps) {
+    if (other === next) passed = true
     if (other === next || other.state !== 'running') continue
-    stopClock(other, at)
-    Object.assign(other, { state: 'stopped', endedAt: at } satisfies Partial<RunStep>)
+    if (passed) waitAgain(record, other.step, at)
+    else {
+      stopClock(other, at)
+      Object.assign(other, { state: 'stopped', endedAt: at } satisfies Partial<RunStep>)
+    }
   }
   if (next.state === 'running' && next.activeSince) return
   next.state = 'running'

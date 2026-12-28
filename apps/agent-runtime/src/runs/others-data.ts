@@ -117,6 +117,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'code.kept':
     case 'answers.pinned':
     case 'model.called':
+    case 'model.level':
     case 'action.looked_for':
     case 'approval.asked':
     case 'approval.said':
@@ -180,6 +181,9 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
           return isAll(number) || questions.has(number)
         case 'action.done':
           return receipts.has(event.receipt)
+        // the query can repeat what was read before
+        case 'database.asked':
+          return event.person !== reader.person
         case 'action.refused':
         case 'action.failed':
         case 'action.unknown':
@@ -259,6 +263,8 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
     isIn(event, number) {
       if (event.type === 'run.started' || event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.sent' || event.type === 'file.corrected') return !run.isInner
       if (event.type === 'action.done') return receipts.has(event.receipt)
+      // the query can repeat what was read before with an account of the application
+      if (event.type === 'database.asked') return event.person === person && isBefore(number)
       if (event.type === 'question.answered') return event.person === person
       if (event.type === 'step.finished') return event.problem === null && ((isBefore(number) && steps.has(event.step)) || sentences.has(event.step.split('/')[0]!))
       if (event.type === 'rule.decided' || event.type === 'answer.scored' || event.type === 'sources.compared' || event.type === 'file.written') return isBefore(number) && steps.has(event.step)
@@ -285,8 +291,16 @@ export function looksAs(pack: AgentPackage | null, action: string): 'person' | '
   return pack && Object.hasOwn(pack.actions, action) ? accessOf(pack, pack.actions[action]!.check.read) : null
 }
 
-/** With whose account a read asks its system. An agent that works for a person can also read with an account of the application. Null: without the package nobody can say it. */
+/** The read answers questions about tables. */
+export const asksTables = (pack: AgentPackage | null, read: string): boolean => pack !== null && Object.hasOwn(pack.reads, read) && 'question' in pack.reads[read]!.call
+
+/**
+ * With whose account a read asks its system. An agent that works for a person can also read with an account of the application. A question about
+ * tables always counts as theirs: the login is one of the application, and the map gives it the rows of this person and no others (docs/agents/questions.md).
+ * Null: without the package nobody can say it.
+ */
 export function accessOf(pack: AgentPackage | null, read: string): 'person' | 'itself' | null {
+  if (asksTables(pack, read)) return 'person'
   const name = pack && Object.hasOwn(pack.reads, read) ? pack.reads[read]!.connection : null
   const connections = pack?.connections?.connections ?? {}
   return name !== null && Object.hasOwn(connections, name) ? connections[name]!.access : null

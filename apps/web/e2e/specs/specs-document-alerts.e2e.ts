@@ -154,6 +154,13 @@ test('two flags and one difference: the difference is first; decided, its card g
   await expect(sheet(page)).toHaveCount(0)
   await expect.poll(() => alertKinds(page), soon).toEqual(['flags'])
 
+  // the list of the comments offers the same at its end: not twice on one tab
+  await page.locator('[data-frame-tab="comments"]').click()
+  await expect(page.locator('[data-walk-start]')).toBeVisible(soon)
+  expect(await alertKinds(page)).toEqual([])
+  await page.locator('[data-frame-tab="agent"]').click()
+  await expect.poll(() => alertKinds(page)).toEqual(['flags'])
+
   await settle(pages, first!)
   await expect(alertCard(page, 'flags')).toContainText('1 open flag on this page', soon)
   await settle(pages, second!)

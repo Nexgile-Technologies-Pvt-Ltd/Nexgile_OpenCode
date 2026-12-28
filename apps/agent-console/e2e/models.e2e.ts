@@ -5,7 +5,7 @@ import { type Bench, expect, test } from './support/bench.ts'
 
 const REASON = 'Reason, for the record'
 const main = (page: Page) => page.getByRole('main')
-const role = (page: Page, name = 'main') => main(page).getByRole('region', { name: `Role “${name}”` })
+const role = (page: Page, name = 'main') => main(page).getByRole('region', { name: `Role “${name}”`, exact: true })
 const rows = (card: Locator) => card.getByRole('list', { name: /^Models of the role/ }).locator(':scope > li')
 const row = (page: Page, number: number, of = 'main') => rows(role(page, of)).nth(number - 1)
 const handle = (page: Page, number: number) => row(page, number).getByRole('button')
@@ -319,6 +319,73 @@ test('each way in which a test can go wrong has its words, and a model that fail
   }
 })
 
+test('a test says what a model can do, one line for each question, in both languages', async ({ context, bench }) => {
+  const { page, saved } = await open(bench, context, 'tongs', { roles: ['operator'] })
+  await bench.tell('models', { at: 'bedrock', plan: { kind: 'text', text: ['ready'] } })
+  try {
+    await role(page).getByRole('button', { name: 'Test all' }).click()
+    await hears(page, 'The tests are over: 2 of 3 are good.')
+    const can = (number: number) => row(page, number).getByRole('group').filter({ hasText: 'Can do' })
+    // closed at first: the last column says the main thing already
+    await expect(can(1).getByRole('listitem')).toHaveCount(0)
+    await can(1).getByText('Can do 5 of 5').focus()
+    await page.keyboard.press('Enter')
+    await expect(can(1).getByRole('listitem')).toHaveText([/^Answers, \d+\.\d s$/, /^Calls tools, /, /^Answers in a shape, /, /^Sends its words while it writes them, /, /^Reads pictures, .*Agents show it no pictures yet/])
+    await can(2).getByText('Can do 1 of 5').click()
+    await expect(can(2).getByRole('listitem')).toHaveText([/^Answers, /, /^Does not call tools\. It answered, and did not call the tool/, /^Does not keep to a shape\. The answer was not one JSON value/, /^Sends all its words at once\. /, /^Does not read pictures\. It did not find the number/])
+    await expectAccessible(page)
+    expect((await saved()).models[0].test.lines).toHaveLength(5)
+    await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+    await expect(page.getByText('Kann 1 von 5')).toBeVisible()
+    await expect(page.getByText('Ruft keine Werkzeuge auf.')).toBeVisible()
+    await expectAccessible(page)
+  } finally {
+    await bench.tell('models', { at: 'bedrock' })
+  }
+})
+
+test('the models of a search are tested as well', async ({ context, bench }) => {
+  const { page, saved } = await open(bench, context, 'papyrus', { roles: ['operator'] })
+  const card = role(page, 'embedding')
+  await card.getByRole('button', { name: 'Test' }).click()
+  await hears(page, 'The test is over: 1 of 1 is good.')
+  await expect(row(page, 1, 'embedding')).toContainText(/\d\.\d s, works/)
+  await card.getByText('Can do 1 of 1').click()
+  await expect(card.getByText(/^Makes vectors, /)).toContainText('It makes vectors of 256 numbers. A question and its answer in another language have the likeness')
+  await expectAccessible(page)
+  expect((await saved('embedding')).models[0].test).toMatchObject({ problem: null, lines: [{ question: 'vectors', state: 'yes' }] })
+})
+
+test('whether a model takes pictures is said of the model and not of its place', async ({ context, bench }) => {
+  const { page, saved } = await open(bench, context, 'tinder')
+  const { models: [{ model }] } = await saved()
+  await role(page).getByRole('button', { name: 'Add a model' }).click()
+  await dialog(page).getByRole('combobox', { name: 'Connection' }).selectOption({ label: await dialog(page).getByRole('option', { name: /^in-our-network:/ }).innerText() })
+  await dialog(page).getByLabel('Name of the model').fill('that-sees')
+  await dialog(page).getByRole('combobox', { name: 'Pictures' }).selectOption('It takes pictures')
+  await dialog(page).getByRole('textbox', { name: 'What it reads' }).fill('1')
+  await dialog(page).getByRole('textbox', { name: 'What it writes' }).fill('2')
+  await expectAccessible(page)
+  await dialog(page).getByRole('button', { name: 'Take it over' }).click()
+  await dialog(page).waitFor({ state: 'detached' })
+  await handle(page, 2).press('ArrowUp')
+  await expect(order(page)).toHaveText([/^that-sees/, new RegExp(`^${model}`)])
+  await save(page, 'It reads letters')
+  expect(await saved()).toMatchObject({ models: [{ model: 'that-sees', sees: { pictures: true, from: 'settings' } }, { model }], setting: { value: { model: 'that-sees', sees: true, next: [{ model }] } } })
+  // it goes down, and takes its word along
+  await handle(page, 1).press('ArrowDown')
+  await save(page, 'The other one first')
+  const { setting: { value } } = await saved()
+  expect(value).toMatchObject({ model, next: [{ model: 'that-sees', sees: true }] })
+  expect(value).not.toHaveProperty('sees')
+  await handle(page, 2).click()
+  await expect(dialog(page).getByRole('combobox', { name: 'Pictures' })).toHaveValue('yes')
+  await dialog(page).getByRole('combobox', { name: 'Pictures' }).selectOption('As the list of models says')
+  await dialog(page).getByRole('button', { name: 'Take it over' }).click()
+  await save(page, 'Nobody has to say it')
+  expect((await saved()).setting.value.next[0]).not.toHaveProperty('sees')
+})
+
 test('who may see it and who may change it, asked of the page and of the routes', async ({ context, browser, bench }) => {
   const { page, api } = await open(bench, context, 'loom')
   // the area has the part "models" and not the part "settings"
@@ -398,8 +465,8 @@ test('a thousand roles: the page is there within a second, and one is found by t
   await main(page).getByRole('button', { name: 'Show 980 more roles' }).waitFor()
   await main(page).getByRole('searchbox').fill('MEDIUM-777 role')
   await page.keyboard.press('Enter')
-  await expect(main(page).getByRole('region', { name: 'Role “role-0777”' })).toBeVisible()
-  await expect(main(page).getByRole('region')).toHaveCount(1)
+  await expect(role(page, 'role-0777')).toBeVisible()
+  await expect(main(page).getByRole('region', { name: /^Role/ })).toHaveCount(1)
   await expect(page).toHaveURL(/search=MEDIUM-777\+role$/)
   await main(page).getByRole('searchbox').fill('nobody has this')
   await page.keyboard.press('Enter')

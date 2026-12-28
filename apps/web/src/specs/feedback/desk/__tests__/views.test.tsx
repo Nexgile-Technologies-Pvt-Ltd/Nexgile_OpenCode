@@ -12,7 +12,7 @@ import { often, summary, T0, theme, uuid } from '../../__tests__/fixtures'
 import { ConnectedView } from '../Connected'
 import { DeskList, type DeskListProps } from '../DeskList'
 import { HowOften } from '../HowOften'
-import { THEMES_SHOWN } from '../model'
+import { isBeingBuilt, THEMES_SHOWN } from '../model'
 import { moveChoices, MoveNotice, type Movable, type Moves } from '../moves'
 import { HistoryList, historyOf } from '../ThemeHistory'
 import { WhatNext, type WhatNextProps } from '../WhatNext'
@@ -91,6 +91,35 @@ describe('What should happen?', () => {
     expect(fix({ workItem: { ...ITEM, status: 'backlog' }, asked: true }, 'ask')).toBe(false)
     expect(fix({ workItem: { ...ITEM, status: 'backlog' } }, 'off')).toBe(false)
     expect(fix({ workItem: null })).toBe(false)
+  })
+
+  test('a run started here: Cowork is not offered a second time while the item still stands in the backlog', () => {
+    const next = { fix: 'may' as const, current: given({ answer: 'fix', workItem: { ...ITEM, status: 'backlog' } }) }
+    expect(box({ theme: detail({ next }), startedKey: ITEM.key })).not.toContain('data-desk-start')
+    expect(box({ theme: detail({ next }), startedKey: 'SHOP-99' })).toContain('data-desk-start')
+    // the run stopped and says why on the item: it can be started again
+    expect(box({ theme: detail({ next: { ...next, current: given({ answer: 'fix', workItem: { ...ITEM, status: 'blocked' } }) } }), startedKey: ITEM.key })).toContain('data-desk-start')
+    for (const [status, isIt] of [['backlog', true], ['in_progress', true], ['blocked', true], ['in_review', false], ['done', false], ['canceled', false]] as const) {
+      expect({ status, isIt: isBeingBuilt(detail({ next: { current: given({ answer: 'fix', workItem: { ...ITEM, status } }) } }), ITEM.key) }).toEqual({ status, isIt })
+    }
+  })
+
+  test('the item is done: the box says so, and the next press says that it is live', () => {
+    const done = (o: Partial<Parameters<typeof box>[0]> = {}) => box({ theme: detail({ look: { verdict: verdict({ source: 'rule' }) }, next: { fix: 'may', current: given({ answer: 'fix', workItem: { ...ITEM, status: 'done' } }) } }), onMark: noop, ...o })
+    expect(textOf(done())).toContain('SHOP-2 is done.')
+    expect(textOf(done())).not.toContain('to be built now')
+    expect(done()).toContain('data-desk-mark-built')
+    expect(done({ canTriage: false, onMark: undefined })).not.toContain('<button')
+    const works = box({ theme: detail({ next: { fix: 'may', current: given({ answer: 'fix', workItem: { ...ITEM, status: 'in_progress' } }) } }), onMark: noop })
+    expect(works).not.toContain('data-desk-mark-built')
+  })
+
+  test('what only the link to the decided item says is not said beside the decision; the agent, and a problem that is back, are', () => {
+    const says = (o: object, answered = true) => box({ theme: detail({ look: { verdict: verdict({ verdict: 'known_gap', ...o }) }, ...(answered ? { next: { current: given({ answer: 'fix' }) } } : {}) }) }).includes('data-desk-verdict="')
+    expect(says({ source: 'rule' })).toBe(false)
+    expect(says({ source: 'agent' })).toBe(true)
+    expect(says({ source: 'rule', verdict: 'back_again' })).toBe(true)
+    expect(says({ source: 'rule' }, false)).toBe(true)
   })
 
   test('who only reads sees the sentence and the decision, and no button; an archived theme asks nobody', () => {

@@ -15,6 +15,8 @@ import { type RoundOptions, runRound } from '../round.ts'
 export interface AgentDoes {
   says?: string
   /** It asks for an approval, and says this after it. */
+  /** A system changes, and no action of the agent did it. */
+  changesAlone?: boolean
   asks?: { answered: (answer: 'yes' | 'no' | null) => string; role?: string }
   /** It asks for a form. */
   form?: Pick<AskedForm, 'form' | 'isForStarter'> & Partial<AskedForm> & { takes?: (value: JsonObject) => string | null }
@@ -45,6 +47,9 @@ class TalkRoom implements Room {
   readonly systems = new Map()
   readonly done: string[] = []
   readonly heard: string[] = []
+  /** Every yes, no and form that somebody gave. */
+  readonly answered: string[] = []
+  private changesAlone = false
   private readonly talk: SaidInTalk[] = []
   private now: { does: AgentDoes; ask: OpenAsk | null } | null = null
   private runs = 0
@@ -84,6 +89,7 @@ class TalkRoom implements Room {
   private end(says: string): void {
     const { does } = this.now!
     this.done.push(...(does.acts ?? []))
+    this.changesAlone ||= does.changesAlone ?? false
     this.talk.push({ by: 'agent', text: does.problem ? '' : says, tools: (does.acts ?? []).map((title) => ({ title, kind: 'action', state: 'done' })), sources: [], problem: does.problem ?? null })
     this.now = null
   }
@@ -94,6 +100,7 @@ class TalkRoom implements Room {
 
   async answer(_: OpenAsk, { answer, value }: { answer: 'yes' | 'no' | null; value: JsonObject | null }): Promise<{ kind: 'taken' } | { kind: 'refused'; message: string }> {
     const { asks, form, says } = this.now!.does
+    this.answered.push(answer ?? 'a form')
     const problem = value && form?.takes?.(value)
     if (problem) return { kind: 'refused', message: problem }
     this.end(asks ? asks.answered(answer) : `${says ?? 'Thank you, noted:'} ${JSON.stringify(value)}`)
@@ -106,7 +113,7 @@ class TalkRoom implements Room {
   facts = async (): Promise<RunFacts> => {
     const last = this.talk.at(-1)
     return {
-      state: 'done', end: null, output: last?.text ?? null, shown: { input: {}, output: last?.text ?? null }, problem: null, failedSteps: [], failedAgents: [], unasked: [], costUsd: '0',
+      state: 'done', end: null, output: last?.text ?? null, shown: { input: {}, output: last?.text ?? null }, problem: null, failedSteps: [], failedAgents: [], unasked: this.changesAlone ? [{ connection: 'ledgerly', change: { kind: 'added', place: 'refunds', record: 'ref-1', before: null, after: {} } }] : [], costUsd: '0',
       attempts: this.done.map((action, index) => ({ attemptId: `a${index}`, step: 'ask', action, input: {}, state: 'done' as const, changes: [] })),
     }
   }

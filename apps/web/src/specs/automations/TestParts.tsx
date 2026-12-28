@@ -16,6 +16,7 @@ import { createIdempotencyKey, type Automation, type AutomationRun, type Automat
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { PrimaryButton } from '../../pages/page-parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SPECS_SECTION } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { automationRunPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
@@ -114,8 +115,8 @@ export function AutomationTest(p: AutomationTestProps) {
 
   const recordWords = type ? t(TEST_RECORD_TYPE_KEYS[type]) : ''
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3 rounded-md border border-border p-4" data-automation-test="">
-      <h2 id={`${id}-title`} className="text-label-lg font-semibold">{t('specs.automations.test.title')}</h2>
+    <section aria-labelledby={`${id}-title`} className={`${SPECS_SECTION} scroll-my-20`} data-automation-test="">
+      <h2 id={`${id}-title`} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('specs.automations.test.title')}</h2>
       <p className="text-label-sm text-foreground/70">{t('specs.automations.test.hint', { person: p.automation.runAs?.name ?? t('specs.automations.person.deleted') })}</p>
       {triggers.length > 1 && (
         <div className="flex flex-col gap-1.5">

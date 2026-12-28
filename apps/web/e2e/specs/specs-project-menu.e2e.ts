@@ -244,7 +244,7 @@ test('everybody has the places they had as tabs: Owner, Admin, Editor, Viewer, a
   }
   await setNewScreens(team, true)
   const seesFew = (who: string) => who === 'part' || who === 'guest'
-  for (const { who, page: own } of people) {
+  const walk = async ({ who, page: own }: (typeof people)[number]) => {
     // nobody meets the screens of before for a moment on the way to the new ones
     await own.addInitScript(() => {
       const seen = window as unknown as { tabsOfBefore: number }
@@ -275,6 +275,8 @@ test('everybody has the places they had as tabs: Owner, Admin, Editor, Viewer, a
     // All tools is no page of theirs, as every other page that they do not have
     await openShown(own, team, `${base}/tools`, seesFew(who) ? notFound(own) : menu(own))
   }
+  // everybody has a window of their own, so three of them go at once
+  for (const some of [people.slice(0, 3), people.slice(3)]) await Promise.all(some.map(walk))
 
   // somebody of another organisation: no project, no numbers
   const { request } = await signedInRequestContext('owner@globex.test')
@@ -786,7 +788,7 @@ test('for a screen reader: a navigation named Project, the groups as headings, o
   await expect(fold(page)).toBeFocused()
 
   // Enter opens a place; the reader is told where they are: the focus is on the heading of the new page
-  for (const id of ['settings', 'items', 'tools', 'home']) {
+  for (const id of ['settings', ...EIGHT.map((one) => one.id), 'tools', 'home']) {
     await place(page, id).focus()
     await page.keyboard.press('Enter')
     await expect(place(page, id)).toHaveAttribute('aria-current', 'page')
@@ -844,6 +846,8 @@ test('every address of before opens its page, with its question and its anchor, 
     // the settings without a name lead to the first of them, as before
     if (path !== '/settings' && !at(`${url}${path}`)(new URL(page.url()))) wrong.push(`${path} leads to ${page.url()}`)
     if ((await heading(page).count()) !== 1) wrong.push(`${path} has ${await heading(page).count()} headings of the first level`)
+    // whoever uses the keyboard or a reader begins at the page's name, and on a new form in its first field
+    else if (!(await expect(path === '/changes/new' ? page.getByRole('main').getByRole('textbox').first() : heading(page)).toBeFocused({ timeout: 5_000 }).then(() => true, () => false))) wrong.push(`${path} leaves the focus at ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))}`)
     if ((await page.locator('[data-project-tabs]').count()) > 0) wrong.push(`${path} has the tabs of before`)
     for (const wide of await sideways(page)) wrong.push(`${path} scrolls sideways: ${wide}`)
   }

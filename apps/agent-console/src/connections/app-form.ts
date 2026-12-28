@@ -13,7 +13,7 @@ const OF_SYSTEM = 'fields'
 const USER = 'user'
 
 export function formOfApp(form: Form, app: AppDescription): Form {
-  const own = Object.keys(app.settings ?? {}).map((name) => ({ name, type: 'text' as const, isRequired: true, longest: 200 }))
+  const own = Object.entries(app.settings ?? {}).map(([name, { optional = false }]) => ({ name, type: 'text' as const, isRequired: !optional, longest: 200 }))
   const ways: readonly string[] = waysOf(app)
   // where the program works as itself, there is no account to name
   const fieldsOf = (way: string, fields: readonly FormField[]): FormField[] =>
@@ -22,7 +22,8 @@ export function formOfApp(form: Form, app: AppDescription): Form {
     ...form,
     fields: [...(own.length === 0 ? [] : [{ name: OF_SYSTEM, type: 'group' as const, isRequired: true, fields: own }]), ...form.fields.filter(({ name }) => !['actions', 'starts'].includes(name))],
     signIn: ways.flatMap((way) => form.signIn.filter((one) => one.way === way).map((one) => ({ ...one, fields: fieldsOf(way, one.fields) }))),
-    secretsOf: (way): SecretPart[] => (ways.includes(way) ? secretsOfWay(app, way as SignInWay) : []),
+    // the key of a service account is a file that nobody locks with a password
+    secretsOf: (way): SecretPart[] => (ways.includes(way) ? secretsOfWay(app, way as SignInWay).filter(({ name }) => way !== 'service_account' || name !== 'key_password') : []),
   }
 }
 export const draftForApp = (form: Form, app: AppDescription): Draft => ({ ...emptyDraft(form), more: { app: app.id } })
@@ -31,6 +32,7 @@ export function wordsOfApp({ settings = {}, sign_in: { key, certificate, service
   const say = (words: Said, hint: string | null = null) => ({ label: null, hint: null, said: { label: words[language], hint } })
   return {
     ...OF_APP,
+    more: (place) => (place === OF_SYSTEM ? 'connect.app.tells' : null),
     field(place) {
       const own = place.startsWith(`${OF_SYSTEM}.`) ? settings[place.slice(OF_SYSTEM.length + 1)] : undefined
       if (own) return say(own.title, own.example)

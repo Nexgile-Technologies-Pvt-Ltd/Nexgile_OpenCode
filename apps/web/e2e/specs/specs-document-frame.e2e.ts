@@ -436,6 +436,40 @@ test.describe('the page of a document', () => {
     await expect(editorContent(page)).toBeInViewport()
   })
 
+  test('with letters twice as large a page has half the room: the parts fold as on a small page, stand wider, and an edge follows the mouse', async ({ page, browser, specsTeam }) => {
+    const { team, url } = await shop(await specsTeam(browser, TEAM))
+    await page.setViewportSize({ width: 1700, height: 900 })
+    await openShown(page, team, url(), ready(page))
+    await setFrameWidth(page, 1440)
+    const measured = async (part: 'tree' | 'panel') => Math.round((await (part === 'tree' ? tree(page) : panel(page)).boundingBox())!.width)
+    expect([await measured('tree'), await measured('panel')]).toEqual([206, 360])
+    const letters = (size: string) => page.evaluate((value) => void (document.documentElement.style.fontSize = value), size)
+
+    // 1440 pixels are 960 for letters half as large again: the panel stays, and the tree is a button
+    await letters('24px')
+    await expect(tree(page)).toBeHidden()
+    expect(await measured('panel')).toBe(540)
+    const box = (await edge(page, 'panel').boundingBox())!
+    await page.mouse.move(box.x + 4, box.y + 200)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 64, box.y + 200, { steps: 6 })
+    await page.mouse.up()
+    expect([await measured('panel'), await width(page, 'panel')]).toEqual([480, 320])
+
+    // and 900 are 450: each part is a page of its own, with nothing beside the window
+    await setFrameWidth(page, 900)
+    await letters('32px')
+    await expect(frame(page)).toHaveAttribute('data-phone', '')
+    await expect(panel(page)).toBeHidden()
+    expect(await sideways(page)).toBe(0)
+
+    // As before when the letters are, with the width that the person chose
+    await letters('')
+    await setFrameWidth(page, 1440)
+    await expect(tree(page)).toBeVisible()
+    expect([await measured('tree'), await measured('panel')]).toEqual([206, 320])
+  })
+
   test('with a thumb: every button of the frame is 44 pixels high, and a press opens and closes', async ({ browser, specsTeam }) => {
     test.setTimeout(120_000)
     const { team, url, spec } = await shop(await specsTeam(browser, TEAM), requirements(3))

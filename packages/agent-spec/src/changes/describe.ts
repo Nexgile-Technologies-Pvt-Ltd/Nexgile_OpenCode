@@ -4,12 +4,12 @@ import type { OpenPackage } from '../files/read.ts'
 import { PACKAGE_PARTS, PART_NAMES, filePath, partOfPath, type PartName } from '../schema/package.ts'
 import { isProgram } from '../schema/skill-files.ts'
 import type { Json } from '../schema/values.ts'
-import { isScriptLanguage, walkSteps, type Workflow } from '../schema/workflows.ts'
+import { isScriptLanguage } from '../schema/workflows.ts'
 import { compareFields, note, Sink, type At } from './compare.ts'
 import { comparePolicies, riskOfPolicy } from './policies.ts'
 import { withNewNames } from './references.ts'
 import { flip, type Around, type RiskRule } from './risk.ts'
-import { compareSteps, decidingParts, renamedSteps, weightOfWorkflow, withStepIds, type StepIds } from './steps.ts'
+import { compareSteps, decidingParts, renamedSteps, startedBy, weightOfWorkflow, withStepIds, type StepIds } from './steps.ts'
 import { FILES, type JsonObject, type Shape } from './table.ts'
 import type { Change, PackageChanges, Risk } from './types.ts'
 import { canonical, pairBy } from './values.ts'
@@ -109,14 +109,6 @@ export function describeChanges(before: Version | null, after: Version | null): 
 
   const form = [...now].filter(([path]) => !out.files.has(path) && old.has(path) && !isSame(was.files.get(path), is.files.get(path))).map(([path]) => path).sort()
   return { changes: inOrder(out.changes), total: out.total, form, unreadable }
-}
-
-function startedBy(workflow: Workflow): string[] {
-  const ids: string[] = []
-  walkSteps(workflow, (step) => {
-    if (step.kind === 'workflow') ids.push(step.workflow)
-  })
-  return ids
 }
 
 /** A program has to be read, as the one of a step. Any other file only tells an agent something, as the text of the skill does. */

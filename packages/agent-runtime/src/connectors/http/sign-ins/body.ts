@@ -1,6 +1,7 @@
 /** A signature over what is sent (HMAC, RFC 2104), in the way that the settings write down for this system. */
 import { createHash, createHmac, randomUUID } from 'node:crypto'
 import { CallFailure } from '../../failure.ts'
+import { FileBody } from '../file-body.ts'
 import type { HttpRequest } from '../request.ts'
 import type { BodyWord, SignedBodySettings } from './settings.ts'
 
@@ -18,7 +19,7 @@ export function keyOf(text: string, as: SignedBodySettings['key_is'], system: st
 export function signedBody(settings: SignedBodySettings, key: Buffer, { method, url, body }: Pick<HttpRequest, 'method' | 'url' | 'body'>, now: Date): Record<string, string> {
   const { header, value = '{signature}', over, digest = 'sha256', written = 'hex', headers = {}, key_id = '', time_as: timeAs = 'seconds' } = settings
   const { pathname, search } = new URL(url)
-  const bytes = typeof body === 'string' ? Buffer.from(body, 'utf8') : (body ?? new Uint8Array())
+  const digestOfBody = (): Buffer => (body instanceof FileBody ? Buffer.from(body.digest, 'hex') : createHash('sha256').update(typeof body === 'string' ? Buffer.from(body, 'utf8') : (body ?? new Uint8Array())).digest())
   const words: Record<BodyWord, () => string> = {
     method: () => method,
     path: () => pathname,
@@ -32,8 +33,8 @@ export function signedBody(settings: SignedBodySettings, key: Buffer, { method, 
       if (typeof body === 'string' || body === null) return body ?? ''
       throw new CallFailure('not_sent', 'bad_connection', 'The settings of the connection sign "{body}", and a file is no text. Sign "{body_sha256}" there, when the system takes it.')
     },
-    body_sha256: () => createHash('sha256').update(bytes).digest('hex'),
-    body_sha256_base64: () => createHash('sha256').update(bytes).digest('base64'),
+    body_sha256: () => digestOfBody().toString('hex'),
+    body_sha256_base64: () => digestOfBody().toString('base64'),
   }
   const moment = timeAs === 'iso' ? now.toISOString().replace(/\.\d{3}/, '') : String(timeAs === 'seconds' ? Math.floor(now.getTime() / 1000) : now.getTime())
   const number = randomUUID()

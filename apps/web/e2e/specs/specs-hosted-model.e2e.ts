@@ -20,7 +20,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
-import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, HAS_NEW_SCREENS, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { isNewPage, openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -30,6 +30,9 @@ const chat = (page: Page) => page.locator('[data-agent-chat]')
 const card = (scope: ReturnType<typeof panel>) => scope.locator('[data-agent-setup]')
 /** Where the agent's work stands, before there is any: on the new screens the tab Agent, which holds the chat then. */
 const agentsPlace = async (page: Page) => ((await isNewPage(page)) ? showTab(page, 'agent') : openPanel(page, 'agent'))
+/** Where that tab says that the agent has no model: in the panel of its jobs before, and with the chats on the new screens. */
+const says = (page: Page) => (HAS_NEW_SCREENS ? chat(page) : panel(page))
+const openSaying = (page: Page) => openPanel(page, HAS_NEW_SCREENS ? 'agent-chat' : 'agent')
 const hosted = (page: Page) => page.locator('section[aria-labelledby="settings-ai-hosted"]')
 
 async function jobsOf(team: SpecsTeam, projectId: string): Promise<number> {
@@ -116,13 +119,13 @@ test("Nexgile's model: a new organisation drafts with no shared connection; owne
   await expect(toggle).not.toBeChecked()
   expect(await readiness(team, target.project.id)).toMatchObject({ ready: false, reason: 'no_default_connection', hostedModel: 'turned_off' })
   await openDocument(editor, team, target, 'requirements')
-  await openPanel(editor, 'agent')
-  await expect(card(panel(editor))).toHaveAttribute('data-agent-setup', 'no_default_connection')
-  await expect(card(panel(editor)).locator('[data-agent-setup-hosted-off]')).toContainText(en('specs.agent.setup.hostedOff'))
+  await openSaying(editor)
+  await expect(card(says(editor))).toHaveAttribute('data-agent-setup', 'no_default_connection')
+  await expect(card(says(editor)).locator('[data-agent-setup-hosted-off]')).toContainText(en('specs.agent.setup.hostedOff'))
   await expectNoSeriousViolations(editor)
   const before = await jobsOf(team, target.project.id)
   await runDocumentAction(editor, 'agent.draft')
-  await expect(card(panel(editor))).toBeVisible()
+  await expect(card(says(editor))).toBeVisible()
   expect(await jobsOf(team, target.project.id)).toBe(before)
 
   // On again (a reload keeps it): the card goes once the tab is opened anew
@@ -132,6 +135,6 @@ test("Nexgile's model: a new organisation drafts with no shared connection; owne
   await expect(hosted(owner)).toContainText(en('web.settings.ai.hostedTurnedOn'))
   await expect(hosted(owner).locator('[data-ai-hosted-state]')).toHaveAttribute('data-ai-hosted-state', 'inUse')
   await openDocument(editor, team, target, 'requirements')
-  await openPanel(editor, 'agent')
-  await expect(card(panel(editor))).toHaveCount(0, { timeout: 15_000 })
+  await openSaying(editor)
+  await expect(card(says(editor))).toHaveCount(0, { timeout: 15_000 })
 })

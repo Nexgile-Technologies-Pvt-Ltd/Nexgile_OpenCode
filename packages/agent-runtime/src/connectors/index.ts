@@ -74,6 +74,9 @@ export interface Connectors {
   testAccount: AppConnector['tested']
   /** For the page of a ready connection: whose account it has, and which rights are missing. It changes nothing. */
   accountOf: AppConnector['account']
+  /** For whoever builds an agent: which kinds of records a ready connection has, and the fields of one, as its account sees them. No record is read. */
+  kindsOf: AppConnector['kinds']
+  fieldsOf: AppConnector['fields']
   /** What has happened since a time, for a start of the kind `app`. It changes nothing. */
   happened: AppConnector['happened']
   /** For the watch: all tools that a server offers now, or the skills on the card of another agent. */
@@ -103,7 +106,7 @@ export { type ShownCertificate, showsCertificate } from './certificates.ts'
 export { certificateIn, lookAtSecret, mayGoOn, partsOf, type SecretLook, secretText } from './secret-look.ts'
 export { CallFailure } from './failure.ts'
 export { needsNoSecret } from './settings.ts'
-export { areaSignInOf, type Lacking, personSignInOf, rightsLacking, settingsAt } from './sign-in.ts'
+export { areaSignInOf, type Lacking, personSignInOf, rightsLacking, settingsAt, systemWithFields } from './sign-in.ts'
 export type { FormField } from './form-fields.ts'
 export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms, titleOfDatabase, type WayToSignIn } from './forms.ts'
 export { OWN_DOCUMENTS, shelvedDocuments } from './own-documents/index.ts'
@@ -199,6 +202,8 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, m
     tryDatabase: sql.tryOut,
     testAccount: app.tested,
     accountOf: app.account,
+    kindsOf: app.kinds,
+    fieldsOf: app.fields,
     happened: app.happened,
     async lookAtTools(areaId, connection, signal, prompts) {
       const row = await rowOf(areaId, connection)

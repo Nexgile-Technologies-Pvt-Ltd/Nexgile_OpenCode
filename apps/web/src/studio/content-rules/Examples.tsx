@@ -90,7 +90,7 @@ export function ExamplesCard({ client, orgId, list, runs, onChanged, onKeep, onT
           ))}
         </ul>
       )}
-      <Refused error={error} problemOf={tryProblem} />
+      <Refused error={error} problemOf={tryProblem} stays />
       <div className="flex min-w-0 flex-wrap gap-2">
         {mayWrite && <SecondaryButton onClick={() => void keep()} disabled={isPreparing} className={SMALL_BUTTON} data-rules-keep="">{t('studio.contentRules.example.keep')}</SecondaryButton>}
         {(examples.length > 0 || (counts?.of ?? 0) > 0) && <SecondaryButton onClick={again} disabled={isRunning} className={SMALL_BUTTON} data-rules-run-all="">{t(isRunning ? 'studio.contentRules.example.running' : 'studio.contentRules.example.runAll')}</SecondaryButton>}

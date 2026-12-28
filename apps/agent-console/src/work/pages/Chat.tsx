@@ -56,7 +56,7 @@ export function Chat({ area, me, look, rest }: WorkPageProps) {
           isFirst={began.current === id}
           above={
             !isWide && (
-              <Link to={workPath(area.id, 'chat')} className="mb-2 inline-flex min-h-9 items-center text-label underline underline-offset-2 pointer-coarse:min-h-11">
+              <Link to={workPath(area.id, 'chat')} data-tour-at="to-talks" className="mb-2 inline-flex min-h-9 items-center text-label underline underline-offset-2 pointer-coarse:min-h-11">
                 {t('chat.all')}
               </Link>
             )

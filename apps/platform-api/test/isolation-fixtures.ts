@@ -4245,6 +4245,32 @@ function studioRegistryFixture(request: (ids: { folderId: string; outsideId: str
 }
 const OUTSIDE_BY_B = { name: 'By B', platform: 'p', purpose: 'x', does: 'answers', sees: 'nothing' }
 
+/** FLW-6: a fixture of a route of the marked cases of a step of a project of A, with a case that somebody of A marked and a measurement that runs. `other`: another step, which can have this case. */
+function studioClassFixture(request: { of?: 'project' | 'case' | 'measurement' | 'other'; body?: (caseId: string) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [caseId, measurementId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const { userId } = ctx.members.A.editor
+      const [workflow, step] = ['a-secret-mailbox', 'a-secret-step']
+      const db = ctx.world.t.admin
+      const seal = (label: string, id: string, value: unknown) => ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label, id }, JSON.stringify(value))))
+      await db`
+        insert into studio_class_cases (org_id, id, project_id, workflow, step, about_encrypted, content_encrypted, bytes, class, marked_by, marked_at, added_by)
+        values (${A(ctx)}, ${caseId}, ${p.projectId}, ${workflow}, ${step}, ${await seal('studio-class-case-about', caseId, { excerpt: 'a secret order', characters: 14 })}, ${await seal('studio-class-case', caseId, 'a secret order')}, 14, 'a-secret-class', ${userId}, now(), ${userId})`
+      // cases that a Runtime looks at stay where they are
+      if (request.of !== 'other') await db`
+        insert into studio_class_measurements (org_id, id, project_id, workflow, step, classes_digest, runtime, area, cases, created_by, created_at)
+        values (${A(ctx)}, ${measurementId}, ${p.projectId}, ${workflow}, ${step}, ${`sha256:${'a'.repeat(64)}`}, 'a-secret-runtime', 'secret-area', 1, ${userId}, now())`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, projectId: p.projectId, ...(request.of !== 'project' && { workflow, step: request.of === 'other' ? 'another-step' : step }), ...(request.of === 'case' && { caseId }), ...(request.of === 'measurement' && { id: measurementId }) },
+        ...(request.body && { body: request.body(caseId) }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, caseId, measurementId, workflow, step, 'a secret order', 'a-secret-class', 'a-secret-runtime', 'secret-area'], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** QUA-1: a fixture of a route of a judge of A, which a project of A has, with an answer that somebody of A marked and a measurement that runs. */
 function studioJudgeFixture(request: { of?: 'version' | 'answer' | 'project' | 'measure' | 'measurement'; body?: (name: string) => unknown } = {}): IsolationFixture {
   return {
@@ -4460,6 +4486,28 @@ function studioTablesFixture(request: { ofWork?: true; body?: true } = {}): Isol
         values (${workId}, ${A(ctx)}, ${runtimeId}, 'tables', 3, 'try-out', ${p.projectId}, 2, ${sealed}, ${ctx.members.A.owner.userId}, now(), now() + interval '15 minutes')`
       const make = (orgId: string): FixtureRequest => ({
         params: { orgId, projectId: p.projectId, ...(request.ofWork && { workId }) }, ...(request.body && { body: { do: 'list', runtimeId, area: 'try-out', connection } }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, workId, runtimeId, name, connection], mixed: make(B(ctx)) }
+    },
+  }
+}
+
+/** CNX-8: a fixture of a route that asks a system of the company through a connected Runtime of A for a project of A, with a question that is open now. */
+function studioSystemsFixture(request: { ofWork?: true; body?: true } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [workId, runtimeId, name, connection] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `a-secret-system-runtime-${++n}`, `secret-crm-${n}`]
+      const db = ctx.world.t.admin
+      const said = { takes: ['fields'], areas: [{ id: 'try-out', isTest: true, open: 0, active: [], systems: [{ connection, app: 'salesforce' }] }] }
+      await db`insert into studio_runtimes (id, org_id, name, public_key, paired_at, version, link, said, last_seen_at) values (${runtimeId}, ${A(ctx)}, ${name}, ${'A'.repeat(43)}, now(), '1.0.0', 7, ${said}, now())`
+      const order = JSON.stringify({ do: 'fields', id: workId, link: 10, area: 'try-out', connection, work: { do: 'kinds' } })
+      const sealed = await ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label: 'studio-order', id: workId }, order)))
+      await db`
+        insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, created_by, created_at, expires_at)
+        values (${workId}, ${A(ctx)}, ${runtimeId}, 'fields', 7, 'try-out', ${p.projectId}, 2, ${sealed}, ${ctx.members.A.owner.userId}, now(), now() + interval '15 minutes')`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, projectId: p.projectId, ...(request.ofWork && { workId }) }, ...(request.body && { body: { do: 'kinds', runtimeId, area: 'try-out', connection } }),
       })
       return { input: make(A(ctx)), ids: [...p.ids, workId, runtimeId, name, connection], mixed: make(B(ctx)) }
     },
@@ -7323,6 +7371,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     },
   },
   'studio.registry.settings': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { ownersNeeded: false } }, ids: [] }) },
+  // LIB-5: what somebody has seen of the tours is theirs, in every organisation
+  'studio.tours.list': {
+    setup: async (ctx) => {
+      const step = `a_secret_step_${String(++n).replace(/\d/g, (digit) => 'abcdefghij'[Number(digit)]!)}`
+      for (const { userId } of Object.values(ctx.members.A)) await ctx.world.t.admin`insert into user_tours (user_id, tour, step) values (${userId}, 'chat', ${step}) on conflict (user_id, tour) do update set step = excluded.step`
+      return { input: { params: { orgId: A(ctx) } }, ids: [step] }
+    },
+  },
+  'studio.tours.keep': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), tour: 'chat' }, body: { step: 'by_b', address: null } }, ids: [] }) },
   // the five steps of each project
   'studio.progress.list': {
     setup: async (ctx) => {
@@ -7373,6 +7430,19 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.judges.use': studioJudgeFixture({ of: 'project', body: (name) => ({ name, on: true, base: 1 }) }),
   'studio.judges.measure': studioJudgeFixture({ of: 'measure', body: () => ({ version: 1, runtimeId: Bun.randomUUIDv7(), area: 'finance' }) }),
   'studio.judges.stop': studioJudgeFixture({ of: 'measurement' }),
+  'studio.classes.list': studioClassFixture({ of: 'project' }),
+  'studio.classes.get': studioClassFixture(),
+  'studio.classes.add': studioClassFixture({ body: () => ({ cases: [{ of: 'By B.', class: 'order' }] }) }),
+  'studio.classes.case': studioClassFixture({ of: 'case' }),
+  'studio.classes.mark': studioClassFixture({ of: 'case', body: () => ({ class: 'other', was: 'a-secret-class' }) }),
+  'studio.classes.delete': studioClassFixture({ body: (caseId) => ({ cases: [caseId] }) }),
+  'studio.classes.take': studioClassFixture({ of: 'other', body: () => ({ workflow: 'a-secret-mailbox', step: 'a-secret-step' }) }),
+  'studio.classes.measure': studioClassFixture({ body: () => ({ of: `sha256:${'a'.repeat(64)}`, runtimeId: Bun.randomUUIDv7(), area: 'finance' }) }),
+  'studio.classes.stop': studioClassFixture({ of: 'measurement' }),
+  'studio.systems.places': studioSystemsFixture(),
+  'studio.systems.ask': studioSystemsFixture({ body: true }),
+  'studio.systems.work': studioSystemsFixture({ ofWork: true }),
+  'studio.systems.stop': studioSystemsFixture({ ofWork: true }),
   'studio.tables.asked': studioMapFixture(),
   'studio.tables.places': studioTablesFixture(),
   'studio.tables.ask': studioTablesFixture({ body: true }),

@@ -63,6 +63,20 @@ From then on `score` is what the answer is worth: a 0.95 of the model counts as 
 - It says how often the model is right, and makes it right no more often. A better description of the classes does that.
 - No score is ever set to 1: from 20 of 20 right answers it does not follow that the next one is right too.
 
+### Are the scores right?
+
+In Studio, this page says it for each step `classify`, and writes `set_right` with one press. It is behind the switch `studio.gaps.flw`. The way to it: **Tests**, then **Look at the scores**, or the link in the panel of the step.
+
+1. **Add cases.** What the step gets in a run, easy and difficult ones, at most 500: one by one, or as a table (CSV, or the first sheet of an Excel workbook). One column can say which class is right, by its title. When the other columns are one, each case is a text. When they are several, it is data with the headings as names, so name them as the step gets them. Do not take data of real customers: the cases stand in Studio, encrypted with the key of your organisation.
+2. **Mark them.** Say for each one which class is right. What the model said of a case never shows before you have marked it, because a mark that follows the model measures nothing.
+3. **Measure.** A [connected Runtime](connect-studio.md) of the version 9 of the messages or a newer one gets the question, the classes and the cases, and not your marks. It asks the model that its area for tests has for the role of the step, as often as in a run. So each case costs as much as one run of this step. A case without an answer is named and does not count.
+4. **Look at the table.** From 50 cases on it shows for each group of scores how many cases it has, and how many of them were right. "What it says": "0.8" was right 8 times in 10, with one more or less. Below ten cases a group says nothing. **After setting right** shows the same with the curve. Each case is looked at with a curve that was made from the others, so that the table does not praise itself.
+5. **Set the scores right.** The curve goes into the package as `set_right`. It is a change like any other one: you can undo it, it stands in the list of versions, and it goes to people with the next release.
+
+When somebody changes the question, the classes, the model or the number of votes, the page, the check and the list of steps say that the results are of others. The cases stay: measure them again. A case whose class is gone waits for a new mark. When the step gets another name, open it under the new one and take the cases over.
+
+Who may change the package marks and measures, and everybody else who sees the project can look. A [program](programs.md) may measure and read, and never add or mark a case: only a person says what is right. Who marked a case is part of the [data export](../privacy/data-inventory.md) of that person. The cases go with the project.
+
 ## What comes first?
 
 ```yaml
@@ -118,7 +132,9 @@ The agent answers `at_once` times side by side: that is a round. [Judges](judges
 
 ## What a person sees
 
-The story of the run shows each class with its score, the list in its new order, and every answer with its score and what was said about it, also those that were not taken. A person who may not see the values of a case sees none of these texts. In Studio, [a try of the draft](try-a-draft.md) shows the same while it runs.
+The story of the run shows each class with its score, the first eight entries of the list in its new order, and every answer with its score and what was said about it, also those that were not taken. It says why there was no other round. Everything else stands under **Everything**. A list that is too large for the page, as one with 5,000 entries is, stands there too, and the story leads to it. A person who may not see the values of a case sees none of these texts. In Studio, [a try of the draft](try-a-draft.md) shows the same while it runs.
+
+After a try, the picture of the workflow in Studio shows what the newest one came to: how sure each class was, the first entries of a list, and the scores of the answers with the best one marked. The panel of the step shows the answers side by side with their texts, and leads to the try. Of a step inside a loop it is the first round. A step whose classes have other ids now than in the try shows nothing of it. This is behind the switch `studio.gaps.flw` too.
 
 The [costs](budgets.md) of these steps count for the model and the run. What an agent wrote in `improve` counts for the agent.
 
@@ -135,4 +151,4 @@ The [costs](budgets.md) of these steps count for the model and the run. What an 
 
 ## For developers
 
-What is worked out without a model is in `packages/agent-spec/src/scores`: the mean of the votes, the curve, the groups, and when to stop. What asks a model is in `packages/agent-runtime/src/scores`: `classify`, `rank`, and `improve`, which gets `make` and `score` from outside. `packages/agent-runtime/src/interpreter/scores.ts` puts the budget, the time, the repairs and the record around them. The event `answer.scored` keeps each answer with its score.
+What is worked out without a model is in `packages/agent-spec/src/scores`: the mean of the votes, the curve, the groups, and when to stop. What asks a model is in `packages/agent-runtime/src/scores`: `classify`, `rank`, and `improve`, which gets `make` and `score` from outside. `measure.ts` there asks for marked cases outside of a run; the cases, the marks and the results are in `apps/platform-api/src/studio/classes`, and the page is in `apps/web/src/studio/classes`. `packages/agent-runtime/src/interpreter/scores.ts` puts the budget, the time, the repairs and the record around them. The event `answer.scored` keeps each answer with its score.

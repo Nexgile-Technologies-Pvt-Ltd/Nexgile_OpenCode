@@ -309,6 +309,13 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       ...modelCalled,
       passedOver: z.array(z.strictObject({ connection: name, model: name, reason: name, since: time.nullable() })).min(1).max(10),
     }),
+    3: z.strictObject({ type: z.literal('model.called'), v: z.literal(3), ...modelCalled, level: z.enum(['easy', 'hard', 'decides']), normalUsd: decimal.nullable() }),
+  },
+  'model.level': {
+    1: z.strictObject({
+      type: z.literal('model.level'), v: v1, step: name, role: name,
+      level: z.enum(['easy', 'normal', 'hard']), by: z.enum(['rule', 'model', 'moved', 'again']), why: name, sure: decimal.nullable(), lostUsd: decimal.nullable(),
+    }),
   },
   'action.asked': {
     1: z.strictObject({

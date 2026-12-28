@@ -57,6 +57,11 @@ describe.each(appIds())('%s', (id) => {
     }
   })
 
+  // a request leaves out what is null, so an answer "done" would say that a field is empty that still holds something
+  test('only a function takes a field that may be null, because that empties it', () => {
+    for (const [name, { input, prepare, code }] of actions) if (Object.values(input.properties).some((one) => (one as { nullable?: boolean }).nullable)) expect([name, prepare ?? code]).toEqual([name, expect.any(String)])
+  })
+
   test('every example of a list ends', () => {
     for (const [name, action] of actions) {
       if (!isList(action) || action.code !== undefined) continue

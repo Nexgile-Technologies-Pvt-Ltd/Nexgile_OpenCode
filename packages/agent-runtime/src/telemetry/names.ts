@@ -59,6 +59,7 @@ export const OUR = {
   role: 'nexgile.role',
   /** The models of the list that did not answer before this one, each with its connection and the reason: `house/model-a:away`. */
   passedOver: 'nexgile.model.passed_over',
+  level: 'nexgile.model.level',
   costUsd: 'nexgile.cost.usd',
   /** The number of the event in the record of the run with which the span ends. */
   event: 'nexgile.event.number',

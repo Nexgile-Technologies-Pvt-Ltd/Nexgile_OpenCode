@@ -5,7 +5,7 @@
 import { useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Camera, Map as MapIcon, Plus, Sparkles, type LucideIcon } from 'lucide-react'
-import type { SpecProjectDetail } from '@nexgile/platform-client'
+import type { DesignMap, SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { flagsStore, useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
@@ -14,12 +14,16 @@ import { openChatWithSkill } from '../tests/draft-with-agent'
 import { PlaceAfterRequirement } from '../help/PlaceAfterRequirement'
 import { PlaceTip } from '../help/PlaceTip'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { WaitingLinks } from './FromCode'
 
 const PAPER_FLAGS = ['specs.agent_chat', 'specs.agent_writes', 'specs.agent_chat_attachments'] as const
 /** What the agent can look at. */
 const PHOTO_TYPES = 'image/png,image/jpeg,image/webp,image/gif'
 
 export interface EmptyMapProps {
+  at: { orgSlug: string; projectKey: string }
+  /** The whole map can be there already, as suggestions that nobody answered. */
+  waiting: DesignMap['waiting']
   org: CurrentOrg
   project: SpecProjectDetail
   client: SpecsClient
@@ -35,7 +39,7 @@ export interface EmptyMapProps {
   onText: (() => void) | null
 }
 
-export function EmptyMap({ org, project, client, onDraft, onFromCode, isReading, onNewPart, hasAgent, onText }: EmptyMapProps) {
+export function EmptyMap({ at, waiting, org, project, client, onDraft, onFromCode, isReading, onNewPart, hasAgent, onText }: EmptyMapProps) {
   const { t } = useTranslation()
   const { orgId } = org
   const projectId = project.id
@@ -89,13 +93,22 @@ export function EmptyMap({ org, project, client, onDraft, onFromCode, isReading,
       {photoChooser}
     </div>
   )
+  const count = waiting.reduce((n, w) => n + w.count, 0)
   return (
     <>
       <PlaceTip />
       <section className="map-empty" aria-labelledby="map-empty-title" data-map-empty="">
         <MapIcon aria-hidden="true" className="map-empty-sign" />
-        <h2 id="map-empty-title">{t('specs.designMap.empty.title')}</h2>
-        <p>{t(onFromCode ? 'specs.designMap.empty.intro' : 'specs.designMap.empty.introReader')}</p>
+        <h2 id="map-empty-title">{t(count > 0 ? 'specs.designMap.empty.waitingTitle' : 'specs.designMap.empty.title')}</h2>
+        {count > 0
+          ? (
+              <div className="map-empty-waiting" data-map-waiting={count}>
+                <p>{t('specs.designMap.empty.waiting', { count })}</p>
+                <WaitingLinks waiting={waiting} at={at} />
+                {onFromCode && <p>{t('specs.designMap.empty.waitingOr')}</p>}
+              </div>
+            )
+          : <p>{t(onFromCode ? 'specs.designMap.empty.intro' : 'specs.designMap.empty.introReader')}</p>}
         {onFromCode && (
           <ul>
             {way('code', Sparkles, t('specs.designMap.empty.fromCode'), t('specs.designMap.empty.fromCodeHint'), onFromCode, isReading)}

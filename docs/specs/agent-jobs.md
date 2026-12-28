@@ -65,7 +65,7 @@ or status proposals that a person accepts or rejects. The editor side is
   again without the file, or **Cancel** ([restricted-sources.md](restricted-sources.md)). Above a document that is not written yet,
   **Show the draft** leads to it. The others see that the run left no suggestions in the document.
 - Text someone edits while the agent works is left alone: that change is not suggested, and the Agent tab says how
-  many were skipped. A bulk accept also leaves out an agent's suggestion that someone typed in after it was proposed
+  many were skipped. A bulk accept also leaves out an agent's suggestion that someone else typed in after it was proposed
   ([suggestions.md](suggestions.md#the-suggestions-panel)).
 - Everyone who has the document open sees the suggestions arrive, as with any suggestion.
 
@@ -108,7 +108,10 @@ those three lead the keyboard to its first button:
 - An organisation owner or admin with no default connection reads **Set up the AI the agent uses**. **Set up** opens
   the AI settings page's own dialog on the document, shared with every workspace; on **Save** the connection becomes
   the organisation's default, the card goes away without a reload and says **The agent is ready.** **Open AI
-  settings** goes to the settings page instead. When connections are shared with every workspace already and none of them
+  settings** goes to the settings page instead. On the new screens the dialog is **Connect an AI provider** and asks for
+  the provider and its API key: a key that says whose it is (`sk-ant-…`) picks its provider, unless you picked one. The
+  name, an address, the models and the workspaces are under **More choices**, which opens by itself for a provider that
+  needs an address or its models listed. When connections are shared with every workspace already and none of them
   is the default, the card names them instead: **Use Team DeepSeek** makes that one the default.
 - An owner or admin whose default connection is shared with chosen workspaces only, or failing, reads its name and
   what is wrong (a failing key in the AI settings page's words), with **Open AI settings**.

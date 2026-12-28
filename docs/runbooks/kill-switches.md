@@ -2914,11 +2914,16 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   package that uses it can still be opened, checked, released and run: what a Runtime does is switched in that Runtime
   (`areas.<id>.features`).
 - **Back on**: `set studio.gaps.cht --enabled true` (with the earlier `--percent` or allow-list).
-- **`studio.gaps.cnx`** (epic CNX, #1966) gates the routes `studio.map.serviceFile` and `studio.map.source`, and
-  `studio.map.compare` as long as `studio.gaps.dat` is off too, and the web app shows "Take in a service" in the business map only while it is on. Take it away when
-  Studio asks hosts at addresses that people type and that harms somebody, or when the page takes in what it should not. An
-  open page of it then says "This feature is turned off for now." **Keeps working**: every entry that was taken in, its
-  review and its approval, and the commands `draft-map` and `nexgile-adk map draft` with "A file for the map".
+- **`studio.gaps.hst`** (epic HST, #1978) offers a Runtime for trials that Nexgile runs ([trial-runtime.md](../agents/trial-runtime.md)). It does nothing where `STUDIO_TRIALS_PROVIDER`
+  is not set. Take it away when trials cost too much, or when somebody gets into one that is not theirs. Every trial closes for everybody within seconds, its machine is
+  stopped within a minute, and its models answer nothing. **Keeps working**: each trial still ends on its day and is deleted, and the operators
+  still see and end them all. To delete them at once, end each on the operators' card ([how](../agents/trial-runtime-operators.md#switch-it-off)).
+- **`studio.gaps.cnx`** (epic CNX, #1966) gates the routes `studio.map.serviceFile` and `studio.map.source`, every route whose id begins with
+  `studio.systems.` ([the fields of the company](../agents/connect-studio.md#the-fields-of-the-company)), and `studio.map.compare` as long as
+  `studio.gaps.dat` is off too. The web app shows "Take in a service" in the business map and the ready connections only while it is on. Take it away
+  when Studio asks hosts at addresses that people type and that harms somebody, when the page takes in what it should not, or when Runtimes are asked
+  too much of the systems of their companies. An open page of it then says "This feature is turned off for now." **Keeps working**: every entry that was
+  taken in, its review and its approval, every action with its fields, and the commands `draft-map` and `nexgile-adk map draft` with "A file for the map".
 - **`studio.gaps.dat`** (epic DAT, #1965) gates every route whose id begins with `studio.tables.`
   ([questions about data](../agents/questions.md#in-studio)). While it is off, the business map has no "Tables and numbers", no "Draft from the
   database" and no "Compare with the database now", and no release asks whether the known answers of numbers are still right. Take it away when
@@ -2934,7 +2939,8 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   token alone, revoke it instead (Settings, **API tokens**). **Keeps working**: people in their browser, every other route that takes a token, and the
   tokens themselves, which reach Studio again when it is back on.
 - **`studio.gaps.lib`** (epic LIB, #1976) gates every route whose id begins with `studio.registry.`
-  ([the list of all agents](../agents/agents-list.md)), the rule that a release needs somebody who answers for each agent, the
+  ([the list of all agents](../agents/agents-list.md)) or `studio.tours.` ([the short tours](../agents/tours.md): the card and its entry
+  under Help are gone, and what each person has seen stays stored), the rule that a release needs somebody who answers for each agent, the
   notice that somebody who answered for agents has left, and the hourly question to agents of other platforms. Take it away when
   the list is slow or wrong, or when an address that a customer wrote down is asked too often. The page Agents is then as it was
   before, without folders, tags, people who answer and agents of other platforms, and no release is refused because nobody

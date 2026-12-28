@@ -60,6 +60,9 @@ function isTold(event: RunEvent, index: RunIndex): boolean {
       return false
     case 'model.called':
       return index.isOtherModel(event)
+    // that an answer had to be written twice changes nothing for whoever reads the story
+    case 'model.level':
+      return event.by !== 'again'
     case 'step.finished':
       // that the run goes back is told once, by the action that found out
       if (goesBack(event)) return index.steps.get(event.step)?.kind === 'action'

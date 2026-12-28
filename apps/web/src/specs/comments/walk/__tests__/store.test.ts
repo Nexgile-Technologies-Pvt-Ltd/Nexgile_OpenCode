@@ -100,6 +100,28 @@ describe('an answer', () => {
     expect(waiting[0]).toBe(true)
   })
 
+  test('its change is accepted while the next card is there: it says so, whichever of the two is read first; refused, it says nothing any more', async () => {
+    for (const isWalkFirst of [true, false]) {
+      const page = world([A, B, C], three(), ({ route }, now) => (route === 'specs.reviewWalk.answer' ? { item: taken(A.id), walk: answered(now, A.id) } : undefined))
+      await page.store.start()
+      await page.store.answer(A.id, { answer: { madeAt: MADE_AT, n: 0 } }, false)
+      page.becomes(answered(three(), A.id))
+      await page.store.load()
+      expect(page.store.snapshot().said?.kind).toBe('waits')
+      const accepted = { ...page.comments.get(A.id)!, status: 'resolved' as const }
+      if (!isWalkFirst) page.comments.upsert(accepted)
+      await page.store.load()
+      if (isWalkFirst) page.comments.upsert(accepted)
+      expect(page.store.snapshot()).toMatchObject({ isOpen: true, at: B.id, said: { kind: 'accepted', undo: { suggestionId: `s-${A.id}` } } })
+    }
+    const page = world([A, B, C], three(), ({ route }, now) => (route === 'specs.reviewWalk.answer' ? { item: taken(A.id), walk: answered(now, A.id) } : undefined))
+    await page.store.start()
+    await page.store.answer(A.id, { answer: { madeAt: MADE_AT, n: 0 } }, false)
+    page.becomes(three())
+    await page.store.load()
+    expect(page.store.snapshot()).toMatchObject({ at: B.id, said: null })
+  })
+
   test('that settles others: they are passed over, and it says how many', async () => {
     const page = world([A, B, C], three(), ({ route }, now) => (route === 'specs.reviewWalk.answer' ? { item: taken(A.id, { state: 'accepted' }), walk: answered(now, A.id, [B.id]) } : undefined))
     await page.store.start()

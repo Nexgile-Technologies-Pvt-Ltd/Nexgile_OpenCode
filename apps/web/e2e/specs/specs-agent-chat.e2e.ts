@@ -1773,6 +1773,21 @@ test.describe('AGT-9: queue and steer while the agent answers, with runner conta
     const detail = await client.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: mine!.id } })
     const people = detail.messages.filter(m => m.role === 'person').map(m => [m.text, m.status, m.delivery ?? null])
     expect(people).toEqual([[LONG_QUESTION, 'done', null], [STEER_TEXT, 'done', 'steer'], [QUEUED[0], 'done', 'queue'], [QUEUED[1], 'done', 'queue']])
+
+    // on the home of the project the long chat stands beside the page: the page ends where its own content ends
+    await ana.setViewportSize({ width: 1280, height: 560 })
+    await ana.goto(specsPaths.project(team.org.slug, target.project.key))
+    const drawer = ana.locator('[data-agent-drawer]')
+    await expect(ana.locator('main h2').first()).toBeVisible({ timeout: 30_000 })
+    if (await drawer.count() === 0) await ana.keyboard.press('Alt+j')
+    await drawer.locator(`[data-chat-row="${mine!.id}"]`).getByRole('button').first().click()
+    await expect(drawer.locator('[data-chat-message="agent"]').filter({ hasText: queuedAnswer(2) })).toBeVisible({ timeout: 30_000 })
+    const beyond = () => ana.locator('main').first().evaluate((main) => {
+      main.scrollTop = main.scrollHeight
+      const own = [...main.querySelectorAll('section, article, h2, li')].filter((one) => !one.closest('[data-agent-drawer]') && getComputedStyle(one).position !== 'absolute')
+      return Math.round(main.getBoundingClientRect().bottom - Math.max(...own.map((one) => one.getBoundingClientRect().bottom)))
+    })
+    await expect.poll(beyond).toBeLessThan(120)
     console.log(`[agt-9] steer read in the same turn: ${steeredStep.includes(STEER_TEXT)}; model requests: ${model.requests.length}`)
   })
 })

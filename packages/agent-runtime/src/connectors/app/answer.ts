@@ -38,7 +38,7 @@ export function meantBy(answer: Json | undefined, status: number, refusals: AppD
   const said = code !== null && unless.some((one) => one.code === code) ? JSON.stringify(answer).toLowerCase() : ''
   const other = unless.find((one) => one.code === code && said.includes(one.says.toLowerCase()))
   const meaning = other?.means ?? (code !== null && Object.hasOwn(codes, code) ? codes[code]! : null) ?? (Object.hasOwn(statuses, String(status)) ? statuses[String(status)]! : null)
-  const line = (one: Json, says: string) => (entryFrom(one, { fields: { words: { text: says } } }, ['words']) as JsonObject).words
+  const line = (one: Json, says: string | undefined) => (says === undefined ? one : (entryFrom(one, { fields: { words: { text: says } } }, ['words']) as JsonObject).words)
   const words = answer === undefined ? [] : details.flatMap(({ at: place, says }) => valuesAt(answer, stepsOf(place)).map((one) => line(one, says))).filter((one) => typeof one === 'string')
   return { as: meaning === null || meaning === 'day_used_up' ? meaning : STATUS[meaning], words: words.length === 0 ? null : [...new Set(words)].join(' ') }
 }

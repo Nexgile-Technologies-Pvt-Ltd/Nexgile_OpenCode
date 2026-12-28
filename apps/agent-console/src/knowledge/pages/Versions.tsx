@@ -46,7 +46,7 @@ function VersionList(of: OfBase) {
   const answering = versions.find(({ number }) => number === base.inUse)
   const isApproved = answering ? answering.decision !== null && answering.decision.until !== null : known.data !== undefined
   return (
-    <section aria-labelledby={id}>
+    <section aria-labelledby={id} data-tour-at="versions">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2 id={id} className="text-label-lg font-semibold">
           {t('bases.tab.versions')}

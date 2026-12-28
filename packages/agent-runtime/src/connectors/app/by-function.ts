@@ -6,10 +6,10 @@
  * - A part was changed, and then it went wrong: nobody knows. With `repeat: key` the ledger lets the same function run again, and it goes on from
  *   what it has written down.
  */
-import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, type PrepareParts } from '@nexgile/agent-connectors/run'
+import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, NotAllowed, type PrepareParts } from '@nexgile/agent-connectors/run'
 import type { ActionDescription, AppRequest } from '@nexgile/agent-connectors/schema'
 import { type CameAlong, type Json, type JsonObject, placeOfFile, type ToolCall } from '../../contracts/index.ts'
-import { CallFailure } from '../failure.ts'
+import { CallFailure, VERSION_CHANGED } from '../failure.ts'
 import { fileOf, readFile } from './body.ts'
 
 /** One request of the function, and what came of it. */
@@ -74,7 +74,8 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
         const { name, mediaType: type, size, digest } = file
         return { name, type, size, digest, read: () => readFile(file, signal) }
       },
-      keep: ({ name, type, bytes }) => placeOfFile(came.push({ name, mediaType: type, bytes }) - 1),
+      // "Invoice 11/2026" is a name over there and no way into a folder, and nothing of it may be lost
+      keep: ({ name, type, bytes }) => placeOfFile(came.push({ name: name?.replaceAll(/[/\\]/g, '-') ?? null, mediaType: type, bytes }) - 1),
       async writeDown(noted) {
         if (kind === 'read' || JSON.stringify(noted).length > MOST_WRITTEN) throw new WrongFunction(`The function "${action.code}" for ${what} writes down what nobody can keep.`)
         await memory?.write(noted).catch(() => {
@@ -87,6 +88,7 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
   } catch (error) {
     if (error instanceof WrongFunction) throw error
     const failure = error instanceof BadInput ? notSent('bad_input')(error.message)
+      : error instanceof ChangedThere || error instanceof NotAllowed ? refusedBefore(error)
       // it did not find in an answer what has to be there
       : error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The system gave an answer that "${action.code}" of the catalogue does not expect for ${what}.`)
       : error
@@ -97,6 +99,9 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
     throw beforeChange(failure)
   }
 }
+
+/** The function has read before the change that it cannot be: the record is not the one that the decision rests on, or the account may not. */
+export const refusedBefore = (error: ChangedThere | NotAllowed): CallFailure => new CallFailure('refused', error instanceof ChangedThere ? VERSION_CHANGED : 'not_allowed', error.message)
 
 /** A question before a change that went wrong: whatever came of it, nothing was changed. */
 export function beforeChange(failure: unknown): unknown {

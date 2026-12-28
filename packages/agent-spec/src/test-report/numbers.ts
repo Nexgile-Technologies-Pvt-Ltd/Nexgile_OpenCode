@@ -29,8 +29,9 @@ export interface TestOutcomes {
 const isRight = ({ runs }: Pick<ReportCase, 'runs'>): boolean => runs.length > 0 && runs.every(({ result }) => result === 'passed')
 
 /** The numbers of the part in which every model was there: the one that decides. */
-export function numbersOf(report: Pick<TestReportFile, 'parts'>): ReportNumbers {
-  const { cases } = mainPart(report)
+export const numbersOf = (report: Pick<TestReportFile, 'parts'>): ReportNumbers => runNumbersOf(mainPart(report).cases)
+
+export function runNumbersOf(cases: readonly ReportCase[]): ReportNumbers {
   const runs = cases.flatMap((one) => one.runs)
   const costs = runs.flatMap(({ cost_usd }) => (cost_usd === null ? [] : [Number(cost_usd)]))
   return {

@@ -1,0 +1,1308 @@
+# What Jira gets and what it answers. Issues, people and numbers are made up.
+settings: { cloud: 185fdb9c-80f1-4b64-aa5e-038500696722, site: acme }
+account:
+  request: { method: GET, path: /myself }
+  answer: { accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, displayName: Mia Member, emailAddress: member@acme.test }
+  name: Mia Member
+  id: 712020:94cc3837-2c52-4155-aa63-73a2e911983e
+fields_of:
+  kinds:
+    asks:
+      - request: { method: GET, path: /project/search, query: { startAt: "0", maxResults: "50", expand: issueTypes } }
+        answer:
+          total: 2
+          isLast: true
+          values:
+            - { id: "10016", key: HELP, name: Help desk, projectTypeKey: service_desk, issueTypes: [ { id: "10009", name: Incident, subtask: false }, { id: "10010", name: Service request, subtask: false } ] }
+            - id: "10012"
+              key: PAY
+              name: Payments
+              projectTypeKey: software
+              issueTypes:
+                - { id: "10001", name: Epic, subtask: false }
+                - { id: "10002", name: Story, subtask: false }
+                - { id: "10003", name: Bug, subtask: false }
+                - { id: "10004", name: Task, subtask: false }
+                - { id: "10005", name: Sub-task, subtask: true }
+    gives:
+      - { kind: issue, title: Issue }
+      - { kind: HELP/Incident, title: Incident (Help desk) }
+      - { kind: HELP/Service request, title: Service request (Help desk) }
+      - { kind: PAY/Epic, title: Epic (Payments) }
+      - { kind: PAY/Story, title: Story (Payments) }
+      - { kind: PAY/Bug, title: Bug (Payments) }
+      - { kind: PAY/Task, title: Task (Payments) }
+      - { kind: PAY/Sub-task, title: Sub-task (Payments) }
+  kind: issue
+  asks:
+    - request: { method: GET, path: /field }
+      answer:
+        - { id: summary, key: summary, name: Summary, custom: false, schema: { type: string, system: summary } }
+        - { id: customfield_10020, key: customfield_10020, name: Sprint, custom: true, schema: { type: array, items: json, custom: com.pyxis.greenhopper.jira:gh-sprint, customId: 10020 } }
+        - { id: customfield_10050, key: customfield_10050, name: Severity, custom: true, schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10050 } }
+        - { id: customfield_10051, key: customfield_10051, name: Customer, custom: true, schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textfield, customId: 10051 } }
+        - id: customfield_10052
+          key: customfield_10052
+          name: Machine
+          custom: true
+          schema: { type: option-with-child, custom: com.atlassian.jira.plugin.system.customfieldtypes:cascadingselect, customId: 10052 }
+        - { id: customfield_10053, key: customfield_10053, name: Story points, custom: true, schema: { type: number, custom: com.atlassian.jira.plugin.system.customfieldtypes:float, customId: 10053 } }
+        - { id: customfield_10054, key: customfield_10054, name: Release notes, custom: true, schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textarea, customId: 10054 } }
+        - { id: customfield_10055, key: customfield_10055, name: Reviewer, custom: true, schema: { type: user, custom: com.atlassian.jira.plugin.system.customfieldtypes:userpicker, customId: 10055 } }
+        - id: customfield_10056
+          key: customfield_10056
+          name: Regions
+          custom: true
+          schema: { type: array, items: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:multiselect, customId: 10056 }
+        - { id: customfield_10057, key: customfield_10057, name: Urgency, custom: true, schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10057 } }
+  gives:
+    - { name: customfield_10020, title: Sprint, type: other, isFixed: true }
+    - { name: customfield_10050, title: Severity, type: text }
+    - { name: customfield_10051, title: Customer, type: text, most: 255 }
+    - { name: customfield_10052, title: Machine, type: text }
+    - { name: customfield_10053, title: Story points, type: decimal }
+    - { name: customfield_10054, title: Release notes, type: text }
+    - { name: customfield_10055, title: Reviewer, type: text }
+    - { name: customfield_10056, title: Regions, type: text }
+    - { name: customfield_10057, title: Urgency, type: text }
+actions:
+  find-issues:
+    - input: { words: payment fails, project: [ PAY ], stage: open, assignee: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, label: shop, changedSince: 2027-01-01T00:00:00Z }
+      own: { customfield_10050: { type: string, nullable: true }, customfield_10053: { type: integer, nullable: true } }
+      before:
+        - request: { method: GET, path: /field }
+          answer:
+            - { id: summary, key: summary, name: Summary, custom: false, schema: { type: string, system: summary } }
+            - { id: customfield_10020, key: customfield_10020, name: Sprint, custom: true, schema: { type: array, items: json, custom: com.pyxis.greenhopper.jira:gh-sprint, customId: 10020 } }
+            - { id: customfield_10050, key: customfield_10050, name: Severity, custom: true, schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10050 } }
+            - { id: customfield_10051, key: customfield_10051, name: Customer, custom: true, schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textfield, customId: 10051 } }
+            - id: customfield_10052
+              key: customfield_10052
+              name: Machine
+              custom: true
+              schema: { type: option-with-child, custom: com.atlassian.jira.plugin.system.customfieldtypes:cascadingselect, customId: 10052 }
+            - { id: customfield_10053, key: customfield_10053, name: Story points, custom: true, schema: { type: number, custom: com.atlassian.jira.plugin.system.customfieldtypes:float, customId: 10053 } }
+            - { id: customfield_10054, key: customfield_10054, name: Release notes, custom: true, schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textarea, customId: 10054 } }
+            - { id: customfield_10055, key: customfield_10055, name: Reviewer, custom: true, schema: { type: user, custom: com.atlassian.jira.plugin.system.customfieldtypes:userpicker, customId: 10055 } }
+            - id: customfield_10056
+              key: customfield_10056
+              name: Regions
+              custom: true
+              schema: { type: array, items: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:multiselect, customId: 10056 }
+            - { id: customfield_10057, key: customfield_10057, name: Urgency, custom: true, schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10057 } }
+      request:
+        method: POST
+        path: /search/jql
+        body:
+          jql: project = "PAY" AND statusCategory = 2 AND assignee = "712020:94cc3837-2c52-4155-aa63-73a2e911983e" AND labels = "shop" AND text ~ "payment fails" AND updated >= "-127382m" ORDER BY updated DESC
+          fields: [ summary, description, issuetype, status, priority, assignee, reporter, labels, components, parent, duedate, resolution, created, updated, project, customfield_10050, customfield_10053 ]
+          maxResults: 100
+      answer:
+        issues:
+          - id: "10002"
+            key: PAY-2
+            fields:
+              summary: A payment over 1,000 € fails
+              description:
+                type: doc
+                version: 1
+                content: [ { type: paragraph, content: [ { type: text, text: The customer sees "Error 500" and tries again. } ] }, { type: paragraph, content: [ { type: text, text: It began on Monday. } ] } ]
+              issuetype: { id: "10003", name: Bug, subtask: false }
+              status: { name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+              priority: { id: "50411", name: High }
+              assignee: { accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, displayName: Mia Member, emailAddress: member@acme.test }
+              reporter: { accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, displayName: Eddie Editor, emailAddress: editor@acme.test }
+              labels: [ shop, urgent ]
+              components: [ { id: "39399", name: Checkout } ]
+              parent:
+                id: "10001"
+                key: PAY-1
+                fields:
+                  summary: Payments for shops
+                  status: { name: In Progress, id: "10007", statusCategory: { id: 4, key: indeterminate, name: In Progress } }
+                  priority: { id: "36440", name: Medium }
+                  issuetype: { id: "10001", name: Epic, subtask: false }
+              duedate: 2027-04-06
+              resolution: null
+              created: 2027-03-10T11:00:01.000+0000
+              updated: 2027-03-30T11:00:01.000+0000
+              project: { id: "10012", key: PAY, name: Payments, projectTypeKey: software }
+              customfield_10050: { value: High }
+              customfield_10053: null
+        isLast: true
+      output:
+        - issue: PAY-2
+          project: PAY
+          title: A payment over 1,000 € fails
+          text: |-
+            The customer sees "Error 500" and tries again.
+
+            It began on Monday.
+          kind: Bug
+          state: To Do
+          stage: open
+          priority: High
+          labels: [ shop, urgent ]
+          components: [ Checkout ]
+          assignee: 712020:94cc3837-2c52-4155-aa63-73a2e911983e
+          assigneeName: Mia Member
+          reporter: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+          reporterName: Eddie Editor
+          parent: PAY-1
+          due: 2027-04-06
+          resolution: null
+          madeAt: 2027-03-10T11:00:01.000Z
+          changedAt: 2027-03-30T11:00:01.000Z
+          link: https://acme.atlassian.net/browse/PAY-2
+          more: { customfield_10050: High, customfield_10053: null }
+    - title: Nothing fits a question in JQL
+      input: { jql: labels = nothing ORDER BY created }
+      request:
+        method: POST
+        path: /search/jql
+        body:
+          jql: (labels = nothing) ORDER BY created
+          fields: [ summary, description, issuetype, status, priority, assignee, reporter, labels, components, parent, duedate, resolution, created, updated, project ]
+          maxResults: 100
+      answer: { issues: [], isLast: true }
+      output: []
+  read-issue:
+    - input: { issue: PAY-2 }
+      own: { customfield_10050: { type: string, nullable: true }, customfield_10056: { type: array, items: { type: string } } }
+      before:
+        - request: { method: GET, path: /field }
+          answer:
+            - { id: summary, key: summary, name: Summary, custom: false, schema: { type: string, system: summary } }
+            - { id: customfield_10020, key: customfield_10020, name: Sprint, custom: true, schema: { type: array, items: json, custom: com.pyxis.greenhopper.jira:gh-sprint, customId: 10020 } }
+            - { id: customfield_10050, key: customfield_10050, name: Severity, custom: true, schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10050 } }
+            - { id: customfield_10051, key: customfield_10051, name: Customer, custom: true, schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textfield, customId: 10051 } }
+            - id: customfield_10052
+              key: customfield_10052
+              name: Machine
+              custom: true
+              schema: { type: option-with-child, custom: com.atlassian.jira.plugin.system.customfieldtypes:cascadingselect, customId: 10052 }
+            - { id: customfield_10053, key: customfield_10053, name: Story points, custom: true, schema: { type: number, custom: com.atlassian.jira.plugin.system.customfieldtypes:float, customId: 10053 } }
+            - { id: customfield_10054, key: customfield_10054, name: Release notes, custom: true, schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textarea, customId: 10054 } }
+            - { id: customfield_10055, key: customfield_10055, name: Reviewer, custom: true, schema: { type: user, custom: com.atlassian.jira.plugin.system.customfieldtypes:userpicker, customId: 10055 } }
+            - id: customfield_10056
+              key: customfield_10056
+              name: Regions
+              custom: true
+              schema: { type: array, items: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:multiselect, customId: 10056 }
+            - { id: customfield_10057, key: customfield_10057, name: Urgency, custom: true, schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10057 } }
+      request:
+        method: GET
+        path: /issue/PAY-2
+        query: { fields: "summary,description,issuetype,status,priority,assignee,reporter,labels,components,parent,duedate,resolution,created,updated,project,issuelinks,attachment,customfield_10050,customfield_10056" }
+      answer:
+        id: "10002"
+        key: PAY-2
+        fields:
+          summary: A payment over 1,000 € fails
+          description:
+            type: doc
+            version: 1
+            content: [ { type: paragraph, content: [ { type: text, text: The customer sees "Error 500" and tries again. } ] }, { type: paragraph, content: [ { type: text, text: It began on Monday. } ] } ]
+          issuetype: { id: "10003", name: Bug, subtask: false }
+          status: { name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+          priority: { id: "50411", name: High }
+          assignee: { accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, displayName: Mia Member, emailAddress: member@acme.test }
+          reporter: { accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, displayName: Eddie Editor, emailAddress: editor@acme.test }
+          labels: [ shop, urgent ]
+          components: [ { id: "39399", name: Checkout } ]
+          parent:
+            id: "10001"
+            key: PAY-1
+            fields:
+              summary: Payments for shops
+              status: { name: In Progress, id: "10007", statusCategory: { id: 4, key: indeterminate, name: In Progress } }
+              priority: { id: "36440", name: Medium }
+              issuetype: { id: "10001", name: Epic, subtask: false }
+          duedate: 2027-04-06
+          resolution: null
+          created: 2027-03-10T11:00:01.000+0000
+          updated: 2027-03-30T11:00:01.000+0000
+          project: { id: "10012", key: PAY, name: Payments, projectTypeKey: software }
+          issuelinks:
+            - id: "10013"
+              type: { id: "10000", name: Blocks, inward: is blocked by, outward: blocks }
+              outwardIssue:
+                id: "10003"
+                key: PAY-3
+                fields:
+                  summary: Pay with an invoice
+                  status: { name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                  priority: { id: "36440", name: Medium }
+                  issuetype: { id: "10002", name: Story, subtask: false }
+          attachment:
+            - id: "10015"
+              filename: error.log
+              author: { accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, displayName: Eddie Editor, emailAddress: editor@acme.test }
+              created: 2027-03-11T11:00:01.000+0000
+              size: 13
+              mimeType: text/plain
+              content: https://acme.atlassian.net/rest/api/3/attachment/content/10015
+          customfield_10050: { value: High }
+          customfield_10056: [ { value: Nord }, { value: West } ]
+      output:
+        issue: PAY-2
+        project: PAY
+        title: A payment over 1,000 € fails
+        text: |-
+          The customer sees "Error 500" and tries again.
+
+          It began on Monday.
+        kind: Bug
+        state: To Do
+        stage: open
+        priority: High
+        labels: [ shop, urgent ]
+        components: [ Checkout ]
+        assignee: 712020:94cc3837-2c52-4155-aa63-73a2e911983e
+        assigneeName: Mia Member
+        reporter: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+        reporterName: Eddie Editor
+        parent: PAY-1
+        due: 2027-04-06
+        resolution: null
+        madeAt: 2027-03-10T11:00:01.000Z
+        changedAt: 2027-03-30T11:00:01.000Z
+        link: https://acme.atlassian.net/browse/PAY-2
+        more: { customfield_10050: High, customfield_10056: [ Nord, West ] }
+        links: [ { relation: blocks, issue: PAY-3, title: Pay with an invoice, state: To Do } ]
+        files: [ { file: "10015", name: error.log, type: text/plain, bytes: 13, addedAt: 2027-03-11T11:00:01.000Z } ]
+  read-comments:
+    - input: { issue: HELP-1 }
+      request: { method: GET, path: /issue/HELP-1/comment, query: { startAt: "0", maxResults: "100", orderBy: created, expand: properties } }
+      answer:
+        total: 1
+        comments:
+          - id: "10017"
+            author: { accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, displayName: Eddie Editor, emailAddress: editor@acme.test }
+            body: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: She has called twice. } ] } ] }
+            created: 2027-03-29T11:00:01.000+0000
+            updated: 2027-03-29T11:00:01.000+0000
+            jsdPublic: false
+            properties: [ { key: sd.public.comment, value: { internal: true } } ]
+      output:
+        - comment: "10017"
+          by: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+          byName: Eddie Editor
+          text: She has called twice.
+          at: 2027-03-29T11:00:01.000Z
+          changedAt: 2027-03-29T11:00:01.000Z
+          isInternal: true
+          onlyFor: null
+    - title: Nobody has said anything
+      input: { issue: PAY-3 }
+      request: { method: GET, path: /issue/PAY-3/comment, query: { startAt: "0", maxResults: "100", orderBy: created, expand: properties } }
+      answer: { total: 0, comments: [] }
+      output: []
+  read-moves:
+    - input: { issue: PAY-1 }
+      request: { method: GET, path: /issue/PAY-1/transitions, query: { expand: transitions.fields } }
+      answer:
+        transitions:
+          - id: "21"
+            name: To Done
+            to: { name: Done, id: "10008", statusCategory: { id: 3, key: done, name: Done } }
+            looped: false
+            fields:
+              resolution:
+                required: true
+                schema: { type: resolution, system: resolution }
+                name: Resolution
+                key: resolution
+                hasDefaultValue: false
+                allowedValues: [ { id: "4518", name: Done }, { id: "53199", name: Won't Do }, { id: "717", name: Duplicate }, { id: "63727", name: Cannot Reproduce } ]
+          - { id: "31", name: To To Do, to: { name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }, looped: false, fields: {} }
+      output:
+        - { move: "21", name: To Done, to: Done, stage: done, needs: [ { field: resolution, title: Resolution, choices: [ Done, Won't Do, Duplicate, Cannot Reproduce ] } ] }
+        - { move: "31", name: To To Do, to: To Do, stage: open, needs: [] }
+    - title: It is done, and nothing leads on
+      input: { issue: PAY-4 }
+      request: { method: GET, path: /issue/PAY-4/transitions, query: { expand: transitions.fields } }
+      answer: { transitions: [] }
+      output: []
+  read-file:
+    - input: { file: "10015" }
+      request: { method: GET, path: /attachment/10015 }
+      answer:
+        id: 10015
+        filename: error.log
+        author: { accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, displayName: Eddie Editor, emailAddress: editor@acme.test }
+        created: 2027-03-11T11:00:01.000+0000
+        size: 13
+        mimeType: text/plain
+        content: https://acme.atlassian.net/rest/api/3/attachment/content/10015
+      output: { file: "10015", name: error.log, content: error.log }
+      kept: { error.log: { type: text/plain, text: "500 at 09:12\n" } }
+      then: [ { request: { method: GET, path: /attachment/content/10015, query: { redirect: "false" } }, headers: { content-type: text/plain }, answer: "500 at 09:12\n" } ]
+  find-people:
+    - input: { words: member@acme.test }
+      request: { method: GET, path: /user/search, query: { query: member@acme.test, startAt: "0", maxResults: "100" } }
+      answer: [ { accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, displayName: Mia Member, emailAddress: member@acme.test } ]
+      output: [ { person: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, name: Mia Member, mail: member@acme.test } ]
+    - { title: Nobody has this name, input: { words: Zoe }, request: { method: GET, path: /user/search, query: { query: Zoe, startAt: "0", maxResults: "100" } }, answer: [], output: [] }
+  find-projects:
+    - input: { words: pay }
+      request: { method: GET, path: /project/search, query: { startAt: "0", maxResults: "100", expand: issueTypes, query: pay } }
+      answer:
+        total: 1
+        isLast: true
+        values:
+          - id: "10012"
+            key: PAY
+            name: Payments
+            projectTypeKey: software
+            issueTypes:
+              - { id: "10001", name: Epic, subtask: false }
+              - { id: "10002", name: Story, subtask: false }
+              - { id: "10003", name: Bug, subtask: false }
+              - { id: "10004", name: Task, subtask: false }
+              - { id: "10005", name: Sub-task, subtask: true }
+      output: [ { project: PAY, name: Payments, isService: false } ]
+    - title: None is called so
+      input: { words: zoo }
+      request: { method: GET, path: /project/search, query: { startAt: "0", maxResults: "100", expand: issueTypes, query: zoo } }
+      answer: { total: 0, isLast: true, values: [] }
+      output: []
+  read-project:
+    - input: { project: HELP }
+      request: { method: GET, path: /project/HELP/statuses }
+      answer:
+        - { id: "10009", name: Incident, subtask: false, statuses: [ { name: To Do, id: "10006" }, { name: In Progress, id: "10007" }, { name: Done, id: "10008" }, { name: Waiting for customer, id: "10011" } ] }
+        - { id: "10010", name: Service request, subtask: false, statuses: [ { name: To Do, id: "10006" }, { name: In Progress, id: "10007" }, { name: Done, id: "10008" }, { name: Waiting for customer, id: "10011" } ] }
+      output:
+        project: HELP
+        kinds: [ { kind: Incident, isPart: false, states: [ To Do, In Progress, Done, Waiting for customer ] }, { kind: Service request, isPart: false, states: [ To Do, In Progress, Done, Waiting for customer ] } ]
+  make-issue:
+    - input:
+        project: PAY
+        kind: Bug
+        title: The invoice is empty
+        text: |-
+          The customer sees **"Error 500"**.
+
+          - in the shop
+          - on the phone
+        priority: High
+        labels: [ shop ]
+        components: [ Invoices ]
+        assignee: 712020:94cc3837-2c52-4155-aa63-73a2e911983e
+        parent: PAY-1
+        due: 2027-04-15
+        more: { customfield_10050: High, customfield_10051: Kunde GmbH }
+      before:
+        - request: { method: GET, path: /issue/createmeta/PAY/issuetypes, query: { startAt: "0", maxResults: "200" } }
+          answer:
+            total: 5
+            issueTypes:
+              - { id: "10001", name: Epic, subtask: false }
+              - { id: "10002", name: Story, subtask: false }
+              - { id: "10003", name: Bug, subtask: false }
+              - { id: "10004", name: Task, subtask: false }
+              - { id: "10005", name: Sub-task, subtask: true }
+        - request: { method: GET, path: /issue/createmeta/PAY/issuetypes/10003, query: { startAt: "0", maxResults: "200" } }
+          answer:
+            total: 13
+            fields:
+              - required: true
+                schema: { type: issuetype, system: issuetype }
+                name: Issue Type
+                key: issuetype
+                fieldId: issuetype
+                hasDefaultValue: false
+                allowedValues: [ { id: "10003", name: Bug, subtask: false } ]
+              - required: true
+                schema: { type: project, system: project }
+                name: Project
+                key: project
+                fieldId: project
+                hasDefaultValue: false
+                allowedValues: [ { id: "10012", key: PAY, name: Payments, projectTypeKey: software } ]
+              - { required: true, schema: { type: string, system: summary }, name: Summary, key: summary, fieldId: summary, hasDefaultValue: false }
+              - { required: false, schema: { type: string, system: description }, name: Description, key: description, fieldId: description, hasDefaultValue: false }
+              - { required: true, schema: { type: user, system: reporter }, name: Reporter, key: reporter, fieldId: reporter, hasDefaultValue: true }
+              - required: false
+                schema: { type: priority, system: priority }
+                name: Priority
+                key: priority
+                hasDefaultValue: true
+                allowedValues: [ { id: "54274", name: Highest }, { id: "50411", name: High }, { id: "36440", name: Medium }, { id: "63379", name: Low }, { id: "23641", name: Lowest } ]
+                fieldId: priority
+              - { required: false, schema: { type: array, items: string, system: labels }, name: Labels, key: labels, hasDefaultValue: false, fieldId: labels }
+              - { required: false, schema: { type: user, system: assignee }, name: Assignee, key: assignee, hasDefaultValue: true, fieldId: assignee }
+              - { required: false, schema: { type: date, system: duedate }, name: Due date, key: duedate, hasDefaultValue: false, fieldId: duedate }
+              - { required: false, schema: { type: issuelink, system: parent }, name: Parent, key: parent, hasDefaultValue: false, fieldId: parent }
+              - required: false
+                schema: { type: array, items: component, system: components }
+                name: Components
+                key: components
+                hasDefaultValue: false
+                allowedValues: [ { id: "39399", name: Checkout }, { id: "47107", name: Invoices } ]
+                fieldId: components
+              - required: false
+                schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10050 }
+                name: Severity
+                key: customfield_10050
+                hasDefaultValue: false
+                allowedValues: [ { id: "63379", value: Low }, { id: "50411", value: High }, { id: "17021", value: Critical } ]
+                fieldId: customfield_10050
+              - required: false
+                schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textfield, customId: 10051 }
+                name: Customer
+                key: customfield_10051
+                hasDefaultValue: false
+                fieldId: customfield_10051
+      request:
+        method: POST
+        path: /issue
+        body:
+          fields:
+            project: { key: PAY }
+            issuetype: { id: "10003" }
+            summary: The invoice is empty
+            priority: { id: "50411" }
+            labels: [ shop ]
+            assignee: { accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e }
+            duedate: 2027-04-15
+            components: [ { id: "47107" } ]
+            customfield_10050: { id: "50411" }
+            customfield_10051: Kunde GmbH
+            description:
+              type: doc
+              version: 1
+              content:
+                - { type: paragraph, content: [ { type: text, text: "The customer sees " }, { type: text, text: '"Error 500"', marks: [ { type: strong } ] }, { type: text, text: . } ] }
+                - type: bulletList
+                  content: [ { type: listItem, content: [ { type: paragraph, content: [ { type: text, text: in the shop } ] } ] }, { type: listItem, content: [ { type: paragraph, content: [ { type: text, text: on the phone } ] } ] } ]
+            parent: { key: PAY-1 }
+          properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ]
+      status: 201
+      answer: { id: "10008", key: PAY-5 }
+      output: { issue: PAY-5, link: https://acme.atlassian.net/browse/PAY-5 }
+      look:
+        request: { method: POST, path: /search/jql, body: { jql: creator = currentUser() AND created >= "-63m" ORDER BY created DESC, fields: [ summary ], maxResults: 100, properties: [ nexgile ] } }
+        answer: { issues: [], isLast: true }
+        then:
+          - request: { method: POST, path: /search/jql, body: { jql: project = "PAY" ORDER BY key DESC, fields: [ summary ], maxResults: 1 } }
+            answer: { issues: [ { id: "10004", key: PAY-4, fields: { summary: Clean up the old checkout } } ], isLast: false, nextPageToken: MHwxMDAwNHwxOWFjYWE5NS1mOGI0LTQxZWEtYWVjNS1kZTM4NWRkZjZjODJ8MQ }
+          - request:
+              method: POST
+              path: /issue/bulkfetch
+              body:
+                issueIdsOrKeys:
+                  - PAY-5
+                  - PAY-6
+                  - PAY-7
+                  - PAY-8
+                  - PAY-9
+                  - PAY-10
+                  - PAY-11
+                  - PAY-12
+                  - PAY-13
+                  - PAY-14
+                  - PAY-15
+                  - PAY-16
+                  - PAY-17
+                  - PAY-18
+                  - PAY-19
+                  - PAY-20
+                  - PAY-21
+                  - PAY-22
+                  - PAY-23
+                  - PAY-24
+                  - PAY-25
+                  - PAY-26
+                  - PAY-27
+                  - PAY-28
+                  - PAY-29
+                  - PAY-30
+                  - PAY-31
+                  - PAY-32
+                  - PAY-33
+                  - PAY-34
+                  - PAY-35
+                  - PAY-36
+                  - PAY-37
+                  - PAY-38
+                  - PAY-39
+                  - PAY-40
+                  - PAY-41
+                  - PAY-42
+                  - PAY-43
+                  - PAY-44
+                  - PAY-45
+                  - PAY-46
+                  - PAY-47
+                  - PAY-48
+                  - PAY-49
+                  - PAY-50
+                  - PAY-51
+                  - PAY-52
+                  - PAY-53
+                  - PAY-54
+                  - PAY-55
+                  - PAY-56
+                  - PAY-57
+                  - PAY-58
+                  - PAY-59
+                  - PAY-60
+                  - PAY-61
+                  - PAY-62
+                  - PAY-63
+                  - PAY-64
+                  - PAY-65
+                  - PAY-66
+                  - PAY-67
+                  - PAY-68
+                  - PAY-69
+                  - PAY-70
+                  - PAY-71
+                  - PAY-72
+                  - PAY-73
+                  - PAY-74
+                  - PAY-75
+                  - PAY-76
+                  - PAY-77
+                  - PAY-78
+                  - PAY-79
+                  - PAY-80
+                  - PAY-81
+                  - PAY-82
+                  - PAY-83
+                  - PAY-84
+                  - PAY-85
+                  - PAY-86
+                  - PAY-87
+                  - PAY-88
+                  - PAY-89
+                  - PAY-90
+                  - PAY-91
+                  - PAY-92
+                  - PAY-93
+                  - PAY-94
+                  - PAY-95
+                  - PAY-96
+                  - PAY-97
+                  - PAY-98
+                  - PAY-99
+                  - PAY-100
+                  - PAY-101
+                  - PAY-102
+                  - PAY-103
+                  - PAY-104
+                fields: [ summary ]
+                properties: [ nexgile ]
+            answer: { issues: [ { id: "10008", key: PAY-5, properties: { nexgile: { attempts: [ "${run.attempt}" ] } }, fields: { summary: The invoice is empty } } ], issueErrors: [] }
+        output: { issue: PAY-5, link: https://acme.atlassian.net/browse/PAY-5 }
+    - title: With the least
+      input: { project: PAY, kind: Task, title: Call the bank }
+      before:
+        - request: { method: GET, path: /issue/createmeta/PAY/issuetypes, query: { startAt: "0", maxResults: "200" } }
+          answer:
+            total: 5
+            issueTypes:
+              - { id: "10001", name: Epic, subtask: false }
+              - { id: "10002", name: Story, subtask: false }
+              - { id: "10003", name: Bug, subtask: false }
+              - { id: "10004", name: Task, subtask: false }
+              - { id: "10005", name: Sub-task, subtask: true }
+        - request: { method: GET, path: /issue/createmeta/PAY/issuetypes/10004, query: { startAt: "0", maxResults: "200" } }
+          answer:
+            total: 12
+            fields:
+              - required: true
+                schema: { type: issuetype, system: issuetype }
+                name: Issue Type
+                key: issuetype
+                fieldId: issuetype
+                hasDefaultValue: false
+                allowedValues: [ { id: "10004", name: Task, subtask: false } ]
+              - required: true
+                schema: { type: project, system: project }
+                name: Project
+                key: project
+                fieldId: project
+                hasDefaultValue: false
+                allowedValues: [ { id: "10012", key: PAY, name: Payments, projectTypeKey: software } ]
+              - { required: true, schema: { type: string, system: summary }, name: Summary, key: summary, fieldId: summary, hasDefaultValue: false }
+              - { required: false, schema: { type: string, system: description }, name: Description, key: description, fieldId: description, hasDefaultValue: false }
+              - { required: true, schema: { type: user, system: reporter }, name: Reporter, key: reporter, fieldId: reporter, hasDefaultValue: true }
+              - required: false
+                schema: { type: priority, system: priority }
+                name: Priority
+                key: priority
+                hasDefaultValue: true
+                allowedValues: [ { id: "54274", name: Highest }, { id: "50411", name: High }, { id: "36440", name: Medium }, { id: "63379", name: Low }, { id: "23641", name: Lowest } ]
+                fieldId: priority
+              - { required: false, schema: { type: array, items: string, system: labels }, name: Labels, key: labels, hasDefaultValue: false, fieldId: labels }
+              - { required: false, schema: { type: user, system: assignee }, name: Assignee, key: assignee, hasDefaultValue: true, fieldId: assignee }
+              - { required: false, schema: { type: date, system: duedate }, name: Due date, key: duedate, hasDefaultValue: false, fieldId: duedate }
+              - { required: false, schema: { type: issuelink, system: parent }, name: Parent, key: parent, hasDefaultValue: false, fieldId: parent }
+              - required: false
+                schema: { type: array, items: component, system: components }
+                name: Components
+                key: components
+                hasDefaultValue: false
+                allowedValues: [ { id: "39399", name: Checkout }, { id: "47107", name: Invoices } ]
+                fieldId: components
+              - required: false
+                schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textfield, customId: 10051 }
+                name: Customer
+                key: customfield_10051
+                hasDefaultValue: false
+                fieldId: customfield_10051
+      request: { method: POST, path: /issue, body: { fields: { project: { key: PAY }, issuetype: { id: "10004" }, summary: Call the bank }, properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ] } }
+      status: 201
+      answer: { id: "10008", key: PAY-5 }
+      output: { issue: PAY-5, link: https://acme.atlassian.net/browse/PAY-5 }
+      look:
+        request: { method: POST, path: /search/jql, body: { jql: creator = currentUser() AND created >= "-63m" ORDER BY created DESC, fields: [ summary ], maxResults: 100, properties: [ nexgile ] } }
+        answer: { issues: [], isLast: true }
+        then:
+          - request: { method: POST, path: /search/jql, body: { jql: project = "PAY" ORDER BY key DESC, fields: [ summary ], maxResults: 1 } }
+            answer: { issues: [ { id: "10004", key: PAY-4, fields: { summary: Clean up the old checkout } } ], isLast: false, nextPageToken: MHwxMDAwNHwxOWFjYWE5NS1mOGI0LTQxZWEtYWVjNS1kZTM4NWRkZjZjODJ8MQ }
+          - request:
+              method: POST
+              path: /issue/bulkfetch
+              body:
+                issueIdsOrKeys:
+                  - PAY-5
+                  - PAY-6
+                  - PAY-7
+                  - PAY-8
+                  - PAY-9
+                  - PAY-10
+                  - PAY-11
+                  - PAY-12
+                  - PAY-13
+                  - PAY-14
+                  - PAY-15
+                  - PAY-16
+                  - PAY-17
+                  - PAY-18
+                  - PAY-19
+                  - PAY-20
+                  - PAY-21
+                  - PAY-22
+                  - PAY-23
+                  - PAY-24
+                  - PAY-25
+                  - PAY-26
+                  - PAY-27
+                  - PAY-28
+                  - PAY-29
+                  - PAY-30
+                  - PAY-31
+                  - PAY-32
+                  - PAY-33
+                  - PAY-34
+                  - PAY-35
+                  - PAY-36
+                  - PAY-37
+                  - PAY-38
+                  - PAY-39
+                  - PAY-40
+                  - PAY-41
+                  - PAY-42
+                  - PAY-43
+                  - PAY-44
+                  - PAY-45
+                  - PAY-46
+                  - PAY-47
+                  - PAY-48
+                  - PAY-49
+                  - PAY-50
+                  - PAY-51
+                  - PAY-52
+                  - PAY-53
+                  - PAY-54
+                  - PAY-55
+                  - PAY-56
+                  - PAY-57
+                  - PAY-58
+                  - PAY-59
+                  - PAY-60
+                  - PAY-61
+                  - PAY-62
+                  - PAY-63
+                  - PAY-64
+                  - PAY-65
+                  - PAY-66
+                  - PAY-67
+                  - PAY-68
+                  - PAY-69
+                  - PAY-70
+                  - PAY-71
+                  - PAY-72
+                  - PAY-73
+                  - PAY-74
+                  - PAY-75
+                  - PAY-76
+                  - PAY-77
+                  - PAY-78
+                  - PAY-79
+                  - PAY-80
+                  - PAY-81
+                  - PAY-82
+                  - PAY-83
+                  - PAY-84
+                  - PAY-85
+                  - PAY-86
+                  - PAY-87
+                  - PAY-88
+                  - PAY-89
+                  - PAY-90
+                  - PAY-91
+                  - PAY-92
+                  - PAY-93
+                  - PAY-94
+                  - PAY-95
+                  - PAY-96
+                  - PAY-97
+                  - PAY-98
+                  - PAY-99
+                  - PAY-100
+                  - PAY-101
+                  - PAY-102
+                  - PAY-103
+                  - PAY-104
+                fields: [ summary ]
+                properties: [ nexgile ]
+            answer: { issues: [ { id: "10008", key: PAY-5, properties: { nexgile: { attempts: [ "${run.attempt}" ] } }, fields: { summary: Call the bank } } ], issueErrors: [] }
+        output: { issue: PAY-5, link: https://acme.atlassian.net/browse/PAY-5 }
+  change-issue:
+    - input: { issue: PAY-2, priority: Low, addText: It is **only** in the shop., addLabels: [ known ], removeLabels: [ urgent ], due: null, more: { customfield_10050: Low } }
+      before:
+        - request: { method: GET, path: /issue/PAY-2, query: { fields: "updated,description", properties: nexgile, expand: editmeta } }
+          answer:
+            id: "10002"
+            key: PAY-2
+            editmeta:
+              fields:
+                summary: { required: true, schema: { type: string, system: summary }, name: Summary, key: summary, hasDefaultValue: false }
+                priority:
+                  required: false
+                  schema: { type: priority, system: priority }
+                  name: Priority
+                  key: priority
+                  hasDefaultValue: false
+                  allowedValues: [ { id: "54274", name: Highest }, { id: "50411", name: High }, { id: "36440", name: Medium }, { id: "63379", name: Low }, { id: "23641", name: Lowest } ]
+                labels: { required: false, schema: { type: array, items: string, system: labels }, name: Labels, key: labels, hasDefaultValue: false }
+                description: { required: false, schema: { type: string, system: description }, name: Description, key: description, hasDefaultValue: false }
+                assignee: { required: false, schema: { type: user, system: assignee }, name: Assignee, key: assignee, hasDefaultValue: true, fieldId: assignee }
+                duedate: { required: false, schema: { type: date, system: duedate }, name: Due date, key: duedate, hasDefaultValue: false, fieldId: duedate }
+                parent: { required: false, schema: { type: issuelink, system: parent }, name: Parent, key: parent, hasDefaultValue: false, fieldId: parent }
+                components:
+                  required: false
+                  schema: { type: array, items: component, system: components }
+                  name: Components
+                  key: components
+                  hasDefaultValue: false
+                  allowedValues: [ { id: "39399", name: Checkout }, { id: "47107", name: Invoices } ]
+                  fieldId: components
+                customfield_10050:
+                  required: false
+                  schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10050 }
+                  name: Severity
+                  key: customfield_10050
+                  hasDefaultValue: false
+                  allowedValues: [ { id: "63379", value: Low }, { id: "50411", value: High }, { id: "17021", value: Critical } ]
+                  fieldId: customfield_10050
+                customfield_10051:
+                  required: false
+                  schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textfield, customId: 10051 }
+                  name: Customer
+                  key: customfield_10051
+                  hasDefaultValue: false
+                  fieldId: customfield_10051
+            properties: {}
+            fields:
+              updated: ${run.version}
+              description:
+                type: doc
+                version: 1
+                content: [ { type: paragraph, content: [ { type: text, text: The customer sees "Error 500" and tries again. } ] }, { type: paragraph, content: [ { type: text, text: It began on Monday. } ] } ]
+      request:
+        method: PUT
+        path: /issue/PAY-2
+        body:
+          fields:
+            priority: { id: "63379" }
+            duedate: null
+            customfield_10050: { id: "63379" }
+            description:
+              type: doc
+              version: 1
+              content:
+                - { type: paragraph, content: [ { type: text, text: The customer sees "Error 500" and tries again. } ] }
+                - { type: paragraph, content: [ { type: text, text: It began on Monday. } ] }
+                - { type: paragraph, content: [ { type: text, text: "It is " }, { type: text, text: only, marks: [ { type: strong } ] }, { type: text, text: " in the shop." } ] }
+          update: { labels: [ { add: known }, { remove: urgent } ] }
+          properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ]
+      status: 204
+      output: {}
+      look:
+        request: { method: GET, path: /issue/PAY-2, query: { fields: updated, properties: nexgile } }
+        answer: { id: "10002", key: PAY-2, properties: { nexgile: { attempts: [ "${run.attempt}" ] } }, fields: { updated: "${run.version}" } }
+        output: {}
+    - title: The whole text, and nobody has it any more
+      input:
+        {
+          issue: PAY-2,
+          text: The customer sees **"Error 500"**.
+
+
+            - in the shop
+
+            - on the phone,
+          assignee: null
+        }
+      before:
+        - request: { method: GET, path: /issue/PAY-2, query: { fields: "updated,description", properties: nexgile, expand: editmeta } }
+          answer:
+            id: "10002"
+            key: PAY-2
+            editmeta:
+              fields:
+                summary: { required: true, schema: { type: string, system: summary }, name: Summary, key: summary, hasDefaultValue: false }
+                priority:
+                  required: false
+                  schema: { type: priority, system: priority }
+                  name: Priority
+                  key: priority
+                  hasDefaultValue: false
+                  allowedValues: [ { id: "54274", name: Highest }, { id: "50411", name: High }, { id: "36440", name: Medium }, { id: "63379", name: Low }, { id: "23641", name: Lowest } ]
+                labels: { required: false, schema: { type: array, items: string, system: labels }, name: Labels, key: labels, hasDefaultValue: false }
+                description: { required: false, schema: { type: string, system: description }, name: Description, key: description, hasDefaultValue: false }
+                assignee: { required: false, schema: { type: user, system: assignee }, name: Assignee, key: assignee, hasDefaultValue: true, fieldId: assignee }
+                duedate: { required: false, schema: { type: date, system: duedate }, name: Due date, key: duedate, hasDefaultValue: false, fieldId: duedate }
+                parent: { required: false, schema: { type: issuelink, system: parent }, name: Parent, key: parent, hasDefaultValue: false, fieldId: parent }
+                components:
+                  required: false
+                  schema: { type: array, items: component, system: components }
+                  name: Components
+                  key: components
+                  hasDefaultValue: false
+                  allowedValues: [ { id: "39399", name: Checkout }, { id: "47107", name: Invoices } ]
+                  fieldId: components
+                customfield_10050:
+                  required: false
+                  schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10050 }
+                  name: Severity
+                  key: customfield_10050
+                  hasDefaultValue: false
+                  allowedValues: [ { id: "63379", value: Low }, { id: "50411", value: High }, { id: "17021", value: Critical } ]
+                  fieldId: customfield_10050
+                customfield_10051:
+                  required: false
+                  schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textfield, customId: 10051 }
+                  name: Customer
+                  key: customfield_10051
+                  hasDefaultValue: false
+                  fieldId: customfield_10051
+            properties: {}
+            fields:
+              updated: ${run.version}
+              description:
+                type: doc
+                version: 1
+                content: [ { type: paragraph, content: [ { type: text, text: The customer sees "Error 500" and tries again. } ] }, { type: paragraph, content: [ { type: text, text: It began on Monday. } ] } ]
+      request:
+        method: PUT
+        path: /issue/PAY-2
+        body:
+          fields:
+            assignee: null
+            description:
+              type: doc
+              version: 1
+              content:
+                - { type: paragraph, content: [ { type: text, text: "The customer sees " }, { type: text, text: '"Error 500"', marks: [ { type: strong } ] }, { type: text, text: . } ] }
+                - type: bulletList
+                  content: [ { type: listItem, content: [ { type: paragraph, content: [ { type: text, text: in the shop } ] } ] }, { type: listItem, content: [ { type: paragraph, content: [ { type: text, text: on the phone } ] } ] } ]
+          properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ]
+      status: 204
+      output: {}
+      look:
+        request: { method: GET, path: /issue/PAY-2, query: { fields: updated, properties: nexgile } }
+        answer: { id: "10002", key: PAY-2, properties: { nexgile: { attempts: [ "${run.attempt}" ] } }, fields: { updated: "${run.version}" } }
+        output: {}
+  move-issue:
+    - input: { issue: PAY-1, to: Done, resolution: Done }
+      before:
+        - request: { method: GET, path: /issue/PAY-1, query: { fields: "updated,status", properties: nexgile } }
+          answer: { id: "10001", key: PAY-1, properties: {}, fields: { updated: "${run.version}", status: { name: In Progress, id: "10007", statusCategory: { id: 4, key: indeterminate, name: In Progress } } } }
+        - request: { method: GET, path: /issue/PAY-1/transitions, query: { expand: transitions.fields } }
+          answer:
+            transitions:
+              - id: "21"
+                name: To Done
+                to: { name: Done, id: "10008", statusCategory: { id: 3, key: done, name: Done } }
+                looped: false
+                fields:
+                  resolution:
+                    required: true
+                    schema: { type: resolution, system: resolution }
+                    name: Resolution
+                    key: resolution
+                    hasDefaultValue: false
+                    allowedValues: [ { id: "4518", name: Done }, { id: "53199", name: Won't Do }, { id: "717", name: Duplicate }, { id: "63727", name: Cannot Reproduce } ]
+              - { id: "31", name: To To Do, to: { name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }, looped: false, fields: {} }
+      request: { method: POST, path: /issue/PAY-1/transitions, body: { transition: { id: "21" }, fields: { resolution: { id: "4518" } }, properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ] } }
+      status: 204
+      output: {}
+      look:
+        request: { method: GET, path: /issue/PAY-1, query: { fields: status, properties: nexgile } }
+        answer: { id: "10001", key: PAY-1, properties: { nexgile: { attempts: [ "${run.attempt}" ] } }, fields: { status: { name: Done, id: "10008", statusCategory: { id: 3, key: done, name: Done } } } }
+        output: {}
+  write-comment:
+    - input: { issue: HELP-1, text: We send **a colleague** today. }
+      request:
+        method: POST
+        path: /issue/HELP-1/comment
+        body:
+          body: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: "We send " }, { type: text, text: a colleague, marks: [ { type: strong } ] }, { type: text, text: " today." } ] } ] }
+          properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ]
+      status: 201
+      answer:
+        id: "10019"
+        author: { accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, displayName: Mia Member, emailAddress: member@acme.test }
+        body: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: "We send " }, { type: text, text: a colleague, marks: [ { type: strong } ] }, { type: text, text: " today." } ] } ] }
+        created: 2027-03-30T11:00:01.000+0000
+        updated: 2027-03-30T11:00:01.000+0000
+        jsdPublic: true
+      output: { comment: "10019" }
+      look:
+        request: { method: GET, path: /issue/HELP-1/comment, query: { startAt: "0", maxResults: "100", orderBy: -created, expand: properties } }
+        answer:
+          total: 2
+          comments:
+            - id: "10019"
+              author: { accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, displayName: Mia Member, emailAddress: member@acme.test }
+              body: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: "We send " }, { type: text, text: a colleague, marks: [ { type: strong } ] }, { type: text, text: " today." } ] } ] }
+              created: 2027-03-30T11:00:01.000+0000
+              updated: 2027-03-30T11:00:01.000+0000
+              jsdPublic: true
+              properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ]
+            - id: "10017"
+              author: { accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, displayName: Eddie Editor, emailAddress: editor@acme.test }
+              body: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: She has called twice. } ] } ] }
+              created: 2027-03-29T11:00:01.000+0000
+              updated: 2027-03-29T11:00:01.000+0000
+              jsdPublic: false
+              properties: [ { key: sd.public.comment, value: { internal: true } } ]
+        output: { comment: "10019" }
+  write-note:
+    - input: { issue: HELP-1, text: She is annoyed. }
+      before:
+        - request: { method: GET, path: /issue/HELP-1, query: { fields: project } }
+          answer: { id: "10005", key: HELP-1, fields: { project: { id: "10016", key: HELP, name: Help desk, projectTypeKey: service_desk } } }
+      request:
+        method: POST
+        path: /issue/HELP-1/comment
+        body:
+          body: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: She is annoyed. } ] } ] }
+          properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } }, { key: sd.public.comment, value: { internal: true } } ]
+      status: 201
+      answer:
+        id: "10019"
+        author: { accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, displayName: Mia Member, emailAddress: member@acme.test }
+        body: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: She is annoyed. } ] } ] }
+        created: 2027-03-30T11:00:01.000+0000
+        updated: 2027-03-30T11:00:01.000+0000
+        jsdPublic: false
+      output: { comment: "10019" }
+      look:
+        request: { method: GET, path: /issue/HELP-1/comment, query: { startAt: "0", maxResults: "100", orderBy: -created, expand: properties } }
+        answer:
+          total: 2
+          comments:
+            - id: "10019"
+              author: { accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, displayName: Mia Member, emailAddress: member@acme.test }
+              body: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: She is annoyed. } ] } ] }
+              created: 2027-03-30T11:00:01.000+0000
+              updated: 2027-03-30T11:00:01.000+0000
+              jsdPublic: false
+              properties: [ { key: sd.public.comment, value: { internal: true } }, { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ]
+            - id: "10017"
+              author: { accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, displayName: Eddie Editor, emailAddress: editor@acme.test }
+              body: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: She has called twice. } ] } ] }
+              created: 2027-03-29T11:00:01.000+0000
+              updated: 2027-03-29T11:00:01.000+0000
+              jsdPublic: false
+              properties: [ { key: sd.public.comment, value: { internal: true } } ]
+        output: { comment: "10019" }
+  add-file:
+    - input: { issue: PAY-2, file: plan.txt }
+      files: { plan.txt: { type: text/plain, text: "First, second.\n" } }
+      request: { method: POST, path: /issue/PAY-2/attachments, headers: { x-atlassian-token: no-check }, body: { file: { name: plan.txt, type: text/plain, text: "First, second.\n" } } }
+      answer:
+        - id: "10019"
+          filename: plan.txt
+          author: { accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, displayName: Mia Member, emailAddress: member@acme.test }
+          created: 2027-03-30T11:00:01.000+0000
+          size: 15
+          mimeType: text/plain
+          content: https://acme.atlassian.net/rest/api/3/attachment/content/10019
+      output: { file: "10019" }
+      look:
+        request: { method: GET, path: /issue/PAY-2, query: { fields: attachment } }
+        answer:
+          id: "10002"
+          key: PAY-2
+          fields:
+            attachment:
+              - id: "10015"
+                filename: error.log
+                author: { accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, displayName: Eddie Editor, emailAddress: editor@acme.test }
+                created: 2027-03-11T11:00:01.000+0000
+                size: 13
+                mimeType: text/plain
+                content: https://acme.atlassian.net/rest/api/3/attachment/content/10015
+              - id: "10019"
+                filename: plan.txt
+                author: { accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, displayName: Mia Member, emailAddress: member@acme.test }
+                created: 2027-03-30T11:00:01.000+0000
+                size: 15
+                mimeType: text/plain
+                content: https://acme.atlassian.net/rest/api/3/attachment/content/10019
+        output: { file: "10019" }
+  delete-issue:
+    - input: { issue: PAY-4 }
+      request: { method: DELETE, path: /issue/PAY-4 }
+      status: 204
+      output: {}
+      look: { request: { method: GET, path: /issue/PAY-4, query: { fields: updated } }, status: 404, answer: { errorMessages: [ Issue does not exist or you do not have permission to see it. ], errors: {} }, output: {} }
+  remove-comment:
+    - input: { issue: PAY-2, comment: "10014" }
+      request: { method: DELETE, path: /issue/PAY-2/comment/10014 }
+      status: 204
+      output: {}
+      look: { request: { method: GET, path: /issue/PAY-2/comment, query: { startAt: "0", maxResults: "100", orderBy: -created, expand: properties } }, answer: { total: 0, comments: [] }, output: {} }
+  remove-file:
+    - input: { file: "10019" }
+      request: { method: DELETE, path: /attachment/10019 }
+      status: 204
+      output: {}
+      look: { request: { method: GET, path: /attachment/10019 }, status: 404, answer: { errorMessages: [ The attachment with id '10019' does not exist ], errors: {} }, output: {} }
+starts:
+  issue-made:
+    - input: { project: PAY, kind: Bug }
+      event: { body: { timestamp: 1806402000000, webhookEvent: jira:issue_created, issue: { id: "10008", key: PAY-5 } } }
+      ask:
+        request: { method: GET, path: /myself }
+        answer: { accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, displayName: Mia Member, emailAddress: member@acme.test }
+        then:
+          - request:
+              method: POST
+              path: /search/jql
+              body:
+                jql: project = "PAY" AND issuetype = "Bug" AND created >= "-62m" ORDER BY created ASC
+                fields: [ summary, description, issuetype, status, priority, assignee, reporter, labels, components, parent, duedate, resolution, created, updated, project, creator ]
+                maxResults: 100
+            answer:
+              issues:
+                - id: "10008"
+                  key: PAY-5
+                  fields:
+                    summary: The shop is slow
+                    description: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: Since this morning. } ] } ] }
+                    issuetype: { id: "10003", name: Bug, subtask: false }
+                    status: { name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                    priority: { id: "36440", name: Medium }
+                    assignee: null
+                    reporter: { accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, displayName: Eddie Editor, emailAddress: editor@acme.test }
+                    labels: [ shop ]
+                    components: []
+                    duedate: null
+                    resolution: null
+                    created: 2027-03-30T10:20:00.000+0000
+                    updated: 2027-03-30T10:20:00.000+0000
+                    project: { id: "10012", key: PAY, name: Payments, projectTypeKey: software }
+                    creator: { accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, displayName: Eddie Editor, emailAddress: editor@acme.test }
+              isLast: true
+        nothing: { issues: [], isLast: true }
+      output:
+        issue: PAY-5
+        project: PAY
+        title: The shop is slow
+        text: Since this morning.
+        kind: Bug
+        state: To Do
+        stage: open
+        priority: Medium
+        labels: [ shop ]
+        components: []
+        assignee: null
+        assigneeName: null
+        reporter: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+        reporterName: Eddie Editor
+        parent: null
+        due: null
+        resolution: null
+        madeAt: 2027-03-30T10:20:00.000Z
+        changedAt: 2027-03-30T10:20:00.000Z
+        link: https://acme.atlassian.net/browse/PAY-5
+        more: {}
+  issue-changed:
+    - input: { project: PAY }
+      event: { body: { timestamp: 1806402000000, webhookEvent: jira:issue_updated, issue: { id: "10002", key: PAY-2 } } }
+      ask:
+        request: { method: GET, path: /myself }
+        answer: { accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, displayName: Mia Member, emailAddress: member@acme.test }
+        then:
+          - request:
+              method: POST
+              path: /search/jql
+              body: { jql: project = "PAY" AND updated >= "-62m" ORDER BY updated ASC, fields: [ summary, status, issuetype, project, updated ], maxResults: 100, expand: changelog }
+            answer:
+              issues:
+                - id: "10002"
+                  key: PAY-2
+                  changelog:
+                    total: 1
+                    histories:
+                      - id: "10019"
+                        author: { accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, displayName: Eddie Editor, emailAddress: editor@acme.test }
+                        created: 2027-03-30T10:20:00.000+0000
+                        items: [ { field: priority, from: null, fromString: High, to: null, toString: Highest, fieldId: priority } ]
+                  fields:
+                    summary: A payment over 1,000 € fails
+                    status: { name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                    issuetype: { id: "10003", name: Bug, subtask: false }
+                    project: { id: "10012", key: PAY, name: Payments, projectTypeKey: software }
+                    updated: 2027-03-30T10:20:00.000+0000
+              isLast: true
+        nothing: { issues: [], isLast: true }
+      output:
+        issue: PAY-2
+        project: PAY
+        kind: Bug
+        title: A payment over 1,000 € fails
+        change: "10019"
+        by: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+        byName: Eddie Editor
+        at: 2027-03-30T10:20:00.000Z
+        link: https://acme.atlassian.net/browse/PAY-2
+        changes: [ { field: priority, from: High, to: Highest } ]
+  issue-moved:
+    - input: { project: PAY, state: Done }
+      event: { body: { timestamp: 1806402000000, webhookEvent: jira:issue_updated, issue: { id: "10002", key: PAY-2 } } }
+      ask:
+        request: { method: GET, path: /myself }
+        answer: { accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, displayName: Mia Member, emailAddress: member@acme.test }
+        then:
+          - request:
+              method: POST
+              path: /search/jql
+              body: { jql: project = "PAY" AND updated >= "-62m" ORDER BY updated ASC, fields: [ summary, status, issuetype, project, updated ], maxResults: 100, expand: changelog }
+            answer:
+              issues:
+                - id: "10002"
+                  key: PAY-2
+                  changelog:
+                    total: 1
+                    histories:
+                      - id: "10019"
+                        author: { accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, displayName: Eddie Editor, emailAddress: editor@acme.test }
+                        created: 2027-03-30T10:20:00.000+0000
+                        items:
+                          - { field: status, from: "10006", fromString: To Do, to: "10008", toString: Done, fieldId: status }
+                          - { field: resolution, from: null, fromString: null, to: null, toString: Done, fieldId: resolution }
+                  fields:
+                    summary: A payment over 1,000 € fails
+                    status: { name: Done, id: "10008", statusCategory: { id: 3, key: done, name: Done } }
+                    issuetype: { id: "10003", name: Bug, subtask: false }
+                    project: { id: "10012", key: PAY, name: Payments, projectTypeKey: software }
+                    updated: 2027-03-30T10:20:00.000+0000
+              isLast: true
+        nothing: { issues: [], isLast: true }
+      output:
+        issue: PAY-2
+        project: PAY
+        kind: Bug
+        title: A payment over 1,000 € fails
+        from: To Do
+        state: Done
+        change: "10019"
+        by: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+        byName: Eddie Editor
+        at: 2027-03-30T10:20:00.000Z
+        link: https://acme.atlassian.net/browse/PAY-2
+  comment-written:
+    - input: { project: HELP }
+      event: { body: { timestamp: 1806402000000, webhookEvent: comment_created, comment: { id: "10019" }, issue: { id: "10005", key: HELP-1 } } }
+      ask:
+        request: { method: GET, path: /myself }
+        answer: { accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, displayName: Mia Member, emailAddress: member@acme.test }
+        then:
+          - request: { method: POST, path: /search/jql, body: { jql: project = "HELP" AND updated >= "-62m" ORDER BY updated ASC, fields: [ summary, project, issuetype, updated ], maxResults: 100 } }
+            answer:
+              issues:
+                - id: "10005"
+                  key: HELP-1
+                  fields:
+                    summary: The printer is on fire
+                    project: { id: "10016", key: HELP, name: Help desk, projectTypeKey: service_desk }
+                    issuetype: { id: "10009", name: Incident, subtask: false }
+                    updated: 2027-03-30T10:20:00.000+0000
+              isLast: true
+          - request: { method: GET, path: /issue/HELP-1/comment, query: { startAt: "0", maxResults: "100", orderBy: -created, expand: properties } }
+            answer:
+              total: 2
+              comments:
+                - id: "10019"
+                  author: { accountId: 712020:ae6a872f-5bc5-4ce7-ad88-d4193506d03a, displayName: Kim Kunde, emailAddress: kim@kunde.test }
+                  body: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: It burns again. } ] } ] }
+                  created: 2027-03-30T10:20:00.000+0000
+                  updated: 2027-03-30T10:20:00.000+0000
+                  jsdPublic: true
+                  properties: []
+                - id: "10017"
+                  author: { accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, displayName: Eddie Editor, emailAddress: editor@acme.test }
+                  body: { type: doc, version: 1, content: [ { type: paragraph, content: [ { type: text, text: She has called twice. } ] } ] }
+                  created: 2027-03-29T09:00:00.000+0000
+                  updated: 2027-03-29T09:00:00.000+0000
+                  jsdPublic: false
+                  properties: [ { key: sd.public.comment, value: { internal: true } } ]
+        nothing: { issues: [], isLast: true }
+      output:
+        issue: HELP-1
+        project: HELP
+        kind: Incident
+        title: The printer is on fire
+        comment: "10019"
+        by: 712020:ae6a872f-5bc5-4ce7-ad88-d4193506d03a
+        byName: Kim Kunde
+        text: It burns again.
+        at: 2027-03-30T10:20:00.000Z
+        changedAt: 2027-03-30T10:20:00.000Z
+        isInternal: false
+        onlyFor: null
+        link: https://acme.atlassian.net/browse/HELP-1?focusedCommentId=10019
+tasks:
+  - { language: en, text: report a bug, finds: make-issue }
+  - { language: de, text: einen Fehler melden, finds: make-issue }
+  - { language: en, text: create a ticket for the developers, finds: make-issue }
+  - { language: de, text: neues Ticket an die Entwicklung, finds: make-issue }
+  - { language: en, text: find open bugs in a project, finds: find-issues }
+  - { language: de, text: offene Tickets suchen, finds: find-issues }
+  - { language: en, text: search with JQL, finds: find-issues }
+  - { language: en, text: look at a ticket, finds: read-issue }
+  - { language: de, text: Status eines Vorgangs, finds: read-issue }
+  - { language: en, text: close an issue, finds: move-issue }
+  - { language: de, text: Ticket schließen, finds: move-issue }
+  - { language: en, text: which states are possible from here, finds: read-moves }
+  - { language: en, text: assign an issue to somebody, finds: change-issue }
+  - { language: de, text: Priorität eines Vorgangs ändern, finds: change-issue }
+  - { language: en, text: reply to the customer, finds: write-comment }
+  - { language: de, text: einen Vorgang kommentieren, finds: write-comment }
+  - { language: en, text: a comment that the customer does not see, finds: write-note }
+  - { language: de, text: interne Notiz schreiben, finds: write-note }
+  - { language: en, text: attach a file to a ticket, finds: add-file }
+  - { language: de, text: Bildschirmfoto hochladen, finds: add-file }
+  - { language: en, text: find the account of a colleague, finds: find-people }
+  - { language: de, text: welche Projekte gibt es, finds: find-projects }

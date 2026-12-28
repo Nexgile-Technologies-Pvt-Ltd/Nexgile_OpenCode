@@ -432,6 +432,8 @@ export const SpecApprovals = z.strictObject({
   openPoints: PointsOfSpec.optional(),
   /** REG-4: the open assumptions the spec rests on, as `openPoints` holds its contradictions. */
   assumptions: PointsOfSpec.optional(),
+  /** What an agent proposed to decide about the spec, of every kind, and nobody accepted or dismissed yet. It keeps nobody from approving. */
+  proposedPoints: PointsOfSpec.optional(),
   /** The caller may change the policy (owners and admins of the project). */
   mayManagePolicy: z.boolean(),
   /** The caller may ask for review (editors and up). */

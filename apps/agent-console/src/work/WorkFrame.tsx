@@ -3,6 +3,7 @@ import { useEffect, useId, type HTMLAttributes, type ReactNode } from 'react'
 import { type AreaOfMe, isHere } from '../pages/index.ts'
 import { AfterRestore } from '../shell/AfterRestore.tsx'
 import { LanguageChoice, SELECT } from '../shell/Frame.tsx'
+import { Help } from '../shell/Help.tsx'
 import { Notices } from '../shell/Notices.tsx'
 import { useSignOut } from '../shell/use-sign-out.ts'
 import { workPath } from '../state/address.ts'
@@ -15,7 +16,7 @@ import { Sign } from './Sign.tsx'
 import { type Look, WORK_PAGES } from './work-pages.ts'
 
 export interface WorkFrameProps {
-  me: { name: string }
+  me: { id: string; name: string }
   /** Those with pages for employees. */
   areas: readonly AreaOfMe[]
   area: AreaOfMe | null
@@ -54,6 +55,7 @@ export function WorkFrame({ me, areas, area, page, look, children }: WorkFramePr
                 <li key={path}>
                   <Link
                     to={workPath(area.id, path)}
+                    data-tour-at={path}
                     aria-current={path === page ? 'page' : undefined}
                     className="flex min-h-9 items-center rounded-lg px-3 py-1.5 text-label-sm font-medium text-secondary hover:bg-fill-hover hover:text-foreground aria-[current=page]:bg-fill-selected aria-[current=page]:font-semibold aria-[current=page]:text-foreground pointer-coarse:min-h-11"
                   >
@@ -67,6 +69,7 @@ export function WorkFrame({ me, areas, area, page, look, children }: WorkFramePr
         <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2 md:flex-nowrap">
           {area && areas.length > 1 && <AreaChoice areas={areas} area={area} page={page} />}
           <span className="hidden min-w-0 truncate text-label text-secondary lg:inline">{visible(me.name)}</span>
+          {area && <Help key={area.id} area={area} me={me.id} isAtWork />}
           <LanguageChoice />
           <Button className="shrink-0" disabled={isLeaving} onClick={signOut}>
             {t('shell.signOut')}
@@ -85,7 +88,7 @@ export function WorkFrame({ me, areas, area, page, look, children }: WorkFramePr
 
 /** The content of a page. What stands beside it, such as the list of the conversations, is not in it. */
 export function Main({ className = '', ...rest }: HTMLAttributes<HTMLElement>) {
-  return <main tabIndex={-1} className={`min-w-0 max-w-full flex-1 bg-paper px-4 pt-4 pb-6 sm:px-8 sm:pt-6 ${className}`} {...rest} />
+  return <main tabIndex={-1} data-tour-room="" className={`min-w-0 max-w-full flex-1 bg-paper px-4 pt-4 pb-6 sm:px-8 sm:pt-6 ${className}`} {...rest} />
 }
 
 

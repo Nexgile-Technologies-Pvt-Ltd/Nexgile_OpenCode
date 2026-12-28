@@ -78,8 +78,9 @@ export interface ApiRoutes {
           starts: boolean
           runs: boolean
           bases?: boolean
+          alerts?: boolean
         }
-        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "usage">
+        features?: Array<"a2a" | "alerts" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage">
       }>
       version: string
       development: boolean
@@ -459,7 +460,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "usage">
+      features?: Array<"a2a" | "alerts" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -2757,6 +2758,253 @@ export interface ApiRoutes {
     answer: {
       isNew: boolean
     }
+  }
+  /** The alerts of the area: when somebody is told, who, by which way, and when that was the last time. A person without the role of an administrator, operator, builder or auditor gets an empty list: they see the alerts of which they were told. No secret is in the answer. */
+  'alerts.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      seesAll: boolean
+      sendsMail: boolean
+      canChange: boolean
+      locked: boolean
+      twoPeople: boolean
+      roles: Array<{
+        role: string
+        people: number
+      }>
+      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "connection_away" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown">
+      alerts: Array<{
+        alert: string
+        rule: Record<string, unknown>
+        titles: Record<string, string>
+        secrets: Array<{
+          state: "kept" | "missing"
+          changedBy: {
+            id: string
+            name: string | null
+          } | null
+          changedAt: string | null
+          oldUntil: string | null
+        } | null>
+        from: "file" | "page"
+        change: number | null
+        locked: boolean
+        twoPeople: boolean
+        isGone: boolean
+        isFailing: boolean
+        last: {
+          id: string
+          since: string
+          openedAt: string
+          overAt: string | null
+          about: Record<string, string>
+          isTaken: boolean
+        } | null
+        now: Array<{
+          id: string
+          since: string
+          openedAt: string
+          overAt: string | null
+          about: Record<string, string>
+          isTaken: boolean
+        }>
+      }>
+      proposals: Array<{
+        alert: string
+        rule: Record<string, unknown>
+      }>
+    }
+  }
+  /** Makes an alert, changes it or switches it off, with what its ways need in the same step: the secret that signs the calls of a webhook, or the address that a chat has given. Both are stored encrypted, and nobody can read them back. A new secret of a webhook holds at once, and the one before it for a day more. An alert is taken away as every setting is. */
+  'alerts.save': {
+    params: {
+      area: string
+      alert: string
+    }
+    query: undefined
+    body: {
+      rule: Record<string, unknown>
+      secrets?: Record<string, string>
+      replaces: number | null
+      reason: string
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+    }
+  }
+  /** Sends a test by each of these ways and waits for the answers, also of an alert that nobody has saved yet. The test of an email goes to whoever asks for it, and to nobody else. What is not in `secrets` is taken from what is kept. */
+  'alerts.test': {
+    params: {
+      area: string
+      alert: string
+    }
+    query: undefined
+    body: {
+      tell: Array<unknown>
+      secrets?: Record<string, string>
+    }
+    answer: {
+      ways: Array<{
+        by: "email" | "teams" | "slack" | "webhook"
+        ok: boolean
+        status: number | null
+        code: string | null
+        problem: string | null
+      }>
+    }
+  }
+  /** Turns on all alerts that are proposed for this area and that it does not have yet. They tell the operators and the administrators, the owner of an agent and the group of an approval by email. Where the installation sends no emails, `instead` says where all of them go. */
+  'alerts.turn_on': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      instead?: {
+        way: unknown
+        secret: string
+      } | null
+      reason: string
+    }
+    answer: {
+      made: Array<string>
+      waits: Array<string>
+    }
+  }
+  /** What was told in the last ninety days, the newest first: what it was about, whom it has reached, who has taken it, and when it was over. An administrator, operator, builder or auditor sees everything, everybody else that of which they were told. */
+  'alerts.told': {
+    params: {
+      area: string
+    }
+    query: {
+      alert?: string
+      state?: "now" | "over"
+      days?: number
+      search?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      timeZone: string
+      entries: Array<{
+        id: string
+        alert: string
+        about: Record<string, string>
+        titles: Record<string, string>
+        asked: {
+          when: Record<string, unknown>
+          forMinutes: number
+        }
+        found: Record<string, unknown>
+        since: string
+        openedAt: string
+        taken: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+        overAt: string | null
+        overWhy: "fine" | "off" | "removed" | null
+        againAt: string | null
+        messages: Array<{
+          kind: "open" | "again" | "over"
+          isLast: boolean
+          by: "email" | "teams" | "slack" | "webhook"
+          to: string
+          state: "waits" | "sent" | "failed" | "not_needed"
+          tries: number
+          status: number | null
+          code: string | null
+          problem: string | null
+          at: string
+          endedAt: string | null
+        }>
+      }>
+      next: string | null
+    }
+  }
+  /** One alert that was told: the page behind the link of its messages. */
+  'alerts.told_one': {
+    params: {
+      area: string
+      id: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      alert: string
+      about: Record<string, string>
+      titles: Record<string, string>
+      asked: {
+        when: Record<string, unknown>
+        forMinutes: number
+      }
+      found: Record<string, unknown>
+      since: string
+      openedAt: string
+      taken: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      overAt: string | null
+      overWhy: "fine" | "off" | "removed" | null
+      againAt: string | null
+      messages: Array<{
+        kind: "open" | "again" | "over"
+        isLast: boolean
+        by: "email" | "teams" | "slack" | "webhook"
+        to: string
+        state: "waits" | "sent" | "failed" | "not_needed"
+        tries: number
+        status: number | null
+        code: string | null
+        problem: string | null
+        at: string
+        endedAt: string | null
+      }>
+      timeZone: string
+      mayTake: boolean
+    }
+  }
+  /** "I take it": from now on nobody hears of this alert again before it is over, and everybody sees who looks after it. When somebody was faster, the answer names them, and nothing changes. */
+  'alerts.take': {
+    params: {
+      area: string
+      id: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      by: {
+        id: string
+        name: string | null
+      }
+      isYou: boolean
+    }
+  }
+  /** Nobody looks after this alert any more: it is told again as before, as long as it lasts. */
+  'alerts.give_back': {
+    params: {
+      area: string
+      id: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
   }
   /** What the agents of the area cost in a month, by agent, workflow, release, model, person or program, cost centre or day, with the month before; or by all of these at once. As JSON or as a file with commas (CSV). By person only for administrators, auditors and the access key of the role costs. */
   'usage.get': {
@@ -6203,6 +6451,7 @@ export interface ApiRoutes {
         is: "right" | "wrong" | null
       }>
       withoutMeaning: string | null
+      waiting: number
       sortedBy: string | null
       notSorted: string | null
       draft: string | null
@@ -8298,6 +8547,7 @@ export interface ApiRoutes {
         role: string
         writes: boolean
         agents: number
+        agentIds: Array<string>
         packages: Array<string>
         labels: Array<string>
         thinking: "off" | "low" | "medium" | "high"
@@ -8326,6 +8576,10 @@ export interface ApiRoutes {
             from: "settings" | "list"
           } | null
           contextTokens: number | null
+          sees: {
+            pictures: boolean
+            from: "settings" | "list"
+          } | null
           doesNotTake: Array<"temperature" | "top_p">
           test: {
             problem: {
@@ -8340,6 +8594,13 @@ export interface ApiRoutes {
               id: string
               name: string | null
             } | null
+            lines: Array<{
+              question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts"
+              state: "yes" | "no" | "not_tested"
+              message: string | null
+              ms: number | null
+              at: string
+            }>
           } | null
           isTesting: boolean
           away: {
@@ -8365,6 +8626,186 @@ export interface ApiRoutes {
           }>
           moreNotFor: boolean
         }>
+        levels: {
+          on: boolean
+          easy: {
+            connection: string
+            model: string
+            knownAs: string | null
+            price: {
+              input: string
+              output: string
+              from: "settings" | "list"
+            } | null
+            test: {
+              problem: {
+                code: string
+                message: string
+              } | null
+              at: string
+              ms: number
+              version: string | null
+              costUsd: string | null
+              by: {
+                id: string
+                name: string | null
+              } | null
+              lines: Array<{
+                question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts"
+                state: "yes" | "no" | "not_tested"
+                message: string | null
+                ms: number | null
+                at: string
+              }>
+            } | null
+            isTesting: boolean
+            stopped: {
+              by: string | null
+              reason: string
+              allowsReserve: boolean
+            } | null
+            notFor: Array<{
+              package: string
+              agent: string | null
+              why: "labels" | "tests"
+              labels: Array<string>
+            }>
+            moreNotFor: boolean
+            staysOut: "no_price" | "not_allowed" | null
+          }
+          hard: {
+            connection: string
+            model: string
+            knownAs: string | null
+            price: {
+              input: string
+              output: string
+              from: "settings" | "list"
+            } | null
+            test: {
+              problem: {
+                code: string
+                message: string
+              } | null
+              at: string
+              ms: number
+              version: string | null
+              costUsd: string | null
+              by: {
+                id: string
+                name: string | null
+              } | null
+              lines: Array<{
+                question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts"
+                state: "yes" | "no" | "not_tested"
+                message: string | null
+                ms: number | null
+                at: string
+              }>
+            } | null
+            isTesting: boolean
+            stopped: {
+              by: string | null
+              reason: string
+              allowsReserve: boolean
+            } | null
+            notFor: Array<{
+              package: string
+              agent: string | null
+              why: "labels" | "tests"
+              labels: Array<string>
+            }>
+            moreNotFor: boolean
+            staysOut: "no_price" | "not_allowed" | null
+          } | null
+          decides: {
+            connection: string
+            model: string
+            knownAs: string | null
+            price: {
+              input: string
+              output: string
+              from: "settings" | "list"
+            } | null
+            test: {
+              problem: {
+                code: string
+                message: string
+              } | null
+              at: string
+              ms: number
+              version: string | null
+              costUsd: string | null
+              by: {
+                id: string
+                name: string | null
+              } | null
+              lines: Array<{
+                question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts"
+                state: "yes" | "no" | "not_tested"
+                message: string | null
+                ms: number | null
+                at: string
+              }>
+            } | null
+            isTesting: boolean
+            stopped: {
+              by: string | null
+              reason: string
+              allowsReserve: boolean
+            } | null
+            notFor: Array<{
+              package: string
+              agent: string | null
+              why: "labels" | "tests"
+              labels: Array<string>
+            }>
+            moreNotFor: boolean
+            staysOut: "no_price" | "not_allowed" | null
+          } | null
+          sureFrom: number
+          mayFall: number
+          notFor: Array<string>
+          month: {
+            steps: {
+              easy: number
+              normal: number
+              hard: number
+            }
+            usd: string
+            decidesUsd: string
+            normalUsd: string
+            savedUsd: string
+          }
+          needsTests: boolean
+          releases: Array<{
+            package: string
+            version: string
+            why: "not_tested" | "other_model" | "less_sure" | "nothing_easy" | "failed" | "fell" | null
+            message: string | null
+            compared: {
+              without: {
+                tests: number
+                right: number
+                runs: number
+                costUsd: number | null
+                ms: number | null
+              }
+              with: {
+                tests: number
+                right: number
+                runs: number
+                costUsd: number | null
+                ms: number | null
+              }
+              steps: {
+                easy: number
+                normal: number
+                hard: number
+              }
+            } | null
+          }>
+        } | null
         setting: {
           value: unknown
           may: "free" | "locked"
@@ -8389,7 +8830,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** Tests a model with one small question and a tool, with the connection, the key and the values of the body. Nothing of a case is in it. A good test holds for a day, also for a model that is saved after it. An administrator can test any model of the connections, an operator those of the settings. */
+  /** Tests a model with three small questions, with the connection, the key and the values of the body: whether it answers, calls a tool, answers in a shape, sends its words while it writes them, and reads a picture. Nothing of a case is in it. A good test holds for a day, also for a model that is saved after it. An administrator can test any model of the connections, an operator those of the settings. */
   'models.test': {
     params: {
       area: string
@@ -8417,6 +8858,7 @@ export interface ApiRoutes {
       thinking?: "off" | "low" | "medium" | "high"
       temperature?: number
       topP?: number
+      sees?: boolean
     }
     answer: {
       state: "over" | "running"
@@ -8433,6 +8875,46 @@ export interface ApiRoutes {
           id: string
           name: string | null
         } | null
+        lines: Array<{
+          question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts"
+          state: "yes" | "no" | "not_tested"
+          message: string | null
+          ms: number | null
+          at: string
+        }>
+      } | null
+    }
+  }
+  /** Tests the model of a search as the settings of the area name it: the one that makes vectors with a question and its answer in another language, the one that sorts with this answer and a text about something else. No word of a document is in it. */
+  'models.test_search': {
+    params: {
+      area: string
+      role: "embedding" | "search-sorting"
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      state: "over" | "running"
+      test: {
+        problem: {
+          code: string
+          message: string
+        } | null
+        at: string
+        ms: number
+        version: string | null
+        costUsd: string | null
+        by: {
+          id: string
+          name: string | null
+        } | null
+        lines: Array<{
+          question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts"
+          state: "yes" | "no" | "not_tested"
+          message: string | null
+          ms: number | null
+          at: string
+        }>
       } | null
     }
   }
@@ -9495,6 +9977,31 @@ export interface ApiRoutes {
           text: string
         }>
       }>
+      query: {
+        system: string
+        sql: string
+        values: Array<string>
+        tables: Array<{
+          id: string
+          title: string
+        }>
+        numbers: Array<{
+          id: string
+          title: string
+        }>
+        person: {
+          id: string
+          name: string
+        }
+        today: string
+        ms: number | null
+        readBytes: number | null
+        statedBytes: number | null
+        most: {
+          rows: number
+          bytes: number | null
+        }
+      } | null
     }
   }
   /** What was said, the oldest first: the newest messages, or a page before or after one of them. Each message of the person comes with its answer, or with the state of it. */
@@ -9557,6 +10064,7 @@ export interface ApiRoutes {
           state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
           ms: number | null
+          ofTables: boolean
         } | {
           kind: "approval"
           id: string
@@ -9656,6 +10164,7 @@ export interface ApiRoutes {
           state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
           ms: number | null
+          ofTables: boolean
         } | {
           kind: "approval"
           id: string
@@ -9894,6 +10403,7 @@ export interface ApiRoutes {
         state: "done" | "not_done" | "unknown"
         id: string | null
         ms?: number
+        ofTables?: true
       } | {
         type: "approval"
         number: number
@@ -10060,6 +10570,7 @@ export interface ApiRoutes {
           state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
           ms: number | null
+          ofTables: boolean
         } | {
           kind: "approval"
           id: string
@@ -10159,6 +10670,7 @@ export interface ApiRoutes {
           state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
           ms: number | null
+          ofTables: boolean
         } | {
           kind: "approval"
           id: string
@@ -10368,6 +10880,7 @@ export interface ApiRoutes {
           state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
           ms: number | null
+          ofTables: boolean
         } | {
           kind: "approval"
           id: string
@@ -10467,6 +10980,7 @@ export interface ApiRoutes {
           state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
           ms: number | null
+          ofTables: boolean
         } | {
           kind: "approval"
           id: string
@@ -10620,6 +11134,36 @@ export interface ApiRoutes {
       contact: string | null
       textsFor: Array<"builder" | "approver" | "operator" | "auditor" | "administrator">
     }
+  }
+  /** The short tours of the Console that were offered to you in any area, and the step at which you left each one. */
+  'my_tours.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      tours: Array<{
+        tour: string
+        step: string | null
+        address: string | null
+      }>
+      quiet: boolean
+    }
+  }
+  /** Keeps that you were offered a tour, and where you are in it. It is not offered again. With `quiet`, no tour comes by itself from now on. */
+  'my_tours.keep': {
+    params: {
+      area: string
+      tour: "budgets" | "chat" | "knowledge" | "quality"
+    }
+    query: undefined
+    body: {
+      step: string | null
+      address: string | null
+      quiet?: boolean
+    }
+    answer: null
   }
   /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. `own=cases` gives the cases of the caller alone. */
   'runs.list': {
@@ -10790,6 +11334,7 @@ export interface ApiRoutes {
           kind: string
           parent: string | null
           branch?: string
+          classes?: Record<string, string>
         }>
         tools: Record<string, string>
         undo: Array<string>
@@ -11300,6 +11845,7 @@ export interface ApiRoutes {
           kind: string
           parent: string | null
           branch?: string
+          classes?: Record<string, string>
         }>
         tools: Record<string, string>
         undo: Array<string>
@@ -11401,6 +11947,7 @@ export interface ApiRoutes {
             kind: string
             parent: string | null
             branch?: string
+            classes?: Record<string, string>
           }>
           tools: Record<string, string>
           undo: Array<string>
@@ -11727,6 +12274,7 @@ export interface ApiRoutes {
           kind: string
           parent: string | null
           branch?: string
+          classes?: Record<string, string>
         }>
         tools: Record<string, string>
         undo: Array<string>
@@ -12016,6 +12564,7 @@ export interface ApiRoutes {
             kind: string
             parent: string | null
             branch?: string
+            classes?: Record<string, string>
           }>
           tools: Record<string, string>
           undo: Array<string>
@@ -12280,6 +12829,7 @@ export interface ApiRoutes {
             kind: string
             parent: string | null
             branch?: string
+            classes?: Record<string, string>
           }>
           tools: Record<string, string>
           undo: Array<string>
@@ -12542,6 +13092,7 @@ export interface ApiRoutes {
             kind: string
             parent: string | null
             branch?: string
+            classes?: Record<string, string>
           }>
           tools: Record<string, string>
           undo: Array<string>
@@ -13024,6 +13575,7 @@ export interface ApiRoutes {
           kind: string
           parent: string | null
           branch?: string
+          classes?: Record<string, string>
         }>
         tools: Record<string, string>
         undo: Array<string>
@@ -13122,6 +13674,7 @@ export interface ApiRoutes {
             kind: string
             parent: string | null
             branch?: string
+            classes?: Record<string, string>
           }>
           tools: Record<string, string>
           undo: Array<string>
@@ -13217,6 +13770,7 @@ export interface ApiRoutes {
             kind: string
             parent: string | null
             branch?: string
+            classes?: Record<string, string>
           }>
           tools: Record<string, string>
           undo: Array<string>
@@ -14051,6 +14605,14 @@ agents.get GET ~/agents/{package}/{agent} builder,operator,auditor,administrator
 costs.list GET ~/costs builder,operator,auditor,administrator
 budgets.list GET ~/budgets builder,operator,auditor,administrator
 budgets.give POST ~/budgets/{budget}/more administrator
+alerts.list GET ~/alerts *
+alerts.save PUT ~/alerts/{alert} administrator
+alerts.test POST ~/alerts/{alert}/test administrator
+alerts.turn_on POST ~/alert-proposals administrator
+alerts.told GET ~/told-alerts *
+alerts.told_one GET ~/told-alerts/{id} *
+alerts.take PUT ~/told-alerts/{id}/taker *
+alerts.give_back DELETE ~/told-alerts/{id}/taker *
 usage.get GET ~/usage builder,operator,auditor,administrator
 quality.list GET ~/quality builder,operator,auditor,administrator
 quality.days GET ~/quality/days builder,operator,auditor,administrator
@@ -14192,6 +14754,7 @@ settings.approve POST ~/settings/proposals/{proposal}/approve administrator
 settings.refuse POST ~/settings/proposals/{proposal}/refuse administrator
 models.list GET ~/models builder,operator,auditor,administrator
 models.test POST ~/models/test operator,administrator
+models.test_search POST ~/models/roles/{role}/test operator,administrator
 models.connection GET ~/models/connections/{connection} administrator
 models.save_connection PUT ~/models/connections/{connection} administrator
 models.give_key PUT ~/models/connections/{connection}/key administrator
@@ -14241,6 +14804,8 @@ conversations.all GET ~/all-conversations operator,auditor
 conversations.read GET ~/all-conversations/{conversation}/messages *
 conversations.read_summary GET ~/all-conversations/{conversation}/summary *
 work.get GET ~/work *
+my_tours.list GET ~/my-tours *
+my_tours.keep PUT ~/my-tours/{tour} *
 runs.list GET ~/runs *
 runs.get GET ~/runs/{run} *
 runs.events GET ~/runs/{run}/events *

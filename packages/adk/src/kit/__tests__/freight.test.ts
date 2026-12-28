@@ -39,7 +39,7 @@ test('one value alone can be the whole text between two marks, and a text stays 
 
 test('a field that nobody knows, and XML that is not finished, are refused with a sentence', () => {
   expect(said({ method: 'POST', path: '/x', soap: { version: '1.1', envelope: '<a/>' } })).toEqual(['The read "delivery": "soap" of a call has no field "envelope". Its fields are: version, action, header, body.'])
-  expect(said({ method: 'GET', path: '/x', answer: { kind: 'csv', decimal: ',' } })).toEqual(['The read "delivery": "answer" of a call has no field "decimal". Its fields are: kind, namespaces, separator, columns, decimalSign, limit.'])
+  expect(said({ method: 'GET', path: '/x', answer: { kind: 'csv', decimal: ',' } })).toEqual(['The read "delivery": "answer" of a call has no field "decimal". Its fields are: kind, namespaces, separator, columns, decimalSign, limit, name.'])
   expect(said({ method: 'POST', path: '/x', xml: 7 })).toEqual([expect.stringContaining('call.xml is a text. Values of the case stand in it like this')])
   expect(said({ method: 'POST', path: '/x', xml: '<a>' })).toEqual([expect.stringContaining('Line 1')])
   // what is no group at all gets the sentence of the format

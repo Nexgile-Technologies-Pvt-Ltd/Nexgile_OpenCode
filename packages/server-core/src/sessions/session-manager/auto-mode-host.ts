@@ -145,6 +145,7 @@ export function buildAutoModeHost(managed: ManagedSession): AutoModeHost {
       }
     },
     timeoutMs: () => getAutoModeSettings().timeoutMs,
+    unattended: () => getThreadReviewRequest(managed.id) !== undefined,
     log: line => sessionLog.info(`${line} (session ${managed.id})`),
   }
 }

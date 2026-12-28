@@ -1,11 +1,12 @@
 /**
- * HLP-3 in the browser: what the eight places of a project say while nothing is in them, and the small cards that explain ten words
+ * HLP-3 in the browser: what the seven places of a project say that can have nothing in them, and the small cards that explain ten words
  * (docs/specs/getting-started.md, "The ten words").
  *
  * - Each place says what it is for, has one main way and at most three others, and one press of the main way is where it leads.
  * - A person who can only read is never shown a button that would be refused: they read who can, and get a good example.
  * - A card opens by itself once, where the first one is made; closed, it stays closed until the (i) opens it again.
  * - A search or a filter that finds nothing says what was looked for, and one press shows everything again. That is not an empty place.
+ * - Skills is none of them: a project begins with those of Nexgile (`specs-skill-uses.e2e.ts`, "a first visit").
  * - On a phone, zoomed, in the dark, with the keyboard, with late answers, with a second tab, and with parts switched off.
  */
 import type { Locator, Page } from '@playwright/test'
@@ -69,7 +70,6 @@ const PLACES: readonly EmptyPlace[] = [
   { path: '/feedback', place: 'feedback', of: 'feedback', ways: ['connect', 'write'], word: 'feedback-theme', question: 'theme', leads: async page => expect(page).toHaveURL(/\/feedback\/connect$/) },
   { path: '/knowledge', place: 'knowledge', of: 'knowledge', ways: ['addFiles', 'note'], word: 'knowledge', question: 'knowledge', leads: async () => {} },
   { path: '/automations', place: 'automations', of: 'automations', ways: ['choose', 'write'], word: 'automation', question: 'automation', leads: async page => expect(page.locator('[data-line-switch]:focus, [data-recommended-add]:focus')).toBeVisible() },
-  { path: '/skills', place: 'skills', of: 'skills', ways: ['see_other', 'write'], word: 'skill', question: 'skill', leads: async page => expect(page.locator('[data-skill-area] [data-row-stop="name"]:focus')).toBeInViewport() },
 ]
 const placeOf = (path: string) => PLACES.find(one => one.path === path)!
 /** What a place offers to somebody who may write, with the agent. */
@@ -80,8 +80,6 @@ async function shop(team: SpecsTeam, key = 'SHOP') {
   await setNewScreens(team, true)
   return createProject(team, { name: 'The shop', key })
 }
-/** The numbers that a way counts are the page's: "See the 48 that are here". */
-const without = (label: string) => label.replace(/\d+/g, '{{count}}')
 
 /** A guest is told that a place is not theirs. */
 async function isRefused(person: Page, path: string): Promise<boolean> {
@@ -107,7 +105,7 @@ async function showsItself(page: Page, one: EmptyPlace, sentence = 'sentence'): 
   await expect(mainWay(page)).toHaveCount(1)
 }
 
-test('Owner and Editor: each of the eight places says what it is for, and one press of its main way is where it leads', async ({ page, browser, specsTeam }) => {
+test('Owner and Editor: each of the seven places says what it is for, and one press of its main way is where it leads', async ({ page, browser, specsTeam }) => {
   test.setTimeout(420_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const project = await shop(team)
@@ -120,7 +118,7 @@ test('Owner and Editor: each of the eight places says what it is for, and one pr
       if (hasRequirement && one.path === '/design') await createSpec(team, key === 'SHOP' ? project.id : till.id, { name: 'Keep the basket', type: 'feature' })
       await openShown(person, team, `${home(team, key)}${one.path}`, mainWay(person))
       await showsItself(person, one)
-      const labels = (await ways(person).allTextContents()).map(without)
+      const labels = await ways(person).allTextContents()
       expect(labels, name).toEqual(labelsOf(one, hasRequirement))
       await expect(empty(person).locator('[data-empty-note]'), name).toHaveCount(0)
       await expect(person.locator('main :is(button, a).bg-accent-solid:not([data-agent-drawer] *)'), `${name}: nothing else asks to be pressed first`).toHaveCount(1)
@@ -200,9 +198,6 @@ test('the other ways lead somewhere too: a form, a window, the sources, a new au
   await closes('/knowledge')
   await press('/automations', 'write')
   await expect(page).toHaveURL(/\/automations\/new$/)
-  await press('/skills', 'write')
-  await expect(dialog).toBeVisible()
-  await closes('/skills')
 })
 
 test('Viewer and guest: no button that would be refused; they read who can, and get a good example', async ({ browser, specsTeam }) => {
@@ -231,11 +226,11 @@ test('Viewer and guest: no button that would be refused; they read who can, and 
       await expect(mainWay(person), name).toBeVisible()
       // the agent asks nobody who may not write the page
       await showsItself(person, one, one.place === 'specs' ? 'sentenceAlone' : 'sentence')
-      const said = (await ways(person).allTextContents()).map(without)
-      const reads = one.place === 'skills' ? [words('skills.see_other')] : [en('specs.pieces.tip.example')]
+      const said = await ways(person).allTextContents()
+      const reads = [en('specs.pieces.tip.example')]
       if (one.place === 'feedback') expect([[words('feedback.write')], reads], name).toContainEqual(said)
       else expect(said, name).toEqual(reads)
-      await expect(empty(person).locator('[data-empty-note]'), name).toHaveText(one.place === 'skills' ? words('skills.who') : en('specs.help.empty.who'))
+      await expect(empty(person).locator('[data-empty-note]'), name).toHaveText(en('specs.help.empty.who'))
       // the card does not open for who will not make one, and the (i) is there for whoever asks
       await expect(card(person), name).toHaveCount(0)
       await about(person).click()

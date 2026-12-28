@@ -386,7 +386,8 @@ describe('the whole package', () => {
     expect(Object.fromEntries(Object.entries(risks).map(([part, found]) => [part, [...found].join()]))).toEqual({
       actions: 'unclear', agents: 'unclear', workflows: 'unclear', links: 'neutral', objects: 'neutral', reads: 'neutral', rules: 'neutral', skills: 'neutral', documents: 'neutral', facts: 'neutral', tests: 'neutral', python: 'neutral', javascript: 'neutral',
     })
-  })
+    // two packages are compared for each of their files, twice
+  }, 60_000)
 
   test('a template: another name in every step that names it, another content by its size, one more and one less', () => {
     const claims = example('v1/supplier-claims')

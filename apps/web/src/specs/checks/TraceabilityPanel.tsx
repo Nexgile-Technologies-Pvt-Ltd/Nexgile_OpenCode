@@ -8,7 +8,7 @@
  */
 import { useTranslation } from 'react-i18next'
 import type { SpecTraceability, SpecTraceCriterion, SpecTraceTask } from '@nexgile/spec-model/traceability'
-import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import type { ShownFinding } from './store'
 
 export const TASK_STATE_KEYS: Record<SpecTraceTask['state'], string> = {
@@ -30,6 +30,7 @@ export function TraceabilityPanel({ trace, findings, openKind, onGo }: {
   onGo(findingId: string): void
 }) {
   const { t } = useTranslation()
+  const documentName = useDocumentNames()
   const criteria = trace.criteria.filter((c) => !c.notNow)
   const total = criteria.length
   const notNow = trace.criteria.length - total
@@ -48,7 +49,7 @@ export function TraceabilityPanel({ trace, findings, openKind, onGo }: {
           <ul className="flex flex-col gap-1">
             {uncovered.map((criterion) => {
               const finding = uncoveredFinding(criterion, findings)
-              const where = criterion.file === openKind ? t('specs.productDocs.checks.line', { line: criterion.line }) : t('specs.productDocs.checks.lineIn', { file: SPEC_DOC_FILE_NAMES[criterion.file], line: criterion.line })
+              const where = criterion.file === openKind ? t('specs.productDocs.checks.line', { line: criterion.line }) : t('specs.productDocs.checks.lineIn', { file: documentName(criterion.file), line: criterion.line })
               const body = (
                 <>
                   <code className="font-mono">SPEC104</code> {t('specs.productDocs.traceability.criterion', { id: criterion.id })} <span className="text-foreground/70">{where}</span>

@@ -27,7 +27,9 @@ test.beforeEach(() => {
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 /** What the page says the person may do. */
 const rights = (page: Page) => page.locator('[data-studio-right]').evaluateAll(items => Object.fromEntries(items.map(i => [i.getAttribute('data-studio-right')!, i.getAttribute('data-has') === 'true'])))
-const EVERY = Object.fromEntries(STUDIO_ACTIONS.map(action => [action, true]))
+/** All but the right over skills: their library has a switch of its own (`studio.skills`), which is off here. */
+const NAMED = STUDIO_ACTIONS.filter(action => action !== 'studio.skill.approve')
+const EVERY = Object.fromEntries(NAMED.map(action => [action, true]))
 const startPage = (page: Page) => page.locator('[data-studio-home][data-ready]')
 
 test('off by default: no link, the address says so without showing the page first, and the route is refused with the flag', async ({ page, org }) => {
@@ -176,7 +178,7 @@ test('an admin, an editor and a viewer read their own rights; another organisati
         const theirs = await context.newPage()
         await signInAs(theirs, email, studioPaths.home(org.slug))
         await expect(startPage(theirs)).toBeVisible()
-        expect([role, await rights(theirs)]).toEqual([role, Object.fromEntries(STUDIO_ACTIONS.map(action => [action, (has as readonly string[]).includes(action)]))])
+        expect([role, await rights(theirs)]).toEqual([role, Object.fromEntries(NAMED.map(action => [action, (has as readonly string[]).includes(action)]))])
         await expect(theirs.getByText(en(role === 'viewer' ? 'studio.home.emptyView' : 'studio.home.emptyCreate'))).toBeVisible()
         await expect(theirs.getByRole('link', { name: en('studio.home.approval.invite') })).toHaveCount(0)
       } finally {

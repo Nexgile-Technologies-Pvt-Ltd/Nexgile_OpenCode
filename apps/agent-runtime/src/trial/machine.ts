@@ -50,6 +50,8 @@ const Env = z.object({
   /** For development and tests: an administrator's address of a server, and the name of the database there. */
   NEXGILE_TRIAL_DATABASE_URL: z.string().optional(),
   NEXGILE_TRIAL_DATABASE_NAME: z.string().optional(),
+  /** With a certificate. Fly.io gives `::`, as its private network has no other addresses. */
+  NEXGILE_RPC_HOST: z.string().min(1).default('0.0.0.0'),
   NEXGILE_RPC_PORT: z.coerce.number().int().min(0).max(65_535).default(9100),
   NEXGILE_HEALTH_PORT: z.coerce.number().int().min(0).max(65_535).optional(),
   NEXGILE_RPC_TLS_CERT: z.string().optional(),
@@ -66,7 +68,7 @@ export async function readMachine(env: Record<string, string | undefined>, busin
     studio: read.NEXGILE_TRIAL_STUDIO,
     models: read.NEXGILE_TRIAL_MODELS,
     folder: read.NEXGILE_TRIAL_FOLDER,
-    listen: cert && key ? { host: '::', port: read.NEXGILE_RPC_PORT, tls: { cert: await readFile(cert, 'utf8'), key: await readFile(key, 'utf8') } } : { host: '127.0.0.1', port: read.NEXGILE_RPC_PORT },
+    listen: cert && key ? { host: read.NEXGILE_RPC_HOST, port: read.NEXGILE_RPC_PORT, tls: { cert: await readFile(cert, 'utf8'), key: await readFile(key, 'utf8') } } : { host: '127.0.0.1', port: read.NEXGILE_RPC_PORT },
     healthPort: read.NEXGILE_HEALTH_PORT ?? null,
     database: adminUrl && name ? { adminUrl, name } : { bin: read.NEXGILE_TRIAL_POSTGRES },
     business,

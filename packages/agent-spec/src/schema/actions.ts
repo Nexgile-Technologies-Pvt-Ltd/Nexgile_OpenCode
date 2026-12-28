@@ -91,7 +91,7 @@ export const CheckSchema = z
       .optional(),
     expect: ExpressionSchema.describe('What is true when the action has happened: "${output.status} == \'booked\'". "output" is what the read gave.'),
     times: ExpressionSchema.describe('How often the read shows it: "len(${output.items})". Above 1 the system did it more than once, and the operators get a loud entry. Without it nobody sees a second time. Then "expect" has to be true for more than one, too.').optional(),
-    late: DurationSchema.describe('How long the system may need until the read shows the change. 5 minutes when nothing is written.').optional(),
+    late: DurationSchema.describe('How long the system may need until the read shows the change. 5 minutes when nothing is written, or longer for a ready connection that needs it.').optional(),
   })
   .meta({ id: 'Check' })
 export type Check = z.infer<typeof CheckSchema>

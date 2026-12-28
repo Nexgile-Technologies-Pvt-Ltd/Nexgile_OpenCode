@@ -177,10 +177,12 @@ const http = {
   path: value(unclear),
   query,
   headers: query,
+  // the same file arrives in another way
+  as: value(unclear, optional),
   body: value(unclear, optional),
   xml: value(unclear, optional),
   soap: value(unclear, { ...optional, covers: ['version', 'action', 'header', 'body'] }),
-  answer: value(unclear, { ...optional, covers: ['kind', 'namespaces'] }),
+  answer: value(unclear, { ...optional, covers: ['kind', 'namespaces', 'name'] }),
   is_error: { as: 'expression', risk: unclear, optional: true },
 } satisfies Shape['fields']
 const TOOL: Shape = { name: 'call', fields: { tool: value(unclear), digest: value(unclear) } }
@@ -201,7 +203,7 @@ const READ_CALL: Shape = {
     of: callForm,
     risk: unclear,
     shapes: {
-      http: { name: 'call', fields: { ...http, answer: value(unclear, { ...optional, covers: ['kind', 'namespaces', 'separator', 'columns', 'decimal_sign', 'limit'] }) } },
+      http: { name: 'call', fields: { ...http, answer: value(unclear, { ...optional, covers: ['kind', 'namespaces', 'separator', 'columns', 'decimal_sign', 'limit', 'name'] }) } },
       tool: TOOL,
       skill: askedSkill('agent'),
       table: {

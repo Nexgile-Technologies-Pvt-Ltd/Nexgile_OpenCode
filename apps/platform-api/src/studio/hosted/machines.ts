@@ -53,9 +53,13 @@ export interface TrialMachines {
 /** Why the place did not do it, as a person hears it. */
 export const problemOfPlace = (err: unknown): 'no_room' | 'away' => (err instanceof HostedProviderError && err.code === 'quota' ? 'no_room' : 'away')
 
+/**
+ * `NEXGILE_PLATFORM_URL` is the one address that a place lets a machine reach without its gateway, so it is the platform's internal one, as for every runner. A trial uses
+ * the public address of Studio, which goes through the gateway like everything else.
+ */
 export function machinesOf(provider: RunnerProvider & Partial<VolumeSnapshots>, image: string): TrialMachines {
   const specOf = ({ orgId, trialId, machineId, secret, env }: TrialMachine) => ({
-    orgId, workspaceId: trialId, runnerInstanceId: machineId, image, resourceClass: 'small' as const, volume: volumeSpec('small'), env, bootstrapToken: secret, security: { profile: 'none' as const },
+    orgId, workspaceId: trialId, runnerInstanceId: machineId, image, resourceClass: 'small' as const, volume: volumeSpec('small'), env: { ...env, NEXGILE_PLATFORM_URL: provider.runnerPlatformUrl }, bootstrapToken: secret, security: { profile: 'none' as const },
     labels: runnerLabels({ orgId, workspaceId: trialId, runnerInstanceId: machineId }),
   })
   return {

@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { orgResultsPath, resultsPath, aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, cloudRunPath, codeForOldSystemPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, differencePath, differencesPath, drawingPath, drawingsPath, epicsPath, featurePath, featuresPath, feedbackConnectPath, feedbackItemPath, feedbackPath, goalsPath, isDocumentId, isForOldSystem, knowledgeNotePath, knowledgePath, lostProgramPath, lostProgramsPath, matchSpecsRoute, measurementsPath, mergePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specPlanPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testDataPath, testDataSetPath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath, wordChangesPath } from '../paths'
+import { orgResultsPath, resultsPath, aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, backToOldSystemPath, cloudRunPath, codeForOldSystemPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, differencePath, differencesPath, drawingPath, drawingsPath, epicsPath, featurePath, featuresPath, feedbackConnectPath, feedbackItemPath, feedbackPath, forOldSystem, goalsPath, isDocumentId, isForOldSystem, keepOldSystem, knowledgeNotePath, knowledgePath, lostProgramPath, lostProgramsPath, matchSpecsRoute, measurementsPath, mergePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specPlanPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testDataPath, testDataSetPath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath, wordChangesPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -343,6 +343,14 @@ describe('paths', () => {
     expect(oldSystemPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/old-system')
     expect(codeForOldSystemPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/settings/repositories?for=old-system')
     expect(['?for=old-system', '?a=1&for=old-system', '', '?for=', '?for=old-systems'].map(isForOldSystem)).toEqual([true, true, false, false, false])
+    const system = '01a2273d-97a2-7000-9e62-918f72541cb0'
+    const came = `${forOldSystem(system)}&source=agent`
+    expect(came).toBe(`?for=old-system&system=${system}&source=agent`)
+    expect(backToOldSystemPath('acme-dev', 'NEX', came)).toBe(`/o/acme-dev/specs/NEX/old-system?system=${system}`)
+    expect(backToOldSystemPath('acme-dev', 'NEX', forOldSystem(null))).toBe('/o/acme-dev/specs/NEX/old-system')
+    // another page's `system` says nothing by itself
+    expect(backToOldSystemPath('acme-dev', 'NEX', `?system=${system}`)).toBeNull()
+    expect([came, forOldSystem(null), `?system=${system}`, '?source=agent', ''].map(keepOldSystem)).toEqual([`?for=old-system&system=${system}`, '?for=old-system', '', '', ''])
     expect(wordChangesPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/old-system/words')
     expect(recoveryPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/recovery')
     expect(recoveryPath('acme-dev', 'NEX', '01a2273d-97a2-7000-9e62-918f72541cb0')).toBe('/o/acme-dev/specs/NEX/recovery?run=01a2273d-97a2-7000-9e62-918f72541cb0')

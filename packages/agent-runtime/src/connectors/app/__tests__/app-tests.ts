@@ -17,10 +17,13 @@ import { type AppConnector, type AppConnectorOptions, createAppConnector } from 
 import { uuidOf } from '../values.ts'
 import { type StartScene, startTests } from './start-tests.ts'
 import { type Json, type JsonObject, placeOfFile, type SentFile, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
+import { bytesOfCame } from '../../../testing/came-along.ts'
 
 const SECRET = 'made-up-key-0123456789'
 const KEY = 'run-1/make-1'
 const RUN = { key: KEY, uuid: uuidOf(KEY), uuid4: uuidOf(KEY, 4), attempt: attemptOf(1, '2027-03-30T10:00:00.123Z'), version: '"v-1"', since: '2027-03-30T10:00:00Z', until: '2027-03-30T11:00:00Z' }
+/** A second after the end of the time that a start asks for. A function that counts back from now asks for the same each time. */
+const NOW = new Date('2027-03-30T11:00:01Z')
 const SHORT_MS = 300
 const LIMIT = 1_000
 
@@ -116,7 +119,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   function connected(play: Play, given: Record<string, string> = fields, sign_in: Json = way): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
     const { url, seen } = stage.scene((one, count) => (one.path.endsWith('/made-up-token') || (way !== 'key' && 'program' in way && one.body?.includes('grant_type=client_credentials')) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)))
     const settings: JsonObject = { app: app.id, sign_in, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), made_up: url }
-    return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, connectionOf: async () => ({ settings, secret: SECRET, scope: null }) }), seen, url, settings }
+    return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, now: () => NOW, connectionOf: async () => ({ settings, secret: SECRET, scope: null }) }), seen, url, settings }
   }
 
   const callOf = (id: string, { version }: ActionDescription, input: JsonObject, more: Partial<ToolCall> = {}): ToolCall => ({
@@ -154,7 +157,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     if (outcome.kind !== 'done') return null
     const { output, files = [] } = outcome
     const named = files.reduce((text, { name }, at) => text.replaceAll(JSON.stringify(placeOfFile(at)), JSON.stringify(name)), JSON.stringify(output))
-    return { output: JSON.parse(named) as Json, kept: Object.fromEntries(files.map(({ name, mediaType, bytes }) => [name, { type: mediaType!, text: Buffer.from(bytes).toString('utf8') }])) }
+    return { output: JSON.parse(named) as Json, kept: Object.fromEntries(files.map((file) => [file.name, { type: file.mediaType!, text: Buffer.from(bytesOfCame(file)).toString('utf8') }])) }
   }
 
   /** The example with the number of entries that this limit asks for. */
@@ -320,6 +323,18 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       }
     })
 
+    if (action.holds_version) {
+      test.concurrent('a change that rests on an older version is refused, and nothing that changes something is sent', async () => {
+        for (const raw of examples.actions[id]!) {
+          const one = exampleOf(action, raw)
+          const { connector, seen } = connect(playing(action, one), one)
+          expect(await askOf(connector, id, callFor(id, action, one, { expectVersion: 'an older one' }))).toMatchObject({ kind: 'refused', code: 'version_changed' })
+          const asked = [...(one.before ?? []), ...exchangesOf(one).filter(isQuestion)]
+          expect(seen.filter((sent) => !signsIn(sent) && !asked.some((question) => isAsked(sent, question)))).toEqual([])
+        }
+      })
+    }
+
     test.concurrent('too many calls, a failure of the server, a broken line: a read is asked again, and a change only when the system knows its key', async () => {
       const good = playing(action, example)
       const busy = connect((seen, count) => (count <= 2 ? { status: 429, headers: { 'retry-after': '0' } } : good(seen, count - 2)))
@@ -339,8 +354,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
 
     test.concurrent('an answer that never comes ends in time, and one that is too large is not read', async () => {
       const began = performance.now()
-      expect(await askOf(connect(() => ({ silent: true })).connector, id, call({ timeoutMs: SHORT_MS }))).toMatchObject({ kind: unclear, code: 'timeout' })
-      expect(performance.now() - began).toBeLessThan(SHORT_MS + 5_000)
+      // what is read before a change is answered, and a busy machine needs time for that
+      const timeoutMs = example.before ? 5 * SHORT_MS : SHORT_MS
+      expect(await askOf(connect(() => ({ silent: true })).connector, id, call({ timeoutMs }))).toMatchObject({ kind: unclear, code: 'timeout' })
+      expect(performance.now() - began).toBeLessThan(timeoutMs + 5_000)
       const large = await askOf(connect(() => ({ body: { much: 'x'.repeat(10_500_000) } })).connector, id, call())
       // a file may be that large
       if (!(example.kept && large.kind === 'done')) expect(large.kind).toBe(isChange(example) ? 'not_known' : action.changes ? 'not_sent' : 'refused')
@@ -354,7 +371,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         if (isList(action)) expect(outcome.output).toEqual([])
         else expect(action.output.type === 'object' ? (action.output.required ?? []).filter((name) => !Object.hasOwn((outcome.output ?? {}) as object, name) && outcome.output !== null) : []).toEqual([])
       }
-    })
+    }, 30_000)
 
     if (app.refusals) {
       test.concurrent('a code says more than a bad status, and a day whose calls are used up is no refusal of this one', async () => {
@@ -379,8 +396,13 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           expect(await askOf(connect(() => ({ status: 403, body })).connector, id, call({ timeoutMs: 5_000 }))).toMatchObject({ kind: 'refused', code: one.means })
         }
         for (const { at, says } of details) {
-          const names = [...says.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1]!)
           const place = stepsOf(at).map((step, index, all) => (step !== '*' ? step : index === all.length - 1 ? 0 : 'First'))
+          if (says === undefined) {
+            const outcome = await askOf(connect(() => ({ status: 400, body: withAt(undefined, place, 'These are the words.') })).connector, id, call())
+            expect((outcome as { message: string }).message).toContain('These are the words.')
+            continue
+          }
+          const names = [...says.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1]!)
           const body = names.reduce<Json | undefined>((value, name, index) => withAt(value, [...place, name], `word ${index}`), undefined)
           const outcome = await askOf(connect(() => ({ status: 400, body })).connector, id, call())
           expect((outcome as { message: string }).message).toContain(names.reduce((text, name, index) => text.replace(`{${name}}`, `word ${index}`), says))

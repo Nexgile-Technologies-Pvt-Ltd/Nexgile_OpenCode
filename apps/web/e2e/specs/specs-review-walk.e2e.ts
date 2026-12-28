@@ -15,6 +15,7 @@
 import type { Page, Route } from '@playwright/test'
 import type { SpecCommentThread, Suggestion } from '@nexgile/platform-client'
 import { lastUserText } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { closeMessages } from '../support/notices.ts'
 import { runnerContainers } from '../support/runners.ts'
@@ -41,6 +42,9 @@ const inText = (text: string) => text.replace(/^\n\d+\. /, '')
 const drawn = (page: Page) => editorContent(page).locator('.spec-answer-new').allTextContents().then((texts) => texts.join(''))
 const struck = (page: Page) => editorContent(page).locator('.spec-answer-old').allTextContents().then((texts) => texts.join(''))
 const marked = (page: Page, part: 'insert' | 'delete') => editorContent(page).locator(`.spec-suggest-part[data-suggest-part="${part}"]`).allTextContents().then((texts) => texts.join(''))
+
+/** The criteria that have their number in the text now, in its order. */
+const numbersInText = (page: Page) => editorContent(page).locator('[data-place-number]').evaluateAll((all) => all.map((one) => one.getAttribute('data-place-number')!))
 
 const threads = async (team: SpecsTeam, documentId: string): Promise<SpecCommentThread[]> => (await clientOf(team).call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId }, query: { status: 'all' } })).items
 const suggestions = async (team: SpecsTeam, documentId: string): Promise<Suggestion[]> => (await clientOf(team).call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'all' } })).items
@@ -111,41 +115,61 @@ test('seven questions, seven presses, no typing and no scrolling: the order, the
   await expect(walkRow(page)).toContainText('Go through all 7, one question at a time')
   await begin(page).click()
 
-  const waited: number[] = []
-  for (const [i, planned] of QUESTIONS.entries()) {
-    await onCard(page, i + 1)
-    await expect(question(page)).toBeFocused()
-    await expect(progress(page)).toContainText(`${i} settled, 0 skipped`)
-    const recommended = planned.recommended!
-    const answer = planned.answers[recommended - 1]!
-    await expect(choice(page, recommended).locator('input')).toBeChecked()
-    await expect(choice(page, recommended)).toContainText('I would take this')
-    await expect(page.locator('[data-walk-recommended]')).toHaveCount(1)
-    await expect(choice(page, recommended)).toContainText(answer.pro)
-    await expect(choice(page, recommended)).toContainText(answer.con)
-    // the answer is shown in the text, which is at its passage, and nothing is written
-    await expect.poll(() => drawn(page), soon()).toContain(inText(answer.text).trim())
-    await expect(editorContent(page).locator('.spec-answer-new').first()).toBeInViewport()
-    expect(await outside(page), `card ${i + 1}, without scrolling`).toEqual([])
-    expect((await suggestions(team, made.documentId)).length, 'only what was pressed').toBe(i)
-    await expect(takeButton(page)).toHaveText(`Take ${recommended} and go on`)
+  // every criterion keeps its number in the text, at every moment, while the answers come into it
+  const criteria = ['1.1', '1.2', '1.3', '2.1', '2.2', '2.3', '3.1', '3.2']
+  await expect.poll(() => numbersInText(page)).toEqual(criteria)
+  await page.evaluate((wanted) => {
+    const lost: string[] = ((window as unknown as { lostNumbers: string[] }).lostNumbers = [])
+    const look = () => {
+      const there = new Set([...document.querySelectorAll('[data-place-number]')].map((one) => one.getAttribute('data-place-number')))
+      lost.push(...wanted.filter((one) => !there.has(one)))
+      requestAnimationFrame(look)
+    }
+    look()
+  }, criteria)
 
-    // measured in the page: from the press to the next question
-    waited.push(
-      await page.evaluate(
-        () =>
-          new Promise<number>((resolve) => {
-            const was = document.querySelector('[data-walk-question]')!.textContent
-            const begun = performance.now()
-            const look = () => (document.querySelector('[data-walk-question]')?.textContent !== was ? resolve(performance.now() - begun) : requestAnimationFrame(look))
-            document.querySelector<HTMLElement>('[data-walk-take]')!.click()
-            look()
-          }),
-      ),
-    )
-  }
+  const waited: number[] = []
+  const places: string[] = []
+  // timed with the machine to itself: beside two other tests the same presses took up to 1,100 ms, alone 190
+  await alone(async () => {
+    for (const [i, planned] of QUESTIONS.entries()) {
+      await onCard(page, i + 1)
+      places.push((await page.locator('[data-walk-place]').textContent()) ?? '')
+      await expect(question(page)).toBeFocused()
+      await expect(progress(page)).toContainText(`${i} settled, 0 skipped`)
+      const recommended = planned.recommended!
+      const answer = planned.answers[recommended - 1]!
+      await expect(choice(page, recommended).locator('input')).toBeChecked()
+      await expect(choice(page, recommended)).toContainText('I would take this')
+      await expect(page.locator('[data-walk-recommended]')).toHaveCount(1)
+      await expect(choice(page, recommended)).toContainText(answer.pro)
+      await expect(choice(page, recommended)).toContainText(answer.con)
+      // the answer is shown in the text, which is at its passage, and nothing is written
+      await expect.poll(() => drawn(page), soon()).toContain(inText(answer.text).trim())
+      await expect(editorContent(page).locator('.spec-answer-new').first()).toBeInViewport()
+      expect(await outside(page), `card ${i + 1}, without scrolling`).toEqual([])
+      expect((await suggestions(team, made.documentId)).length, 'only what was pressed').toBe(i)
+      await expect(takeButton(page)).toHaveText(`Take ${recommended} and go on`)
+
+      // measured in the page: from the press to the next question
+      waited.push(
+        await page.evaluate(
+          () =>
+            new Promise<number>((resolve) => {
+              const was = document.querySelector('[data-walk-question]')!.textContent
+              const begun = performance.now()
+              const look = () => (document.querySelector('[data-walk-question]')?.textContent !== was ? resolve(performance.now() - begun) : requestAnimationFrame(look))
+              document.querySelector<HTMLElement>('[data-walk-take]')!.click()
+              look()
+            }),
+        ),
+      )
+    }
+  })
   console.log(`[rvw-5] ms between two cards: ${waited.map(Math.round).join(', ')}`)
   expect(Math.max(...waited), waited.map(Math.round).join(', ')).toBeLessThan(500)
+  expect(await page.evaluate(() => (window as unknown as { lostNumbers: string[] }).lostNumbers), 'numbers that were gone for a moment').toEqual([])
+  expect(places.map((place) => /\d\.\d/.exec(place)?.[0]), 'the criterion each question names at once').toEqual(['1.2', '3.2', '1.3', '3.1', '3.2', '2.1', '2.2'])
 
   await expect(question(page)).toHaveText('Every question is answered')
   await expect(page.locator('[data-walk-end]')).toContainText('7 questions are settled.')
@@ -337,6 +361,14 @@ test('the text changes under the card, somebody else answers meanwhile, a mark i
   await takeButton(page).click()
   await onCard(page, 2)
   await expect.poll(async () => (await suggestions(team, made.documentId)).map((one) => [one.beforeText, one.afterText])).toEqual([['add up the numbers', 'keep the higher number of the two']])
+
+  // the last answer is said to wait until its change is accepted; the card that came next stays
+  await expect(said(page)).toHaveAttribute('data-walk-said', 'waits')
+  const [waiting] = await suggestions(team, made.documentId)
+  await clientOf(team).call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: waiting!.id }, body: {} })
+  await expect(said(page)).toHaveAttribute('data-walk-said', 'accepted', soon(10_000))
+  await expect(said(page)).toContainText('Your answer is in the text.')
+  await onCard(page, 2)
 
   // Eddie types; Olivia answers this one in the meantime: the card says so, and the words are not lost
   await ownField(page).fill('keep it for a day')
@@ -698,6 +730,8 @@ test('phones with a thumb, 390 and 320 pixels: every button is high enough, noth
     await onCard(phone, first)
     expect(await sideways(phone), `at ${width}`).toEqual([])
     expect(await cut(phone), `at ${width}`).toEqual([])
+    // the lowest line of an answer is its own, not the next one's
+    expect(await choice(phone, 1).evaluate((answer) => { const box = answer.getBoundingClientRect(); return answer.contains(document.elementFromPoint(box.left + box.width / 2, box.bottom - 3)) }), `at ${width}`).toBe(true)
     await expect(takeButton(phone)).toBeInViewport()
     await choice(phone, 2).tap()
     await takeButton(phone).tap()

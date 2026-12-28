@@ -6,10 +6,11 @@
  *   there. Row-level security leaves out what somebody with a part of the project, or a guest, does not see.
  * - A kind answers its count and the first `limit` of its entries. Its own order is the order of the whole list, so the first five of
  *   everything are among the first five of each.
+ * - An old system that does not go on by itself (OLD-1) is an entry too: whoever opens the project another day finds the way back to it.
  * - `hidden` are the entries that the person put off until tomorrow (put-off.ts): they are not counted, or only they are (`show`).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { DEMAND_LIMITS, HOME_PAGE_ALERTS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, type DifferencePlaceKind, type FindingKind, type HomePageAlert, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
+import { DEMAND_LIMITS, HOME_PAGE_ALERTS, PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type OpenPointKind, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
 import { automationActionsOf } from '../../automations/authz.ts'
 import { waitsForSql, waitsSql, placesOf } from '../../drift/differences/store.ts'
 import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
@@ -18,14 +19,16 @@ import { orgGitSettings } from '../../modules/git/git-settings.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SpecsAction, SpecsProjectRef, SpecsRole } from '../authz.ts'
 import { contractScopeOn } from '../demands/handlers.ts'
-import { deputiesNow, standsInFor, type DeputiesAt } from '../deputies/store.ts'
+import { deputiesNow, standsInFor, type DeputiesAt, type StandIn } from '../deputies/store.ts'
 import { expertInterviewsOn } from '../expert-interviews/env.ts'
-import { callsToDecide, clausesToDeliver, DOCUMENT_COLUMNS, expertQuestionsFor, iso, openApprovals, proposalsToDecide } from '../home-lists.ts'
-import { pointDocuments } from '../open-points/store.ts'
+import { callsToDecide, clausesToDeliver, DOCUMENT_COLUMNS, expertQuestionsFor, iso, openApprovals, proposalsToDecide, suggestedTo } from '../home-lists.ts'
+import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
+import { onListOfAll, pointDocuments } from '../open-points/store.ts'
 import { answersOf, notHidden } from '../page-alerts/answers.ts'
 import { alertsReader, findAlerts, type AlertsReader } from '../page-alerts/read.ts'
 import { questionSetsOn } from '../question-sets/flag.ts'
 import { MEETING_POINTS_FLAG } from '../meetings/store.ts'
+import { waitingSystems } from '../old-system/waiting.ts'
 import { ruleChecksOn } from '../rule-checks/service.ts'
 import { queueOf } from '../rule-checks/store.ts'
 import { mayAccept, seenJson } from '../skill-learning/proposals.ts'
@@ -61,6 +64,8 @@ export interface WaitReader {
   offers: ReadonlySet<ProjectWaitKind>
   /** The same for the alerts of their pages. */
   alerts: AlertsReader
+  /** The switches as they are for this person. */
+  isOn(flag: FlagKey): boolean
   logger: Pick<Logger, 'warn'>
 }
 
@@ -78,11 +83,16 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgI
     expert_question: may('document.suggest') && expertInterviewsOn(deps, at),
     restricted_text: true,
     contract_clause: contractScopeOn(deps.flags, orgId, who.userId),
+    // who may only comment says there what they know
+    open_point: may('document.comment') && deps.flags.isEnabled(OPEN_POINTS_FLAG, at),
     difference: deps.flags.isEnabled(DIFFERENCES_FLAG, { orgId }),
     meeting: deps.flags.isEnabled(MEETING_POINTS_FLAG, at),
+    chat_question: deps.flags.isEnabled('specs.agent_chat', at),
     // who may write it; the others tell who looks after the page, and that is this person
     page_alert: may('document.edit') && !who.seesNoCode,
+    old_system: may('document.edit') && !who.seesNoCode,
     suggestion: may('suggestion.decide'),
+    proposed_point: may('document.edit') && deps.flags.isEnabled(OPEN_POINTS_FLAG, at),
     status_proposal: may('workItem.write'),
     // what people said in chats and comments of the whole project, as its page: nothing for a guest, or for somebody with a part of it
     skill_proposal: may('document.edit') && !who.seesNoCode,
@@ -93,6 +103,7 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgI
     now: new Date(deps.now()),
     offers: new Set(PROJECT_WAIT_KINDS.filter((kind) => offered[kind])),
     alerts: alertsReader(deps, orgId, { userId: who.userId, seesPart: who.seesNoCode }),
+    isOn: (flag) => deps.flags.isEnabled(flag, at),
     logger: deps.logger,
   }
 }
@@ -107,6 +118,8 @@ interface Question {
   hidden: readonly string[]
   /** This one alone, put off or not. */
   only: string | undefined
+  /** For whom the person stands in now (SGN-8), asked once for all kinds. */
+  others(): Promise<StandIn[]>
 }
 
 interface Found {
@@ -377,12 +390,67 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
   },
 
   /**
+   * Those that this person is to decide, or somebody they stand in for; urgent once its day is over. Who may not edit the documents
+   * writes what they know as a comment, and an editor settles it: after that it does not wait for them any more.
+   */
+  async open_point(q) {
+    const { tx, project, reader } = q
+    const others = await q.others()
+    const today = dayOf(reader.now.getTime())
+    const isToAnswer = !reader.allowed.has('document.edit')
+    const rows = await tx.named('specs.home.waits.open_points')<Counted & { id: string; number: number; pointKind: OpenPointKind; title: string; dueOn: string | null; ownerId: string; since: Date; givenBy: string | null; by: string | null; isOverdue: boolean }>`
+      select p.id, p.number, p.kind as "pointKind", p.title, p.due_on::text as "dueOn", p.owner_user_id::text as "ownerId", coalesce(e.created_at, p.created_at) as since,
+        e.created_by::text as "givenBy", (select left(u.display_name, 200) from users u where u.id = e.created_by) as by, coalesce(p.due_on < ${today}::date, false) as "isOverdue", count(*) over ()::int as total
+      from open_points p
+      left join lateral (
+        select x.created_at, x.created_by from open_point_events x
+        where x.org_id = p.org_id and x.point_id = p.id and x.event = 'assigned' and x.person_id = p.owner_user_id order by x.created_at desc, x.id desc limit 1) e on true
+      where p.org_id = ${tx.orgId} and p.project_id = ${project.id} and p.state = 'open' and p.owner_user_id = any(${uuidArray([reader.userId, ...others.map((o) => o.userId)])}::uuid[])
+        and (not ${isToAnswer}::boolean or not exists (
+          select 1 from open_point_events a where a.org_id = p.org_id and a.point_id = p.id and a.event = 'comment' and a.created_by = ${reader.userId} and a.created_at >= coalesce(e.created_at, p.created_at)))
+        and ${asked(q, tx.fragment`p.id`)}
+      order by "isOverdue" desc, since, p.id
+      limit ${q.limit}`
+    return found(rows, (r) => {
+      const forOther = r.ownerId === reader.userId ? undefined : others.find((o) => o.userId === r.ownerId)
+      return {
+        id: `open_point:${r.id}`,
+        kind: 'open_point',
+        ...weighed('open_point', { isUrgent: r.isOverdue, isToAnswer }),
+        title: r.title,
+        // who took it themselves was asked by nobody
+        person: r.givenBy === r.ownerId || r.givenBy === reader.userId ? null : person(r.by),
+        byAgent: false,
+        since: iso(r.since),
+        dueOn: r.dueOn,
+        number: r.number,
+        pointKind: r.pointKind,
+        standsInFor: forOther ? { name: forOther.displayName } : null,
+      }
+    })
+  },
+
+  /** One entry for all that agents proposed for this person and that the list of the open points shows: somebody accepts or dismisses each there. */
+  async proposed_point(q) {
+    const { tx, project, reader } = q
+    if (!isAsked(q, project.id)) return NOTHING
+    const [row] = await tx.named('specs.home.waits.proposed_points')<{ waiting: number; first: Date | null; number: number; title: string }>`
+      select count(*)::int as waiting, min(p.created_at) as first, min(p.number) as number, min(p.title) as title from open_points p
+      where p.org_id = ${tx.orgId} and p.project_id = ${project.id} and p.state = 'proposed' and p.created_by = ${reader.userId} and ${onListOfAll(tx, reader.now)}`
+    if (!row?.first) return NOTHING
+    const isOne = row.waiting === 1
+    return foundAll(q, [
+      { id: `proposed_point:${project.id}`, kind: 'proposed_point', ...weighed('proposed_point'), title: isOne ? row.title : null, person: null, byAgent: true, since: iso(row.first), dueOn: null, waiting: row.waiting, number: isOne ? row.number : null },
+    ])
+  },
+
+  /**
    * Those that wait for this person, or for somebody they stand in for. What the code says is there for who may read the code of the
    * project; where the Git host has to be asked for each person (BRN-4) the page of the difference asks it, and this line does not.
    */
   async difference(q) {
     const { tx, project, reader } = q
-    const people = [reader.userId, ...(await standsInFor(tx, reader.userId, project.id, reader.deputies)).map((p) => p.userId)]
+    const people = [reader.userId, ...(await q.others()).map((p) => p.userId)]
     const rows = await tx.named('specs.home.waits.differences')<Counted & { id: string; number: number; question: string; since: Date; sides: DifferencePlaceKind[]; pullRequest: number | null; hasAsked: boolean; askedBy: string | null }>`
       select d.id, d.number, d.question, d.since, d.sides, d.pr_number as "pullRequest", d.state = 'asked' and d.asked_by is not null as "hasAsked",
         (select left(u.display_name, 200) from users u where u.id = d.asked_by) as "askedBy", count(*) over ()::int as total
@@ -451,6 +519,40 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
   },
 
   /**
+   * A chat of the person's own whose last answer ended with questions to them, as `needsInput` of the chat says it (agent-chat/store.ts).
+   * An answer that goes through this very list with them asks too (`read_what_waits`): what it asks about is here already.
+   */
+  async chat_question(q) {
+    const { tx, project, reader } = q
+    const from = new Date(reader.now.getTime() - PROJECT_HOME_LIMITS.chatQuestionDays * DAY_MS)
+    const rows = await tx.named('specs.home.waits.chat_questions')<Counted & { id: string; title: string; waiting: number; since: Date }>`
+      select c.id, c.title, jsonb_array_length(m.questions) as waiting, coalesce(m.finished_at, m.created_at) as since, count(*) over ()::int as total
+      from spec_agent_chats c
+      cross join lateral (
+        select l.* from spec_agent_chat_messages l
+        where l.org_id = c.org_id and l.chat_id = c.id and l.status not in ('queued', 'steering') order by l.created_at desc, l.id desc limit 1) m
+      where c.org_id = ${tx.orgId} and c.project_id = ${project.id} and c.user_id = ${reader.userId} and c.deleted_at is null and c.archived_at is null and c.updated_at >= ${from}
+        and m.role = 'agent' and m.status = 'done' and jsonb_array_length(m.questions) > 0
+        and not exists (select 1 from recovery_jobs j where j.org_id = c.org_id and j.chat_id = c.id)
+        and not exists (select 1 from spec_agent_chat_steps t where t.org_id = c.org_id and t.message_id = m.id and t.tool = 'read_what_waits')
+        and ${asked(q, tx.fragment`c.id`)}
+      order by since, c.id
+      limit ${q.limit}`
+    return found(rows, (r) => ({
+      id: `chat_question:${r.id}`,
+      kind: 'chat_question',
+      ...weighed('chat_question'),
+      title: r.title || null,
+      person: null,
+      byAgent: true,
+      since: iso(r.since),
+      dueOn: null,
+      chatId: r.id,
+      waiting: r.waiting,
+    }))
+  },
+
+  /**
    * What is not finished on the pages that the person looks after (PGE-6), read as the cards beside each page are, and without those that
    * somebody hid there. The id is made of the page and the kind: it is the same alert each time it is read.
    */
@@ -501,7 +603,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
         select g.document_id, count(*)::int as pending, min(g.created_at) as since, (array_agg(g.id order by g.created_at, g.id))[1] as "suggestionId",
           bool_and(g.source <> 'person') as "byAgent", count(distinct g.author_user_id)::int as authors, (array_agg(g.author_user_id order by g.created_at, g.id))[1] as author
         from spec_suggestions g
-        where g.org_id = ${tx.orgId} and g.project_id = ${project.id} and g.status = 'pending' and g.author_user_id is distinct from ${reader.userId}::uuid
+        where g.org_id = ${tx.orgId} and g.project_id = ${project.id} and g.status = 'pending' and ${suggestedTo(tx, reader.userId)}
         group by g.document_id
       ) g
       join spec_documents d on d.org_id = ${tx.orgId} and d.id = g.document_id and d.deleted_at is null
@@ -545,6 +647,14 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       verdict: r.verdict,
       jobId: r.jobId,
     }))
+  },
+
+  /** One entry for each that waits for a person, with the step that is next. */
+  async old_system(q) {
+    const { tx, project, reader } = q
+    const env = { now: () => reader.now.getTime(), logger: reader.logger, flagEnabled: reader.isOn }
+    const systems = await waitingSystems(env, tx, project.id, reader.userId, (id) => isAsked(q, id))
+    return foundAll(q, systems.map(({ id, name, step, since }): ProjectWait => ({ id: `old_system:${id}`, kind: 'old_system', ...weighed('old_system'), title: name, person: null, byAgent: false, since: iso(since), dueOn: null, systemId: id, step })))
   },
 
   /** Those that this person may accept: a new automation runs as the person it is for, so for the others it does not wait. */
@@ -603,14 +713,14 @@ interface Ask {
 /** What waits for the reader, or (`show: 'put_off'`) what of it they put off. */
 export async function readWaits(env: WaitsEnv, tx: OrgTx, project: SpecsProjectRef, reader: WaitReader, { limit, show, hidden }: Ask): Promise<Waits> {
   const out: Waits = { total: 0, counts: [], items: [], missing: [] }
+  const others = standInsOf(tx, project, reader)
   for (const kind of PROJECT_WAIT_KINDS) {
     if (!reader.offers.has(kind)) continue
     const away = hidden.get(kind) ?? []
     if (show === 'put_off' && away.length === 0) continue
     await tx.named('specs.home.waits.begin')`savepoint home_wait`
     try {
-      const { count, items } = await READ[kind]({ tx, project, reader, limit: typeof limit === 'number' ? limit : limit(kind), show, hidden: away, only: undefined })
-      await tx.named('specs.home.waits.end')`release savepoint home_wait`
+      const { count, items } = await READ[kind]({ tx, project, reader, limit: typeof limit === 'number' ? limit : limit(kind), show, hidden: away, only: undefined, others })
       out.total += count
       if (count > 0) out.counts.push({ kind, count })
       out.items.push(...items)
@@ -623,9 +733,15 @@ export async function readWaits(env: WaitsEnv, tx: OrgTx, project: SpecsProjectR
   return { ...out, items: inOrder(out.items) }
 }
 
+/** Asked when a kind needs it, and what failed is asked anew: its savepoint is gone with it. */
+function standInsOf(tx: OrgTx, project: SpecsProjectRef, reader: WaitReader): () => Promise<StandIn[]> {
+  let known: StandIn[] | null = null
+  return async () => (known ??= await standsInFor(tx, reader.userId, project.id, reader.deputies))
+}
+
 /** One entry, put off or not; null when it does not wait for the reader. */
 export async function readWait(tx: OrgTx, project: SpecsProjectRef, reader: WaitReader, entry: { kind: ProjectWaitKind; id: string }): Promise<ProjectWait | null> {
   if (!reader.offers.has(entry.kind)) return null
-  const { items } = await READ[entry.kind]({ tx, project, reader, limit: 1, show: 'waiting', hidden: [], only: entry.id })
+  const { items } = await READ[entry.kind]({ tx, project, reader, limit: 1, show: 'waiting', hidden: [], only: entry.id, others: standInsOf(tx, project, reader) })
   return items[0] ?? null
 }

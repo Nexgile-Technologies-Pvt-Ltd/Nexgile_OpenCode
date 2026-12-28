@@ -140,11 +140,11 @@ export function pendingDocumentsQuery(filters: ReviewFilters, documentId: string
   }
 }
 
-/** Where Next document leads: the document's page with the filters in its address, or null when it cannot be told. */
-export function nextDocumentHref(doc: Pick<PendingSuggestionsDocument, 'documentId' | 'specSlug' | 'kind' | 'name'>, place: ChatPlace | null, filters: ReviewFilters): string | null {
+/** Where Next document leads: the document's page with the filters in its address, and `keep` of the address before; null when it cannot be told. */
+export function nextDocumentHref(doc: Pick<PendingSuggestionsDocument, 'documentId' | 'specSlug' | 'kind' | 'name'>, place: ChatPlace | null, filters: ReviewFilters, keep = ''): string | null {
   if (!place) return null
   const path = documentPath(doc, place)
-  return path === null ? null : `${path}${withReviewFilters('', filters)}`
+  return path === null ? null : `${path}${withReviewFilters(keep, filters)}`
 }
 
 /** "Sign-in › Design", or a project document's title. */

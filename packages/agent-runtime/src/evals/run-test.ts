@@ -59,6 +59,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
     if (talked) facts.output = outputOfTalk(talked.turns)
     result.notes.push(...(room.notes?.() ?? []))
     result.costUsd = facts.costUsd
+    if (facts.levels) result.levels = facts.levels
     result.changed = changedBy(facts.attempts)
     result.notes.push(...[...before].flatMap(([connection, state]) => (state === null ? [`"${connection}" cannot show everything that it holds. What else changed there was not compared.`] : [])))
     const kept = checkKept(test, await room.kept(askedKept(pkg, test)))

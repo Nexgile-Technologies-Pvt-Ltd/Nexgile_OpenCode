@@ -161,7 +161,7 @@ export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'fa
     case 'recording_deleted':
       return { key: 'specs.knowledge.recordings.reason.deleted' }
     default:
-      return { key: 'specs.knowledge.errors.failedConvert' }
+      return { key: isKnowledgeImageType(file.contentType) ? 'specs.knowledge.errors.failedImage' : 'specs.knowledge.errors.failedConvert' }
   }
 }
 

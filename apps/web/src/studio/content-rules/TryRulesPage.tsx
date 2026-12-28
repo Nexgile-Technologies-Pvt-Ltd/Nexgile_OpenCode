@@ -161,7 +161,7 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
           </Card>
           {trying.error !== null && (
             <div className="flex min-w-0 flex-col items-start gap-2" data-rules-try-refused="">
-              <Refused error={trying.error} problemOf={tryProblem} />
+              <Refused error={trying.error} problemOf={tryProblem} stays />
               <SecondaryButton onClick={() => void check()} disabled={busy !== null} data-rules-try-again="">{t('common.retry')}</SecondaryButton>
             </div>
           )}

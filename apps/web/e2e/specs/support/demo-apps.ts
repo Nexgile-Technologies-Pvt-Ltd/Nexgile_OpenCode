@@ -85,6 +85,8 @@ export const buildShop = [
   writeFile('package.json', JSON.stringify({ name: 'rain-and-lamps', private: true, type: 'module', scripts: { dev: 'node shop.mjs' } }, null, 2)),
   writeFile('basket.mjs', SHOP_BASKET), writeFile('basket.test.mjs', SHOP_TEST), writeFile('shop.mjs', SHOP), writeFile('.nexgile/browser.json', SHOP_ACCOUNTS),
 ].join(' && ')
+/** The shop with these lines at the end of its page. */
+export const shopWithLines = (lines: string): string => writeFile('shop.mjs', SHOP.replace('</script></html>', () => `</script>\n${lines}\n</html>`))
 /** The fault taken out, and a test that would have found it. */
 export const repairShop = `sed -i 's/${FAULT.replaceAll('[', '\\[').replaceAll(']', '\\]')}/${RIGHT}/' basket.mjs && printf '%s\\n' "test('the higher number wins', () => assert.deepEqual(merge({ Socks: 2 }, { Socks: 1 }), { Socks: 2 }))" >> basket.test.mjs`
 /** Words of the change that nobody who tries it out may have been told. */

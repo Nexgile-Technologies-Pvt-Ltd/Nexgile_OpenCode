@@ -462,7 +462,7 @@ test('from a run somebody asks once more what it has asked, in the version of th
 })
 
 test('a model writes drafts of questions, and none of them counts before a person has said so', async ({ page, context, bench }) => {
-  const { get } = await testOf(bench, context, page, { area: MEANING_AREA, path: '/test/questions' })
+  const { get, send } = await testOf(bench, context, page, { area: MEANING_AREA, path: '/test/questions' })
   const want = async (count: string): Promise<void> => {
     await button(page, 'Let a model write drafts').click()
     await dialog(page).getByLabel('How many questions').fill(count)
@@ -489,6 +489,13 @@ test('a model writes drafts of questions, and none of them counts before a perso
   await expect(drafts).toHaveCount(2)
   await drafts.filter({ hasText: 'Trains' }).getByRole('button', { name: 'Throw away' }).click()
   await expect(drafts).toHaveCount(1)
+  // nobody approves words that they have not read: another person has written others since then
+  const { questions: [waits] } = await get('/questions?state=draft')
+  await send('PATCH', `/questions/${waits.id}`, { question: 'When does it cost nothing?' })
+  await drafts.getByRole('button', { name: 'Right, use it' }).click()
+  await expect(main(page).getByRole('alert')).toContainText('Somebody else was faster. Look at what holds now, and then do it again.')
+  await expect(drafts).toContainText('When does it cost nothing?')
+  expect((await get('/questions?limit=1')).counts).toMatchObject({ known: 1, drafts: 1 })
   // one that is nearly right is changed first, and stays a draft until it is approved
   await drafts.getByRole('button', { name: 'Change' }).click()
   await dialog(page).getByRole('textbox', { name: 'Question' }).fill('When do I get all my money back?')
@@ -531,6 +538,73 @@ test('a draft of an answer goes into the search, and the page says what an area 
   await expect(part(page, 1)).toContainText('Hotels')
   await expect(main(page).getByText(/^by meaning/)).toHaveCount(0)
   await bench.tell('holdMeaning', { isHeld: false })
+})
+
+test('a document whose meaning is still being worked out is found by its words, and the page and the measurement say so', async ({ page, context, bench }) => {
+  const { search, send } = await testOf(bench, context, page, { area: MEANING_AREA })
+  const waits = 'The meaning of 1 document is still being worked out. Until then it is found by its words only.'
+  await search('How much may a hotel cost?')
+  await expect(part(page, 1)).toContainText('Hotels')
+  await expect(main(page)).not.toContainText(waits)
+  await part(page, 1).getByRole('button', { name: 'Right one' }).click()
+  await bench.tell('holdMeaning', { isHeld: true })
+  await send('POST', '/changes', { put: [{ name: 'travel/inn', text: '# Inns\n\nAn inn costs less than a hotel, and may cost 60 euros a night.' }] })
+  // the model remembers this question, and has not read the new document
+  await search('How much may a hotel cost?')
+  await expect(main(page)).toContainText(waits)
+  await expect(main(page).locator('[data-part]').filter({ hasText: 'Inns' })).toContainText('Why: by words: hotel')
+  await expectAccessible(page)
+  await button(page, 'Run them').click()
+  await expect(main(page)).toContainText('For 1 question a model gave no answer or had not read all documents yet, so it can do better later. Run it again then.')
+  await main(page).getByLabel('Way', { exact: true }).selectOption('words')
+  await button(page, 'Search').click()
+  await expect(main(page)).not.toContainText(waits)
+  await bench.tell('holdMeaning', { isHeld: false })
+  await main(page).getByLabel('Way', { exact: true }).selectOption('both')
+  await expect(async () => {
+    await button(page, 'Search').click()
+    await expect(main(page).locator('[data-part]').filter({ hasText: 'Inns' })).toContainText('by meaning', { timeout: 1_000 })
+  }).toPass()
+  await expect(main(page)).not.toContainText(waits)
+})
+
+test('with words alone the page says why a lower score can stand higher', async ({ page, context, bench }) => {
+  const { search } = await testOf(bench, context, page)
+  const why = 'So a lower score can stand higher.'
+  await search('hotel night trip')
+  await expect(part(page, 2)).toBeVisible()
+  // the order is that of the Runtime, whatever the scores are
+  await page.route('**/search', async (route) => {
+    const answer = await route.fetch()
+    const found = await answer.json()
+    await route.fulfill({ response: answer, json: { ...found, parts: found.parts.map((one: object, place: number) => ({ ...one, score: (place + 1) / 10 })) } })
+  })
+  await search('hotel night trip price')
+  await expect(part(page, 1)).toContainText('Score 0.10')
+  await expect(main(page)).toContainText(why)
+})
+
+test('a name without a space, letters from right to left and marks of a page: shown as they were typed, and nothing goes over the edge of a small phone', async ({ page, context, bench }) => {
+  const title = `<b>Übergrößen</b> 🚲 שלום ${'Donaudampfschifffahrtsgesellschaft'.repeat(5)}`.slice(0, 200)
+  const question = `<img src=x> 🚲 مرحبا ${'Rechtsschutzversicherungsgesellschaften'.repeat(8)} kostet?`
+  const { at, send, search } = await testOf(bench, context, page, { title, changes: [[{ key: `rules/${'x'.repeat(150)}`, title, text: `# ${title}\n\n<script>x</script> ${'ü'.repeat(300)} kostet 5 €` }]] })
+  await page.setViewportSize({ width: 320, height: 700 })
+  await send('POST', '/questions', { question, right: [{ document: `rules/${'x'.repeat(150)}` }] })
+  await send('POST', '/measurements')
+  const fits = async (): Promise<void> => {
+    await expect(main(page)).toContainText(title)
+    await expect(main(page).locator('b, img, script')).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  }
+  await search('kostet')
+  await expect(part(page, 1)).toContainText(title)
+  await fits()
+  for (const place of ['/test/questions', '/test/1']) {
+    await page.goto(at + place)
+    await expect(main(page)).toContainText(question)
+    await settled(page)
+    await fits()
+  }
 })
 
 test('with the keyboard alone: a question, what is right, and the measurement', async ({ page, context, bench }) => {

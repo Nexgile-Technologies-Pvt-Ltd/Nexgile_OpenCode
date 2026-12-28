@@ -13,6 +13,8 @@
  * The caller's transaction holds the document's row lock (a version write `for update`, compaction `for no key
  * update`), so two collections of one document never interleave and no group commit stores an update between the
  * state a version is made of and the collection.
+ *
+ * `onlyChangedBySince` answers for an approval whether what came after the text on the page is the approver's own.
  */
 import type { OrgTx } from '@nexgile/db'
 import { VERSION_LIMITS } from '@nexgile/platform-client'
@@ -54,4 +56,45 @@ export async function resetAuthorsInTx(tx: OrgTx, documentId: string): Promise<v
     update spec_documents set authors_since_version = '{}', sources_since_version = '{}', agent_chats_since_version = '{}'
     where id = ${documentId} and org_id = ${tx.orgId}
       and (cardinality(authors_since_version) > 0 or cardinality(sources_since_version) > 0 or cardinality(agent_chats_since_version) > 0)`
+}
+
+/**
+ * A group commit that began before a revision was written can be stored after it, with the earlier time of its beginning: so many
+ * seconds before the revision also count as after it.
+ */
+const OVERLAP_SECONDS = 5
+
+/** Whether every change of the text after `revision` is this person's own (`onlyChangedBy`). The caller's transaction holds the document's row lock. */
+export async function onlyChangedBySince(tx: OrgTx, { specId, documentId, revision, userId }: { specId: string; documentId: string; revision: number; userId: string }): Promise<boolean> {
+  // a revision without a row in the activity is the one before any change
+  const [seen] = await tx.named('specs.collab.authors.revision_time')<{ at: Date }>`
+    select coalesce(
+      (select max(a.at) from spec_activity a
+       where a.org_id = ${tx.orgId} and a.spec_id = ${specId} and a.document_id = ${documentId}
+         and a.verb = 'specs.document.changed' and a.data->>'revision' = ${String(revision)}),
+      d.created_at) as at
+    from spec_documents d where d.org_id = ${tx.orgId} and d.id = ${documentId}`
+  return seen !== undefined && (await onlyChangedBy(tx, { documentId, since: seen.at, userId }))
+}
+
+/**
+ * Whether the text changed after `since`, and every change of it is this person's own: typed by them, or a suggestion that they decided. A
+ * suggestion that an agent or a program only wrote changes nothing until somebody decides it, so it does not count. False for a change of
+ * anybody else, also a suggestion that somebody typed (its letters are stored like any others), and when updates after `since` were
+ * compacted, so that nobody knows any more whose they were.
+ */
+export async function onlyChangedBy(tx: OrgTx, { documentId, since, userId }: { documentId: string; since: Date; userId: string }): Promise<boolean> {
+  const from = new Date(since.getTime() - OVERLAP_SECONDS * 1000)
+  const [row] = await tx.named('specs.collab.authors.only')<{ own: boolean }>`
+    with later as (
+      select actor_user_id, source = 'server' and source_ref->>'kind' in ('agent', 'automation', 'mcp', 'api') as program, source_ref->>'ref' as ref
+      from spec_document_updates
+      where org_id = ${tx.orgId} and document_id = ${documentId} and created_at > ${from}
+    ),
+    counted as (select actor_user_id, program from later where not (coalesce(program, false) and coalesce(ref ~ ${UUID_PATTERN}, false)))
+    select exists (select 1 from counted)
+      and not exists (select 1 from counted where actor_user_id is distinct from ${userId}::uuid or program)
+      and not exists (select 1 from spec_document_snapshots
+                      where org_id = ${tx.orgId} and document_id = ${documentId} and upto_update_id > 0 and created_at > ${from}) as own`
+  return row?.own ?? false
 }

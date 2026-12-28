@@ -493,6 +493,15 @@ test('FDB-2: messages are dragged onto a theme, moved with the menu, several at 
   await expect(newLine(page, third!.key).locator('[aria-current="page"]')).toHaveCount(1)
   await expect(page.locator('[data-feedback-history]')).toBeVisible()
   await expectNoSeriousViolations(page)
+
+  // moved into a new theme while it is open: the message names that theme at once
+  const chosen = page.locator('[data-feedback-set-theme] option:checked')
+  await expect(chosen).toHaveText(en('specs.feedback.filters.noTheme'))
+  await menuOf(page, page.locator(`[data-desk-new-menu="${third!.key}"]`), 'move')
+  await page.locator('[data-desk-move-to]').selectOption('new')
+  await page.locator('[data-desk-move-title]').fill('Offers of others')
+  await page.locator('[data-desk-move-give]').click()
+  await expect(chosen).toContainText('Offers of others')
 })
 
 test('FDB-2: the agent sorts by itself: a message has a proposal soon, the list says that it waits and leads to it, and one yes puts the message into its theme', async ({ browser, specsTeam, scriptedModel }) => {

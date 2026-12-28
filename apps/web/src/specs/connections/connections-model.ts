@@ -176,7 +176,18 @@ export function factWords(node: OpenConnectionNode, at: WordsAt): string | null 
   }
 }
 
-export const kindWords = (node: Pick<OpenConnectionNode, 'kind' | 'source'>, t: Translate): string => t(node.kind === 'source' && node.source ? SOURCE_KIND_KEYS[node.source] : KIND_KEYS[node.kind])
+/** A phase and an open point are no things of the map: a text names one by the address of its page, and the platform says its name. */
+const OWN_PAGES: readonly [address: RegExp, kind: string][] = [
+  [/\/specs\/[^/]+\/items\/roadmap#phase-[\da-f-]{36}$/, 'specs.connections.kind.phase'],
+  [/\/specs\/[^/]+\/open-points\/OP-\d+$/, 'specs.sources.kind.openPoint'],
+]
+function ownPageKind({ source, title, place }: Pick<OpenConnectionNode, 'source' | 'title' | 'place'>): string | null {
+  if (source !== 'web' || !place.url || title === place.url) return null
+  return OWN_PAGES.find(([address]) => address.test(place.url!))?.[1] ?? null
+}
+
+export const kindWords = (node: Pick<OpenConnectionNode, 'kind' | 'source' | 'title' | 'place'>, t: Translate): string =>
+  t(node.kind === 'source' && node.source ? (ownPageKind(node) ?? SOURCE_KIND_KEYS[node.source]) : KIND_KEYS[node.kind])
 
 /** "Test, passed today": the first line of a box. */
 export function lineWords(node: OpenConnectionNode, at: WordsAt): string {
@@ -412,7 +423,11 @@ export function hrefOfNode(node: OpenConnectionNode, at: { orgSlug: string; proj
       return key === null ? null : inside(testCasePath(at.orgSlug, at.projectKey, Number(key.replace(/^TC-/, ''))))
     case 'pull_request':
     case 'code':
-    case 'source':
       return place.url ? { href: place.url, isOutside: true } : null
+    case 'source': {
+      if (!place.url) return null
+      const { pathname, hash } = new URL(place.url)
+      return ownPageKind(node) !== null && pathname.startsWith(`/o/${at.orgSlug}/specs/${at.projectKey}/`) ? inside(pathname + hash) : { href: place.url, isOutside: true }
+    }
   }
 }
