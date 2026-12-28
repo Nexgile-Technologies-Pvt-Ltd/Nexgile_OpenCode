@@ -27,6 +27,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { editorContent, seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -45,7 +46,6 @@ const FEATURE = ['# Accounts', '', '## Requirements', '', `- ${CLOSED}`, `- **RE
 
 const featureUrl = (team: SpecsTeam) => `${specsPaths.project(team.orgSlug, KEY)}/features/accounts`
 const ready = (page: Page) => page.locator('[data-editor-ready="true"]')
-const sideTab = (page: Page, id: string) => page.locator(`[data-side-panel-tab="${id}"]`)
 const numberButton = (page: Page) => page.locator('[data-rules-number]')
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
 const pendingIds = (page: Page) => editorContent(page).locator('ins').filter({ hasText: 'REQ-ACN-' })
@@ -67,13 +67,12 @@ test('RUL-1: Number the rules by keyboard, accepted on another page; the code a 
 
   // a Viewer reads the rules and has no button
   await openShown(viewer, team, featureUrl(team), ready(viewer))
-  await sideTab(viewer, 'feature-rules').click()
+  await openPanel(viewer, 'feature-rules')
   await expect(viewer.locator('[data-rules="3"]')).toBeVisible()
   await expect(numberButton(viewer)).toHaveCount(0)
 
   await openShown(editor, team, featureUrl(team), ready(editor))
-  await sideTab(editor, 'feature-rules').focus()
-  await editor.keyboard.press('Enter')
+  await openPanel(editor, 'feature-rules', { byKey: true })
   await expect(editor.locator('[data-rules-unnumbered="3"]')).toContainText('3 rules have no id.')
   await expectNoSeriousViolations(editor, { include: '[data-rules-unnumbered]' })
   // two presses at once are one
@@ -90,11 +89,11 @@ test('RUL-1: Number the rules by keyboard, accepted on another page; the code a 
   await expect(editor.locator('[data-rules-numbered="0"]')).toHaveText(en('specs.rules.number.waiting_other', { count: 3 }))
   expect((await owner.call('specs.suggestions.list', { params: { orgId, documentId: feature.id }, query: { status: 'pending' } })).items).toHaveLength(1)
 
-  await sideTab(editor, 'suggestions').click()
+  await openPanel(editor, 'suggestions')
   await editor.locator('[data-suggestion-accept]').click()
   const numbered = FEATURE.replace(`- ${CLOSED}`, `- REQ-ACN-001: ${CLOSED}`).replace('- **REQ**', '- REQ-ACN-002: **REQ**').replace('\nA closed account', '\nREQ-ACN-003: A closed account')
   await expect.poll(() => storedMarkdown(team, feature.id), { timeout: 15_000 }).toBe(numbered)
-  await sideTab(editor, 'feature-rules').click()
+  await openPanel(editor, 'feature-rules')
   await expect(editor.locator('[data-rule-ref="REQ-ACN-001"]')).toBeVisible({ timeout: 15_000 })
   await expect(numberButton(editor)).toHaveCount(0)
 
@@ -109,7 +108,7 @@ test('RUL-1: Number the rules by keyboard, accepted on another page; the code a 
   const source = await add(FROM, TO)
   expect(source.code).toMatchObject({ state: 'checked', lineFrom: FROM, lineTo: TO, repository: repositories[0]!.fullName })
 
-  await sideTab(viewer, 'sources').click()
+  await openPanel(viewer, 'sources')
   const shown = viewer.locator('[data-source-kind="code"]')
   await expect(shown).toHaveCount(1, { timeout: 15_000 })
   await expect(shown).toContainText('billed at once')
@@ -145,16 +144,16 @@ test('RUL-1: Number the rules by keyboard, accepted on another page; the code a 
   await setFlag('specs.rule_evidence', '--deny-org', team.orgSlug)
   try {
     await openShown(editor, team, featureUrl(team), ready(editor))
-    await sideTab(editor, 'feature-rules').click()
+    await openPanel(editor, 'feature-rules')
     await expect(editor.locator('[data-rules="4"]')).toBeVisible()
     await expect(numberButton(editor)).toHaveCount(0)
-    await sideTab(editor, 'sources').click()
+    await openPanel(editor, 'sources')
     await expect(editor.locator('[data-source-kind="code"]')).toHaveCount(1)
   } finally {
     await setFlag('specs.rule_evidence', '--remove-deny-org', team.orgSlug)
   }
   await openShown(editor, team, featureUrl(team), ready(editor))
-  await sideTab(editor, 'feature-rules').click()
+  await openPanel(editor, 'feature-rules')
   await numberButton(editor).click()
   await expect(pendingIds(editor)).toHaveText(['REQ-ACN-004: '])
 })
@@ -202,7 +201,7 @@ test('RUL-1.2: a push that changes the code of a rule: the mark, old and new lin
   const text = RULES.replace('to the giver.', 'to the giver. Always.')
   await expect.poll(() => storedMarkdown(team, feature.id), { timeout: 15_000 }).toBe(text)
   await expect.poll(async () => (await owner.call('specs.designDocs.links', { params: { orgId, documentId: feature.id } })).items.length, { timeout: 20_000 }).toBe(1)
-  await sideTab(editor, 'sources').click()
+  await openPanel(editor, 'sources')
   await expect(editor.locator('[data-source-kind="code"]')).toHaveCount(2)
   await expect(editor.locator('[data-sources-to-check]')).toHaveCount(0)
   // the feature links a folder with two files, and its rules rest on one of them
@@ -222,7 +221,7 @@ test('RUL-1.2: a push that changes the code of a rule: the mark, old and new lin
   // the mark opens the tab at its place, within a second (the best of three: the machine has other work)
   const took: number[] = []
   for (let i = 0; i < 3; i++) {
-    await sideTab(editor, 'comments').click()
+    await openPanel(editor, 'comments')
     await expect(editor.locator('[data-sources-panel]')).toHaveCount(0)
     const t0 = Date.now()
     await mark(editor, 'REQ-REF-001').focus()
@@ -260,7 +259,7 @@ test('RUL-1.2: a push that changes the code of a rule: the mark, old and new lin
   await editor.setViewportSize({ width: 1280, height: 800 })
 
   // a Viewer sees what changed and has nothing to say; the Editor's word reaches their page
-  await sideTab(viewer, 'sources').click()
+  await openPanel(viewer, 'sources')
   await expect(viewer.locator('[data-source-code="now"]')).toBeVisible()
   await expect(viewer.locator('[data-source-still-right]')).toHaveCount(0)
   await changed.locator('[data-source-still-right]').focus()
@@ -277,7 +276,7 @@ test('RUL-1.2: a push that changes the code of a rule: the mark, old and new lin
   await push({ 'README.md': '# Nothing is left\n' }, 'No refunds', { replace: true })
   await expect.poll(async () => (await sources()).get(limit.id)?.code?.state, { timeout: 60_000 }).toBe('gone')
   await openShown(editor, team, refundsUrl(team), ready(editor))
-  await sideTab(editor, 'sources').click()
+  await openPanel(editor, 'sources')
   await expect(editor.locator('[data-sources-to-check="2"]')).toBeVisible()
   await expect(changed.locator('[data-source-code-state="gone"]')).toContainText('These lines were taken away (')
   await expect(changed.locator('[data-source-code-text]')).toContainText('const limitInEuros = 300')
@@ -289,7 +288,7 @@ test('RUL-1.2: a push that changes the code of a rule: the mark, old and new lin
   await setFlag('specs.rule_evidence', '--deny-org', team.orgSlug)
   try {
     await openShown(editor, team, refundsUrl(team), ready(editor))
-    await sideTab(editor, 'sources').click()
+    await openPanel(editor, 'sources')
     await expect(editor.locator('[data-source-kind="code"]')).toHaveCount(2)
     await expect(editor.locator('[data-evidence-files], [data-source-still-right]')).toHaveCount(0)
   } finally {
@@ -339,7 +338,7 @@ test('DBR-9: rules that rest on exports of ServiceNow, Power Platform and SAP: t
 
   const url = `${specsPaths.project(team.orgSlug, 'BUY')}/features/buying`
   await openShown(viewer, team, url, ready(viewer))
-  await sideTab(viewer, 'sources').click()
+  await openPanel(viewer, 'sources')
   const cards = viewer.locator('[data-source-kind="code"]')
   await expect(cards).toHaveCount(3, { timeout: 15_000 })
   const places = cards.locator('[data-source-code-place]')
@@ -372,7 +371,7 @@ test('DBR-9: rules that rest on exports of ServiceNow, Power Platform and SAP: t
   await push({ [next]: updateSet('Purchasing 4.3', [MANDATORY, CONDITION.replace('u_amount&gt;10000', 'u_amount&gt;25000'), ...LABELS], '2027-01-15 08:00:00') }, 'Export of January')
   await expect.poll(async () => (await state())[0], { timeout: 60_000 }).toBe('changed')
   await openShown(editor, team, url, ready(editor))
-  await sideTab(editor, 'sources').click()
+  await openPanel(editor, 'sources')
   const changed = editor.locator(`[data-source="${condition.id}"]`)
   await expect(changed.locator('[data-source-code="now"] [data-source-code-place]')).toHaveText(/^As it is now · commit [0-9a-f]{7}$/)
   await expect(changed.locator('[data-source-code="now"] [data-source-code-differs]')).toContainText(['Amount (u_amount) > 25000'])

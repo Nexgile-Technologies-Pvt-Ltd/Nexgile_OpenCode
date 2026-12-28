@@ -12,6 +12,7 @@ import { describe, expect, test } from 'bun:test'
 import type { AgentJob } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { AgentJobPanelView, type AgentJobPanelViewProps } from '../AgentJobPanel'
+import { workOf } from '../AgentJobStrip'
 
 const NOW = Date.parse('2026-12-02T10:01:10.000Z')
 
@@ -272,5 +273,21 @@ describe('the Agent tab', () => {
     expect(none).not.toContain('data-agent-guesses')
     // a job not final yet says nothing of guesses
     expect(view({ job: { ...done, status: 'running', guessCount: 2 } })).not.toContain('data-agent-guesses')
+  })
+})
+
+describe('when the work on the document stands over the chats (PGE-3)', () => {
+  const at = (o: Partial<Parameters<typeof workOf>[0]> = {}) => workOf({ job: null, composing: null, problem: null, ...o })
+
+  test('while somebody writes what the agent shall do, while it works, and while its text waits for an answer', () => {
+    expect(at({ composing: { kind: 'draft' } as never })).toBe('composing')
+    for (const status of ['queued', 'running'] as const) expect(at({ job: job({ status }) }), status).toBe(job().id)
+    expect(at({ job: job({ status: 'succeeded', textWaits: true }) })).toBe(job().id)
+  })
+
+  test('not for a job that is over, nor before the first answer; what went wrong is shown', () => {
+    for (const status of ['succeeded', 'failed', 'canceled', 'refused'] as const) expect(at({ job: job({ status }) }), status).toBeNull()
+    expect([at(), at({ job: undefined })]).toEqual([null, null])
+    expect(at({ problem: { key: 'specs.agent.errors.turnFailed' } as never })).toBe('problem')
   })
 })

@@ -25,6 +25,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { en } from '../support/session-checks.ts'
 import { caretAtEndOf, seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -318,7 +319,7 @@ test('DBR-4: why there is no answer; the agent is started once and followed unti
   const before = asked.length
   const panel = page.locator('[data-uses-panel="raise_salary"]')
   await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/features/salaries`, page.locator('[data-editor-ready="true"]'))
-  await page.locator('[data-side-panel-tab="sources"]').click()
+  await openPanel(page, 'sources')
   await expect(panel.locator('[data-uses-open]')).toHaveText('Uses of raise_salary')
   expect(asked).toHaveLength(before)
   await panel.locator('[data-uses-open]').press('Enter')

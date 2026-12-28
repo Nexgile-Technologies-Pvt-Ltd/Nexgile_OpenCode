@@ -24,6 +24,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, type EditorSpec } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -42,7 +43,7 @@ const proposal = (page: Page, id: string) => dialog(page).locator(`[data-past-pr
 
 async function openHistory(page: Page, team: SpecsTeam, target: EditorSpec): Promise<void> {
   await openDocument(page, team, target, 'requirements')
-  await page.locator('[data-side-panel-tab="history"]').click()
+  await openPanel(page, 'history')
   await expect(page.locator('[data-history-panel] [data-history-current]')).toBeVisible()
 }
 

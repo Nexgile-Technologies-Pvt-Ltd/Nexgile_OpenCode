@@ -22,6 +22,7 @@ import { en } from '../support/session-checks.ts'
 import { expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { clientOf, expect, openShown, reloadShown, type SpecsTeam, specsPaths, test } from './support/specs-fixtures.ts'
 import { caretAtEndOf, documentText, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const LEA = 'admin@acme.test'
 const ANA = 'editor@acme.test'
@@ -123,7 +124,7 @@ test('SGN-6: one requirement in several projects: shared, inserted, changed, tak
     expect(markdown).toContain('### Requirement 2: Session timeout')
     expect(markdown).toContain('WHEN a session is 12 hours old THE SYSTEM SHALL end it.')
     expect(markdown).not.toContain('REQ-SEC-003')
-    await ana.locator('[data-side-panel-tab="sources"]').click()
+    await openPanel(ana, 'sources')
     const source = ana.locator('[data-source-kind="shared"]')
     await expect(source).toContainText('SEC REQ-SEC-003: Session timeout (v1)')
     await expect(source.locator('[data-shared-source="same"]')).toContainText('version 1')
@@ -194,7 +195,7 @@ test('SGN-6: one requirement in several projects: shared, inserted, changed, tak
     await expect(suggestion).toContainText('SEC REQ-SEC-003: Session timeout (v2)')
     await suggestion.locator('[data-suggestion-accept]').click()
     await untilStored(team, pay.documents.requirements!, (text) => text.includes('14 hours old') && !text.includes('12 hours old'), 'the new version')
-    await ana.locator('[data-side-panel-tab="sources"]').click()
+    await openPanel(ana, 'sources')
     await expect(ana.locator('[data-source-kind="shared"] [data-shared-source="same"]')).toContainText('version 2')
     await comesBack(lea)
     await expect(lea.locator('[data-shared-counts="1/2/0/0"]')).toBeVisible()
@@ -223,7 +224,7 @@ test('SGN-6: one requirement in several projects: shared, inserted, changed, tak
   await test.step('who only reads, and cannot open the security project, has the text and no link', async () => {
     await openDocument(vic, team, pay, 'requirements')
     await expect.poll(() => documentText(vic)).toContain('WHEN a session is 14 hours old')
-    await vic.locator('[data-side-panel-tab="sources"]').click()
+    await openPanel(vic, 'sources')
     await expect(lines(vic)).toContainText('version 2')
     await expect(lines(vic).locator('a')).toHaveCount(0)
     await expect(vic.locator('[data-shared-action]')).toHaveCount(0)
@@ -312,7 +313,7 @@ test('SGN-6: a reason that somebody is typing stays when somebody else answers f
 
   await test.step('in the Sources tab of the document', async () => {
     await openDocument(ana, team, erp, 'requirements')
-    await ana.locator('[data-side-panel-tab="sources"]').click()
+    await openPanel(ana, 'sources')
     await press(ana, '[data-shared-action="different"]')
     await ana.keyboard.type(REASON)
     await first(erp.documents.requirements!, 'The till signs out by itself.')

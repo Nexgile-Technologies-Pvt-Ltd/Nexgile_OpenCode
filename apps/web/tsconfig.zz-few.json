@@ -1,1 +1,0 @@
-{"extends": "./tsconfig.json", "include": ["src/*.d.ts", "src/**/*.d.ts", "e2e/**/*.d.ts", "src/specs/editor/SpecPage.tsx", "src/specs/first-steps/focus-control.ts"]}

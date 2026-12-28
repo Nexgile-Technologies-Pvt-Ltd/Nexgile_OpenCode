@@ -160,15 +160,27 @@
     }
   }
 
-  /* Four words and what is open behind them: in a long language or a narrow panel the words are cut, the numbers are not */
   .frame-panel & > button {
     display: inline-flex;
     flex: 0 1 auto;
     align-items: center;
     gap: .25rem;
+    padding-inline: .375rem;
+
+    & > svg { display: none; width: 1rem; height: 1rem; flex: none; }
+    & > .frame-tab-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  }
+}
+
+/* Four words and what is open behind them. Where they have no room, only the open tab has its word, and the others are pictures with
+   the word as a hint: a word that is cut off says nothing */
+.frame-panel > .frame-head { container: panel-head / inline-size; }
+@container panel-head (width < 21.5rem) {
+  .frame-panel .frame-tabs > button[aria-selected=false] {
     padding-inline: .5rem;
 
-    & > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    & > svg { display: block; }
+    & > .frame-tab-words { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
   }
 }
 
@@ -543,15 +555,48 @@
   scrollbar-gutter: stable;
 
   &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+
+  /* A comment stands beside its line (BesideTheLine.tsx): the text makes room for it, and keeps its width and its lines */
+  &[data-has-margin] > .frame-column { margin-inline-start: var(--frame-pair); }
 }
 
 .frame-column {
   box-sizing: content-box;
   max-width: 45rem;
-  margin-inline: auto;
+  /* the text in the middle, or the text and the comment beside it */
+  --frame-pair: max(0px, calc((100% - 67.5rem) / 2));
+  margin-inline: max(0px, calc((100% - 48rem) / 2)) auto;
   padding: 1.25rem 1.5rem 4rem;
 
   &[data-wide] { max-width: none; }
+  @media (prefers-reduced-motion: no-preference) { transition: margin-inline-start .15s; }
+}
+
+/* `MARGIN_FROM_REM` says from which width on it is there */
+.frame-margin {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 0;
+  inset-inline-start: calc(max(0px, calc((100% - 67.5rem) / 2)) + 48rem);
+  width: 18.5rem;
+  padding-block-end: 2rem;
+  font-size: var(--fs-label-sm);
+
+  &:empty { display: none; }
+}
+
+.beside-the-line {
+  padding: .75rem;
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+  background: var(--surface-raised);
+  box-shadow: var(--elev-2);
+  scroll-margin-block: .75rem;
+
+  /* the card is the frame: what stands in it needs none of its own */
+  > section { padding: 0; border: 0; }
+  [data-comment-list] { border-width: 0; }
+  [data-comment-list] > li { padding-inline: 0; }
 }
 
 .document-frame[data-phone] .frame-column { padding: .875rem 1.125rem 4rem; }

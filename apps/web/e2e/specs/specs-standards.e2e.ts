@@ -28,6 +28,7 @@ import { en } from '../support/session-checks.ts'
 import { pressStep } from './support/document-actions.ts'
 import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { expectNoPanel, openPanel } from './support/side-panel.ts'
 
 const ADAM = 'admin@acme.test'
 const EDDIE = 'editor@acme.test'
@@ -79,7 +80,6 @@ const settingsPath = (team: SpecsTeam, key: string) => `${specsPaths.project(tea
 const ready = (page: Page) => page.locator('[data-standards-files]')
 const dialog = (page: Page, name: string) => page.locator(`[data-settings-dialog="${name}"]`)
 const panel = (page: Page) => page.locator('[data-side-panel-body="standards"] [data-standards-panel]')
-const panelTab = (page: Page) => page.locator('[data-side-panel-tab="standards"]')
 const group = (page: Page, name: string) => panel(page).locator(`[data-standards-group="${name}"]`)
 const ruleIn = (page: Page, name: string, number: string) => group(page, name).locator(`[data-design-rule="${number}"]`)
 const numbers = (page: Page, name: string) => group(page, name).locator('[data-design-rule]').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-design-rule')))
@@ -157,8 +157,7 @@ test("DSI-2: a company's numbered rules, what a design does with them, and an ex
 
   await test.step('designs are not checked yet: no Standards tab; then kinds, the checks on; an older page is told', async () => {
     await openDocument(eddie, team, target, 'design')
-    await expect(eddie.locator('[data-side-panel-tab]').first()).toBeVisible()
-    await expect(panelTab(eddie)).toHaveCount(0)
+    await expectNoPanel(eddie, 'standards')
 
     await openShown(adam, team, standardsPath(team), ready(adam))
     const kind = olivia.locator('[data-standards-kind-input]')
@@ -391,7 +390,7 @@ test.describe('with runner containers', () => {
     await eddie.locator('[data-spec-editor-content] p').filter({ hasText: 'A test sends positions' }).click()
     await eddie.keyboard.press('End')
     await eddie.keyboard.type(' It runs each night.')
-    await panelTab(eddie).click()
+    await openPanel(eddie, 'standards')
     await expect(panel(eddie)).toHaveAttribute('data-standards-panel', 'outdated', { timeout: 30_000 })
 
     // approved: its comment is resolved; ended: open again, within the next round of a minute

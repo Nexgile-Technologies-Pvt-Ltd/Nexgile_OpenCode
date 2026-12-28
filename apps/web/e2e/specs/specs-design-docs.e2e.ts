@@ -31,6 +31,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
+import { expectPanelOpen, openPanel } from './support/side-panel.ts'
 
 const HOSTILE_FLOW = [
   'flowchart LR',
@@ -74,7 +75,6 @@ const BILLING = [
 const headingsOf = (markdown: string) => markdown.split('\n').filter(l => l.startsWith('## ')).map(l => l.slice(3).trim())
 const designPage = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/design`
 const block = (page: Page, i: number) => page.locator('[data-spec-editor-content] [data-mermaid-block]').nth(i)
-const sideTab = (page: Page, id: string) => page.locator(`[data-side-panel-tab="${id}"]`)
 const picker = (page: Page) => page.locator('[data-link-picker]')
 
 /** A project with the account's copy of specs-demo connected. */
@@ -161,8 +161,8 @@ test('system design controls keep the link picker and document panels reachable 
   await toggle.click()
   await expect(page.locator('[data-editor-sidebar]')).toBeHidden()
   await toggle.click()
-  await sideTab(page, 'design-docs.backlinks').click()
-  await expect(sideTab(page, 'design-docs.backlinks')).toHaveAttribute('aria-selected', 'true')
+  await openPanel(page, 'design-docs.backlinks')
+  await expectPanelOpen(page, 'design-docs.backlinks')
   await page.screenshot({ path: test.info().outputPath('service-design.png') })
 
   await page.setViewportSize({ width: 360, height: 800 })
@@ -247,7 +247,7 @@ test('a service design: the diagram draws as typed, keeps the last drawing on an
   expect(stored).toContain('[gone](../../src/gone.ts)')
 
   // Check again: found and Not on main, in the Links tab and the editor
-  await sideTab(page, 'design-docs.links').click()
+  await openPanel(page, 'design-docs.links')
   const panel = page.locator('[data-links-panel]')
   await expect(panel.locator('[data-link-row]')).toHaveCount(2, { timeout: 30_000 })
   await panel.locator('[data-link-check-again]').click()
@@ -338,7 +338,7 @@ test('#1728: a pressed link opens the code on its host or the other document, fo
   await link(written, 'gone').click({ modifiers: ['Control'] })
   await expect(page.locator('[data-edit-refused="specs.editor.link.missing"]')).toBeVisible()
   // and the Links tab has the same addresses
-  await sideTab(page, 'design-docs.links').click()
+  await openPanel(page, 'design-docs.links')
   const rows = page.locator('[data-links-panel] [data-link-row]')
   await expect(rows.locator('a[data-link-href]')).toHaveAttribute('href', CODE)
   await expect(rows.locator('a[data-link-page]')).toHaveAttribute('href', /\/design\/billing$/)
@@ -346,7 +346,7 @@ test('#1728: a pressed link opens the code on its host or the other document, fo
 
   // an earlier version in the document's place: its links open too, and say why when they do not
   await client.call('specs.versions.create', { params: { orgId: team.orgId, documentId: api.id }, body: { name: 'First' } })
-  await sideTab(page, 'history').click()
+  await openPanel(page, 'history')
   await page.locator('[data-history-open]').first().click()
   const earlier = page.locator('[data-version-content]')
   await expect(link(earlier, 'todo')).toBeVisible()
@@ -371,7 +371,7 @@ test('a feature design: low-level sections, Add to Affects links billing, which 
   const have = headingsOf(await storedMarkdown(team, design.id)).map(h => h.toLowerCase())
   const missing = headingsOf(buildDesignTemplate('Invoices', 'low-level')).filter(h => !have.includes(h.toLowerCase()))
   expect(missing.length).toBeGreaterThan(0)
-  await sideTab(page, 'design-docs.feature').click()
+  await openPanel(page, 'design-docs.feature')
   const bar = page.locator('[data-feature-design-bar]')
   await expect(bar).toHaveAttribute('data-feature-design-bar', 'high-level')
   await expect(bar.locator(`[data-feature-design-missing="${missing.length}"]`)).toBeVisible()
@@ -391,7 +391,7 @@ test('a feature design: low-level sections, Add to Affects links billing, which 
 
   // billing's Linked from
   await openDesignDoc(page, team, 'DF', 'billing')
-  await sideTab(page, 'design-docs.backlinks').click()
+  await openPanel(page, 'design-docs.backlinks')
   const backlink = page.locator(`[data-backlink="${design.id}"]`)
   await expect(backlink).toBeVisible({ timeout: 30_000 })
   await expect(backlink).toContainText('Invoices')

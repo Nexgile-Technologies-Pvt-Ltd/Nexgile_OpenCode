@@ -25,6 +25,7 @@ import { stack } from '../support/stack.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { editorSpec, openDocument } from './support/spec-editor.ts'
 import { addProjectMember, apiTokenOf, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -363,7 +364,7 @@ test.describe('with runner containers', () => {
     await put(team, target.project.id, HOURS, 'text/markdown', text(HOURS_SAYS))
 
     await openDocument(page, team, target, 'requirements')
-    await page.locator('[data-side-panel-tab="agent-chat"]').click()
+    await openPanel(page, 'agent-chat')
     const chat = page.locator('[data-agent-chat]')
     const answers = chat.locator('[data-chat-message="agent"]')
     const ask = async (question: string, nth: number) => {

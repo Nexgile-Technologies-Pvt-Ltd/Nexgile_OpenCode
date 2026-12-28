@@ -46,6 +46,7 @@ import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED, rescueCutLoads } from '../
 import { signedInRequestContext, signInAs } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
 import { buildBigProject, type BigProject, type BigProjectOptions } from './big-project.ts'
+import { commentsBeside } from './side-panel.ts'
 
 export { expect }
 
@@ -277,11 +278,14 @@ export async function reloadShown(page: Page, team: GuardedTeam, ready: Locator)
   await loadUntilShown(page, () => page.reload(), ready, { guard: guardOf(team, page), timeout: LOAD_MS })
 }
 
-/** Opens a spec's page (its document `doc`, else the one it opens on) and waits until the spec shows (`openShown`). */
+/**
+ * Opens a spec's page (its document `doc`, else the one it opens on) and waits until the spec shows (`openShown`). On the new screens the
+ * agent stands beside the text until somebody chooses otherwise: here the comments do (`side-panel.ts`).
+ */
 export async function openSpec(page: Page, team: Pick<SpecsTeam, 'orgSlug'> & GuardedTeam, projectKey: string, specSlug: string, doc?: string): Promise<void> {
   await openShown(page, team, specsPaths.spec(team.orgSlug, projectKey, specSlug, doc), page.locator(`[data-spec-page="${specSlug}"]`))
   if (doc) await expect(page.locator(`[data-document-tab="${doc}"]`)).toHaveAttribute('aria-current', 'page')
-  await showThisPage(page)
+  await commentsBeside(page)
 }
 
 /** The search over the tree. On the new screens the tree of a document is folded in a narrow window: then the keys open it. */
@@ -290,23 +294,4 @@ export async function searchBox(page: Page): Promise<Locator> {
   if (!(await box.isVisible())) await page.keyboard.press('Control+Shift+F')
   await expect(box).toBeVisible()
   return box
-}
-
-/**
- * On a document's page of the new screens (PGE-1) the agent stands beside the text until somebody chooses otherwise. The
- * tools and panels of the page are on the tab This page. Does nothing on a page of before, and on a phone.
- */
-export async function showThisPage(page: Page): Promise<void> {
-  const tab = page.locator('[data-frame-tab="page"]')
-  if (await tab.isVisible()) await tab.click()
-}
-
-/** The same in a narrow window, where the panel lies over the text: `look` sees it, and then it is closed again. */
-export async function inPanel(page: Page, look: () => Promise<void>): Promise<void> {
-  const open = page.locator('.frame-bar [data-frame-open]')
-  const isOver = await open.isVisible()
-  if (isOver) await open.click()
-  await showThisPage(page)
-  await look()
-  if (isOver) await page.locator('[data-frame-close-panel]').click()
 }

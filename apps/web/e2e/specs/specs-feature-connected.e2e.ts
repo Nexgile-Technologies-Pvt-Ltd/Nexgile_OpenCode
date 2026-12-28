@@ -17,6 +17,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { editorContent, seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -93,7 +94,7 @@ test('DOC-6: the Checkout feature’s Connected tab lists its two specs, their d
   // the tab, after a reload: every group in its order
   await editor.reload()
   await expect(editor.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  await tab(editor).click()
+  await openPanel(editor, 'feature-connected')
   await expect(panel(editor)).toBeVisible()
   expect(await editor.locator('[data-connected-group]').evaluateAll((els) => els.map((e) => e.getAttribute('data-connected-group')))).toEqual(['specs', 'designs', 'systemDesigns', 'workItems', 'codeLinks'])
   // the two specs, open first, with how much is done
@@ -122,7 +123,7 @@ test('DOC-6: the Checkout feature’s Connected tab lists its two specs, their d
 
   // the Viewer reads the same tab; a new status reaches it without a reload
   await openFeature(viewer, team, 'CONN', 'checkout')
-  await tab(viewer).click()
+  await openPanel(viewer, 'feature-connected')
   await expect(group(viewer, 'workItems').locator('[data-connected-item]')).toHaveCount(8)
   await client.call('specs.workItems.update', { params: { orgId: team.orgId, key: items[2]!.key }, body: { version: items[2]!.version, status: 'in_review' } })
   await expect(group(viewer, 'workItems').locator(`[data-connected-item="${items[2]!.key}"]`)).toHaveAttribute('data-item-status', 'in_review', { timeout: 15_000 })
@@ -165,7 +166,7 @@ test('DOC-6: the Checkout feature’s Connected tab lists its two specs, their d
   // 320 px: the tab fits
   await viewer.setViewportSize({ width: 320, height: 800 })
   await expect(panel(viewer).or(tab(viewer))).not.toHaveCount(0)
-  if (await tab(viewer).isVisible()) await tab(viewer).click()
+  if (await tab(viewer).isVisible()) await openPanel(viewer, 'feature-connected')
   await expect(panel(viewer)).toBeVisible()
   expect(await viewer.evaluate(() => document.documentElement.scrollWidth <= 320)).toBe(true)
   await panel(viewer).screenshot({ path: test.info().outputPath('connected-320.png') })
@@ -195,7 +196,7 @@ test('DOC-6: the Checkout feature’s Connected tab lists its two specs, their d
   // "Everything connected" (LNK-2, with the new screens on) holds what the tab holds, takes its place while it is open, and gives it back
   await setNewScreens(team, true)
   await openShown(editor, team, featurePage(team, 'CONN', 'checkout'), editor.locator('[data-editor-ready="true"]'))
-  if (!(await panel(editor).isVisible())) await tab(editor).click()
+  if (!(await panel(editor).isVisible())) await openPanel(editor, 'feature-connected')
   await expect(group(editor, 'workItems').locator('[data-connected-item]')).toHaveCount(8)
   await editor.locator('[data-connections-button]').click()
   const sheet = editor.locator('[data-side-sheet]')

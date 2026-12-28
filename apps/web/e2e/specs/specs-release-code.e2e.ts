@@ -25,6 +25,7 @@ import { lastToolCallName } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@code5.test'
 const VIEWER = 'viewer@code5.test'
@@ -189,7 +190,7 @@ test.describe('The code of a release, with runner containers', () => {
     await caretAtEndOf(page, 'Notes:')
     await page.keyboard.type(' for us.')
     await expect(badges(page, 'notOnMain')).toHaveCount(2, { timeout: 120_000 })
-    await page.locator('[data-side-panel-tab="design-docs.links"]').click()
+    await openPanel(page, 'design-docs.links')
     await expect(about(page)).toHaveValue('')
     await about(page).focus()
     await about(page).selectOption(r5.id)
@@ -216,7 +217,7 @@ test.describe('The code of a release, with runner containers', () => {
     // a Viewer reads which release it is, and has nothing to choose
     const viewer = team.people[VIEWER]!.page
     await openShown(viewer, team, `${base}/design/sessions`, ready(viewer))
-    await viewer.locator('[data-side-panel-tab="design-docs.links"]').click()
+    await openPanel(viewer, 'design-docs.links')
     await expect(viewer.locator('[data-document-release]')).toHaveText(en('specs.designDocs.release.about', { release: 'Release 5' }))
     await expect(about(viewer)).toHaveCount(0)
     await expect(linksPanel(viewer).locator('[data-link-row="ok"]')).toHaveCount(2)
@@ -224,7 +225,7 @@ test.describe('The code of a release, with runner containers', () => {
     // ---- the branch deleted ----
     await fakeGithub.pointRef(repository.fullName, 'refs/heads/release/5', null)
     await openShown(page, team, `${base}/design/sessions`, ready(page))
-    await page.locator('[data-side-panel-tab="design-docs.links"]').click()
+    await openPanel(page, 'design-docs.links')
     await page.locator('[data-link-check-again]').press('Enter')
     await expect(badges(page, 'releaseNotFound')).toHaveCount(2, { timeout: 60_000 })
     await expect(linksPanel(page)).toContainText(en('specs.designDocs.status.releaseNotFound'))
@@ -240,7 +241,7 @@ test.describe('The code of a release, with runner containers', () => {
       await expect
         .poll(async () => {
           await reloadShown(page, team, ready(page))
-          await page.locator('[data-side-panel-tab="design-docs.links"]').click()
+          await openPanel(page, 'design-docs.links')
           await expect(linksPanel(page)).toBeVisible()
           return about(page).count()
         }, { message: 'the switch reaches the page', timeout: 60_000, intervals: [2_000] })

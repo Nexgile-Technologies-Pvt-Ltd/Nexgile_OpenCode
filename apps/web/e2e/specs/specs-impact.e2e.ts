@@ -26,6 +26,7 @@ import { en } from '../support/session-checks.ts'
 import { inDocumentMenu, pressStep } from './support/document-actions.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -220,7 +221,7 @@ test('IMP-1: the Impact tab without the agent: how to add starting points, marks
   await expect(tab(viewer).locator('[data-impact-approval]')).toContainText(en('specs.impact.approval.noneOpen'))
   await expect(entry(viewer, 'keep the old salary').locator('[data-impact-mark]')).toHaveCount(1)
   await openShown(viewer, team, `${specsPaths.project(team.orgSlug, KEY)}/s/${raise.slug}/design`, viewer.locator('[data-editor-ready="true"]'))
-  await viewer.locator('[data-side-panel-tab="approvals"]').click()
+  await openPanel(viewer, 'approvals')
   await viewer.locator('[data-history-impact="0"] a').first().click()
   await expect(tab(viewer).locator('[data-impact-approval]')).toBeVisible()
   await tab(viewer).locator('[data-impact-approval] a').click()

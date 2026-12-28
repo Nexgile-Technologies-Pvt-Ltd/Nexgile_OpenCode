@@ -22,6 +22,7 @@ import { browserStorageText, en } from '../support/session-checks.ts'
 import { approvedNotice, chooseMode, closeDocumentMenu, inDocumentMenu, isInDocumentMenu, isNewPage, pressStep } from './support/document-actions.ts'
 import { chosenPlace, ownPlace, sharePointFolder, type Place } from './support/own-place.ts'
 import { caretAtEndOf, editorSpec, seedDocument, SPEC_NAME, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 import { clientOf, expect, openShown, openSpec, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -333,7 +334,6 @@ test('somebody changes a number in the page there: a comment, then a suggestion;
     expect(body).toContain(from)
     await place.change(url, body.replace(from, to))
   }
-  const tab = (name: 'comments' | 'suggestions') => page.locator(`[data-side-panel-tab="${name}"]`)
   const suggestion = page.locator('[data-suggestion-source="automation"]')
   let url = ''
 
@@ -347,7 +347,7 @@ test('somebody changes a number in the page there: a comment, then a suggestion;
     await expect(line(page)).toContainText(p('state.edited', { place: 'Approved specs' }))
     await expect(line(page).locator('[data-publication-edits="1"]')).toBeVisible()
     await expectNoAct(page, 'publish')
-    await tab('comments').click()
+    await openPanel(page, 'comments')
     await expect(page.locator('[data-comment-thread-author]')).toHaveText([en('specs.comments.source.publishedPage')])
     await page.locator('[data-comment-thread-item] button').press('Enter')
     const thread = page.locator('[data-comment-thread-view]')
@@ -371,7 +371,7 @@ test('somebody changes a number in the page there: a comment, then a suggestion;
 
   await test.step('opened again it is a suggestion, which somebody accepts by keyboard; the next approval publishes it', async () => {
     await reopen('The limit was mended in the wiki')
-    await tab('suggestions').press('Enter')
+    await openPanel(page, 'suggestions', { byKey: true })
     await expect(suggestion).toHaveCount(1, { timeout: PUBLISH_MS })
     await expect(suggestion.locator('[data-suggestion-author]')).toHaveText(en('specs.comments.source.publishedPage'))
     await expect(suggestion.locator('[data-suggestion-before]')).toHaveText('500')

@@ -47,6 +47,7 @@ import { holds } from '../support/waits.ts'
 import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -75,7 +76,6 @@ async function openSkill(page: Page, team: SpecsTeam, key: string, name: string)
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
 }
 
-const skillTab = (page: Page) => page.locator('[data-side-panel-tab="skill"]')
 const skillField = (page: Page, name: 'category' | 'description') => page.locator(`[data-skill-field="${name}"]`)
 
 test('an Editor creates "Write API errors" in Design; it opens in the editor; two people edit it; the Skill tab, a named version, a suggestion and a comment', async ({ browser, specsTeam }) => {
@@ -129,7 +129,7 @@ test('an Editor creates "Write API errors" in Design; it opens in the editor; tw
   await expect(editorContent(owner)).toContainText('(editor)')
 
   // the Skill tab: the category, and a description written for both
-  await skillTab(owner).click()
+  await openPanel(owner, 'skill')
   await expect(owner.locator('[data-skill-panel]')).toHaveAttribute('data-skill-panel-access', 'edit')
   await expect(skillField(owner, 'category')).toHaveValue('design')
   await skillField(owner, 'description').fill('Use when an endpoint answers 4xx or 5xx.')
@@ -138,7 +138,7 @@ test('an Editor creates "Write API errors" in Design; it opens in the editor; tw
   expect(readSkillFrontMatter(described)).toMatchObject({ description: 'Use when an endpoint answers 4xx or 5xx.', category: 'design' })
   await skillField(owner, 'category').selectOption('tests')
   await untilStored(team, documentId, (md) => readSkillFrontMatter(md).category === 'tests', 'the category')
-  await skillTab(editor).click()
+  await openPanel(editor, 'skill')
   await expect(skillField(editor, 'description')).toHaveValue('Use when an endpoint answers 4xx or 5xx.')
   await expect(skillField(editor, 'category')).toHaveValue('tests')
   await expectNoSeriousViolations(owner, { include: '[data-side-panel]' })
@@ -149,7 +149,7 @@ test('an Editor creates "Write API errors" in Design; it opens in the editor; tw
   await expect.poll(async () => (await skills(team, project.id))[0]!.issues, { timeout: 15_000 }).toEqual(['description_required'])
 
   // a named version in the History tab
-  await owner.locator('[data-side-panel-tab="history"]').click()
+  await openPanel(owner, 'history')
   await owner.locator('[data-history-panel] [data-name-current-version]').click()
   await owner.locator('[data-version-name-input]').fill('First draft')
   await owner.locator('[data-version-name-input]').press('Enter')
@@ -162,9 +162,9 @@ test('an Editor creates "Write API errors" in Design; it opens in the editor; tw
   const asCommenter = clientOf(team, team.people[COMMENTER])
   await asCommenter.call('specs.suggestions.create', { params: { orgId: team.orgId, documentId }, body: { kind: 'insert', anchor: { quote: { exact: 'Write API errors' } }, text: ' for every route' } })
   await asCommenter.call('specs.comments.createThread', { params: { orgId: team.orgId, documentId }, body: { anchor: { type: 'document' }, body: 'Should this cover 429?' } })
-  await owner.locator('[data-side-panel-tab="suggestions"]').click()
+  await openPanel(owner, 'suggestions')
   await expect(owner.locator('[data-suggestions-pending] > li')).toHaveCount(1, { timeout: 15_000 })
-  await owner.locator('[data-side-panel-tab="comments"]').click()
+  await openPanel(owner, 'comments')
   await expect(owner.locator('[data-side-panel]')).toContainText('Should this cover 429?', { timeout: 15_000 })
 })
 
@@ -257,7 +257,7 @@ test('rights: a Commenter and a Viewer read only (403 from the API); an Editor r
   const viewer = team.people[VIEWER]!.page
   await openSkill(viewer, team, 'RI', 'write-api-errors')
   await expect(viewer.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'viewing')
-  await skillTab(viewer).click()
+  await openPanel(viewer, 'skill')
   await expect(skillField(viewer, 'category')).toBeDisabled()
   await expect(skillField(viewer, 'description')).toBeDisabled()
 
@@ -277,7 +277,7 @@ test('rights: a Commenter and a Viewer read only (403 from the API); an Editor r
   await expect(editor.locator('[data-skill="triage"]')).toHaveCount(0)
   // its text still names it triage: the Skill tab says so and writes the new name on request
   await openSkill(editor, team, 'RI', 'feedback-triage')
-  await skillTab(editor).click()
+  await openPanel(editor, 'skill')
   await expect(editor.locator('[data-skill-name-differs="triage"]')).toContainText(en('specs.skills.panel.nameDiffers', { written: 'triage', name: 'feedback-triage' }))
   await editor.locator('[data-skill-write-name]').click()
   const renamedId = (await skills(team, project.id)).find((s) => s.name === 'feedback-triage')!.id
@@ -323,12 +323,12 @@ test('broken front matter: said in the Skill tab and the Checks tab; Replace wit
   // a Viewer is told, without the button
   const viewer = team.people[VIEWER]!.page
   await openSkill(viewer, team, 'BF', 'write-api-errors')
-  await skillTab(viewer).click()
+  await openPanel(viewer, 'skill')
   await expect(viewer.locator('[data-skill-front-matter-problem="invalid"]')).toContainText(en('specs.skills.panel.notEditable'))
   await expect(viewer.locator('[data-skill-replace]')).toHaveCount(0)
 
   await openSkill(page, team, 'BF', 'write-api-errors')
-  await page.locator('[data-side-panel-tab="checks"]').click()
+  await openPanel(page, 'checks')
   await expect(page.locator('[data-checks-panel] [data-check-code="SKILL_FRONT_MATTER_INVALID"]')).toContainText(en('specs.skills.checks.frontMatterInvalid'))
   // taking the front matter away with Backspace at the start of the text is refused with where to change it
   await editorContent(page).focus()
@@ -336,7 +336,7 @@ test('broken front matter: said in the Skill tab and the Checks tab; Replace wit
   await page.keyboard.press('Backspace')
   await expect(page.locator('[data-edit-refused="specs.skills.usePanel"]')).toHaveText(en('specs.skills.usePanel'))
   expect(await storedMarkdown(team, made.id)).toContain('owner: [unclosed')
-  await skillTab(page).click()
+  await openPanel(page, 'skill')
   await expect(page.locator('[data-skill-front-matter-problem="invalid"]')).toContainText(en('specs.skills.panel.replaceHint'))
   // what could be read leniently is shown, read only
   await expect(skillField(page, 'description')).toHaveValue('Use when a route answers 4xx.')
@@ -614,7 +614,7 @@ test('SSK-2.2 skill rules: the Skill tab says what a skill is tied to; an Editor
 
   // the Skill tab: tied by default; Change writing rules by keyboard, the first box has the focus
   await openSkill(editor, team, 'TR', 'requirements-writing-rules')
-  await skillTab(editor).click()
+  await openPanel(editor, 'skill')
   const section = editor.locator('[data-skill-panel] [data-skill-rules]')
   await expect(section).toHaveAttribute('data-skill-rules', 'requirements.write')
   await expect(section).toHaveAttribute('data-skill-rules-default', '')
@@ -673,7 +673,7 @@ test('SSK-2.2 skill rules: the Skill tab says what a skill is tied to; an Editor
   // a team skill is tied to nothing until the Editor ties it to Test cases
   const made = await newSkill(team, project.id, 'house-terms', 'House terms')
   await openSkill(editor, team, 'TR', 'house-terms')
-  await skillTab(editor).click()
+  await openPanel(editor, 'skill')
   await expect(section.locator('[data-skill-rules-text]')).toHaveText(en('specs.skills.rules.none'))
   await expect(section).not.toHaveAttribute('data-skill-rules-default', '')
   await change.click()
@@ -696,9 +696,9 @@ test('SSK-2.2 skill rules: the Skill tab says what a skill is tied to; an Editor
   await expect(oddIssues).toHaveAttribute('data-skill-issues', 'rules_unknown')
   await expect(oddIssues).toContainText(en('specs.skills.issues.rulesUnknown'))
   await openSkill(editor, team, 'TR', 'odd-rules')
-  await editor.locator('[data-side-panel-tab="checks"]').click()
+  await openPanel(editor, 'checks')
   await expect(editor.locator('[data-checks-panel] [data-check-code="SKILL_RULES_UNKNOWN"]')).toContainText(en('specs.skills.checks.rulesUnknown'))
-  await skillTab(editor).click()
+  await openPanel(editor, 'skill')
   await expect(section.locator('[data-skill-issue="rules_unknown"]')).toHaveText(en('specs.skills.rules.unknown', { values: 'made.up' }))
   await expectNoSeriousViolations(editor, { include: '[data-skill-panel]' })
   await change.click()
@@ -715,7 +715,7 @@ test('SSK-2.2 skill rules: the Skill tab says what a skill is tied to; an Editor
   // a Viewer reads the section without the button; the list fits 320 px
   const viewer = team.people[VIEWER]!.page
   await openSkill(viewer, team, 'TR', 'odd-rules')
-  await skillTab(viewer).click()
+  await openPanel(viewer, 'skill')
   const theirs = viewer.locator('[data-skill-panel] [data-skill-rules]')
   await expect(theirs).toHaveAttribute('data-skill-rules', 'design.write')
   await expect(theirs.locator('[data-skill-rules-text]')).toHaveText(en('specs.skills.rules.tied', { kinds: kinds('design')[0]! }))

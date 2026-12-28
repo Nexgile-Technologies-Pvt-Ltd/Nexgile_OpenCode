@@ -20,6 +20,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { expectPanelOpen } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const RULES = { name: 'Basket rules.md', mimeType: 'text/markdown', buffer: Buffer.from('# Basket rules\n\nA basket is kept for 30 days after the last change.\n') }
@@ -35,7 +36,7 @@ const noOverflow = async (page: Page) => expect(await page.evaluate(() => docume
 /** The spec opens at its requirements, with the Agent tab in front. */
 async function opened(page: Page, slug: RegExp) {
   await expect(page).toHaveURL(url => slug.test(url.pathname) && url.pathname.endsWith('/requirements') && url.search === '?panel=agent', { timeout: 60_000 })
-  await expect(page.locator('[data-side-panel-tab="agent"]')).toHaveAttribute('aria-selected', 'true')
+  await expectPanelOpen(page, 'agent')
 }
 
 test('what is there already: code and documents, by keyboard and on a phone, and what Home handed over', async ({ page, browser, specsTeam, fakeGithub, consoleGuard }) => {

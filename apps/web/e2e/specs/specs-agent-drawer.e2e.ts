@@ -30,7 +30,8 @@ import { en } from '../support/session-checks.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
-import { clientOf, expect, openShown, reloadShown, showThisPage, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel, showTab } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -101,7 +102,7 @@ async function opensAndCloses(page: Page, what: string): Promise<void> {
     await agentTab(page).click()
     await expect(drawer(page), `the drawer on ${what}`).toBeVisible()
     await expect(agentTab(page)).toHaveAttribute('aria-selected', 'true')
-    await showThisPage(page)
+    await showTab(page, 'comments')
     await expect(drawer(page)).toHaveCount(0)
     await opensAndClosesByKey(page, what)
     return
@@ -247,7 +248,7 @@ test.describe('the agent drawer', () => {
     await expect(drawer(page)).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(drawer(page)).toBeVisible()
-    if (await agentTab(page).isVisible()) await showThisPage(page)
+    if (await agentTab(page).isVisible()) await showTab(page, 'comments')
     else await drawer(page).locator('[data-agent-drawer-close]').click()
     await expect(drawer(page)).toHaveCount(0)
     await selectText(page, 'lock the account for 10 minutes')
@@ -270,7 +271,7 @@ test.describe('the agent drawer', () => {
 
     // the side panel's tab opens the drawer and says where the chat went
     await page.keyboard.press('Escape')
-    await page.locator('[data-side-panel-tab="agent-chat"]').click()
+    await openPanel(page, 'agent-chat')
     await expect(drawer(page)).toBeVisible()
     await expect(question(page)).toBeFocused()
     await page.keyboard.press('Escape')

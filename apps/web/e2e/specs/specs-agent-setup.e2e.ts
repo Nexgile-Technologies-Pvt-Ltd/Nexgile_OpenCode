@@ -26,13 +26,12 @@ import { en } from '../support/session-checks.ts'
 import { documentAction, runDocumentAction } from './support/document-actions.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const MODEL_KEY = 'e2e-fake-model-key'
 const DRAFTED = '# Requirements Document\n\n## Requirements\n\n### Requirement 1\n\n**User Story:** As a person, I want my session to end, so that nobody else uses it.\n'
 
-const agentTab = (page: Page) => page.locator('[data-side-panel-tab="agent"]')
-const chatTab = (page: Page) => page.locator('[data-side-panel-tab="agent-chat"]')
 const panel = (page: Page) => page.locator('[data-agent-panel]')
 const chat = (page: Page) => page.locator('[data-agent-chat]')
 const card = (scope: ReturnType<typeof panel>) => scope.locator('[data-agent-setup]')
@@ -53,7 +52,7 @@ test('the agent\'s setup card: the Editor is told who sets it up; the owner sets
   // the Editor: who sets it up, a link to the AI settings, and no way to send anything
   const editor = team.people[EDITOR]!.page
   await openDocument(editor, team, target, 'requirements')
-  await agentTab(editor).click()
+  await openPanel(editor, 'agent')
   await expect(card(panel(editor))).toHaveAttribute('data-agent-setup', 'no_default_connection')
   await expect(card(panel(editor))).toContainText(en('specs.agent.setup.neededTitle'))
   await expect(card(panel(editor))).toContainText(en('specs.agent.setup.askAdmin'))
@@ -66,7 +65,7 @@ test('the agent\'s setup card: the Editor is told who sets it up; the owner sets
   await expect(panel(editor).locator('[data-agent-problem]')).toHaveCount(0)
   expect(await jobsOf(team, target.project.id)).toBe(0)
   // Ask the agent: the card instead of the question box
-  await chatTab(editor).click()
+  await openPanel(editor, 'agent-chat')
   await expect(card(chat(editor))).toContainText(en('specs.agent.setup.askAdmin'))
   await expect(chat(editor).locator('[data-chat-question]')).toHaveCount(0)
   await expectNoSeriousViolations(editor)
@@ -74,7 +73,7 @@ test('the agent\'s setup card: the Editor is told who sets it up; the owner sets
   // the owner: Set up, the AI settings page's dialog on the document, every workspace by default
   const owner = team.owner.page
   await openDocument(owner, team, target, 'requirements')
-  await agentTab(owner).click()
+  await openPanel(owner, 'agent')
   await expect(card(panel(owner))).toContainText(en('specs.agent.setup.title'))
   await expect(card(panel(owner))).toContainText(en('specs.agent.setup.body'))
   await expectNoSeriousViolations(owner)
@@ -118,8 +117,8 @@ test('the agent\'s setup card: the Editor is told who sets it up; the owner sets
   }
 
   // the Editor's Ask the agent: the question box again once the tab is opened anew
-  await agentTab(editor).click()
-  await chatTab(editor).click()
+  await openPanel(editor, 'agent')
+  await openPanel(editor, 'agent-chat')
   await expect(chat(editor).locator('[data-chat-question]')).toBeVisible({ timeout: 15_000 })
   await expect(card(chat(editor))).toHaveCount(0)
 })
@@ -150,7 +149,7 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ready: false, reason: 'connection_not_shared', canFix: true, connection: { name: LONG_NAME, lastError: null } }) }),
   )
   await openDocument(owner, team, target, 'requirements')
-  await agentTab(owner).click()
+  await openPanel(owner, 'agent')
   await expect(card(panel(owner))).toHaveAttribute('data-agent-setup', 'connection_not_shared')
   await expect(card(panel(owner))).toContainText(en('specs.agent.setup.notSharedTitle'))
   await expect(card(panel(owner))).toContainText(LONG_NAME)
@@ -175,7 +174,7 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
       expect(code).toBe('feature_disabled')
     }).toPass({ timeout: 60_000 })
     await owner.reload()
-    await agentTab(owner).click()
+    await openPanel(owner, 'agent')
     await expect(card(panel(owner))).toHaveAttribute('data-agent-setup', 'no_default_connection')
     await expect(card(panel(owner)).locator('[data-agent-setup-start]')).toBeVisible()
     // set up: now the kill switch is what stops the agent, with nothing to press
@@ -185,7 +184,7 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
     })
     await setDefault(team, connection.slug)
     await owner.reload()
-    await agentTab(owner).click()
+    await openPanel(owner, 'agent')
     await expect(card(panel(owner))).toHaveAttribute('data-agent-setup', 'feature_disabled')
     await expect(card(panel(owner))).toContainText(en('specs.agent.setup.offTitle'))
     await expect(card(panel(owner)).locator('a, button')).toHaveCount(0)
@@ -193,7 +192,7 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
     await expect(card(panel(owner))).toBeVisible()
     expect(await jobsOf(team, target.project.id)).toBe(0)
     // Ask the agent has a kill switch of its own: its question box stays
-    await chatTab(owner).click()
+    await openPanel(owner, 'agent-chat')
     await expect(chat(owner).locator('[data-chat-question]')).toBeVisible()
     await expect(card(chat(owner))).toHaveCount(0)
   } finally {
@@ -202,7 +201,7 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
   // on again: after a reload, no card
   await expect(async () => {
     await owner.reload()
-    await agentTab(owner).click()
+    await openPanel(owner, 'agent')
     await expect(panel(owner)).toBeVisible()
     await expect(card(panel(owner))).toHaveCount(0, { timeout: 3_000 })
   }).toPass({ timeout: 60_000 })
@@ -212,7 +211,7 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
   team.people[EDITOR]!.consoleGuard.allow(/agent-readiness|agent-jobs/)
   await editor.route('**/agent-readiness', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'down' } }) }))
   await openDocument(editor, team, target, 'requirements')
-  await agentTab(editor).click()
+  await openPanel(editor, 'agent')
   await expect(panel(editor)).toBeVisible()
   await expect(card(panel(editor))).toHaveCount(0)
   await runDocumentAction(editor, 'agent.draft')

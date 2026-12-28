@@ -8,7 +8,7 @@
  *
  * - What belongs beside the text is written where its data is, and drawn in its part: `<InFrame part="tree">` for the head of the
  *   tree (its name and its buttons), `outline` below the tree, `bar` for the bar, `phases` for the line of the phases under it (on a
- *   phone below the text), `foot` for what has to stay in sight below the text (no connection, the review of suggestions), and the
+ *   phone below the text), `margin` for a comment beside its line, `foot` for what has to stay in sight below the text (no connection, the review of suggestions), and the
  *   parts of the panel (`PARTS_OF_TAB`). `useDocumentFrame()` is null on the screens of before.
  * - The panel has the four tabs of every document (PGE-3, `side-panel-places.ts`). **Agent** shows the agent's drawer
  *   (`AgentDrawer.tsx`), which stays where it is in the page, so that a chat goes on from page to page; the frame only says where
@@ -37,7 +37,7 @@ import { SpecsSearchBar } from '../search/SearchBox'
 import { DocumentAlerts, DocumentAlertsContext, type DocumentAlert } from './DocumentAlerts'
 import { DocumentMenu, DocumentMenuContext } from './document-menu'
 import { PageList } from './page-list'
-import { chooseFrame, chooseInFrame, fitFrame, onShowTab, onUncoverText, PANEL_WIDTH, stopAfter, TREE_WIDTH, useFrameChoice, WIDTH_STEP, type FramePart, type FrameStop, type PartPlace, type QuietTab, type RevealedBy } from './document-frame'
+import { chooseFrame, chooseInFrame, fitFrame, MARGIN_FROM_REM, onShowTab, onUncoverText, PANEL_WIDTH, roomOfText, stopAfter, TREE_WIDTH, useFrameChoice, WIDTH_STEP, type FramePart, type FrameStop, type PartPlace, type QuietTab, type RevealedBy } from './document-frame'
 import { SIDE_TABS, type SideTab } from './side-panel-places'
 import { SideTabMarksContext, TabMark, useSideTabMarks, type SideTabMark, type SideTabMarkList } from './SideTabMarks'
 import './document-frame.css'
@@ -53,7 +53,7 @@ const PARTS_OF_TAB = {
   connections: ['connected', 'work', 'connections', 'about'],
   history: ['steps', 'history', 'published'],
 } as const satisfies Record<SideTab, readonly string[]>
-const FRAME_SLOTS = ['tree', 'outline', 'bar', 'phases', 'foot', ...Object.values(PARTS_OF_TAB).flat()] as const
+const FRAME_SLOTS = ['tree', 'outline', 'bar', 'phases', 'margin', 'foot', ...Object.values(PARTS_OF_TAB).flat()] as const
 export type FrameSlot = (typeof FRAME_SLOTS)[number]
 /** The heading that the tree writes into its head (`tree`) names that part of the page. */
 export const TREE_TITLE_ID = 'document-tree-title'
@@ -78,8 +78,10 @@ interface FrameTabs {
   /** It was open since this page is there: what it holds is drawn. */
   isDrawn(tab: SideTab): boolean
   hasOutline: boolean
+  /** The page has room for a comment beside its line (`margin`). */
+  hasMargin: boolean
 }
-const FrameTabsContext = createContext<FrameTabs>({ shown: null, isDrawn: () => true, hasOutline: false })
+const FrameTabsContext = createContext<FrameTabs>({ shown: null, isDrawn: () => true, hasOutline: false, hasMargin: false })
 /** Which tab of the panel is open; whoever asks is drawn again when that changes. */
 export const useFrameTabs = (): FrameTabs => useContext(FrameTabsContext)
 
@@ -124,6 +126,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   const drawer = useAgentDrawer()
   const frame = useRef<HTMLDivElement>(null)
   const [page, setPage] = useState(PAGE_AT_FIRST)
+  const [rem, setRem] = useState(16)
   const [over, setOver] = useState<FramePart | null>(null)
   /** The address asked for something in this tab, such as a comment. No choice of the person: it goes with this page. */
   const [askedTab, setAskedTab] = useState<QuietTab | null>(null)
@@ -131,7 +134,10 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   useBeforePaint(() => {
     if (!frame.current) return
     const element = frame.current
-    const measure = () => setPage(element.clientWidth)
+    const measure = () => {
+      setPage(element.clientWidth)
+      setRem(parseFloat(getComputedStyle(document.documentElement).fontSize) || 16)
+    }
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
@@ -270,6 +276,11 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
     else if (next === 'treeToggle') focusFirst(frame.current, ['[data-frame-open-tree]'])
     else focusPart(frame.current, next)
   })
+  /** On a phone the open part is the page: what lies behind it cannot be reached. Who pressed a mark in the text goes on in the part. */
+  const isTextBehind = isPhone && over !== null
+  useBeforePaint(() => {
+    if (isTextBehind && frame.current && (isFocusLost() || document.activeElement?.closest('[data-frame-part="text"]'))) focusPart(frame.current, now.current.over!)
+  }, [isTextBehind])
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'F6' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || !frame.current) return
@@ -347,7 +358,8 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   }, [])
   const context = useMemo<Frame>(() => ({ slots, reveal, showOutline }), [slots, reveal, showOutline])
   const { hasOutline } = choice
-  const tabsContext = useMemo<FrameTabs>(() => ({ shown: isPanelShown ? tab : null, isDrawn: (which) => drawnTabs.has(which), hasOutline }), [isPanelShown, tab, drawnTabs, hasOutline])
+  const hasMargin = !isWide && roomOfText(page, fit) >= MARGIN_FROM_REM * rem
+  const tabsContext = useMemo<FrameTabs>(() => ({ shown: isPanelShown ? tab : null, isDrawn: (which) => drawnTabs.has(which), hasOutline, hasMargin }), [isPanelShown, tab, drawnTabs, hasOutline, hasMargin])
 
   // LIV-4: while the agent works out of sight, its button says so
   const works = useAgentWorks(drawer.project) && !isAgentShown
@@ -371,8 +383,6 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
     reveal(to.id)
     event.currentTarget.querySelector<HTMLElement>(`[data-frame-tab="${to.id}"]`)?.focus()
   }
-  /** On a phone the open part is the page: what lies behind it cannot be reached. */
-  const isTextBehind = isPhone && over !== null
   const openPanel = (which: SideTab, from: HTMLElement) => {
     // the agent's question box takes the focus by itself; on a phone that would bring up the keyboard over the chat
     if (which === 'agent' && !isPhone) return openAgentDrawer({ from })
@@ -431,6 +441,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
           {!isPhone && <div ref={slotRefs.phases} className="frame-phases" />}
           <div className="frame-scroll" role="region" aria-label={label} tabIndex={0} data-frame-scroll="">
             <div className="frame-column" data-wide={isWide ? '' : undefined}>{children}</div>
+            <div ref={slotRefs.margin} className="frame-margin" />
           </div>
           <div ref={slotRefs.foot} className="frame-foot" />
           {/* A phone has three lines over the text already, and a thumb is below */}
@@ -449,7 +460,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
           {!isPhone && <Edge part="panel" at={fit.panel} label={t('specs.frame.panelWidth')} onWidth={(width) => chooseFrame(userId, 'panel', { width })} first={PANEL_WIDTH.initial} />}
           <div className="frame-head">
             <div role="tablist" aria-label={t('specs.frame.panel')} className="frame-tabs" onKeyDown={onTabKey}>
-              {tabs.map(({ id: which, words, hint, mark }) => (
+              {tabs.map(({ id: which, words, hint, Icon, mark }) => (
                 <button
                   key={which}
                   type="button"
@@ -462,7 +473,8 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
                   onClick={() => reveal(which)}
                   data-frame-tab={which}
                 >
-                  <span>{words}</span>
+                  <Icon aria-hidden="true" />
+                  <span className="frame-tab-words">{words}</span>
                   <TabMark mark={mark} />
                   {which === 'agent' && works && <span className="ms-1.5 inline-flex align-middle"><GoesOn /><span className="sr-only">. {t('specs.agent.chat.helpers.works')}</span></span>}
                 </button>

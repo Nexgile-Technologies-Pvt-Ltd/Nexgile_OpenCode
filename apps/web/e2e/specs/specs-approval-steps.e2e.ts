@@ -16,8 +16,9 @@ import { DEFAULT_APPROVAL_POLICY, type ApprovalStep, type NotificationItem, type
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { approvedNotice, focusInDocumentMenu, focusStep, inDocumentMenu, pressStep, stepAction, stepsOffered } from './support/document-actions.ts'
-import { clientOf, createSpec, expect, guardOf, inPanel, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createSpec, expect, guardOf, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { inPanel, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const LEGAL = 'member@acme.test'
@@ -214,9 +215,9 @@ test('SGN-1.2: Legal, Security and Business set up with the keyboard; each appro
   await expect(back).toBeHidden()
   await expect.poll(async () => (await notices(team, EDITOR, 'specs.phase.sent_back')).length, { timeout: 15_000 }).toBe(1)
   await expect.poll(async () => (await notices(team, LEGAL, 'specs.phase.sent_back')).length, { timeout: 15_000 }).toBe(1)
-  await editor.locator('[data-side-panel-tab="comments"]').click()
+  await openPanel(editor, 'comments')
   await expect(editor.getByText(reason)).toBeVisible({ timeout: 10_000 })
-  await editor.locator('[data-side-panel-tab="approvals"]').click()
+  await openPanel(editor, 'approvals')
   await expect(editor.locator('[data-history-kind="sentBack"]')).toHaveCount(1)
 
   // the author changes the text: Legal's approval was of the earlier one
@@ -415,7 +416,7 @@ test('SGN-1.2: five steps with long names fit 320 px, in the bar, in Approval se
   await openDocument(owner, team, target, 'requirements')
   const bar = owner.locator('[data-workflow-bar]')
   await expect(phase(owner, 'requirements').locator('[data-step-group]')).toHaveCount(5)
-  await inPanel(owner, async () => {
+  await inPanel(owner, 'history', async () => {
     await fits320(owner, bar, phase(owner, 'requirements').locator('[data-step-group]'))
     // every name is there in full, none cut off
     for (const s of steps) await expect(phase(owner, 'requirements').locator(`[data-step-group="${s.id}"]`)).toContainText(s.name)

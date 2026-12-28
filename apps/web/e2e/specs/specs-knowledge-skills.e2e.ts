@@ -24,11 +24,11 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { editorSpec, openDocument, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
 const TEST_MODEL_KEY = 'e2e-fake-model-key'
 
-const chatTab = (page: Page) => page.locator('[data-side-panel-tab="agent-chat"]')
 const chat = (page: Page) => page.locator('[data-agent-chat]')
 const answer = (page: Page) => chat(page).locator('[data-chat-message="agent"]').last()
 
@@ -79,7 +79,7 @@ async function pending(team: SpecsTeam, documentId: string): Promise<Suggestion[
 async function chatPage(team: SpecsTeam, target: EditorSpec): Promise<Page> {
   const ana = team.people[ANA]!.page
   await openDocument(ana, team, target, 'requirements')
-  await chatTab(ana).click()
+  await openPanel(ana, 'agent-chat')
   return ana
 }
 

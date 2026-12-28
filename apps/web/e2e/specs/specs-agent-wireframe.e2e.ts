@@ -52,6 +52,7 @@ import { originOf, stack } from '../support/stack.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { clientOf, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { askedChat, callTool, turnClient, turnToken, type ToolAnswer } from './support/turn-tools.ts'
+import { openPanel } from './support/side-panel.ts'
 import { DESIGN_SYSTEM_SCENARIO, designSystemColourMisses, WIREFRAME_SCENARIO, wireframeColoursMatched, wireframeLayoutMisses, wireframeLayoutOf } from '@nexgile/spec-model/skills/rubric-checks'
 import { designSystemCss, designSystemLowContrast, designSystemOf, designSystemProblems } from '@nexgile/spec-model/skills/design-system'
 
@@ -200,7 +201,7 @@ test('UX-1: the agent proposes a wireframe of the requirement beside its criteri
     await expect(embed(ana.page).locator('.spec-embed__kind')).toHaveText(en('specs.editor.embeds.wireframe'))
     await expect(chip(ana.page)).toHaveText(en('specs.editor.embeds.version', { version: 1 }))
     await expect(versions(ana.page)).toBeHidden()
-    await ana.page.locator('[data-side-panel-tab="suggestions"]').click()
+    await openPanel(ana.page, 'suggestions')
     await expect(pendingItems(ana.page)).toHaveCount(1)
     await expect(pendingItems(ana.page)).toHaveAttribute('data-suggestion-id', v1.structuredContent.suggestion.id)
 
@@ -418,7 +419,7 @@ test('UX-2: with two screens attached in the chat box, the turn looks at both an
     // accepted, the frame draws the same: in the editor, by its geometry and computed colours
     // the page was open all along: the embed and its suggestion arrive without a reload (the panel reads the record of a
     // block suggested whole, marks-view.ts)
-    await ana.page.locator('[data-side-panel-tab="suggestions"]').click()
+    await openPanel(ana.page, 'suggestions')
     await expect(embed(ana.page)).toHaveCount(1, { timeout: 15_000 })
     await expect(pendingItems(ana.page)).toHaveCount(1, { timeout: 15_000 })
     await expect(pendingItems(ana.page)).toHaveAttribute('data-suggestion-id', proposed.structuredContent.suggestion.id)
@@ -660,7 +661,7 @@ test('UX-3: the Design system note from two screens, created once from the chat;
     }
 
     // accepted in the editor (open all along): the frame's computed colours are the note's
-    await ana.page.locator('[data-side-panel-tab="suggestions"]').click()
+    await openPanel(ana.page, 'suggestions')
     await expect(pendingItems(ana.page)).toHaveCount(1, { timeout: 15_000 })
     await pendingItems(ana.page).first().locator('[data-suggestion-accept]').click()
     await untilStored(team, documentId, (md) => md.includes(`/attachments/${attachmentId}){embed}`), 'the embed of the wireframe')
@@ -705,7 +706,7 @@ test('UX-3: the Design system note from two screens, created once from the chat;
     await ana.page.goto(`${specsPaths.home(team.orgSlug)}/knowledge/${noteDocument}`)
     await expect(ana.page.locator('[data-knowledge-note-page]')).toBeVisible({ timeout: 30_000 })
     // the panel opens on another tab; the bar above the text already counts the suggestion
-    await ana.page.locator('[data-side-panel-tab="suggestions"]').click()
+    await openPanel(ana.page, 'suggestions')
     const suggestion = ana.page.locator('[data-suggestion-source="agent"]')
     await expect(suggestion).toHaveCount(1, { timeout: 30_000 })
     await suggestion.locator('[data-suggestion-accept]').click()

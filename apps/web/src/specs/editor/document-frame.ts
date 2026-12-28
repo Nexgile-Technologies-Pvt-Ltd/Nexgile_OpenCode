@@ -12,8 +12,10 @@ import { safeStorage } from '../agent/chat/drawer-state'
 import { SIDE_TABS, type SideTab } from './side-panel-places'
 
 export const TREE_WIDTH = { min: 180, max: 400, initial: 206 } as const
-export const PANEL_WIDTH = { min: 280, max: 640, initial: 296 } as const
+export const PANEL_WIDTH = { min: 280, max: 640, initial: 360 } as const
 export const TEXT_MIN_PX = 480
+/** From this width of the text's part on a comment stands beside its line: a column of 45rem, its margins, and a card. */
+export const MARGIN_FROM_REM = 69
 /** What is left of a folded panel. */
 export const PANEL_EDGE_PX = 40
 /** How far one press of an arrow key moves an edge. */
@@ -114,6 +116,10 @@ export function fitFrame(page: number, choice: Pick<FrameChoice, FramePart>, ove
     panel: { place: panelPlace, width: panel, min: PANEL_WIDTH.min, max: panelMax },
   }
 }
+
+/** What is left for the text, beside what stands beside it. */
+export const roomOfText = (page: number, { tree, panel }: FrameFit): number =>
+  page - (tree.place === 'beside' ? tree.width : 0) - (panel.place === 'beside' ? panel.width : panel.place === 'edge' ? PANEL_EDGE_PX : 0)
 
 /** A part over the text leaves some of it in sight, to press on. */
 const overMax = (page: number, max: number): number => Math.min(max, Math.max(PANEL_WIDTH.min, page - 96))

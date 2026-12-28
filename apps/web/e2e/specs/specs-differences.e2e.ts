@@ -18,6 +18,7 @@ import { BASKET_JOB, basketDifference, basketJob, basketShop, decideDifference, 
 import { bar, cards, chipsInText } from './support/findings.ts'
 import { editorContent, openDocument } from './support/spec-editor.ts'
 import { expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -29,7 +30,6 @@ const ROLES = { [EDITOR]: 'editor', [VIEWER]: 'viewer' } as const
 
 const soon = (timeout = 30_000) => ({ timeout, intervals: [100, 250, 500] })
 const openPage = (page: Page, team: SpecsTeam, shop: BasketShop, kind: 'requirements' | 'design') => openDocument(page, team, shop, kind)
-const commentsTab = (page: Page) => page.locator('[data-side-panel-tab="comments"]')
 const state = async (shop: BasketShop, documentId: string) => (await marksOn(shop, documentId)).map((t) => [t.status, t.difference?.number, t.difference?.state])
 
 test('DFT-2: both documents have a mark that says what the code says and opens the difference; it goes with an answer and with the code, and comes back', async ({ browser, specsTeam, fakeGithub }) => {
@@ -51,7 +51,7 @@ test('DFT-2: both documents have a mark that says what the code says and opens t
   await expect(bar(page)).toContainText('1 differs')
 
   // its card: what the code says, the question, and the way to the difference; no way to settle it here
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   const card = cards(page).first()
   await expect(card.locator('[data-finding-text]')).toContainText('The code says something else: 60 days.')
   await expect(card.locator('[data-finding-text]')).toContainText(`Difference 1: ${QUESTION}`)
@@ -70,7 +70,7 @@ test('DFT-2: both documents have a mark that says what the code says and opens t
   await openPage(viewer, team, shop, 'design')
   await expect.poll(() => chipsInText(viewer), soon()).toEqual(['Differs, 1 of 1'])
   await expect(editorContent(viewer).locator('.spec-finding-words')).toHaveText(DESIGN)
-  await commentsTab(viewer).click()
+  await openPanel(viewer, 'comments')
   await expect(cards(viewer).first().locator('[data-finding-actions] >> css=button')).toHaveCount(0)
   await cards(viewer).first().locator('[data-open-difference]').press('Enter')
   await expect(viewer.locator('[data-side-sheet] [data-difference-question]')).toHaveText(QUESTION)
@@ -135,7 +135,7 @@ test('DFT-2: without the new screens the comment says the same and has the same 
   const page = team.people[EDITOR]!.page
   await openPage(page, team, shop, 'requirements')
   await expect(bar(page)).toHaveCount(0)
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await page.locator('[data-comment-thread-author]').first().click()
   const thread = page.locator('[data-comment-thread-view]')
   await expect(thread).toContainText('The code says something else: 60 days.')
@@ -487,7 +487,7 @@ test('DFT-3: the place of a side opens beside the page, and the question beside 
   // beside the document: from the comment to the question, and the answer there takes the mark away
   await openPage(page, team, shop, 'requirements')
   await expect.poll(() => chipsInText(page), soon()).toEqual(['Differs, 1 of 2', 'Differs, 2 of 2'])
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await cards(page).locator('[data-open-difference="1"]').click()
   await expect(sheet(page).getByRole('heading', { name: QUESTION })).toBeVisible()
   await expect(sheet(page).locator('[data-difference-side]')).toHaveCount(3)

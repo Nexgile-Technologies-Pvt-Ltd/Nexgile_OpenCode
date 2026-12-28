@@ -42,9 +42,13 @@ export function keepSeen(userId: string, documentId: string, until: string, stor
   }
 }
 
-/** The versions after `since` in which somebody else had a part. */
+/** What a person does on the page themselves, although the server writes it. */
+const BY_HAND = ['suggestions', 'restore']
+
+/** The versions after `since` in which somebody else had a part, or something that works while nobody looks (the agent, an automation, an import). */
 export function newVersions(items: readonly DocumentVersionSummary[], since: string, userId: string): DocumentVersionSummary[] {
-  const isMine = ({ createdBy, authors, sources }: DocumentVersionSummary) => sources.length === 0 && (authors.length > 0 ? authors.every((one) => one.id === userId) : createdBy === userId)
+  const isMine = ({ createdBy, authors, sources }: DocumentVersionSummary) =>
+    sources.every((source) => BY_HAND.includes(source)) && (authors.length > 0 ? authors.every((one) => one.id === userId) : createdBy === userId)
   return items.filter((version) => version.createdAt > since && !isMine(version))
 }
 

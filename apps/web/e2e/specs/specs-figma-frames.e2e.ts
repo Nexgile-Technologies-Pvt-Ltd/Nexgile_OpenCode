@@ -22,6 +22,7 @@ import { browserStorageText, en } from '../support/session-checks.ts'
 import { chosen, ownFigma, shown, type Figma } from './support/own-figma.ts'
 import { caretAtEndOf, editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -42,7 +43,6 @@ const toCheck = (team: SpecsTeam, key: string) => `${specsPaths.project(team.org
 const card = (page: Page) => page.locator('[data-figma-file]')
 const dialog = (page: Page, name: string) => page.locator(`dialog[data-settings-dialog="${name}"]`)
 const field = (page: Page, name: string) => dialog(page, 'add-source').locator(`[data-add-field="${name}"]`)
-const sourcesTab = (page: Page) => page.locator('[data-side-panel-tab="sources"]')
 const panel = (page: Page) => page.locator('[data-sources-panel]')
 const frameIn = (within: Locator, side: 'was' | 'now' = 'was') => within.locator(`[data-frame-picture="${side}"] img`)
 const entries = (page: Page) => page.locator('[data-check-source]')
@@ -134,7 +134,7 @@ test('an Owner connects Figma, pastes a frame beside a requirement, and a change
   await test.step('the link of the frame, pasted as the address of a page, becomes a frame', async () => {
     await openDocument(page, team, target, 'requirements')
     await caretAtEndOf(page, 'ask for the card number.')
-    await sourcesTab(page).click()
+    await openPanel(page, 'sources')
     await page.locator('[data-source-add]').click()
     const add = dialog(page, 'add-source')
     await expect(field(page, 'place')).toHaveValue('1.1')
@@ -234,7 +234,7 @@ test('while Figma lets Nexgile wait, the source and the file say until when, and
   await figma.limit(0, 40)
   await openDocument(page, team, target, 'requirements')
   await caretAtEndOf(page, 'say why.')
-  await sourcesTab(page).click()
+  await openPanel(page, 'sources')
   await page.locator('[data-source-add]').click()
   await dialog(page, 'add-source').locator('[data-add-kind="frame"]').check()
   await field(page, 'link').fill(refused.link)
@@ -275,7 +275,7 @@ test('who sees and does what; only ready frames; a file taken off keeps its fram
   await test.step('a Viewer sees the picture without an account in Figma, and has no button', async () => {
     const viewer = team.people[VIEWER]!.page
     await openDocument(viewer, team, target, 'requirements')
-    await sourcesTab(viewer).click()
+    await openPanel(viewer, 'sources')
     await expectPicture(frameIn(panel(viewer)))
     await openShown(viewer, team, settings(team, 'FIG'), card(viewer))
     await expect(card(viewer)).toContainText('Kasse 結帳 🛒')
@@ -301,7 +301,7 @@ test('who sees and does what; only ready frames; a file taken off keeps its fram
     const elsewhere = await other.frame('Basket')
     await openDocument(page, team, target, 'requirements')
     await caretAtEndOf(page, 'say why.')
-    await sourcesTab(page).click()
+    await openPanel(page, 'sources')
     await page.locator('[data-source-add]').click()
     const add = dialog(page, 'add-source')
     await add.locator('[data-add-kind="frame"]').check()
@@ -333,7 +333,7 @@ test('who sees and does what; only ready frames; a file taken off keeps its fram
     await expect(page.locator('[data-figma-notice]')).toBeFocused()
     await expect(card(page)).toHaveCount(0)
     await openDocument(page, team, target, 'requirements')
-    await sourcesTab(page).click()
+    await openPanel(page, 'sources')
     await expect(panel(page).locator('[data-frame-said="disconnected"]')).toHaveCount(2)
     await expectPicture(frameIn(panel(page)).first())
   })
@@ -343,7 +343,7 @@ test('who sees and does what; only ready frames; a file taken off keeps its fram
     await openShown(page, team, `${specsPaths.project(team.orgSlug, 'FIG')}/settings/general`, page.locator('[data-settings-tab="members"]'))
     await expect(page.locator('[data-settings-tab="figma"]')).toHaveCount(0)
     await openDocument(page, team, target, 'requirements')
-    await sourcesTab(page).click()
+    await openPanel(page, 'sources')
     await expectPicture(frameIn(panel(page)).first())
     await page.locator('[data-source-add]').click()
     await expect(dialog(page, 'add-source').locator('[data-add-kind="web"]')).toBeVisible()

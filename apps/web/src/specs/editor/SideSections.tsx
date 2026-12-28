@@ -8,8 +8,11 @@ import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import { useShellSearch } from '../../shell/router'
 import { AgentJobStrip } from '../agent/AgentJobStrip'
+import { platform } from '../../shell/platform'
 import { checksGroups } from '../checks/ChecksPanel'
 import { useSpecChecksView } from '../checks/store'
+import { lineOf } from '../comments/BesideTheLine'
+import { commentStoreFor } from '../comments/store'
 import type { RevealedBy } from './document-frame'
 import { InFrame, useDocumentFrame, useFrameTabs } from './DocumentFrame'
 import { useSpecSidePanelRequest, useSpecSidePanels, type SpecDocumentContext, type SpecSidePanel } from './registries'
@@ -47,7 +50,7 @@ interface Asked {
 
 export function SideSections({ ctx }: { ctx: SpecDocumentContext }) {
   const reveal = useDocumentFrame()?.reveal
-  const { isDrawn } = useFrameTabs()
+  const { isDrawn, hasMargin } = useFrameTabs()
   const panels = shownPanels(useSpecSidePanels(), ctx)
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
   const [asked, setAsked] = useState<Asked | null>(null)
@@ -64,8 +67,10 @@ export function SideSections({ ctx }: { ctx: SpecDocumentContext }) {
   useEffect(() => {
     if (!request || request.seq <= seen.current) return
     seen.current = request.seq
+    // with room it stands beside its line, and the open tab stays
+    if (request.isAtLine && hasMargin && lineOf(ctx, commentStoreFor(platform, ctx.orgId, ctx.documentId)) !== null) return
     go(request.id, request.isByLink ? 'link' : request.isQuiet ? 'mark' : 'person')
-  }, [request, go])
+  }, [request, go, hasMargin, ctx])
   const search = useShellSearch()
   const searched = useRef<string | null>(null)
   const ofAddress = panels.find((panel) => panel.openOnLoad?.(search))?.id ?? null

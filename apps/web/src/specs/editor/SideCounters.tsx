@@ -11,6 +11,7 @@ import { useSession } from '../../shell/session'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { chatStoreFor, hasUnsentQuestion, subscribeToChatStores, unreadChats } from '../agent/chat/store'
 import { openThread } from '../comments/attach'
+import { useLineBeside } from '../comments/BesideTheLine'
 import { sessionDrafts, unsentIn } from '../comments/model'
 import { useDocumentComments } from '../comments/useFindings'
 import { useMarksInDocument } from '../suggestions/SuggestionsPanel'
@@ -43,7 +44,9 @@ function CommentsMark({ ctx }: { ctx: SpecDocumentContext }) {
   const suggested = useMarksInDocument(ctx.editor).size
   // The box keeps what is typed without telling anybody; it is out of sight only after another tab was opened
   const drafts = useMemo(() => sessionDrafts(), [])
-  const unsent = isShown ? null : unsentIn(drafts, documentId, threads, store.newThread() !== null)
+  const isBeside = useLineBeside(ctx, store) !== null
+  const found = isShown ? null : unsentIn(drafts, documentId, threads, store.newThread() !== null)
+  const unsent = isBeside && found === (store.newThread() ? 'new' : store.selected()) ? null : found
   const words = [
     open > 0 && t('specs.frame.mark.comments', { count: open }),
     suggested > 0 && t('specs.frame.mark.suggestions', { count: suggested }),

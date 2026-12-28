@@ -22,6 +22,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
 import { addProjectMember, clientOf, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -205,7 +206,7 @@ test.describe('GRN-8: the check run from the chip, with runner containers', () =
       [true, 'open', 'document'],
     ])
     await drawer(editor).locator('[data-agent-drawer-close]').click()
-    await editor.locator('[data-side-panel-tab="comments"]').click()
+    await openPanel(editor, 'comments')
     const items = editor.locator('[data-comment-thread-item]')
     await expect(items).toHaveCount(3)
     await expect(items.nth(0)).toContainText('Are the requirements done?')

@@ -21,7 +21,8 @@ import { signInNew } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { chooseMode, documentActions, runDocumentAction, runSelectionAction, selectionActions } from './support/document-actions.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, showThisPage, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { commentsBeside, showTab } from './support/side-panel.ts'
 import { caretAtEndOf, documentText, editorContent, lockDocument, seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
 const EDDIE = 'editor@acme.test'
@@ -227,7 +228,7 @@ test('an approval: two people are asked and each has a card; approve, take it ba
   for (const who of [page, adam.page]) {
     await openShown(who, team, url(), ready(who))
     await expect(card(who, 'approve-requirements')).toBeVisible()
-    await showThisPage(who)
+    await showTab(who, 'connections')
     await expect(card(who, 'approve-requirements')).toBeVisible()
   }
   await expectNoSeriousViolations(page)
@@ -473,7 +474,7 @@ test('who may do less finds less, and nothing that would fail: Viewer, guest, Ad
   await guest.goto(url())
   await expect(ready(guest)).toBeVisible({ timeout: 30_000 })
   await expect(bar(guest).locator('[data-document-action], [data-connections-button]')).toHaveCount(0)
-  await showThisPage(guest)
+  await commentsBeside(guest)
   await dots(guest).click()
   await expect(menu(guest)).toBeVisible()
   await expect(entry(guest, '[data-item-rename], [data-item-delete], [data-part-move], [data-step-action], [data-approval-policy-open], [data-request-ask], [data-repo-export], [data-document-action^="agent."], [data-document-action="shares.share"]')).toHaveCount(0)
