@@ -2684,7 +2684,7 @@ its own words. Two wishes of one call never name the same theme (`invalid_input`
   `feedback.theme_created`, `feedback.quote_added`, `feedback.link_added`). A proposal applied once someone triaged the
   item otherwise, or archived the theme, answers 409 `stale` and changes nothing; a second Apply answers 409.
 - **In an automation's run** the call is made as the run-as person, by default once a person approved it (Confirm,
-  AUTO-1.2: it waits under the project's Needs attention with the `reason`); the calls a team sets to Allow are made at
+  AUTO-1.2: it waits on the project's home with the `reason`); the calls a team sets to Allow are made at
   once. An approved call is made on the item and themes as they are then. An automation triages only an item that is
   New and in no theme, or adds to the theme it is in: an item a person triaged (another theme, a duplicate, a status),
   also while the call waited, answers `version_conflict` (`details.reason` `already_triaged`) and stays as it is.

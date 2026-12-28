@@ -349,8 +349,8 @@ Nothing changes until a person applies it. In the chat each change is a proposal
 It is made as the person who presses, with their audit rows, as if they had made it on this page. A proposal whose item
 someone triaged since, or whose theme was archived since, changes nothing and says so, and neither does a new brief, type,
 priority, feature or status of a theme where somebody changed the same field meanwhile; each is applied once. A work
-item is proposed as any other (**Create**). In the automation, each change waits under the
-project's **Needs attention** until the person it runs as, or a project Admin or Owner, approves it
+item is proposed as any other (**Create**). In the automation, each change waits on the
+[project's home](automations.md#calls-waiting-on-the-projects-home) until the person it runs as, or a project Admin or Owner, approves it
 ([Calls that wait for approval](automations.md#calls-that-wait-for-approval)).
 
 - Feedback is written by people outside the team: the agent reads each item's text inside a tag that marks it as data,

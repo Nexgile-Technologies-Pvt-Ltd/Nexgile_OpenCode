@@ -556,7 +556,7 @@ approves, see [standards.md](standards.md) (DSI-2); both can run side by side.
   the project's copy of the skill Reverse engineering says of one, which it reads with `read_skill`. With nothing on the
   list it asks for nothing and says so.
 - **Each document waits for a person.** Its tools: the reads (Allow), **Create system design documents** set to **Confirm** (it cannot
-  be set to Allow), and every other write set to **Deny**. Approved under **Needs attention**, the document is made as
+  be set to Allow), and every other write set to **Deny**. Approved from the project's home, the document is made as
   the person the automation runs as and holds the agent's text as suggestions. A folder leaves the list once a
   suggestion that links it is accepted.
 - **Restrictions**: at most $1 a run and 2 runs a day. A person who may not create documents (a project Viewer or
@@ -618,7 +618,7 @@ work item that already covers it and the theme's new brief ([feedback.md](feedba
 
 - **Each change waits for a person.** Its tools: the reads (Allow), **Triage feedback items** and **Change feedback
   themes** set to **Confirm**, and **Merge feedback themes**, **Suggest a change** and the two comment tools set to
-  **Deny**. A change is kept as a call of the run under the project's **Needs attention** until the person it runs as,
+  **Deny**. A change is kept as a call of the run, on the [project's home](#calls-waiting-on-the-projects-home), until the person it runs as,
   or a project Admin or Owner, approves it (with the agent's reason beside it) or rejects it. Approved, it is made as
   the person it runs as, on the item as it is then: an item someone triaged meanwhile is told to the agent, not moved.
   A team that trusts it sets the two to **Allow**.
@@ -806,8 +806,9 @@ again.
 ### Calls waiting on the project's home
 
 A call of a **Run the agent with a prompt** automation that waits for approval (see
-[Calls that wait for approval](#calls-that-wait-for-approval)) is listed under **Needs attention** on the project's
-home, with the automation's name and the tool, until it is approved, rejected or expires. The person the automation
+[Calls that wait for approval](#calls-that-wait-for-approval)) is listed on the project's home under
+**Waits for you** ([**Needs attention**](getting-started.md#waits-for-you) without the new screens), with the automation's name and the tool,
+until it is approved, rejected or expires. The person the automation
 runs as sees the calls of their runs; project Admins and Owners see every one. Other members do not see them there.
 
 A run's page shows what started it, when it was queued, started and finished, what it cost, what it was allowed, and

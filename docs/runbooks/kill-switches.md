@@ -2134,7 +2134,7 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
   only, no switch helps: tell the security contact at once.
 - **What stops**: nobody says who can open a list of demands, makes one for named people, says what a clause delivers, how
   it is accepted, whether a penalty stands on it or that the customer accepted it, and nobody marks what stands outside the
-  contract (403 `feature_disabled`). No clause stands under **Needs attention** on its owner's home.
+  contract (403 `feature_disabled`). No clause stands under **Waits for you** or **Needs attention** on its owner's home.
 - **What stays**: **a list for named people and its files stay closed to everybody else**; the database keeps to it, whatever a switch
   says. Clauses, how far they are, what stands outside the contract and its marks can be read. Lists of demands work as before;
   the day a demand is due is part of every list, so the day of a clause can still be changed.

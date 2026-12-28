@@ -282,8 +282,8 @@ Of the same weight, the one that waits longest is first.
   gone on all of your devices and for nobody else, and what it is about does not change. **Put off** on the page of the whole
   list shows what you put off, and brings it back.
 - A line goes when its thing is done, without a reload. If somebody else was faster, the page that opens says who did it.
-- **Let the agent go through all with me** opens the agent with a question in its box, which you send. The agent then shows you one line after
-  the other and asks what you want to do. It decides nothing by itself.
+- **Let the agent go through all five with me** opens the agent with a question in its box, which you send. The agent then shows you one line
+  after the other and asks what you want to do. It decides nothing by itself, and you can stop after any of them: the others stay in the list.
 - When one kind of these cannot be read, the list says which one, and shows the others.
 - You only see what you may see and may do. If you stand in for somebody who is away, what waits for them is in your list, with their name.
 

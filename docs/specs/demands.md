@@ -118,8 +118,8 @@ of the specs that change the feature. Canceled items do not count.
 The day cannot be in the future. The counts above the list ("25 clauses to deliver: 6 done, 4 of them accepted") filter it, and
 **Overdue** shows what is past its day and not done.
 
-Whoever answers for a clause finds it on the project's [home](getting-started.md) under **Needs attention** from 14 days before its
-day, until its work is done or the customer accepted it.
+Whoever answers for a clause finds it on the project's [home](getting-started.md#waits-for-you) under **Waits for you** (**Needs attention** without
+the new screens) from 14 days before its day, until its work is done or the customer accepted it.
 
 ### Outside the contract
 
