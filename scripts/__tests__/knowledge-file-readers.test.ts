@@ -49,6 +49,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'specs/source-changes/ending.ts': 'job: tells who looks after a document that something under it ends: a number and nothing of the file',
   'text-search/rebuild.ts': 'job: indexes texts in another language',
   // requests: a number, a yes or no, or the state of a row that is not shown
+  'specs/source-undo.ts': 'keeps the sources that wait with a suggestion for a day, to put the same rows back when its decision is undone (LIV-5); nothing of a file is answered',
   'knowledge/connections/service.ts': 'the states of a connection, by their words there, with counts: for who manages connections',
   'knowledge/connections/store.ts': 'how many files a connection and a source have, for who manages connections',
   'knowledge/files.ts': 'the space in use, and whether a name is taken',

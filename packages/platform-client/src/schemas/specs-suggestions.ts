@@ -313,6 +313,12 @@ export const PendingSuggestionsDocuments = z.strictObject({
   documents: z.array(PendingSuggestionsDocument).max(SUGGESTION_LIMITS.pendingDocumentsMax),
   /** Every document with pending suggestions under the filter (`after` left out), also those past `limit`. */
   total: z.number().int().min(0),
+  /**
+   * LIV-5: which one of them `after` is, itself counted ("Document 1 of 3"). Of a `chat` every document in which it suggested
+   * something counts, also one where all is decided, so the numbers stay while a person goes through them. Null without `after`, or
+   * when that document is none of them.
+   */
+  place: z.strictObject({ position: z.number().int().min(1), documents: z.number().int().min(1) }).nullable(),
 })
 export type PendingSuggestionsDocuments = z.infer<typeof PendingSuggestionsDocuments>
 

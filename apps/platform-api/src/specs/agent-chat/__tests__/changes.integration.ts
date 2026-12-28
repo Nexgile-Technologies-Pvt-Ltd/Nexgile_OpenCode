@@ -27,7 +27,7 @@ import { specsCheckOf } from '../../authz.ts'
 import { startCollab, type CollabService } from '../../collab/index.ts'
 import { commentsEnv, createThread, deleteComment } from '../../comments.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
-import { createSuggestion, registerLockedDecisionCheck, suggestionsEnv, type SuggestionActor, type SuggestionsEnv } from '../../suggestions.ts'
+import { createSuggestion, decideSuggestion, registerLockedDecisionCheck, suggestionsEnv, withdrawOwn, type SuggestionActor, type SuggestionsEnv } from '../../suggestions.ts'
 import { decideChatChanges } from '../changes.ts'
 
 setDefaultTimeout(30_000)
@@ -219,6 +219,7 @@ describe('a chat\'s changes', () => {
       { ...none, pending: 1, comments: 1 },
       { ...none, pending: 1, comments: 0 },
     ])
+    expect(got.documents.map((d) => [d.adds, d.takes])).toEqual([[0, 2], [0, 1], [0, 1]])
     expect(got.documents[0]).toMatchObject({ specId: spec.specId, specSlug: spec.slug, specName: expect.stringMatching(/^Spec \d+$/), kind: 'requirements', name: null, title: expect.any(String), locked: false })
     expect(Date.parse(got.documents[0]!.firstChangeAt)).toBeLessThan(Date.parse(got.documents[2]!.firstChangeAt))
     // the other chat lists only its own
@@ -245,6 +246,51 @@ describe('a chat\'s changes', () => {
     // and a decision finds nothing to do
     const res = await decide(P.editor, chatId, { decision: 'accept' })
     expect([res.status, res.body]).toEqual([200, { decision: 'accept', documents: [] }])
+  })
+
+  test('LIV-5: read while the answer is written, each change is there at once: how many only add, how many take something away, and a person who decides meanwhile is counted', async () => {
+    const spec = await newSpec({ requirements: 'Sign-in takes one step. Codes expire. Nobody is asked twice.', design: 'One server. One queue.' })
+    const chatId = await newChat(P.editor)
+    const agent = chatAgent(chatId, P.editor)
+    const insert = (doc: Doc, exact: string, text: string) => createSuggestion(env, agent, A, doc.id, { kind: 'insert', anchor: { quote: { exact } }, text })
+    /** What the box shows: "+3 −1", and what is decided. */
+    const box = async () => (await changes(P.editor, chatId)).documents.map((d) => [d.kind, d.adds, d.takes, d.suggestions.pending, d.suggestions.accepted, d.suggestions.rejected, d.suggestions.withdrawn])
+    expect(await box()).toEqual([])
+    const [requirements, design] = [spec.docs.requirements!, spec.docs.design!]
+    const first = await insert(requirements, 'one step.', ' It takes a minute.')
+    expect(await box()).toEqual([['requirements', 1, 0, 1, 0, 0, 0]])
+    w.clock.now += 1000
+    const second = await suggest(agent, requirements, 'Codes expire.', 'Codes expire after 5 minutes.')
+    expect(await box()).toEqual([['requirements', 1, 1, 2, 0, 0, 0]])
+    // a person decides here while the agent goes on in the design
+    const editor: SuggestionActor = { userId: P.editor.userId, source: 'person' }
+    w.clock.now += 1000
+    const [, third] = await Promise.all([decideSuggestion(env, editor, A, first.id, 'accept'), createSuggestion(env, agent, A, design.id, { kind: 'delete', anchor: { quote: { exact: ' One queue.' } } })])
+    expect(await box()).toEqual([
+      ['requirements', 0, 1, 1, 1, 0, 0],
+      ['design', 0, 1, 1, 0, 0, 0],
+    ])
+    // and in another place of the document the agent is in
+    w.clock.now += 1000
+    const [, fourth] = await Promise.all([decideSuggestion(env, editor, A, third.id, 'reject'), insert(design, 'One server.', ' It has a twin.')])
+    expect(await box()).toEqual([
+      ['requirements', 0, 1, 1, 1, 0, 0],
+      ['design', 1, 0, 1, 0, 1, 0],
+    ])
+    // the agent takes one back: it waits no more
+    expect(await withdrawOwn(env, agent, A, requirements.id, [second.id])).toEqual({ withdrawn: [second.id] })
+    expect(await box()).toEqual([
+      ['requirements', 0, 0, 0, 1, 0, 1],
+      ['design', 1, 0, 1, 0, 1, 0],
+    ])
+    // the numbers of the box and what stands in the text are the same
+    const reader = await connect(P.viewer, design)
+    expect([...marksIn(reader, 'design').keys()]).toEqual([fourth.id])
+    expect((await decide(P.editor, chatId, { decision: 'accept' })).body.documents.map((d: { decided: string[] }) => d.decided)).toEqual([[fourth.id]])
+    expect(await box()).toEqual([
+      ['requirements', 0, 0, 0, 1, 0, 1],
+      ['design', 0, 0, 0, 1, 1, 0],
+    ])
   })
 
   test('only the chat\'s owner: another member, the organisation\'s owner and another organisation get 404, signed out 401', async () => {

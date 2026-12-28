@@ -70,6 +70,7 @@ import {
   type SuggestionKindName,
   type SuggestionSource,
   type PendingSuggestionsDocument,
+  type PendingSuggestionsDocuments,
   type SuggestionSourceRef,
   type SuggestionStatus,
   type TakeBackReason,
@@ -1147,8 +1148,11 @@ const NO_ID = '00000000-0000-0000-0000-000000000000'
  * with `chat` in the chat's (the first it changed first, as EDT-1's Agent changes box lists them). With `after`, the
  * list starts at the document after that one and wraps around, and leaves it out; `total` counts them all. Deleted
  * documents and specs, and other projects' documents, are left out.
+ *
+ * LIV-5: `place` says which one of them `after` is ("Document 1 of 3"), itself counted, whether or not something waits in it. Of a
+ * chat, a document in which everything is decided still counts, so the numbers stay while a person goes through them.
  */
-export async function pendingDocuments(tx: OrgTx, projectId: string, input: PendingDocumentsInput): Promise<{ documents: PendingSuggestionsDocument[]; total: number }> {
+export async function pendingDocuments(tx: OrgTx, projectId: string, input: PendingDocumentsInput): Promise<PendingSuggestionsDocuments> {
   const chat = input.chat?.toLowerCase() ?? null
   const after = input.after ?? null
   // the order's key, the same six columns either way (row comparison needs no nulls)
@@ -1158,16 +1162,19 @@ export async function pendingDocuments(tx: OrgTx, projectId: string, input: Pend
         coalesce(sp.id, ${NO_ID}::uuid) as k3, coalesce(array_position(${KIND_ORDER}::text[], d.kind), 99) as k4, coalesce(d.name, '') collate "C" as k5`
   const chatFirst = chat
     ? tx.fragment`left join (
-        select x.document_id, min(x.at) as first_at from (
-          select s.document_id, s.created_at as at from spec_suggestions s
+        select x.document_id, min(x.at) as first_at, bool_or(x.counts) as counts from (
+          select s.document_id, s.created_at as at, s.status in ('pending', 'accepted', 'rejected') as counts from spec_suggestions s
           where s.org_id = ${tx.orgId} and s.source = 'agent' and s.source_ref->>'agentChatId' = ${chat}
           union all
-          select t.document_id, c.created_at from spec_comments c join spec_comment_threads t on t.id = c.thread_id and t.org_id = c.org_id
+          select t.document_id, c.created_at, false from spec_comments c join spec_comment_threads t on t.id = c.thread_id and t.org_id = c.org_id
           where c.org_id = ${tx.orgId} and c.source = 'agent' and c.source_ref->>'agentChatId' = ${chat} and c.deleted_at is null
         ) x group by x.document_id
       ) cf on cf.document_id = d.id`
     : tx.fragment``
-  const rows = await tx.named('specs.suggestions.pending_documents')<Omit<PendingSuggestionsDocument, 'pending'> & { pending: number | string; total: number | string }>`
+  const counts = chat ? tx.fragment`coalesce(cf.counts, false)` : tx.fragment`(pend.document_id is not null or d.id = ${after}::uuid)`
+  const rows = await tx.named('specs.suggestions.pending_documents')<
+    Omit<PendingSuggestionsDocument, 'pending' | 'documentId'> & { documentId: string | null; pending: number | string; total: number | string; places: number | string; place: number | string | null }
+  >`
     with pend as (
       select s.document_id, count(*) as pending
       from spec_suggestions s
@@ -1179,26 +1186,33 @@ export async function pendingDocuments(tx: OrgTx, projectId: string, input: Pend
       group by s.document_id
     ), keyed as (
       select d.id as "documentId", d.spec_id as "specId", sp.slug as "specSlug", sp.title as "specName", d.kind, d.name, d.title,
-             d.lock = 'approved' as locked, pend.pending, ${key}, d.id as k6
+             d.lock = 'approved' as locked, pend.pending, ${counts} as counts, ${key}, d.id as k6
       from spec_documents d
       left join specs sp on sp.id = d.spec_id and sp.org_id = d.org_id
       left join pend on pend.document_id = d.id
       ${chatFirst}
       where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null
         and (d.spec_id is null or (sp.id is not null and sp.deleted_at is null))
-        and (pend.document_id is not null or d.id = ${after}::uuid)
+        and (${counts} or d.id = ${after}::uuid)
     ), cur as (
-      select k1, k2, k3, k4, k5, k6 from keyed where k6 = ${after}::uuid
+      select k1, k2, k3, k4, k5, k6, counts from keyed where k6 = ${after}::uuid
+    ), places as (
+      select (select count(*) from keyed where counts) as places,
+             (select count(*) from keyed, cur where keyed.counts and cur.counts and (keyed.k1, keyed.k2, keyed.k3, keyed.k4, keyed.k5, keyed.k6) <= (cur.k1, cur.k2, cur.k3, cur.k4, cur.k5, cur.k6)) as place
+    ), listed as (
+      select keyed.*, count(*) over () as total,
+             case when cur.k6 is null then 0 when (keyed.k1, keyed.k2, keyed.k3, keyed.k4, keyed.k5, keyed.k6) > (cur.k1, cur.k2, cur.k3, cur.k4, cur.k5, cur.k6) then 0 else 1 end as k0
+      from keyed left join cur on true
+      where keyed.pending is not null and keyed.k6 is distinct from ${after}::uuid
     )
-    select keyed."documentId", keyed."specId", keyed."specSlug", keyed."specName", keyed.kind, keyed.name, keyed.title, keyed.locked,
-           keyed.pending, count(*) over () as total
-    from keyed left join cur on true
-    where keyed.pending is not null and keyed.k6 is distinct from ${after}::uuid
-    order by case when cur.k6 is null then 0 when (keyed.k1, keyed.k2, keyed.k3, keyed.k4, keyed.k5, keyed.k6) > (cur.k1, cur.k2, cur.k3, cur.k4, cur.k5, cur.k6) then 0 else 1 end,
-             keyed.k1, keyed.k2, keyed.k3, keyed.k4, keyed.k5, keyed.k6
-    limit ${input.limit}`
-  const total = rows[0] ? Number(rows[0].total) : 0
-  return { documents: rows.map(({ total: _total, ...r }) => ({ ...r, pending: Number(r.pending) })), total }
+    select listed."documentId", listed."specId", listed."specSlug", listed."specName", listed.kind, listed.name, listed.title, listed.locked,
+           listed.pending, listed.total, places.places, places.place
+    from places left join (select * from listed order by k0, k1, k2, k3, k4, k5, k6 limit ${input.limit}) listed on true
+    order by listed.k0, listed.k1, listed.k2, listed.k3, listed.k4, listed.k5, listed.k6`
+  const [first] = rows
+  const documents = rows.flatMap(({ total: _total, places: _places, place: _place, documentId, ...r }) => (documentId === null ? [] : [{ ...r, documentId, pending: Number(r.pending) }]))
+  const position = Number(first?.place ?? 0)
+  return { documents, total: Number(first?.total ?? 0), place: position > 0 ? { position, documents: Number(first?.places) } : null }
 }
 
 export async function getSuggestion(tx: OrgTx, id: string): Promise<SuggestionRow | null> {
