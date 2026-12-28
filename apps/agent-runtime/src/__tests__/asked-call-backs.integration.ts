@@ -170,7 +170,7 @@ describe('whoever wants to be called', () => {
     expect(heard()[0]!.task.id).toBe(many.id)
     const { result: { task: long } } = await begin('says-much', { url: at('long') }, { note })
     await until('the call is here', () => heard('long').length === 1)
-    expect(heard('long')[0]!.body).toEqual({ statusUpdate: { taskId: long.id, contextId: long.contextId, status: { state: 'TASK_STATE_COMPLETED', timestamp: expect.any(String) } } })
+    expect(heard('long')[0]!.body as unknown).toEqual({ statusUpdate: { taskId: long.id, contextId: long.contextId, status: { state: 'TASK_STATE_COMPLETED', timestamp: expect.any(String) } } })
     expect((await rpc('says-much', 'GetTask', { id: long.id })).result.artifacts[0].parts[0].data.told6).toBe(note)
   })
 
