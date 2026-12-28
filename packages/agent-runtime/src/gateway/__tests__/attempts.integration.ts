@@ -10,7 +10,7 @@ import { StoreError } from '../../store/index.ts'
 import { rejection, until } from '../../testing/cases.ts'
 import { Gateway } from '../index.ts'
 import { refundsPackage } from './package.ts'
-import { book, codeOf, type GatewayWorld, gatewayWorld, STOP } from './world.ts'
+import { book, codeOf, type GatewayWorld, gatewayWorld, STOP, workflowOfRuns } from './world.ts'
 
 let w: GatewayWorld
 let scope: RunScope
@@ -256,7 +256,7 @@ describe('a stop', () => {
       expect(w.finance.writes).toHaveLength(calls)
       expect((await w.attempts(scope)).map(({ state }) => state)).toEqual(['sent', 'sent'])
       // with everything that a stop can name
-      expect(asked[0]).toEqual({ areaId: 'finance', runId: scope.runId, workflowId: 'refund', agentId: 'refund-agent', toolId: 'personal-refund', connection: 'own-access' })
+      expect(asked[0]).toEqual({ areaId: 'finance', runId: scope.runId, workflowId: workflowOfRuns(), agentId: 'refund-agent', toolId: 'personal-refund', connection: 'own-access' })
       w.stop = () => null
       w.people.clock.forward(1_700)
       await sweep()

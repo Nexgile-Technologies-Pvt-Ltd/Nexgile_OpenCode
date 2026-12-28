@@ -161,7 +161,7 @@ describe('who asks', () => {
     }
     expect(await act(book(scope, { forPerson: 'ada' }))).toEqual({ kind: 'refused', code: 'not_allowed', message: 'The person for whom you work may not do this.' })
     expect(asked).toEqual(['agent:refund-agent for ada', 'person:ada for ada'])
-    expect((await act(book(scope))).kind).toBe('done')
+    expect((await act(book(scope, { forPerson: null }))).kind).toBe('done')
   })
 
   test('the record has the full reason of a no, and the agent does not', async () => {
@@ -186,12 +186,13 @@ describe('who asks', () => {
   })
 
   test('a workflow uses the actions of its steps, and no others', async () => {
+    scope = await w.newRun('sam', 'workflow')
     expect((await act(book(scope, { agentId: null }))).kind).toBe('done')
     expect(codeOf(await act(book(scope, { agentId: null, tool: { kind: 'action', id: 'send-letter' } })))).toBe('refused not_named')
   })
 
   test('a system with the access of a person gets that person, and is not used without one', async () => {
-    const own = book(scope, { tool: { kind: 'action', id: 'personal-refund' }, amount: '10.00' })
+    const own = book(scope, { tool: { kind: 'action', id: 'personal-refund' }, amount: '10.00', forPerson: null })
     expect(codeOf(await act(own))).toBe('refused not_valid')
     expect((await act({ ...own, forPerson: 'ada' })).kind).toBe('done')
     expect(w.finance.writes[0]).toMatchObject({ forPerson: 'ada', connection: 'own-access' })
@@ -370,6 +371,7 @@ describe('the state of the map', () => {
 
 describe('the input', () => {
   test('an action without any input is done once for a case, and a field too many is refused', async () => {
+    scope = await w.newRun('sam', 'workflow')
     const close: ActionRequest = { scope, requestKey: 'close', tool: { kind: 'action', id: 'close-month' }, input: {}, agentId: null, forPerson: null, observationIds: [] }
     expect(codeOf(await act({ ...close, input: { month: 1 } }))).toBe('refused bad_input')
     const first = await act(close)
