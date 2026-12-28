@@ -29,6 +29,7 @@
  *   A plain `page.goto` of the test's page or a member's is rescued too (`rescueCutLoads`), `settleMs` later.
  * - `setNewScreens(team, on)`: the new screens of plan #1848 (`useNewScreens()`) for the team's organisation alone. Off is
  *   said too (`--deny-org`), so that a test of the screens of before holds on a stack where they are on for everyone.
+ *   `NEXGILE_E2E_NEW_SCREENS=1` turns them on for every team of a run: the tests of a page hold on both.
  * - `specsPaths`: the Specs area's addresses (`apps/web/src/specs/paths.ts`, which the suite does not import: it is
  *   the app's code).
  * - `specsPrs` (SPC-12 step 9): pull requests on the fake GitHub, each change sending its signed webhook as GitHub
@@ -152,6 +153,7 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
         if (me.id !== userId) throw new Error(`specsTeam: ${member.email} signed in as ${me.id}, accepted the invitation as ${userId}`)
         team.people[member.email] = person
       }
+      if (process.env.NEXGILE_E2E_NEW_SCREENS === '1') await setNewScreens(team, true)
       return team
     })
     for (const person of opened) await person.context.close().catch(() => {})
@@ -279,4 +281,14 @@ export async function reloadShown(page: Page, team: GuardedTeam, ready: Locator)
 export async function openSpec(page: Page, team: Pick<SpecsTeam, 'orgSlug'> & GuardedTeam, projectKey: string, specSlug: string, doc?: string): Promise<void> {
   await openShown(page, team, specsPaths.spec(team.orgSlug, projectKey, specSlug, doc), page.locator(`[data-spec-page="${specSlug}"]`))
   if (doc) await expect(page.locator(`[data-document-tab="${doc}"]`)).toHaveAttribute('aria-current', 'page')
+  await showThisPage(page)
+}
+
+/**
+ * On a document's page of the new screens (PGE-1) the agent stands beside the text until somebody chooses otherwise. The
+ * tools and panels of the page are on the tab This page. Does nothing on a page of before, and on a phone.
+ */
+export async function showThisPage(page: Page): Promise<void> {
+  const tab = page.locator('[data-frame-tab="page"]')
+  if (await tab.isVisible()) await tab.click()
 }

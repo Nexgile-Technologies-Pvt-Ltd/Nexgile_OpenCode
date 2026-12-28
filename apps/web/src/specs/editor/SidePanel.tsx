@@ -8,6 +8,7 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShellSearch } from '../../shell/router'
+import type { RevealedBy } from './document-frame'
 import { isShown, useSpecSidePanelRequest, useSpecSidePanels, type SpecDocumentContext, type SpecSidePanel } from './registries'
 import { reportEditorProblem } from './report'
 
@@ -56,7 +57,8 @@ export function goToPanel(panel: HTMLElement | null): void {
   panel.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true })
 }
 
-export function SidePanel({ ctx, onReveal }: { ctx: SpecDocumentContext; onReveal?: () => void }) {
+/** `onReveal`: a tab was asked for, so the panel has to be seen, and who asked. */
+export function SidePanel({ ctx, onReveal }: { ctx: SpecDocumentContext; onReveal?: (by?: RevealedBy) => void }) {
   const { t } = useTranslation()
   const panels = shownPanels(useSpecSidePanels(), ctx)
   // the tab the address asks for (`openOnLoad`), else the first one
@@ -65,11 +67,16 @@ export function SidePanel({ ctx, onReveal }: { ctx: SpecDocumentContext; onRevea
   const request = useSpecSidePanelRequest()
   const seen = useRef(request?.seq ?? 0)
   const aside = useRef<HTMLElement>(null)
+  const isAskedOnLoad = useRef(chosen !== null)
+  useEffect(() => {
+    if (isAskedOnLoad.current) onReveal?.('address')
+    isAskedOnLoad.current = false
+  }, [onReveal])
   useEffect(() => {
     if (!request || request.seq <= seen.current) return
     seen.current = request.seq
     setChosen(request.id)
-    onReveal?.()
+    onReveal?.(request.isByLink ? 'link' : 'person')
     if (request.isQuiet) return
     const frame = requestAnimationFrame(() => revealIfOutOfSight(aside.current))
     return () => cancelAnimationFrame(frame)

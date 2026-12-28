@@ -36,13 +36,16 @@ import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { usePageHeadingFocus } from '../../shell/page-heading'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { forgetRecentHref } from '../home/recent'
 import { Notice } from '../../pages/page-parts'
 import { ItemActions } from '../components/ItemActions'
+import { PageBar } from '../components/PageBar'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { ProjectFrame } from '../components/ProjectFrame'
+import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { approverNames, headerPhaseWords, stepsOf } from '../approvals/model'
@@ -50,6 +53,7 @@ import { nameWords } from '../approvals/name-words'
 import { SpecApprovalsBar } from '../approvals/SpecApprovalsBar'
 import { PlainSteps, SpecLine } from '../approvals/SpecSteps'
 import { PartPlace } from '../contents/PartPlace'
+import { DocumentTree } from '../contents/DocumentTree'
 import { AddContractDialog } from '../contracts/ContractDialogs'
 import { ContractDocument } from '../contracts/ContractDocument'
 import { SpecFeaturesField } from '../features/SpecFeaturesField'
@@ -69,10 +73,13 @@ import { specWorkItemsPath } from '../views/model/query-url'
 import { flowWords, phaseOf, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
 import { useCurrentTabInSight, useOpenAtText } from './open-at-text'
-import { SpecDocumentEditor } from './SpecDocumentEditor'
+import { DocumentFrame, InFrame } from './DocumentFrame'
+import { SpecDocumentEditor, type DocumentBar } from './SpecDocumentEditor'
 import { useUnsentHold } from './unsent-hold'
 // every tab, button and bar of a document
 import './document-parts'
+// what stands here while the next one is read
+import './DocumentLoading'
 
 /** The spec's documents in its flow's order (a document of no phase, last). */
 export function specDocumentKinds(spec: Pick<Spec, 'workflow' | 'documents'>): SpecDocKind[] {
@@ -124,6 +131,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   const specRound = useRef(0)
   const documentRound = useRef(0)
   const hold = useUnsentHold()
+  const isNew = useNewScreens()
+  const [firstHeading, setFirstHeading] = useState<string | null>(null)
 
   const loadSpec = useCallback(async (quiet: boolean) => {
     const mine = ++specRound.current
@@ -173,6 +182,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
 
   // The document's details once per document: its text is live (SPC-02), and a lock arrives on the socket too
   useEffect(() => {
+    setFirstHeading(null)
     if (documentId) void loadDocument(false)
   }, [documentId, loadDocument])
 
@@ -268,7 +278,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   const tabs = useRef<HTMLElement>(null)
   const page = useRef<HTMLDivElement>(null)
   const shown = !ready ? null : contractId ?? (impact ? 'impact' : plan ? 'plan' : documentKind ?? 'spec')
-  useOpenAtText(page, shown)
+  // a page with a `DocumentFrame` has its text at the top
+  useOpenAtText(page, isNew ? null : shown)
   useCurrentTabInSight(tabs, shown, listed.length)
 
   if (spec.status === 'notFound') return <NotFoundPage />
@@ -335,6 +346,219 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
       )}
     </div>
   )
+  /** The document or the API contract on the screen. */
+  const shownId = contract?.id ?? (!aside && doc.status === 'ready' ? doc.value.id : null)
+  const signatures = shownId && <DocumentSignatures key={`signatures-${shownId}`} client={client} orgId={org.orgId} documentId={shownId} refreshKey={`${eventsSeen}:${acted}`} />
+  const bar: DocumentBar = {
+    title: ready?.title ?? '',
+    state: phase && { label: t(phase.key, phase.values), tone: phase.key.endsWith('.allApproved') ? 'good' : phase.key.endsWith('.noGates') ? 'neutral' : 'wait' },
+    fact: contract ? contract.name : impact ? t('specs.impact.title') : plan ? t('specs.approvals.build.name') : doc.status === 'ready' ? doc.value.title : null,
+  }
+  const about = ready && (
+    <>
+      {/* DOC-7: its folders, its number, and the parts before and after it */}
+      <PartPlace client={client} orgId={org.orgId} orgSlug={org.slug} project={project} part={{ kind: 'spec', id: ready.id }} />
+      {/* IMP-6: other open specs that change the same rule, feature or file */}
+      {!part && <SpecOverlaps client={client} orgId={org.orgId} specId={ready.id} place={{ orgSlug: org.slug, projectKey: project.key }} mayEdit={projectAllows(project, 'document.edit')} refreshKey={`${eventsSeen}:${acted}`} />}
+      {!part && <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={() => afterApproval(false)} />}
+      {!part && <SpecPublicationLine client={client} orgId={org.orgId} specId={ready.id} refreshKey={`${eventsSeen}:${acted}`} />}
+      {/* RPL-2: the tab too, because a check can be added in requirements.md, and typing sends no project event */}
+      {!part && <RehearsalsSection
+        client={client}
+        orgId={org.orgId}
+        specId={ready.id}
+        mayEdit={projectAllows(project, 'document.edit')}
+        expected={approvals?.status === 'ready' && approvals.value.rehearsal !== null}
+        refreshKey={`${eventsSeen}:${acted}:${contractId ?? kind ?? ''}`}
+        onChanged={() => void reloadApprovals()}
+      />}
+      <div className="spec-tools" data-spec-documents="">
+        <nav ref={tabs} aria-label={t('specs.project.spec.also')} className="empty:hidden">
+          <ul>
+            {others.map(item => (
+              <li key={item}>
+                <ShellLink href={hrefOf(item)} aria-current={item === onScreen ? 'page' : undefined} data-document-tab={item}>{SPEC_DOC_FILE_NAMES[item]}</ShellLink>
+              </li>
+            ))}
+            {listed.map(item => (
+              <li key={item.id}>
+                <ShellLink href={specContractPath(org.slug, project.key, ready.slug, item.id)} aria-current={item.id === contractId ? 'page' : undefined} data-contract-tab={item.name} title={item.name}>
+                  {/* a flex box cuts its own text off without the dots */}
+                  <span className="max-w-64 min-w-0 truncate font-mono">{item.name}</span>
+                </ShellLink>
+              </li>
+            ))}
+            {kinds.length > 0 && contracts.status === 'ready' && (contracts.value.mayEdit || addLocked) && (
+              <li>
+                <button type="button" onClick={() => { setSayLocked(addLocked); setAdding(!addLocked) }} data-add-contract="">
+                  {t('specs.contracts.add.action')}
+                </button>
+              </li>
+            )}
+            {impactOn && kinds.length > 0 && (
+              <li>
+                <ShellLink href={specImpactPath(org.slug, project.key, ready.slug)} aria-current={impact ? 'page' : undefined} data-impact-tab-link="">{t('specs.impact.title')}</ShellLink>
+              </li>
+            )}
+            {scopeOn && kinds.includes('requirements') && (
+              <li>
+                <ShellLink href={scopePath(org.slug, project.key, { type: 'spec', id: ready.id })} data-scope-tab-link="">{t('specs.scope.title')}</ShellLink>
+              </li>
+            )}
+          </ul>
+        </nav>
+        {!part && (
+          <div className="spec-tools-actions">
+            <dl className="min-w-0 empty:hidden">
+              <SpecRequestsField org={org} project={project} client={client} spec={{ id: ready.id, title: ready.title }} refreshKey={eventsSeen} />
+            </dl>
+            <ItemActions
+              client={client}
+              orgId={org.orgId}
+              project={project}
+              item={{ of: 'spec', id: ready.id, title: ready.title }}
+              onRenamed={() => void loadSpec(true)}
+              onDeleted={() => navigateShell(projectPath(org.slug, project.key), { replace: true })}
+            />
+            <SpecDownload orgId={org.orgId} projectId={project.id} specId={ready.id} />
+          </div>
+        )}
+      </div>
+    </>
+  )
+  const body = ready && (kinds.length === 0 && !aside
+      ? <p className="text-label-sm text-foreground/70" data-specs-empty="documents">{t('specs.project.spec.noDocuments')}</p>
+      : (
+          <>
+            {sayLocked && addLocked && (
+              <Notice tone="info"><span data-add-contract-locked="">{t('specs.contracts.errors.locked')}</span></Notice>
+            )}
+            {adding && (
+              <AddContractDialog
+                client={client}
+                orgId={org.orgId}
+                projectId={project.id}
+                spec={{ id: ready.id, title: ready.title }}
+                taken={listed.map(c => c.name)}
+                onClose={() => setAdding(false)}
+                onAdded={(added) => {
+                  setAdding(false)
+                  keepContract(added)
+                  navigateShell(specContractPath(org.slug, project.key, ready.slug, added.id))
+                }}
+              />
+            )}
+            {impact && (impactOn
+              ? <ImpactTab client={client} place={{ orgId: org.orgId, orgSlug: org.slug, projectKey: project.key, spec: { id: ready.id, slug: ready.slug } }} mayEdit={projectAllows(project, 'document.edit')} mayMakeItems={projectAllows(project, 'workItem.write')} refreshKey={`${eventsSeen}:${acted}`} />
+              : <SpecsProblemNotice problem={{ key: 'specs.impact.errors.off' }} />)}
+            {plan && (
+              <PlanTab
+                client={client}
+                orgId={org.orgId}
+                orgSlug={org.slug}
+                projectKey={project.key}
+                spec={{ id: ready.id, slug: ready.slug }}
+                step={tasksStep}
+                mayMake={projectAllows(project, 'workItem.write')}
+                project={project}
+                me={session?.user.id ?? ''}
+                refreshKey={`${eventsSeen}:${acted}`}
+              />
+            )}
+            {contractId && contracts.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
+            {contractId && contracts.status === 'error' && <SpecsProblemNotice problem={specsProblem(contracts.error)} onRetry={() => void loadContracts()} />}
+            {deletedHere && <Notice tone="info"><span data-contract-deleted={deletedHere}>{t('specs.contracts.deletedByOther', { name: deletedHere })}</span></Notice>}
+            {contract && session && (
+              <div data-spec-contract={contract.name}>
+                <ContractDocument
+                  key={contract.id}
+                  client={client}
+                  orgSlug={org.slug}
+                  projectKey={project.key}
+                  spec={{ id: ready.id, slug: ready.slug }}
+                  contract={contract}
+                  contracts={listed}
+                  mayEdit={contracts.status === 'ready' && contracts.value.mayEdit}
+                  mayChooseFile={contractsOn && !part && projectAllows(project, 'document.edit')}
+                  hasRequirements={kinds.includes('requirements')}
+                  editor={{
+                    orgId: org.orgId,
+                    projectId: project.id,
+                    orgSlug: org.slug,
+                    projectKey: project.key,
+                    allowed: project.allowed,
+                    agentLabel: t('specs.agent.drawer.specDocument', { spec: ready.title, document: contract.name }),
+                    approvedAt: ready.workflow.approvals.design?.approvedAt ?? null,
+                    approvedBy,
+                    user: { id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' },
+                    onRightsChanged: rightsChanged,
+                    onUnsent: hold.onUnsent,
+                    part,
+                  }}
+                  onChanged={keepContract}
+                  onDeleted={() => {
+                    navigateShell(specPath(org.slug, project.key, ready.slug), { replace: true })
+                    void loadContracts()
+                  }}
+                />
+                {!isNew && signatures}
+              </div>
+            )}
+            {!aside && doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
+            {!aside && doc.status === 'notFound' && <SpecsProblemNotice problem={{ key: 'specs.project.errors.notFound' }} onRetry={() => void loadSpec(false)} />}
+            {!aside && doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void loadDocument(false)} />}
+            {!aside && doc.status === 'ready' && session && (
+              <div data-spec-document={doc.value.kind}>
+                <SpecDocumentEditor
+                  groupedControls
+                  key={doc.value.id}
+                  orgId={org.orgId}
+                  projectId={project.id}
+                  orgSlug={org.slug}
+                  projectKey={project.key}
+                  allowed={project.allowed}
+                  specId={ready.id}
+                  document={{ id: doc.value.id, kind: doc.value.kind, lock: doc.value.lock, title: doc.value.title }}
+                  agentLabel={t('specs.agent.drawer.specDocument', { spec: ready.title, document: doc.value.title })}
+                  approvedAt={kind ? ready.workflow.approvals[kind]?.approvedAt ?? null : null}
+                  approvedBy={approvedBy}
+                  part={part}
+                  user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
+                  onRightsChanged={rightsChanged}
+                  onUnsent={hold.onUnsent}
+                  bar={bar}
+                  onFirstHeading={setFirstHeading}
+                />
+                {!isNew && signatures}
+              </div>
+            )}
+          </>
+        ))
+
+  if (isNew) return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="specs" title={title} whole>
+      <DocumentFrame label={ready?.title ?? t('specs.project.spec.loadingDocument')} tree={<DocumentTree client={client} orgId={org.orgId} orgSlug={org.slug} project={project} />} isWide={aside}>
+        {spec.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loading')} />}
+        {spec.status === 'error' && <SpecsProblemNotice problem={specsProblem(spec.error)} onRetry={() => void loadSpec(false)} />}
+        {ready && (
+          <>
+            {/* a document brings the bar itself, with the people who are in it */}
+            {(aside || doc.status !== 'ready') && <InFrame part="bar"><PageBar {...bar} isHeading={false} /></InFrame>}
+            <InFrame part="steps">{band}</InFrame>
+            <InFrame part="about">
+              <ProjectNotes orgSlug={org.slug} project={project} />
+              {about}
+              {signatures}
+            </InFrame>
+            <div ref={page} data-spec-page={ready.slug}>
+              <DocumentName title={ready.title} isInText={!aside && doc.status === 'ready' && firstHeading !== null && isSameName(firstHeading, ready.title)} />
+              <div className="flex min-w-0 flex-col gap-4">{body}</div>
+            </div>
+          </>
+        )}
+      </DocumentFrame>
+    </ProjectFrame>
+  )
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="specs" title={title} band={band} specDetails>
       {spec.status === 'loading' && <SkeletonRows rows={6} label={t('specs.project.spec.loading')} />}
@@ -343,183 +567,19 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
       <WithFeatureNavigator client={client} orgId={org.orgId} orgSlug={org.slug} project={project} currentSpecId={ready?.id ?? null}>
         {ready && (
           <div ref={page} className="flex flex-col gap-4" data-spec-page={ready.slug}>
-            {/* DOC-7: its folders, its number, and the parts before and after it */}
-            <PartPlace client={client} orgId={org.orgId} orgSlug={org.slug} project={project} part={{ kind: 'spec', id: ready.id }} />
-            {/* IMP-6: other open specs that change the same rule, feature or file */}
-            {!part && <SpecOverlaps client={client} orgId={org.orgId} specId={ready.id} place={{ orgSlug: org.slug, projectKey: project.key }} mayEdit={projectAllows(project, 'document.edit')} refreshKey={`${eventsSeen}:${acted}`} />}
-            {!part && <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={() => afterApproval(false)} />}
-            {!part && <SpecPublicationLine client={client} orgId={org.orgId} specId={ready.id} refreshKey={`${eventsSeen}:${acted}`} />}
-            {/* RPL-2: the tab too, because a check can be added in requirements.md, and typing sends no project event */}
-            {!part && <RehearsalsSection
-              client={client}
-              orgId={org.orgId}
-              specId={ready.id}
-              mayEdit={projectAllows(project, 'document.edit')}
-              expected={approvals?.status === 'ready' && approvals.value.rehearsal !== null}
-              refreshKey={`${eventsSeen}:${acted}:${contractId ?? kind ?? ''}`}
-              onChanged={() => void reloadApprovals()}
-            />}
-            <div className="spec-tools" data-spec-documents="">
-              <nav ref={tabs} aria-label={t('specs.project.spec.also')} className="empty:hidden">
-                <ul>
-                  {others.map(item => (
-                    <li key={item}>
-                      <ShellLink href={hrefOf(item)} aria-current={item === onScreen ? 'page' : undefined} data-document-tab={item}>{SPEC_DOC_FILE_NAMES[item]}</ShellLink>
-                    </li>
-                  ))}
-                  {listed.map(item => (
-                    <li key={item.id}>
-                      <ShellLink href={specContractPath(org.slug, project.key, ready.slug, item.id)} aria-current={item.id === contractId ? 'page' : undefined} data-contract-tab={item.name} title={item.name}>
-                        {/* a flex box cuts its own text off without the dots */}
-                        <span className="max-w-64 min-w-0 truncate font-mono">{item.name}</span>
-                      </ShellLink>
-                    </li>
-                  ))}
-                  {kinds.length > 0 && contracts.status === 'ready' && (contracts.value.mayEdit || addLocked) && (
-                    <li>
-                      <button type="button" onClick={() => { setSayLocked(addLocked); setAdding(!addLocked) }} data-add-contract="">
-                        {t('specs.contracts.add.action')}
-                      </button>
-                    </li>
-                  )}
-                  {impactOn && kinds.length > 0 && (
-                    <li>
-                      <ShellLink href={specImpactPath(org.slug, project.key, ready.slug)} aria-current={impact ? 'page' : undefined} data-impact-tab-link="">{t('specs.impact.title')}</ShellLink>
-                    </li>
-                  )}
-                  {scopeOn && kinds.includes('requirements') && (
-                    <li>
-                      <ShellLink href={scopePath(org.slug, project.key, { type: 'spec', id: ready.id })} data-scope-tab-link="">{t('specs.scope.title')}</ShellLink>
-                    </li>
-                  )}
-                </ul>
-              </nav>
-              {!part && (
-                <div className="spec-tools-actions">
-                  <dl className="min-w-0 empty:hidden">
-                    <SpecRequestsField org={org} project={project} client={client} spec={{ id: ready.id, title: ready.title }} refreshKey={eventsSeen} />
-                  </dl>
-                  <ItemActions
-                    client={client}
-                    orgId={org.orgId}
-                    project={project}
-                    item={{ of: 'spec', id: ready.id, title: ready.title }}
-                    onRenamed={() => void loadSpec(true)}
-                    onDeleted={() => navigateShell(projectPath(org.slug, project.key), { replace: true })}
-                  />
-                  <SpecDownload orgId={org.orgId} projectId={project.id} specId={ready.id} />
-                </div>
-              )}
-            </div>
-            {kinds.length === 0 && !aside
-              ? <p className="text-label-sm text-foreground/70" data-specs-empty="documents">{t('specs.project.spec.noDocuments')}</p>
-              : (
-                  <>
-                    {sayLocked && addLocked && (
-                      <Notice tone="info"><span data-add-contract-locked="">{t('specs.contracts.errors.locked')}</span></Notice>
-                    )}
-                    {adding && (
-                      <AddContractDialog
-                        client={client}
-                        orgId={org.orgId}
-                        projectId={project.id}
-                        spec={{ id: ready.id, title: ready.title }}
-                        taken={listed.map(c => c.name)}
-                        onClose={() => setAdding(false)}
-                        onAdded={(added) => {
-                          setAdding(false)
-                          keepContract(added)
-                          navigateShell(specContractPath(org.slug, project.key, ready.slug, added.id))
-                        }}
-                      />
-                    )}
-                    {impact && (impactOn
-                      ? <ImpactTab client={client} place={{ orgId: org.orgId, orgSlug: org.slug, projectKey: project.key, spec: { id: ready.id, slug: ready.slug } }} mayEdit={projectAllows(project, 'document.edit')} mayMakeItems={projectAllows(project, 'workItem.write')} refreshKey={`${eventsSeen}:${acted}`} />
-                      : <SpecsProblemNotice problem={{ key: 'specs.impact.errors.off' }} />)}
-                    {plan && (
-                      <PlanTab
-                        client={client}
-                        orgId={org.orgId}
-                        orgSlug={org.slug}
-                        projectKey={project.key}
-                        spec={{ id: ready.id, slug: ready.slug }}
-                        step={tasksStep}
-                        mayMake={projectAllows(project, 'workItem.write')}
-                        project={project}
-                        me={session?.user.id ?? ''}
-                        refreshKey={`${eventsSeen}:${acted}`}
-                      />
-                    )}
-                    {contractId && contracts.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
-                    {contractId && contracts.status === 'error' && <SpecsProblemNotice problem={specsProblem(contracts.error)} onRetry={() => void loadContracts()} />}
-                    {deletedHere && <Notice tone="info"><span data-contract-deleted={deletedHere}>{t('specs.contracts.deletedByOther', { name: deletedHere })}</span></Notice>}
-                    {contract && session && (
-                      <div data-spec-contract={contract.name}>
-                        <ContractDocument
-                          key={contract.id}
-                          client={client}
-                          orgSlug={org.slug}
-                          projectKey={project.key}
-                          spec={{ id: ready.id, slug: ready.slug }}
-                          contract={contract}
-                          contracts={listed}
-                          mayEdit={contracts.status === 'ready' && contracts.value.mayEdit}
-                          mayChooseFile={contractsOn && !part && projectAllows(project, 'document.edit')}
-                          hasRequirements={kinds.includes('requirements')}
-                          editor={{
-                            orgId: org.orgId,
-                            projectId: project.id,
-                            orgSlug: org.slug,
-                            projectKey: project.key,
-                            allowed: project.allowed,
-                            agentLabel: t('specs.agent.drawer.specDocument', { spec: ready.title, document: contract.name }),
-                            approvedAt: ready.workflow.approvals.design?.approvedAt ?? null,
-                            approvedBy,
-                            user: { id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' },
-                            onRightsChanged: rightsChanged,
-                            onUnsent: hold.onUnsent,
-                            part,
-                          }}
-                          onChanged={keepContract}
-                          onDeleted={() => {
-                            navigateShell(specPath(org.slug, project.key, ready.slug), { replace: true })
-                            void loadContracts()
-                          }}
-                        />
-                        <DocumentSignatures key={`signatures-${contract.id}`} client={client} orgId={org.orgId} documentId={contract.id} refreshKey={`${eventsSeen}:${acted}`} />
-                      </div>
-                    )}
-                    {!aside && doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
-                    {!aside && doc.status === 'notFound' && <SpecsProblemNotice problem={{ key: 'specs.project.errors.notFound' }} onRetry={() => void loadSpec(false)} />}
-                    {!aside && doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void loadDocument(false)} />}
-                    {!aside && doc.status === 'ready' && session && (
-                      <div data-spec-document={doc.value.kind}>
-                        <SpecDocumentEditor
-                          groupedControls
-                          key={doc.value.id}
-                          orgId={org.orgId}
-                          projectId={project.id}
-                          orgSlug={org.slug}
-                          projectKey={project.key}
-                          allowed={project.allowed}
-                          specId={ready.id}
-                          document={{ id: doc.value.id, kind: doc.value.kind, lock: doc.value.lock, title: doc.value.title }}
-                          agentLabel={t('specs.agent.drawer.specDocument', { spec: ready.title, document: doc.value.title })}
-                          approvedAt={kind ? ready.workflow.approvals[kind]?.approvedAt ?? null : null}
-                          approvedBy={approvedBy}
-                          part={part}
-                          user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
-                          onRightsChanged={rightsChanged}
-                          onUnsent={hold.onUnsent}
-                        />
-                        <DocumentSignatures key={`signatures-${doc.value.id}`} client={client} orgId={org.orgId} documentId={doc.value.id} refreshKey={`${eventsSeen}:${acted}`} />
-                      </div>
-                    )}
-                  </>
-                )}
+            {about}
+            {body}
           </div>
         )}
       </WithFeatureNavigator>
     </ProjectFrame>
   )
+}
+
+const isSameName = (one: string, other: string): boolean => one.trim().toLowerCase() === other.trim().toLowerCase()
+
+/** PGE-1: the name of the document over its text. A text that begins with the same words shows them itself; a screen reader finds the page's heading here all the same. */
+function DocumentName({ title, isInText }: { title: string; isInText: boolean }) {
+  const heading = usePageHeadingFocus()
+  return <h1 ref={heading} tabIndex={-1} className={isInText ? 'sr-only' : 'document-name'} data-document-name=""><span {...nameProps(title, 200)} /></h1>
 }

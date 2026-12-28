@@ -143,6 +143,22 @@
   }
 }
 
+/* PGE-1: the page of a document fills the area beside the project's side menu, and has a bar of its own. */
+[data-specs-page]:has(> .project-page-whole) { position: relative; }
+
+.project-page-whole {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+/* What opens from the menu lies over the tree and over the panel's edge (document-frame.css) */
+[data-specs-area]:has(.project-page-whole) > .project-menu { z-index: 45; }
+
 .specs-project-heading {
   display: flex;
   min-width: 0;

@@ -15,7 +15,7 @@ import type { Page } from '@playwright/test'
 import type { NotificationItem, SpecApprovals } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { clientOf, expect, openInbox, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openInbox, openSpec, showThisPage, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { collabStatus, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -100,6 +100,7 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   await item.locator('[data-inbox-link]').click()
   await expect(owner).toHaveURL(new RegExp(`${href}$`))
   await expect(owner.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  await showThisPage(owner)
   const approveButton = step(owner, 'requirements').locator('[data-step-action="approve"]')
   await approveButton.focus()
   await owner.keyboard.press('Enter')
@@ -114,9 +115,13 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   await approveButton.click()
   // someone who read to the end of the document finds the bar again, with what comes next
   const size = owner.viewportSize()!
-  await owner.setViewportSize({ ...size, height: 260 })
+  // on the new screens the phases are in the panel, which scrolls by itself under its two tabs (PGE-1)
+  const panel = owner.locator('[data-frame-page]')
+  const isInFrame = await panel.isVisible()
+  await owner.setViewportSize({ ...size, height: isInFrame ? 420 : 260 })
   // as far as the page goes: how much of it is below the bar differs between browsers
   await editorContent(owner).locator('li, p').last().evaluate((end) => end.scrollIntoView({ block: 'start' }))
+  if (isInFrame) await panel.evaluate((element) => element.scrollTo(0, element.scrollHeight))
   await expect(step(owner, 'requirements')).not.toBeInViewport()
   await dialog.locator('[data-approve-confirm]').click()
   await expect(dialog).toBeHidden()
@@ -134,7 +139,8 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
 
   // E7: the Editor's page within 2 s: read-only, Suggesting only, the banner names the owner
   expect(lockedAfter, 'the lock reached the Editor within 2 s').toBeLessThanOrEqual(2_000)
-  await expect(step(owner, 'design')).toBeInViewport()
+  // in a narrow column only the step's name has a box of its own
+  await expect(isInFrame ? owner.locator('[data-document-tab="design"]') : step(owner, 'design')).toBeInViewport()
   await owner.setViewportSize(size)
   await expect(editor.locator('[data-approved-banner]')).toHaveText(en('specs.editor.approvedByBanner', { names: ownerName, date: today }))
   await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'read-only')

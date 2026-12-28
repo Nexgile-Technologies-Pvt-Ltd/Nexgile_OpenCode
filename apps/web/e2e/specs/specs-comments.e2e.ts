@@ -21,7 +21,7 @@ import type { NotificationItem, SpecCommentThread } from '@nexgile/platform-clie
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
-import { clientOf, expect, openInbox, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openInbox, showThisPage, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -229,6 +229,7 @@ test('AC1: a Commenter comments with Ctrl+Alt+M; an Editor sees it within 1 s, o
   await expect(owner.locator(`[data-comment-thread-item="${stored!.id}"]`)).not.toHaveAttribute('data-comment-unread', /.*/)
   await owner.goto(specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements'))
   await expect(owner.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  await showThisPage(owner)
   await commentsTab(owner).click()
   await expect(owner.locator(`[data-comment-thread-item="${stored!.id}"]`)).toBeVisible()
   await expect(owner.locator(`[data-comment-thread-item="${stored!.id}"]`)).not.toHaveAttribute('data-comment-unread', /.*/)

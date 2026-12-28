@@ -37,6 +37,9 @@ const pagePlaces: Record<ProjectPage, PlaceId | null> = {
 /** Pages that show a file and nothing else: no tabs, no menu. */
 const isViewer = (page: SpecsRoute['page']) => page === 'documentFile' || page === 'knowledgeFile'
 
+/** PGE-1: the pages that are a `DocumentFrame` on the new screens. */
+const DOCUMENT_PAGES: ReadonlySet<SpecsRoute['page']> = new Set(['spec', 'contract', 'specImpact', 'specPlan'])
+
 /** SHL-1: where a page stands on the new screens. A few that stood under a tab have a place of their own. */
 export function placeOf(route: SpecsRoute): PlaceId | null {
   if (!('key' in route)) return null
@@ -66,11 +69,12 @@ export function SpecsPageBoundary({ route, above, children }: { route: SpecsRout
   const newScreens = useNewScreens()
   const [frame, publish] = useState<LoadingFrame | null | undefined>(undefined)
   const key = 'key' in route ? route.key : null
+  const isDocument = newScreens && DOCUMENT_PAGES.has(route.page)
   const place = newScreens ? placeOf(route) : 'key' in route ? pagePlaces[route.page] : null
   const placeholder = useMemo(() => {
     if (!frame || frame.org !== org || frame.key !== key || isViewer(route.page)) return null
-    return frame.render(place)
-  }, [frame, key, org, route.page, place])
+    return frame.render(place, isDocument)
+  }, [frame, isDocument, key, org, route.page, place])
   // Documents, contracts, Impact and Plan share a live editor. Keep it mounted within the same spec.
   const page = 'specSlug' in route ? 'spec' : route.page
   const isInProject = org !== null && key !== null && frame !== null && (!frame || (frame.org.orgId === org.orgId && frame.key === key))

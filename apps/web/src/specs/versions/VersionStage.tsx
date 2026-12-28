@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DocumentVersion } from '@nexgile/platform-client'
 import { kindIsSource, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { uncoverText } from '../editor/document-frame'
 import { CompareView } from './CompareView'
 import { historyRights } from './history-model'
 import { useVersionTitle } from './parts'
@@ -40,6 +41,8 @@ export function VersionStage({ client, orgId, documentId, kind, view, allowed, l
   const shown = view.kind === 'preview' ? view.versionId : `${view.from}:${view.to}`
   useEffect(() => {
     if (!stage.current) return
+    // Not while React still draws this one
+    queueMicrotask(uncoverText)
     const { top } = stage.current.getBoundingClientRect()
     if (top < TOP_ROOM || top > window.innerHeight - SEEN_PX) stage.current.scrollIntoView({ block: 'start' })
   }, [shown])

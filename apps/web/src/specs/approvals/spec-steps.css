@@ -39,6 +39,11 @@
   .spec-steps > li > a[aria-current] + .spec-step-more { order: 1; display: flex; flex: 1 0 100%; padding: .625rem 0; }
 }
 
+/* The panel beside a document: each name gets the room it needs, so that none is broken in the middle */
+@container project-header (max-width: 21rem) {
+  .spec-steps > li > a { flex: 1 1 auto; }
+}
+
 @media (forced-colors: active) {
   .spec-steps > li > a[aria-current] { outline: 2px solid Highlight; outline-offset: -2px; }
   .spec-steps > li[data-done] > a > span:first-child { border: 1px solid CanvasText; }

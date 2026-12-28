@@ -29,6 +29,7 @@ import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import { ReturnedFileDialog } from '../doc-files/ReturnedFileDialog'
 import { RETURNED_FILES_FLAG } from '../doc-files/returned-model'
+import { uncoverText } from '../editor/document-frame'
 import type { SpecDocumentContext } from '../editor/registries'
 import { attachmentFailureKey } from '../editor/attachments/upload'
 import { guestMayFollow } from '../editor/guest-links'
@@ -407,7 +408,10 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
             () => undefined,
           )
         },
-        onShow: () => void showThreadText(ctx.editor, store, selected.id),
+        onShow: () => {
+          uncoverText()
+          showThreadText(ctx.editor, store, selected.id)
+        },
         ...(selected.question && !ctx.shared && !ctx.guest ? { onShowSource: (anchor: string) => showSourcesOf(client, ctx.orgId, ctx.documentId, anchor) } : {}),
         ...(selected.question && mayEditSources(ctx) && !ctx.shared ? { onUseAsSource: (commentId: string) => void takeReply(selected.id, commentId) } : {}),
         onClose: () => {

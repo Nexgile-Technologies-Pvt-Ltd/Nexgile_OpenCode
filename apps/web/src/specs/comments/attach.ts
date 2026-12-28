@@ -17,11 +17,11 @@ import { commentStoreFor, type CommentStore, type NewThreadDraft } from './store
 
 export const COMMENTS_PANEL_ID = 'comments'
 
-/** Opens a thread in the Comments tab. */
-export function openThread(store: CommentStore, id: string): void {
+/** Opens a thread in the Comments tab. `isByLink`: the link that led to the page names it. */
+export function openThread(store: CommentStore, id: string, isByLink = false): void {
   store.startNewThread(null)
   store.select(id)
-  showSpecSidePanel(COMMENTS_PANEL_ID)
+  showSpecSidePanel(COMMENTS_PANEL_ID, { isByLink })
 }
 
 /** Starts a new thread on a selection's anchor (or says why it cannot be). */
@@ -38,15 +38,17 @@ export function startComment(store: CommentStore, draft: NewThreadDraft | 'tooLo
 /**
  * Scrolls a placed thread's text into the middle of the view (its highlight is drawn stronger while the thread is open).
  * The selection is left where it is: text typed next goes where the person was writing, not over the commented words.
+ * A page that opens at a thread goes there at once (`auto`): what is drawn into the text meanwhile (the tests of each
+ * criterion) moves the place, and a scroll under way ends where the place was.
  */
-export function showThreadText(editor: Pick<Editor, 'isDestroyed' | 'view'> | null, store: CommentStore, id: string): boolean {
+export function showThreadText(editor: Pick<Editor, 'isDestroyed' | 'view'> | null, store: CommentStore, id: string, behavior: ScrollBehavior = 'smooth'): boolean {
   const range = store.placed().get(id)
   if (!editor || editor.isDestroyed || !range) return false
   try {
     const at = editor.view.domAtPos(range.from)
     // its own highlight first: the text may stand in one long block (an API contract, DSI-1)
     const node = editor.view.dom.querySelector<HTMLElement>(`[data-comment-thread="${CSS.escape(id)}"]`) ?? (at.node.nodeType === 1 ? (at.node as HTMLElement) : at.node.parentElement)
-    node?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+    node?.scrollIntoView?.({ block: 'center', behavior })
   } catch {
     // a position the view has not drawn yet
   }
@@ -99,10 +101,10 @@ export function attachComments(editor: Editor, options: AttachCommentsOptions): 
     }
     if (!opened) {
       opened = true
-      openThread(store, id)
+      openThread(store, id, true)
     }
     // its text is placed once the editor has the document: then go there (a thread without text: nothing to go to)
-    if (thread.anchor.type !== 'range' || thread.orphanedAt || thread.status !== 'open' || showThreadText(editor, store, id)) pending = null
+    if (thread.anchor.type !== 'range' || thread.orphanedAt || thread.status !== 'open' || showThreadText(editor, store, id, 'auto')) pending = null
   }
   const unsubscribe = store.subscribe(openLinked)
   void store.refresh().then(openLinked)

@@ -143,8 +143,8 @@ test('AC1, AC7, AC14: a word typed in the editor is found within 5 s; the box op
   await expect(hits(page)).toHaveCount(0, { timeout: 5_000 })
   await expect(editorContent(page).locator('[data-search-block]')).toHaveCount(0)
 
-  // from another page: the document opens at the section, once its text has arrived
-  await page.goto(specsPaths.project(team.orgSlug, 'SR'))
+  // from another document, which has the box on the new screens too: the document opens at the section, once its text has arrived
+  await page.goto(specsPaths.spec(team.orgSlug, 'SR', target.spec.slug, 'design'))
   await expect(searchBox(page)).toBeVisible()
   await pressSearchShortcut(page)
   await expect(searchBox(page)).toBeFocused()

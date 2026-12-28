@@ -150,7 +150,7 @@ export function SpecsArea({ params }: ShellPageProps) {
     || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || route.page === 'qualityQuestions' || route.page === 'orgTopics' || route.page === 'orgControls' || route.page === 'compareSystems' || route.page === 'comparison' || 'key' in route
   return (
     <ScrollDialogBodyContext.Provider value={'key' in route || route.page === 'knowledgeNote' || route.page === 'sharedDocument'}>
-      <div className="flex min-h-full min-w-0" data-specs-area="">
+      <div className="relative flex min-h-full min-w-0" data-specs-area="">
         <SpecsPageContext.Provider value={route.page}>
           <SpecsPageBoundary key={'key' in route ? route.key : 'organisation'} route={route} above={<>
             <SideSheetHost />

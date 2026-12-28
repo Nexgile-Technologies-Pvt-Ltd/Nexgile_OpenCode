@@ -27,7 +27,7 @@ import { platformScript } from '../../support/admin.ts'
 import { REPO_ROOT } from '../../support/people.ts'
 import { stack } from '../../support/stack.ts'
 import { steady } from '../../support/waits.ts'
-import { addProjectMember, createProject, createSpec, expect, openShown, openSpec, type SpecsTeam } from './specs-fixtures.ts'
+import { addProjectMember, createProject, createSpec, expect, openShown, openSpec, showThisPage, type SpecsTeam } from './specs-fixtures.ts'
 
 export const SPEC_NAME = 'Dark mode toggle'
 
@@ -68,6 +68,7 @@ export async function openDocument(page: Page, team: SpecsTeam, target: EditorSp
     await openSpec(page, team, target.project.key, target.spec.slug, kind)
   }
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  if (query) await showThisPage(page)
 }
 
 /** The stored Markdown, read as the organisation's owner. */

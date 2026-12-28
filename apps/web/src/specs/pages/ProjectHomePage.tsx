@@ -43,7 +43,7 @@ import { useSession } from '../../shell/session'
 import { ActivityList, type ActivityLookup } from '../components/ActivityList'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { ProjectPlaceholder, PublishFrame } from '../components/project-frame-context'
+import { documentLoading, ProjectPlaceholder, PublishFrame } from '../components/project-frame-context'
 import { SPECS_CONTROL, SPECS_PAGE, SPECS_PANEL } from '../components/SpecsScreen'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectAccess, useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
@@ -287,8 +287,15 @@ export function WithProject({ projectKey, client = platform, render }: { project
       return
     }
     const { project } = state
-    publish({ org, key: project.key, project, render: current => <ProjectFrame orgSlug={org.slug} project={project} current={current} loading /> })
-  }, [publish, org, state, denied])
+    publish({
+      org,
+      key: project.key,
+      project,
+      render: (current, isDocument) => isDocument && documentLoading.Page
+        ? <documentLoading.Page client={client} orgId={org.orgId} orgSlug={org.slug} project={project} current={current} />
+        : <ProjectFrame orgSlug={org.slug} project={project} current={current} loading whole={isDocument} />,
+    })
+  }, [publish, org, state, denied, client])
   if (state.status === 'notFound' || denied) return <NotFoundPage />
   if (state.status === 'loading') return <ProjectLoading orgSlug={org.slug} />
   if (state.status === 'error') {

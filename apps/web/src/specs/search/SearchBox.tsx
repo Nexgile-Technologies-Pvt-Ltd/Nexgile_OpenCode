@@ -164,7 +164,7 @@ export function SearchBoxView({ value, open, active, state, mac, shortcutBadge, 
 let handedOver: { value: string; open: boolean } | null = null
 
 /** The box, with its search. */
-export function SearchBox({ client = platform, shortcutBadge = false }: { client?: SpecsClient; shortcutBadge?: boolean }) {
+export function SearchBox({ client = platform, shortcutBadge = false, onSummon }: { client?: SpecsClient; shortcutBadge?: boolean; onSummon?: () => void }) {
   const org = useCurrentOrg()
   const [value, setValue] = useState('')
   const [open, setOpen] = useState(false)
@@ -200,6 +200,7 @@ export function SearchBox({ client = platform, shortcutBadge = false }: { client
   }, [])
 
   useSearchShortcut(() => {
+    onSummon?.()
     input.current?.focus()
     input.current?.select()
     setOpen(true)
@@ -271,13 +272,16 @@ export function SearchBox({ client = platform, shortcutBadge = false }: { client
   )
 }
 
-/** The Specs search landmark, embedded in the home header or above the other pages. */
-export function SpecsSearchBar({ client, embedded = false, shortcutBadge = false }: { client?: SpecsClient; embedded?: boolean; shortcutBadge?: boolean }) {
+/**
+ * The Specs search landmark, embedded in the home header or above the other pages. `onSummon`: its keys were pressed; a
+ * page where the box can be folded away shows it then.
+ */
+export function SpecsSearchBar({ client, embedded = false, shortcutBadge = false, onSummon }: { client?: SpecsClient; embedded?: boolean; shortcutBadge?: boolean; onSummon?: () => void }) {
   const { t } = useTranslation()
   return (
     <div role="search" aria-label={t('specs.search.box.label')} className={embedded ? 'w-full' : 'border-b border-border/50 px-4 py-2'} data-specs-search-bar="">
       <div className={embedded ? 'flex min-w-0 lg:justify-end' : 'mx-auto flex w-full max-w-5xl justify-end'}>
-        <SearchBox shortcutBadge={shortcutBadge} {...(client ? { client } : {})} />
+        <SearchBox shortcutBadge={shortcutBadge} {...(client ? { client } : {})} {...(onSummon ? { onSummon } : {})} />
       </div>
     </div>
   )

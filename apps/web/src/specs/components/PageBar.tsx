@@ -173,7 +173,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
         {people.length > 0 && (
           <ul className="page-bar-people" aria-label={label} data-out={fit.people ? undefined : ''} data-bar-part="people" data-people={people.length}>
             {faces.map(person => (
-              <li key={person.id} title={person.name}>
+              <li key={person.id} title={person.name} data-presence-person={person.id}>
                 <span aria-hidden="true">{initialsOf(person.name)}</span>
                 <span className="sr-only">{person.name}</span>
               </li>

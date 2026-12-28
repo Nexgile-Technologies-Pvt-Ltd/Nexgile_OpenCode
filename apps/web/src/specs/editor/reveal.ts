@@ -5,6 +5,7 @@
  */
 import { TextSelection } from '@tiptap/pm/state'
 import type { Editor } from '@tiptap/core'
+import { uncoverText } from './document-frame'
 
 type RevealEditor = Pick<Editor, 'state' | 'view'>
 
@@ -20,6 +21,7 @@ const HEADING_ROOM = 24
  */
 export function revealRange(editor: RevealEditor, range: { from: number; to: number }, options: { toTop?: boolean } = {}): void {
   const { view } = editor
+  uncoverText()
   view.focus()
   // read after the focus, which the editor answers with a transaction of its own
   const { state } = editor

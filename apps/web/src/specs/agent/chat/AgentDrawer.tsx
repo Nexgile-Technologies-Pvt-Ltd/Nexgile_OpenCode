@@ -11,6 +11,8 @@
  * - At 1280 px and wider it stands beside the page, which narrows; from 768 px it lies over the page's right side; below
  *   768 px it is a full-screen sheet. Its width (320 to 720 px, by dragging its edge or with the arrow keys on it) and
  *   whether it is open are kept per browser.
+ * - PGE-1: on a document's page of the new screens it lies in the panel of that page (`s.seat`): without its header and its
+ *   own edge, because the panel has a tab and an edge for it.
  * - Not on the project's own Agent page, which shows the same chats in full.
  * - AGT-3.2: above the question box, the skills of the page's categories (a work item's, a requirements document's…).
  * - AGT-6: the chat's Share on work item offers the work item the page shows.
@@ -60,6 +62,8 @@ import type { SkillCategoryName } from '@nexgile/platform-client'
 
 /** The drawer's element id (the Agent button's `aria-controls`). */
 export const AGENT_DRAWER_ID = 'spec-agent-drawer'
+/** Where the drawer stands when no page gives it a place. */
+const STANDING = 'fixed inset-0 z-panel flex min-w-0 flex-col bg-background text-foreground md:inset-auto md:bottom-0 md:right-0 md:top-12 md:w-[var(--agent-drawer-w)] md:max-w-[calc(100vw-2rem)] md:border-l md:border-border md:shadow-elev-2 xl:sticky xl:top-0 xl:h-[calc(100dvh-3rem)] xl:max-w-none xl:shrink-0 xl:self-start xl:shadow-none'
 /** How far one arrow key press moves the drawer's edge. */
 const WIDTH_STEP = 16
 /** The last focus request the drawer answered (it outlives a drawer that closed). */
@@ -97,7 +101,7 @@ export function AgentDrawerHost({ client = platform }: { client?: ChatClient }) 
     <>
       {/* folded it is only hidden: what was typed in it stays */}
       <AgentDrawer key={`${s.project.orgId}:${s.project.projectId}`} project={s.project} client={client} />
-      {s.folded && <FoldedDrawer />}
+      {s.folded && s.seat === null && <FoldedDrawer />}
     </>
   )
 }
@@ -252,6 +256,34 @@ function ResizeEdge({ width }: { width: number }) {
   )
 }
 
+/** The drawer that stands on its own: its edge, its name and the button that closes it. */
+function StandingHeader({ titleId, width }: { titleId: string; width: number }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <ResizeEdge width={width} />
+      <header className="flex shrink-0 items-center gap-2.5 border-b border-border bg-raised px-4 py-2.5">
+        <SpecsIcon><Bot className="size-5" /></SpecsIcon>
+        <h2 id={titleId} tabIndex={-1} className="min-w-0 flex-1 truncate text-label-lg font-semibold tracking-tight outline-none" data-agent-drawer-title="">
+          {t('specs.agent.drawer.title')}
+        </h2>
+        <kbd className="hidden rounded border border-border bg-sunken px-1.5 py-0.5 font-sans text-caption text-muted-foreground sm:inline" aria-hidden="true">
+          {agentShortcutLabel(isMac)}
+        </kbd>
+        <button
+          type="button"
+          onClick={() => closeAgentDrawer()}
+          aria-label={t('specs.agent.drawer.close')}
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          data-agent-drawer-close=""
+        >
+          <X aria-hidden="true" className="size-4" />
+        </button>
+      </header>
+    </>
+  )
+}
+
 function AgentDrawer({ project, client }: { project: AgentProject; client: ChatClient }) {
   const { t } = useTranslation()
   const s = useAgentDrawer()
@@ -301,14 +333,15 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
   const onCiteHere = shown?.onCiteHere
 
   // the button and Alt+J ask for the question box (the heading while the setup card stands in its place); a drawer
-  // open when the page loads takes no focus
+  // open when the page loads takes no focus. What is hidden cannot take it: the panel around it opens first
+  const isHidden = s.folded || s.seat === 'hidden'
   useEffect(() => {
-    if (s.focusRequest === handledFocus) return
+    if (isHidden || s.focusRequest === handledFocus) return
     handledFocus = s.focusRequest
     const box = question.current
     if (box) box.focus()
     else aside.current?.querySelector<HTMLElement>('[data-agent-drawer-title]')?.focus()
-  }, [s.focusRequest])
+  }, [s.focusRequest, isHidden])
 
   // AGT-6: Start agent chat on a work item: a new chat (its first question carries the item)
   useEffect(() => {
@@ -359,36 +392,20 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
     <aside
       ref={aside}
       id={AGENT_DRAWER_ID}
-      hidden={s.folded}
+      hidden={isHidden}
       aria-labelledby={titleId}
       onKeyDown={onKeyDown}
       // a link that the app followed itself has its default prevented; one in a new tab or a download does not
       onClick={e => {
         if (e.defaultPrevented && e.target instanceof Element && e.target.closest('a[href]')) agentLinkFollowed()
       }}
-      style={{ '--agent-drawer-w': `${s.width}px` } as CSSProperties}
-      className="fixed inset-0 z-panel flex min-w-0 flex-col bg-background text-foreground md:inset-auto md:bottom-0 md:right-0 md:top-12 md:w-[var(--agent-drawer-w)] md:max-w-[calc(100vw-2rem)] md:border-l md:border-border md:shadow-elev-2 xl:sticky xl:top-0 xl:h-[calc(100dvh-3rem)] xl:max-w-none xl:shrink-0 xl:self-start xl:shadow-none"
+      style={s.seat === null ? ({ '--agent-drawer-w': `${s.width}px` } as CSSProperties) : s.seat === 'hidden' ? undefined : s.seat}
+      className={s.seat === null ? STANDING : 'agent-drawer-seated'}
       data-agent-drawer=""
     >
-      <ResizeEdge width={s.width} />
-      <header className="flex shrink-0 items-center gap-2.5 border-b border-border bg-raised px-4 py-2.5">
-        <SpecsIcon><Bot className="size-5" /></SpecsIcon>
-        <h2 id={titleId} tabIndex={-1} className="min-w-0 flex-1 truncate text-label-lg font-semibold tracking-tight outline-none" data-agent-drawer-title="">
-          {t('specs.agent.drawer.title')}
-        </h2>
-        <kbd className="hidden rounded border border-border bg-sunken px-1.5 py-0.5 font-sans text-caption text-muted-foreground sm:inline" aria-hidden="true">
-          {agentShortcutLabel(isMac)}
-        </kbd>
-        <button
-          type="button"
-          onClick={() => closeAgentDrawer()}
-          aria-label={t('specs.agent.drawer.close')}
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          data-agent-drawer-close=""
-        >
-          <X aria-hidden="true" className="size-4" />
-        </button>
-      </header>
+      {s.seat === null
+        ? <StandingHeader titleId={titleId} width={s.width} />
+        : <h2 id={titleId} tabIndex={-1} className="sr-only" data-agent-drawer-title="">{t('specs.agent.drawer.title')}</h2>}
       {/* GRN-1.3: where the project's Get started run is, while it is under way */}
       {!project.part && <DrawerGetStartedStrip client={client} orgId={project.orgId} projectId={project.projectId} store={store} />}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-sunken/50 p-3.5 [scrollbar-width:thin]" data-agent-drawer-body="">

@@ -39,12 +39,14 @@ import { isMac } from '@/lib/platform'
 import * as Y from 'yjs'
 import { kindIsSource, SPEC_COLLAB_FIELD, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { Notice } from '../../pages/page-parts'
+import { PageBar, type PageBarProps } from '../components/PageBar'
 import { SteeringPromptNotice } from '../product-docs/SteeringPromptNotice'
 import { useFlag } from '../../shell/flags'
 import { ConnectionStatus } from './ConnectionStatus'
 import { DocumentToolbar, SelectionMenu, type MenuPlace } from './DocumentActions'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { DocumentBars } from './DocumentBars'
+import { InFrame, useDocumentFrame } from './DocumentFrame'
 import { TableMenu } from './tables/TableMenu'
 import { DocumentOpenFailed, EditorBoundary } from './EditorBoundary'
 import { markSyncedPaint, measureInputToPaint, specEditorPerf } from './editor-perf'
@@ -53,7 +55,7 @@ import { MODE_LABEL_KEYS, ModePicker } from './ModePicker'
 import { availableModes, defaultMode, editingWithheldBecause, modeOfShortcut, nextMode, rememberedMode, rememberMode, usableModes, type ModeFacts } from './modes'
 import { Outline } from './Outline'
 import { PresenceBar } from './PresenceBar'
-import { createAnnouncer, nextAnnouncement, outlineOf, presentPeople, sectionAt, ANNOUNCE_EVERY_MS, type OutlineEntry, type PresentPerson } from './presence'
+import { createAnnouncer, firstHeadingOf, nextAnnouncement, outlineOf, presentPeople, sectionAt, ANNOUNCE_EVERY_MS, type OutlineEntry, type PresentPerson } from './presence'
 import { eventsProjectOf, useSuggestModeController, type MentionPeopleFrom, type SpecDocumentContext, type SpecEditorMode } from './registries'
 import { revealRange } from './reveal'
 import { useSuggestionOfAddress } from '../suggestions/in-view'
@@ -106,6 +108,8 @@ export interface EditorParts {
   ready: boolean
 }
 
+export type DocumentBar = Pick<PageBarProps, 'title' | 'state' | 'fact' | 'menu'>
+
 export interface SpecDocumentEditorProps {
   /** Optional guidance beside the live save status. */
   statusHint?: string
@@ -147,6 +151,10 @@ export interface SpecDocumentEditorProps {
   mentionPeople?: MentionPeopleFrom
   /** KB-3: the project's event stream answers although `shared` (a knowledge note; `SpecDocumentContext`). */
   projectEvents?: boolean
+  /** PGE-1: what the bar over the document says, on a page with a `DocumentFrame`; the people here are added to it. */
+  bar?: DocumentBar
+  /** PGE-1: the level 1 heading that the text begins with, or null; a page that writes the document's name above the text leaves it out then. */
+  onFirstHeading?: (words: string | null) => void
   /** Shown above the document, in every view of it but an old version. */
   above?: (parts: EditorParts) => ReactNode
   /** Shown in place of the editor, which stays connected underneath; null for the editor itself. */
@@ -160,8 +168,9 @@ const SELECTION_TEXT_MAX = 20_000
 const NO_RIGHTS: readonly string[] = []
 
 export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
-  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, onUnsent, shared = false, guest = false, part = false, agentLabel, mentionPeople, projectEvents = false, above, instead } = props
+  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, onUnsent, shared = false, guest = false, part = false, agentLabel, mentionPeople, projectEvents = false, bar, onFirstHeading, above, instead } = props
   const { t, i18n } = useTranslation()
+  const frame = useDocumentFrame()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
   const denied = collab.status === 'denied'
   const allowed = denied ? NO_RIGHTS : projectAllowed
@@ -317,6 +326,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     ...(mentionPeople ? { mentionPeople } : {}),
     ...(projectEvents ? { projectEvents: true } : {}),
   }
+  useFirstHeading(editor, onFirstHeading)
   // AGT-1: the agent drawer reads this document first, with the passage selected and the heading at the caret
   useEditorAgentContext({ documentId: documentInfo.id, title: agentLabel ?? documentInfo.title, kind: documentInfo.kind, editor, selection })
   // ACC-3: the project home's Continue where you left off (this browser's list); not a document shared from outside
@@ -376,13 +386,152 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     return () => clearTimeout(timer)
   }, [refusal])
 
+  const isLiveShown = view.kind === 'live' && other === null && !(canShowVariant && shownVariant.codes.length > 0)
+  // The pieces of the page. The page of today puts them on top of each other; PGE-1's frame puts what is not the text beside it
+  const mayBeTermed = termMeanings.offered && <TermsToggle on={termMeanings.on} onChange={termMeanings.setOn} />
+  const status = (
+    <ConnectionStatus
+      status={collab.status}
+      reason={collab.readOnlyReason}
+      pending={collab.pending}
+      featureOff={featureOff}
+      contentError={contentError}
+      staleSince={collab.staleSince}
+      returnTo={returnTo}
+      kind={documentInfo.kind}
+      onlyTrouble={frame !== null}
+      onSendStale={() => collab.provider?.sendStale()}
+      onDiscardStale={() => collab.provider?.discardStale()}
+    />
+  )
+  const readOnlyReason = shownReason && <span className="text-label-sm text-foreground/70" data-read-only-reason={withheld ?? collab.readOnlyReason ?? ''}>{t(shownReason)}</span>
+  const approvedBanner = facts.locked && (
+    <div data-approved-banner="">
+      <Notice tone="info">
+        {record
+          ? t(documentInfo.kind === 'feature' ? 'specs.retirement.editorBanner' : 'specs.editor.recordBanner')
+          : lockedDate && approvedBy.length > 0
+          ? t('specs.editor.approvedByBanner', { names: approvedBy.join(', '), date: lockedDate })
+          : lockedDate ? t('specs.editor.approvedBanner', { date: lockedDate }) : t('specs.editor.approvedBannerNoDate')}
+      </Notice>
+    </div>
+  )
+  const restored = <RestoreNotice client={platform} orgId={orgId} projectId={shared && !projectEvents ? null : projectId} documentId={documentInfo.id} userId={user.id} />
+  const unsentBanners = (
+    <>
+      {unsent !== null && <UnsentChangesBanner text={unsent} reason={denied ? 'noAccess' : 'changed'} onDismiss={() => setUnsentDismissed(unsent)} />}
+      {removed !== null && <UnsentChangesBanner text={removed} reason="removed" onDismiss={() => setRemovedDismissed(removed)} />}
+    </>
+  )
+  const besideText = (
+    <>
+      {isProjectDocKind(documentInfo.kind) && <SteeringPromptNotice editor={editor} />}
+      {isProjectDocKind(documentInfo.kind) && !outside && orgSlug && projectKey && <GoalsChangedNotice goals={goals} orgSlug={orgSlug} projectKey={projectKey} />}
+      {orgSlug && !shared && documentInfo.kind === 'tasks' && specId && <WorkItemsInDocument ctx={ctx} editor={editor} orgSlug={orgSlug} />}
+    </>
+  )
+  const inPlaceOfText = (
+    <>
+      {view.kind !== 'live' && (
+        <VersionStage client={platform} orgId={orgId} documentId={documentInfo.id} kind={documentInfo.kind} view={view} allowed={allowed} locked={facts.locked} onAnnounce={announce} />
+      )}
+      {!frame && unsentBanners}
+      {above && <div className={view.kind === 'live' ? 'contents' : 'hidden'}>{above(parts)}</div>}
+      {other}
+      {canShowVariant && <VariantReading client={platform} editor={checkedEditor === editor ? editor : null} orgId={orgId} projectId={projectId} documentId={documentInfo.id} kind={documentInfo.kind} title={documentInfo.title} variants={variants} shown={shownVariant} />}
+    </>
+  )
+  const text = collab.status === 'unreadable' ? (
+    // the server cannot read the document's stored state: it cannot be opened, but its Markdown copy downloads
+    <DocumentOpenFailed orgId={orgId} documentId={documentInfo.id} fileName={documentInfo.fileName ?? `${documentInfo.kind}.md`} guest={guest} />
+  ) : collab.provider && collab.doc ? (
+    <EditorBoundary key={collab.generation} documentId={documentInfo.id} fallback={<DocumentOpenFailed orgId={orgId} documentId={documentInfo.id} fileName={documentInfo.fileName ?? `${documentInfo.kind}.md`} guest={guest} />}>
+    <LiveEditor
+      provider={collab.provider}
+      doc={collab.doc}
+      kind={documentInfo.kind}
+      title={documentInfo.title}
+      user={user}
+      mode={mode}
+      usable={usable}
+      synced={collab.status === 'synced' || collab.status === 'read-only'}
+      contentError={contentError}
+      suggest={suggest}
+      access={collab.access === null ? null : collab.access === 'write' && collab.readOnlyReason === null ? 'write' : 'read'}
+      ctx={ctx}
+      onEditor={setEditor}
+      onSelection={setSelection}
+      onRefused={showRefusal}
+      onContentError={() => setContentError(true)}
+      onAnnounce={announce}
+    />
+    </EditorBoundary>
+  ) : (
+    <LoadingRows rows={5} label={t('specs.project.spec.loading')} data-editor-loading="" />
+  )
+  const hosts = (
+    <>
+      <CheckAtCaret editor={editor} />
+      {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
+      {!outside && !source && <QualityTargetsHost ctx={ctx} orgSlug={orgSlug} />}
+      {!outside && !source && documentInfo.kind === 'requirements' && <AiBehaviorHost ctx={ctx} orgSlug={orgSlug} projectKey={projectKey} />}
+      {!outside && !source && documentInfo.kind === 'requirements' && <SharedRequirementsHost ctx={ctx} orgSlug={orgSlug} projectKey={projectKey} />}
+      <RuleVariantsHost ctx={ctx} variants={variants} />
+      {documentInfo.kind === 'requirements' && <GoalsHost ctx={ctx} goals={goals} orgSlug={orgSlug} projectKey={projectKey} />}
+      {!shared && !source && <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} part={part} />}
+      {!outside && <ShareDialogHost orgId={orgId} projectId={projectId} specId={specId} documentId={documentInfo.id} title={documentInfo.title} feature={documentInfo.kind === 'feature'} />}
+    </>
+  )
+  const refused = refusal && <Notice>{refusal.words}</Notice>
+  const said = <div className="sr-only" role="status" data-editor-announcement="">{announcement}</div>
+
+  if (frame) return (
+    <div className="flex min-w-0 flex-col gap-3" data-spec-editor={documentInfo.kind} data-editor-mode={mode}>
+      {bar && (
+        <InFrame part="bar">
+          <BarWithPeople bar={{ ...bar, fact: [bar.fact, mode === 'editing' ? null : t(MODE_LABEL_KEYS[mode])].filter(Boolean).join(', ') }} provider={collab.provider} generation={collab.generation} user={user} />
+        </InFrame>
+      )}
+      <InFrame part="tools">
+        <div className="flex flex-wrap items-center gap-2" data-editor-controls="">
+          <ModePicker options={options} mode={mode} onChange={chooseMode} mac={mac} />
+          {mayBeTermed}
+          <DocumentToolbar ctx={ctx} grouped />
+        </div>
+        {readOnlyReason}
+        {approvedBanner}
+        {/* they hold for the text itself, not for an old version of it */}
+        <div className={isLiveShown ? 'contents' : 'hidden'}>{besideText}</div>
+      </InFrame>
+      <InFrame part="panel">
+        <div className="flex flex-col gap-4" data-editor-sidebar="">
+          {!source && <EditorOutline editor={editor} />}
+          <SidePanel ctx={ctx} onReveal={frame.reveal} />
+        </div>
+      </InFrame>
+      <InFrame part="foot">
+        {status}
+        {restored}
+        {unsentBanners}
+        {/* EDT-2: the review bar of suggestions */}
+        <div className={isLiveShown ? 'contents' : 'hidden'}><DocumentBars ctx={ctx} /></div>
+        {refused && <div data-paste-refused="" data-edit-refused={refusal.key}>{refused}</div>}
+      </InFrame>
+      {inPlaceOfText}
+      <div className={isLiveShown ? 'contents' : 'hidden'} data-live-editor-area="">
+        {text}
+        {hosts}
+      </div>
+      {said}
+    </div>
+  )
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start" data-spec-editor={documentInfo.kind} data-editor-mode={mode} data-grouped-editor={props.groupedControls ? '' : undefined}>
       <section aria-label={documentInfo.title} className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3" data-editor-controls="">
           <div className="flex flex-wrap items-center gap-3" data-editor-control-actions="">
             <ModePicker options={options} mode={mode} onChange={chooseMode} mac={mac} />
-            {termMeanings.offered && <TermsToggle on={termMeanings.on} onChange={termMeanings.setOn} />}
+            {mayBeTermed}
             <DocumentToolbar ctx={ctx} grouped={props.groupedControls} />
           </div>
           <Presence provider={collab.provider} generation={collab.generation} user={user} />
@@ -395,92 +544,27 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1" data-editor-status="">
-          <ConnectionStatus
-            status={collab.status}
-            reason={collab.readOnlyReason}
-            pending={collab.pending}
-            featureOff={featureOff}
-            contentError={contentError}
-            staleSince={collab.staleSince}
-            returnTo={returnTo}
-            kind={documentInfo.kind}
-            onSendStale={() => collab.provider?.sendStale()}
-            onDiscardStale={() => collab.provider?.discardStale()}
-          />
-          {shownReason && <span className="text-label-sm text-foreground/70" data-read-only-reason={withheld ?? collab.readOnlyReason ?? ''}>{t(shownReason)}</span>}
+          {status}
+          {readOnlyReason}
           {props.statusHint && collab.status === 'synced' && !featureOff && !contentError && (
             <span className="text-label-sm text-muted-foreground">{props.statusHint}</span>
           )}
         </div>
-        {facts.locked && (
-          <div data-approved-banner="">
-            <Notice tone="info">
-              {record
-                ? t(documentInfo.kind === 'feature' ? 'specs.retirement.editorBanner' : 'specs.editor.recordBanner')
-                : lockedDate && approvedBy.length > 0
-                ? t('specs.editor.approvedByBanner', { names: approvedBy.join(', '), date: lockedDate })
-                : lockedDate ? t('specs.editor.approvedBanner', { date: lockedDate }) : t('specs.editor.approvedBannerNoDate')}
-            </Notice>
-          </div>
-        )}
-        <RestoreNotice client={platform} orgId={orgId} projectId={shared && !projectEvents ? null : projectId} documentId={documentInfo.id} userId={user.id} />
-        {view.kind !== 'live' && (
-          <VersionStage client={platform} orgId={orgId} documentId={documentInfo.id} kind={documentInfo.kind} view={view} allowed={allowed} locked={facts.locked} onAnnounce={announce} />
-        )}
-        {unsent !== null && <UnsentChangesBanner text={unsent} reason={denied ? 'noAccess' : 'changed'} onDismiss={() => setUnsentDismissed(unsent)} />}
-        {removed !== null && <UnsentChangesBanner text={removed} reason="removed" onDismiss={() => setRemovedDismissed(removed)} />}
-        {above && <div className={view.kind === 'live' ? 'contents' : 'hidden'}>{above(parts)}</div>}
-        {other}
-        {canShowVariant && <VariantReading client={platform} editor={checkedEditor === editor ? editor : null} orgId={orgId} projectId={projectId} documentId={documentInfo.id} kind={documentInfo.kind} title={documentInfo.title} variants={variants} shown={shownVariant} />}
-        <div className={view.kind === 'live' && other === null && !(canShowVariant && shownVariant.codes.length > 0) ? 'contents' : 'hidden'} data-live-editor-area="">
+        {approvedBanner}
+        {restored}
+        {inPlaceOfText}
+        <div className={isLiveShown ? 'contents' : 'hidden'} data-live-editor-area="">
         {/* EDT-2: the review bar of suggestions (registered by the suggestions module) */}
         <DocumentBars ctx={ctx} />
-        {isProjectDocKind(documentInfo.kind) && <SteeringPromptNotice editor={editor} />}
-        {isProjectDocKind(documentInfo.kind) && !outside && orgSlug && projectKey && <GoalsChangedNotice goals={goals} orgSlug={orgSlug} projectKey={projectKey} />}
-        {orgSlug && !shared && documentInfo.kind === 'tasks' && specId && <WorkItemsInDocument ctx={ctx} editor={editor} orgSlug={orgSlug} />}
-        {collab.status === 'unreadable' ? (
-          // the server cannot read the document's stored state: it cannot be opened, but its Markdown copy downloads
-          <DocumentOpenFailed orgId={orgId} documentId={documentInfo.id} fileName={documentInfo.fileName ?? `${documentInfo.kind}.md`} guest={guest} />
-        ) : collab.provider && collab.doc ? (
-          <EditorBoundary key={collab.generation} documentId={documentInfo.id} fallback={<DocumentOpenFailed orgId={orgId} documentId={documentInfo.id} fileName={documentInfo.fileName ?? `${documentInfo.kind}.md`} guest={guest} />}>
-          <LiveEditor
-            provider={collab.provider}
-            doc={collab.doc}
-            kind={documentInfo.kind}
-            title={documentInfo.title}
-            user={user}
-            mode={mode}
-            usable={usable}
-            synced={collab.status === 'synced' || collab.status === 'read-only'}
-            contentError={contentError}
-            suggest={suggest}
-            access={collab.access === null ? null : collab.access === 'write' && collab.readOnlyReason === null ? 'write' : 'read'}
-            ctx={ctx}
-            onEditor={setEditor}
-            onSelection={setSelection}
-            onRefused={showRefusal}
-            onContentError={() => setContentError(true)}
-            onAnnounce={announce}
-          />
-          </EditorBoundary>
-        ) : (
-          <LoadingRows rows={5} label={t('specs.project.spec.loading')} data-editor-loading="" />
-        )}
-        <CheckAtCaret editor={editor} />
-        {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
-        {!outside && !source && <QualityTargetsHost ctx={ctx} orgSlug={orgSlug} />}
-        {!outside && !source && documentInfo.kind === 'requirements' && <AiBehaviorHost ctx={ctx} orgSlug={orgSlug} projectKey={projectKey} />}
-        {!outside && !source && documentInfo.kind === 'requirements' && <SharedRequirementsHost ctx={ctx} orgSlug={orgSlug} projectKey={projectKey} />}
-        <RuleVariantsHost ctx={ctx} variants={variants} />
-        {documentInfo.kind === 'requirements' && <GoalsHost ctx={ctx} goals={goals} orgSlug={orgSlug} projectKey={projectKey} />}
-        {!shared && !source && <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} part={part} />}
-        {!outside && <ShareDialogHost orgId={orgId} projectId={projectId} specId={specId} documentId={documentInfo.id} title={documentInfo.title} feature={documentInfo.kind === 'feature'} />}
+        {besideText}
+        {text}
+        {hosts}
         </div>
         {/* at the caret's height nobody sees the ends of a long document: the notice stays in sight, at the bottom because
             the review bar holds the top (it would cover the notice there) */}
         {refusal && (
           <div className="sticky bottom-4 z-20 rounded-md bg-background" data-paste-refused="" data-edit-refused={refusal.key}>
-            <Notice>{refusal.words}</Notice>
+            {refused}
           </div>
         )}
       </section>
@@ -495,13 +579,40 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         {!source && <EditorOutline editor={editor} />}
         <SidePanel ctx={ctx} onReveal={expand} />
       </div>
-      <div className="sr-only" role="status" data-editor-announcement="">{announcement}</div>
+      {said}
     </div>
   )
 }
 
-/** The avatars, from the provider's awareness (people change rarely; carets move often and do not re-render this). */
-function Presence({ provider, generation, user }: { provider: CollabProvider | null; generation: number; user: { id: string; name: string } }) {
+/**
+ * Tells the page which heading the text begins with, as soon as there is a text and before it is drawn. Once only: a page
+ * that wrote the name above the text, or took it away, while somebody types in that heading would move the line they are in.
+ */
+function useFirstHeading(editor: Editor | null, onFirstHeading: SpecDocumentEditorProps['onFirstHeading']): void {
+  useEffect(() => {
+    if (!editor || !onFirstHeading) return
+    const read = () => {
+      const words = editor.isDestroyed ? undefined : firstHeadingOf(editor.state.doc)
+      if (words === undefined) return
+      editor.off('update', read)
+      onFirstHeading(words)
+    }
+    editor.on('update', read)
+    read()
+    return () => {
+      editor.off('update', read)
+    }
+  }, [editor, onFirstHeading])
+}
+
+interface PresenceProps {
+  provider: CollabProvider | null
+  generation: number
+  user: { id: string; name: string }
+}
+
+/** The people here, from the provider's awareness (they change rarely; carets move often and do not re-render this). */
+function usePeopleHere({ provider, generation, user }: PresenceProps): PresentPerson[] {
   const [people, setPeople] = useState<PresentPerson[]>([])
   useEffect(() => {
     const self = { id: user.id, name: user.name, color: '#4b5563' }
@@ -522,7 +633,21 @@ function Presence({ provider, generation, user }: { provider: CollabProvider | n
     awareness.on('change', read)
     return () => awareness.off('change', read)
   }, [provider, generation, user.id, user.name])
-  return <PresenceBar people={people} />
+  return people
+}
+
+function Presence(props: PresenceProps) {
+  return <PresenceBar people={usePeopleHere(props)} />
+}
+
+/** PGE-1: the bar over the document. Who is alone here is not told so. */
+function BarWithPeople({ bar, ...of }: PresenceProps & { bar: DocumentBar }) {
+  const people = usePeopleHere(of)
+  return (
+    <div className="contents" data-presence={people.length}>
+      <PageBar {...bar} isHeading={false} people={people.length > 1 ? people : []} />
+    </div>
+  )
 }
 
 /**

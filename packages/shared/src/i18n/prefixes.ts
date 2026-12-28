@@ -395,6 +395,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   ruleChecks: 'specs',
   // Plan #1848: the lists of one line for each thing (UIK-4).
   rows: 'specs',
+  // The page of a document: tree, text and panel (PGE-1).
+  frame: 'specs',
   // IMP-7: what looks wrong and somebody relies on.
   oddities: 'specs',
   // RUL-5: questions to a person who knows the work.

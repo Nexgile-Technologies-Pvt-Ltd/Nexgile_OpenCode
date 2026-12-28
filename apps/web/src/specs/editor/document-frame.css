@@ -1,0 +1,401 @@
+/* The page of a document (PGE-1): tree, text and panel beside each other. The page itself does not scroll, each part does.
+   The widths are measured and decided in document-frame.ts, so there is no question about the window here. */
+.document-frame {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  background: var(--background);
+  --head: 2.375rem;
+  --press: 2rem;
+
+  /* For a finger: every button of the three heads is 44 pixels high */
+  @media (pointer: coarse) { --head: 2.8125rem; --press: 2.75rem; }
+}
+
+.frame-tree,
+.frame-panel {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex: none;
+  flex-direction: column;
+  background: var(--surface-raised);
+
+  &[hidden] { display: none; }
+
+  /* Over the text, and below the side sheet and the agent's drawer that lies in it */
+  &[data-place=over] {
+    position: absolute;
+    inset-block: 0;
+    z-index: 30;
+    box-shadow: var(--elev-2);
+  }
+}
+
+.frame-tree {
+  width: var(--tree-w);
+  border-inline-end: 1px solid var(--border);
+
+  &[data-place=over] { inset-inline-start: 0; }
+}
+
+.frame-panel {
+  width: var(--panel-w);
+  border-inline-start: 1px solid var(--border);
+
+  &[data-place=over] { inset-inline-end: 0; }
+}
+
+.document-frame[data-phone] > :is(.frame-tree, .frame-panel) {
+  width: 100%;
+  border: 0;
+}
+
+.frame-edge {
+  display: flex;
+  width: 2.5rem;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: .25rem;
+  padding-block: .1875rem;
+  border-inline-start: 1px solid var(--border);
+  background: var(--surface-raised);
+
+  & > .frame-button { width: 2.25rem; }
+}
+
+/* As high as the bar over the text, so that the three stand on one line */
+.frame-head,
+.frame-bar {
+  display: flex;
+  box-sizing: border-box;
+  min-width: 0;
+  height: var(--head);
+  flex: none;
+  align-items: center;
+  border-block-end: 1px solid var(--border);
+}
+
+.frame-head {
+  gap: .25rem;
+  padding-inline: .75rem .1875rem;
+
+  & > h2 {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    font-size: var(--fs-label);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.frame-tree > .frame-head { border-block-end-color: transparent; }
+
+.frame-button {
+  display: inline-grid;
+  width: var(--press);
+  height: var(--press);
+  flex: none;
+  place-items: center;
+  border-radius: .5rem;
+  color: var(--text-secondary);
+
+  & > svg { width: 1.125rem; height: 1.125rem; }
+  &:hover { background: var(--fill-hover); color: var(--foreground); }
+  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+}
+
+.frame-tabs {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: .125rem;
+  margin-inline-start: -.375rem;
+
+  & > button {
+    min-width: 0;
+    height: 1.75rem;
+    overflow: hidden;
+    padding-inline: .625rem;
+    border-radius: .4375rem;
+    color: var(--text-secondary);
+    font-size: var(--fs-label-sm);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:hover { background: var(--fill-hover); color: var(--foreground); }
+    &[aria-selected=true] { background: var(--fill-pressed); color: var(--foreground); }
+    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    @media (pointer: coarse) { height: 2.75rem; }
+    @media (forced-colors: active) {
+      &[aria-selected=true] { outline: 2px solid Highlight; outline-offset: -2px; }
+    }
+  }
+}
+
+/* The results are wider than the tree, and lie over the text */
+.frame-search {
+  flex: none;
+  padding: .125rem .5rem .375rem;
+
+  & [data-search-input] { height: 2rem; padding-inline: 2rem .5rem; }
+  & [data-search-box] > svg { inset-block-start: .5rem; inset-inline-start: .625rem; }
+  /* the tree is too narrow for the keys; the list of all keys says them */
+  & kbd { display: none; }
+  & [data-search-popup] { inset-inline-end: auto; width: min(28rem, calc(100vw - 1rem)); }
+  @media (pointer: coarse) {
+    & [data-search-input] { height: 2.75rem; }
+    & [data-search-box] > svg { inset-block-start: .875rem; }
+  }
+}
+
+/* `relative`: what is there for screen readers only stands where it is written, and scrolls with it */
+.frame-tree-body,
+.frame-page {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.frame-tree-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: .25rem .375rem 1rem;
+
+  & > * { flex: none; }
+}
+
+.frame-panel-body {
+  min-height: 0;
+  flex: 1;
+
+  &[hidden] { display: none; }
+}
+
+.frame-page {
+  container: project-header / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: .75rem;
+  font-size: var(--fs-label-sm);
+
+  & > :empty { display: none; }
+  & > div { display: flex; min-width: 0; flex: none; flex-direction: column; gap: 1rem; }
+}
+
+.frame-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.frame-bar {
+  padding-inline: .1875rem;
+
+  & > .frame-bar-slot { min-width: 0; flex: 1; }
+  & .page-bar { height: calc(var(--head) - 1px); border: 0; padding-inline: .8125rem; }
+  @media (pointer: coarse) { & .page-bar-button::before { inset-block: -.5rem; } }
+}
+
+.frame-scroll {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  scrollbar-gutter: stable;
+
+  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+}
+
+.frame-column {
+  box-sizing: content-box;
+  max-width: 45rem;
+  margin-inline: auto;
+  padding: 1.25rem 1.5rem 4rem;
+
+  &[data-wide] { max-width: none; }
+}
+
+.document-frame[data-phone] .frame-column { padding-inline: 1.125rem; }
+
+/* What has to stay in sight while the text scrolls: no connection, the review of suggestions. Each is a line of its own */
+.frame-foot {
+  position: relative;
+  display: flex;
+  max-height: 45%;
+  flex: none;
+  flex-direction: column;
+  overflow: auto;
+  background: var(--background);
+
+  & > :not(.sr-only, .contents),
+  & .contents > :not(.contents) {
+    padding: .5rem .75rem;
+    border: 0 solid var(--border);
+    border-block-start-width: 1px;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+/* A phone has no room for a third line under the text: the filters share one */
+.document-frame[data-phone] .frame-foot {
+  & [data-review-filters] { flex-wrap: nowrap; & > * { min-width: 0; flex: 1 1 0; } }
+  & [data-review-filters] select { min-width: 0; flex: 1 1 0; text-overflow: ellipsis; }
+}
+
+/* The edge between a part and the text: 1 px to see, 9 to take hold of */
+.frame-separator {
+  position: absolute;
+  inset-block: 0;
+  /* Above the agent's drawer, which lies on the panel up to its edge */
+  z-index: 41;
+  width: .5625rem;
+  cursor: col-resize;
+  touch-action: none;
+
+  .frame-tree > & { inset-inline-end: -.3125rem; }
+  .frame-panel > & { inset-inline-start: -.3125rem; }
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: .1875rem;
+    width: .1875rem;
+    background: transparent;
+  }
+
+  &:is(:hover, :active)::after { background: var(--border-control); }
+  &:focus-visible { outline: none; }
+  &:focus-visible::after { background: var(--accent-solid); }
+  @media (forced-colors: active) {
+    &:focus-visible::after { background: Highlight; }
+  }
+}
+
+/* The name of the document, the first line of its text */
+.document-name {
+  margin: 0 0 1rem;
+  font-size: 1.75rem;
+  font-weight: 650;
+  letter-spacing: -.02em;
+  line-height: 1.2;
+  outline: none;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+/* The text stands on the page: no box around it, and what is wider than a line scrolls by itself */
+.frame-column .spec-editor :is(.spec-editor-content, [data-variant-text]) {
+  min-height: 50vh;
+  /* It reaches into the margin of the page, where the marks of comments stand */
+  margin-inline: -1.125rem;
+  padding: 0 1.125rem;
+  border: 0;
+  background: none;
+  line-height: 1.7;
+
+  &:focus-visible { box-shadow: none; }
+  & > :first-child { margin-block-start: 0; }
+  & :is(h1, h2, h3) { letter-spacing: -.02em; line-height: 1.35; }
+}
+
+/* The same words are the first line of the text: that one is the name */
+.document-name.sr-only ~ * .spec-editor .spec-editor-content > h1:first-child {
+  margin-block-end: 1rem;
+  font-size: 1.75rem;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+/* Under the name of the document, `# Requirements Document` only says which one of its texts this is */
+.document-name:not(.sr-only) ~ * .spec-editor .spec-editor-content > h1:first-child {
+  color: var(--text-secondary);
+  font-size: var(--fs-label);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+/* ── the tree ─────────────────────────────────────────────────────────────── */
+.document-tree {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .0625rem;
+
+  & > li {
+    display: flex;
+    min-width: 0;
+    min-height: 1.75rem;
+    align-items: center;
+    gap: .375rem;
+    padding-inline-end: .5rem;
+    border-radius: .4375rem;
+    color: var(--text-secondary);
+    cursor: default;
+    font-size: var(--fs-label-sm);
+    outline: none;
+
+    & > span,
+    & > a { min-width: 0; flex: 1; overflow: hidden; padding-block: .25rem; text-overflow: ellipsis; white-space: nowrap; }
+    &:hover { background: var(--fill-hover); }
+    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &[aria-current=page] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
+    @media (forced-colors: active) { &[aria-current=page] { border: 1px solid Highlight; } }
+    @media (pointer: coarse) { min-height: 2.5rem; }
+  }
+}
+
+.document-tree-more {
+  display: inline-flex;
+  min-height: 1.75rem;
+  align-items: center;
+  gap: .375rem;
+  padding-inline: .375rem;
+  border-radius: .4375rem;
+  color: var(--text-secondary);
+  font-size: var(--fs-label-sm);
+
+  &:hover { background: var(--fill-hover); color: var(--foreground); }
+  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+}
+
+/* The features below it are not one tree with the rest yet (PGE-4). In so little room their names come first */
+.frame-tree-body [data-feature-tree-rows] {
+  & > li { gap: .25rem; padding-block: 0; }
+  & [data-spec-state] { display: none; }
+}
+
+/* On paper the text stands alone, at its whole length (print.css has the rules for every page) */
+@media print {
+  .project-page-whole,
+  .document-frame,
+  .frame-text,
+  .frame-scroll,
+  .frame-column {
+    position: static !important;
+    display: block !important;
+    max-width: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  .document-frame > :not(.frame-text),
+  .frame-bar,
+  .frame-foot { display: none !important; }
+}

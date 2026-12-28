@@ -30,6 +30,7 @@ import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
+import { uncoverText } from '../editor/document-frame'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { projectKeyOfPage } from '../features/ChangesPanel'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -260,6 +261,7 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
 /** The first mark at the end of the rule's line, in the middle of the page and focused. */
 function showInText(ruleId: string): void {
   const mark = document.querySelector<HTMLElement>(`[data-rule-mark="${CSS.escape(ruleId)}"]`)
+  if (mark) uncoverText()
   mark?.scrollIntoView({ block: 'center' })
   mark?.focus({ preventScroll: true })
 }

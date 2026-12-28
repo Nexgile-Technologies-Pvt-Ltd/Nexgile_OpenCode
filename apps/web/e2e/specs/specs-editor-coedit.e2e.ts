@@ -133,7 +133,8 @@ test('AC1: what one person types shows for the other within 500 ms (p95), with t
     range.setEndBefore(c)
     return range.toString().endsWith('q39z')
   }, team.owner.userId), 'the caret is right after the last text typed').toBe(true)
-  await expect(other.locator(`[data-presence-person="${team.owner.userId}"] [aria-label]`).first()).toHaveAttribute('aria-label', name)
+  const face = other.locator(`[data-presence-person="${team.owner.userId}"]`)
+  await expect(face.getByLabel(name, { exact: true }).or(face.getByText(name, { exact: true })).first()).toBeAttached()
 })
 
 test('AC2: after 2 minutes of typing by both, the stored Markdown is what both editors show and the untouched starter lines are byte-identical', async ({ page, browser, specsTeam }) => {

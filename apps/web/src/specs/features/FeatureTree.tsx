@@ -41,6 +41,8 @@ export interface FeatureTreeProps {
   now: number
   /** The left rail's navigator: no file names or times. */
   compact?: boolean
+  /** It scrolls to the row of the open page when it comes. False where it is the lower part of a tree that has that row above. */
+  isBroughtInSight?: boolean
   /** The page's own feature or spec (`aria-current="page"`). */
   currentFeatureId?: string | null
   currentSpecId?: string | null
@@ -87,7 +89,7 @@ function rowHref(row: TreeRow, orgSlug: string, projectKey: string): string {
 }
 
 export function FeatureTree(props: FeatureTreeProps) {
-  const { nodes, view, filter, orgSlug, projectKey, mayMove, label, now, compact = false, currentFeatureId = null, currentSpecId = null, selectedId = null, onSelect, onMove, askMove, request } = props
+  const { nodes, view, filter, orgSlug, projectKey, mayMove, label, now, compact = false, isBroughtInSight = compact, currentFeatureId = null, currentSpecId = null, selectedId = null, onSelect, onMove, askMove, request } = props
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const { day } = useVersionTimes()
@@ -135,10 +137,10 @@ export function FeatureTree(props: FeatureTreeProps) {
   // the rail shows its page's row
   const scrolled = useRef(false)
   useEffect(() => {
-    if (!compact || scrolled.current || !initial) return
+    if (!isBroughtInSight || scrolled.current || !initial) return
     scrolled.current = true
     items.current.get(initial)?.scrollIntoView?.({ block: 'nearest' })
-  }, [compact, initial])
+  }, [isBroughtInSight, initial])
 
   // the same sentence twice is said again (a screen reader skips a live region whose text did not change)
   const say = (text: string, tone: 'moved' | 'refused' = 'moved') => setAnnouncement((prev) => ({ text: prev.text === text ? `${text}\u00a0` : text, tone }))

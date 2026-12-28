@@ -20,6 +20,8 @@ const steps = (page: Page) => page.locator('.spec-steps')
 /** Where the page of the project begins: under the app's header (less than 0) once it opened further down. */
 const fromTop = (page: Page) => page.locator('[data-project-page]').evaluate((element) => element.getBoundingClientRect().top - document.querySelector('.shell-header')!.getBoundingClientRect().bottom)
 const title = (page: Page) => page.getByRole('heading', { level: 1 })
+/** The new screens (PGE-1): the text begins with the name, right under the bar; the steps are in the panel beside it. */
+const isInFrame = (page: Page) => page.locator('[data-document-frame]').isVisible()
 
 test('a spec and a design open at their first line: under the title on a desktop, under the steps on a phone', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
@@ -31,7 +33,7 @@ test('a spec and a design open at their first line: under the title on a desktop
     const phone = size.width < 700
     await page.setViewportSize(size)
     await openSpec(page, team, spec.project.key, spec.spec.slug, 'requirements')
-    for (const kind of ['requirements', 'tasks']) {
+    for (const kind of (await isInFrame(page)) ? [] : ['requirements', 'tasks']) {
       if (kind === 'tasks') await page.locator('[data-document-tab="tasks"]').click()
       await expect(page.locator(`[data-spec-document="${kind}"]`)).toBeVisible()
       await expect(firstLine(page)).toBeInViewport({ ratio: 1 })
@@ -43,6 +45,11 @@ test('a spec and a design open at their first line: under the title on a desktop
         await expect(title(page).first()).toBeInViewport({ ratio: 1 })
       }
     }
+    if (await isInFrame(page)) {
+      await expect(firstLine(page)).toBeInViewport({ ratio: 1 })
+      await expect(title(page).first()).toBeInViewport({ ratio: 1 })
+      expect(await fromTop(page)).toBeGreaterThanOrEqual(0)
+    }
     // nothing of the page is wider than the window
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width)
 
@@ -53,7 +60,7 @@ test('a spec and a design open at their first line: under the title on a desktop
 
   // on the phone the way up is a scroll, and the page stays there
   await openSpec(page, team, spec.project.key, spec.spec.slug, 'requirements')
-  await expect.poll(() => fromTop(page)).toBeLessThan(0)
+  if (!(await isInFrame(page))) await expect.poll(() => fromTop(page)).toBeLessThan(0)
   await page.mouse.move(195, 420)
   await page.mouse.wheel(0, -4_000)
   await expect(title(page).first()).toBeInViewport()

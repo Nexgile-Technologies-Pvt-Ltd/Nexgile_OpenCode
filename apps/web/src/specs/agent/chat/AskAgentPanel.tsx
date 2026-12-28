@@ -65,6 +65,7 @@ import { announceThreadJump } from '../../search/jump'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import { driftCardAnswer, useDriftOffer } from '../../automations/drift-offer'
 import { DriftOfferCard } from '../../automations/DriftOffer'
+import { uncoverText } from '../../editor/document-frame'
 import type { SpecDocumentContext } from '../../editor/registries'
 import { HeldTexts } from '../../restricted/HeldTexts'
 import { AgentChangesBox } from './AgentChangesBox'
@@ -1852,5 +1853,6 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
 export function scrollToCitedHeading(ctx: Pick<SpecDocumentContext, 'documentId' | 'editor'>, citation: Extract<AgentChatCitation, { kind: 'doc' }>): boolean {
   const editor = ctx.editor
   if (citation.documentId !== ctx.documentId || !editor || editor.isDestroyed || !citation.blockId) return false
+  uncoverText()
   return moveToHeading(editor, citation.blockId, { focus: true })
 }

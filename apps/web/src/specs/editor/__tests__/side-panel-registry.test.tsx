@@ -155,6 +155,10 @@ describe('opening a tab from an action (SAG-01)', () => {
     showSpecSidePanel('comments', { isQuiet: true })
     render(createElement(Probe))
     expect(seen!).toEqual({ id: 'comments', seq: first.seq + 2, isQuiet: true })
+    // PGE-1: a link to a comment asks for the tab, not the person
+    showSpecSidePanel('comments', { isByLink: true })
+    render(createElement(Probe))
+    expect(seen!).toEqual({ id: 'comments', seq: first.seq + 3, isQuiet: false, isByLink: true })
   })
 })
 

@@ -3,6 +3,19 @@
   container: agent-drawer / inline-size;
 }
 
+/* In the panel of a document page (DocumentFrame.tsx): above that panel, which can lie over the text, and below a side sheet */
+.agent-drawer-seated {
+  position: absolute;
+  z-index: 40;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--foreground);
+
+  &[hidden] { display: none; }
+}
+
 [data-agent-drawer] [data-agent-chat],
 [data-agent-drawer] [data-chat-column] {
   gap: .75rem;

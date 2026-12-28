@@ -75,6 +75,13 @@ export function outlineOf(doc: ProseMirrorNode): OutlineEntry[] {
   return entries
 }
 
+/** The words of the level 1 heading that the document begins with, or null; undefined while there is no text yet. */
+export function firstHeadingOf(doc: ProseMirrorNode): string | null | undefined {
+  const first = doc.firstChild
+  if (!first || (doc.childCount === 1 && first.content.size === 0)) return undefined
+  return first.type.name === N.heading && Number(first.attrs.level) === 1 ? headingText(first).trim() : null
+}
+
 /** The heading a position is under (the nearest one before it), or null before the first. */
 export function sectionAt(outline: readonly OutlineEntry[], pos: number): string | null {
   let found: string | null = null

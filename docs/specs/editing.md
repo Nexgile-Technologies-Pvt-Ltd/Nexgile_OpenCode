@@ -25,6 +25,24 @@ A spec document opens at `/o/<org>/specs/<project>/s/<spec>/<document>` (for exa
 shows, from top to bottom: the mode picker, the status line, the people in the document, any banner, the document
 itself, and beside it the outline (one entry per heading; choosing one puts the cursor there) and the side panels.
 
+### The page on the new screens
+
+With the new screens (the switch `specs.new_screens`, plan #1848) a spec, its contracts, its plan and what it touches are shown in a
+page of three parts beside the project's menu. The page itself does not scroll, each part does (`editor/DocumentFrame.tsx`):
+
+- **The tree**: everything written in the project, with the document that is open marked, and the search above it.
+- **The text**: one line with the name, the state, a fact and the people who are here, and below it the document, beginning
+  with its name. What has to stay in sight (no connection, text that is not saved, suggestions to review) is below the text.
+- **The panel**: the tab **Agent**, and the tab **This page** with the steps and approvals, the mode picker, the tools, the outline, the
+  side panels and the place of the document.
+
+The widths of the tree (180 to 400 pixels) and of the panel (280 to 640), and what is folded, are remembered for each person in the browser.
+Drag an edge, or use the arrow keys on it; press it twice for the width it had at first. Beside the menu, under 1180 pixels the
+tree folds by itself, under 860 the panel too: both then open over the text, and on a phone each as a page of its own.
+
+F6 goes from the tree to the text to the panel and round, Shift+F6 back. Alt+J opens and closes the agent, and Escape closes what lies
+over the text. Paper gets the text and nothing else.
+
 ### Modes
 
 | Mode | What it does | Who gets it |

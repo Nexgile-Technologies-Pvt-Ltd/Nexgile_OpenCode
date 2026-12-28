@@ -25,7 +25,7 @@ import { formatList } from '../../format'
 import { nameProps } from '../../shell/display'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
-import { agentShortcutLabel, framePageOf, setAgentProject, toggleAgentDrawer, useAgentDrawer, useAgentDrawerOpenHere } from '../agent/chat/drawer-state'
+import { agentShortcutLabel, DRAWER_FROM_START_IN_PAGE_MIN_PX, framePageOf, setAgentProject, toggleAgentDrawer, useAgentDrawer, useAgentDrawerOpenHere } from '../agent/chat/drawer-state'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { PROJECT_TITLE } from '../../pages/page-headings'
 import { usePageHeadingFocus } from '../../shell/page-heading'
@@ -61,11 +61,13 @@ interface FrameProps {
   band?: ReactNode
   specDetails?: boolean
   loading?: boolean
+  /** PGE-1: the page is a `DocumentFrame`, which uses all of the room beside the side menu and has a bar and a heading of its own. */
+  whole?: boolean
   /** UIK-1: the page's `PageBar` on the new screens, in the place of the name, the key, the role, the search and the agent's button. */
   bar?: ReactNode
 }
 
-export function ProjectFrame({ orgSlug, project, current, title, children, band, specDetails = false, loading = false, bar }: FrameProps) {
+export function ProjectFrame({ orgSlug, project, current, title, children, band, specDetails = false, loading = false, whole = false, bar }: FrameProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const org = useOptionalCurrentOrg()
@@ -84,21 +86,24 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
   const drawer = useAgentDrawer()
   const withDrawer = org !== null && current !== 'ask' && !agentOff
   // DOC-7: beside the specification the agent is there from the start, on a wide screen
-  useAgentDrawerOpenHere(loading || !withDrawer ? null : current === 'specs')
+  useAgentDrawerOpenHere((loading && !whole) || !withDrawer ? null : current === 'specs', whole ? DRAWER_FROM_START_IN_PAGE_MIN_PX : undefined)
   // AGT-6: a role that may comment may share a chat on a work item
   const canShare = project.allowed.includes('document.comment') && !part
   const canWrite = projectAllows(project, 'document.edit') && !part
-  useEffect(() => {
-    if (loading) return
+  // PGE-1: while the next document is read its tree and its agent stand there already
+  const isAgentAway = loading && !whole
+  useBeforePaint(() => {
+    if (isAgentAway) return
     if (!withDrawer) {
       setAgentProject(null, null)
       return
     }
     setAgentProject({ orgId: org.orgId, orgSlug, projectId: project.id, projectKey: project.key, canShare, canWrite, part }, page ? { context: { kind: 'page', page }, label: pageLabel } : null)
-  }, [loading, withDrawer, org?.orgId, orgSlug, project.id, project.key, canShare, canWrite, part, page, pageLabel])
-  useEffect(() => {
-    if (!loading) return () => setAgentProject(null, null)
-  }, [loading])
+  }, [isAgentAway, withDrawer, org?.orgId, orgSlug, project.id, project.key, canShare, canWrite, part, page, pageLabel])
+  useBeforePaint(() => {
+    if (!isAgentAway) return () => setAgentProject(null, null)
+  }, [isAgentAway])
+  if (whole) return <div className="project-page-whole" data-project-page={project.key}>{children}</div>
   return (
     <div className={SPECS_PAGE} data-project-page={project.key} data-spec-details={specDetails ? '' : undefined}>
       <header className="specs-project-header" data-bar={newScreens ? '' : undefined}>
@@ -231,6 +236,18 @@ function ProjectTabs({ orgSlug, project, current, tabs, isPlace }: { orgSlug: st
         </ul>
       </nav>
     </div>
+  )
+}
+
+/** PGE-1: what a page says of the project under its name, for the panel of a `whole` page. */
+export function ProjectNotes({ orgSlug, project }: { orgSlug: string; project: SpecProjectDetail }) {
+  const org = useOptionalCurrentOrg()
+  return (
+    <>
+      {project.switchedOff && <SwitchedOffNote orgSlug={orgSlug} switchedOff={project.switchedOff} />}
+      {project.areas && <PartNote areas={project.areas} />}
+      {project.guest && org && <GuestNote orgId={org.orgId} projectId={project.id} />}
+    </>
   )
 }
 

@@ -30,7 +30,7 @@ import { en } from '../support/session-checks.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 import { goToProjectTab } from './support/project-tabs.ts'
-import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, showThisPage, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -92,8 +92,20 @@ async function questionsOf(team: SpecsTeam, email: string, chatId: string): Prom
   return detail.messages.filter((m) => m.role === 'person')
 }
 
+/** On a document's page of the new screens (PGE-1) the drawer lies in the panel, whose tab Agent is its button. */
+const agentTab = (page: Page) => page.locator('[data-frame-tab="agent"]')
+
 /** The drawer opens from the button with the focus in the question box; Escape closes it and gives the focus back. */
 async function opensAndCloses(page: Page, what: string): Promise<void> {
+  if (await agentTab(page).isVisible()) {
+    await agentTab(page).click()
+    await expect(drawer(page), `the drawer on ${what}`).toBeVisible()
+    await expect(agentTab(page)).toHaveAttribute('aria-selected', 'true')
+    await showThisPage(page)
+    await expect(drawer(page)).toHaveCount(0)
+    await opensAndClosesByKey(page, what)
+    return
+  }
   await toggle(page).click()
   await expect(drawer(page), `the drawer on ${what}`).toBeVisible()
   await expect(question(page), `the question box is focused on ${what}`).toBeFocused()
@@ -102,6 +114,10 @@ async function opensAndCloses(page: Page, what: string): Promise<void> {
   await expect(drawer(page)).toHaveCount(0)
   await expect(toggle(page), `the focus is back on ${what}`).toBeFocused()
   await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false')
+  await opensAndClosesByKey(page, what)
+}
+
+async function opensAndClosesByKey(page: Page, what: string): Promise<void> {
   // Alt+J from the page opens it; pressed again in it, closes it
   await page.locator('body').evaluate((body) => {
     ;(document.activeElement as HTMLElement | null)?.blur()
@@ -128,15 +144,17 @@ test.describe('the agent drawer', () => {
     const page = team.people[VIEWER]!.page
     await page.setViewportSize({ width: 1440, height: 900 })
     const project = specsPaths.project(team.orgSlug, f.target.project.key)
-    const pages: Array<{ what: string; path: string; chip: string; label: string }> = [
-      { what: 'the work item table', path: `${project}/items`, chip: 'page', label: en('specs.project.tabs.items') },
+    // The tab of a page, or its place in the side menu of the new screens
+    const either = (tab: string, place: string) => new RegExp(`^(${en(tab)}|${en(place)})$`)
+    const pages: Array<{ what: string; path: string; chip: string; label: string | RegExp }> = [
+      { what: 'the work item table', path: `${project}/items`, chip: 'page', label: either('specs.project.tabs.items', 'specs.menu.place.work') },
       { what: 'a work item', path: `${project}/items/${f.item.key}`, chip: 'workItem', label: `${f.item.key} ${f.item.title}` },
       { what: 'the feedback inbox', path: `${project}/feedback`, chip: 'page', label: en('specs.project.tabs.feedback') },
       { what: 'a feedback item', path: `${project}/feedback/${f.feedback.key}`, chip: 'feedbackItem', label: `${f.feedback.key} ${f.feedback.title}` },
       { what: 'a theme', path: `${project}/feedback/themes/${f.theme.key}`, chip: 'theme', label: `${f.theme.key} ${f.theme.title}` },
       { what: 'the knowledge page', path: `${project}/knowledge`, chip: 'page', label: en('specs.project.tabs.knowledge') },
       { what: 'the product page', path: `${project}/product`, chip: 'page', label: en('specs.project.tabs.product') },
-      { what: 'the design page', path: `${project}/design`, chip: 'page', label: en('specs.project.tabs.design') },
+      { what: 'the design page', path: `${project}/design`, chip: 'page', label: either('specs.project.tabs.design', 'specs.menu.place.designs') },
       { what: 'the skills page', path: `${project}/skills`, chip: 'page', label: en('specs.project.tabs.skills') },
     ]
     for (const p of pages) {
@@ -152,13 +170,14 @@ test.describe('the agent drawer', () => {
     // the spec editor: the chip names the spec and the document; the button and Alt+J work there too
     await openDocument(page, team, f.target, 'requirements')
     await opensAndCloses(page, 'the spec editor')
-    await toggle(page).click()
+    if (await agentTab(page).isVisible()) await altJ(page)
+    else await toggle(page).click()
     await expect(chip(page)).toHaveAttribute('data-agent-chip', 'document')
     await expect(chip(page).locator('[data-agent-chip-label]')).toHaveText(en('specs.agent.drawer.specDocument', { spec: f.target.spec.title, document: 'Requirements' }))
     await expectNoSeriousViolations(page)
     await page.keyboard.press('Escape')
     // Alt+J with the focus on something of the page: the drawer, and Escape gives the focus back to it
-    const tab = page.locator('[data-project-tab="items"]')
+    const tab = page.locator('[data-project-tab="items"], .project-menu [data-place="items"]')
     await tab.focus()
     await altJ(page)
     await expect(question(page)).toBeFocused()
@@ -223,12 +242,13 @@ test.describe('the agent drawer', () => {
     await expect(cancel).toHaveCount(0, { timeout: 30_000 })
 
     // the editor: the selected passage with the heading it is under; the toolbar's Ask the agent opens the same drawer
-    await openDocument(page, team, f.target, 'requirements')
+    await openShown(page, team, specsPaths.spec(team.orgSlug, f.target.project.key, f.target.spec.slug, 'requirements'), page.locator('[data-editor-ready="true"]'))
     // still open after moving to another page, without taking the focus: Escape on the page leaves it open
     await expect(drawer(page)).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(drawer(page)).toBeVisible()
-    await drawer(page).locator('[data-agent-drawer-close]').click()
+    if (await agentTab(page).isVisible()) await showThisPage(page)
+    else await drawer(page).locator('[data-agent-drawer-close]').click()
     await expect(drawer(page)).toHaveCount(0)
     await selectText(page, 'lock the account for 10 minutes')
     await runDocumentAction(page, 'agent.chat')

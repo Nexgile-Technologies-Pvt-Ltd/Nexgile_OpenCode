@@ -20,6 +20,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import type { SpecsSearchResult } from '@nexgile/platform-client'
 import { navigateShell } from '../../shell/router'
+import { uncoverText } from '../editor/document-frame'
 import { markedWords } from './model'
 
 /** How long the block and the words stay highlighted. */
@@ -203,6 +204,7 @@ export function goToSearchBlock(editor: JumpEditor, block: number, words: readon
   const at = blockPosition(doc, block)
   if (at === null) return false
   const hits = wordRanges(doc, at, sectionEnd(doc, block), words)
+  uncoverText()
   const target = hits[0]?.from ?? Math.min(at + 1, doc.content.size)
   // the page's editor has the plugin from the start; another editor gets it here (and keeps it)
   if (!searchHighlightKey.get(editor.state)) editor.registerPlugin(searchHighlightPlugin())

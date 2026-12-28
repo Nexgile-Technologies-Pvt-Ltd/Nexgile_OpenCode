@@ -15,6 +15,8 @@
  * - UIK-2: below 1440 px there is no room for the drawer and a side sheet. The sheet folds the drawer to its edge
  *   (`foldAgentDrawer`) and gives it back when it closes; what was typed in it stays. That is no choice of the person, so
  *   it is not kept.
+ * - PGE-1: on a document's page of the new screens the drawer lies in the panel of that page (`setAgentSeat`), whose tabs
+ *   and edges stand in the place of the drawer's own.
  * - `openAgentDrawer` remembers where the focus was, so Escape and the close button give it back.
  *
  * The shortcut is Alt+J (⌥J on a Mac), which no browser of the policy keeps (docs/cloud/supported-browsers.md).
@@ -56,6 +58,14 @@ export interface AgentTarget {
   itemKey?: string
 }
 
+/** A place in the area of Specs, in CSS pixels from its upper left corner. */
+export interface AgentSeat {
+  top: number
+  left: number
+  width: number
+  height: number
+}
+
 export interface AgentDrawerState {
   project: AgentProject | null
   /** The frame's list page (ProjectFrame's tab). */
@@ -67,6 +77,8 @@ export interface AgentDrawerState {
   open: boolean
   /** UIK-2: open, and folded to the edge of the page while a side sheet needs the room. */
   folded: boolean
+  /** PGE-1: where it lies in the panel of a document's page; `hidden` while that panel shows something else. Null: it stands on its own. */
+  seat: AgentSeat | 'hidden' | null
   /** In CSS pixels, for screens 768 px and wider. */
   width: number
   /** Raised each time the drawer should put the focus in its question box. */
@@ -80,6 +92,8 @@ export const DRAWER_WIDTH = { min: 320, max: 720, initial: 400 } as const
 export const DRAWER_BESIDE_MIN_PX = 1280
 /** DOC-7: from this width the drawer stands open from the start on the pages of the specification: the page keeps the width of a laptop beside it. */
 export const DRAWER_FROM_START_MIN_PX = 1440
+/** PGE-1: the same on the page of a document, where the drawer is a part of the page and narrower. */
+export const DRAWER_FROM_START_IN_PAGE_MIN_PX = 1180
 /** UIK-2: from this width of the window the drawer and a side sheet stand beside each other. */
 export const DRAWER_WITH_SHEET_MIN_PX = 1440
 /** Below this width the drawer is a full-screen sheet. */
@@ -136,7 +150,7 @@ export function contextKey(context: AgentChatMessageContext | null | undefined):
 }
 
 const kept = readKept()
-let state: AgentDrawerState = { project: null, frame: null, target: null, removed: null, open: kept.open, folded: false, width: kept.width, focusRequest: 0, newChatRequest: 0 }
+let state: AgentDrawerState = { project: null, frame: null, target: null, removed: null, open: kept.open, folded: false, seat: null, width: kept.width, focusRequest: 0, newChatRequest: 0 }
 const listeners = new Set<() => void>()
 /** Where the focus was when the drawer opened (given back when it closes). */
 let returnFocus: HTMLElement | null = null
@@ -229,14 +243,15 @@ let isOpenForPage = false
  * never opened or closed the drawer in this browser it stands open beside the specification, on a screen that has the room, and closes
  * on the project's other pages. Nothing is kept of that, so the choice stays theirs.
  */
-export function useAgentDrawerOpenHere(here: boolean | null): void {
+export function useAgentDrawerOpenHere(here: boolean | null, from: number = DRAWER_FROM_START_MIN_PX): void {
   useEffect(() => {
-    if (here !== null) openForPage(here, window.innerWidth)
-  }, [here])
+    if (here !== null) openForPage(here, window.innerWidth, hasChosen(), from)
+  }, [here, from])
 }
 
-export function openForPage(here: boolean, screenWidth: number, chosen: boolean = hasChosen()): void {
-  if (here && !chosen && !state.open && screenWidth >= DRAWER_FROM_START_MIN_PX) {
+/** `from`: the least width of the window for it. */
+export function openForPage(here: boolean, screenWidth: number, chosen: boolean = hasChosen(), from: number = DRAWER_FROM_START_MIN_PX): void {
+  if (here && !chosen && !state.open && screenWidth >= from) {
     isOpenForPage = true
     set({ open: true })
   } else if (!here && isOpenForPage) {
@@ -252,6 +267,19 @@ export function openAgentDrawer(opts: { from?: Element | null } = {}): void {
   if (typeof HTMLElement !== 'undefined' && from instanceof HTMLElement && !from.closest('[data-agent-drawer]')) returnFocus = from
   keep(true, state.width)
   set({ open: true, folded: false, focusRequest: state.focusRequest + 1 })
+}
+
+/** PGE-1: its tab was chosen: it opens, and the focus stays on the tab. */
+export function showAgentDrawer(): void {
+  keep(true, state.width)
+  set({ open: true, folded: false })
+}
+
+/** PGE-1: the page of a document says where the drawer lies; null when that page goes. */
+export function setAgentSeat(seat: AgentDrawerState['seat']): void {
+  const was = state.seat
+  if (was === seat || (was !== null && seat !== null && typeof was === 'object' && typeof seat === 'object' && was.top === seat.top && was.left === seat.left && was.width === seat.width && was.height === seat.height)) return
+  set({ seat })
 }
 
 /** Closes the drawer (an answer that streams goes on) and gives the focus back to where it was, when it still is. */
@@ -294,7 +322,8 @@ export function startAgentChat(opts: { from?: Element | null } = {}): void {
 }
 
 export function toggleAgentDrawer(opts: { from?: Element | null } = {}): void {
-  if (state.open && !state.folded) closeAgentDrawer()
+  // PGE-1: open, and behind the other tab of the panel or folded with it: then it is asked for, not sent away
+  if (state.open && !state.folded && state.seat !== 'hidden') closeAgentDrawer()
   else openAgentDrawer(opts)
 }
 
@@ -350,6 +379,6 @@ export function resetAgentDrawer(): void {
   returnFocus = null
   isOpenForPage = false
   // the drawer remembers the last new-chat request it answered: the count goes on
-  state = { project: null, frame: null, target: null, removed: null, open: k.open, folded: false, width: k.width, focusRequest: 0, newChatRequest: state.newChatRequest }
+  state = { project: null, frame: null, target: null, removed: null, open: k.open, folded: false, seat: null, width: k.width, focusRequest: 0, newChatRequest: state.newChatRequest }
   for (const listener of [...listeners]) listener()
 }

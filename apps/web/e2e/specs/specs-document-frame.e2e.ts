@@ -1,0 +1,623 @@
+/**
+ * PGE-1 (#1876): the page of a document with the new screens (`setNewScreens`): tree, text and panel.
+ *
+ * - The first line of the text stands above 160 pixels at 1440×900, with the agent open and closed. Tree, text and panel
+ *   scroll by themselves, the bar stays, the page does not scroll. Nothing jumps while the parts load (CLS).
+ * - Edges move with the mouse and the arrow keys. Widths, what is folded and how far the tree was scrolled are the same after a
+ *   reload and on the next document; tree and agent stand there all the way from one document to the next.
+ * - F6 goes from part to part. Escape and the fold buttons give the focus back, never to nothing.
+ * - The search of the project stands over the tree; its keys open a folded tree, and a result in the same document leads to its place.
+ * - Under 1180 pixels beside the menu the tree folds by itself, under 860 the panel. Both open over the text; on a phone as a page of their own.
+ *   Nothing is wider than the window down to 320 pixels, nor with a wide table, a picture of 4,000 pixels or text from
+ *   right to left.
+ * - A link to a criterion opens the document with it in view and marked, a link to a comment with the comment beside the text.
+ * - Two people write in one document, one of them goes offline and comes back: nothing is lost, and it is said in the page.
+ * - A Viewer has no tools to write and the text at the same place; an approved document says so; an empty one can be written.
+ * - The tree cannot be read: it says so with Try again, and the text is there. Slow answers: the parts wait, each at its place.
+ * - On paper there is the text and nothing else, all of it.
+ * - With the switch off it is the page of before.
+ * - axe finds nothing serious, light and dark, with each tab, over the text and on a phone.
+ */
+import type { Page } from '@playwright/test'
+import { pdfFile } from '../../../platform-api/src/doc-files/__tests__/pdf-files.ts'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { OFFLINE_ERRORS } from '../support/guards.ts'
+import { en } from '../support/session-checks.ts'
+import { firstTextLine } from './support/measure.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { caretAtEndOf, collabStatus, documentText, editorContent, lockDocument, offlineCopySaved, seedDocument, untilStored } from './support/spec-editor.ts'
+
+const EDDIE = 'editor@acme.test'
+const VICTOR = 'viewer@acme.test'
+const TEAM = [{ email: EDDIE, orgRole: 'editor' as const }, { email: VICTOR, orgRole: 'viewer' as const }]
+
+const frame = (page: Page) => page.locator('[data-document-frame]')
+const tree = (page: Page) => page.locator('nav[data-frame-part="tree"]')
+const panel = (page: Page) => page.locator('.frame-panel')
+const scroller = (page: Page) => page.locator('[data-frame-scroll]')
+const tab = (page: Page, name: 'agent' | 'page') => page.locator(`[data-frame-tab="${name}"]`)
+const edge = (page: Page, part: 'tree' | 'panel') => page.locator(`[data-frame-separator="${part}"]`)
+const drawer = (page: Page) => page.locator('[data-agent-drawer]')
+const name = (page: Page) => page.locator('[data-document-name]')
+const ready = (page: Page) => page.locator('[data-editor-ready="true"]')
+const inTree = (page: Page, title: string) => page.locator('.document-tree').getByRole('link', { name: title })
+const width = async (page: Page, part: 'tree' | 'panel') => Number(await edge(page, part).getAttribute('aria-valuenow'))
+/** Makes the window as wide as the page has to be: beside it stands the project's menu, which folds by itself. */
+async function setFrameWidth(page: Page, wide: number, height = 800): Promise<void> {
+  await page.setViewportSize({ width: wide, height })
+  await expect.poll(async () => {
+    const less = wide - (await frame(page).evaluate((element) => element.clientWidth))
+    if (less !== 0) await page.setViewportSize({ width: page.viewportSize()!.width + less, height })
+    return less
+  }, { message: `the page ${wide} pixels wide` }).toBe(0)
+}
+const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+/** What has the focus, as the tests name it. */
+const focused = (page: Page) => page.evaluate(() => {
+  const at = document.activeElement
+  if (!at || at === document.body) return 'nothing'
+  if (at.closest('[data-agent-drawer]')) return 'agent'
+  const { dataset } = at as HTMLElement
+  return at.getAttribute('role') === 'treeitem' ? 'row of the tree' : dataset.frameTab ? `tab ${dataset.frameTab}` : 'frameOpenTree' in dataset ? 'open the tree' : dataset.frameOpen ? `open ${dataset.frameOpen}` : 'specEditorContent' in dataset || 'frameScroll' in dataset ? 'text' : at.outerHTML.slice(0, 80)
+})
+
+const criterion = (n: number, k: number) => `WHEN customer ${n} asks for part ${k} THE SYSTEM SHALL answer with part ${k} of order ${n}`
+/** `count` requirements with four criteria each. */
+const requirements = (count: number) => `# Requirements Document\n\n## Introduction\n\nWhat the shop keeps of a basket.\n\n## Requirements\n\n${Array.from({ length: count }, (_, i) => `### Requirement ${i + 1}: Part ${i + 1} of the shop\n\n**User Story:** As a customer, I want part ${i + 1}, so that I need not search.\n\n#### Acceptance Criteria\n\n${[1, 2, 3, 4].map((k) => `${k}. ${criterion(i + 1, k)}`).join('\n')}\n`).join('\n')}`
+
+interface Shop {
+  team: SpecsTeam
+  projectId: string
+  /** The spec with the text, and the one after it in the tree. */
+  spec: { id: string; slug: string; documents: Record<string, string> }
+  next: { slug: string; title: string }
+  url(document?: string, query?: string): string
+}
+
+/** A project with the new screens and a few specs; the first one's requirements hold `text`. */
+async function shop(team: SpecsTeam, text = requirements(12)): Promise<Shop> {
+  const project = await createProject(team, { name: 'Storefront checkout', key: 'SHOP' })
+  await addProjectMember(team, project.id, EDDIE, 'editor')
+  await addProjectMember(team, project.id, VICTOR, 'viewer')
+  const spec = await createSpec(team, project.id, { name: 'Saved basket', type: 'feature' })
+  const next = await createSpec(team, project.id, { name: 'Basket merge', type: 'feature' })
+  for (const title of ['Card payment', 'Delivery address', 'Order confirmation', 'Gift cards', 'Returns', 'Search', 'Invoices', 'Stock', 'Vouchers']) await createSpec(team, project.id, { name: title, type: 'feature' })
+  const documents = Object.fromEntries(spec.documents.map((d) => [d.kind, d.id]))
+  await seedDocument(team, documents.requirements!, text)
+  await setNewScreens(team, true)
+  return { team, projectId: project.id, spec: { id: spec.id, slug: spec.slug, documents }, next: { slug: next.slug, title: 'Basket merge' }, url: (document = 'requirements', query = '') => `${specsPaths.spec(team.orgSlug, 'SHOP', spec.slug, document)}${query}` }
+}
+
+/** Sums up what moves without anybody pressing anything, from the first drawing on. */
+async function watchShifts(page: Page): Promise<() => Promise<number>> {
+  await page.addInitScript(() => {
+    const seen = { value: 0 }
+    ;(window as unknown as { __shifts: typeof seen }).__shifts = seen
+    new PerformanceObserver((entries) => {
+      for (const entry of entries.getEntries() as unknown as { value: number; hadRecentInput: boolean }[]) if (!entry.hadRecentInput) seen.value += entry.value
+    }).observe({ type: 'layout-shift', buffered: true })
+  })
+  return () => page.evaluate(() => (window as unknown as { __shifts: { value: number } }).__shifts.value)
+}
+
+test.describe('the page of a document', () => {
+  test('the text comes first: its first line above 160 pixels, three parts that scroll by themselves, and nothing jumps', async ({ page, browser, browserName, specsTeam }) => {
+    test.setTimeout(180_000)
+    const { team, url } = await shop(await specsTeam(browser, TEAM))
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const shifts = await watchShifts(page)
+    await openShown(page, team, url(), ready(page))
+    await expect(editorContent(page)).toContainText(criterion(12, 4))
+
+    // Nobody chose anything yet: the agent is open beside a document
+    await expect(tab(page, 'agent')).toHaveAttribute('aria-selected', 'true')
+    await expect(drawer(page)).toBeVisible()
+    const withAgent = await firstTextLine(page, '[data-spec-page]')
+    expect(withAgent.text).toBe('Saved basket')
+    expect(withAgent.top).toBeLessThan(160)
+    expect(await width(page, 'tree')).toBe(206)
+    expect(await width(page, 'panel')).toBe(296)
+    if (browserName === 'chromium') expect(await shifts()).toBeLessThan(0.05)
+    await expectNoSeriousViolations(page)
+
+    await page.locator('[data-frame-close-panel]').click()
+    await expect(drawer(page)).toHaveCount(0)
+    await expect(page.locator('[data-frame-edge]')).toBeVisible()
+    expect((await firstTextLine(page, '[data-spec-page]')).top).toBeLessThan(160)
+
+    // Each part scrolls, and takes nothing with it
+    await page.locator('[data-frame-open="page"]').click()
+    await page.locator('[data-outline]').waitFor()
+    const parts = ['.frame-tree-body', '[data-frame-scroll]', '[data-frame-page]']
+    const tops = () => page.evaluate((of) => [...of.map((one) => document.querySelector(one)!.scrollTop), document.querySelector('main')!.scrollTop, document.documentElement.scrollTop], parts)
+    await page.setViewportSize({ width: 1440, height: 420 })
+    const bar = await page.locator('.page-bar').boundingBox()
+    for (const [n, part] of parts.entries()) {
+      await page.locator(part).evaluate((element) => element.scrollTo(0, 0))
+      await page.locator(part).hover({ position: { x: 60, y: 60 } })
+      await page.mouse.wheel(0, 90)
+      await expect.poll(async () => (await tops())[n], { message: `${part} scrolls` }).toBeGreaterThan(0)
+      const [first, second, third, ...around] = await tops()
+      expect([first, second, third].filter((top, at) => at > n && top! > 0), `what ${part} took with it`).toEqual([])
+      expect(around, 'the page itself').toEqual([0, 0])
+    }
+    // Down at the end of the text the wheel does not go on with the page
+    await scroller(page).evaluate((element) => element.scrollTo(0, element.scrollHeight))
+    await scroller(page).hover()
+    await page.mouse.wheel(0, 400)
+    expect((await tops()).slice(3)).toEqual([0, 0])
+    expect(await page.locator('.page-bar').boundingBox()).toEqual(bar)
+    await expect(editorContent(page).getByText(criterion(12, 4))).toBeInViewport()
+  })
+
+  test('widths and folded parts stay: after a reload, and on the next document, where tree and agent stand all the way', async ({ page, browser, specsTeam }) => {
+    test.setTimeout(180_000)
+    const { team, url, next } = await shop(await specsTeam(browser, TEAM))
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openShown(page, team, url(), ready(page))
+    await setFrameWidth(page, 1440, 900)
+    await expect(inTree(page, 'Saved basket')).toBeVisible()
+    await expect(page.locator('.document-tree [aria-current="page"]')).toHaveText('Saved basket')
+
+    // With the keys
+    await edge(page, 'tree').focus()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    expect(await width(page, 'tree')).toBe(238)
+    await page.keyboard.press('ArrowLeft')
+    expect(await width(page, 'tree')).toBe(222)
+    await page.keyboard.press('Home')
+    expect(await width(page, 'tree')).toBe(180)
+    await page.keyboard.press('End')
+    expect(await width(page, 'tree')).toBe(400)
+    await edge(page, 'panel').focus()
+    await page.keyboard.press('ArrowLeft')
+    expect(await width(page, 'panel')).toBe(312)
+    // With the mouse: a drag that goes too far stops at the limit
+    const drag = async (part: 'tree' | 'panel', by: number) => {
+      const box = (await edge(page, part).boundingBox())!
+      await page.mouse.move(box.x + 4, box.y + 200)
+      await page.mouse.down()
+      await page.mouse.move(box.x + 4 + by, box.y + 240, { steps: 6 })
+      await page.mouse.up()
+    }
+    await drag('tree', -120)
+    expect(await width(page, 'tree')).toBe(280)
+    await drag('panel', -2_000)
+    const widest = await width(page, 'panel')
+    expect((await page.locator('.frame-text').boundingBox())!.width).toBeGreaterThanOrEqual(480)
+    expect(widest).toBe(640)
+    await edge(page, 'panel').dblclick()
+    expect(await width(page, 'panel')).toBe(296)
+    await drag('panel', -104)
+    expect(await width(page, 'panel')).toBe(400)
+
+    // The next document: what is beside the text does not go away for a moment
+    await page.evaluate(() => {
+      const gone: string[] = []
+      ;(window as unknown as { __gone: string[] }).__gone = gone
+      const look = () => {
+        for (const part of ['[data-document-frame]', '.document-tree > li', '[data-agent-drawer]']) if (!document.querySelector(part) && !gone.includes(part)) gone.push(part)
+        requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    })
+    await inTree(page, next.title).click()
+    await expect(name(page)).toHaveText(next.title)
+    await expect(ready(page)).toBeVisible()
+    await expect(name(page)).toBeFocused()
+    expect(await page.evaluate(() => (window as unknown as { __gone: string[] }).__gone)).toEqual([])
+    expect([await width(page, 'tree'), await width(page, 'panel')]).toEqual([280, 400])
+    await expect(page.locator('.document-tree [aria-current="page"]')).toHaveText(next.title)
+    await expect(drawer(page)).toBeVisible()
+
+    // Folded, and folded still
+    await page.locator('[data-frame-close-tree]').click()
+    await expect(tree(page)).toBeHidden()
+    await expect.poll(() => focused(page)).toBe('open the tree')
+    await page.locator('[data-frame-close-panel]').click()
+    await expect(panel(page)).toBeHidden()
+    await expect.poll(() => focused(page)).toBe('open agent')
+    await reloadShown(page, team, ready(page))
+    await expect(tree(page)).toBeHidden()
+    await expect(panel(page)).toBeHidden()
+    await expect(page.locator('[data-frame-edge]')).toBeVisible()
+    const second = await page.context().newPage()
+    await second.setViewportSize({ width: 1440, height: 900 })
+    await second.goto(url('design'))
+    await expect(ready(second)).toBeVisible({ timeout: 30_000 })
+    await expect(tree(second)).toBeHidden()
+    await expect(panel(second)).toBeHidden()
+    await second.locator('[data-frame-open-tree]').click()
+    expect(await width(second, 'tree')).toBe(280)
+    await second.close()
+  })
+
+  test('the keyboard: F6 from part to part, the tabs, Alt+J and Escape, and the focus is never lost', async ({ page, browser, specsTeam }) => {
+    test.setTimeout(180_000)
+    const { team, url } = await shop(await specsTeam(browser, TEAM))
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openShown(page, team, url(), ready(page))
+    await expect(inTree(page, 'Saved basket')).toBeVisible()
+    await expect(name(page)).toBeFocused()
+
+    const round = async (keys: string, stops: string[]) => {
+      for (const stop of stops) {
+        await page.keyboard.press(keys)
+        await expect.poll(() => focused(page), { message: keys }).toBe(stop)
+      }
+    }
+    await round('F6', ['tab agent', 'row of the tree', 'text', 'tab agent'])
+    await round('Shift+F6', ['text', 'row of the tree', 'tab agent'])
+    // The tabs as tabs: the arrows choose
+    await round('ArrowRight', ['tab page'])
+    await expect(drawer(page)).toHaveCount(0)
+    await round('ArrowRight', ['tab agent'])
+    await expect(drawer(page)).toBeVisible()
+    await round('End', ['tab page'])
+    // Alt+J opens the agent with the focus in it, and gives both back
+    await round('Alt+j', ['agent'])
+    await round('Escape', ['tab page'])
+    await expect(tab(page, 'page')).toHaveAttribute('aria-selected', 'true')
+    // The tree: the arrows go through it, Enter opens
+    await round('F6', ['row of the tree'])
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowUp')
+    expect(await focused(page)).toBe('row of the tree')
+
+    // Without room: over the text, and Escape gives the focus to the button that opened it
+    await page.setViewportSize({ width: 820, height: 800 })
+    await expect(tree(page)).toBeHidden()
+    await expect(panel(page)).toBeHidden()
+    await page.locator('[data-frame-open-tree]').press('Enter')
+    await expect.poll(() => focused(page)).toBe('row of the tree')
+    await round('Escape', ['open the tree'])
+    await page.locator('[data-frame-open="page"]').press('Enter')
+    await expect.poll(() => focused(page)).toBe('tab page')
+    await round('Escape', ['open page'])
+    await round('Alt+j', ['agent'])
+    await round('Escape', ['open page'])
+    await expect(panel(page)).toBeHidden()
+  })
+
+  test('without room the parts fold by themselves and open over the text; on a phone as pages of their own', async ({ page, browser, specsTeam }) => {
+    test.setTimeout(240_000)
+    const { team, url, next } = await shop(await specsTeam(browser, TEAM))
+    await page.setViewportSize({ width: 2560, height: 1200 })
+    await openShown(page, team, url(), ready(page))
+    const column = () => page.locator('[data-spec-page]').evaluate((element) => Math.round(element.getBoundingClientRect().width))
+    const isThere = async () => [await tree(page).isVisible(), await panel(page).isVisible()]
+    // Lines that can be read, however wide the window is
+    expect(await column()).toBe(720)
+    for (const [size, there] of [[1440, [true, true]], [1180, [true, true]], [1179, [false, true]], [900, [false, true]], [860, [false, true]], [859, [false, false]], [641, [false, false]], [390, [false, false]], [320, [false, false]]] as const) {
+      await setFrameWidth(page, size)
+      await expect.poll(isThere, { message: `tree and panel at ${size}` }).toEqual(there)
+      expect(await sideways(page), `wider than ${size}`).toBeLessThanOrEqual(0)
+      if (size > 640) expect((await page.locator('.frame-text').boundingBox())!.width, `the text at ${size}`).toBeGreaterThanOrEqual(480)
+    }
+    // What folded by itself is no choice: with room all is back
+    await page.setViewportSize({ width: 1440, height: 800 })
+    await expect.poll(isThere).toEqual([true, true])
+
+    // Over the text: a press beside the tree folds it, the text did not move for it
+    await page.setViewportSize({ width: 900, height: 800 })
+    const before = await page.locator('.frame-text').boundingBox()
+    await page.locator('[data-frame-open-tree]').click()
+    await expect(tree(page)).toBeVisible()
+    expect(await page.locator('.frame-text').boundingBox()).toEqual(before)
+    await editorContent(page).click({ position: { x: 400, y: 60 } })
+    await expect(tree(page)).toBeHidden()
+
+    // A phone: every part is the whole page, closes with a button, and what is behind it cannot be reached
+    await page.setViewportSize({ width: 390, height: 844 })
+    expect((await firstTextLine(page, '[data-spec-page]')).text).toBe('Saved basket')
+    await page.locator('.frame-bar [data-frame-open]').click()
+    await expect(panel(page)).toBeVisible()
+    expect((await panel(page).boundingBox())!.width).toBe(390)
+    await expect(page.locator('.frame-text')).toHaveAttribute('inert', '')
+    await tab(page, 'page').click()
+    await page.locator('[data-mode="viewing"]').scrollIntoViewIfNeeded()
+    await expectNoSeriousViolations(page)
+    await page.locator('[data-frame-close-panel]').click()
+    await expect(panel(page)).toBeHidden()
+    await expect(page.locator('.frame-text')).not.toHaveAttribute('inert', '')
+    // What leads to a place in the text uncovers it: a line of the outline
+    await page.locator('.frame-bar [data-frame-open]').click()
+    await page.locator('[data-outline]').getByText('Requirement 9: Part 9 of the shop').click()
+    await expect(panel(page)).toBeHidden()
+    await expect(editorContent(page).getByRole('heading', { name: 'Requirement 9: Part 9 of the shop' })).toBeInViewport()
+    await expect.poll(() => focused(page)).toBe('text')
+    await page.locator('[data-frame-open-tree]').click()
+    await expectNoSeriousViolations(page)
+    await inTree(page, next.title).click()
+    await expect(name(page)).toHaveText(next.title)
+    await expect(tree(page)).toBeHidden()
+    await page.setViewportSize({ width: 320, height: 640 })
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
+    await expect(editorContent(page)).toBeInViewport()
+  })
+
+  test('with a thumb: every button of the frame is 44 pixels high, and a press opens and closes', async ({ browser, specsTeam }) => {
+    test.setTimeout(120_000)
+    const { team, url } = await shop(await specsTeam(browser, TEAM), requirements(3))
+    // A phone: its pointer is a finger
+    const context = await browser.newContext({ storageState: await team.owner.page.context().storageState(), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, baseURL: new URL(team.owner.page.url()).origin })
+    try {
+      const phone = await context.newPage()
+      await openShown(phone, team, url(), ready(phone))
+      const small = () => phone.evaluate(() => [...document.querySelectorAll<HTMLElement>('.frame-button, .frame-tabs > button, .page-bar-button')]
+        .filter((one) => one.offsetParent && !one.closest('[inert]'))
+        .map((one) => ({ is: one.getAttribute('aria-label') ?? one.textContent, high: one.offsetHeight - 2 * Math.min(0, Number.parseFloat(getComputedStyle(one, '::before').insetBlockStart) || 0) }))
+        .filter((one) => one.high < 44))
+      expect(await small()).toEqual([])
+      await phone.locator('.frame-bar [data-frame-open]').tap()
+      await expect(panel(phone)).toBeVisible()
+      expect(await small()).toEqual([])
+      await tab(phone, 'page').tap()
+      await tab(phone, 'agent').tap()
+      await expect(drawer(phone)).toBeVisible()
+      await phone.locator('[data-frame-close-panel]').tap()
+      await expect(panel(phone)).toBeHidden()
+      await phone.locator('[data-frame-open-tree]').tap()
+      await expect(inTree(phone, 'Saved basket')).toBeVisible()
+      expect(await small()).toEqual([])
+      expect(await inTree(phone, 'Basket merge').evaluate((element) => element.closest('.tree-row, li')!.getBoundingClientRect().height)).toBeGreaterThanOrEqual(40)
+      expect(await sideways(phone)).toBeLessThanOrEqual(0)
+    } finally {
+      await context.close()
+    }
+  })
+
+  test('a link leads to its place: a criterion in view and marked, a heading, a comment beside the text', async ({ page, browser, specsTeam }) => {
+    test.setTimeout(180_000)
+    const { team, url, spec } = await shop(await specsTeam(browser, TEAM), requirements(20))
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openShown(page, team, url(), ready(page))
+    await expect(editorContent(page)).toContainText(criterion(20, 4))
+    // Which block of the document the criteria of requirement 15 are
+    const block = await editorContent(page).evaluate((element, words) => [...element.children].findIndex((one) => one.textContent!.includes(words)), criterion(15, 2))
+
+    await openShown(page, team, url('requirements', `?block=${block}`), ready(page))
+    await expect(page.locator('.spec-search-block, [data-search-block]').first()).toBeInViewport()
+    await expect(editorContent(page).getByText(criterion(15, 1))).toBeInViewport()
+    expect(await page.locator('main').evaluate((element) => element.scrollTop)).toBe(0)
+
+    await openShown(page, team, url('requirements', '#requirement-12-part-12-of-the-shop'), ready(page))
+    await expect(editorContent(page).getByRole('heading', { name: 'Requirement 12: Part 12 of the shop' })).toBeInViewport()
+    await expect(page.locator('.page-bar')).toBeInViewport()
+
+    // A comment: beside the text, although the agent is open; that stays the choice of the person
+    const thread = await clientOf(team).call('specs.comments.createThread', {
+      params: { orgId: team.orgId, documentId: spec.documents.requirements! },
+      body: { anchor: { type: 'quote', quote: { exact: criterion(17, 3) } }, body: 'Which orders are these?' },
+    })
+    await openShown(page, team, url('requirements', `?thread=${thread.id}`), ready(page))
+    await expect(tab(page, 'page')).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('[data-side-panel-body="comments"]')).toContainText('Which orders are these?')
+    await expect(editorContent(page).getByText(criterion(17, 3))).toBeInViewport()
+    // The person did not choose that tab: the next document has the agent again
+    await openShown(page, team, url('design'), ready(page))
+    await expect(tab(page, 'agent')).toHaveAttribute('aria-selected', 'true')
+    // On a phone it is the comment that the link leads to; behind it the text stands at its place
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openShown(page, team, url('requirements', `?thread=${thread.id}`), page.locator('[data-side-panel-body="comments"]'))
+    await expect(page.locator('[data-side-panel-body="comments"]')).toContainText('Which orders are these?')
+    await page.locator('[data-frame-close-panel]').click()
+    await expect(editorContent(page).getByText(criterion(17, 3))).toBeInViewport()
+  })
+
+  test('the search stands over the tree, its keys open it, and a result leads to its place in the text', async ({ page, browser, specsTeam }) => {
+    test.setTimeout(180_000)
+    const { team, url } = await shop(await specsTeam(browser, TEAM), requirements(20))
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openShown(page, team, url(), ready(page))
+    await expect(editorContent(page)).toContainText(criterion(20, 4))
+    const box = page.locator('[data-search-input]')
+    const option = page.locator('[data-search-option="document"]').first()
+    const keys = async () => page.keyboard.press((await box.getAttribute('aria-keyshortcuts')) === 'Meta+Shift+F' ? 'Meta+Shift+KeyF' : 'Control+Shift+KeyF')
+    await expect(box).toBeInViewport({ ratio: 1 })
+    await page.locator('[data-frame-close-tree]').click()
+    await expect(box).toBeHidden()
+    // What is typed is found a few seconds later
+    await caretAtEndOf(page, criterion(18, 3))
+    await page.keyboard.type(' after the lockout')
+    const text = await documentText(page)
+    await keys()
+    await expect(box).toBeFocused()
+    await expect(tree(page)).toBeVisible()
+    expect(await documentText(page)).toBe(text)
+    await expect(async () => {
+      await box.fill('')
+      await box.fill('lockout')
+      await expect(option).toBeVisible({ timeout: 2_000 })
+    }).toPass({ timeout: 30_000 })
+    // The results are wide enough to read, and lie over the text
+    const popup = (await page.locator('[data-search-popup="open"]').boundingBox())!
+    expect(popup.width).toBeGreaterThan(400)
+    await expect(option).toBeInViewport({ ratio: 1 })
+    await expectNoSeriousViolations(page)
+    await option.click()
+    await expect(page.locator('[data-search-block]').first()).toBeInViewport()
+    await expect(editorContent(page).getByText(criterion(18, 1))).toBeInViewport()
+    await expect(tree(page)).toBeVisible()
+
+    // On a phone the tree with the search is a page of its own, and goes when a result is chosen
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(tree(page)).toBeHidden()
+    await scroller(page).evaluate((element) => element.scrollTo(0, 0))
+    await expect(editorContent(page).getByText(criterion(18, 1))).not.toBeInViewport()
+    await keys()
+    await expect(box).toBeFocused()
+    await box.fill('lockout')
+    await expect(option).toBeInViewport({ ratio: 1 })
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
+    await option.click()
+    await expect(tree(page)).toBeHidden()
+    await expect(editorContent(page).getByText(criterion(18, 1))).toBeInViewport()
+  })
+
+  test('two people write in one document, one goes offline and comes back: nothing is lost', async ({ page, browser, specsTeam, consoleGuard }) => {
+    test.setTimeout(240_000)
+    consoleGuard.allow(OFFLINE_ERRORS)
+    const { team, url, spec } = await shop(await specsTeam(browser, TEAM), requirements(3))
+    const eddie = team.people[EDDIE]!.page
+    for (const one of [page, eddie]) await one.setViewportSize({ width: 1440, height: 900 })
+    await openShown(page, team, url(), ready(page))
+    await openShown(eddie, team, url(), ready(eddie))
+    await expect(page.locator('[data-people="2"]')).toBeVisible()
+    await expect(collabStatus(page)).toHaveAttribute('data-collab-status', 'synced')
+    // All is stored: nothing says so in the text's way
+    await expect(page.locator('.frame-foot')).toHaveCSS('height', '0px')
+
+    await caretAtEndOf(page, criterion(1, 1))
+    await page.keyboard.type(' at once')
+    await expect(editorContent(eddie)).toContainText(`${criterion(1, 1)} at once`)
+    await expect(eddie.locator('[data-spec-editor-content] .collaboration-carets__caret, [data-spec-editor-content] [class*="caret"]').first()).toBeAttached()
+
+    await page.context().setOffline(true)
+    await expect(collabStatus(page)).toHaveAttribute('data-collab-status', 'offline')
+    await expect(collabStatus(page).getByRole('status')).toHaveText(en('specs.editor.status.offline'))
+    await expect(collabStatus(page)).toBeInViewport()
+    await page.keyboard.type(' from the train')
+    await caretAtEndOf(eddie, criterion(2, 2))
+    await eddie.keyboard.type(' from the office')
+    await offlineCopySaved(page, `nexgile-spec-${team.owner.userId}-${spec.documents.requirements!}`)
+    await expect(editorContent(eddie)).not.toContainText('from the train')
+
+    await page.context().setOffline(false)
+    await expect(collabStatus(page)).toHaveAttribute('data-collab-status', 'synced', { timeout: 60_000 })
+    for (const one of [page, eddie]) {
+      await expect(editorContent(one)).toContainText(`${criterion(1, 1)} at once from the train`, { timeout: 30_000 })
+      await expect(editorContent(one)).toContainText(`${criterion(2, 2)} from the office`)
+    }
+    // The names at the carets stand in the text of the page, not in the document
+    const words = async (one: Page) => (await documentText(one))!.replace(/Olivia Owner|Eddie Editor/g, '')
+    expect(await words(page)).toBe(await words(eddie))
+    await untilStored(team, spec.documents.requirements!, (md) => md.includes('at once from the train') && md.includes('from the office'), 'what both wrote')
+    await expect(page.locator('.frame-foot')).toHaveCSS('height', '0px')
+  })
+
+  test('who may only read, a document that is approved, one that is empty, and texts that are wide or run from right to left', async ({ page, browser, specsTeam }) => {
+    test.setTimeout(240_000)
+    const wide = `# Saved basket\n\n| ${Array.from({ length: 14 }, (_, n) => `Column ${n + 1} of the table`).join(' | ')} |\n|${' --- |'.repeat(14)}\n| ${Array.from({ length: 14 }, (_, n) => `averylongwordwithoutaspace${n}`).join(' | ')} |\n\nשלום עולם, זה סל הקניות של הלקוח.\n\n${'https://shop.test/'.padEnd(400, 'basket')}\n`
+    const { team, url, spec } = await shop(await specsTeam(browser, TEAM), wide)
+    const victor = team.people[VICTOR]!.page
+    await victor.setViewportSize({ width: 1440, height: 900 })
+    await openShown(victor, team, url(), ready(victor))
+    // The text begins with the name: it stands there once
+    await expect(editorContent(victor).getByRole('heading', { name: 'Saved basket' })).toBeInViewport()
+    await expect(name(victor)).toHaveClass(/sr-only/)
+    expect(await firstTextLine(victor, '[data-spec-page]')).toMatchObject({ text: 'Saved basket' })
+    expect((await firstTextLine(victor, '[data-spec-page]')).top).toBeLessThan(160)
+    await expect(editorContent(victor)).toHaveAttribute('contenteditable', 'false')
+    await tab(victor, 'page').click()
+    await expect(victor.locator('[data-mode="editing"]')).toHaveCount(0)
+    for (const size of [1440, 900, 390, 320]) {
+      await victor.setViewportSize({ width: size, height: 800 })
+      expect(await sideways(victor), `wider than ${size}`).toBeLessThanOrEqual(0)
+      const [text, column] = await victor.evaluate(() => [document.querySelector('[data-frame-scroll]')!, document.querySelector('.frame-column')!].map((element) => element.scrollWidth - element.clientWidth))
+      expect([text, column], `the text at ${size}`).toEqual([0, 0])
+    }
+
+    // Approved: the bar and the panel say so, and nobody types into it
+    await lockDocument(team, spec.documents.requirements!, 'approved')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openShown(page, team, url(), ready(page))
+    await tab(page, 'page').click()
+    await expect(page.locator('[data-approved-banner]')).toBeInViewport()
+    await expect(page.locator('.page-bar [data-bar-part="fact"]')).toContainText(en('specs.editor.mode.suggesting'))
+
+    // An empty document says where to write
+    await seedDocument(team, spec.documents.design!, '')
+    await openShown(page, team, url('design'), ready(page))
+    await expect(name(page)).toBeInViewport()
+    await expect(name(page)).not.toHaveClass(/sr-only/)
+    await editorContent(page).click()
+    await page.keyboard.type('It lives on the server.')
+    await expect(editorContent(page)).toContainText('It lives on the server.')
+  })
+
+  test('the tree cannot be read, and answers that take their time', async ({ page, browser, specsTeam, consoleGuard }) => {
+    test.setTimeout(180_000)
+    consoleGuard.allow(/500|Failed to load resource/)
+    const { team, url } = await shop(await specsTeam(browser, TEAM))
+    await page.setViewportSize({ width: 1440, height: 900 })
+    let isBroken = true
+    await page.route(/\/contents(\?|$)/, (route) => (isBroken ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"internal","message":"made up"}}' }) : route.continue()))
+    await openShown(page, team, url(), ready(page))
+    await expect(editorContent(page)).toContainText(criterion(1, 1))
+    const again = tree(page).getByRole('button', { name: en('specs.project.retry') })
+    await expect(again).toBeVisible()
+    await expect(drawer(page)).toBeVisible()
+    isBroken = false
+    await again.click()
+    await expect(inTree(page, 'Saved basket')).toBeVisible()
+    await page.unroute(/\/contents(\?|$)/)
+
+    // Three seconds for every answer: the parts stand there and wait
+    await page.route(/\/api\/v1\/orgs\//, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 3_000))
+      await route.continue().catch(() => {})
+    })
+    await page.goto(url())
+    await expect(page.locator('main [aria-busy="true"], main [role="status"]').first()).toBeAttached()
+    await expect(frame(page)).toBeVisible({ timeout: 30_000 })
+    await expect(ready(page)).toBeVisible({ timeout: 60_000 })
+    await expect(editorContent(page)).toContainText(criterion(1, 1), { timeout: 30_000 })
+    await page.unroute(/\/api\/v1\/orgs\//)
+  })
+
+  test('on paper there is the text and nothing else, all of it', async ({ page, browser, browserName, specsTeam }) => {
+    test.skip(browserName !== 'chromium', 'Playwright makes a PDF in Chromium only')
+    const { team, url } = await shop(await specsTeam(browser, TEAM), requirements(20))
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await openShown(page, team, url(), ready(page))
+    await expect(editorContent(page)).toContainText(criterion(20, 4))
+    await expect(drawer(page)).toBeVisible()
+    const printed = async () => {
+      const file = await pdfFile(new Uint8Array(await page.pdf({ format: 'A4', printBackground: true })))
+      return { sheets: file.pages.length, text: file.pages.map((sheet) => sheet.text).join(' ').replace(/\s+/g, ' ') }
+    }
+    const around = [en('specs.frame.closeTree'), 'Card payment', 'Order confirmation', en('specs.frame.page'), en('specs.project.tabs.items'), en('specs.agent.chat.questionLabel'), en('specs.editor.toolbar.insert')]
+    const check = async () => {
+      const paper = await printed()
+      expect(paper.sheets).toBeGreaterThan(2)
+      expect(paper.text).toContain('Saved basket')
+      expect([...paper.text.matchAll(/Requirement (\d+): Part/g)].map((match) => Number(match[1]))).toEqual(Array.from({ length: 20 }, (_, n) => n + 1))
+      expect(paper.text).toContain('part 4 of order 20')
+      expect(around.filter((words) => paper.text.includes(words))).toEqual([])
+    }
+    await check()
+    // With the tab This page, which holds the outline and the tools
+    await tab(page, 'page').click()
+    await expect(page.locator('[data-outline]')).toBeVisible()
+    await check()
+  })
+
+  test('the switch: off is the page of before, on again the new one; light and dark', async ({ page, browser, specsTeam }) => {
+    test.setTimeout(240_000)
+    const { team, url } = await shop(await specsTeam(browser, TEAM), requirements(3))
+    await setNewScreens(team, false)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openShown(page, team, url(), ready(page))
+    await expect(frame(page)).toHaveCount(0)
+    await expect(page.locator('.specs-project-heading h1')).toHaveText('Saved basket')
+    await expect(page.locator('[data-editor-sidebar]')).toBeVisible()
+    await expect(page.locator('[data-spec-documents]')).toBeVisible()
+
+    await setNewScreens(team, true)
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      await openShown(page, team, url(), ready(page))
+      await expect(frame(page)).toBeVisible()
+      await tab(page, 'page').click()
+      await expect(page.locator('[data-editor-sidebar]')).toBeVisible()
+      await expect(page.locator('[data-spec-documents]')).toBeVisible()
+      await expectNoSeriousViolations(page)
+      await tab(page, 'agent').click()
+      await expect(drawer(page)).toBeVisible()
+      await expectNoSeriousViolations(page)
+    }
+  })
+})
