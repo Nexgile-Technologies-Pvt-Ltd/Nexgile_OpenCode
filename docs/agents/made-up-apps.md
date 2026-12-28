@@ -155,7 +155,7 @@ It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api]
 | --- | --- |
 | `POST /_dev/slack/app` | `{ request_url?, interactivity_url?, commands_url?, commands?, scopes?, events?, socket_mode? }` is the page of the app in Slack. request_url has to answer the challenge |
 | `POST /_dev/slack/say` | `{ person, text, channel?, thread_ts?, files?, mention? }` a person writes to the app: directly, or in a channel with a mention (mention: false leaves it out). otto is from another company, which shares the channel with-northwind |
-| `POST /_dev/slack/press` | `{ person, action_id, channel?, ts?, value? }` a person presses a button of a message, or of the Home tab when ts is left out |
+| `POST /_dev/slack/press` | `{ person, action_id, channel?, ts?, value?, inputs? }` a person presses a button of a message, or of the Home tab when ts is left out. inputs: what stands in the fields, by action_id |
 | `POST /_dev/slack/command` | `{ person, command, text?, channel? }` a person writes a slash command |
 | `POST /_dev/slack/edit` | `{ person, ts, text, channel? }` a person changes a message of their own |
 | `POST /_dev/slack/remove` | `{ person, ts, channel? }` a person deletes a message of their own |
