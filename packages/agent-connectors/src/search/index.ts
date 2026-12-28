@@ -1,0 +1,111 @@
+/**
+ * Finds the action for a task: "send a mail to the customer", „eine Aufgabe abhaken“. It looks at the titles and the words of the catalogue in
+ * both languages, and needs no model, no network and no index that somebody has to keep.
+ */
+import type { AppSummary } from '../catalogue/summary.ts'
+import type { Group, Language } from '../schema/index.ts'
+
+export interface Found {
+  app: string
+  /** Null: the system itself. */
+  id: string | null
+  kind: 'app' | 'action' | 'start'
+  score: number
+}
+
+/** Words that stand in every sentence. */
+const EMPTY = new Set(
+  ('a an the to of in on at for from by with and or is are be it its this that these my me i we you our your please can could would should want need do does some any into as if so ' +
+    'der die das den dem des ein eine einen einem einer eines und oder in im am an auf aus bei mit von vom zu zum zur fur ist sind war es ich wir du sie ihr mein meine meinen mir uns unser bitte kann konnen soll sollen mochte will was wie wenn dass sich so als auch noch nach uber').split(' '),
+)
+const ENDINGS = ['ungen', 'ung', 'ing', 'end', 'ten', 'tes', 'ed', 'en', 'er', 'es', 'em', 'st', 'te', 'e', 'n', 's', 't']
+
+/** Small letters, without the marks above them, so that "loeschen", "löschen" and "loschen" are one word. */
+export function plain(text: string): string {
+  return text.toLowerCase().normalize('NFKD').replace(/\p{M}+/gu, '').replaceAll('ß', 'ss').replace(/([aou])e(?=[a-z])/g, '$1')
+}
+const stem = (word: string): string => {
+  const ending = ENDINGS.find((one) => word.length - one.length >= 4 && word.endsWith(one))
+  return ending ? word.slice(0, -ending.length) : word
+}
+export const wordsIn = (text: string): string[] => (plain(text).match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => !EMPTY.has(word)).map(stem)
+
+/** How much of the word somebody means is in the word that stands there: 1 is the same word, 0 another one. */
+export function likeness(asked: string, there: string): number {
+  if (asked === there) return 1
+  const [short, long] = asked.length < there.length ? [asked, there] : [there, asked]
+  if (short.length >= 4 && long.startsWith(short)) return 0.85
+  // German puts words together: "Aufgabenliste"
+  if (short.length >= 5 && long.includes(short)) return 0.6
+  return short.length >= 5 && long.length - short.length <= 1 && isOneSlip(short, long) ? 0.7 : 0
+}
+
+/** One letter is missing, too many, another one, or two stand the wrong way round. */
+function isOneSlip(short: string, long: string): boolean {
+  let at = 0
+  while (at < short.length && short[at] === long[at]) at++
+  if (short.length < long.length) return short.slice(at) === long.slice(at + 1)
+  return short.slice(at + 1) === long.slice(at + 1) || (short[at] === long[at + 1] && short[at + 1] === long[at] && short.slice(at + 2) === long.slice(at + 2))
+}
+
+interface Line {
+  weight: number
+  words: string[]
+}
+interface Entry extends Omit<Found, 'score'> {
+  group: Group
+  lines: Line[]
+}
+
+export class CatalogueSearch {
+  private readonly entries: Entry[]
+  /** In how many entries a word stands: "task" says little when every action has it. */
+  private readonly common = new Map<string, number>()
+
+  constructor(apps: readonly AppSummary[]) {
+    const line = (weight: number, text: string): Line => ({ weight, words: wordsIn(text) })
+    this.entries = apps.flatMap((app): Entry[] => {
+      const { id, group } = app
+      // the name of the system decides between two that can do the same
+      const own = [line(1, app.name), ...both(app.words).map((one) => line(0.35, one))]
+      const part = (kind: 'action' | 'start') => ({ id: name, title, words, about }: { id: string; title: AppSummary['short']; words: AppSummary['words']; about?: AppSummary['short'] }): Entry => ({
+        app: id, group, id: name, kind,
+        lines: [...own, line(1, title.en), line(1, title.de), ...both(words).map((one) => line(0.95, one)), ...(about ? [line(0.4, about.en), line(0.4, about.de)] : [])],
+      })
+      return [
+        { app: id, group, id: null, kind: 'app', lines: [line(1, app.name), ...both(app.words).map((one) => line(0.9, one)), line(0.9, app.short.en), line(0.9, app.short.de)] },
+        ...app.actions.map(part('action')),
+        ...app.starts.map(part('start')),
+      ]
+    })
+    for (const { lines } of this.entries) for (const word of new Set(lines.flatMap(({ words }) => words))) this.common.set(word, (this.common.get(word) ?? 0) + 1)
+  }
+
+  /** The best ones first. Without a text, nothing: the page shows its groups then. */
+  find(text: string, { kinds, group, most = 20 }: { kinds?: readonly Found['kind'][]; group?: Group; most?: number; language?: Language } = {}): Found[] {
+    const asked = [...new Set(wordsIn(text))]
+    if (asked.length === 0) return []
+    const worth = new Map(asked.map((word) => [word, this.worthOf(word)]))
+    const whole = [...worth.values()].reduce((sum, one) => sum + one, 0)
+    return this.entries
+      .filter((entry) => (!kinds || kinds.includes(entry.kind)) && (!group || entry.group === group))
+      .map(({ app, id, kind, lines }): Found => {
+        let score = 0
+        for (const word of asked) score += worth.get(word)! * Math.max(0, ...lines.map((line) => line.weight * Math.max(0, ...line.words.map((there) => likeness(word, there)))))
+        // a line that is said in full means more than its words here and there
+        const said = Math.max(0, ...lines.map(({ weight, words }) => (words.length === 0 ? 0 : (weight * words.filter((there) => asked.some((word) => likeness(word, there) >= 0.6)).length ** 1.5) / words.length)))
+        return { app, id, kind, score: score / whole + 0.35 * said }
+      })
+      .filter(({ score }) => score > 0.25)
+      .sort((a, b) => b.score - a.score || (a.app < b.app ? -1 : a.app > b.app ? 1 : 0) || ((a.id ?? '') < (b.id ?? '') ? -1 : 1))
+      .slice(0, most)
+  }
+
+  private worthOf(word: string): number {
+    let count = 0
+    for (const [there, times] of this.common) if (likeness(word, there) >= 0.6) count += times
+    return Math.log(1 + this.entries.length / (1 + count)) + 0.1
+  }
+}
+
+const both = ({ en, de }: { en: readonly string[]; de: readonly string[] }): string[] => [...en, ...de]

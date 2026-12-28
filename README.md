@@ -381,6 +381,7 @@ Nexgile_OpenCode/
 │   ├── spec-model/            # Pure spec types and grammar (scaffold)
 │   ├── agent-spec/            # The agent package: files, schemas, checks, signature; pure (scaffold)
 │   ├── agent-ontology/        # The business map: objects, links, rules and actions; pure (scaffold)
+│   ├── agent-connectors/      # Ready connections: one description for each outside system; pure
 │   ├── agent-runtime/         # The Runtime's library: engine, gateway, ledger, approvals (scaffold)
 │   └── adk/                   # The developer kit for TypeScript (scaffold)
 └── infra/                     # Cloud deployment files (scaffold)

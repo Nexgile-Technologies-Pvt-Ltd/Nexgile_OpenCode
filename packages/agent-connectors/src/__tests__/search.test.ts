@@ -1,0 +1,97 @@
+/** The search by the task, in English and in German, over the whole catalogue. */
+import { describe, expect, test } from 'bun:test'
+import { appIds, readApp, readExamples } from '../../scripts/read.ts'
+import { type AppSummary, CatalogueSearch, hasRight, likeness, plain, rightsFor, SUMMARIES, wordsIn } from '../index.ts'
+
+const search = new CatalogueSearch(SUMMARIES)
+const best = (text: string, kinds: Array<'action' | 'start'>) => search.find(text, { kinds, most: 1 })[0]
+
+/** Whoever chooses an action searches among actions, and whoever chooses a start among starts. */
+function hits(tasks: Array<{ app: string; text: string; finds: string }>): { found: number; missed: string[] } {
+  const missed = tasks.flatMap(({ app, text, finds }) => {
+    const first = best(text, [Object.hasOwn(readApp(app).actions, finds) ? 'action' : 'start'])
+    return first?.app === app && first.id === finds ? [] : [`${text} → ${first?.id ?? 'nothing'}, not ${finds}`]
+  })
+  return { found: tasks.length - missed.length, missed }
+}
+
+test('finds the right action first for nine of ten written tasks', () => {
+  const tasks = appIds().flatMap((app) => readExamples(app).tasks.map((task) => ({ app, ...task })))
+  expect(tasks.length).toBeGreaterThanOrEqual(40)
+  const { found, missed } = hits(tasks)
+  expect(missed.join('\n')).toBe(found >= Math.ceil(tasks.length * 0.9) ? missed.join('\n') : `at most ${Math.floor(tasks.length * 0.1)} misses`)
+})
+
+test('finds it for tasks that nobody looked at when the words were written', () => {
+  const tasks = (
+    [
+      ['Please add "order toner" to my tasks', 'make-task'], ['make a task for the cleaning of the office', 'make-task'], ['bitte eine neue Aufgabe für Eddie anlegen', 'make-task'],
+      ['which tasks are overdue', 'find-tasks'], ['alle offenen Aufgaben auflisten', 'find-tasks'], ['find the tasks about the printer', 'find-tasks'],
+      ['read one task', 'read-task'], ['Aufgabe öffnen und lesen', 'read-task'], ['close the task now', 'finish-task'], ['Haken an die Aufgabe, sie ist fertig', 'finish-task'],
+      ['open the finished task again', 'reopen-task'], ['change the priority of the task', 'change-task'], ['Neue Frist für die Aufgabe', 'change-task'],
+      ['remove the task', 'delete-task'], ['Aufgabe entfernen', 'delete-task'], ['leave a comment on the task', 'comment-on-task'], ['Notiz zur Aufgabe', 'comment-on-task'],
+      ['show my projects', 'find-projects'], ['a task gets ticked off', 'task-finished'], ['wenn jemand eine Aufgabe abgeschlossen hat', 'task-finished'],
+    ] as const
+  ).map(([text, finds]) => ({ app: 'todoist', text, finds }))
+  const { found, missed } = hits(tasks)
+  expect(missed.join('\n')).toBe(found >= 18 ? missed.join('\n') : 'at most 2 misses')
+})
+
+test('finds a system by its name, also with a slip of the finger', () => {
+  for (const text of ['Todoist', 'todoist', 'Todosit', 'todois', 'Aufgabenliste']) expect(search.find(text, { kinds: ['app'] })[0]).toMatchObject({ app: 'todoist', id: null, kind: 'app' })
+})
+
+test('gives nothing for nothing, for words of every sentence, and for something else', () => {
+  for (const text of ['', '   ', 'the and of', 'bitte der die das', '🚲', '?!', 'Zylinderkopfdichtung']) expect(search.find(text)).toEqual([])
+})
+
+test('writes German letters in three ways, and they are one word', () => {
+  expect(new Set(['löschen', 'loeschen', 'LÖSCHEN'].map(plain))).toEqual(new Set(['loschen']))
+  expect(wordsIn('Straße')).toEqual(wordsIn('Strasse'))
+  expect(likeness('aufgab', 'aufgabenliste')).toBe(0.85)
+  expect(likeness('task', 'tusk')).toBe(0)
+})
+
+test('a group holds the search to its systems', () => {
+  expect(search.find('task', { group: 'finance' })).toEqual([])
+  expect(search.find('task', { group: 'office' }).length).toBeGreaterThan(3)
+})
+
+describe('with 1,000 systems', () => {
+  const [one] = SUMMARIES as [AppSummary]
+  const many = Array.from({ length: 1_000 }, (_, n): AppSummary => ({ ...one, id: `made-up-${n}`, name: `Made-up ${n}` }))
+  const large = new CatalogueSearch([...many, one])
+  test('answers while somebody types, and still knows the one that is named', () => {
+    const from = performance.now()
+    const found = large.find('todoist make a task', { kinds: ['action'] })
+    expect(performance.now() - from).toBeLessThan(700)
+    expect(found[0]).toMatchObject({ app: 'todoist', id: 'make-task' })
+  })
+  test('a very long text does not stop it', () => {
+    const from = performance.now()
+    large.find('aufgabe löschen '.repeat(50_000).slice(0, 500_000))
+    expect(performance.now() - from).toBeLessThan(1_500)
+  })
+})
+
+describe('rights', () => {
+  const app = readApp('todoist')
+  test('a larger right holds the smaller ones, and not the other way round', () => {
+    expect(hasRight(app, ['data:read_write'], 'data:read')).toBeTrue()
+    expect(hasRight(app, ['data:read'], 'data:read_write')).toBeFalse()
+    expect(hasRight(app, [], 'data:read')).toBeFalse()
+    expect(hasRight(app, ['unknown', 'constructor'], 'data:read')).toBeFalse()
+  })
+  test('asks for as few as possible', () => {
+    expect(rightsFor(app, { actions: ['find-tasks'] })).toEqual(['data:read'])
+    expect(rightsFor(app, { actions: ['find-tasks', 'make-task'], starts: ['task-finished'] })).toEqual(['data:read_write'])
+    expect(rightsFor(app, { actions: ['make-task', 'delete-task'] })).toEqual(['data:delete', 'data:read_write'])
+    expect(rightsFor(app, { actions: [] })).toEqual([])
+    expect(rightsFor(app, { actions: ['no-such-action'] })).toEqual([])
+  })
+  test('two rights that hold each other are one', () => {
+    const both = { ...app, rights: { a: { title: { en: 'a', de: 'a' }, includes: ['b'] }, b: { title: { en: 'b', de: 'b' }, includes: ['a'] } }, actions: { one: { ...app.actions['find-tasks']!, right: ['a', 'b'] } } }
+    expect(rightsFor(both, { actions: ['one'] })).toEqual(['a'])
+    expect(hasRight(both, ['a'], 'c')).toBeFalse()
+  })
+})

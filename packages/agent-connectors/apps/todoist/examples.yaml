@@ -1,0 +1,131 @@
+# What Todoist gets and what it answers, from the examples of its documents. People and numbers are made up.
+account:
+  request: { method: GET, path: /user }
+  answer: { id: "2671355", email: mia@acme.test, full_name: Mia Member }
+  name: Mia Member
+  id: "2671355"
+
+actions:
+  find-tasks:
+    - input: { filter: "today | overdue", project: 6XGgm6PHrGgMpCFX }
+      request: { method: GET, path: /tasks/filter, query: { query: "today | overdue", project_id: 6XGgm6PHrGgMpCFX, limit: "200" } }
+      answer: &page
+        results:
+          - &milk { id: 6X7rM8997g3RQmvh, content: Buy Milk, description: "", priority: 4, labels: [Food], project_id: 6XGgm6PHrGgMpCFX, due: { date: "2027-03-31", string: 31 Mar, is_recurring: false }, checked: false, user_id: "2671355" }
+          - { id: 6X7rfFVPjhvv84XG, content: "Räder wechseln 🚲", description: "Vorn & hinten", priority: 1, labels: [], project_id: 6XGgm6PHrGgMpCFX, due: null, checked: false, user_id: "2671355" }
+        next_cursor: null
+      output:
+        - &milk_out { task: 6X7rM8997g3RQmvh, title: Buy Milk, text: "", due: "2027-03-31", priority: urgent, labels: [Food], project: 6XGgm6PHrGgMpCFX, link: "https://app.todoist.com/app/task/6X7rM8997g3RQmvh" }
+        - { task: 6X7rfFVPjhvv84XG, title: "Räder wechseln 🚲", text: "Vorn & hinten", priority: normal, labels: [], project: 6XGgm6PHrGgMpCFX, link: "https://app.todoist.com/app/task/6X7rfFVPjhvv84XG" }
+    - title: without a project
+      input: { filter: "search: invoice" }
+      request: { method: GET, path: /tasks/filter, query: { query: "search: invoice", limit: "200" } }
+      answer: { results: [], next_cursor: null }
+      output: []
+  read-task:
+    - input: { task: 6X7rM8997g3RQmvh }
+      request: { method: GET, path: /tasks/6X7rM8997g3RQmvh }
+      answer: *milk
+      output: *milk_out
+  find-projects:
+    - input: {}
+      request: { method: GET, path: /projects, query: { limit: "200" } }
+      answer: { results: [{ id: 6XGgm6PHrGgMpCFX, name: Shopping List, color: berry_red }], next_cursor: null }
+      output: [{ project: 6XGgm6PHrGgMpCFX, name: Shopping List }]
+  make-task:
+    - input: { title: Call the supplier, text: "About the late parts", due: "2027-03-31", priority: high, labels: [Phone], project: 6XGgm6PHrGgMpCFX }
+      request:
+        method: POST
+        path: /sync
+        body: { commands: '[{"type":"item_add","uuid":"${run.uuid}","temp_id":"${run.uuid}","args":{"content":"Call the supplier","description":"About the late parts","due":{"string":"2027-03-31"},"priority":3,"labels":["Phone"],"project_id":"6XGgm6PHrGgMpCFX"}}]' }
+      answer: { sync_status: { "${run.uuid}": ok }, temp_id_mapping: { "${run.uuid}": 6X7rfFVPjhvv84XG }, full_sync: true }
+      output: { task: 6X7rfFVPjhvv84XG, link: "https://app.todoist.com/app/task/6X7rfFVPjhvv84XG" }
+    - title: only a title
+      input: { title: Buy Milk }
+      request: { method: POST, path: /sync, body: { commands: '[{"type":"item_add","uuid":"${run.uuid}","temp_id":"${run.uuid}","args":{"content":"Buy Milk"}}]' } }
+      answer: { sync_status: { "${run.uuid}": ok }, temp_id_mapping: { "${run.uuid}": 6X7rM8997g3RQmvh } }
+      output: { task: 6X7rM8997g3RQmvh, link: "https://app.todoist.com/app/task/6X7rM8997g3RQmvh" }
+  change-task:
+    - input: { task: 6X7rM8997g3RQmvh, due: "2027-04-01", priority: normal }
+      request: { method: POST, path: /sync, body: { commands: '[{"type":"item_update","uuid":"${run.uuid}","args":{"id":"6X7rM8997g3RQmvh","due":{"string":"2027-04-01"},"priority":1}}]' } }
+      answer: &done { sync_status: { "${run.uuid}": ok }, temp_id_mapping: {} }
+      output: {}
+  finish-task:
+    - input: { task: 6X7rM8997g3RQmvh }
+      request: { method: POST, path: /sync, body: { commands: '[{"type":"item_close","uuid":"${run.uuid}","args":{"id":"6X7rM8997g3RQmvh"}}]' } }
+      answer: *done
+      output: {}
+  reopen-task:
+    - input: { task: 6X7rM8997g3RQmvh }
+      request: { method: POST, path: /sync, body: { commands: '[{"type":"item_uncomplete","uuid":"${run.uuid}","args":{"id":"6X7rM8997g3RQmvh"}}]' } }
+      answer: *done
+      output: {}
+  delete-task:
+    - input: { task: 6X7rM8997g3RQmvh }
+      request: { method: POST, path: /sync, body: { commands: '[{"type":"item_delete","uuid":"${run.uuid}","args":{"id":"6X7rM8997g3RQmvh"}}]' } }
+      answer: *done
+      output: {}
+  comment-on-task:
+    - input: { task: 6X7rM8997g3RQmvh, text: The supplier calls back on Monday }
+      request: { method: POST, path: /sync, body: { commands: '[{"type":"note_add","uuid":"${run.uuid}","temp_id":"${run.uuid}","args":{"item_id":"6X7rM8997g3RQmvh","content":"The supplier calls back on Monday"}}]' } }
+      answer: { sync_status: { "${run.uuid}": ok }, temp_id_mapping: { "${run.uuid}": 6X7gfQHG59V8CJJV } }
+      output: { comment: 6X7gfQHG59V8CJJV }
+
+starts:
+  task-finished:
+    - input: { project: 6XGgm6PHrGgMpCFX }
+      event:
+        headers: { X-Todoist-Delivery-ID: 3b9d8c6e-5a0f-4c52-9f5d-7f6d0a2f1b11, User-Agent: Todoist-Webhooks }
+        body:
+          event_name: item:completed
+          user_id: "2671355"
+          event_data: &finished { id: 6X7rM8997g3RQmvh, content: Buy Milk, description: "", priority: 4, labels: [Food], project_id: 6XGgm6PHrGgMpCFX, due: null, checked: true, completed_at: "2027-03-30T10:39:38.000000Z", user_id: "2671355" }
+          initiator: { id: "2671355", full_name: Mia Member, email: mia@acme.test }
+          triggered_at: "2027-03-30T10:39:38.000000Z"
+          version: "10"
+      ask:
+        request: { method: GET, path: /tasks/completed/by_completion_date, query: { since: "${run.since}", until: "${run.until}", project_id: 6XGgm6PHrGgMpCFX, limit: "200" } }
+        answer: { items: [*finished], next_cursor: null }
+      output: { task: 6X7rM8997g3RQmvh, title: Buy Milk, text: "", priority: urgent, labels: [Food], project: 6XGgm6PHrGgMpCFX, link: "https://app.todoist.com/app/task/6X7rM8997g3RQmvh", finishedAt: "2027-03-30T10:39:38.000000Z" }
+
+tasks:
+  - { language: en, text: add a to-do for tomorrow, finds: make-task }
+  - { language: en, text: Put "call the supplier" on my list, finds: make-task }
+  - { language: en, text: remind me to pay the invoice on Friday, finds: make-task }
+  - { language: en, text: create a new task in the project Purchasing, finds: make-task }
+  - { language: de, text: Leg mir eine Aufgabe für morgen an, finds: make-task }
+  - { language: de, text: Neues To-do erstellen, finds: make-task }
+  - { language: de, text: Erinnere mich an die Rechnung, finds: make-task }
+  - { language: de, text: Setz Milch kaufen auf die Liste, finds: make-task }
+  - { language: en, text: what do I have to do today, finds: find-tasks }
+  - { language: en, text: show me all overdue tasks, finds: find-tasks }
+  - { language: en, text: search my tasks for the word invoice, finds: find-tasks }
+  - { language: en, text: list everything that is due this week, finds: find-tasks }
+  - { language: de, text: Welche Aufgaben sind heute fällig?, finds: find-tasks }
+  - { language: de, text: Zeig mir alle überfälligen Aufgaben, finds: find-tasks }
+  - { language: de, text: offene Aufgaben suchen, finds: find-tasks }
+  - { language: de, text: Was ist diese Woche zu tun?, finds: find-tasks }
+  - { language: en, text: open the task and read its details, finds: read-task }
+  - { language: de, text: Einzelheiten der Aufgabe ansehen, finds: read-task }
+  - { language: en, text: tick off the task, finds: finish-task }
+  - { language: en, text: mark it as done, finds: finish-task }
+  - { language: en, text: complete the task when the parts are here, finds: finish-task }
+  - { language: de, text: Aufgabe abhaken, finds: finish-task }
+  - { language: de, text: die Aufgabe als erledigt markieren, finds: finish-task }
+  - { language: de, text: Schließe die Aufgabe ab, finds: finish-task }
+  - { language: en, text: reopen the task because it was not done after all, finds: reopen-task }
+  - { language: de, text: Die Aufgabe ist doch nicht erledigt, finds: reopen-task }
+  - { language: en, text: move the due date to next Monday, finds: change-task }
+  - { language: en, text: reschedule the task, finds: change-task }
+  - { language: en, text: give it a higher priority, finds: change-task }
+  - { language: de, text: Verschiebe den Termin um eine Woche, finds: change-task }
+  - { language: de, text: Aufgabe umbenennen, finds: change-task }
+  - { language: en, text: delete the task, finds: delete-task }
+  - { language: de, text: Aufgabe loeschen, finds: delete-task }
+  - { language: en, text: write a note on the task that nobody was there, finds: comment-on-task }
+  - { language: de, text: Einen Kommentar zur Aufgabe schreiben, finds: comment-on-task }
+  - { language: en, text: which projects do we have, finds: find-projects }
+  - { language: de, text: Projekte auflisten, finds: find-projects }
+  - { language: en, text: when somebody has finished a task, finds: task-finished }
+  - { language: en, text: start when a task was completed, finds: task-finished }
+  - { language: de, text: "Starte, wenn eine Aufgabe erledigt wurde", finds: task-finished }

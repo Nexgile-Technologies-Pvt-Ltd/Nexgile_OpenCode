@@ -1,0 +1,27 @@
+{
+  "name": "@nexgile/agent-connectors",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The catalogue of ready connections: one description for each business system, with its sign-in, actions, rights and starts.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test src",
+    "lint": "eslint src/ scripts/",
+    "catalogue": "bun scripts/catalogue.ts"
+  },
+  "dependencies": {
+    "@nexgile/agent-spec": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "yaml": "^2.8.2"
+  }
+}

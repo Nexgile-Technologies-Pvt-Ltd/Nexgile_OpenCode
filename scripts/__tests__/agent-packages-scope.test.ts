@@ -24,6 +24,8 @@ const SOUND: Record<string, string> = {
   'packages/agent-spec/src/index.ts': "import { z } from 'zod'\nexport const schema = z.string()\n",
   'packages/agent-ontology/package.json': manifest('@nexgile/agent-ontology', { dependencies: uses('@nexgile/agent-spec') }),
   'packages/agent-ontology/src/index.ts': "export { schema } from '@nexgile/agent-spec'\n",
+  'packages/agent-connectors/package.json': manifest('@nexgile/agent-connectors', { dependencies: uses('@nexgile/agent-spec') }),
+  'packages/agent-connectors/src/index.ts': "export { schema } from '@nexgile/agent-spec'\n",
   'packages/agent-runtime/package.json': manifest('@nexgile/agent-runtime', { dependencies: uses('@nexgile/agent-spec', '@nexgile/db') }),
   'packages/agent-runtime/src/index.ts': "import { SQL } from 'bun'\nimport { connect } from '@nexgile/db'\nexport const open = () => connect(SQL)\n",
   'packages/agent-runtime/src/__tests__/a.test.ts': "import { test } from 'bun:test'\nimport { readFileSync } from 'node:fs'\nimport { start } from '../../../../infra/dev/fake.ts'\ntest('a', () => { start(readFileSync) })\n",
@@ -70,8 +72,8 @@ describe('the repository', () => {
     expect(scopeProblems(ROOT)).toEqual([])
   }, 60_000)
 
-  test('the six folders have their row, and the paths of the inner borders are spelled like the folders of the plan', () => {
-    expect(Object.keys(RULES).sort()).toEqual(['apps/agent-console', 'apps/agent-runtime', 'packages/adk', 'packages/agent-ontology', 'packages/agent-runtime', 'packages/agent-spec'])
+  test('the seven folders have their row, and the paths of the inner borders are spelled like the folders of the plan', () => {
+    expect(Object.keys(RULES).sort()).toEqual(['apps/agent-console', 'apps/agent-runtime', 'packages/adk', 'packages/agent-connectors', 'packages/agent-ontology', 'packages/agent-runtime', 'packages/agent-spec'])
     for (const { what, by } of INNER_RULES) for (const path of [what, ...by].filter(one => /^(?:packages|apps)\//.test(one))) expect(existsSync(join(ROOT, path.split('/').slice(0, 3).join('/')))).toBe(true)
     for (const { path } of SELF_CONTAINED) expect(existsSync(join(ROOT, path))).toBe(true)
   })

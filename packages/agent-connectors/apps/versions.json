@@ -1,0 +1,12 @@
+{
+  "todoist/change-task@1": "7f5e24073f7537d6",
+  "todoist/comment-on-task@1": "6ba45064aa9c344c",
+  "todoist/delete-task@1": "38c18a46b00f7c96",
+  "todoist/find-projects@1": "d25eb0a176d3d2db",
+  "todoist/find-tasks@1": "2088ad488781bdb0",
+  "todoist/finish-task@1": "d2481f784c959003",
+  "todoist/make-task@1": "d2f635306e4b7c4f",
+  "todoist/read-task@1": "4d64b6ff36e8779b",
+  "todoist/reopen-task@1": "3c0b7d9ab50b4a0b",
+  "todoist/start:task-finished@1": "0867f42fc82fb49a"
+}

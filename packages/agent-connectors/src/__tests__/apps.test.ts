@@ -1,0 +1,134 @@
+/** Every description of the catalogue: it fits the schema, its examples say what really is sent, and the files made of it are of today. */
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { checkData, type ObjectData } from '@nexgile/agent-spec/schema'
+import { appIds, APPS, readApp, readExamples } from '../../scripts/read.ts'
+import { modulesOf, schemaFile, versionProblems, versionsOf } from '../../scripts/catalogue.ts'
+import { ask, entryFrom, listIn, loadApp, nextPage, refusalIn, requestOf, SUMMARIES, valueAt, withCodes } from '../index.ts'
+import ALL from '../catalogue/files/all.ts'
+import type { Json, JsonObject } from '../json.ts'
+import { type ActionDescription, entryOf, GROUPS, isList } from '../schema/index.ts'
+import { difference, withRun } from '../testing/index.ts'
+
+const RUN = { key: 'key-1', uuid: '0b7e51a4-0f3c-4b7e-9a55-3f3f0a3f1c11', attempt: 'attempt-1', version: null, since: '2027-03-30T10:00:00Z', until: '2027-03-30T11:00:00Z' }
+
+/** What the Runtime does with a good answer, without its network. */
+export function outputOf(action: ActionDescription, answer: Json): Json {
+  const { answer: how = {}, output, codes } = action
+  const names = Object.keys(entryOf(output))
+  if (isList(action)) return (listIn(answer, how, RUN) ?? []).map((one) => entryFrom(one, { fields: how.fields, codes }, names, RUN))
+  return entryFrom(how.value === undefined ? answer : (valueAt(answer, how.value, RUN) ?? null), { fields: how.fields, codes }, names, RUN)
+}
+
+describe.each(appIds())('%s', (id) => {
+  const app = readApp(id)
+  const examples = readExamples(id)
+  const actions = Object.entries(app.actions)
+
+  test('has an example for every action and every start, and for nothing else', () => {
+    expect(Object.keys(examples.actions).sort()).toEqual(Object.keys(app.actions).sort())
+    expect(Object.keys(examples.starts ?? {}).sort()).toEqual(Object.keys(app.starts ?? {}).sort())
+    for (const [name, { event }] of Object.entries(app.starts ?? {})) if (event) expect(examples.starts![name]!.some((one) => one.event !== undefined)).toBeTrue()
+  })
+
+  test.each(actions)('%s sends what its examples say, and reads what they answer', (name, action) => {
+    for (const raw of examples.actions[name]!) {
+      const example = withRun(raw, RUN)
+      expect(checkData(action.input, example.input)).toEqual([])
+      const size = action.answer?.size
+      const page = size ? ask(size.as, size.most, size.in) : {}
+      const made = requestOf(action.request!, { input: withCodes(action.codes, example.input as JsonObject), run: RUN, settings: examples.settings ?? {} }, page)
+      expect(difference(made, example.request)).toBeNull()
+      expect(refusalIn(example.answer, action.answer?.says_no, RUN)).toBeNull()
+      expect(outputOf(action, example.answer ?? {})).toEqual(example.output as never)
+      expect(isList(action) ? [] : checkData(action.output, example.output)).toEqual([])
+      if (isList(action)) for (const one of example.output as Json[]) expect(checkData((action.output as { items: ObjectData }).items, one)).toEqual([])
+    }
+  })
+
+  test('every example of a list ends', () => {
+    for (const [name, action] of actions) {
+      if (!isList(action)) continue
+      for (const { answer } of examples.actions[name]!) {
+        const count = listIn(answer, action.answer ?? {})!.length
+        expect(nextPage(action.answer?.next, { answer, link: null, page: 1, count, had: count, size: action.answer?.size?.most ?? null })).toBeNull()
+      }
+    }
+  })
+
+  test('the examples of a start give what the workflow gets, by an event and by asking', () => {
+    for (const [name, start] of Object.entries(app.starts ?? {})) {
+      const names = Object.keys(start.output.properties)
+      for (const raw of examples.starts![name]!) {
+        const example = withRun(raw, RUN)
+        const size = start.ask.answer.size
+        const made = requestOf(start.ask.request, { input: withCodes(start.codes, example.input as JsonObject), run: RUN }, size ? ask(size.as, size.most, size.in) : {})
+        expect(difference(made, example.ask.request)).toBeNull()
+        const [entry] = listIn(example.ask.answer, start.ask.answer)!
+        expect(entryFrom(entry!, start, names)).toEqual(example.output as never)
+        if (example.event && start.event) {
+          expect(start.event.is.one_of).toContain(String(valueAt(example.event.body, start.event.is.at)))
+          expect(entryFrom(start.event.value === undefined ? example.event.body : valueAt(example.event.body, start.event.value)!, start, names)).toEqual(example.output as never)
+        }
+        expect(checkData(start.output, example.output)).toEqual([])
+      }
+    }
+  })
+
+  test('the test of a connection reads whose account it is', () => {
+    expect(difference(requestOf(app.account.request, { input: {}, run: RUN, settings: examples.settings ?? {} }), examples.account.request)).toBeNull()
+    expect(String(valueAt(examples.account.answer, app.account.name))).toBe(examples.account.name)
+    expect(String(valueAt(examples.account.answer, app.account.id))).toBe(examples.account.id)
+  })
+
+  test('every field of an input goes somewhere, and every field of an output has a title or a clear name', () => {
+    for (const [name, action] of actions) {
+      const sent = JSON.stringify(action.request ?? '') + (action.request?.path ?? '')
+      for (const field of Object.keys(action.input.properties)) if (action.code === undefined) expect({ name, field, isSent: sent.includes(`input.${field}`) || sent.includes(`{${field}}`) }).toEqual({ name, field, isSent: true })
+    }
+  })
+
+  test('no right is named that no action needs', () => {
+    const used = JSON.stringify([app.actions, app.starts, app.older])
+    for (const right of Object.keys(app.rights)) expect(used).toContain(JSON.stringify(right))
+  })
+
+  test('every task names an action or a start that is there, in both languages', () => {
+    for (const { finds } of examples.tasks) expect(Object.hasOwn(app.actions, finds) || Object.hasOwn(app.starts ?? {}, finds)).toBeTrue()
+    expect(new Set(examples.tasks.map(({ language }) => language))).toEqual(new Set(['en', 'de']))
+  })
+})
+
+test('the files that the programs read are those of today', () => {
+  const apps = appIds().map((id) => readApp(id))
+  for (const [name, text] of modulesOf(apps)) expect(readFileSync(join(import.meta.dir, '..', 'catalogue', 'files', name), 'utf8') === text ? name : `${name} is old: run "bun run catalogue" in packages/agent-connectors`).toBe(name)
+  expect(readFileSync(join(APPS, 'app.schema.json'), 'utf8')).toBe(schemaFile())
+  expect(versionProblems(JSON.parse(readFileSync(join(APPS, 'versions.json'), 'utf8')) as Record<string, string>, Object.assign({}, ...apps.map(versionsOf)) as Record<string, string>)).toEqual([])
+})
+
+test('one system is loaded alone, and gives the same as all together', async () => {
+  for (const { id, group } of SUMMARIES) {
+    expect(await loadApp(id)).toEqual(ALL[id]!)
+    expect(GROUPS).toContain(group)
+  }
+  for (const wrong of ['', 'constructor', '__proto__', '../todoist', 'Todoist']) expect(await loadApp(wrong)).toBeNull()
+})
+
+describe('a version that a release may name', () => {
+  const now = versionsOf(readApp('todoist'))
+  test('is refused with another form, and when it is gone', () => {
+    expect(versionProblems(now, now)).toEqual([])
+    expect(versionProblems({ ...now, 'todoist/make-task@1': 'other' }, now)).toEqual(['todoist/make-task@1 has another input, output or meaning than before. Give it the next version, and move the old one into "older".'])
+    expect(versionProblems({ 'todoist/old@1': 'x' }, now)).toEqual(['todoist/old@1 is gone. A release may name it: keep it in "older".'])
+  })
+  test('keeps its form when only words for people change, and gets another one with a field', () => {
+    const app = readApp('todoist')
+    const make = app.actions['make-task']!
+    const withField = (name: string, field: object) => versionsOf({ ...app, actions: { ...app.actions, 'make-task': { ...make, input: { ...make.input, properties: { ...make.input.properties, [name]: field as never } } } } })['todoist/make-task@1']
+    expect(withField('title', { ...make.input.properties.title, title: 'What it is' })).toBe(now['todoist/make-task@1'])
+    expect(withField('title', { ...make.input.properties.title, maxLength: 5 })).not.toBe(now['todoist/make-task@1'])
+    // a field with the name "title" is no title
+    expect(withField('other', { type: 'string' })).not.toBe(now['todoist/make-task@1'])
+  })
+})

@@ -1,0 +1,34 @@
+/**
+ * Where a value stands in the answer of a system, and what of it goes into which field of ours.
+ *
+ * `due.date` goes from the outside in. A name with a dot in it needs the list: `["@odata.nextLink"]`. `*` means each entry of a list.
+ */
+import { z } from 'zod'
+import { FieldNameSchema, text } from '@nexgile/agent-spec/schema'
+
+const step = text({ max: 200, lines: 'one' })
+export const PlaceSchema = z
+  .union([step, z.array(z.union([step, z.int().min(0)])).min(1).max(12)])
+  .describe('The way to a value: "due.date", or a list of names when one has a dot in it.')
+export type Place = z.infer<typeof PlaceSchema>
+
+export const stepsOf = (place: Place): Array<string | number> => (typeof place === 'string' ? place.split('.') : place)
+
+/** `text` puts values of the entry into a text: "https://app.example.com/task/{id}". `each` makes a list of objects, `fields` one object. */
+export type Source = Place | { text: string } | { each: Place; fields: Fields } | { fields: Fields }
+export type Fields = { [field: string]: Source }
+
+export const FieldsSchema: z.ZodType<Fields> = z.record(
+  FieldNameSchema,
+  z.lazy(() =>
+    z.union(
+      [
+        PlaceSchema,
+        z.strictObject({ text: text({ max: 2_000, lines: 'one' }).refine((value) => /\{[^{}]+\}/.test(value), 'Name at least one value in braces: "https://app.example.com/task/{id}".') }),
+        z.strictObject({ each: PlaceSchema, fields: FieldsSchema }),
+        z.strictObject({ fields: FieldsSchema }),
+      ],
+      { error: 'Write the way to the value ("due.date"), { text: "https://…/{id}" }, or { each: attendees, fields: { … } } for a list.' },
+    ),
+  ),
+)

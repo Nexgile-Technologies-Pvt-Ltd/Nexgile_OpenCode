@@ -1,0 +1,68 @@
+/** Puts the values of one call into what a description says. The words of the references stand in `../schema/request.ts`. */
+import type { Json } from '../json.ts'
+import type { RunName } from '../schema/index.ts'
+
+export interface CallValues {
+  input: Readonly<Record<string, Json>>
+  run?: Partial<Record<RunName, string | null>>
+  settings?: Readonly<Record<string, string>>
+}
+
+/** Why a request cannot be made from this input. It names the field and never its value. */
+export class BadInput extends Error {}
+
+const MISSING = Symbol('missing')
+const ONE = /^\$\{([^{}]*)\}$/
+const EACH = /\$\{([^{}]*)\}/g
+
+function valueOf(reference: string, { input, run = {}, settings = {} }: CallValues): Json | typeof MISSING {
+  const [root, ...path] = reference.split('.')
+  let at: unknown = root === 'input' ? input : root === 'run' ? run : root === 'settings' ? settings : null
+  for (const name of path) at = typeof at === 'object' && at !== null && Object.hasOwn(at, name) ? (at as Record<string, unknown>)[name] : undefined
+  return at === undefined || at === null ? MISSING : (at as Json)
+}
+
+function filledText(text: string, values: CallValues): Json | typeof MISSING {
+  const one = ONE.exec(text)
+  if (one) return valueOf(one[1]!, values)
+  return text.replace(EACH, (_, reference: string) => {
+    const value = valueOf(reference, values)
+    const name = reference.replace(/^input\./, '')
+    if (value === MISSING) throw new BadInput(`"${name}" is missing.`)
+    if (typeof value === 'object') throw new BadInput(`"${name}" is a list or an object, and cannot be written into a text.`)
+    return String(value)
+  })
+}
+
+/**
+ * The value with everything filled in. A field that is only a reference to something missing is left out, and so is an object of which
+ * nothing is left. An entry of a list stays, and is an error when it is missing.
+ */
+export function filled(value: Json, values: CallValues): Json | undefined {
+  const at = (one: Json): Json | typeof MISSING => {
+    if (typeof one === 'string') return filledText(one, values)
+    if (Array.isArray(one)) {
+      return one.map((item) => {
+        const made = at(item)
+        if (made === MISSING) throw new BadInput('A value of a list is missing.')
+        return made
+      })
+    }
+    if (typeof one !== 'object' || one === null) return one
+    const names = Object.entries(one)
+    const made = names.flatMap(([name, item]): Array<[string, Json]> => {
+      const inside = at(item)
+      return inside === MISSING ? [] : [[String(filledText(name, values)), inside]]
+    })
+    return names.length > 0 && made.length === 0 ? MISSING : Object.fromEntries(made)
+  }
+  const made = at(value)
+  return made === MISSING ? undefined : made
+}
+
+/** A text of a description in which only `${settings.…}` and `${run.…}` stand: an address, a name in an answer. */
+export function filledLine(text: string, values: Omit<CallValues, 'input'>): string {
+  const made = filledText(text, { input: {}, ...values })
+  if (typeof made !== 'string') throw new BadInput(`${text} is missing.`)
+  return made
+}

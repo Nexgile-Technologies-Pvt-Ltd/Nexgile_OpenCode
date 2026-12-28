@@ -32,6 +32,8 @@ export interface FolderRule {
 export const RULES: Record<string, FolderRule> = {
   'packages/agent-spec': { may: [], without: ['bun', 'node'] },
   'packages/agent-ontology': { may: ['@nexgile/agent-spec'], without: ['bun', 'node'] },
+  // Descriptions of outside systems (#2011): Studio's pages, the kits and the Runtime read them, so they load nothing and call nobody
+  'packages/agent-connectors': { may: ['@nexgile/agent-spec'], without: ['bun', 'node'] },
   // @nexgile/redaction imports nothing. @nexgile/db takes it to keep secrets out of its rows. @nexgile/text-vectors imports nothing of ours:
   // the model for the search by meaning, which Specs has too (#1994)
   'packages/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/db', '@nexgile/redaction', '@nexgile/text-vectors'] },

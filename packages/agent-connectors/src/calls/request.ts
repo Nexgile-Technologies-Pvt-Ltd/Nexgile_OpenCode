@@ -1,0 +1,114 @@
+/**
+ * The request of one call, from the description of the system and the values of the call. It is only made here: who sends it, with which
+ * sign-in and within which limits, is the business of the Runtime.
+ */
+import { isObject, type Json, type JsonObject } from '../json.ts'
+import type { ActionDescription, AppRequest } from '../schema/index.ts'
+import { BadInput, filled, filledLine, type CallValues } from './fill.ts'
+
+export interface MadeRequest {
+  method: string
+  /** The name of the address in `addresses`. */
+  at: string
+  /** Behind that address, with percent signs where they belong. */
+  path: string
+  query: Array<[string, string]>
+  headers: Record<string, string>
+  /** As it goes over the line. Null: nothing is sent. */
+  body: string | null
+}
+
+/** The words of ours become the signs of the system. */
+export function withCodes(codes: ActionDescription['codes'], input: JsonObject): JsonObject {
+  if (codes === undefined) return input
+  return Object.fromEntries(Object.entries(input).map(([name, value]) => {
+    const own = Object.hasOwn(codes, name) ? codes[name]! : null
+    return [name, own !== null && typeof value === 'string' && Object.hasOwn(own, value) ? own[value]! : value]
+  }))
+}
+
+/** Throws `BadInput` when the input does not make a request. `more`: names behind "?" or in the body that ask for a page. */
+export function requestOf(request: AppRequest, values: CallValues, more: PageAsk = {}): MadeRequest {
+  const { method, at = 'api', path, query = {}, headers = {}, body, as = 'json' } = request
+  const asked = { ...(filled(query, values) as JsonObject | undefined), ...more.query }
+  const made = body === undefined && more.body === undefined ? undefined : withPage(filled(body ?? {}, values), more.body)
+  const written = made === undefined ? null : bodyOf(made, as)
+  return {
+    method,
+    at,
+    path: pathOf(path, values.input),
+    query: Object.entries(asked).flatMap(([name, value]) => pairsOf(name, value)),
+    headers: {
+      accept: 'application/json',
+      ...(written !== null && { 'content-type': TYPES[as] }),
+      ...Object.fromEntries(Object.entries(headers).flatMap(([name, value]) => {
+        const said = filled(value, values)
+        return said === undefined ? [] : [[name.toLowerCase(), String(said)]]
+      })),
+    },
+    body: written,
+  }
+}
+
+/** What a next page asks for beside the first one. */
+export interface PageAsk {
+  query?: Record<string, Json>
+  body?: Record<string, Json>
+}
+
+const withPage = (body: Json | undefined, page: Record<string, Json> | undefined): Json | undefined => (page === undefined ? body : { ...(isObject(body) ? body : {}), ...page })
+
+const TYPES = { json: 'application/json', form: 'application/x-www-form-urlencoded', form_with_json: 'application/x-www-form-urlencoded', text: 'text/plain; charset=utf-8' } as const
+
+function bodyOf(value: Json, as: keyof typeof TYPES): string {
+  if (as === 'json') return JSON.stringify(value)
+  if (as === 'text') return String(value)
+  const fields = Object.entries(value as JsonObject)
+  const pairs = as === 'form' ? fields.flatMap(([name, one]) => bracketsOf(name, one)) : fields.flatMap(([name, one]): Array<[string, string]> => (one === null ? [] : [[name, typeof one === 'object' ? JSON.stringify(one) : String(one)]]))
+  return new URLSearchParams(pairs).toString()
+}
+
+/** `address[city]=Cologne&items[0][price]=p1` */
+function bracketsOf(name: string, value: Json): Array<[string, string]> {
+  if (value === null) return []
+  if (typeof value !== 'object') return [[name, String(value)]]
+  return Object.entries(value).flatMap(([inner, one]) => bracketsOf(`${name}[${inner}]`, one))
+}
+
+/** A list is the same name several times. */
+function pairsOf(name: string, value: Json): Array<[string, string]> {
+  return (Array.isArray(value) ? value : [value]).flatMap((one): Array<[string, string]> => {
+    if (one === null) return []
+    if (typeof one === 'object') throw new BadInput(`"${name}" cannot stand behind "?", because it is a list or an object.`)
+    return [[name, String(one)]]
+  })
+}
+
+function pathOf(path: string, input: Readonly<Record<string, Json>>): string {
+  return path.replace(/\{([^{}]*)\}/g, (_, name: string) => {
+    const value = Object.hasOwn(input, name) ? input[name] : undefined
+    if (value === undefined || value === null || value === '') throw new BadInput(`"${name}" is empty, and it is a part of the address. Without it the call would mean something else.`)
+    if (typeof value === 'object') throw new BadInput(`"${name}" is a list or an object, and it is a part of the address.`)
+    const text = String(value)
+    // a server may decode "%2F" before it looks at the way, and then ".." would climb
+    if (text.split(/[/\\]/).some((part) => /^\.{1,2}$/.test(part))) throw new BadInput(`"${name}" has "." or ".." as a part, and it stands in the address.`)
+    if (!text.isWellFormed()) throw new BadInput(`"${name}" holds half of a sign, and it stands in the address.`)
+    return encodeURIComponent(text)
+  })
+}
+
+/** The addresses of a system with the settings of the area: `{ api: "https://acme.example.com/api" }`. */
+export const addressesOf = (addresses: Readonly<Record<string, string>>, settings: Readonly<Record<string, string>>): Record<string, string> =>
+  Object.fromEntries(Object.entries(addresses).map(([name, address]) => [name, filledLine(address, { settings }).replace(/\/+$/, '')]))
+
+/** The name of the record that a call is about, or null when nobody can say it. */
+export function recordOf({ record }: Pick<ActionDescription, 'record'>, input: Readonly<Record<string, Json>>): string | null {
+  if (record === undefined) return null
+  let isWhole = true
+  const name = record.replace(/\{([^{}]*)\}/g, (_, field: string) => {
+    const value = Object.hasOwn(input, field) ? input[field] : undefined
+    if (value === undefined || value === null || value === '' || typeof value === 'object') isWhole = false
+    return JSON.stringify(value ?? null)
+  })
+  return isWhole ? name : null
+}
