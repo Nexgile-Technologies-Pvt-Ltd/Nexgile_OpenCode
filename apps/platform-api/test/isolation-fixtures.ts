@@ -5825,6 +5825,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.workItems.removeDependency': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.otherKey, otherKey: i.key } })),
   'specs.workItems.addLink': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { kind: 'thread', workspaceId: crypto.randomUUID(), threadId: crypto.randomUUID() } })),
   'specs.workItems.removeLink': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key, linkId: i.linkId } })),
+  'specs.workItems.tick': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { line: { criterion: null, text: 'Ticked by B' }, ticked: true } })),
   'specs.workItems.events': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, query: { limit: '20' } })),
   // WI-3: the Context of A's item, a link to A's document, and the picker's targets of A's project
   'specs.workItems.context': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
@@ -6122,6 +6123,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testCaseRules.link': testCaseRuleFixture((l, ctx) => ({ params: { orgId: A(ctx), caseId: l.caseId, ruleId: l.ruleId } })),
   'specs.testCaseRules.unlink': testCaseRuleFixture((l, ctx) => ({ params: { orgId: A(ctx), caseId: l.caseId, ruleId: l.ruleId } })),
   'specs.testCases.criteria': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, query: { specId: c.specId } })),
+  // WRK-3: the tests at the lines of an item of A's project, and one of A's cases linked to a line
+  'specs.lineTests.list': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId }, query: { item: i.key } })),
+  'specs.lineTests.change': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId }, body: { item: i.key, line: { criterion: null, text: 'Linked by B' }, add: ['TC-1'] } })),
   'specs.testCases.get': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
   'specs.testCases.update': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId }, body: { version: 1, title: 'Renamed by B' } })),
   'specs.testCases.delete': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),

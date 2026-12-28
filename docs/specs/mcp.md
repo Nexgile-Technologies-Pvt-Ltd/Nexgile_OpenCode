@@ -2000,6 +2000,12 @@ TST-7 adds two optional arguments ([tests.md](tests.md#regression-tests-from-bug
 - `bug`: a bug of the project (its key such as `BUG-3`, or its id) the cases guard against: applying the proposal links
   each case made or changed to the bug (its page lists them under **Regression tests**; at most 50 cases a bug).
 
+WRK-3 adds the lines of a work item ([tests.md](tests.md#tests-in-a-work-item)): `workItem` (its key or id, in the chat's project) and in each
+case `lines`, the item's own lines of Done when that the case checks, in the item's words (capital letters and spaces are no difference). A line
+that the item does not have is refused with the lines it has, and nothing is proposed. Applying links the item and those lines to each case; when a line
+was worded anew or taken out since, it answers 422 `invalid_test_case` and nothing is created. The criteria of the item's requirements go in `criteria`, with `spec`, in the
+same proposal. Not together with `feature`.
+
 ### `propose_test_links`
 
 Write, in Ask the agent turns only (DBR-7, [tests.md](tests.md#cases-and-rules)). Which rule of a feature document a test case
@@ -2826,6 +2832,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 
 - **2026-12 (OLD-8):** `propose_test_data`, a write tool of the Ask the agent chat only: made-up rows that test the rules a person names,
   as a draft for them to keep. A call without a plan answers how a plan is written.
+- **2026-12 (WRK-3):** `propose_test_cases` takes `workItem`, and `lines` in each case: the lines of the item's Done when that the case checks.
 - **2026-12 (SHL-3):** `read_what_waits` (new, read): the next thing that waits for the person of an Ask the agent chat, one at a time. The
   list of such a chat's tools does not say any more in each tool that it takes no other argument; one that a tool does not have is
   refused by its name, as before.

@@ -59,6 +59,7 @@ import { themeCaseHandlers } from './feedback/case-routes.ts'
 import { themeVerdictHandlers } from './feedback/verdict-routes.ts'
 import { themeAnswerHandlers } from './feedback/answer-routes.ts'
 import { aiTestHandlers } from './testing/ai-sets/routes.ts'
+import { lineTestHandlers } from './testing/line-tests-routes.ts'
 import { ruleTestHandlers } from './testing/rule-tests-routes.ts'
 import { testsHandlers } from './testing/routes.ts'
 import { releasesHandlers } from './specs/releases/routes.ts'
@@ -151,6 +152,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...themeAnswerHandlers(deps),
     ...testsHandlers(deps),
     ...ruleTestHandlers(deps),
+    ...lineTestHandlers(deps),
     ...aiTestHandlers(deps),
     ...releasesHandlers(deps),
     ...skillsLibraryHandlers(deps),

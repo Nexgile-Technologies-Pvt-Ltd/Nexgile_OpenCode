@@ -1370,6 +1370,9 @@
   "test_case_import_tools": {
     "optional": true
   },
+  "test_case_item_lines": {
+    "optional": true
+  },
   "test_case_labels": {
     "optional": true
   },
@@ -1534,6 +1537,9 @@
     "optional": true
   },
   "work_item_status_proposals": {
+    "optional": true
+  },
+  "work_item_ticks": {
     "optional": true
   },
   "work_items": {

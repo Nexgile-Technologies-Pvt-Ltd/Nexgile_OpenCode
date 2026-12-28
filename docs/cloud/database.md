@@ -1804,6 +1804,9 @@ The base tables:
   that it had with what a reader said of it, and what is to happen with it. `rule_verdict_jobs`: the agent jobs, with the rules each reads.
   `recovery_runs` gets `kind` (`write`, or `check` for a run that only checks), and `recovery_documents` gets `rules_from`, the proposal whose
   rules were taken. Everything goes with the run, the document and the project; people are set to null. Expand only.
+- `0459_line_tests.sql` (WRK-3, [../specs/tests.md](../specs/tests.md#tests-in-a-work-item)) adds two tables on the tenant convention, with
+  `area_limit`: `test_case_item_lines` (which line of an item's Done when a test case checks, known by the line's words; a row goes with
+  the link between the case and the item) and `work_item_ticks` (who ticked which line, in which words, when). Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

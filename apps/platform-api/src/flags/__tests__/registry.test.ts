@@ -310,6 +310,9 @@ describe('the registry', () => {
       'specs.testCases.create': 'specs.tests',
       'specs.testCases.bulk': 'specs.tests',
       'specs.testCases.criteria': 'specs.tests',
+      // WRK-3: the tests at each line of a work item
+      'specs.lineTests.list': 'specs.tests',
+      'specs.lineTests.change': 'specs.tests',
       // DBR-7: cases from a file of another tool
       'specs.testCases.import': ['specs.test_case_import', 'specs.tests'],
       'specs.testCases.importTools': ['specs.test_case_import', 'specs.tests'],

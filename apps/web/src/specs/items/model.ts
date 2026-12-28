@@ -212,6 +212,13 @@ export function historyWords(event: Pick<WorkItemEvent, 'field' | 'old' | 'new'>
     case 'acceptance':
     case 'outOfScope':
       return { key: 'specs.workItems.history.edited', values: { field } }
+    case 'ticked': {
+      // WRK-3: `#2` for the second line of the item's own, else the criterion's id
+      const isTicked = text(event.new) !== ''
+      const place = text(isTicked ? event.new : event.old)
+      if (place.startsWith('#')) return { key: isTicked ? 'specs.workItems.history.tickedLine' : 'specs.workItems.history.untickedLine', values: { n: place.slice(1) } }
+      return { key: isTicked ? 'specs.workItems.history.tickedCriterion' : 'specs.workItems.history.untickedCriterion', values: { id: place } }
+    }
     case 'detached':
       return { key: event.new === true ? 'specs.workItems.history.detached' : 'specs.workItems.history.attached', values: {} }
     case 'context': {

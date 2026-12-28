@@ -223,11 +223,11 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
         // a conflict before it is still to be answered, and its answer sends this one too
         const problem = change && isSecond && before.problem?.conflict ? before.problem : refused
         // what somebody else wrote is shown beside the person's own words, before they decide
-        if (refused.conflict) void load()
+        if (refused.conflict || refused.isReworded) void load()
         if (change) {
           turns.refused(change.fields, change.version, refused)
           memory.set({ problem, told: isSecond && before.told && before.told !== saved ? () => { before.told?.(); saved?.() } : saved })
-        } else memory.set({ problem, failed: isSecond && before.failed ? async () => { await before.failed?.(); return op() } : op })
+        } else memory.set({ problem, failed: refused.isReworded ? null : isSecond && before.failed ? async () => { await before.failed?.(); return op() } : op })
         return false
       }
     })
@@ -252,6 +252,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
 
   const item = useMemo(() => state.item && withRow(state.item, row), [state.item, row])
   const { confirm: confirmDone, dialog: doneDialog } = useConfirmDone()
+  const testsOn = useFlag('specs.tests', org.orgId)
   const [deleting, setDeleting] = useState(false)
   const [asking, setAsking] = useState(false)
   const [recording, setRecording] = useState(false)
@@ -261,7 +262,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     if (toDone && now.status !== 'done') {
       memory.set({ isSaving: true })
       const openRequests = now.requests?.asked.filter(r => r.state === 'sent' || r.state === 'accepted').length ?? 0
-      const waits = await readOpenWaits(client, { orgId: org.orgId, projectId: project.id }, [{ id: now.id, key: now.key, waitsFor: now.waitsFor, openRequests }], AbortSignal.timeout(10_000))
+      const waits = await readOpenWaits(client, { orgId: org.orgId, projectId: project.id }, [{ id: now.id, key: now.key, waitsFor: now.waitsFor, openRequests }], { signal: AbortSignal.timeout(10_000), withLines: !!heading && testsOn })
       if (!turns.busy) memory.set({ isSaving: false })
       if (waits.length > 0 && !(await confirmDone(waits))) return
     }
@@ -492,6 +493,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
             contextTick={contextTick}
             run={runs}
             onPropose={agentChatOn && canEdit ? () => startAgentChat({ question: t('specs.workItems.fields.proposeQuestion', { key: item.key, title: item.title }) }) : null}
+            onTick={(line, ticked) => run(() => client.call('specs.workItems.tick', { params, body: { line, ticked } }))}
             onRead={() => {
               void load()
               void eventList.refresh()

@@ -851,6 +851,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledgeShared.dropAsk` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-source-ask) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeShared.projects.change` (PATCH /api/v1/orgs/:orgId/knowledge-sources/:sourceId/projects) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeShared.projects.get` (GET /api/v1/orgs/:orgId/knowledge-sources/:sourceId/projects) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.lineTests.change` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/line-tests) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.lineTests.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/line-tests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.lostPrograms.acceptScreen` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/screens/:screenId/accept) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
 | `specs.lostPrograms.addNote` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/notes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
 | `specs.lostPrograms.addScreen` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/screens) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
@@ -1499,6 +1501,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.workItems.removeLink` (DELETE /api/v1/orgs/:orgId/work-items/:key/links/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.restore` (POST /api/v1/orgs/:orgId/work-items/:key/restore) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.retryTicket` (POST /api/v1/orgs/:orgId/work-items/:key/ticket/retry) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
+| `specs.workItems.tick` (PUT /api/v1/orgs/:orgId/work-items/:key/ticks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.ticketFields` (GET /api/v1/orgs/:orgId/work-items/:key/ticket/fields) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.ticketTargets` (GET /api/v1/orgs/:orgId/work-items/:key/ticket) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
 | `specs.workItems.update` (PATCH /api/v1/orgs/:orgId/work-items/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |

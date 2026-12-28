@@ -83,7 +83,7 @@ test.describe('a work item says first what has to be done', () => {
         await page.emulateMedia({ colorScheme })
         await openShown(page, team, address, itemOf(page, 'SHOP-2'))
         const criteria = section(page, 'acceptance').locator('[data-item-line]')
-        await expect(criteria).toHaveText(FIVE)
+        await expect(criteria.locator('.item-line-text')).toHaveText(FIVE)
         // Without scrolling: the title, the purpose and all five
         for (const one of [page.locator('[data-item-title]'), page.getByText(PURPOSE), criteria.last(), page.getByText('Not part of this: merging wish lists')]) await expect(one).toBeInViewport({ ratio: 1 })
         const above = await section(page, 'acceptance').evaluate((at) => at.getBoundingClientRect().top - at.closest('[data-work-item]')!.getBoundingClientRect().top)
@@ -116,7 +116,7 @@ test.describe('a work item says first what has to be done', () => {
     await page.keyboard.press('End')
     await page.keyboard.type('\nThe old basket is empty')
     await section(page, 'acceptance').getByRole('button', { name: en('specs.workItems.page.save') }).click()
-    await expect(section(page, 'acceptance').locator('[data-item-line]')).toHaveText([...FIVE, 'The old basket is empty'])
+    await expect(section(page, 'acceptance').locator('[data-item-line] .item-line-text')).toHaveText([...FIVE, 'The old basket is empty'])
     await expect(section(page, 'acceptance').locator('[data-item-edit]')).toBeFocused()
     // A comment: the box is one line until somebody writes
     const box = page.locator('[data-item-comment-input]')

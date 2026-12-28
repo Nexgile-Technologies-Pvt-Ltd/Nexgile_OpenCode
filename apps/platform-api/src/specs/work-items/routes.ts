@@ -43,6 +43,7 @@ import { generateWorkItems } from './generate.ts'
 import { workItemsEnv } from './live.ts'
 import { listEpics, readWorkPlan } from './plan.ts'
 import { listStatuses, replaceStatuses, resetStatuses } from './statuses.ts'
+import { tickLine, ticksOfItem } from './ticks.ts'
 import { workItemViewHandlers } from './view-routes.ts'
 import {
   childrenOf,
@@ -110,6 +111,7 @@ export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: numb
   const children = await childrenOf(tx, row.id)
   const spec = row.specId ? await specInfo(tx, row.specId) : null
   const criteria = await criteriaOfItem(tx, spec, row)
+  const ticks = await ticksOfItem(tx, row, criteria)
   const requests = await requestsOfItem(tx, row.id, opts.now ?? Date.now())
   // REG-4: what its requirements rest on that nobody confirmed (while the organisation has open points)
   const assumptions = opts.assumptions ? await assumptionsOfItem(tx, row) : []
@@ -122,6 +124,7 @@ export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: numb
     links: links.slice(0, WORK_ITEM_LIMITS.linksPerItem).map(linkJson),
     children,
     criteria,
+    ...(ticks.length > 0 ? { ticks } : {}),
     ...(requests ? { requests } : {}),
     ...(assumptions.length > 0 ? { assumptions } : {}),
     ...(oddities.length > 0 ? { oddities } : {}),
@@ -292,6 +295,18 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         const loc = await located(ctx, tx, params.key)
         await removeLink(tx, workItemsContext(deps, ctx), actorOf(ctx), loc.id, params.linkId)
         return undefined
+      },
+    },
+
+    'specs.workItems.tick': {
+      authz: write,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        const loc = await located(ctx, tx, params.key)
+        const row = await tickLine(tx, workItemsContext(deps, ctx), actorOf(ctx), loc.id, body.line, body.ticked)
+        return detailJson(tx, row, assumed(ctx, params.orgId))
       },
     },
 
