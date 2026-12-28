@@ -5,10 +5,12 @@
  *   page of a project that is not there. With the keyboard, with axe in both themes, on a phone and at 320 px.
  * - A right that is taken away works in a page that is open; two people who change the same thing; an Admin who lets themselves in.
  * - New projects, copies and groups.
+ * - Names of any kind at every width; slow answers, errors, a lost line and a sign-in that ends; a long list; the
+ *   whole way with the keyboard.
  * - With the switch off, none of it shows, and what is private stays private.
  */
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
-import type { StudioProjectRight } from '@nexgile/platform-client'
+import type { StudioAccessEntry, StudioProjectAccess, StudioProjectRight } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -307,6 +309,198 @@ test('a group: people come and go, and one that a project needs is not deleted',
   await page.locator('[data-group-person]').filter({ hasText: 'Mia Member' }).locator('[data-group-take]').click()
   await expect(page.locator('[data-group-said]')).toHaveText(say('studio.access.group.taken', { name: 'Mia Member' }))
   await expect(page.locator('[data-group-people="1"]')).toBeVisible()
+})
+
+test('names of any kind fit at every width and at 200 %, and what somebody typed is shown as text', async ({ page, org, addMember, browser }) => {
+  test.slow()
+  await addMember(org, ADMIN, 'admin')
+  const long = `Rückerstattung für größere Beträge 🧾💶 <b>fett</b> مشروع الرواتب ${'Überprüfungsverantwortlichkeit'.repeat(6)}`.slice(0, 200)
+  const project = await makeProject(page.request, org, long, example('refund'))
+  const [client, params] = [platformClient(page.request), { orgId: org.id, projectId: project.id }]
+  const { group } = await client.call('studio.groups.create', { params: { orgId: org.id }, body: { name: long.slice(0, 100), description: long } })
+  await shutFor(page.request, org, project)
+  await client.call('studio.access.add', { params, body: { kind: 'group', id: group.id, may: 'change' } })
+  const pages = [
+    [membersPath(org, project), '[data-access-entries="2"]'], [`/o/${org.slug}/studio/access`, '[data-access-groups="1"]'], [`/o/${org.slug}/studio/access/groups/${group.id}`, '[data-studio-group][data-ready]'],
+  ] as const
+  for (const [address, ready] of pages) {
+    await page.goto(address)
+    // 1280 pixels at 200 % are 640
+    for (const width of [1440, 1280, 640, 390, 320]) {
+      await page.setViewportSize({ width, height: 800 })
+      await expect(page.locator(ready)).toBeVisible()
+      await expect(page.locator('main')).toContainText('<b>fett</b> مشروع الرواتب')
+      await expectNoSidewaysScroll(page, `${ready} at ${width}`)
+    }
+    await expectNoSeriousViolations(page)
+  }
+  await as(browser, ADMIN, async (theirs) => {
+    await theirs.setViewportSize({ width: 320, height: 700 })
+    await theirs.goto(`/o/${org.slug}/studio/access`)
+    await theirs.locator('[data-let-in]').click()
+    await expect(theirs.getByRole('dialog')).toContainText('<b>fett</b>')
+    await expect(theirs.getByRole('dialog').getByRole('button', { name: en('studio.access.letIn.button') })).toBeInViewport()
+    await expectNoSidewaysScroll(theirs, 'the dialog at 320')
+  })
+})
+
+test('slow answers, errors and a lost line are said, nothing happens twice, and what was typed stays', async ({ page, org, addMember, browser, consoleGuard }) => {
+  test.slow()
+  consoleGuard.allow(/ERR_FAILED|status of (?:401|500)/)
+  await addMember(org, EDITOR, 'editor')
+  await addMember(org, ADMIN, 'admin')
+  const project = await makeProject(page.request, org, 'Refunds', example('refund'))
+  await page.route('**/access', async (route) => { await new Promise((resolve) => setTimeout(resolve, 5_000)); await route.continue().catch(() => {}) })
+  await page.goto(membersPath(org, project))
+  await expect(page.getByText(en('studio.access.loading'))).toBeAttached()
+  await expect(page.locator('[data-access-entries="1"]')).toBeVisible({ timeout: 12_000 })
+  await page.unroute('**/access')
+  await page.route('**/access', (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'a word of the service', requestId: 'r-1' } } }))
+  await page.reload()
+  const retry = page.locator('[data-studio-members]').getByRole('button', { name: en('common.retry') })
+  await expect(retry).toBeVisible()
+  await expect(page.locator('main')).not.toContainText('a word of the service')
+  await page.unroute('**/access')
+  await retry.click()
+  await expect(page.locator('[data-access-entries="1"]')).toBeVisible()
+
+  // The search does not answer, and then the line is gone while somebody is added
+  await page.route('**/access/find*', (route) => route.abort())
+  await page.locator('[data-who]').fill('edd')
+  await expect(page.locator('[data-who-failed]')).toBeVisible()
+  await page.unroute('**/access/find*')
+  await page.locator('[data-who-failed]').getByRole('button').click()
+  await expect(page.locator('[data-who-option]').filter({ hasText: 'Eddie Editor' })).toBeVisible()
+  await page.locator('[data-who]').press('Enter')
+  await page.route('**/access/people', (route) => route.abort())
+  await page.locator('[data-access-send]').click()
+  await expect(page.getByText(en('cloud.common.offline'))).toBeVisible()
+  await expect(page.locator('[data-who]')).toHaveValue('Eddie Editor')
+  await page.unroute('**/access/people')
+  await page.locator('[data-access-send]').dblclick()
+  await expect(page.locator('[data-access-entries="2"]')).toBeVisible()
+
+  // Back, Forward and a second tab show the same
+  await page.goto(projectPath(org, project))
+  await page.goBack()
+  await expect(page.locator('[data-access-entries="2"]')).toBeVisible()
+  const tab = await page.context().newPage()
+  await openMembers(tab, org, project)
+  await row(tab, 'Eddie Editor').locator('[data-access-take]').click()
+  await expect(tab.locator('[data-access-entries="1"]')).toBeVisible()
+  await tab.close()
+  await expect(page.locator('[data-access-entries="1"]')).toBeVisible({ timeout: 10_000 })
+
+  // The sign-in ends by itself while a reason is written, and while a group gets its name
+  await shutFor(page.request, org, project)
+  await as(browser, ADMIN, async (theirs) => {
+    const access = `/o/${org.slug}/studio/access`
+    await theirs.goto(access)
+    await theirs.locator('[data-group-new]').click()
+    await theirs.locator('[data-group-name]').fill('Quality')
+    await theirs.context().clearCookies()
+    await theirs.getByRole('dialog').locator('button[type="submit"]').click()
+    await expect(theirs).toHaveURL(/\/sign-in/)
+    await signInAs(theirs, ADMIN, access, { fresh: true })
+    await theirs.goto(access)
+    await theirs.locator('[data-group-new]').click()
+    await expect(theirs.locator('[data-group-name]')).toHaveValue('Quality')
+    // whoever cancels does not want it any more
+    await theirs.getByRole('dialog').getByRole('button', { name: en('common.cancel') }).click()
+    await theirs.locator('[data-group-new]').click()
+    await expect(theirs.locator('[data-group-name]')).toHaveValue('')
+    await theirs.keyboard.press('Escape')
+    await theirs.locator('[data-let-in]').click()
+    await theirs.locator('[data-release-words="let-in"]').fill('The auditor asked')
+    await theirs.goto(access)
+    await theirs.locator('[data-let-in]').click()
+    await expect(theirs.locator('[data-release-words="let-in"]')).toHaveValue('The auditor asked')
+  })
+})
+
+test('of a long list the first entries are drawn, the next ones on a press, and the search finds all', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refunds', example('refund'))
+  await page.route('**/access', async (route) => {
+    const answer = await route.fetch()
+    const access = (await answer.json()) as StudioProjectAccess
+    const id = (n: number) => `01920000-0000-7000-8000-${String(n).padStart(12, '0')}`
+    const many = Array.from({ length: 229 }, (_, n): StudioAccessEntry => ({
+      ...access.entries[0]!, id: id(n), may: 'look', roleForbids: [], who: { kind: 'group', id: id(1_000 + n), name: `Team ${String(n + 1).padStart(3, '0')}`, people: 1 },
+    }))
+    await route.fulfill({ response: answer, json: { ...access, entries: [...access.entries, ...many] } })
+  })
+  await openMembers(page, org, project)
+  const rows = page.locator('[data-access-entry]')
+  await expect(page.locator('[data-access-entries="230"]')).toBeVisible()
+  await expect(rows).toHaveCount(100)
+  const more = (left: string) => page.getByRole('button', { name: say('studio.access.more', { number: left }) })
+  await more('130').press('Enter')
+  await expect(rows).toHaveCount(200)
+  await expect(rows.nth(100).locator('[data-access-right]')).toBeFocused()
+  await more('30').press('Enter')
+  await expect(rows).toHaveCount(230)
+  await expect(rows.nth(200).locator('[data-access-right]')).toBeFocused()
+  await expect(page.getByRole('button', { name: /^Show more/ })).toHaveCount(0)
+  await page.reload()
+  await page.locator('[data-access-find]').fill('team 229')
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText('Team 229')
+})
+
+test('the whole way with the keyboard, and the focus is always seen', async ({ page, org, addMember }) => {
+  await addMember(org, EDITOR, 'editor')
+  const project = await makeProject(page.request, org, 'Refunds', example('refund'))
+  await openMembers(page, org, project)
+  /** Tab until the focus is there: it never stands on something that nobody sees. */
+  const tabTo = async (selector: string, back = false) => {
+    for (let n = 0; n < 60; n++) {
+      if (await page.evaluate((wanted) => document.activeElement?.matches(wanted) ?? false, selector)) return
+      await page.keyboard.press(back ? 'Shift+Tab' : 'Tab')
+      const seen = await page.evaluate(() => {
+        const at = document.activeElement
+        if (!at || at === document.body) return 'nothing'
+        const box = at.getBoundingClientRect()
+        const { outlineStyle, outlineWidth, boxShadow, borderColor } = getComputedStyle(at)
+        const marked = (outlineStyle !== 'none' && outlineWidth !== '0px') || boxShadow !== 'none' || at.matches('input, select, textarea') && borderColor !== ''
+        return box.width > 0 && box.height > 0 && marked ? 'seen' : `${at.tagName} ${at.className}`
+      })
+      expect(['seen', 'nothing']).toContain(seen)
+    }
+    throw new Error(`the focus never came to ${selector}`)
+  }
+  /** The list opens at what is chosen now. */
+  const choose = async (key: 'ArrowDown' | 'ArrowUp') => {
+    for (const press of ['ArrowDown', key, 'Enter']) await page.keyboard.press(press)
+  }
+  await tabTo('[data-access-who]')
+  await choose('ArrowDown')
+  await expect(said(page)).toHaveText(en('studio.access.said.shut'))
+  await tabTo('[data-who]')
+  await page.keyboard.type('eddie')
+  await expect(page.locator('[data-who-option]').filter({ hasText: 'Eddie Editor' })).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-who]')).toHaveValue('Eddie Editor')
+  await tabTo('[data-access-may]')
+  await choose('ArrowDown')
+  await expect(page.locator('[data-access-may]')).toHaveValue('release')
+  await tabTo('[data-access-send]')
+  await page.keyboard.press('Enter')
+  await expect(row(page, 'Eddie Editor').locator('[data-access-right]')).toHaveValue('release')
+  await expect(page.locator('[data-who]')).toBeFocused()
+
+  // Open to everybody asks first. Escape closes the question, and the focus is where it was
+  await tabTo('[data-access-who]', true)
+  await choose('ArrowUp')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator('[data-access-who]')).toBeFocused()
+  await expect(page.locator('[data-access-who]')).toHaveValue('people')
+  const take = `[data-access-take][aria-label="${say('studio.access.takeOf', { name: 'Eddie Editor' })}"]`
+  await tabTo(take)
+  await page.keyboard.press('Enter')
+  await expect(row(page, 'Eddie Editor')).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 2, name: en('studio.access.title') })).toBeFocused()
 })
 
 test('with the switch off nothing of it shows, and a private project stays private', async ({ page, org, addMember, browser }) => {

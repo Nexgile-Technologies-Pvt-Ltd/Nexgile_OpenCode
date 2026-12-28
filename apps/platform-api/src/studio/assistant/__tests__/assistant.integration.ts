@@ -511,7 +511,7 @@ describe('questions', () => {
 })
 
 describe('a right on the project that is taken away while the assistant writes', () => {
-  test('ends the page at once, and the assistant changes and reads nothing more', async () => {
+  test.each([['taken away', null, 404], ['one to look only', 'look', 403]] as const)('it is %s: the page ends at once, and the assistant changes and reads nothing more', async (_, may, status) => {
     const id = await world.project()
     const { admin } = world.c.members.A
     const people = async (method: string, rest = '', body?: unknown) => {
@@ -535,13 +535,13 @@ describe('a right on the project that is taken away while the assistant writes',
     const page = await world.stream(admin, id, chatId)
     await until('the first words', () => page.deltas.map(({ text }) => text).join(''), (text) => text === 'The first step ')
     const entry = (await people('GET')).entries.find((one: { who: { id: string } }) => one.who.id === admin.userId)
-    await people('DELETE', `/people/${entry.id}`)
+    await (may ? people('PATCH', `/people/${entry.id}`, { may, was: 'change' }) : people('DELETE', `/people/${entry.id}`))
     goOn()
     await until('the late calls', () => late, ({ length }) => length === 2)
     expect(late.map(({ isError }) => isError)).toEqual([true, true])
     await until('the end of the stream', () => page.isOver, (isOver) => isOver, 10_000)
     expect(page.deltas.map(({ text }) => text).join('')).toBe('The first step ')
-    expect((await world.call(admin, 'GET', id, `/chats/${chatId}`)).status).toBe(404)
+    expect((await world.call(admin, 'GET', id, `/chats/${chatId}`)).status).toBe(status)
   })
 })
 

@@ -56,6 +56,11 @@ test('the agents of a project that is shut to somebody are in no line, number, c
   const never = await r.call(r.owner, 'POST', '/notes', { agents: [{ ...paymaster, projectId: Bun.randomUUIDv7() }], addTags: ['Mine'] })
   expect([unseen.status, unseen.body.error.message, unseen.body.error.details]).toEqual([404, never.body.error.message, never.body.error.details])
 
+  // a tag that stands only there is not spelled as it is there: that would tell of it
+  expect((await r.call(r.owner, 'POST', '/notes', { agents: [refOf((await r.list({ search: 'Clerk' })).items[0]!)], addTags: ['SALARIES'] })).status).toBe(200)
+  expect((await r.list({}, r.owner)).items[0]!.tags).toEqual(['EU only', 'SALARIES'])
+  await r.note(['Clerk'], { takeTags: ['SALARIES'] })
+
   // whoever may look sees it, and changes nothing, also not beside an agent that they may change
   expect(names(await r.list({}, r.admin))).toEqual(['Clerk', 'Paymaster'])
   const clerk = refOf((await r.list({ search: 'Clerk' })).items[0]!)

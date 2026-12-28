@@ -57,7 +57,7 @@ export function MoreButton({ reading, onMore, className = '', ...props }: Omit<B
     if (!pressed.current || !(entry instanceof HTMLElement) || !entry.isConnected) return
     const { focus } = pressed.current
     pressed.current = null
-    const inside = entry.querySelector<HTMLElement>('a, button, input, [tabindex]')
+    const inside = entry.querySelector<HTMLElement>('a, button, input, select, [tabindex]')
     if (!inside) entry.tabIndex = -1
     focus(inside ?? entry)
   }
@@ -70,7 +70,8 @@ export function MoreButton({ reading, onMore, className = '', ...props }: Omit<B
       {...props} ref={button} aria-disabled={reading} className={`aria-disabled:opacity-60 ${className}`}
       onClick={() => {
         if (reading) return
-        const last = button.current?.previousElementSibling?.lastElementChild
+        const list = button.current?.previousElementSibling
+        const last = (list instanceof HTMLTableElement ? list.tBodies[0] : list)?.lastElementChild
         pressed.current = last ? { last, focus: focusLater() } : null
         onMore()
       }}

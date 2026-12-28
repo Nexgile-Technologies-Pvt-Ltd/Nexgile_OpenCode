@@ -18,7 +18,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
-import { Problem, SaidHere, SCROLLS } from '../changes/parts'
+import { MoreButton, Problem, SaidHere, SCROLLS } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { CARD, PAGE_STACK, SECTION_TITLE, SUMMARY } from '../layout'
 import { usePress } from '../meanwhile'
@@ -36,6 +36,8 @@ import { WhoPicker } from './WhoPicker'
 const REFRESH_MS = 8_000
 /** Fewer entries than this are seen at once: they need no search. */
 const FEW = 12
+/** So many entries are drawn at first, and with each press on "Show more". */
+const STEP = 100
 
 const CELL = 'min-w-0 py-2.5 align-top max-md:py-0 md:px-3'
 const HEAD = 'px-3 py-2 text-start font-medium text-secondary'
@@ -118,6 +120,7 @@ export default function MembersView({ project, onReload, client = platform }: Pi
   usePeriodicRefresh(() => { if (busy === null && asks === null) void store.read() }, REFRESH_MS)
   const [said, setSaid] = useState('')
   const [words, setWords] = useState('')
+  const [most, setMost] = useState(STEP)
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const isBusy = busy !== null
@@ -193,7 +196,7 @@ export default function MembersView({ project, onReload, client = platform }: Pi
                     </tr>
                   </thead>
                   <tbody role="rowgroup" className="max-md:block">
-                    {shown.map((entry) => (
+                    {shown.slice(0, most).map((entry) => (
                       <Row
                         key={entry.id} entry={entry} mayManage={value.mayManage} isBusy={isBusy}
                         onChange={(may) => { if (isSelf(entry)) setAsks({ what: 'self', entry, may }); else void run('change', () => change(entry, may)) }}
@@ -210,6 +213,7 @@ export default function MembersView({ project, onReload, client = platform }: Pi
                   </tbody>
                 </table>
               )}
+              {shown.length > most && <MoreButton reading={false} onMore={() => setMost(most + STEP)} className="self-center">{t('studio.access.more', { number: formatNumber(shown.length - most) })}</MoreButton>}
               {entries.length > 0 && shown.length === 0 && <p className="py-2 text-label" data-access-found-none="">{t('studio.access.foundNone')}</p>}
               <Meanings />
             </>

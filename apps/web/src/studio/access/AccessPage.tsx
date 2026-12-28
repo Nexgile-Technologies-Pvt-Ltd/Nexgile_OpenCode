@@ -31,6 +31,7 @@ import { studioGroupPath, studioPath, studioProjectPath } from '../paths'
 import { nameOf } from '../project/name'
 import { FIELD, useStep, WordsField } from '../release/parts'
 import { studioProblem } from '../studio-errors'
+import { keepUnsent, useUnsentText } from '../unsent'
 import { ACCESS_FLAG, accessProblem, MAY, RIGHTS } from './access-words'
 import { AccessStore } from './access-store'
 import { Avatar, Refused } from './parts'
@@ -161,7 +162,8 @@ function LetIn({ client, orgId, orgSlug, project, onClose, onRefused }: { client
   const { t } = useTranslation()
   const id = useId()
   const [may, setMay] = useState<StudioProjectRight>('look')
-  const [reason, setReason] = useState('')
+  const place = `let-in.${project.id}`
+  const [reason, setReason] = useUnsentText(place)
   const [isMissing, setIsMissing] = useState(false)
   const once = useOnce()
   const { busy, error, run } = useStep(onRefused, accessProblem)
@@ -172,13 +174,15 @@ function LetIn({ client, orgId, orgSlug, project, onClose, onRefused }: { client
     void run('letIn', async ({ isThere }) => {
       const body = { may, reason: why }
       await once(body, (idempotencyKey) => client.call('studio.access.letIn', { params: { orgId, projectId: project.id }, body }, { idempotencyKey }))
+      keepUnsent(place, null)
       if (isThere()) navigateShell(studioProjectPath(orgSlug, project.id, 'members'))
     })
   }
+  const close = () => { keepUnsent(place, null); onClose() }
   return (
     <SettingsDialog
-      name="studio-let-in" title={t('studio.access.letIn.title', { name: project.title })} description={<p>{t('studio.access.letIn.text')}</p>} wide busy={busy !== null} onClose={onClose} onSubmit={send}
-      actions={<><SecondaryButton onClick={onClose} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy !== null}>{t('studio.access.letIn.button')}</PrimaryButton></>}
+      name="studio-let-in" title={t('studio.access.letIn.title', { name: project.title })} description={<p>{t('studio.access.letIn.text')}</p>} wide busy={busy !== null} onClose={close} onSubmit={send}
+      actions={<><SecondaryButton onClick={close} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy !== null}>{t('studio.access.letIn.button')}</PrimaryButton></>}
     >
       <div className="flex min-w-0 flex-col gap-1">
         <label htmlFor={`${id}-may`} className="text-label-sm font-medium">{t('studio.access.letIn.may')}</label>
@@ -194,13 +198,19 @@ function LetIn({ client, orgId, orgSlug, project, onClose, onRefused }: { client
 
 const groupsOf = ({ groups }: StudioGroupList): StudioGroup[] => groups
 
-export function GroupDialog({ group, busy, error, onSend, onClose }: { group: Pick<StudioGroup, 'name' | 'description'> | null; busy: boolean; error: unknown; onSend(about: { name: string; description: string }): void; onClose(): void }) {
+/** What somebody typed about a group, or about a new one of an organisation, and did not send. */
+const groupWords = (of: string) => ({ name: `group.${of}.name`, description: `group.${of}.description` })
+export const forgetGroupWords = (of: string): void => Object.values(groupWords(of)).forEach((place) => keepUnsent(place, null))
+
+/** `of`: the group, or the organisation of a new one. */
+export function GroupDialog({ group, of, busy, error, onSend, onClose }: { group: Pick<StudioGroup, 'name' | 'description'> | null; of: string; busy: boolean; error: unknown; onSend(about: { name: string; description: string }): void; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [name, setName] = useState(group?.name ?? '')
-  const [description, setDescription] = useState(group?.description ?? '')
+  const [name, setName] = useUnsentText(groupWords(of).name, group?.name)
+  const [description, setDescription] = useUnsentText(groupWords(of).description, group?.description)
   const [isMissing, setIsMissing] = useState(false)
   const field = useRef<HTMLInputElement>(null)
+  const close = () => { forgetGroupWords(of); onClose() }
   const send = () => {
     const about = { name: nameOf(name), description: nameOf(description) }
     setIsMissing(about.name === '')
@@ -209,8 +219,8 @@ export function GroupDialog({ group, busy, error, onSend, onClose }: { group: Pi
   }
   return (
     <SettingsDialog
-      name="studio-group" title={t(group ? 'studio.access.groups.change' : 'studio.access.groups.new')} wide busy={busy} onClose={onClose} onSubmit={send}
-      actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy}>{t(group ? 'studio.project.about.save' : 'studio.access.groups.make')}</PrimaryButton></>}
+      name="studio-group" title={t(group ? 'studio.access.groups.change' : 'studio.access.groups.new')} wide busy={busy} onClose={close} onSubmit={send}
+      actions={<><SecondaryButton onClick={close} disabled={busy}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy}>{t(group ? 'studio.project.about.save' : 'studio.access.groups.make')}</PrimaryButton></>}
     >
       <TextField
         ref={field} id={`${id}-name`} label={t('studio.access.groups.name')} value={name} maxLength={L.groupName} dir="auto" autoFocus autoComplete="off" disabled={busy} error={isMissing ? t('studio.access.groups.nameMissing') : null}
@@ -263,9 +273,10 @@ function Groups({ client, orgId, orgSlug }: { client: StudioClient; orgId: strin
       {value && value.items.length < value.first.total && <MoreButton reading={reading} onMore={more} className="self-center">{t('studio.access.more', { number: formatNumber(value.first.total - value.items.length) })}</MoreButton>}
       {isMaking && (
         <GroupDialog
-          group={null} busy={busy !== null} error={refused} onClose={() => setIsMaking(false)}
+          group={null} of={orgId} busy={busy !== null} error={refused} onClose={() => setIsMaking(false)}
           onSend={(body) => void run('group', async ({ isThere }) => {
             const { group } = await once(body, (idempotencyKey) => client.call('studio.groups.create', { params: { orgId }, body }, { idempotencyKey }))
+            forgetGroupWords(orgId)
             if (isThere()) navigateShell(studioGroupPath(orgSlug, group.id))
           })}
         />
