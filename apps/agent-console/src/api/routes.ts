@@ -530,6 +530,7 @@ export interface ApiRoutes {
         lastTest?: {
           ok: boolean
           code?: string
+          question?: "reached" | "certificate" | "sign_in" | "can_read" | "no_write"
           at: string
           by: {
             id: string

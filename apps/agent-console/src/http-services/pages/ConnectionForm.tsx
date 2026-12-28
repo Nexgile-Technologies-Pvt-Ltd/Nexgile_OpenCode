@@ -1,5 +1,6 @@
 /** The form for a connection over HTTP, a new one or one that a page has saved. */
 import { type ReactNode, useId } from 'react'
+import { CardHead } from '../../connections/pages/Frame.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { fieldsOfPlace } from '../form.ts'
 import { Fields, Tick } from './Fields.tsx'
@@ -25,9 +26,7 @@ export function ConnectionForm({ children, ...props }: ConnectionFormProps) {
   return (
     <div ref={edit.box} className="max-w-4xl space-y-4">
       <section aria-labelledby={`${id}-where`} className="space-y-4 rounded-lg border bg-paper p-4">
-        <h2 id={`${id}-where`} className="text-title">
-          {t('connect.where')}
-        </h2>
+        <CardHead id={`${id}-where`}>{t('connect.where')}</CardHead>
         {edit.nameField}
         <Fields fields={fieldsOfPlace(form)} place="" draft={draft} change={change} wrong={wrong} />
         <Tick field="test" label={t('connect.test')} hint={t('connect.test.hint')} error={wrong.get('test') ?? null} isOn={draft.test} set={(test) => edit.setDraft({ ...draft, test })} />

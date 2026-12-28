@@ -1,11 +1,17 @@
 /** The words for each way to sign in, each field and each part of a secret. A test holds them beside the schema of the settings (`scripts/__tests__/http-service-page.test.ts`). */
-import type { TextKey } from '../i18n/index.ts'
+import type { TextKey, Texts } from '../i18n/index.ts'
+import { visible } from '../ui/outside.ts'
 
 /** `text`: null where only the settings have a name for it, because the Runtime is newer than these words. */
 export interface Words {
   label: TextKey | null
   hint: TextKey | null
+  /** Where the words come with the description of a system, in the language of the person. They stand in the place of `label` and `hint`. */
+  said?: { label: string; hint: string | null }
 }
+/** The words themselves. `name`: how the settings call it, for whatever these words do not know. */
+export const labelIn = (t: Texts['t'], { label, said }: Words, name: string): string => said?.label ?? (label ? t(label) : visible(name))
+export const hintIn = (t: Texts['t'], { hint, said }: Words): string | undefined => (said ? said.hint ?? undefined : hint ? t(hint) : undefined)
 const NONE: Words = { label: null, hint: null }
 const words = (label: TextKey, hint: TextKey | null = null): Words => ({ label, hint })
 
