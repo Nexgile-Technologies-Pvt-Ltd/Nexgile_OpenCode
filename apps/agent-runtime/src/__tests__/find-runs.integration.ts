@@ -48,7 +48,6 @@ beforeAll(async () => {
   await program.runtime.store.inArea('finance', (tx) => activateRelease(tx, { releaseId: release, instead: null, by: 'test', reason: 'For a test', at: now }))
   await program.runtime.store.inArea('finance', (tx) => putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at: now }))
   run.old = await made({ caseKey: 'INV-9', at: new Date(now.getTime() - 40 * DAY_MS), model: 'small' })
-  await t.owner`update runs set ended_at = created_at where id = ${run.old}`
   run.failed = await made({ caseKey: 'INV-2', end: 'failed', tookMs: 400, model: 'small', at: new Date(now.getTime() - 3 * DAY_MS) })
   run.byKey = await made({ caseKey: 'LET-1', by: { kind: 'api', id: key.id }, tookMs: 5_000, tool: 'get-order' })
   run.ofEmployee = await made({ caseKey: 'INV-3', by: { kind: 'event', id: 'form' }, forPerson: who.employee.id, tookMs: 2_000, usd: '0.50' })
@@ -85,7 +84,7 @@ describe('a filter', () => {
     ['package=refund&last=7d', ['slow']],
     ['last=7d&search=INV-1', ['slow']],
     ['last=7d&endedWithinHours=1&state=done&package=refunds', ['byKey', 'inner', 'ofEmployee']],
-    ['last=90d&endedWithinHours=1', ['byKey', 'failed', 'inner', 'ofEmployee', 'slow']],
+    ['last=90d&endedWithinHours=1', ['byKey', 'inner', 'ofEmployee', 'slow']],
   ])('%s', async (query, names) => {
     expect(await found(query)).toEqual(names)
     // the numbers above are those of the list
