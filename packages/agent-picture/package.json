@@ -9,6 +9,7 @@
   "main": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./files": "./src/files.ts",
     "./page": "./src/page/index.ts",
     "./testing": "./src/__tests__/workflows.ts"
   },

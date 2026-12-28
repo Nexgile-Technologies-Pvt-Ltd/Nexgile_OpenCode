@@ -5,11 +5,11 @@ import { linesFor } from '../agents/cost.ts'
 import { visible } from '../ui/outside.ts'
 import { dayIn } from '../ui/time.ts'
 import { type Field, FIELDS, type Filter, isSame } from './filter.ts'
+import { amountIn, lengthIn, tagOf } from './lengths.ts'
 import { problemKey } from './words.ts'
 
 export type Choices = Answer<'runs.choices'>
 
-const tagOf = (language: Texts['language']): string => (language === 'en' ? 'en-GB' : 'de-DE')
 const isDay = (text: string): boolean => text.length === 10
 
 /** `25–31 Dec 2026`, or `24 Dec 2026, 09:00 – 10:00` for a part of a day, in the time zone of the area. */
@@ -27,20 +27,6 @@ export function timeWords({ t, language }: Texts, { last, from, to }: Filter, ti
   const one = (at: string): string => (isDay(at) ? dayIn(language, at) : new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(Date.parse(at)))
   if (from !== undefined && to !== undefined) return isDay(from) === isDay(to) ? spanIn(language, timeZone, from, to) : `${one(from)} – ${one(to)}`
   return from !== undefined ? t('runs.find.since', { at: one(from) }) : to !== undefined ? t('runs.find.until', { at: one(to) }) : t('runs.find.always')
-}
-
-const UNITS = [[86_400_000, { en: 'd', de: 'T.' }], [3_600_000, { en: 'h', de: 'Std.' }], [60_000, { en: 'min', de: 'Min.' }], [1000, { en: 's', de: 's' }], [1, { en: 'ms', de: 'ms' }]] as const
-
-/** `3.1 s`, `4 min 30 s`, `250 ms`: the two largest parts. */
-export function lengthIn(language: Texts['language'], ms: number): string {
-  const part = (value: number, unit: (typeof UNITS)[number][1], digits = 0): string => `${new Intl.NumberFormat(tagOf(language), { maximumFractionDigits: digits }).format(value)}\u00A0${unit[language]}`
-  if (ms < 1) return part(0, UNITS[3][1])
-  const at = UNITS.findIndex(([size]) => ms >= size)
-  const [size, unit] = UNITS[at]!
-  if (size <= 1000) return part(ms / size, unit, size === 1000 && ms < 60_000 ? 1 : 0)
-  const [nextSize, next] = UNITS[at + 1]!
-  const rest = Math.floor((ms % size) / nextSize)
-  return part(Math.floor(ms / size), unit) + (rest > 0 ? ` ${part(rest, next)}` : '')
 }
 
 /** Round lengths for the lines of a chart, in the unit that a person would take. */
@@ -102,10 +88,6 @@ export function errorWords({ t }: Texts, code: string): string {
   const key = problemKey(code)
   return key ? `${t(key)} (${code})` : visible(code)
 }
-
-/** `USD 0.05` */
-export const amountIn = (language: Texts['language'], usd: string): string =>
-  new Intl.NumberFormat(tagOf(language), { style: 'currency', currency: 'USD', currencyDisplay: 'code', minimumFractionDigits: 2, maximumFractionDigits: Number(usd) > 0 && Number(usd) < 0.0001 ? 6 : Number(usd) < 1 ? 4 : 2 }).format(Number(usd))
 
 /** What a whole filter asks for, in one line: `Last 7 days · Longer than 10 sec`. */
 export function filterWords(texts: Texts, filter: Filter, choices: Choices | undefined, timeZone: string): string {

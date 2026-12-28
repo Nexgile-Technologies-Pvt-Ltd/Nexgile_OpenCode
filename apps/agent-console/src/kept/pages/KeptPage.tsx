@@ -1,7 +1,7 @@
 /** One value that a workflow keeps between its runs: what it is now, who changed it, and for operators the ways to put it right and to delete it. */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import { valueText } from '../../agents/changes.ts'
+import { durationText } from '../../agents/duration.ts'
 import { ApiError } from '../../api/client.ts'
 import { API_ROUTES } from '../../api/routes.ts'
 import { OutsideBox, Values } from '../../inbox/pages/Values.tsx'
@@ -90,7 +90,7 @@ export function KeptPage({ area: { id: area, roles }, id }: { area: AreaOfMe; id
             {isLong ? <LongList params={params} kept={data} mayChange={mayChange} at={known.at} refresh={refresh} /> : <Now kept={data} />}
             <p className="mt-2 text-label text-secondary">
               {t(isLong ? 'keeps.until.long' : 'keeps.until', { at: momentIn(language, Date.parse(data.until)) })}
-              {data.shape && ` ${t(isLong ? 'keeps.keep.long' : 'keeps.keep', { time: valueText(texts, data.shape.keep) })}`}
+              {data.shape && ` ${t(isLong ? 'keeps.keep.long' : 'keeps.keep', { time: durationText(texts, data.shape.keep) ?? data.shape.keep })}`}
             </p>
           </section>
           <section aria-labelledby="kept-changes">

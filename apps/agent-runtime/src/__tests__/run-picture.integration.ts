@@ -37,12 +37,12 @@ describe('the picture', () => {
     expect([status, body.inner, body.workflow.id, body.workflow.title]).toEqual([200, [], 'refund', 'Refund a customer'])
     expect(body.workflow.steps.map(({ id, kind }: { id: string; kind: string }) => `${id} ${kind}`)).toEqual(['read-letter agent', 'invoice read', 'decide rule', 'allowed choose'])
     const [allowed] = body.workflow.steps.at(-1).branches
-    expect(allowed).toMatchObject({ id: 'yes-book', when: '${steps.decide.output.allowed}', steps: [{ id: 'book', uses: 'book-refund', on_failure: { then: 'stop', steps: [{ id: 'ask-finance' }] } }, { id: 'booked' }] })
+    expect(allowed).toMatchObject({ id: 'yes-book', steps: [{ id: 'book', uses: 'book-refund', on_failure: { then: 'stop', steps: [{ id: 'ask-finance' }] } }, { id: 'booked' }] })
     // what the steps do is not in it
-    expect(JSON.stringify(body)).not.toContain('invoiceId')
+    expect(JSON.stringify(body)).not.toMatch(/invoiceId|when|output/)
   })
 
-  test('has no condition for whoever sees their own runs only, and nothing at all of the runs of others', async () => {
+  test('is there for whoever sees their own runs only, and nothing at all of the runs of others', async () => {
     const [own, other] = [await recordedRun(program, { release }), await recordedRun(program, { release })]
     await inStore(async (tx) => {
       await activateRelease(tx, { releaseId: release.id, instead: null, by: 'test', reason: 'For a test', at })
@@ -50,8 +50,7 @@ describe('the picture', () => {
       await addStart(tx, { runId: own, triggerId: 'form', forPerson: who.employee.id, accessKey: null, content: null, at, waits: false })
     })
     const { status, body } = await get(`${own}/picture`, who.employee)
-    expect([status, JSON.stringify(body).includes('when')]).toEqual([200, false])
-    expect(body.workflow.steps).toHaveLength(4)
+    expect([status, body.workflow.steps.length]).toEqual([200, 4])
     for (const path of ['picture', 'step-input?step=book']) expect((await get(`${other}/${path}`, who.employee)).status).toBe(404)
   })
 

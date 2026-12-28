@@ -9,7 +9,8 @@ import { useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { linesFor } from '../../agents/cost.ts'
 import { timeOfBar } from '../filter.ts'
-import { amountIn, edgeIn, lengthIn, linesOfCount, linesOfTime, spanIn } from '../find-words.ts'
+import { edgeIn, linesOfCount, linesOfTime, spanIn } from '../find-words.ts'
+import { amountIn, lengthIn } from '../lengths.ts'
 
 export type Numbers = Answer<'runs.numbers'>
 type Bar = Numbers['bars'][number]

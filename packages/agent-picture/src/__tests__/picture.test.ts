@@ -1,7 +1,8 @@
 /** From a file to a tree of steps, also when the file is wrong, and the marks of what a check found. */
 import { describe, expect, test } from 'bun:test'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
-import { pictureOf, workflowsOf, type Finding } from '../picture.ts'
+import { workflowsOf } from '../files.ts'
+import { pictureOf, type Finding } from '../picture.ts'
 import { linesOfText } from '../size.ts'
 import { example, FILE, madeUpWorkflow, picture, steps } from './workflows.ts'
 

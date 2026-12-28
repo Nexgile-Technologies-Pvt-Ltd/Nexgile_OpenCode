@@ -19,11 +19,9 @@ import { ObjectDataSchema, DataSchemaSchema, type DataSchema, type ObjectData } 
 import { AppVersionSchema } from './calls.ts'
 import { FormSchema, type FormField } from './forms.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
+import { STEP_KINDS, type StepKind } from './step-kinds.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { AnswerTimeSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, TemplateSchema, TimeZoneSchema, durationMs, type Json, type Money } from './values.ts'
-
-export const STEP_KINDS = ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'script', 'code', 'remember', 'workflow', 'end'] as const
-export type StepKind = (typeof STEP_KINDS)[number]
 
 export interface Retry {
   /** All attempts, with the first one. */

@@ -7,6 +7,7 @@ import { keyNamed, type TextKey, type Texts } from '../i18n/index.ts'
 import { moneyIn } from '../inbox/money.ts'
 import { roleName } from '../inbox/words.ts'
 import { visible } from '../ui/outside.ts'
+import { durationText } from './duration.ts'
 import { limitText, type Limit } from './words.ts'
 
 export type ReleaseChange = Answer<'releases.changes'>['changes'][number]
@@ -52,7 +53,6 @@ const NEW_NAMES: Readonly<Record<string, TextKey>> = { action: 'agents.changes.n
 /** Why nobody can say whether a change is more or less. With another name it is another thing for the Runtime, and a reader has to know what that means. */
 export const unclearText = ({ t }: Texts, { key, kind }: Pick<ReleaseChange, 'key' | 'kind'>): string => t((kind === 'renamed' && NEW_NAMES[key]) || 'agents.changes.unclear')
 
-const UNITS: Readonly<Record<string, string>> = { s: 'second', m: 'minute', h: 'hour', d: 'day' }
 const tagOf = ({ language }: Texts): string => (language === 'en' ? 'en-GB' : 'de-DE')
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -63,8 +63,8 @@ export function valueText(texts: Texts, value: unknown): string {
   if (typeof value === 'boolean') return t(value ? 'agents.change.value.yes' : 'agents.change.value.no')
   if (typeof value === 'number') return new Intl.NumberFormat(tagOf(texts), { maximumFractionDigits: 20 }).format(value)
   if (typeof value === 'string') {
-    const [, count, unit] = /^(\d{1,9})([smhd])$/.exec(value) ?? []
-    if (count && unit) return new Intl.NumberFormat(tagOf(texts), { style: 'unit', unit: UNITS[unit]!, unitDisplay: 'long' }).format(Number(count))
+    const duration = durationText(texts, value)
+    if (duration !== null) return duration
     if (value.startsWith('role:')) return t('agents.change.value.role', { role: roleName(texts, value.slice('role:'.length)) })
     return visible(value)
   }

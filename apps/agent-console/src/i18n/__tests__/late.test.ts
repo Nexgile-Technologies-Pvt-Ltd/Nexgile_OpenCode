@@ -25,16 +25,16 @@ function broughtBy(file: string, found = new Set<string>()): Set<string> {
   return found
 }
 /** `budgets.new` or `budgets.for.${…}`: what of the late texts a file names. */
-const NAMED = new RegExp(`['"\`]((?:${LATE.join('|')})\\.[\\w.]+)`, 'g')
+const NAMED = new RegExp(`['"\`]((?:${LATE.join('|').replaceAll('.', '\\.')})\\.[\\w.]+)`, 'g')
 /** Not the name of a route such as `models.list`. */
 const isLateText = (name: string): boolean => Object.keys(LOCALES.en).some((key) => lateOf(key) !== null && (name.endsWith('.') ? key.startsWith(name) : key === name || key === `${name}_other`))
 const lateIn = (files: Iterable<string>): string[] => [...files].flatMap((file) => [...codeOf(file).matchAll(NAMED)].filter(([, key]) => isLateText(key!)).map(([, key]) => `${relative(SRC, file)}: ${key}`))
 
 const start = broughtBy(join(SRC, 'main.tsx'))
 /** `'budgets', 'keys'`, as they stand behind the import. */
-const listed = (names: string | undefined): string[] => [...(names ?? '').matchAll(/'(\w+)'/g)].map(([, name]) => name!)
+const listed = (names: string | undefined): string[] => [...(names ?? '').matchAll(/'([\w.]+)'/g)].map(([, name]) => name!)
 /** The beginnings that a file and what it brings along name, each once. What a start has anyway names none. */
-const beginningsOf = (file: string): string[] => [...new Set(lateIn([...broughtBy(file)].filter((one) => !start.has(one))).map((one) => one.split(': ')[1]!.split('.')[0]!))].sort()
+const beginningsOf = (file: string): string[] => [...new Set(lateIn([...broughtBy(file)].filter((one) => !start.has(one))).map((one) => lateOf(one.split(': ')[1]!)!))].sort()
 const pages = [...codeOf(PAGES).matchAll(/path: '([^']+)'.*load: async \(\) => \(await (?:withLateTexts\()?import\('([^']+)'\)(,[^)]*)?\)/g)].map(([, path, file, names]) => ({ path: path!, brings: listed(names), file: join(SRC, 'pages', file!) }))
 
 test('a start names no late text', () => {

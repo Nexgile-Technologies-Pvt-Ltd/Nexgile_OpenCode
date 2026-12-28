@@ -82,7 +82,8 @@ The lists come out of that file. After a change of it: `bun scripts/agent-new-pa
 
 <!-- recipe: step -->
 
-- [ ] [`packages/agent-spec/src/schema/workflows.ts`](../../packages/agent-spec/src/schema/workflows.ts): The name in `STEP_KINDS`, a type of its own in `Step`, and its fields in `STEP_SCHEMAS`. A step that holds other steps also goes into `listsInside`.
+- [ ] [`packages/agent-spec/src/schema/step-kinds.ts`](../../packages/agent-spec/src/schema/step-kinds.ts): The name in `STEP_KINDS`.
+- [ ] [`packages/agent-spec/src/schema/workflows.ts`](../../packages/agent-spec/src/schema/workflows.ts): A type of its own in `Step`, and its fields in `STEP_SCHEMAS`. A step that holds other steps also goes into `listsInside`.
 - [ ] [`packages/agent-spec/src/schema/__tests__/examples.ts`](../../packages/agent-spec/src/schema/__tests__/examples.ts): One step that is right.
 - [ ] [`packages/agent-spec/fixtures/v1`](../../packages/agent-spec/fixtures/v1): The step with every field of it in `everything`, or a new folder. `smallest`, `refund`, `complaints` and `credit` stay as they are: a test holds their digests.
 - [ ] [`packages/agent-spec/src/places/index.ts`](../../packages/agent-spec/src/places/index.ts): What a step gives to those after it, and every place in it where a value or an expression can stand.

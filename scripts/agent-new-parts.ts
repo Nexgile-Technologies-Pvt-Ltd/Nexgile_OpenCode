@@ -67,10 +67,11 @@ const LOOKED_THROUGH = 'the steps inside of a step are looked through for every 
 
 export const STEP_PLACES: readonly Place[] = [
   // --- The format ---
+  { file: `${SPEC}/schema/step-kinds.ts`, what: 'The name in `STEP_KINDS`.', knows: inside('export const STEP_KINDS') },
   {
     file: `${SPEC}/schema/workflows.ts`,
-    what: 'The name in `STEP_KINDS`, a type of its own in `Step`, and its fields in `STEP_SCHEMAS`. A step that holds other steps also goes into `listsInside`.',
-    knows: and(inside('export const STEP_KINDS'), has((name) => `^export interface \\w+ extends \\w+ \\{ ?kind: ${quoted(name)}|^\\s+kind: ${quoted(name)}|\\bkind: ${quoted(name)}`), has((name) => `head\\(${quoted(name)}`)),
+    what: 'A type of its own in `Step`, and its fields in `STEP_SCHEMAS`. A step that holds other steps also goes into `listsInside`.',
+    knows: and(has((name) => `^export interface \\w+ extends \\w+ \\{ ?kind: ${quoted(name)}|^\\s+kind: ${quoted(name)}|\\bkind: ${quoted(name)}`), has((name) => `head\\(${quoted(name)}`)),
   },
   { file: `${SPEC}/schema/__tests__/examples.ts`, what: 'One step that is right.', knows: compared },
   { file: 'packages/agent-spec/fixtures/v1', what: 'The step with every field of it in `everything`, or a new folder. `smallest`, `refund`, `complaints` and `credit` stay as they are: a test holds their digests.', knows: compared },

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import type { Plugin } from 'vite'
 import { LATE, type LateTexts, lateOf } from '../src/i18n/late.ts'
 
-export const LATE_FILE = /[\\/]i18n[\\/]locales[\\/]\w+\.json(?:\?(\w+)&late)?$/
+export const LATE_FILE = /[\\/]i18n[\\/]locales[\\/]\w+\.json(?:\?([\w.]+)&late)?$/
 
 /** `late` null: the texts of a start. */
 export function partOf(texts: Record<string, string>, late: LateTexts | null): Record<string, string> {

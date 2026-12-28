@@ -320,7 +320,7 @@ export function scopeProblems(root: string, { rules = RULES, inner = INNER_RULES
           continue
         }
         // Vite takes a question at the end: `./logo.svg?url`
-        const name = posixPath(written).replace(/(?<=.)\?[a-z&]+$/, '')
+        const name = posixPath(written).replace(/(?<=.)\?[a-z.&]+$/, '')
         const said = `${typeOnly ? 'imports the types of' : 'imports'} ${JSON.stringify(written)}`
         if (name.startsWith('.') || name.startsWith('/')) {
           const target = name.startsWith('/') ? name : posix.normalize(posix.join(posix.dirname(path), name))

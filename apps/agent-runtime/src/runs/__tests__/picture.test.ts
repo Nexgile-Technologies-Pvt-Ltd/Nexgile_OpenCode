@@ -33,19 +33,13 @@ describe('the picture of a workflow', () => {
   test.each(NAMES)('%s: has every step in its place, and nothing of what it does', (name) => {
     const pkg = example(name)
     for (const [id, workflow] of Object.entries(pkg.workflows)) {
-      const picture = pictureOfWorkflow(pkg, id, true)!
+      const picture = pictureOfWorkflow(pkg, id)!
       expect(places(picture)).toEqual(places(workflow))
-      expect(new Set(fields(picture))).toEqual(new Set(fields(picture).filter((field) => ['id', 'title', 'kind', 'uses', 'after', 'when', 'branches', 'otherwise', 'steps', 'on_failure', 'then'].includes(field))))
+      expect(new Set(fields(picture))).toEqual(new Set(fields(picture).filter((field) => ['id', 'title', 'kind', 'uses', 'after', 'branches', 'otherwise', 'steps', 'on_failure', 'then'].includes(field))))
     }
   })
 
-  test('has the conditions only for whoever sees all runs of the area', () => {
-    const pkg = example('refund')
-    expect(fields(pictureOfWorkflow(pkg, 'refund', true))).toContain('when')
-    expect(fields(pictureOfWorkflow(pkg, 'refund', false))).not.toContain('when')
-  })
-
   test('is not there for a workflow that the package does not have', () => {
-    expect(pictureOfWorkflow(example('refund'), 'constructor', true)).toBeNull()
+    expect(pictureOfWorkflow(example('refund'), 'constructor')).toBeNull()
   })
 })

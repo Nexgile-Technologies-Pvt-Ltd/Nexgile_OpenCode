@@ -75,11 +75,45 @@ An area with the [new part](runtime.md#new-parts-of-an-area) `runs` has more on 
 | Numbers by tool and by model | How often it was called, by how many runs, how long one call takes, how many went wrong or were refused, and the cost of a model. Its name leads to its runs |
 | **Save this view** | Keeps the filter under a name. It can be shared with everybody of the area: each of them finds the runs that they may see, with numbers of these runs only. Its owner and an administrator change and delete it. When two change it at the same time, the second one is told. The words of the search are not kept, because they can be the name of a customer |
 | Tags | Everybody with a role of the Runtime puts words of their own on a run, on its page, and finds it by them. Somebody who has only a role that a package names does not see them. They are deleted with the personal data of the case |
-| Two runs that are chosen in the list | **Compare the two** shows them side by side (`runs/compare/<run>/<run>`) |
+| Two runs that are chosen in the list | **Compare the two** shows them [beside each other](#two-runs-beside-each-other) (`runs/compare/<run>/<run>`) |
 
 - **The numbers are those of the list**: one short row for each run is written in the same moment as the run itself ([database.md](database.md)). So they are never behind, nothing counts twice after a program was killed, and a filter over a million runs answers within a second. After the update that brought it, the Runtime counts the runs of before beside its other work, the newest first, in areas that have this part. Until all are counted, the page says from when on its numbers are complete.
 - The page asks again every five seconds, for the charts of an area with more than 50,000 runs every 30.
 - Programs read the same with an access key: `GET /api/v1/areas/<area>/runs?with=facts`, `/runs/numbers`, `/runs/uses` and `/runs/choices` ([the description of all routes](runtime-openapi.json)).
+
+### A run on its picture
+
+In an area with the part `runs`, the page of a run has **List** and **Picture** at its top. The list is the page of before. The picture (`runs/<run>/picture`, `src/runs/picture`) is that of the workflow as the release of this run has it, drawn as in Studio ([canvas.md](canvas.md)), and each step says how it went.
+
+| On the picture | What it says |
+| --- | --- |
+| A step | A sign, a word for a screen reader and the outline say how it stands: done, failed, under way, waits, skipped, stopped, not reached. Beside it stands how long it took, and below its title one line: what came out, why it failed, whom it waits for, or how often it was tried |
+| A red time | The step in which more than half of the working time went by, when that was more than a second. A step that waits for a person or for a day is never the one |
+| `each` and `repeat` | One card with the number of rounds, and how many of them failed. The card beside the picture has the choice of the round, the first that failed and the longest one. Everything inside of the loop then shows this round |
+| The card beside it | The step that is chosen: what went in, what came out, why it failed, each try, the models with their tokens and their cost, and what the record tells about it. A step that has started another run leads to it, on its own picture |
+| **Play from the start** | Goes through the events of the record, in time or step by step, forward and back. Each moment shows the steps and the values as they were then. A wait longer than two seconds takes two seconds |
+| **Put another run beside it** | The last runs of the same workflow, or those that a search finds |
+
+- At first it shows what went wrong, or what the run waits for, or where the time went.
+- The address holds the step, the round and the moment (`?step=book&round=each-line.3&at=41`), so a link shows a colleague the same.
+- **It is computed from the record in the browser** (`run-times.ts`), from the same events as the list. So it shows the same, and what somebody [may not see](#runs) is missing on it too. What went into a step is the one thing that the events do not have: it comes when a step is chosen (`runs.step_input`), and whoever may not see it gets the reason.
+- **When the release was deleted**, the picture shows the steps that the record names, below each other, and says so. **When events are missing**, for example after the database came back from a backup, the step beside the gap says so.
+- A run of the open door has no steps, so it has no picture.
+- **The arrow keys** go from step to step, Enter chooses one, plus and minus change the size. For a screen reader the list says the same.
+
+### Two runs beside each other
+
+`runs/compare/<run>/<run>` says what is different, and shows both runs on their pictures or as a list (`?show=list`).
+
+| Part | What it says |
+| --- | --- |
+| The table | State, time, cost, model, the values with which they began, and the way. Beside them stand the step that took the most of the difference in time, how many more calls of models there were, and what is different at the step where they part. **More about both runs** has the rest, such as how long each tool took |
+| First difference | The first step in the order of the workflow at which something is not the same: only one of the releases has it, only one of the runs came to it, a person was asked in one of them, it ended in another way, it was tried more often, another model answered, or other values came out. A step in a loop is named with its round. Another time alone is no difference |
+| Here they go different ways | The first step at which they part, when that is a later one |
+| Both pictures | A step that is different has the mark ≠, and one that only one release has says so. Branches to which neither of them came are left out; **Every step** shows them. A press on a step chooses it in both |
+| The card beside them | The step that is chosen, each value here and there. What is not the same stands out |
+
+Steps are the same when they have the same id (`compare.ts`), also in two releases and at another place of the workflow. The comparison is made by code, never by a model. Values that somebody may not see are not compared, and the page says so.
 
 ### Trying a failed step again
 
@@ -356,7 +390,7 @@ When two administrators change the same agent, the second is told and sees what 
 1. Write `src/pages/<Name>.tsx`, a component that takes `ConsolePageProps` (`area` with the person's roles in it, `me`, and `rest`, the parts of the address after the page) and begins with `<Page title={…} known={…}>`.
 2. Add a line to `PAGES` in `src/pages/index.ts`: its `path`, its title, and in `needs` the route whose callers see it. Its code is loaded when somebody opens it.
 3. Put its texts into `src/i18n/locales/en.json` and `de.json`. A browser loads only the one that is read, so a unit test takes `textsOf` and `LOCALES` from `src/i18n/all.ts`, which has both. A text whose key ends with a word of the Runtime is found with `keyNamed`.
-   A start loads less than 200 KB, and the texts are a third of it. When only this page and a few others show the texts of its beginning (`budgets.…`), add the beginning to `LATE` in `src/i18n/late.ts` with its files in `late-files.ts`, and write `withLateTexts(import(…), 'budgets')` in `PAGES`, with each beginning that the page shows: they then come with the page, and no others. The title (`budgets.title`) stays with the start. A large part of a page, such as the pages of a scan, can do the same for itself with `OpenPage` (`src/inbox/pages/GivenFiles.tsx`). `late.test.ts` follows the imports and says what is missing.
+   A start loads less than 200 KB, and the texts are a third of it. When only this page and a few others show the texts of its beginning (`budgets.…`, `runs.find.…`), add the beginning to `LATE` in `src/i18n/late.ts` with its files in `late-files.ts`, and write `withLateTexts(import(…), 'budgets')` in `PAGES`, with each beginning that the page shows: they then come with the page, and no others. The title (`budgets.title`) stays with the start. A large part of a page, such as the pages of a scan, can do the same for itself with `OpenPage` (`src/inbox/pages/GivenFiles.tsx`). `late.test.ts` follows the imports and says what is missing.
 4. Add a test in `e2e/`, with `expectAccessible(page)` on each state of the page. `bench.signInAs(context, 'Ada', { finance: ['auditor'] })` signs a person in.
 5. Put each button that changes something into `e2e/support/buttons.ts`. `e2e/buttons.e2e.ts` presses all of them while the answer goes wrong, and fails when a request of the Console that changes something is not in this table.
 

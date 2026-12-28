@@ -1,93 +1,154 @@
-/** `runs/compare/<run>/<run>`: two runs side by side, what they are and how they went. */
-import type { ReactNode } from 'react'
+/**
+ * `runs/compare/<run>/<run>`: two runs beside each other (#2048). Above, what is different between them, and below, both on the picture of
+ * their workflow, or as a list (`?show=list`), with the values of the step that is chosen.
+ */
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import type { ConsolePageProps } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useTexts } from '../../state/console.tsx'
+import { useConsole, useTexts } from '../../state/console.tsx'
+import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
+import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { KnownPart, Page } from '../../ui/Page.tsx'
-import { amountIn, lengthIn } from '../find-words.ts'
+import { KnownPart, Page, Waiting } from '../../ui/Page.tsx'
 import { nameOfRun } from '../name.ts'
-import { StateMark } from './StateMark.tsx'
+import { BothPictures } from '../picture/BothPictures.tsx'
+import { BothSides } from '../picture/BothSides.tsx'
+import { BothSteps } from '../picture/BothSteps.tsx'
+import { compareRuns } from '../picture/compare.ts'
+import { CompareTable } from '../picture/CompareTable.tsx'
+import { firstOfBoth, type RunSide, useComparedSide, useRunSide } from '../picture/use-side.ts'
+import type { Times } from '../times.ts'
 import { useTimes } from './useTimes.ts'
 
 type Run = Answer<'runs.get'>
-type Tool = NonNullable<Run['facts']>['tools'][number]
 
 export function ComparePage({ area, rest: [, first = '', second = ''] }: Pick<ConsolePageProps, 'area' | 'rest'>) {
   const { t } = useTexts()
-  const one = useAnswer('runs.get', { params: { area: area.id, run: first } })
-  const other = useAnswer('runs.get', { params: { area: area.id, run: second } })
+  const { address } = useConsole()
+  const [one, other] = [useRunSide(area.id, first), useRunSide(area.id, second)]
+  const runs = one.run.data && other.run.data ? ([one.run.data, other.run.data] as const) : null
+  const began = runs?.map(({ createdAt }) => createdAt).sort()
+  const times = useTimes(began?.[0], began?.[1])
+  const isList = address.query().get('show') === 'list'
+  const same = runs && (runs[0].package !== runs[1].package || runs[0].workflow !== runs[1].workflow ? 'workflows' : runs[0].release.version === runs[1].release.version ? 'same' : 'releases')
+  const hasPicture = runs !== null && runs.every(({ door }) => door === null)
   return (
-    <Page title={t('runs.compare.title')}>
-      <p className="mb-4 text-label">
-        <Link to={areaPath(area.id, 'runs')} className="underline underline-offset-2">
-          {t('runs.compare.back')}
-        </Link>
-      </p>
-      <KnownPart known={one.error ? one : other}>{one.data && other.data && <Both area={area.id} runs={[one.data, other.data]} />}</KnownPart>
+    <Page
+      title={runs ? t('picture.compare.title', { one: visible(nameOfRun(runs[0])), other: visible(nameOfRun(runs[1])) }) : t('runs.compare.title')}
+      above={
+        <p className="mb-2 text-label">
+          <Link to={areaPath(area.id, 'runs')} className="underline underline-offset-2">
+            {t('runs.compare.back')}
+          </Link>
+        </p>
+      }
+      actions={hasPicture && <Shown path={areaPath(area.id, 'runs', 'compare', first, second)} isList={isList} />}
+    >
+      {same && <p className="-mt-3 mb-4 text-label text-secondary sm:-mt-5">{t(`picture.compare.${same}`)}</p>}
+      <KnownPart known={firstOfBoth(one.run, other.run)}>{runs && <Told area={area.id} sides={[one, other]} runs={runs} times={times} isList={isList} hasPicture={hasPicture} />}</KnownPart>
     </Page>
   )
 }
 
-function Both({ area, runs }: { area: string; runs: readonly [Run, Run] }) {
-  const { t, language } = useTexts()
-  const began = runs.map(({ createdAt }) => createdAt).sort()
-  const times = useTimes(began[0], began[1])
-  const tools = new Map<string, Array<Tool | undefined>>()
-  for (const [index, { package: name, facts }] of runs.entries()) for (const tool of facts?.tools ?? []) {
-    const key = `${name} ${tool.id}`
-    const both = tools.get(key) ?? [undefined, undefined]
-    both[index] = tool
-    tools.set(key, both)
-  }
-  const row = (name: string, cells: ReactNode[]) => (
-    <tr key={name}>
-      <th scope="row" className="px-3 py-2 text-start align-top font-normal text-secondary">
-        {name}
-      </th>
-      {cells.map((cell, index) => (
-        <td key={index} className="px-3 py-2 align-top break-words tabular-nums">
-          {cell}
-        </td>
+/** Both runs in words and tables, or on the picture of their workflow. */
+function Shown({ path, isList }: { path: string; isList: boolean }) {
+  const { t } = useTexts()
+  return (
+    <nav aria-label={t('runs.show.how')} className="inline-flex overflow-hidden rounded-lg border border-control text-label">
+      {([['runs.show.list', true], ['runs.show.picture', false]] as const).map(([name, one]) => (
+        <Link key={name} to={one ? `${path}?show=list` : path} aria-current={isList === one ? 'true' : undefined} className={`inline-flex min-h-9 items-center px-3 pointer-coarse:min-h-11 ${isList === one ? 'bg-accent-tint font-semibold text-accent' : 'bg-paper hover:bg-fill-hover'}`}>
+          {t(name)}
+        </Link>
       ))}
-    </tr>
+    </nav>
   )
-  const each = (words: (run: Run) => ReactNode): ReactNode[] => runs.map(words)
+}
+
+interface ToldProps {
+  area: string
+  sides: readonly [RunSide, RunSide]
+  runs: readonly [Run, Run]
+  times: Times
+  isList: boolean
+  hasPicture: boolean
+}
+
+/** What the runs are is known at once. What is different between their steps is known when both records are here. */
+function Told({ area, sides, runs, times, isList, hasPicture }: ToldProps): ReactNode {
+  const [one, other] = sides
+  const failed = one.followed.error ?? other.followed.error
+  const isRead = sides.every(({ followed }) => followed.isComplete && followed.events.length > 0)
+  if (runs.some(({ recordDeleted }) => recordDeleted)) return <Alone area={area} runs={runs} times={times} text="picture.compare.noRecord" />
+  if (!hasPicture) return <Alone area={area} runs={runs} times={times} text="picture.compare.door" />
+  if (failed) return <ErrorNotice error={failed} />
+  const workflows = [one.workflow.data, other.workflow.data] as const
+  if (isRead && workflows[0] && workflows[1]) return <Compared area={area} sides={sides} runs={runs} workflows={[workflows[0], workflows[1]]} times={times} isList={isList} />
   return (
     <>
-      <div className="max-w-5xl overflow-x-auto rounded-lg border bg-paper" tabIndex={0} role="region" aria-label={t('runs.compare.title')}>
-        <table className="w-full min-w-md table-fixed text-label">
-          <thead className="border-b">
-            <tr>
-              <th scope="col" className="w-1/4 px-3 py-2">
-                <span className="sr-only">{t('runs.compare.what')}</span>
-              </th>
-              {runs.map((run, index) => (
-                <th key={index} scope="col" className="px-3 py-2 text-start font-semibold break-words">
-                  <Link to={areaPath(area, 'runs', run.id)} className="underline underline-offset-2">
-                    <bdi>{visible(nameOfRun(run))}</bdi>
-                  </Link>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-subtle">
-            {row(t('runs.head.state'), each((run) => <StateMark state={run.state} />))}
-            {row(t('runs.find.column.agent'), each((run) => `${visible(run.names.workflows[run.workflow] ?? run.workflow)} ${run.release.version}`))}
-            {row(t('runs.head.startedBy'), each(({ startedBy }) => visible(startedBy.name ?? startedBy.id)))}
-            {row(t('runs.head.began'), each(({ createdAt }) => times.moment(createdAt)))}
-            {row(t('runs.find.column.took'), each(({ facts }) => (facts?.tookMs == null ? '–' : lengthIn(language, facts.tookMs))))}
-            {row(t('runs.find.column.cost'), each(({ costUsd }) => amountIn(language, costUsd)))}
-            {[...tools.values()].map((both) => {
-              const known = both.find((tool) => tool !== undefined)!
-              return row(visible(known.title ?? known.id), both.map((tool) => (tool ? `${lengthIn(language, tool.tookMs)} · ${t('runs.compare.times', { count: tool.times })}` : '–')))
-            })}
-          </tbody>
-        </table>
+      <CompareTable area={area} runs={runs} times={times} />
+      <div className="mt-4">
+        <KnownPart known={firstOfBoth(one.workflow, other.workflow)} isSecond>
+          <Waiting />
+        </KnownPart>
       </div>
-      <p className="mt-4 text-label text-secondary">{t('runs.head.zone', { zone: times.timeZone })}</p>
+    </>
+  )
+}
+
+function Alone({ area, runs, times, text }: Pick<ToldProps, 'area' | 'runs' | 'times'> & { text: 'picture.compare.noRecord' | 'picture.compare.door' }) {
+  const { t } = useTexts()
+  return (
+    <>
+      <CompareTable area={area} runs={runs} times={times} />
+      <div className="mt-4 max-w-3xl">
+        <Notice>{t(text)}</Notice>
+      </div>
+    </>
+  )
+}
+
+function Compared({ area, sides: [one, other], runs, workflows, times, isList }: Omit<ToldProps, 'hasPicture'> & { workflows: readonly [Answer<'runs.picture'>, Answer<'runs.picture'>] }) {
+  const { t } = useTexts()
+  const { address } = useConsole()
+  const [a, b] = [useComparedSide(runs[0], one.followed, workflows[0], times), useComparedSide(runs[1], other.followed, workflows[1], times)]
+  const comparison = useMemo(() => compareRuns({ on: a.on, run: a.soFar }, { on: b.on, run: b.soFar }), [a.on, b.on, a.soFar, b.soFar])
+  const compared = useMemo(() => ({ names: [a.name, b.name], releases: [a.release, b.release], words: [a.words, b.words] }) as const, [a.name, b.name, a.release, b.release, a.words, b.words])
+  const { steps, first, parts, time } = comparison
+
+  const [chosen, setChosen] = useState<{ step: string; rounds: ReadonlyMap<string, number> } | null>(() => {
+    const query = address.query()
+    const step = steps.find(({ id }) => id === query.get('step'))
+    const rounds = new Map(query.getAll('round').flatMap((text) => {
+      const [, id, number] = /^(.+)\.(\d{1,9})$/.exec(text) ?? []
+      return steps.some((one) => one.id === id) ? [[id!, Number(number)] as const] : []
+    }))
+    return step || rounds.size > 0 ? { step: step?.id ?? '', rounds } : null
+  })
+  // what somebody wants to see first: where they part, or where the time went, or else where anything is different
+  const toSee = parts ?? (time && Math.abs(time.ms) >= 1000 ? time.step : null) ?? first ?? steps[0]
+  const open = steps.find(({ id }) => id === chosen?.step) ?? toSee
+  const rounds = chosen?.rounds ?? new Map<string, number>()
+  const choose = (step: string, at: ReadonlyMap<string, number> = rounds): void => setChosen({ step, rounds: at })
+  useEffect(() => {
+    const query = new URLSearchParams()
+    if (isList) query.set('show', 'list')
+    if (chosen && open) query.set('step', open.id)
+    for (const [id, number] of chosen?.rounds ?? []) query.append('round', `${id}.${number}`)
+    const path = areaPath(area, 'runs', 'compare', runs[0].id, runs[1].id) + (query.size > 0 ? `?${query.toString()}` : '')
+    if (address.base + path !== location.pathname + location.search) address.go(path, { replace: true })
+  }, [chosen, open?.id, isList])
+  const both = { sides: [a, b] as const, comparison, compared, open: open?.id ?? null, rounds, onStep: choose }
+  const isPart = runs.some(({ values }) => values !== 'shown')
+  return (
+    <>
+      <CompareTable area={area} runs={runs} times={times} found={both} />
+      {isPart && <p className="mt-3 text-label text-secondary">{t('picture.compare.hidden')}</p>}
+      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
+        {isList ? <BothSteps {...both} /> : <BothPictures {...both} times={times} />}
+        {open && <BothSides area={area} {...both} step={open} />}
+      </div>
     </>
   )
 }

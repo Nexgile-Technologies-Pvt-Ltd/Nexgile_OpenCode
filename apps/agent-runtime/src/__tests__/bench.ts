@@ -47,6 +47,7 @@ import { installedRelease, newRelease } from './installed-release.ts'
 import { madeUpChannels, seenThere, sendEvent } from './made-up-channels.ts'
 import { madeUpBoxes } from './made-up-boxes.ts'
 import { activate } from './orders.ts'
+import { refundsToCompare, runWithRounds } from './pictured-runs.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation, RELEASE_KEY } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -98,7 +99,7 @@ BOOKING_AREAS.push('fort')
 // and those of the channels (#1989): with three of them, with a thousand people in one, and with none yet. The buttons are pressed in `echo`
 BOOKING_AREAS.push('lagoon', 'atoll', 'geyser')
 // and those in which runs are found by everything (#2047): with many, with a few, with none yet, for people with fewer rights, and for the tests by hand
-const WITH_RUNS = ['vista', 'summit', 'plain', 'ridge', 'crest', 'knoll']
+const WITH_RUNS = ['vista', 'summit', 'plain', 'ridge', 'crest', 'knoll', 'lounge', 'rotunda', 'parlour', 'turret', 'belfry']
 BOOKING_AREAS.push(...WITH_RUNS)
 // and those in which people outside the company are asked (#2070): one for the page behind the link, one for the rules, one with none yet, one with a thousand. The buttons are pressed in `echo`
 const WITH_OUTSIDE = ['envoy', 'embassy', 'consulate', 'legation']
@@ -224,6 +225,12 @@ const MODEL_CONNECTIONS = `    letters: { kind: openai-compatible, address: '${q
 `
 /** What goes wrong at one of these connections, and with one of its models: `azure`, `azure/large`. */
 const troubles = new Map<string, VendorPlan>()
+/** Runs that tests only look at, by what they are. */
+const drawn = new Map<string, Promise<object>>()
+function drawnOnce(what: string, make: () => Promise<object>): Promise<object> {
+  if (!drawn.has(what)) drawn.set(what, make())
+  return drawn.get(what)!
+}
 models.otherwise = ({ body, path, headers }) => {
   const connection = path.startsWith('/model/') ? 'bedrock' : headers['api-key'] === undefined ? 'in-our-network' : 'azure'
   const model = connection === 'bedrock' ? decodeURIComponent(path.split('/')[2]!) : String(body.model)
@@ -462,6 +469,14 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async run({ at, isOfRefund, ...options }) {
     const release = isOfRefund ? { release: { id: await installedRelease(program!), package: 'refund' } } : {}
     return { id: await recordedRun(program!, { ...options, ...release, ...(at ? { at: new Date(at) } : {}) }) }
+  },
+  /** `refundsToCompare` of pictured-runs.ts: the runs `slow`, `quick` and `broken` of a refund. They are made once in an area. */
+  async refundsToCompare({ area }) {
+    return drawnOnce(`refunds ${area}`, () => refundsToCompare(program!, installation.owner, area))
+  },
+  /** `runWithRounds` of pictured-runs.ts: a run whose loop has so many rounds. */
+  async runWithRounds(options) {
+    return drawnOnce(JSON.stringify(options), async () => ({ runId: await runWithRounds(program!, installation.owner, options) }))
   },
   /** A knowledge base with a version for each of `changes`. The people of `searchers` may read in it. */
   async base({ area, id, changes, needsApproval = false, searchers = [] }: { area: string; id: string; changes: Array<Array<Omit<GivenDocument, 'changedOn'> & { changedOn?: string }>>; needsApproval?: boolean; searchers?: string[] }) {

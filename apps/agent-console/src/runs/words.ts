@@ -17,6 +17,7 @@ export interface Fact {
 
 const MAX_VALUES = 8
 const MAX_LENGTH = 300
+export const shortened = (text: string, longest = MAX_LENGTH): string => (text.length > longest ? `${text.slice(0, longest).trimEnd()}…` : text)
 
 /**
  * `book/2/3`: the step `book`, its places from the outside to the inside. `assess/credit/1`: the helper `credit` of the step `assess`.
@@ -132,12 +133,12 @@ export class Words {
     return values.length === 0 ? null : { label: this.t('runs.fact.companyChecks'), values }
   }
 
-  /** Null when there is nothing to say. */
-  fact(label: TextKey, value: Json, values: Record<string, string> = {}): Fact | null {
+  /** The single values in one, each with its way to it, `order.lines 2.amount`, and at most so many characters. `count`: how many there are, when `most` of them stand here. */
+  leaves(value: Json, most = MAX_VALUES, longest = MAX_LENGTH): { leaves: Fact['values']; count: number } {
     const leaves: Fact['values'] = []
     let count = 0
     const add = (name: string, text: string): void => {
-      if (++count <= MAX_VALUES) leaves.push({ name, value: text.length > MAX_LENGTH ? `${text.slice(0, MAX_LENGTH).trimEnd()}…` : text })
+      if (++count <= most) leaves.push({ name, value: shortened(text, longest) })
     }
     const walk = (at: Json, name: string): void => {
       if (at === null) {
@@ -152,6 +153,12 @@ export class Words {
       } else for (const [key, item] of Object.entries(at)) walk(item, name === '' ? key : `${name}.${key}`)
     }
     if (value !== '') walk(value, '')
+    return { leaves, count }
+  }
+
+  /** Null when there is nothing to say. */
+  fact(label: TextKey, value: Json, values: Record<string, string> = {}): Fact | null {
+    const { leaves, count } = this.leaves(value)
     if (leaves.length === 0) return null
     return { label: this.t(label, values), values: leaves, ...(count > MAX_VALUES ? { more: this.t('runs.fact.more', { count: count - MAX_VALUES }) } : {}) }
   }

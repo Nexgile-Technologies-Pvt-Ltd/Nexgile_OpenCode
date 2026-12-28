@@ -21,7 +21,7 @@ const textsIn = ({ facadeModuleId }: Chunk): string | null => {
   return found && (found[1] ?? 'start')
 }
 /** A page that names a late text has asked for all with this beginning. */
-const LATE_TEXT = new RegExp(`["'\`](${LATE.join('|')})\\.(?!title["'\`])[a-zA-Z]`, 'g')
+const LATE_TEXT = new RegExp(`["'\`](?!\\w+\\.title["'\`])(${LATE.join('|').replaceAll('.', '\\.')})\\.[a-zA-Z]`, 'g')
 
 /** The files that a chunk needs before it runs, with itself. */
 function neededBy(name: string, files: Files, found = new Set<string>()): Set<string> {
