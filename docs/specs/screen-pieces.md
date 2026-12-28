@@ -68,7 +68,7 @@ An `AlertCard` that comes while the page is open gets `appeared`: a screen reade
 ### What a place says while it is empty
 
 `ProjectFrame` takes `word`, one of the ten words: the page then has the small (i) beside its name, and the card under its line when somebody
-opens it. In the place of an empty list stands `PlaceEmpty` with the name of the place (`help/places.ts` has the words) and `ways`:
+opens it. With a mouse the (i) is drawn while the pointer or the focus is there, so that a page at rest has no control more. In the place of an empty list stands `PlaceEmpty` with the name of the place (`help/places.ts` has the words) and `ways`:
 
 - **The first way is the one for most people.** With the agent it is usually to begin with it: `useAskAgent` opens a new chat with the
   request filled in, and nothing is sent before the person sends it. It gives `null` where the agent is switched off; leave the way out then.

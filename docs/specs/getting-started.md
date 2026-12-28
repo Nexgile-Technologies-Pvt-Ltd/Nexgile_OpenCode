@@ -163,7 +163,8 @@ does (the long recovery runs), and Old and new compared (parity).
 
 Ten words come back on every page of a project. The pages explain them where you need them: the small (i) beside the name of a
 page, and beside the heading of a dialog, opens a card with what the word means, when to make a new one, and when not. "See a
-good example" in the card leads to [Good examples](good-examples.md).
+good example" in the card leads to [Good examples](good-examples.md). Beside the name of a page the (i) comes when you point at that
+line or reach it with the Tab key; on a phone or a tablet it is always there.
 
 | Word | What it is |
 | --- | --- |

@@ -295,6 +295,28 @@ test('a card opens by itself once: closed, it stays closed after a reload, in an
   await expect(card(eddie)).toHaveCount(0)
   await about(eddie).click()
   await expect(card(eddie)).toHaveAttribute('data-word-tip', 'work-item')
+
+  // at rest the page has no control more than before; the pointer in the bar shows the (i), and so does the keyboard
+  await about(eddie).click()
+  await expect(card(eddie)).toHaveCount(0)
+  await eddie.locator('main h1').focus()
+  await eddie.mouse.move(700, 600)
+  await expect(about(eddie)).toHaveCSS('opacity', '0')
+  await eddie.locator('main h1').hover()
+  await expect(about(eddie)).toHaveCSS('opacity', '1')
+  await eddie.mouse.move(700, 600)
+  await expect(about(eddie)).toHaveCSS('opacity', '0')
+  await eddie.locator('main [data-new-item-open]').focus()
+  await expect(about(eddie)).toHaveCSS('opacity', '0')
+  await eddie.keyboard.press('Shift+Tab')
+  await expect(about(eddie)).toBeFocused()
+  await expect(about(eddie)).toHaveCSS('opacity', '1')
+  // a finger has no pointer to rest in the bar: there it stands always
+  const touch = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true, storageState: await eddie.context().storageState() })
+  const tablet = await touch.newPage()
+  await openShown(tablet, team, url, about(tablet))
+  await expect(about(tablet)).toHaveCSS('opacity', '1')
+  await touch.close()
 })
 
 test('a search or a filter that finds nothing says what was looked for, and one press shows everything again', async ({ page, browser, specsTeam }) => {
