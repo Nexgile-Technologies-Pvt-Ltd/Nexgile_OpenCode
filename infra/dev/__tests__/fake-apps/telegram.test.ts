@@ -1,0 +1,241 @@
+/** The made-up Telegram (BAS-3, #1982). Each refusal of its guide has a test here; the documents are named in `infra/dev/fake-apps/telegram.ts`. */
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
+import { DEV_TELEGRAM_BOT, PEOPLE, startFakeApps, telegramUser, type FakeApps } from '../../fake-apps.ts'
+import { parseMarkup } from '../../fake-apps/telegram.ts'
+import { ask, form, LONG_TEXT, startApp, type TestApp } from './help.ts'
+
+const SECRET = 'made-up_webhook-secret'
+const HEADER = 'x-telegram-bot-api-secret-token'
+let apps: FakeApps
+let app: TestApp
+beforeAll(async () => {
+  apps = await startFakeApps({ port: 0 })
+  app = startApp()
+})
+afterAll(async () => {
+  app.stop()
+  await apps.stop()
+})
+beforeEach(async () => {
+  apps.reset()
+  app.answers = null
+  await bot('setWebhook', { url: `${app.url}/telegram`, secret_token: SECRET })
+  app.seen.length = 0
+})
+
+const id = (key: string) => telegramUser(PEOPLE.find(p => p.key === key)!)
+const bot = (method: string, body: unknown = {}, token: string = DEV_TELEGRAM_BOT.token) => ask(`${apps.at('api.telegram.org')}/bot${token}/${method}`, 'POST', body)
+const say = (input: Record<string, unknown>) => apps.do('telegram', 'say', { person: 'mia', ...input })
+const mia = () => ({ chat_id: id('mia') })
+/** An answer of Telegram that refuses: the number and the text. */
+const no = async (answer: ReturnType<typeof bot>) => {
+  const { status, body } = await answer
+  expect(body.ok).toBe(false)
+  expect(body.error_code).toBe(status)
+  return [status, body.description] as const
+}
+const messages = () => apps.state('telegram').messages.filter((m: any) => !m.deleted)
+
+describe('what a person says', () => {
+  it('arrives with the secret of the webhook', async () => {
+    expect(await say({ text: 'Is invoice 4711 paid?' })).toMatchObject({ sent: true, answer: { status: 200 } })
+    const [seen] = app.seen
+    expect(seen!.headers.get(HEADER)).toBe(SECRET)
+    expect(seen!.body).toMatchObject({ update_id: expect.any(Number), message: { from: { id: id('mia'), is_bot: false, first_name: 'Mia' }, chat: { id: id('mia'), type: 'private' }, text: 'Is invoice 4711 paid?' } })
+    apps.fault({ fault: 'wrong_signature' })
+    await say({ text: 'not from Telegram' })
+    expect(app.seen[1]!.headers.get(HEADER)).not.toBe(SECRET)
+  })
+
+  it('with a link that carries a code, as a command', async () => {
+    await apps.do('telegram', 'start', { person: 'mia', payload: 'link_Ab-1' })
+    expect(app.seen[0]!.body.message).toMatchObject({ text: '/start link_Ab-1', entities: [{ type: 'bot_command', offset: 0, length: 6 }] })
+    await expect(apps.do('telegram', 'start', { person: 'mia', payload: 'a b' })).rejects.toThrow('payload')
+  })
+
+  it('in a group only when the bot is meant, as long as it has privacy mode', async () => {
+    await expect(say({ text: 'hi', in_group: true })).rejects.toThrow('not in the group')
+    await apps.do('telegram', 'group', { person: 'mia', add: true })
+    expect(app.seen.at(-1)!.body.my_chat_member).toMatchObject({ chat: { type: 'supergroup' }, new_chat_member: { status: 'member' } })
+    app.seen.length = 0
+    expect(await say({ text: 'lunch?', in_group: true })).toMatchObject({ sent: false })
+    await say({ text: `@${DEV_TELEGRAM_BOT.username} is it paid?`, in_group: true })
+    await say({ text: '/help', in_group: true })
+    const group = app.seen[0]!.body.message.chat.id
+    const answer = await bot('sendMessage', { chat_id: group, text: 'Yes', reply_parameters: { message_id: app.seen[0]!.body.message.message_id } })
+    expect(answer.body.result.reply_to_message.text).toContain('is it paid?')
+    await say({ text: 'thanks', in_group: true, reply_to: answer.body.result.message_id })
+    expect(app.seen.map(s => s.body.message.text)).toEqual([`@${DEV_TELEGRAM_BOT.username} is it paid?`, '/help', 'thanks'])
+    await apps.do('telegram', 'privacy', { on: false })
+    expect(await say({ text: 'lunch?', in_group: true })).toMatchObject({ sent: true })
+  })
+
+  it('a long message with emoji, right-to-left text and a file comes as it was written, cut into 4,096 as Telegram does', async () => {
+    const text = LONG_TEXT.slice(0, 4095)
+    await say({ text, files: [{ name: 'دليل 📄.txt', text: 'the file שלום' }] })
+    const { message } = app.seen[0]!.body
+    expect(message.caption).toBe(text)
+    expect(message.document).toMatchObject({ file_name: 'دليل 📄.txt', mime_type: 'text/plain' })
+    const { file_path } = (await bot('getFile', { file_id: message.document.file_id })).body.result
+    const got = await ask(`${apps.at('api.telegram.org')}/file/bot${DEV_TELEGRAM_BOT.token}/${file_path}`)
+    expect([got.status, got.text]).toEqual([200, 'the file שלום'])
+    await apps.forward(3600_000)
+    expect((await ask(`${apps.at('api.telegram.org')}/file/bot${DEV_TELEGRAM_BOT.token}/${file_path}`)).status).toBe(404)
+    await expect(say({ text: LONG_TEXT })).rejects.toThrow('4,096')
+  })
+
+  it('waits for getUpdates when no webhook is set', async () => {
+    await bot('deleteWebhook')
+    expect(await say({ text: 'one' })).toMatchObject({ sent: false })
+    await say({ text: 'two' })
+    const first = (await bot('getUpdates', { limit: 1 })).body.result
+    expect(first.map((u: any) => u.message.text)).toEqual(['one'])
+    expect((await bot('getUpdates', { offset: first[0].update_id + 1 })).body.result.map((u: any) => u.message.text)).toEqual(['two'])
+    expect((await bot('getWebhookInfo')).body.result).toMatchObject({ url: '', pending_update_count: 1 })
+  })
+
+  it('may be answered in the answer to the webhook itself', async () => {
+    app.answers = () => Response.json({ method: 'sendMessage', chat_id: id('mia'), text: 'at once' })
+    await say({ text: 'hi' })
+    expect(messages().map((m: any) => m.text)).toEqual(['hi', 'at once'])
+  })
+})
+
+describe('what the bot writes', () => {
+  beforeEach(() => say({ text: 'hello' }))
+
+  it('a message with buttons, a change, a press and its answer', async () => {
+    const reply_markup = { inline_keyboard: [[{ text: 'Yes', callback_data: 'yes:1' }, { text: 'Open', url: 'https://studio.example.test/x' }]] }
+    const sent = (await bot('sendMessage', { ...mia(), text: '<b>Refund</b> 120 &lt; 200?', parse_mode: 'HTML', reply_markup })).body.result
+    expect(sent).toMatchObject({ text: 'Refund 120 < 200?', entities: [{ type: 'bold', offset: 0, length: 6 }], reply_markup })
+    expect(await apps.do('telegram', 'press', { person: 'mia', message_id: sent.message_id, data: 'yes:1' })).toMatchObject({ sent: true })
+    const query = app.seen.at(-1)!.body.callback_query
+    expect(query).toMatchObject({ data: 'yes:1', from: { id: id('mia') }, message: { message_id: sent.message_id } })
+    expect((await bot('answerCallbackQuery', { callback_query_id: query.id, text: 'Thank you' })).body).toEqual({ ok: true, result: true })
+    const changed = (await bot('editMessageText', { ...mia(), message_id: sent.message_id, text: 'Approved' })).body.result
+    expect([changed.text, changed.reply_markup, typeof changed.edit_date]).toEqual(['Approved', undefined, 'number'])
+    await expect(apps.do('telegram', 'press', { person: 'mia', message_id: sent.message_id, data: 'yes:1' })).rejects.toThrow('no such button')
+    expect(await no(bot('answerCallbackQuery', { callback_query_id: 'x' }))).toEqual([400, 'Bad Request: query is too old and response timeout expired or query ID is invalid'])
+    expect((await bot('deleteMessage', { ...mia(), message_id: sent.message_id })).body.result).toBe(true)
+    expect((await no(bot('deleteMessage', { ...mia(), message_id: sent.message_id })))[0]).toBe(400)
+  })
+
+  it('takes a form, a query and JSON, and names in any letters', async () => {
+    const at = `${apps.at('api.telegram.org')}/bot${DEV_TELEGRAM_BOT.token}`
+    expect((await ask(`${at}/SENDMESSAGE?${form({ chat_id: String(id('mia')), text: 'query' })}`)).body.ok).toBe(true)
+    expect((await ask(`${at}/sendMessage`, 'POST', form({ chat_id: String(id('mia')), text: 'form', reply_markup: '{"inline_keyboard":[[{"text":"a","callback_data":"b"}]]}' }))).body.result.reply_markup.inline_keyboard[0][0].text).toBe('a')
+    const upload = new FormData()
+    upload.set('chat_id', String(id('mia')))
+    upload.set('caption', 'your list')
+    upload.set('document', new File(['a;b'], 'list.csv', { type: 'text/csv' }))
+    expect((await ask(`${at}/sendDocument`, 'POST', upload)).body.result).toMatchObject({ caption: 'your list', document: { file_name: 'list.csv', file_size: 3 } })
+    expect((await bot('sendChatAction', { ...mia(), action: 'typing' })).body.ok).toBe(true)
+    expect((await bot('sendMessageDraft', { ...mia(), draft_id: 7, text: 'I am wri' })).body.ok).toBe(true)
+    expect((await no(bot('sendMessageDraft', { ...mia(), draft_id: 0, text: 'x' })))[0]).toBe(400)
+  })
+})
+
+describe('it refuses', () => {
+  it('a wrong token and an unknown method', async () => {
+    expect(await no(bot('getMe', {}, '1:made-up'))).toEqual([401, 'Unauthorized'])
+    expect(await no(bot('dance'))).toEqual([404, 'Not Found'])
+    expect((await ask(`${apps.at('api.telegram.org')}/`)).status).toBe(404)
+    apps.fault({ fault: 'token_ended' })
+    expect((await bot('getMe')).status).toBe(401)
+    expect((await bot('getMe')).status).toBe(401)
+  })
+
+  it('a text above 4,096 characters after the markup, a caption above 1,024, and nothing at all', async () => {
+    await say({ text: 'hello' })
+    expect(await no(bot('sendMessage', { ...mia(), text: 'x'.repeat(4097) }))).toEqual([400, 'Bad Request: message is too long'])
+    expect((await bot('sendMessage', { ...mia(), text: `<b>${'x'.repeat(4096)}</b>`, parse_mode: 'HTML' })).body.ok).toBe(true)
+    expect(await no(bot('sendMessage', { ...mia(), text: ' ' }))).toEqual([400, 'Bad Request: message text is empty'])
+    const file = app.seen
+    await say({ files: [{ name: 'a.txt', text: 'a' }] })
+    const { file_id } = file.at(-1)!.body.message.document
+    expect((await no(bot('sendDocument', { ...mia(), document: file_id, caption: 'x'.repeat(1025) })))[1]).toContain('caption is too long')
+    expect((await bot('sendDocument', { ...mia(), document: file_id, caption: 'x'.repeat(1024) })).body.ok).toBe(true)
+  })
+
+  it('markup that is not right', () => {
+    for (const text of ['<b>open', '<b>x</i>', '</b>', '<script>x</script>', 'a < b', '<br>']) expect(() => parseMarkup(text, 'HTML'), text).toThrow("can't parse entities")
+    for (const text of ['Done.', '1+1', 'a-b', '*open', '_x', '[a](b', '(x)', '#1', 'a!']) expect(() => parseMarkup(text, 'MarkdownV2'), text).toThrow("can't parse entities")
+    expect(parseMarkup('*Paid* 120\\.50 \\(`a.b-c`\\) [here](https://x.test/a\\)b)', 'MarkdownV2')).toEqual({
+      text: 'Paid 120.50 (a.b-c) here',
+      entities: [{ type: 'bold', offset: 0, length: 4 }, { type: 'code', offset: 13, length: 5 }, { type: 'text_link', offset: 20, length: 4 }],
+    })
+    expect(parseMarkup('<i>🧾 a</i> &amp; <code>x &lt; y</code>', 'HTML')).toEqual({ text: '🧾 a & x < y', entities: [{ type: 'italic', offset: 0, length: 4 }, { type: 'code', offset: 7, length: 5 }] })
+    expect(parseMarkup('1. a-b *c*', undefined).text).toBe('1. a-b *c*')
+    expect(() => parseMarkup('x', 'Html5')).toThrow('unsupported parse_mode')
+  })
+
+  it('a message to a person who never wrote, who blocked the bot, or who is not there', async () => {
+    expect(await no(bot('sendMessage', { chat_id: id('adam'), text: 'hi' }))).toEqual([403, "Forbidden: bot can't initiate conversation with a user"])
+    await say({ text: 'hi' })
+    await apps.do('telegram', 'block', { person: 'mia' })
+    expect(app.seen.at(-1)!.body.my_chat_member.new_chat_member.status).toBe('kicked')
+    expect(await no(bot('sendMessage', { ...mia(), text: 'hi' }))).toEqual([403, 'Forbidden: bot was blocked by the user'])
+    await apps.do('telegram', 'block', { person: 'mia', blocked: false })
+    expect((await bot('sendMessage', { ...mia(), text: 'hi' })).body.ok).toBe(true)
+    expect(await no(bot('sendMessage', { chat_id: 1, text: 'hi' }))).toEqual([400, 'Bad Request: chat not found'])
+    expect(await no(bot('sendMessage', { text: 'hi' }))).toEqual([400, 'Bad Request: chat_id is empty'])
+  })
+
+  it('a webhook elsewhere, one with a wrong secret, and getUpdates beside it', async () => {
+    expect((await no(bot('setWebhook', { url: 'http://example.com/x' })))[1]).toContain('HTTPS')
+    expect((await no(bot('setWebhook', { url: 'https://example.com/x' })))[0]).toBe(400)
+    expect((await no(bot('setWebhook', { url: 'nothing' })))[0]).toBe(400)
+    expect((await no(bot('setWebhook', { url: app.url, secret_token: 'with a space' })))[1]).toContain('unallowed characters')
+    expect((await no(bot('setWebhook', { url: app.url, secret_token: 'x'.repeat(257) })))[0]).toBe(400)
+    expect((await no(bot('getUpdates')))[0]).toBe(409)
+    expect((await bot('getWebhookInfo')).body.result.url).toBe(`${app.url}/telegram`)
+  })
+
+  it('a file above 20 MB to load, a photo above 10 MB, and an empty one', async () => {
+    await say({ text: 'hi' })
+    const send = async (field: string, bytes: number) => {
+      const upload = new FormData()
+      upload.set('chat_id', String(id('mia')))
+      upload.set(field, new File([new Uint8Array(bytes)], 'a.bin'))
+      return await ask(`${apps.at('api.telegram.org')}/bot${DEV_TELEGRAM_BOT.token}/send${field === 'photo' ? 'Photo' : 'Document'}`, 'POST', upload)
+    }
+    const MB = 1024 * 1024
+    expect((await send('photo', 10 * MB + 1)).status).toBe(413)
+    expect((await send('document', 0)).body.description).toContain('non-empty')
+    const large = await send('document', 20 * MB + 1)
+    expect(large.body.ok).toBe(true)
+    expect(await no(bot('getFile', { file_id: large.body.result.document.file_id }))).toEqual([400, 'Bad Request: file is too big'])
+    expect((await send('document', 50 * MB + 1)).status).toBe(413)
+    expect((await no(bot('sendDocument', { ...mia(), document: 'x' })))[0]).toBe(400)
+  })
+
+  it('a button with more than 64 bytes, without an effect, or with a wrong address', async () => {
+    await say({ text: 'hi' })
+    const button = (of: unknown) => bot('sendMessage', { ...mia(), text: 'x', reply_markup: { inline_keyboard: [[of]] } })
+    // 33 letters of two bytes each
+    expect((await no(button({ text: 'a', callback_data: 'é'.repeat(33) })))[1]).toBe('Bad Request: BUTTON_DATA_INVALID')
+    expect((await button({ text: 'a', callback_data: 'é'.repeat(32) })).body.ok).toBe(true)
+    for (const wrong of [{ text: 'a' }, { text: '', callback_data: 'b' }, { text: 'a', url: 'studio' }, 'a']) expect((await no(button(wrong)))[0]).toBe(400)
+  })
+
+  it('a change that changes nothing, and one of a message of the person', async () => {
+    const { message_id: theirs } = await say({ text: 'hi' })
+    const { message_id } = (await bot('sendMessage', { ...mia(), text: 'same' })).body.result
+    expect((await no(bot('editMessageText', { ...mia(), message_id, text: 'same' })))[1]).toContain('message is not modified')
+    expect((await no(bot('editMessageText', { ...mia(), message_id: theirs, text: 'x' })))[1]).toContain("can't be edited")
+    expect((await no(bot('editMessageText', { ...mia(), message_id: 999_999, text: 'x' })))[1]).toContain('not found')
+  })
+
+  it('more than one message a second in a chat after a burst, and 20 a minute in a group', async () => {
+    await say({ text: 'hi' })
+    const many = async (chat_id: number, n: number) => (await Promise.all(Array.from({ length: n }, () => bot('sendMessage', { chat_id, text: 'x' })))).filter(a => a.status === 429)
+    const refused = await many(id('mia'), 6)
+    expect(refused.length).toBe(1)
+    expect(refused[0]!.body.parameters).toEqual({ retry_after: 1 })
+    await apps.do('telegram', 'group', { person: 'mia', add: true })
+    apps.limits(true)
+    const inGroup = await many(apps.signIns('telegram').group.id, 21)
+    expect(inGroup.length).toBe(1)
+    expect(inGroup[0]!.body.parameters.retry_after).toBeGreaterThan(1)
+  })
+})

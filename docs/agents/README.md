@@ -71,4 +71,4 @@ What is not there yet, although you may look for it:
 
 ## For those who set it up
 
-[Install the Runtime](install.md), [how large it has to be](sizing.md), [settings](runtime.md), [what can go wrong and what holds it back](security.md), [bring it back from a backup](restore.md), [change its keys and passwords](change-secrets.md), [connect it with Studio](connect-studio.md). To try everything on one machine: [the local stack](local-stack.md).
+[Install the Runtime](install.md), [how large it has to be](sizing.md), [settings](runtime.md), [what can go wrong and what holds it back](security.md), [bring it back from a backup](restore.md), [change its keys and passwords](change-secrets.md), [connect it with Studio](connect-studio.md). To try everything on one machine: [the local stack](local-stack.md), with [made-up chat, mail, calendar and file services](made-up-apps.md).

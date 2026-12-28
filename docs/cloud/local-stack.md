@@ -257,6 +257,7 @@ each one can be moved with its variable in `infra/.env.local` (or in the shell f
 | 4151 | made-up business systems (only `bun run agents:dev`) | `NEXGILE_DEV_BUSINESS_PORT` |
 | 4152 | scripted model of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_AGENTS_LLM_PORT` |
 | 4153 | development sign-in of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_AGENTS_SIGN_IN_PORT` |
+| 4154 | made-up outside services of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_APPS_PORT` |
 | 5182 | agent console (only `bun run agents:dev`) | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | PostgreSQL of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_AGENTS_PG_PORT` |
 

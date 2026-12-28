@@ -12,6 +12,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseSettings } from '../../apps/agent-runtime/src/settings.ts'
+import { DEV_SLACK_APP } from '../../infra/dev/fake-apps.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, FAULT_KINDS, SERVICELY_RIGHTS, SERVICELY_TABLES } from '../../infra/dev/fake-business.ts'
 import { createServicely, SERVICELY_DEFAULT_LIMIT } from '../../infra/dev/fake-business/servicely.ts'
 import { isStockly, STOCKLY_DATABASE, STOCKLY_DAY, STOCKLY_LOGINS, STOCKLY_MOVES_SEEN, STOCKLY_OBJECTS, STOCKLY_PERSON_SETTING, STOCKLY_WRONG, stocklyUrl } from '../../infra/dev/fake-business/stockly.ts'
@@ -169,7 +170,7 @@ describe('the arguments', () => {
 })
 
 describe('the ports', () => {
-  const usual: AgentsPorts = { runtime: 4150, business: 4151, model: 4152, signIn: 4153, console: 5182, postgres: 5443 }
+  const usual: AgentsPorts = { runtime: 4150, business: 4151, model: 4152, signIn: 4153, apps: 4154, console: 5182, postgres: 5443 }
 
   test('the usual ones are those of the plan and of scripts/cloud-dev/ports.ts', () => {
     expect(agentsPorts({})).toEqual(usual)
@@ -212,11 +213,11 @@ describe('the ports', () => {
   test('a taken port: one sentence that names the port, the part and the settings for a second clone', () => {
     const said = portTaken('business', usual)
     expect(said).toBe(
-      'port 4151 (the made-up business systems) is in use on 127.0.0.1. Stop what listens there. If another clone of this repository runs agents:dev, give this one other ports: NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev',
+      'port 4151 (the made-up business systems) is in use on 127.0.0.1. Stop what listens there. If another clone of this repository runs agents:dev, give this one other ports: NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev',
     )
     // The ports it offers are ports again, and the offer is one that the command takes
     const offered = Object.fromEntries([...said.matchAll(/(NEXGILE_DEV_[A-Z_]+)=(\d+)/g)].map(m => [m[1] as string, m[2] as string]))
-    expect(agentsPorts(offered)).toEqual({ runtime: 4250, business: 4251, model: 4252, signIn: 4253, console: 5282, postgres: 5543 })
+    expect(agentsPorts(offered)).toEqual({ runtime: 4250, business: 4251, model: 4252, signIn: 4253, apps: 4254, console: 5282, postgres: 5543 })
     expect(portTaken('postgres', usual, ': another PostgreSQL answers there, with its data in /somewhere')).toContain('port 5443 (the PostgreSQL of agents:dev) is in use on 127.0.0.1: another PostgreSQL answers there, with its data in /somewhere. Stop')
   })
 
@@ -574,8 +575,8 @@ describe('what stop may end', () => {
     const seen = await agents(['status'], { ...ports, PATH: process.env.PATH }, join(temp(), 'data'))
     expect(seen.code).toBe(1)
     expect(seen.out[0]).toBe('agents:dev is not running (no start is recorded)')
-    expect(seen.out.slice(1).map(line => line.split(/\s+/)[0])).toEqual(['down', 'down', 'down', 'down', 'down', 'down', 'down'])
-    expect(seen.out.slice(1).map(line => line.slice(8, 26).trim())).toEqual(['PostgreSQL', 'Stockly', 'made-up systems', 'scripted model', 'sign-in', 'Runtime', 'console'])
+    expect(seen.out.slice(1).map(line => line.split(/\s+/)[0])).toEqual(['down', 'down', 'down', 'down', 'down', 'down', 'down', 'down'])
+    expect(seen.out.slice(1).map(line => line.slice(8, 26).trim())).toEqual(['PostgreSQL', 'Stockly', 'made-up systems', 'outside services', 'scripted model', 'sign-in', 'Runtime', 'console'])
     expect(seen.out.join('\n')).toContain(`127.0.0.1:${ports.NEXGILE_DEV_BUSINESS_PORT}/_dev`)
   })
 })
@@ -712,7 +713,7 @@ describe('the lock file of a cluster that was not stopped in order', () => {
 const A_PUBLIC_KEY = 'MCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE='
 
 describe('the settings that the Runtime gets', () => {
-  const ports: AgentsPorts = { runtime: 4150, business: 4151, model: 4152, signIn: 4153, console: 5182, postgres: 5443 }
+  const ports: AgentsPorts = { runtime: 4150, business: 4151, model: 4152, signIn: 4153, apps: 4154, console: 5182, postgres: 5443 }
   const key = Buffer.alloc(32, 7).toString('base64')
   const folder = temp()
   writeFileSync(join(folder, RUNTIME_KEY_FILE), `${key}\n`)
@@ -1024,7 +1025,7 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
 
         // Each part is up
         const status = await run('status')
-        expect(Object.fromEntries(status.out.map(line => [line.slice(8, 26).trim(), line.split(/\s+/)[0]]))).toEqual({ PostgreSQL: 'up', Stockly: 'up', 'made-up systems': 'up', 'scripted model': 'up', 'sign-in': 'up', Runtime: 'up', console: 'up' })
+        expect(Object.fromEntries(status.out.map(line => [line.slice(8, 26).trim(), line.split(/\s+/)[0]]))).toEqual({ PostgreSQL: 'up', Stockly: 'up', 'made-up systems': 'up', 'outside services': 'up', 'scripted model': 'up', 'sign-in': 'up', Runtime: 'up', console: 'up' })
         expect(status.code).toBe(0)
 
         // The Runtime is the real program: it made its tables with the owner's login, and works with its own
@@ -1074,6 +1075,11 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
           { number: 'INC0010010', state: '1', 'caller_id.email': 'rita@servicely.test' },
         ])
         expect((await fetch(`http://127.0.0.1:${ports.business}/servicely/api/now/table/incident`)).status).toBe(401)
+        // The made-up outside services: a message of the bot arrives in the made-up Slack, at the address that its port gives
+        const slack = await fetch(`http://127.0.0.1:${ports.apps}/slack.com/api/chat.postMessage`, { method: 'POST', headers: { authorization: `Bearer ${DEV_SLACK_APP.botToken}`, 'content-type': 'application/json' }, body: JSON.stringify({ channel: 'general', text: 'a test of agents:dev' }) })
+        expect(await slack.json()).toMatchObject({ ok: true, message: { text: 'a test of agents:dev' } })
+        const services = (await (await fetch(`http://127.0.0.1:${ports.apps}/_dev`)).json()) as { services: Record<string, unknown> }
+        expect(Object.keys(services.services)).toContain('slack')
         expect((await fetch(`http://127.0.0.1:${ports.model}/v1/models`)).status).toBe(200)
         // The Runtime's own check asks each model of the settings that the command wrote: the scripted model answers, also from a
         // shell that sends everything else to a proxy
@@ -1139,7 +1145,7 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
         expect((await run('stop')).out).toEqual(['nothing to stop (no start of agents:dev is recorded)'])
         const down = await run('status')
         expect(down.code).toBe(1)
-        expect(down.out.slice(1).map(line => line.split(/\s+/)[0])).toEqual(['down', 'down', 'down', 'down', 'down', 'down', 'down'])
+        expect(down.out.slice(1).map(line => line.split(/\s+/)[0])).toEqual(['down', 'down', 'down', 'down', 'down', 'down', 'down', 'down'])
 
         // A start again uses the cluster, the database, the login and the key that are there
         const again = await run('--detach')

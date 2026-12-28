@@ -18,6 +18,7 @@ With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafa
 | Made-up business systems | http://127.0.0.1:4151 | `infra/dev/fake-business.ts`. `/_dev` says what is there |
 | Scripted model | http://127.0.0.1:4152/v1 | `infra/dev/fake-llm.ts`: speaks like the API of OpenAI, takes no key, plays the agents of two examples, and answers what a test tells it |
 | Sign-in | http://127.0.0.1:4153 | The development sign-in of the cloud stack (`apps/platform-api/scripts/dev-oidc.ts`): a page that lists the test people, without a password |
+| Made-up outside services | http://127.0.0.1:4154 | `infra/dev/fake-apps.ts`: chat platforms, sign-ins for apps, mail, calendars, files and an agent of another company, all made up ([made-up-apps.md](made-up-apps.md)). `/_dev` is a page |
 | Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode: sign in here ([console.md](console.md)). It passes `/api`, `/sign-in` and `/sign-out` on to the Runtime |
 | PostgreSQL | 127.0.0.1:5443 | A cluster of its own in `infra/.data/agents-pg`, with the Runtime's database `agent_runtime` and the made-up database `stockly` ([below](#stockly-a-made-up-database)) |
 
@@ -27,7 +28,7 @@ Everything listens on `127.0.0.1` only and holds made-up data only.
 
 - **No shared environment.** The command never reads `infra/dev/staging-db.env`. Of `infra/.env.local` it reads the ports below and nothing else. A part that it starts gets no address of a database and no setting of platform-api from your shell, so a shell that was prepared for staging or for `bun run local:dev` sends nothing there.
 - **No database on another machine.** You may give the Runtime a database of your own in `AGENTS_DATABASE_URL` (the program's login) and `AGENTS_DATABASE_OWNER_URL` (the owner's login). Both must be on `127.0.0.1`, `localhost` or `[::1]`. Any other host is refused, and so is an address with a parameter that can name another server (`host`, `hostaddr`, `port`, `service`, `servicefile`). The message names the host and never the rest of the value.
-- **No run outside development.** With `NEXGILE_ENV=staging` or `NEXGILE_ENV=production` the command and the made-up systems refuse to start.
+- **No run outside development.** With `NEXGILE_ENV=staging` or `NEXGILE_ENV=production` the command, the made-up systems and the made-up outside services refuse to start.
 
 ## The Runtime
 
@@ -208,6 +209,10 @@ curl -X POST http://127.0.0.1:4151/_dev/worlds -H 'Content-Type: application/jso
 - All commands of `/_dev` are there again below `url`, for this world alone: `<url>/_dev/faults`, `<url>/_dev/state`, `<url>/_dev/settle`, `<url>/_dev/accounts`.
 - `DELETE /_dev/worlds/<id>` takes it away. There are at most 1,000.
 
+## The made-up outside services
+
+A second program, on port 4154, plays the services of other companies that an agent works with: people write to it in a chat, it answers there, sends mail, looks into a calendar. http://127.0.0.1:4154/_dev shows what arrived and lets you say something as a made-up person. Its faults, its worlds and what each service refuses are in [made-up outside services](made-up-apps.md).
+
 ## Stockly, a made-up database
 
 Stockly is the database of a made-up company that keeps tools in four warehouses, as a customer's own database looks after twenty years: tables with keys and comments, tables that point to others without saying so, names that nobody explains, rights for each row, and data that is wrong on purpose. It is the database `stockly` in the cluster of the command. Nothing in it is a real company, person or account.
@@ -286,13 +291,14 @@ const reader = stocklyUrl('postgres://postgres@127.0.0.1:5433/my_stockly', 'read
 | 4151 | `NEXGILE_DEV_BUSINESS_PORT` |
 | 4152 | `NEXGILE_DEV_AGENTS_LLM_PORT` |
 | 4153 | `NEXGILE_DEV_AGENTS_SIGN_IN_PORT` |
+| 4154 | `NEXGILE_DEV_APPS_PORT` |
 | 5182 | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | `NEXGILE_DEV_AGENTS_PG_PORT` |
 
 The shell comes first, then `infra/.env.local`, then the port of the table. When a port is taken, the command says which one and prints the settings for a second clone, ready to copy:
 
 ```sh
-NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
+NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
 ```
 
 `stop` and `status` know the ports of the start that they belong to: they need the variables only for a new start. Each clone stops only what it started itself.

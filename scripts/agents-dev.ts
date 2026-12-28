@@ -8,6 +8,7 @@
  *   made-up systems   infra/dev/fake-business.ts on 4151: business systems that answer late, twice or not at all on request
  *   scripted model    infra/dev/fake-llm.ts on 4152: OpenAI-compatible, no key
  *   sign-in           the development sign-in on 4153: a page that lists the test people, no password
+ *   outside services  infra/dev/fake-apps.ts on 4154: made-up chat platforms, sign-ins for apps, mail, calendars, files and an agent of another company
  *   the console       apps/agent-console on 5182
  *
  *   bun run agents:dev [--detach]   start everything; wait for Ctrl+C, or with --detach exit once it answers
@@ -34,7 +35,7 @@ import { REPO_ROOT } from './cloud-dev/paths.ts'
 import { STACK_PORTS } from './cloud-dev/ports.ts'
 
 export const AGENTS_DEV_USAGE = `Usage:
-  bun run agents:dev [--detach]   start PostgreSQL with the made-up database Stockly, the made-up business systems, the scripted model, the sign-in, the Runtime and the console
+  bun run agents:dev [--detach]   start PostgreSQL with the made-up database Stockly, the made-up business systems, the made-up outside services, the scripted model, the sign-in, the Runtime and the console
   bun run agents:dev --telemetry  the same, and the Runtime sends traces, numbers and its log to the Grafana of this machine (docs/agents/telemetry.md)
   bun run agents:dev status       what answers now
   bun run agents:dev stop         stop what a start left running
@@ -82,13 +83,14 @@ export const AGENTS_PORTS = {
   business: 'NEXGILE_DEV_BUSINESS_PORT',
   model: 'NEXGILE_DEV_AGENTS_LLM_PORT',
   signIn: 'NEXGILE_DEV_AGENTS_SIGN_IN_PORT',
+  apps: 'NEXGILE_DEV_APPS_PORT',
   console: 'NEXGILE_DEV_AGENT_CONSOLE_PORT',
   postgres: 'NEXGILE_DEV_AGENTS_PG_PORT',
 } as const
 export type PortName = keyof typeof AGENTS_PORTS
 export type AgentsPorts = Record<PortName, number>
 
-const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', model: 'the scripted model', signIn: 'the development sign-in', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
+const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', model: 'the scripted model', signIn: 'the development sign-in', apps: 'the made-up outside services', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
 
 /** Names another folder for the cluster, for a machine where the user `postgres` cannot reach the repository. */
 export const PG_DIR_VARIABLE = 'NEXGILE_DEV_AGENTS_PG_DIR'
@@ -367,7 +369,7 @@ async function answers(url: string, holds: (body: string) => boolean = () => tru
 }
 
 interface Part {
-  name: 'runtime' | 'business' | 'model' | 'signin' | 'console'
+  name: 'runtime' | 'business' | 'apps' | 'model' | 'signin' | 'console'
   label: string
   port: PortName
   /** Shown beside the part once it is up. */
@@ -392,6 +394,17 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       health: local(ports.business, '/healthz'),
       isOurs: body => body.includes('"fake-business"'),
       cmd: [BUN, '--no-env-file', 'infra/dev/fake-business.ts', '--port', String(ports.business)],
+      cwd: repoRoot,
+      env: {},
+    },
+    {
+      name: 'apps',
+      label: 'outside services',
+      port: 'apps',
+      where: `${local(ports.apps, '/_dev')}   (made-up chat, mail, calendars and files: what arrived, the sign-ins, "say something as Mia" and the faults)`,
+      health: local(ports.apps, '/healthz'),
+      isOurs: body => body.includes('"fake-apps"'),
+      cmd: [BUN, '--no-env-file', 'infra/dev/fake-apps.ts', '--port', String(ports.apps)],
       cwd: repoRoot,
       env: {},
     },
