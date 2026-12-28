@@ -8,7 +8,8 @@
  */
 import { randomBytes } from 'node:crypto'
 import { isRecord, type Answer, type Refusal } from '../core.ts'
-import { GOOGLE_DOCS, GoogleError, invalid, maskOf, quotaGone, type Api, type Base, type GoogleCall, type Route } from './base.ts'
+import { GOOGLE_DOCS, GoogleError, invalid, quotaGone, type Api, type Base, type GoogleCall, type Route } from './base.ts'
+import { changedBy, changeStyle, controlIn, createBatch, fieldsIn, findIn, indexIn, wordsIn, type Json } from './batch.ts'
 import type { Drive, Editor } from './drive.ts'
 import { DOCUMENT, type Item } from './drive-store.ts'
 import { cleaned, lookOf, PAGE_BREAK, Prose, ProseError, type Block, type Paragraph } from './prose.ts'
@@ -106,21 +107,8 @@ const REQUESTS: Record<string, string> = {
   updateDocumentTabProperties: 'tabProperties(tabId,title,parentTabId,index,iconEmoji,nestingLevel),fields',
   deleteTab: 'tabId',
 }
-const NAMES = new Map(Object.entries(REQUESTS).map(([name, fields]) => [name, maskOf(fields)]))
-type Names = ReturnType<typeof maskOf>
-/** The first name in a request that is not known, with the place where it stands. */
-function oddIn(value: unknown, names: Names, where: string): string | null {
-  if (!isRecord(value)) return null
-  for (const [name, held] of Object.entries(value)) {
-    if (!names.has(name)) return `Invalid JSON payload received. Unknown name "${name.slice(0, 80)}" at '${where}': Cannot find field.`
-    const below = names.get(name)
-    const odd = below ? oddIn(held, below, `${where}.${name}`) : null
-    if (odd) return odd
-  }
-  return null
-}
+const BATCH = createBatch('Docs', REQUESTS)
 
-type Json = Record<string, unknown>
 const DIMENSION = (magnitude: number) => ({ magnitude, unit: 'PT' })
 const SIZES: Record<string, number> = { NORMAL_TEXT: 11, TITLE: 26, SUBTITLE: 15, HEADING_1: 20, HEADING_2: 16, HEADING_3: 14, HEADING_4: 12, HEADING_5: 11, HEADING_6: 11 }
 const NAMED = { styles: NAMED_STYLES.map(namedStyleType => ({ namedStyleType, textStyle: { fontSize: DIMENSION(SIZES[namedStyleType]!), ...(namedStyleType === 'NORMAL_TEXT' ? { weightedFontFamily: { fontFamily: 'Arial', weight: 400 } } : {}) }, paragraphStyle: { namedStyleType, ...(namedStyleType === 'NORMAL_TEXT' ? { alignment: 'START', direction: 'LEFT_TO_RIGHT', lineSpacing: 115 } : {}) } })) }
@@ -218,11 +206,6 @@ export function createDocs(base: Base, drive: Drive): Api {
     if (!prose) throw new ProseError(`Segment with ID ${String(id).slice(0, 60)} was not found.`)
     return { tab, prose, body: prose === tab.body }
   }
-  const indexIn = (given: Json, name: string): number => {
-    const value = given[name] ?? 0
-    if (typeof value !== 'number' || !Number.isInteger(value)) throw new ProseError(`${name} is a whole number.`)
-    return value
-  }
   /** `location`, or the end of a segment. */
   function placeIn(paper: Paper, given: Json) {
     const { location, endOfSegmentLocation } = given
@@ -240,35 +223,11 @@ export function createDocs(base: Base, drive: Drive): Api {
     if (!isRecord(place) || !isRecord(place.tableStartLocation)) throw new ProseError('tableCellLocation with tableStartLocation is needed.')
     return { prose: segmentIn(paper, place.tableStartLocation).prose, start: indexIn(place.tableStartLocation, 'index'), row: indexIn(place, 'rowIndex'), column: indexIn(place, 'columnIndex') }
   }
-  const wordsIn = (given: Json, name: string): string => {
-    const value = given[name] ?? ''
-    if (typeof value !== 'string') throw new ProseError(`${name} is a text.`)
-    return value
-  }
-  /** The fields that change, of those that a style has. */
-  function fieldsIn(given: Json, all: string): string[] {
-    const fields = wordsIn(given, 'fields')
-    if (fields === '') throw new ProseError('At least one field must be listed in \'fields\'. (Use \'*\' to indicate all fields.)')
-    const known = all.split(',')
-    if (fields === '*') return known
-    const names = fields.split(',').map(field => field.trim().split('.')[0]!.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()))
-    const odd = names.find(name => !known.includes(name))
-    if (odd !== undefined) throw new ProseError(`Invalid field: ${odd.slice(0, 60)}`)
-    return names
-  }
-  function changeStyle(before: string, style: Json, fields: readonly string[]): Json {
-    return { ...(JSON.parse(before) as Json), ...Object.fromEntries(fields.map(field => [field, style[field]])) }
-  }
   function one(paper: Paper, kind: string, given: Json): Json {
     switch (kind) {
       case 'replaceAllText': {
-        const what = isRecord(given.containsText) ? given.containsText : {}
-        const find = wordsIn(what, 'text')
-        if (find === '') throw new ProseError('The search text must not be empty.')
-        if (what.searchByRegex === true) throw new ProseError('The made-up Docs does not search by a pattern.')
-        const changed = tabsIn(paper, given.tabsCriteria).flatMap(segments).reduce((sum, prose) => sum + prose.replaceAll(find, wordsIn(given, 'replaceText'), what.matchCase === true), 0)
-        // A number 0 is left out: the answer to a text that is not there is an empty record
-        return { replaceAllText: changed === 0 ? {} : { occurrencesChanged: changed } }
+        const { text, exact } = findIn(given, 'Docs')
+        return { replaceAllText: changedBy(tabsIn(paper, given.tabsCriteria).flatMap(segments).reduce((sum, prose) => sum + prose.replaceAll(text, wordsIn(given, 'replaceText'), exact), 0)) }
       }
       case 'insertText': {
         const { prose, index } = placeIn(paper, given)
@@ -312,12 +271,7 @@ export function createDocs(base: Base, drive: Drive): Api {
         const near = before?.paragraph.bullet && tab.lists.get(before.paragraph.bullet.list)?.preset === preset ? before.paragraph.bullet.list : null
         const list = near ?? freshId('kix.')
         tab.lists.set(list, { preset, ordered: preset.startsWith('NUMBERED') })
-        prose.each(from, to, ({ style }, start) => ({ style, bullet: { list, level: Math.min(8, /^\t*/.exec(prose.signs.slice(start, start + 9))![0].length) } }))
-        // "These leading tabs are removed by this request"
-        prose.rewrite(here.flatMap(({ start }) => {
-          const tabs = /^\t*/.exec(prose.signs.slice(start, start + 9))![0].length
-          return tabs === 0 ? [] : [{ from: start, to: start + tabs, signs: '', looks: [], paragraphs: [] }]
-        }))
+        prose.bullets(from, to, list)
         return {}
       }
       case 'deleteParagraphBullets': {
@@ -428,37 +382,16 @@ export function createDocs(base: Base, drive: Drive): Api {
   }
   function batch(c: GoogleCall): Answer {
     const item = drive.open(c, c.at.id!, 'writer', DOCUMENT, WIDE)
-    const { requests, writeControl } = c.body
-    const control = isRecord(writeControl) ? writeControl : {}
-    const odd = Object.keys(control).find(name => !['requiredRevisionId', 'targetRevisionId', 'writeMode'].includes(name))
-    if (odd) throw bad(`Invalid JSON payload received. Unknown name "${odd.slice(0, 80)}" at 'write_control': Cannot find field.`)
+    const control = controlIn(c.body.writeControl, ['requiredRevisionId', 'targetRevisionId', 'writeMode'])
     if (control.requiredRevisionId !== undefined && control.targetRevisionId !== undefined) throw bad('Invalid value at \'write_control\' (oneof), oneof field \'control\' is already set. Cannot set \'targetRevisionId\'')
     if (control.writeMode === 'SUGGEST') throw bad('The made-up Docs does not play suggestions.')
-    if (!Array.isArray(requests) || requests.length === 0) throw bad('Must specify at least one request.')
+    const requests = BATCH.read(c.body.requests)
     // "If the document was modified since the API read request, the write request isn't processed and it returns an error"
     if (control.requiredRevisionId !== undefined && control.requiredRevisionId !== revisionOf(item)) throw invalid('The required revision ID does not match the latest revision of the document.', { state: 'FAILED_PRECONDITION' })
     const paper = copyPaper(paperIn(item))
-    const kinds = requests.map((request, i) => {
-      const [kind, given] = isRecord(request) ? (Object.entries(request)[0] ?? []) : []
-      if (!kind || Object.keys(request as object).length !== 1) throw bad(`Invalid requests[${i}]: No request set.`)
-      const names = NAMES.get(kind)
-      if (!names) throw bad(`Invalid requests[${i}].${kind.slice(0, 60)}: the made-up Docs does not play it. It plays ${[...NAMES.keys()].join(', ')}.`)
-      if (!isRecord(given)) throw bad(`Invalid value at 'requests[${i}].${kind}'`)
-      const unknown = oddIn(given, names, `requests[${i}].${kind}`)
-      if (unknown) throw bad(unknown)
-      return { kind, given }
-    })
     // Google counts the places of the older revision through the changes of the others. Here only what needs no place goes on
-    if (control.targetRevisionId !== undefined && control.targetRevisionId !== revisionOf(item) && kinds.some(({ given }) => given.range !== undefined || given.location !== undefined || given.tableCellLocation !== undefined)) throw bad('The made-up Docs does not carry places over from an older revision (targetRevisionId): read the document again.')
-    const replies = kinds.map(({ kind, given }, i) => {
-      try {
-        return one(paper, kind, given)
-      } catch (error) {
-        // "If any request is not valid, then the entire request will fail and nothing will be applied"
-        if (error instanceof ProseError) throw bad(`Invalid requests[${i}].${kind}: ${error.message}`)
-        throw error
-      }
-    })
+    if (control.targetRevisionId !== undefined && control.targetRevisionId !== revisionOf(item) && requests.some(({ given }) => given.range !== undefined || given.location !== undefined || given.tableCellLocation !== undefined)) throw bad('The made-up Docs does not carry places over from an older revision (targetRevisionId): read the document again.')
+    const replies = BATCH.run(requests, (kind, given) => one(paper, kind, given))
     if (paper.tabs.flatMap(segments).reduce((sum, prose) => sum + prose.length, 0) > MOST) throw bad(`A document has at most ${MOST} characters.`)
     item.content = paper
     drive.touch(item, c.account)
