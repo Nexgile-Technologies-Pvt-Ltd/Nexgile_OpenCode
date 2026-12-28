@@ -85,7 +85,7 @@ function Areas({ areas, chosen, busy, fault, onChange }: { areas: OldSystemFiles
             ))}
             {found.length === 0 && <li className="px-3 py-2 text-label-sm text-foreground/70">{t('specs.oldSystemFiles.form.areasNone')}</li>}
           </ul>
-          <p className={`text-label-sm ${fault ? 'text-destructive-text' : 'text-foreground/70'}`} role={fault ? 'alert' : undefined} data-publish-chosen={chosen.length}>
+          <p className={`text-label-sm ${fault ? 'text-destructive' : 'text-foreground/70'}`} role={fault ? 'alert' : undefined} data-publish-chosen={chosen.length}>
             {chosen.length === 0 ? t('specs.oldSystemFiles.form.areasEmpty') : t('specs.oldSystemFiles.form.areasChosen', n(chosen.length))}
           </p>
         </div>
@@ -192,7 +192,7 @@ export function PublishForm({ client, params, systemId, view, seq, onNames, onPu
               </label>
             ))}
           </div>
-          {form.forms.length === 0 && <p role="alert" className="text-destructive-text">{t('specs.oldSystemFiles.form.formsNone')}</p>}
+          {form.forms.length === 0 && <p role="alert" className="text-destructive">{t('specs.oldSystemFiles.form.formsNone')}</p>}
         </fieldset>
         <Names client={client} params={params} systemId={systemId} view={view} onNames={onNames} onStale={onStale} />
       </div>

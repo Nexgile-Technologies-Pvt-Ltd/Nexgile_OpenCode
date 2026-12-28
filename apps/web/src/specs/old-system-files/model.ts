@@ -13,7 +13,7 @@ import {
   type OldSystemRuleChange,
   type PublishOldSystemBody,
 } from '@nexgile/platform-client'
-import { formatNumber } from '../../format'
+import { formatNumber, lowerCase } from '../../format'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { figureWords, isCertain } from '../rule-samples/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -68,8 +68,8 @@ export const nowBody = ({ rules, areas }: PublishForm): OldSystemNowBody | null 
 
 /** The areas whose name has these words. */
 export function areasFound<T extends { title: string }>(areas: readonly T[], words: string): readonly T[] {
-  const typed = words.trim().toLocaleLowerCase()
-  return typed === '' ? areas : areas.filter((a) => a.title.toLocaleLowerCase().includes(typed))
+  const typed = lowerCase(words.trim())
+  return typed === '' ? areas : areas.filter((a) => lowerCase(a.title).includes(typed))
 }
 /** So many areas are found by their names more quickly than by looking. */
 export const FIND_FROM = 8
