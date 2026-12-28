@@ -19,7 +19,7 @@ import { orgGitSettings } from '../../modules/git/git-settings.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SpecsAction, SpecsProjectRef, SpecsRole } from '../authz.ts'
 import { contractScopeOn } from '../demands/handlers.ts'
-import { deputiesNow, standsInFor, type DeputiesAt } from '../deputies/store.ts'
+import { deputiesNow, standsInFor, type DeputiesAt, type StandIn } from '../deputies/store.ts'
 import { expertInterviewsOn } from '../expert-interviews/env.ts'
 import { callsToDecide, clausesToDeliver, DOCUMENT_COLUMNS, expertQuestionsFor, iso, openApprovals, proposalsToDecide, suggestedTo } from '../home-lists.ts'
 import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
@@ -118,6 +118,8 @@ interface Question {
   hidden: readonly string[]
   /** This one alone, put off or not. */
   only: string | undefined
+  /** For whom the person stands in now (SGN-8), asked once for all kinds. */
+  others(): Promise<StandIn[]>
 }
 
 interface Found {
@@ -393,7 +395,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
    */
   async open_point(q) {
     const { tx, project, reader } = q
-    const others = await standsInFor(tx, reader.userId, project.id, reader.deputies)
+    const others = await q.others()
     const today = dayOf(reader.now.getTime())
     const isToAnswer = !reader.allowed.has('document.edit')
     const rows = await tx.named('specs.home.waits.open_points')<Counted & { id: string; number: number; pointKind: OpenPointKind; title: string; dueOn: string | null; ownerId: string; since: Date; givenBy: string | null; by: string | null; isOverdue: boolean }>`
@@ -448,7 +450,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
    */
   async difference(q) {
     const { tx, project, reader } = q
-    const people = [reader.userId, ...(await standsInFor(tx, reader.userId, project.id, reader.deputies)).map((p) => p.userId)]
+    const people = [reader.userId, ...(await q.others()).map((p) => p.userId)]
     const rows = await tx.named('specs.home.waits.differences')<Counted & { id: string; number: number; question: string; since: Date; sides: DifferencePlaceKind[]; pullRequest: number | null; hasAsked: boolean; askedBy: string | null }>`
       select d.id, d.number, d.question, d.since, d.sides, d.pr_number as "pullRequest", d.state = 'asked' and d.asked_by is not null as "hasAsked",
         (select left(u.display_name, 200) from users u where u.id = d.asked_by) as "askedBy", count(*) over ()::int as total
@@ -711,14 +713,14 @@ interface Ask {
 /** What waits for the reader, or (`show: 'put_off'`) what of it they put off. */
 export async function readWaits(env: WaitsEnv, tx: OrgTx, project: SpecsProjectRef, reader: WaitReader, { limit, show, hidden }: Ask): Promise<Waits> {
   const out: Waits = { total: 0, counts: [], items: [], missing: [] }
+  const others = standInsOf(tx, project, reader)
   for (const kind of PROJECT_WAIT_KINDS) {
     if (!reader.offers.has(kind)) continue
     const away = hidden.get(kind) ?? []
     if (show === 'put_off' && away.length === 0) continue
     await tx.named('specs.home.waits.begin')`savepoint home_wait`
     try {
-      const { count, items } = await READ[kind]({ tx, project, reader, limit: typeof limit === 'number' ? limit : limit(kind), show, hidden: away, only: undefined })
-      await tx.named('specs.home.waits.end')`release savepoint home_wait`
+      const { count, items } = await READ[kind]({ tx, project, reader, limit: typeof limit === 'number' ? limit : limit(kind), show, hidden: away, only: undefined, others })
       out.total += count
       if (count > 0) out.counts.push({ kind, count })
       out.items.push(...items)
@@ -731,9 +733,15 @@ export async function readWaits(env: WaitsEnv, tx: OrgTx, project: SpecsProjectR
   return { ...out, items: inOrder(out.items) }
 }
 
+/** Asked when a kind needs it, and what failed is asked anew: its savepoint is gone with it. */
+function standInsOf(tx: OrgTx, project: SpecsProjectRef, reader: WaitReader): () => Promise<StandIn[]> {
+  let known: StandIn[] | null = null
+  return async () => (known ??= await standsInFor(tx, reader.userId, project.id, reader.deputies))
+}
+
 /** One entry, put off or not; null when it does not wait for the reader. */
 export async function readWait(tx: OrgTx, project: SpecsProjectRef, reader: WaitReader, entry: { kind: ProjectWaitKind; id: string }): Promise<ProjectWait | null> {
   if (!reader.offers.has(entry.kind)) return null
-  const { items } = await READ[entry.kind]({ tx, project, reader, limit: 1, show: 'waiting', hidden: [], only: entry.id })
+  const { items } = await READ[entry.kind]({ tx, project, reader, limit: 1, show: 'waiting', hidden: [], only: entry.id, others: standInsOf(tx, project, reader) })
   return items[0] ?? null
 }

@@ -30,13 +30,16 @@ export interface HomeList<T> {
 /** A list with nothing in it. */
 export const EMPTY = { count: 0, items: [] }
 
-/** The list, or an empty one when it cannot be read; whatever else the transaction reads is there. */
+/**
+ * The list, or an empty one when it cannot be read; whatever else the transaction reads is there.
+ *
+ * The savepoint is not released: the next one of its name takes its place, the transaction only reads, and one question less for each
+ * part of the home is a fifth of all that it asks (home-stages.ts and home-waits/read.ts do the same).
+ */
 export async function orEmpty<T>(logger: Pick<Logger, 'warn'>, tx: OrgTx, read: () => Promise<HomeList<T>>): Promise<HomeList<T>> {
   await tx.named('specs.home.list_begin')`savepoint home_list`
   try {
-    const list = await read()
-    await tx.named('specs.home.list_end')`release savepoint home_list`
-    return list
+    return await read()
   } catch (err) {
     await tx.named('specs.home.list_undo')`rollback to savepoint home_list`
     logger.warn('A list of the project home could not be read', { event: 'specs.home.list_failed', err })
