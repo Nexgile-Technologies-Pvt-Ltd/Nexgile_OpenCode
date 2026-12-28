@@ -279,8 +279,15 @@ export const showsModel = (run: Pick<CloudRun, 'model' | 'steps'>): boolean => r
 /** The run's pull request as the item knows it; null while it does not. */
 export type PullRequestState = 'open' | 'draft' | 'merged' | 'closed' | null
 
+/**
+ * The part of a pull request's address that says which one it is. The run has it from the workspace and the item from the Git host: capital
+ * letters may differ, and the host where a server has two names.
+ */
+const pathOf = (url: string | null): string | null => (url && URL.canParse(url) ? new URL(url).pathname.replace(/\/+$/, '').toLowerCase() : null)
+
 export function pullRequestStateOf(item: Pick<WorkItemDetail, 'links'> | null, run: Pick<CloudRun, 'prUrl'>): PullRequestState {
-  const link = item?.links.find((l) => l.kind === 'pull_request' && l.ref.url === run.prUrl)
+  const path = pathOf(run.prUrl)
+  const link = path === null ? undefined : item?.links.find((l) => l.kind === 'pull_request' && pathOf(l.ref.url) === path)
   return link?.kind === 'pull_request' ? link.ref.state : null
 }
 

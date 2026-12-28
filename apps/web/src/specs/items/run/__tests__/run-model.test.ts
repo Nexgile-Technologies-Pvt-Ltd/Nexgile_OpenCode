@@ -194,6 +194,11 @@ describe('what the run is for the reader', () => {
     expect(stageOf(run, pullRequestStateOf(link('merged'), run))).toBe('merged')
     expect(stageOf(run, pullRequestStateOf(link('closed'), run))).toBe('closed')
     expect(stageOf(run, pullRequestStateOf(link('open'), run))).toBe('ready')
+    // the same one, as the Git host writes its address
+    const { pathname } = new URL(PR_URL)
+    for (const url of [`https://git.shop.test${pathname}`, PR_URL.toUpperCase().replace('HTTPS://', 'https://'), `${PR_URL}/`]) expect([url, pullRequestStateOf(link('merged', url), run)]).toEqual([url, 'merged'])
+    // no pull request yet, and an address that is none
+    for (const prUrl of [null, 'none']) expect(pullRequestStateOf(link('merged', 'none'), { prUrl })).toBeNull()
     // another pull request of the item says nothing about this run
     expect(pullRequestStateOf(link('merged', `${PR_URL}0`), run)).toBeNull()
     expect(pullRequestStateOf(null, run)).toBeNull()

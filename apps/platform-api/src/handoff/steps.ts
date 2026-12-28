@@ -10,7 +10,8 @@
  *   be done, so a report that only says so does not make it so: files that changed, a second agent that read them and left nothing that
  *   stops, tests that all passed, two readers that answered, "Done when" lines that hold in the running application (and none that the
  *   last try found not to), and a pull request that this run has. A pull request the runner found a moment before its change arrives makes the step wait
- *   for it (`awaits_pull_request`), and `pullRequestCame` finishes the step.
+ *   for it (`awaits_pull_request`), and `pullRequestCame` finishes the step. The last report of a round may come after somebody asked for the
+ *   next one: it still says how the steps ended that were open then (`endedBefore`), and nothing else.
  * - Which model did a step, with what it cost, is told with it (CWK-7) by a workspace that was asked for it (`models` of its request).
  * - The plan is a comment on the item, once (`posted_at`).
  * - What the checks of the second agent left for the person comes when the thread has reported (`left_over`): the run's page lists it, and its
@@ -149,7 +150,8 @@ export async function applyRunSteps(env: HandoffEnv, tx: OrgTx, workspaceId: str
   if ((run.threadId && run.threadId !== input.threadId) || input.round > run.round) return { result: 'unknown_run', run }
   if (run.steps.length === 0) return { result: 'no_steps', run }
   const at = when(input.at) ?? new Date(env.now())
-  if (input.round < run.round || (run.stepsAt && at.getTime() < run.stepsAt.getTime())) return { result: 'duplicate', run }
+  if (input.round < run.round) return { result: (await endedBefore(env, tx, run, input, at)) ? 'applied' : 'duplicate', run }
+  if (run.stepsAt && at.getTime() < run.stepsAt.getTime()) return { result: 'duplicate', run }
   const now = new Date(env.now())
   // a run that a person or its budget stopped keeps the steps it had then: only what it cost and counted is still taken
   const closed = isFinal(run.status) && run.status !== 'finished'
@@ -185,6 +187,26 @@ export async function applyRunSteps(env: HandoffEnv, tx: OrgTx, workspaceId: str
   await tx.named('handoff.steps.reported')`
     update work_item_runs set steps_at = ${at}, spent_usd = greatest(coalesce(spent_usd, 0), ${usd4(input.spentUsd)}::numeric), updated_at = ${now} where id = ${run.id} and org_id = ${tx.orgId}`
   return { result: 'applied', run: await readRun(tx, run.id) }
+}
+
+const isOpen = ({ state }: { state: CloudRunStepState }): boolean => state === 'running' || state === 'waits'
+
+/** The last word of a round that came after somebody asked for the next one: how the steps ended that were still open then. */
+async function endedBefore(env: HandoffEnv, tx: OrgTx, run: RunRow, input: RunStepsInput, at: Date): Promise<boolean> {
+  let changed = false
+  for (const row of run.steps) {
+    const told = row.round === input.round && isOpen(row) ? input.steps.find((one) => one.step === row.step) : undefined
+    if (!told || isOpen(told)) continue
+    const numbers = CloudRunStepNumbers.parse({ ...row.numbers, ...told.numbers })
+    const is = believed(told.step, { state: told.state, reason: reasonOf(told.reason) }, numbers, { ...run, round: input.round })
+    if (isOpen(is)) continue
+    await tx.named('handoff.steps.ended_before')`
+      update work_item_run_steps set state = ${is.state}, reason = ${is.reason}, numbers = ${numbers}::jsonb, summary = coalesce(${stepText(told.summary)}, summary),
+        started_at = ${when(told.startedAt) ?? when(row.startedAt ?? undefined)}, ended_at = ${when(told.endedAt) ?? at}, active_since = null, seconds = ${told.seconds}, updated_at = ${new Date(env.now())}
+      where org_id = ${tx.orgId} and run_id = ${run.id} and round = ${input.round} and step = ${row.step}`
+    changed = true
+  }
+  return changed
 }
 
 /** What was at work when a run was stopped or failed; a run that finished says itself how its steps ended. */
