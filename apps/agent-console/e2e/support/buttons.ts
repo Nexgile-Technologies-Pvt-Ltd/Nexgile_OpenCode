@@ -2002,7 +2002,7 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, entries } = await memory(bench, context)
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete everything' }), 'Why?', 'Delete everything')
-      return { page, ...form, shows: () => expect(page.getByLabel('A word, or the number of a customer')).toBeVisible(), count: async () => ((await entries()) === null ? 1 : 0) }
+      return { page, ...form, shows: () => expect(page.getByLabel(/, or the number of a customer$/)).toBeVisible(), count: async () => ((await entries()) === null ? 1 : 0) }
     },
   },
   'a memory that has to stay for a legal case': {
@@ -2037,7 +2037,7 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, get } = await at(bench, context, 'annals', `memory/${id}`, ['operator'])
       await settled(page)
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete with every agent' }), 'Why?', 'Delete everything about it')
-      return { page, ...form, shows: () => expect(page.getByLabel('A word, or the number of a customer')).toBeVisible(), count: async () => ((await get(`memory?search=${value}`)).memories.length === 0 ? 1 : 0) }
+      return { page, ...form, shows: () => expect(page.getByLabel(/, or the number of a customer$/)).toBeVisible(), count: async () => ((await get(`memory?search=${value}`)).memories.length === 0 ? 1 : 0) }
     },
   },
   'entries that nobody has used for a year, deleted together': {
@@ -2122,7 +2122,7 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, now } = await kept(bench, context, { name: 'letters-of-customer', value: 6, key: unique('C') })
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete' }), 'Why?', 'Delete it')
-      return { page, ...form, shows: () => expect(page.getByLabel('A word, or the number of a customer')).toBeVisible(), count: async () => ((await now()) === null ? 1 : 0) }
+      return { page, ...form, shows: () => expect(page.getByLabel(/, or the number of a customer$/)).toBeVisible(), count: async () => ((await now()) === null ? 1 : 0) }
     },
   },
   'a changed source that is still right': {
