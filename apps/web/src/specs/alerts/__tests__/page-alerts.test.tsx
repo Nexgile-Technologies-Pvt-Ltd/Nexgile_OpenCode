@@ -148,10 +148,10 @@ describe('what was put aside', () => {
 
 describe('the cards', () => {
   const card = (n: number, weight: number, over: Partial<DocumentAlert> = {}): DocumentAlert => ({ id: `card-${n}`, weight, kind: 'warning', title: `Card ${n}`, text: 'Something.', main: { label: 'Decide', onPress: () => undefined }, ...over })
-  const drawn = (alerts: DocumentAlert[], isWorking = false) => {
+  const drawn = (alerts: DocumentAlert[], isWorking = false, hasLittleRoom = false) => {
     const list = new PageList<DocumentAlert>()
     list.give('test', alerts)
-    return render(<DocumentAlertsView list={list} isWorking={isWorking} />)
+    return render(<DocumentAlertsView list={list} isWorking={isWorking} hasLittleRoom={hasLittleRoom} />)
   }
   const ids = (html: string) => [...html.matchAll(/data-document-alert="([^"]+)"/g)].map((m) => m[1])
 
@@ -160,6 +160,11 @@ describe('the cards', () => {
     expect([textOf(many(0)), many(0).includes('<section')]).toEqual(['', false])
     expect([1, 2, 3, 9].map((n) => [ids(many(n)).length, /data-document-alerts-more="(\d+)"/.exec(many(n))?.[1]])).toEqual([[1, undefined], [2, undefined], [2, '1'], [2, '7']])
     expect(textOf(many(9))).toContain('7 more')
+  })
+
+  test('over the chat on a phone: the heaviest one, and a button for the others', () => {
+    const inChat = (n: number) => drawn(Array.from({ length: n }, (_, i) => card(i, 60 + i)), false, true)
+    expect([1, 2, 9].map((n) => [ids(inChat(n)), /data-document-alerts-more="(\d+)"/.exec(inChat(n))?.[1]])).toEqual([[['card-0'], undefined], [['card-1'], '1'], [['card-8'], '8']])
   })
 
   test('while the agent works one line stands for them, and what stops the person stays', () => {

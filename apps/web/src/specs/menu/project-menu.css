@@ -277,6 +277,8 @@
 
 .project-menu-close {
   position: absolute;
+  /* over the name of the project, whose field is as wide as the drawer */
+  z-index: 1;
   top: calc(.375rem + env(safe-area-inset-top, 0px));
   display: grid;
   width: 2.75rem;
