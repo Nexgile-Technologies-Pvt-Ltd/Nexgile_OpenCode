@@ -82,7 +82,7 @@ describe('test.yml', () => {
     // a pipe into the summary must not hide the exit code
     expect(ask.run).toContain('set -o pipefail\nbun scripts/knowledge-search-eval.ts --check | tee')
     const steps = job.steps!
-    expect(steps.indexOf(step('search-score', 'Get the model (its checksums are checked)'))).toBe(steps.indexOf(ask) - 1)
+    expect(steps.indexOf(step('search-score', 'Get the models (their checksums are checked)'))).toBe(steps.indexOf(ask) - 1)
   })
 
   test('the e2e build is packed and unpacked with --force-local on Windows only (GNU tar reads D: as a host)', () => {
