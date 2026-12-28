@@ -655,15 +655,17 @@ test('from 320 to 1440 pixels and with zoom, light and dark, long names, by keyb
     ['aBlockedItem', { title: `${long}${long}${long}`, reason: `${long} ${long} أهلا بالعالم`, dueOn: '2026-01-05', priority: 'urgent' }],
   ])
   await suggestHourly(team, real.design)
+  // one of each kind, and the work item
+  const all = PROJECT_WAIT_KINDS.length + 1
   for (const [width, height] of [[1440, 900], [1280, 800], [720, 450], [640, 400], [390, 844], [320, 700]] as const) {
     await page.setViewportSize({ width, height })
-    await openShown(page, team, url, read(page, 18))
+    await openShown(page, team, url, read(page, all))
     expect(await wrongIn(card(page), width < 640), `the home at ${width} pixels`).toEqual([])
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       await expectNoSeriousViolations(page, { include: 'section[data-waits]' })
     }
-    await openShown(page, team, `${url}/waits`, rows(page).nth(17))
+    await openShown(page, team, `${url}/waits`, rows(page).nth(all - 1))
     expect(await wrongIn(page.locator('[data-waits-page]'), false), `the list at ${width} pixels`).toEqual([])
     expect(await sideways(page)).toBeLessThanOrEqual(0)
     for (const colorScheme of ['light', 'dark'] as const) {
@@ -675,7 +677,7 @@ test('from 320 to 1440 pixels and with zoom, light and dark, long names, by keyb
   expect(new Set(await kinds(page)), 'every kind is on it').toEqual(new Set(PROJECT_WAIT_KINDS))
 
   await page.setViewportSize({ width: 1280, height: 800 })
-  await openShown(page, team, url, read(page, 18))
+  await openShown(page, team, url, read(page, all))
   // by keyboard: the two buttons of each line, in their order
   await rows(page).first().locator('[data-wait-put]').focus()
   for (let i = 0; i < 5; i++) {
@@ -699,5 +701,5 @@ test('from 320 to 1440 pixels and with zoom, light and dark, long names, by keyb
   await expect.poll(async () => (await chats()).length, soon).toBe(2)
   await expect(page.locator('[data-agent-drawer]')).toContainText(w('walk.prompt_other', { count: 5 }))
   // the list is there beside it, as it was: the agent decides nothing
-  await expect(read(page, 18)).toBeVisible()
+  await expect(read(page, all)).toBeVisible()
 })
