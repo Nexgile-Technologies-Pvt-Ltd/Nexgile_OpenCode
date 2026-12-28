@@ -376,13 +376,19 @@ const EXAMPLE_MESSAGES = {
     {
       role: 'agent', number: 2, turn: 1, at: '2027-01-04T08:00:07.000Z', isReadable: true, state: 'answered', problem: null, waitsFor: null, canTryAgain: false, release: EXAMPLE_RELEASE, isNewer: false, tokens: 2050, costUsd: '0.0061', run: EXAMPLE_RUN,
       parts: [
-        { kind: 'tool', id: '0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55', tool: { kind: 'read', id: 'find-orders' }, title: 'Find orders', state: 'read', at: '2027-01-04T08:00:04.000Z' },
+        { kind: 'tool', id: '0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55', call: 'call_1', tool: { kind: 'read', id: 'find-orders' }, title: 'Find orders', state: 'read', at: '2027-01-04T08:00:04.000Z', ms: 420 },
         { kind: 'text', text: 'It was sent on 2 January and arrives tomorrow [source 1].' },
         { kind: 'source', number: 1, title: 'Find orders', tool: 'read:find-orders', receipt: '0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55', document: null },
       ],
+      later: [],
     },
   ],
   summary: null, deleted: 0, hasEarlier: false, hasLater: false, events: 14,
+} as const
+const EXAMPLE_TOOL = {
+  id: '0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55', tool: { kind: 'read', id: 'find-orders' }, title: 'Find orders', at: '2027-01-04T08:00:04.000Z', values: 'shown',
+  question: { person: 'mia.member@acme.test' }, questionFields: { titles: { person: 'Person' }, forms: {} },
+  data: [{ order: 'O-4711', sentAt: '2027-01-02' }], fields: { titles: { order: 'Order', sentAt: 'Sent on' }, forms: {} }, documents: [],
 } as const
 const EXAMPLE_SUMMARY = { number: 2, messages: 14, upTo: 14, by: 'agent', isCorrected: false, at: '2027-01-04T09:30:00.000Z' } as const
 const EXAMPLE_WHOLE_SUMMARY = {
@@ -507,6 +513,7 @@ export const conversationRoutes = [
     summary: 'What an agent has read or done for an answer: what it asked, the documents that it found, and what the system said, for whoever may see that.',
     params: ConversationPath.extend({ /** `id` of a part of an answer. */ tool: z.string().min(1).max(200) }),
     answer: ToolView,
+    example: { answer: EXAMPLE_TOOL },
     async handle({ runtime, area, caller, params }) {
       const found = await runtime.conversations.tool(area, personOf(caller).id, params.conversation, params.tool)
       const view = found && (await toolView(runtime, area, caller, found))

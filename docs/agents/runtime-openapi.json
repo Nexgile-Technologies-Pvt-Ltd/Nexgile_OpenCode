@@ -44335,6 +44335,39 @@
                     "documents"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "id": "0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55",
+                  "tool": {
+                    "kind": "read",
+                    "id": "find-orders"
+                  },
+                  "title": "Find orders",
+                  "at": "2027-01-04T08:00:04.000Z",
+                  "values": "shown",
+                  "question": {
+                    "person": "mia.member@acme.test"
+                  },
+                  "questionFields": {
+                    "titles": {
+                      "person": "Person"
+                    },
+                    "forms": {}
+                  },
+                  "data": [
+                    {
+                      "order": "O-4711",
+                      "sentAt": "2027-01-02"
+                    }
+                  ],
+                  "fields": {
+                    "titles": {
+                      "order": "Order",
+                      "sentAt": "Sent on"
+                    },
+                    "forms": {}
+                  },
+                  "documents": []
                 }
               }
             }
@@ -46011,13 +46044,15 @@
                         {
                           "kind": "tool",
                           "id": "0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55",
+                          "call": "call_1",
                           "tool": {
                             "kind": "read",
                             "id": "find-orders"
                           },
                           "title": "Find orders",
                           "state": "read",
-                          "at": "2027-01-04T08:00:04.000Z"
+                          "at": "2027-01-04T08:00:04.000Z",
+                          "ms": 420
                         },
                         {
                           "kind": "text",
@@ -46031,7 +46066,8 @@
                           "receipt": "0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55",
                           "document": null
                         }
-                      ]
+                      ],
+                      "later": []
                     }
                   ],
                   "summary": null,
@@ -49821,13 +49857,15 @@
                         {
                           "kind": "tool",
                           "id": "0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55",
+                          "call": "call_1",
                           "tool": {
                             "kind": "read",
                             "id": "find-orders"
                           },
                           "title": "Find orders",
                           "state": "read",
-                          "at": "2027-01-04T08:00:04.000Z"
+                          "at": "2027-01-04T08:00:04.000Z",
+                          "ms": 420
                         },
                         {
                           "kind": "text",
@@ -49841,7 +49879,8 @@
                           "receipt": "0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55",
                           "document": null
                         }
-                      ]
+                      ],
+                      "later": []
                     }
                   ]
                 }
@@ -51869,13 +51908,15 @@
                         {
                           "kind": "tool",
                           "id": "0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55",
+                          "call": "call_1",
                           "tool": {
                             "kind": "read",
                             "id": "find-orders"
                           },
                           "title": "Find orders",
                           "state": "read",
-                          "at": "2027-01-04T08:00:04.000Z"
+                          "at": "2027-01-04T08:00:04.000Z",
+                          "ms": 420
                         },
                         {
                           "kind": "text",
@@ -51889,7 +51930,8 @@
                           "receipt": "0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55",
                           "document": null
                         }
-                      ]
+                      ],
+                      "later": []
                     }
                   ],
                   "summary": null,
