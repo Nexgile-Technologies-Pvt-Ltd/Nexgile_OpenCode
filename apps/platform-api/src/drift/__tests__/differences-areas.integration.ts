@@ -27,6 +27,9 @@ beforeAll(async () => {
     insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
     values (${REPOSITORY}, ${A}, ${installation}, 'github', '900777', ${`acme/${SECRET}`}, 'main', true, ${`https://github.com/acme/${SECRET}`}, ${`https://github.com/acme/${SECRET}.git`}, now())`
   await w.t.admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id) values (${Bun.randomUUIDv7()}, ${A}, ${project.id}, ${REPOSITORY})`
+  // a criterion with a number and without a test, so that one can be drafted for it
+  await w.t.admin`delete from test_case_criteria where org_id = ${A} and spec_id = ${shipping.specId}`
+  await w.t.admin`update spec_documents set markdown = ${`# Requirements\n\n## Requirement 1: ${OURS}\n\n### Acceptance criteria\n\n1.1 ${OURS} is kept for 90 days.\n`} where id = ${shipping.docs.requirements!}`
   const make = (d: Omit<Parameters<typeof aDifference>[1], 'projectId' | 'now'>) => w.t.db.withOrg(A, (tx) => aDifference(tx, { projectId: project.id, now: w.clock.now, ...d }), { userId: P.lead.userId })
   ours = (await make({ documentId: shipping.docs.requirements!, says: `${OURS} is kept for 90 days.`, code: { repositoryId: REPOSITORY, path: `jobs/${SECRET}.ts`, text: `const ${SECRET} = 60` }, responsible: P.sue.userId })).number
   between = (await make({ documentId: shipping.docs.requirements!, says: `${OURS} is kept for 90 days.`, and: { documentId: pricing.docs.requirements!, says: `${SECRET} is kept for 30 days.` } })).number
@@ -37,6 +40,13 @@ afterAll(() => world?.w.t.drop())
 async function ask<T>(who: Person, method: string, path: string, body?: unknown): Promise<{ status: number; body: T; text: string }> {
   const res = await world.w.call(who, method as 'GET', world.of(`/differences${path}`), body)
   return { status: res.status, body: res.body as T, text: res.text }
+}
+
+/** What the bug of a difference says, as somebody of the whole project reads it. */
+async function bugOf(d: Difference): Promise<string> {
+  const bug = await world.w.call(world.P.whole, 'GET', `/api/v1/orgs/${world.A}/work-items/${d.item!.key}`)
+  expect(bug.status).toBe(200)
+  return (bug.body as { description: { purpose: string } }).description.purpose
 }
 
 describe('a role on a part of the project (DFT-1, SGN-7)', () => {
@@ -84,8 +94,45 @@ describe('a role on a part of the project (DFT-1, SGN-7)', () => {
     const decided = await ask<Difference>(world.P.sue, 'POST', `/${ours}/decide`, { answer: 'code_wrong', reason: 'The customers were told 90 days.' })
     expect([decided.status, decided.body.state, decided.body.decision?.by.userId]).toEqual([200, 'code_wrong', world.P.sue.userId])
     expect(traces(world, decided.text)).toEqual([])
+    // the bug belongs to the part and holds what she sees: that the code says something else, and where that stands for others. Who has a part writes no tests
+    const purpose = await bugOf(decided.body)
+    expect(purpose).toContain(`${OURS} is kept for 90 days.`)
+    expect(purpose).toContain('**What the code says** stands on the page of [difference')
+    expect(purpose).not.toContain('60')
+    expect((await ask<Difference>(world.P.whole, 'GET', `/${ours}`)).body).toMatchObject({ item: { key: decided.body.item!.key }, test: null })
     // whom she asks may be somebody of the same part only when they can decide
     expect((await ask(world.P.sue, 'POST', `/${between}/decide`, { answer: 'asked', userId: world.P.vic.userId })).status).toBe(400)
+  })
+
+  test('the bug that somebody of the whole project makes shows the people of a part, and guests, no code and no document that they may not open', async () => {
+    const { w, A, P, project, shipping, pricing } = world
+    const make = (d: Omit<Parameters<typeof aDifference>[1], 'projectId' | 'now'>) => w.t.db.withOrg(A, (tx) => aDifference(tx, { projectId: project.id, now: w.clock.now, ...d }), { userId: P.lead.userId })
+    const d = await make({
+      documentId: shipping.docs.requirements!,
+      says: `${OURS} is kept for 90 days.`,
+      and: { documentId: pricing.docs.requirements!, says: `${SECRET} is kept for 30 days.` },
+      code: { repositoryId: REPOSITORY, path: `jobs/${SECRET}.ts`, text: `const ${SECRET} = 60` },
+    })
+    const decided = await ask<Difference>(P.whole, 'POST', `/${d.number}/decide`, { answer: 'code_wrong', right: 1 })
+    // who works in the whole project gets a draft of a test with it
+    expect([decided.status, decided.body.test?.status]).toEqual([200, 'draft'])
+    const purpose = await bugOf(decided.body)
+    expect(purpose).toContain('**Another document says something else too.** The page of [difference')
+    expect(purpose).toContain('**What the code says** stands on the page of [difference')
+    for (const who of [P.sue, P.vic]) {
+      const seen = await w.call(who, 'GET', `/api/v1/orgs/${A}/work-items/${decided.body.item!.key}?include=brief`)
+      expect([seen.status, traces(world, seen.text)]).toEqual([200, []])
+    }
+    expect((await ask(P.whole, 'POST', `/${d.number}/reopen`)).status).toBe(200)
+    // she may say that the document is wrong, and is told that the agent does not start for her; it does for who works in the whole project
+    expect((await ask<Difference>(P.sue, 'GET', `/${d.number}`)).body.plan!.suggests).toBe(false)
+    const text = await ask<Difference>(P.sue, 'POST', `/${d.number}/decide`, { answer: 'text_wrong' })
+    expect([text.status, text.body.changes?.status, text.body.changes?.problem, text.body.may.again]).toEqual([200, 'failed', 'not_for_part', false])
+    expect(traces(world, text.text)).toEqual([])
+    const whole = await ask<Difference>(P.whole, 'GET', `/${d.number}`)
+    expect([whole.body.may.again, whole.body.changes?.problem]).toEqual([true, 'not_for_part'])
+    expect((await ask(P.whole, 'POST', `/${d.number}/reopen`)).status).toBe(200)
+    await w.t.admin`delete from drift_differences where org_id = ${A} and number = ${d.number}`
   })
 
   test('a guest of the project reads both passages, and of a side in the code only that there is one (SGN-10)', async () => {
@@ -96,6 +143,10 @@ describe('a role on a part of the project (DFT-1, SGN-7)', () => {
     expect(code.body.places.map((p) => [p.kind, p.readable, p.says, p.value, p.code])).toEqual([['requirement', true, `${OURS} is kept for 90 days.`, '90 days', null], ['code', false, null, null, null]])
     expect(code.text).not.toContain(SECRET)
     expect((await ask<Difference>(guest, 'GET', `/${between}`)).body.places.map((p) => p.readable)).toEqual([true, true])
+    // neither the agent nor the code is theirs, also after an answer of theirs
+    const own = await ask<Difference>(guest, 'POST', `/${between}/decide`, { answer: 'text_wrong' })
+    expect([own.status, own.body.changes?.problem, own.body.may.again]).toEqual([200, 'not_for_part', false])
+    expect((await ask(guest, 'POST', `/${between}/reopen`)).status).toBe(200)
     // what waits for a member waits for them
     expect((await ask<DifferenceCounts>(guest, 'GET', '/counts')).body).toMatchObject({ waiting: (await ask<DifferenceCounts>(world.P.whole, 'GET', '/counts')).body.waiting })
     expect((await ask<DifferenceList>(guest, 'GET', '')).body.items.map((d) => d.number).sort()).toEqual([between, theirs].sort())

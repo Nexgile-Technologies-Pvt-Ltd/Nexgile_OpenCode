@@ -28,7 +28,7 @@ export const ALL = { codeWrong: true, textWrong: true, notADifference: true, ask
 export const NOTHING = { codeWrong: false, textWrong: false, notADifference: false, ask: false, handOver: false, reopen: false, again: false, takeTests: false }
 
 /** What the answers would do for the reader: the bug is Mia's, a test is drafted, and the reader may start Cowork. */
-export const plan = (o: Partial<DifferencePlan> = {}): DifferencePlan => ({ assignee: person(5, 'Mia Member'), test: 'draft', item: null, start: 'may', ask: OLIVIA, ...o })
+export const plan = (o: Partial<DifferencePlan> = {}): DifferencePlan => ({ assignee: person(5, 'Mia Member'), test: 'draft', item: null, start: 'may', suggests: true, ask: OLIVIA, ...o })
 export const bug = (status = 'backlog') => ({ id: '00000000-0000-4000-8000-000000000301', key: 'SHOP-41', title: 'Keep a basket for 90 days', status })
 export const S1 = '00000000-0000-4000-8000-000000000401'
 /** What the agent suggested: two documents, three suggestions. */

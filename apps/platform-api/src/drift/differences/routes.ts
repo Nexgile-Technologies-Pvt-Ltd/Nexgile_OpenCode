@@ -43,7 +43,7 @@ export function differenceHandlers(deps: AppDeps): Handlers<typeof SPECS_DIFFERE
       async (tx) => {
         const { actions, isForParts, isGuest } = await actionsOf(tx, actor, params.projectId)
         const away = await standsInFor(tx, userId, params.projectId, deputiesNow(deps, params.orgId))
-        return use(tx, { actions, me: [userId, ...away.map((p) => p.userId)], repositories: isForParts || isGuest ? new Set() : (scope?.readable ?? null), isForParts })
+        return use(tx, { actions, me: [userId, ...away.map((p) => p.userId)], repositories: isForParts || isGuest ? new Set() : (scope?.readable ?? null), isForParts, isGuest })
       },
       { userId, name },
     )

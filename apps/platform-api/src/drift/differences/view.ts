@@ -30,6 +30,8 @@ export interface DifferenceReader {
   repositories: ReadonlySet<string> | null
   /** They have a role on parts of the project: a side that is not in their rows is in another part. */
   isForParts: boolean
+  /** A guest of the project. */
+  isGuest: boolean
 }
 
 /** What only the page of one difference has. */
@@ -190,7 +192,7 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
         ask: isOpen && can(EITHER),
         handOver: r.state !== 'gone' && r.state !== 'not_a_difference' && can(EITHER),
         reopen: r.state !== 'open' && !(r.state === 'gone' && r.endedWhy !== 'agree') && can(EITHER),
-        again: !r.beforeMerge && ((r.state === 'text_wrong' && (changes?.status === 'failed' || changes?.outdated === true) && can(RIGHT_FOR.text_wrong)) || (r.state === 'code_wrong' && r.workItemId === null && can(RIGHT_FOR.code_wrong))),
+        again: !r.beforeMerge && ((r.state === 'text_wrong' && !reader.isForParts && !reader.isGuest && (changes?.status === 'failed' || changes?.outdated === true) && can(RIGHT_FOR.text_wrong)) || (r.state === 'code_wrong' && r.workItemId === null && can(RIGHT_FOR.code_wrong))),
         takeTests: mayTakeTests && (r.state === 'text_wrong' || r.state === 'gone') && changes?.tests.some((x) => x.state === 'waiting') === true,
       },
       version: r.version,

@@ -189,6 +189,8 @@ export const DifferencePlan = z.strictObject({
   item: Item.nullable(),
   /** `may`: the reader starts the coding agent on it; `ask`: somebody who may is asked; `off`: nobody can. */
   start: z.enum(['may', 'ask', 'off']),
+  /** The agent suggests the change of the documents when this reader says that a text is wrong; for a guest, or a role on a part of the project, somebody else has to start it. */
+  suggests: z.boolean(),
   /** Whom to ask: who agreed to the requirement last, else who wrote it, else who looks after the difference; only somebody who may answer. */
   ask: Person.nullable(),
 })

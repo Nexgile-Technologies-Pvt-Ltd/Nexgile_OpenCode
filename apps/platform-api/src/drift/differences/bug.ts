@@ -38,6 +38,8 @@ export interface BugInput {
   code: readonly BugCode[] | null
   /** Documents that say something else as well. */
   others: readonly BugText[]
+  /** Another document says something else too, which not everybody who reads the bug may open. */
+  hasMore?: boolean
   pullRequest: { number: number; url: string | null; author: string | null; mergedAt: Date | null } | null
   decidedBy: string | null
   reason: string | null
@@ -87,6 +89,7 @@ function purposeWith(b: BugInput, max: number): string {
       )
     }
   for (const other of b.others) out.push(`**This says something else too**, in ${plain(other.what)}:`, said(other))
+  if (b.hasMore) out.push(`**Another document says something else too.** The page of ${link(`difference ${b.number}`, b.url)} shows it to everybody who may open it.`)
   const pr = b.pullRequest
   if (pr) out.push(`It came with ${link(`pull request #${pr.number}`, b.code === null ? null : pr.url)}${pr.author ? ` of ${plain(oneLine(pr.author))}` : ''}${pr.mergedAt ? `, merged on ${dayOf(pr.mergedAt)}` : ''}.`)
   out.push(`${link(`Difference ${b.number}`, b.url)} ends by itself once both sides say the same.`)

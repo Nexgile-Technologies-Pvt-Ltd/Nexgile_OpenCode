@@ -98,6 +98,12 @@ describe('the answers', () => {
   })
 
   const follows = (o: Partial<Difference>) => answers(view(difference(o)))
+  test('a guest, or somebody with a role on a part of the project: the page does not promise that the agent starts', () => {
+    const second = follows({ plan: plan({ suggests: false }) })[1]!
+    expect(second).toContain('Keeps your answer. Somebody who works in the whole project then lets the agent suggest the change in the requirement and the design.')
+    expect(second).not.toContain('The agent suggests')
+  })
+
   test('what follows is said as it will be: whose bug it is, the test, who agrees again, and when it starts', () => {
     const first = (o: Partial<Difference['plan'] & object>, more: Partial<Difference> = {}) => follows({ plan: plan(o), ...more })[0]!
     expect(first({ assignee: null })).toContain('Makes a bug for the code that holds what each side says. Nobody has it yet. A test for 90 days is drafted.')
@@ -212,6 +218,12 @@ describe('after an answer', () => {
   describe('what the agent suggests', () => {
     const wrong = (o: Parameters<typeof changes>[0] = {}, more: Partial<Difference> = {}) => difference({ state: 'text_wrong', waits: false, decision: decision(3), may: { ...NOTHING, reopen: true }, changes: changes(o), ...more })
     const section = (d: Difference) => textOf(/<section[^>]*data-difference-changes.*<\/section>/s.exec(view(d))![0])
+
+    test('not started, because who answered may not start it: the page says who can', () => {
+      const words = section(wrong({ status: 'failed', problem: 'not_for_part' }))
+      expect(words).toContain('Somebody who works in the whole project can start it.')
+      expect(words).not.toContain('not_for_part')
+    })
 
     test('each document leads to its first suggestion, and nothing changes by itself', () => {
       const d = wrong()

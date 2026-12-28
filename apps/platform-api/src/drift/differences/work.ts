@@ -20,7 +20,7 @@ import { orgGitSettings } from '../../modules/git/git-settings.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../../notifications/producers.ts'
 import { approvalsEnv, type ApprovalsEnv } from '../../specs/approvals.ts'
 import { configuredAgentJobsEnv, createAgentJobWith, type AgentJobsEnv } from '../../specs/agent-jobs/service.ts'
-import { findLiveProject, projectPeople, type ProjectPerson } from '../../specs/authz.ts'
+import { effectiveAccess, findLiveProject, projectPeople, type ProjectPerson } from '../../specs/authz.ts'
 import { byAccount } from '../../specs/code-owners/service.ts'
 import { pointDocuments } from '../../specs/open-points/store.ts'
 import { filePage, pullRequestPage } from '../../specs/repo-sync/host-pages.ts'
@@ -35,7 +35,7 @@ import { createTestCase, deleteTestCase, type TestsEnv } from '../../testing/ser
 import { differenceUrl } from './address.ts'
 import { bugAcceptance, bugPurpose, bugTitle, draftTest, type BugInput, type BugText } from './bug.ts'
 import { differencesEnv, type DifferencesEnv } from './env.ts'
-import { repositoriesOf } from './repositories.ts'
+import { readersOfLess, repositoriesOf } from './repositories.ts'
 import { otherPlacesOf, rightPlaceOf } from './sides.ts'
 import { placesOf, readDifference, type DifferenceRow, type PlaceRow } from './store.ts'
 
@@ -157,6 +157,14 @@ async function earlierItem(tx: OrgTx, row: Pick<DifferenceRow, 'madeItemId' | 'p
 
 const byName = (a: ProjectPerson, b: ProjectPerson) => (a.name ?? '').localeCompare(b.name ?? '') || a.id.localeCompare(b.id)
 
+/** Neither a guest nor somebody with a role on a part of the project: the agent works on the whole of it, on the organisation's account. */
+async function isOfWholeProject(tx: OrgTx, userId: string, projectId: string): Promise<boolean> {
+  const project = await findLiveProject(tx, projectId)
+  if (!project) return false
+  const { areas, guest } = await effectiveAccess(tx, { userId }, project)
+  return !areas && !guest
+}
+
 /** What the answers would do for this reader, for the page of one difference (`Difference.plan`). */
 export async function planFor(tx: OrgTx, env: DifferenceWorkEnv, row: DifferenceRow, reader: { userId: string; mayStart: boolean; agreed: string | null }): Promise<z.input<typeof DifferencePlan>> {
   const project = await findLiveProject(tx, row.projectId)
@@ -180,6 +188,7 @@ export async function planFor(tx: OrgTx, env: DifferenceWorkEnv, row: Difference
     test: hasTest ? 'exists' : canDraft ? 'draft' : null,
     item: earlier ? { id: earlier.id, key: keyOf(earlier), title: earlier.title, status: earlier.status } : null,
     start,
+    suggests: await isOfWholeProject(tx, reader.userId, row.projectId),
     ask: ask ? { userId: ask.id, name: ask.name } : null,
   }
 }
@@ -188,11 +197,16 @@ export async function planFor(tx: OrgTx, env: DifferenceWorkEnv, row: Difference
 
 async function bugOf(tx: OrgTx, env: DifferenceWorkEnv, k: Known, right: PlaceRow, criterion: Criterion | null): Promise<BugInput> {
   const { row, places, documents } = k
-  const isHidden = (await orgGitSettings(tx)).agentReadsPersonAccess
+  // a bug is read by everybody who sees its spec: also by those of a part and by guests, who see no code
+  const less = await readersOfLess(tx, row.projectId)
+  const isHidden = (await orgGitSettings(tx)).agentReadsPersonAccess || less.parts || less.guests
   const code = otherPlacesOf(right, places, 'code')
   const repositories = await repositoriesOf(tx, row.projectId, [...code.flatMap((p) => p.repositoryId ?? []), ...(row.prRepositoryId ? [row.prRepositoryId] : [])])
   const [about] = await tx.named('drift.differences.bug_about')<{ slug: string; key: string; decidedBy: string | null }>`
     select o.slug, p.key, (select left(u.display_name, 200) from users u where u.id = ${row.decidedBy}::uuid) as "decidedBy" from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${row.projectId}`
+  const others = otherPlacesOf(right, places, 'text')
+  const specOf = (p: PlaceRow) => documents.get(p.documentId ?? '')?.specId ?? null
+  const shown = less.parts ? others.filter((p) => specOf(p) !== null && specOf(p) === specOf(right)) : others
   const text = (p: PlaceRow): BugText => ({ what: placeInWords(p, documents), says: p.says, value: p.value })
   const pr = row.prRepositoryId ? repositories.get(row.prRepositoryId) : undefined
   return {
@@ -200,14 +214,15 @@ async function bugOf(tx: OrgTx, env: DifferenceWorkEnv, k: Known, right: PlaceRo
     url: differenceUrl(env.publicUrl, about!.slug, about!.key, row.number),
     question: row.question,
     right: text(right),
-    code: isHidden
+    code: isHidden || code.length === 0
       ? null
       : code.map((p) => {
           const repo = p.repositoryId ? repositories.get(p.repositoryId) : undefined
           const at = { path: p.path!, commit: p.commit!, from: p.lineFrom!, to: p.lineTo! }
           return { repository: repo?.fullName ?? null, ...at, url: repo ? filePage(repo, at) : null, says: p.says, value: p.value }
         }),
-    others: otherPlacesOf(right, places, 'text').map(text),
+    others: shown.map(text),
+    hasMore: shown.length < others.length,
     pullRequest: row.prNumber === null ? null : { number: row.prNumber, url: pr ? pullRequestPage(pr, row.prNumber) : null, author: row.prAuthor, mergedAt: row.prMergedAt },
     decidedBy: about!.decidedBy,
     reason: row.decideReason,
@@ -302,6 +317,10 @@ export async function noWork(tx: OrgTx, row: Pick<DifferenceRow, 'id'>, problem:
 export async function suggestChanges(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, rows: readonly DifferenceRow[]): Promise<void> {
   const [first] = rows
   if (!first) return
+  if (!(await isOfWholeProject(tx, actor.userId, first.projectId))) {
+    for (const row of rows) await noWork(tx, row, 'not_for_part')
+    return
+  }
   const jobs = env.agentJobs()
   try {
     if (!jobs) throw new ApiError('feature_disabled')

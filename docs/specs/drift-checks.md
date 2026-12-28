@@ -475,7 +475,8 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
 - **Nothing changes by itself.** The bug is work for a person or for Cowork, the test is a draft, and each suggestion waits for somebody who
   may decide on suggestions. Merging stays yours.
 - **The bug** holds an extract with its passwords and keys hidden. In an organisation where the agent
-  [reads with each person's access](ask-the-agent.md#whose-access-the-agent-reads-with) it holds no code, only the link to the difference. It names
+  [reads with each person's access](ask-the-agent.md#whose-access-the-agent-reads-with), and in a project that has a
+  [guest](guests.md) or somebody with a role on [a part](areas.md) of it, it holds no code, only the link to the difference. It names
   the criterion, so the [brief](work-items.md) of a coding agent has it too.
 - **Every place that says the old thing.** Nexgile looks for the old value in the documents of the project itself (`90 days`, also written
   `ninety days`), in up to 100 documents and 200 tests, those of the difference first. The agent says which of the places mean the same, and
@@ -485,6 +486,8 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
   takes them over. A test that somebody changed meanwhile is left alone.
 - **Who agreed is asked again.** When a suggestion is accepted in a document that was approved, the people who approved it are asked to
   look at it again, once nothing of this answer waits there any more.
+- **A guest, or somebody with a role on a part of the project**, may give this answer too. The agent does not start for them: the answer
+  stays, and somebody who works in the whole project presses **Try again**.
 - **When the agent cannot suggest** (no AI connection, a limit is used up, or its answer could not be read), the answer stays, and the
   page says why and lists the documents with their links. **Try again** starts it once more. When the side that is right changes
   while suggestions wait, the page says so and offers **Suggest it again**, which withdraws the old ones.

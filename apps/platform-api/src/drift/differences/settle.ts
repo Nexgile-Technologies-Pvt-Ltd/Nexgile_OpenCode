@@ -70,11 +70,12 @@ export function stillDiffers(row: Pick<DifferenceRow, 'state' | 'rightPosition' 
   return otherPlacesOf(right, places, row.state === 'code_wrong' ? 'code' : 'text').some((p) => sidesAgree([right, p]) === false || p.changedAt === null || (row.decidedAt !== null && p.changedAt < row.decidedAt))
 }
 
-type SuggestionCounts = { pending: number; accepted: number; outdated: number; all: number }
+/** `applied`: accepted, or its place reads otherwise by now, so that a new text may still be stored. */
+type SuggestionCounts = { pending: number; applied: number; all: number }
 
 async function suggestionCounts(tx: OrgTx, job: Pick<AgentJobRow, 'result'>, row: DifferenceRow): Promise<SuggestionCounts> {
   const [counts] = await tx.named('drift.differences.suggestion_counts')<SuggestionCounts>`
-    select (count(*))::int as all, (count(*) filter (where s.status = 'pending'))::int as pending, (count(*) filter (where s.status = 'accepted'))::int as accepted, (count(*) filter (where s.status = 'outdated'))::int as outdated
+    select (count(*))::int as all, (count(*) filter (where s.status = 'pending'))::int as pending, (count(*) filter (where s.status in ('accepted', 'outdated')))::int as applied
     from spec_suggestions s where s.org_id = ${tx.orgId} and s.id = any(${uuidArray(madeFor(reportOf(job.result), row))}::uuid[])`
   return counts!
 }
@@ -105,10 +106,6 @@ export async function settle(tx: OrgTx, env: DifferenceWorkEnv, id: string): Pro
     const n = job ? await suggestionCounts(tx, job, row) : null
     if (!n || n.all === 0) return 'none'
     if (n.pending > 0) return 'waits'
-    if (n.accepted === 0 && n.outdated === 0) {
-      await openAgainBecause(tx, env, row, 'suggestions', at)
-      return 'open'
-    }
   } else return 'none'
   const places = (await placesOf(tx, [row.id])).get(row.id) ?? []
   if (stillDiffers(row, places)) {
@@ -199,7 +196,7 @@ async function onSuggestion(env: DifferenceWorkEnv, entry: SpecsActivityEntry): 
         const n = await suggestionCounts(tx, job!, row)
         if (n.all === 0 || n.pending > 0) continue
         // the text that was accepted is stored in a moment, and may end the difference by itself
-        if (n.accepted + n.outdated > 0) await askToSettle(tx, id, `suggestions:${entry.id}`, env.now() + AFTER_DECIDED_MS)
+        if (n.applied > 0) await askToSettle(tx, id, `suggestions:${entry.id}`, env.now() + AFTER_DECIDED_MS)
         else await settle(tx, env, id)
       }
       return s

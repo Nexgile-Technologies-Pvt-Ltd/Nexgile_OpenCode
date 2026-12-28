@@ -412,6 +412,30 @@ describe('taken back', () => {
     expect([(await pending(s)).length, (await one(s)).state]).toEqual([0, 'open'])
   })
 
+  test.each([
+    // before the job says which suggestions it made: whoever takes them back at that moment finds none
+    ['before they are known', 'specs.agent_jobs.report'],
+    ['before they belong to the difference', 'drift.differences.suggested'],
+  ])('while its suggestions are written, %s: they are withdrawn too', async (_when, step) => {
+    const s = await saved({ test: false })
+    await textWrong(s)
+    const back: number[] = []
+    const withOrg: typeof jobsEnv.db.withOrg = async (orgId, fn, options) => {
+      if (options?.name === step && back.length === 0) {
+        back.push((await reopen(s, P.owner)).status)
+        await follows()
+      }
+      return jobsEnv.db.withOrg(orgId, fn, options)
+    }
+    configureAgentJobs({ ...jobsEnv, db: { ...jobsEnv.db, withOrg } })
+    try {
+      await agentWorks(sixty)
+    } finally {
+      configureAgentJobs(jobsEnv)
+    }
+    expect([back, (await suggestions(s)).map((x) => x.status), (await one(s)).state]).toEqual([[200], ['withdrawn', 'withdrawn', 'withdrawn'], 'open'])
+  })
+
   test('after some were accepted: those stay, the others are withdrawn', async () => {
     const s = await saved({ test: false })
     await textWrong(s)
@@ -476,16 +500,39 @@ describe('what is written down', () => {
 
   test('the places of another project, a deleted spec, a record of a decision and a task that is done are not touched', async () => {
     const s = await saved({ test: false })
-    const more = async (projectId: string, name: string, markdown: { requirements: string; design: string }) =>
+    const more = async (projectId: string, name: string, markdown: { requirements: string; design: string; tasks?: string }) =>
       w.t.db.withOrg(A, (tx) => createSpec(tx, sctx, actor(), projectId, { name, type: 'feature', description: 'More', markdown }), { userId: P.owner.userId })
     const other = await scene({ live: true, repository: false, markdown: { requirements: REQ, design: DES } })
     const same = await more(s.projectId, 'Reminders', { requirements: '# Requirements\n\n## Requirement 1: Reminder\n\n### Acceptance criteria\n\n1.1 The shop SHALL remind a shopper that a saved basket is deleted after 90 days.\n', design: '# Design\n\n## Overview\n\nNothing here.\n' })
     const gone = await more(s.projectId, 'Gone', { requirements: REQ, design: DES })
+    // a record of a decision, and the design of a service, that both say the old thing
+    const designDoc = async (scope: 'decision' | 'service') => {
+      const res = await app.call(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/documents`, { kind: 'system_design', scope, name: `baskets-${scope}`, title: `Baskets: ${scope}` })
+      expect(failure(res)).toEqual([201])
+      await rewrite(res.body.id, `# Baskets\n\nA saved basket is kept for 90 days (${scope}).\n`)
+      return res.body.id as string
+    }
+    const decision = await designDoc('decision')
+    const service = await designDoc('service')
+    const tasks = same.documents.find((d) => d.kind === 'tasks')!.id
+    await rewrite(tasks, '# Tasks\n\n- [x] 1. Delete a saved basket after 90 days\n- [ ] 2. Remind of a saved basket before the 90 days are over\n')
+    await stored()
     await w.t.admin`update specs set deleted_at = now() where id = ${gone.spec.id}`
     await textWrong(s)
     const documents = (await one(s)).changes!.documents.map((d) => d.document.specTitle).sort()
-    expect(documents).toEqual(['Baskets', 'Baskets', 'Reminders'])
+    expect(documents).toEqual(['Baskets', 'Baskets', 'Reminders', 'Reminders', null])
+    await more(s.projectId, 'Written later', { requirements: REQ, design: DES })
     await agentWorks(sixty)
+    // the agent is not even shown what is not to change, nor what came after the answer that the page told of
+    const shown = agent.requests.at(-1)!.prompt
+    expect(['Reminders', 'Gone', 'Baskets: service', 'Baskets: decision', 'Written later', '1. Delete a saved basket'].filter((words) => shown.includes(words))).toEqual(['Reminders', 'Baskets: service'])
+    const said = await suggestions(s)
+    expect([said.some((x) => x.documentId === service), said.some((x) => x.documentId === decision)]).toEqual([true, false])
+    // of the tasks only the open one
+    for (const { id } of said.filter((x) => x.documentId === tasks)) await settleSuggestion(P.editor, id, 'accept')
+    await stored()
+    const now = await textOf(tasks)
+    expect([now.includes('after 90 days'), now.includes('before the 60 days')]).toEqual([true, true])
     expect([(await suggestions(other)).length, new Set((await suggestions(s)).map((x) => x.documentId)).has(same.documents.find((d) => d.kind === 'requirements')!.id)]).toEqual([0, true])
   })
 

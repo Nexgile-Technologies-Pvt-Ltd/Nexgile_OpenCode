@@ -34,7 +34,7 @@ export function followsOf(d: Pick<Difference, 'places' | 'plan' | 'beforeMerge'>
     if (test === 'draft') out.push(answer.lead.value ? { key: 'specs.differences.follows.testFor', values: { value: answer.lead.value } } : { key: 'specs.differences.follows.test' })
     else if (test === 'exists') out.push({ key: 'specs.differences.follows.testThere' })
   } else {
-    out.push({ key: 'specs.differences.follows.suggests', sides: namesOf(d, texts) })
+    out.push({ key: plan?.suggests === false ? 'specs.differences.follows.suggestsLater' : 'specs.differences.follows.suggests', sides: namesOf(d, texts) })
     const agreed = texts.flatMap((p) => p.agreed?.by.name ?? [])
     const names = [...new Set(agreed)]
     if (names.length > 0) out.push({ key: 'specs.differences.follows.agreeAgain', values: { count: names.length }, sides: names.map((name) => ({ key: '', values: { name } })) })
@@ -58,6 +58,7 @@ const PROBLEMS: Readonly<Record<string, string>> = {
   no_verdict: 'specs.differences.changes.problem.nonsense',
   no_right_side: 'specs.differences.changes.problem.noSide',
   decider_left: 'specs.differences.changes.problem.left',
+  not_for_part: 'specs.differences.changes.problem.notForPart',
   rate_limited: 'specs.differences.changes.problem.manyJobs',
   guest_month: 'specs.differences.changes.problem.manyJobs',
   person_day: 'specs.differences.changes.problem.manyJobs',

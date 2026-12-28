@@ -5,9 +5,11 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { TestCase, WorkItemDetail } from '@nexgile/platform-client'
+import { guestInvitationRows, guestRows } from '../../../test/helpers/guests.ts'
+import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { putMember } from '../../specs/store.ts'
 import { settlePullRequest } from '../differences/index.ts'
-import { A, actor, app, audited, basket, byAutomation, byPullRequest, code, CODE, commit, decide, deps, env, failure, log, nextTest, one, org, P, path, pr, push, record, reopen, scene, sctx, steps, w, withBasket, write, DESIGN, REQUIREMENTS, type Diff, type Scene } from './differences-world.ts'
+import { A, actor, app, audited, basket, byAutomation, byPullRequest, code, CODE, commit, decide, deps, env, failure, git, log, nextTest, one, org, P, path, pr, push, record, reopen, scene, sctx, steps, told, w, withBasket, write, DESIGN, REQUIREMENTS, type Diff, type Scene } from './differences-world.ts'
 import { agent, follows, later, notified, startWorkWorld, stopWorkWorld } from './differences-work-world.ts'
 
 setDefaultTimeout(60_000)
@@ -35,6 +37,12 @@ const itemOf = async (key: string, who = P.viewer) => {
 const change = async (key: string, body: object) => expect((await app.call(P.owner, 'PATCH', `${org()}/work-items/${key}`, { version: (await itemOf(key)).item.version, ...body })).status).toBe(200)
 const testOf = async (id: string) => TestCase.parse((await app.call(P.viewer, 'GET', `${org()}/test-cases/${id}`)).body.testCase)
 const comments = async (key: string): Promise<Array<{ body: string; source: string }>> => (await app.call(P.viewer, 'GET', `${org()}/work-items/${key}/comments`)).body.items
+/** The same app with one switch off. */
+const appWithout = async (flag: string) => {
+  const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([[flag, { enabled: false }]])), logger: w.deps.logger })
+  await flags.start()
+  return w.app({ deps: { gitTokens: deps.gitTokens, flags } })
+}
 const work = (s: Scene, who = P.owner, number = 1) => app.call(who, 'POST', path(s, `/${number}/work`))
 const count = async (s: Scene, table: 'work_items' | 'test_cases') => Number(((await w.t.admin.unsafe(`select count(*)::int as n from ${table} where project_id = '${s.projectId}'`)) as unknown as Array<{ n: number }>)[0]!.n)
 
@@ -88,6 +96,13 @@ describe('the bug', () => {
     expect(await mine(null)).toBeNull()
     // their role in the project may not have work items
     expect(await mine('mia-member', (s) => w.t.db.withOrg(A, (tx) => putMember(tx, sctx, actor(), s.projectId, P.editor.userId, 'viewer'), { userId: P.owner.userId }))).toBeNull()
+    // the same name on another Git host may be somebody else
+    const onHost = (provider: string) => w.t.admin`update repositories set provider = ${provider} where id = ${git.github}`
+    try {
+      expect(await mine('mia-member', () => onHost('gitlab'))).toBeNull()
+    } finally {
+      await onHost('github')
+    }
     // they left the organisation
     const [row] = (await w.t.admin`select * from memberships where org_id = ${A} and user_id = ${P.editor.userId}`) as Array<Record<string, unknown>>
     try {
@@ -117,6 +132,10 @@ describe('the bug', () => {
     expect(failure(made)).toEqual([201])
     expect((await one(s, 1, P.owner)).plan!.test).toBe('exists')
     expect([(await codeWrong(s)).test, await count(s, 'test_cases')]).toEqual([null, 1])
+    // tests are switched off (somebody without the right to write them: `differences-areas`)
+    const without = await withBasket()
+    const res = await (await appWithout('specs.tests')).call(P.owner, 'POST', path(without, '/1/decide'), { answer: 'code_wrong' })
+    expect([...failure(res), res.body.item === null, res.body.test, await count(without, 'test_cases')]).toEqual([200, false, null, 0])
   })
 
   test('where people see code by their own access, the bug says where to look instead of the code', async () => {
@@ -132,6 +151,24 @@ describe('the bug', () => {
     } finally {
       await w.t.admin`update org_git_settings set agent_reads_person_access = false where org_id = ${A}`
     }
+  })
+
+  test('a project with a guest: no code either, from the invitation until the access ends; a guest of one document changes nothing', async () => {
+    const s = await withBasket()
+    const guest = await w.signIn(`dfc-guest-${Date.now()}@shop.test`)
+    const of = { orgId: A, projectId: s.projectId, email: guest.email, userId: guest.userId, by: P.owner.userId, now: w.clock.now }
+    const code = async () => {
+      const d = await codeWrong(s)
+      const { item } = await itemOf(d.item!.key)
+      expect((await reopen(s, P.owner)).status).toBe(200)
+      return ['const KEEP_DAYS = 60', s.file, s.commit.slice(0, 12)].filter((words) => JSON.stringify(item).includes(words)).length
+    }
+    await guestRows(w.t.admin, { ...of, documentId: s.requirements })
+    expect(await code()).toBe(3)
+    await guestInvitationRows(w.t.admin, { ...of, email: `dfc-invited-${Date.now()}@shop.test` })
+    expect(await code()).toBe(0)
+    await w.t.admin`update org_guest_grants set ended_at = now() where org_id = ${A} and project_id = ${s.projectId}`
+    expect(await code()).toBe(3)
   })
 
   test('secrets are hidden, and words that ask for something are only quoted', async () => {
@@ -274,6 +311,7 @@ describe('how it ends', () => {
 
   test('the bug is done and the code still says the old thing: it is open again after a while, and who looks after it is told', async () => {
     const s = await withBasket()
+    expect(await told()).toEqual([{ who: 'owner', differences: 1, number: 1 }])
     const d = await codeWrong(s)
     await change(d.item!.key, { status: 'done' })
     await follows()
@@ -282,6 +320,7 @@ describe('how it ends', () => {
     const open = await one(s)
     expect([open.state, open.openedAgain?.by, open.item, open.waits]).toEqual(['open', 'item', null, true])
     expect((await audited(s)).at(-1)).toMatchObject({ action: 'reopened', actor: null, details: { was: 'code_wrong', by: 'item' } })
+    expect(await told()).toEqual([{ who: 'owner', differences: 1, number: 1 }])
     // decided again: a new bug, for the old one is done
     const again = await codeWrong(s)
     expect(again.item!.key).not.toBe(d.item!.key)
@@ -325,8 +364,8 @@ describe('the coding agent', () => {
     expect((await one(s, 1, P.owner)).plan!.start).toBe('may')
     await codeWrong(s, { askToStart: true }, P.editor)
     const asked = await notified('specs.work_item.start_asked')
-    expect(asked.length).toBeGreaterThan(0)
-    expect(asked.some((a) => a.who === 'editor')).toBe(false)
+    // who looks after the project, not everybody who could
+    expect(asked.map((a) => a.who)).toEqual(['owner'])
     expect(asked[0]!.payload).toMatchObject({ projectId: s.projectId, itemKey: (await one(s)).item!.key })
     await decide(s, P.editor, { answer: 'code_wrong', askToStart: true })
     expect(await notified('specs.work_item.start_asked')).toEqual([])
@@ -336,6 +375,14 @@ describe('the coding agent', () => {
     expect(await notified('specs.work_item.start_asked')).toEqual([])
     const [runs] = (await w.t.admin`select count(*)::int as n from work_item_runs where org_id = ${A}`) as Array<{ n: number }>
     expect(runs!.n).toBe(0)
+    // the bug of somebody else: whoever has it is asked first
+    const theirs = await withBasket()
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, actor(), theirs.projectId, P.commenter.userId, 'editor'), { userId: P.owner.userId })
+    await codeWrong(theirs, { askToStart: true }, P.commenter)
+    expect((await notified('specs.work_item.start_asked')).map((a) => a.who)).toEqual(['editor'])
+    // nothing runs in the cloud here: the page offers no start
+    const res = await (await appWithout('specs.run_in_cloud')).call(P.owner, 'GET', path(await withBasket(), '/1'))
+    expect(res.body.plan.start).toBe('off')
   })
 })
 
