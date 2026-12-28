@@ -1,9 +1,15 @@
-/** A document of a knowledge base (KBS-2, #1995): as it is now, and as an old run read it. */
-import type { Page } from '@playwright/test'
+/**
+ * The knowledge bases of an area (KBS-3, #1996): the list of them, one of them in its parts, what each role sees and may do, and one document as it is now and as an
+ * old run read it (KBS-2, #1995). How documents come into one is in `knowledge-base-files.e2e.ts`, how one searches in `knowledge-base-settings.e2e.ts`, and what
+ * happens when the answer to a button goes wrong in `buttons.e2e.ts`.
+ */
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
+import { BASE_AREA, type GivenBase, handIn, madeBase, rule } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { settled } from './support/settled.ts'
 
-const AREA = 'scriptorium'
+const AREA = BASE_AREA
 const main = (page: Page) => page.getByRole('main')
 const NAME = 'rules/late orders & more'
 const text = (percent: number) => `# Late delivery\n\nAn order that comes more than ten days late is refunded with ${percent} percent of its price.`
@@ -86,10 +92,10 @@ test('what waits for its owner says so, and what is not there says nothing else 
     await theirs.goto(base.address(2))
     await expect(main(theirs)).toContainText(words)
   }
-  // the navigation has no page for them yet, and an address without a document leads nowhere
+  // nothing in this area is for them, so nothing leads there, and whoever has the address hears no more than that there is no such base
   await expect(theirs.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Knowledge bases' })).toHaveCount(0)
   await theirs.goto(`${bench.address}/areas/${AREA}/knowledge-bases/${base.id}`)
-  await expect(theirs.getByRole('heading', { level: 1 })).toHaveText('There is no such page')
+  await expect(theirs.getByRole('heading', { level: 1 })).toHaveText('There is no such knowledge base')
   await other.close()
 })
 
@@ -98,3 +104,355 @@ test('where the part is off, there is no such page', async ({ page, context, ben
   await page.goto(`${bench.address}/areas/meadow/knowledge-bases/rules/document?name=x`)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('There is no such page')
 })
+
+const dialog = (page: Page): Locator => page.getByRole('dialog')
+const navigation = (page: Page): Locator => page.getByRole('navigation', { name: 'Pages' })
+const ofBase = (bench: Bench, id: string, path = '', area: string = AREA): string => `${bench.address}/areas/${area}/knowledge-bases/${id}${path}`
+
+/** Asks the Runtime as somebody with this role, without a page. */
+async function asRole(bench: Bench, browser: Browser, role: string) {
+  const context = await browser.newContext()
+  await bench.signInAs(context, 'Leo Librarian', { [AREA]: [role] })
+  const send = async (method: string, path: string, data?: object): Promise<number> => (await context.request.fetch(`${bench.address}/api/v1/areas/${AREA}/${path}`, { method, headers: { origin: new URL(bench.address).origin }, data })).status()
+  return { send, [Symbol.asyncDispose]: () => context.close() }
+}
+
+/** Owned by librarians, with an approved version and one that waits. */
+async function approvedBase(bench: Bench, browser: Browser, more: GivenBase = {}): Promise<string> {
+  const id = await madeBase(bench, { owner: 'librarian', editors: ['desk'], needsApproval: true, changes: [[rule('late'), rule('lost')]], ...more })
+  await using librarian = await asRole(bench, browser, 'librarian')
+  expect(await librarian.send('POST', `knowledge-bases/${id}/approve`, { version: 1 })).toBeLessThan(300)
+  return id
+}
+
+/** What a page offers, and the request behind it. `isThere`: how one sees that it is offered. */
+const button = (name: string | RegExp) => (page: Page): Promise<number> => main(page).getByRole('button', { name, exact: true }).count()
+const WAYS: Record<string, { path: string; isThere(page: Page): Promise<number>; request: [method: string, path: string, data?: object] }> = {
+  'make one': { path: '', isThere: button(/New knowledge base$/), request: ['POST', 'knowledge-bases', { id: 'x', title: 'X', about: '', owner: 'librarian', editors: [], searchers: [], agents: ['*'], needsApproval: false, forTests: false, keepDays: 30 }] },
+  'add documents': { path: '/ID', isThere: button('Add files'), request: ['POST', 'knowledge-bases/ID/changes', { remove: ['late'], seen: 1 }] },
+  'choose documents': { path: '/ID', isThere: (page) => main(page).getByRole('checkbox', { name: 'Choose Rule for late' }).count(), request: ['POST', 'knowledge-bases/ID/changes', { remove: ['late'], seen: 1 }] },
+  approve: { path: '/ID', isThere: button('Approve'), request: ['POST', 'knowledge-bases/ID/approve', { version: 3 }] },
+  refuse: { path: '/ID', isThere: button('Refuse'), request: ['POST', 'knowledge-bases/ID/refuse', { note: 'No.' }] },
+  'change how it searches': { path: '/ID/how', isThere: (page) => main(page).getByLabel('Parts for the agent').count(), request: ['PATCH', 'knowledge-bases/ID/settings', { limit: 9, seen: 'something else' }] },
+  'change it': { path: '/ID/who', isThere: button('Change'), request: ['PATCH', 'knowledge-bases/ID', { about: 'Something else' }] },
+  'go back': { path: '/ID/versions', isThere: button('Go back to it'), request: ['POST', 'knowledge-bases/ID/back', { version: 1 }] },
+  'withdraw the approval': { path: '/ID/versions', isThere: button('Withdraw the approval'), request: ['POST', 'knowledge-bases/ID/withdraw', { note: 'No.' }] },
+  'read a document': { path: '/ID/document?name=late', isThere: (page) => main(page).getByText('An order that comes late').count(), request: ['GET', 'knowledge-bases/ID/document/file?name=late'] },
+  'say what is known about a document': { path: '/ID/document?name=late&version=3', isThere: button('Title and fields'), request: ['POST', 'knowledge-bases/ID/changes', { put: [{ name: 'late', title: 'X' }], seen: 1 }] },
+  'say who reads a document': { path: '/ID/document?name=late&version=3', isThere: button('Who may read it'), request: ['PUT', 'knowledge-bases/ID/document/readers?name=late', { readers: null }] },
+  'delete a document for ever': { path: '/ID/document?name=late&version=3', isThere: button('Delete for ever'), request: ['DELETE', 'knowledge-bases/ID/document?name=late'] },
+  // the last one, because nothing is left after it
+  'delete it': { path: '/ID/who', isThere: button('Delete'), request: ['DELETE', 'knowledge-bases/ID'] },
+}
+/** Who may what, by its name in `WAYS`. Whoever is not here sees that the base is there, and no more. */
+const CHANGES = ['add documents', 'choose documents', 'change how it searches', 'go back', 'say what is known about a document', 'say who reads a document']
+const RIGHTS: Record<string, { sees: boolean; may: string[] }> = {
+  administrator: { sees: true, may: ['make one', ...CHANGES, 'change it', 'withdraw the approval', 'delete a document for ever', 'delete it'] },
+  librarian: { sees: true, may: [...CHANGES, 'approve', 'refuse', 'change it', 'withdraw the approval', 'read a document', 'delete a document for ever', 'delete it'] },
+  desk: { sees: true, may: [...CHANGES, 'read a document'] },
+  support: { sees: true, may: ['read a document'] },
+  builder: { sees: true, may: ['make one'] },
+  operator: { sees: true, may: [] },
+  auditor: { sees: true, may: [] },
+  approver: { sees: false, may: [] },
+  cook: { sees: false, may: [] },
+}
+for (const [role, { sees, may }] of Object.entries(RIGHTS)) {
+  test(`a person with the role ${role} finds on the pages what the Runtime lets them do, and nothing else`, async ({ page, context, bench, browser }) => {
+    const id = await approvedBase(bench, browser)
+    await using librarian = await asRole(bench, browser, 'librarian')
+    // the second version answers, and the third one waits
+    const change = async (path: string, seen: number): Promise<void> => expect(await librarian.send('POST', `knowledge-bases/${id}/changes?wait=15`, { put: [{ name: 'late', title: 'Rule for late', address: `https://intranet.acme.test/${path}` }], seen })).toBeLessThan(300)
+    await change('one', 1)
+    expect(await librarian.send('POST', `knowledge-bases/${id}/approve`, { version: 2 })).toBeLessThan(300)
+    await change('two', 2)
+    await bench.signInAs(context, 'Rita Role', { [AREA]: [role] })
+    await page.goto(`${bench.address}/areas/${AREA}/overview`)
+    await expect(navigation(page).getByRole('link', { name: 'Knowledge bases' })).toHaveCount(sees ? 1 : 0)
+    const [offered, allowed]: [string[], string[]] = [[], []]
+    let last = ''
+    for (const [name, { path, isThere }] of Object.entries(WAYS)) {
+      const address = `${bench.address}/areas/${AREA}/knowledge-bases${path.replace('ID', id)}`
+      if (address !== last) await page.goto(address)
+      last = address
+      await expect(main(page)).not.toContainText('Loading…')
+      // nothing on the page is still on its way
+      await page.waitForLoadState('networkidle')
+      if ((await isThere(page)) > 0) offered.push(name)
+    }
+    for (const [name, { request: [method, path, data] }] of Object.entries(WAYS)) {
+      const answer = await page.request.fetch(`${bench.address}/api/v1/areas/${AREA}/${path.replace('ID', id)}`, { method, headers: { origin: new URL(bench.address).origin }, data })
+      // everything else says that the request itself is wrong, which nobody hears who may not send it
+      if (![403, 404].includes(answer.status())) allowed.push(name)
+    }
+    expect(offered).toEqual(allowed)
+    expect(allowed.toSorted()).toEqual(may.toSorted())
+  })
+}
+
+test('somebody of another area does not hear whether there is such a base', async ({ page, context, bench }) => {
+  const id = await madeBase(bench, { changes: [[rule('late')]] })
+  await bench.signInAs(context, 'Grace Globex', { parchment: ['administrator'] })
+  for (const one of [id, 'no-such-base']) {
+    await page.goto(ofBase(bench, one))
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('There is no such area, or you have no role in it')
+  }
+  expect((await page.request.get(`${bench.address}/api/v1/areas/${AREA}/knowledge-bases/${id}`)).status()).toBe(404)
+  // in their own area there is none yet
+  await page.goto(`${bench.address}/areas/parchment/overview`)
+  await navigation(page).getByRole('link', { name: 'Knowledge bases' }).click()
+  await expect(main(page)).toContainText('There is no knowledge base yet')
+  await expectAccessible(page)
+})
+
+test('the list of five hundred finds one by its name, its owner and its state, and the address keeps what was asked', async ({ page, context, bench }) => {
+  await bench.tell('bases', { area: 'vellum', count: 500 })
+  await bench.signInAs(context, 'Ada Admin', { vellum: ['administrator'] })
+  await page.goto(`${bench.address}/areas/vellum/knowledge-bases`)
+  const rows = main(page).locator('[data-base]')
+  await expect(rows.first()).toBeVisible()
+  await expect(rows).toHaveCount(50)
+  await main(page).getByRole('button', { name: 'Show all 500 knowledge bases' }).click()
+  await expect(rows).toHaveCount(500)
+  await main(page).getByRole('searchbox', { name: 'Find a knowledge base' }).fill('base 12')
+  await expect(rows).toHaveCount(10)
+  await main(page).getByRole('combobox', { name: 'Owner' }).selectOption('librarian')
+  await expect(rows).toHaveCount(5)
+  await expect(page).toHaveURL(/search=base\+12&owner=librarian$/)
+  await rows.getByRole('link', { name: 'Knowledge base 126' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Knowledge base 126' })).toBeVisible()
+  await page.goBack()
+  await expect(rows).toHaveCount(5)
+  await main(page).getByRole('combobox', { name: 'State' }).selectOption('waits')
+  await expect(main(page)).toContainText('0 knowledge bases fit.')
+  await main(page).getByRole('button', { name: 'Show all' }).click()
+  await expect(rows.first()).toBeVisible()
+  // nobody makes one more than the area can have
+  await main(page).getByRole('button', { name: 'New knowledge base' }).click()
+  await dialog(page).getByLabel('Name', { exact: true }).fill('One too many')
+  await dialog(page).getByLabel('Owner', { exact: true }).selectOption('administrator')
+  await dialog(page).getByRole('button', { name: 'Make it' }).click()
+  await expect(dialog(page)).toContainText('This area has as many knowledge bases as it can have.')
+})
+
+test('a base with twelve hundred documents: page by page, a search, and all that fit are taken out at once', async ({ page, context, bench }) => {
+  const id = `full-${crypto.randomUUID().slice(0, 8).replace(/^/, 'r')}`
+  await bench.tell('filledBase', { area: AREA, id, count: 1_200 })
+  await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator'] })
+  await page.goto(ofBase(bench, id))
+  const rows = main(page).locator('[data-document]')
+  await expect(main(page)).toContainText('1,200 documents')
+  const onPage = await rows.count()
+  const chosen = main(page).getByRole('group', { name: 'What is chosen' })
+  // what is chosen stays chosen on the next page
+  await rows.first().getByRole('checkbox').check()
+  await main(page).getByRole('button', { name: 'More documents' }).click()
+  await expect(rows.first()).toContainText(`Rule ${onPage + 1}`)
+  await rows.first().getByRole('checkbox').check()
+  await expect(chosen).toContainText('2 documents are chosen.')
+  await page.goBack()
+  await expect(rows.first().getByRole('checkbox')).toBeChecked()
+  await main(page).getByRole('checkbox', { name: 'Choose all on this page' }).check()
+  await expect(chosen).toContainText(`${onPage + 1} documents are chosen.`)
+  await chosen.getByRole('button', { name: 'Choose nothing' }).click()
+  await expect(chosen).toHaveCount(0)
+
+  await main(page).getByRole('searchbox', { name: 'Title or name' }).fill('Rule 11')
+  await main(page).getByRole('button', { name: 'Search', exact: true }).click()
+  // 11, 110 to 119, 1100 to 1199
+  await expect(main(page)).toContainText('111 documents fit.')
+  await main(page).getByRole('checkbox', { name: 'Choose all on this page' }).check()
+  await chosen.getByRole('button', { name: 'Choose all 111 that fit' }).click()
+  await expect(chosen).toContainText('All 111 documents that fit are chosen.')
+  await chosen.getByRole('button', { name: 'Take out' }).click()
+  await dialog(page).getByRole('button', { name: 'Take out now' }).click()
+  await expect(main(page)).toContainText('0 documents fit.')
+  await main(page).getByRole('link', { name: 'Show all' }).click()
+  await expect(main(page)).toContainText('1,089 documents')
+})
+
+test('a version is compared, approved, refused, and one goes back to an older one', async ({ page, context, bench, browser }) => {
+  const id = await approvedBase(bench, browser)
+  await using librarian = await asRole(bench, browser, 'librarian')
+  expect(await librarian.send('POST', `knowledge-bases/${id}/changes?wait=15`, { put: [{ name: 'late', title: 'When a parcel is late' }], remove: ['lost'], seen: 1 })).toBeLessThan(300)
+  await bench.signInAs(context, 'Lina Librarian', { [AREA]: ['librarian'] })
+  await page.goto(ofBase(bench, id))
+  await expect(main(page)).toContainText('Version 2 waits for you')
+  await expect(main(page)).toContainText('Until then version 1 answers.')
+  await main(page).getByRole('link', { name: 'See what is different' }).click()
+  await expect(page.getByRole('heading', { level: 2, name: 'From version 1 to version 2' })).toBeVisible()
+  await expect(main(page).locator('[data-what="changed"]')).toContainText('Only its title, its address or its fields are different')
+  await expect(main(page).locator('[data-what="removed"]')).toContainText('Rule for lost')
+  // what is gone opens as it was
+  await main(page).locator('[data-what="removed"]').getByRole('link').click()
+  await expect(main(page)).toContainText('An order that comes late')
+  await page.goBack()
+  await settled(page)
+  await main(page).getByRole('button', { name: 'Refuse', exact: true }).click()
+  await dialog(page).getByRole('button', { name: 'Refuse now' }).click()
+  await expect(dialog(page)).toContainText('Write a reason first.')
+  await dialog(page).getByLabel('Why? Whoever made the change reads it.').fill('The lost ones are still needed.')
+  await dialog(page).getByRole('button', { name: 'Refuse now' }).click()
+  await expect(main(page)).not.toContainText('waits for you')
+  await main(page).getByRole('navigation', { name: 'Parts of the knowledge base' }).getByRole('link', { name: 'Versions' }).click()
+  await expect(main(page).locator('[data-version="2"]')).toContainText('“The lost ones are still needed.”')
+  await expect(main(page).locator('[data-version="3"]')).toContainText('In use')
+  // the approval of the first version still holds, and it can be taken back and given again
+  await main(page).getByRole('button', { name: 'Withdraw the approval' }).click()
+  await dialog(page).getByLabel('Why?').fill('The law has changed.')
+  await dialog(page).getByRole('button', { name: 'Withdraw now' }).click()
+  await expect(main(page).locator('[data-version="3"]')).toContainText('Lina Librarian has withdrawn the approval')
+  await expect(main(page).locator('[data-version="3"]')).not.toContainText('Approved by')
+  await main(page).getByRole('button', { name: 'Approve again' }).click()
+  // a last day that is over is no last day
+  await dialog(page).getByLabel('Last day').fill('2020-01-01')
+  await dialog(page).getByRole('button', { name: 'Approve now' }).click()
+  await expect(dialog(page)).toContainText('This day is over')
+  await dialog(page).getByLabel('Last day').fill('2031-01-31')
+  await dialog(page).getByRole('button', { name: 'Approve now' }).click()
+  await expect(main(page).locator('[data-version="3"]')).toContainText('Agents may decide by it until 31 Jan 2031.')
+})
+
+test('a document that only one role may read is not there for the others, also not in a search', async ({ page, context, bench, browser }) => {
+  const id = await madeBase(bench, { owner: 'librarian', searchers: ['support', 'hr'], changes: [[rule('late'), rule('pay')]] })
+  await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator'] })
+  await page.goto(ofBase(bench, id, '/document?name=pay'))
+  // whoever looks after the base says who reads, and does not read
+  await expect(main(page)).toContainText('You may not read this document. You can still say who may, and take it out.')
+  await main(page).getByRole('button', { name: 'Who may read it' }).click()
+  await dialog(page).getByRole('radio', { name: 'Only some of them' }).check()
+  await dialog(page).getByRole('button', { name: 'Save' }).click()
+  await expect(dialog(page)).toContainText('Choose at least one role or person, or everybody.')
+  await dialog(page).getByRole('checkbox', { name: /^hr/ }).check()
+  await dialog(page).getByRole('button', { name: 'Save' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  for (const [role, count] of [['support', 1], ['hr', 2]] as const) {
+    const other = await browser.newContext()
+    await bench.signInAs(other, 'Sam Support', { [AREA]: [role] })
+    const theirs = await other.newPage()
+    await theirs.goto(ofBase(bench, id))
+    await expect(main(theirs).locator('[data-document]')).toHaveCount(count)
+    await expect(main(theirs)).toContainText(count === 1 ? '1 document' : '2 documents')
+    const found = await (await theirs.request.post(`${bench.address}/api/v1/areas/${AREA}/knowledge-bases/${id}/search`, { headers: { origin: new URL(bench.address).origin }, data: { question: 'order late refunded' } })).json()
+    expect(JSON.stringify(found).includes('Rule for pay')).toBe(count === 2)
+    await theirs.goto(ofBase(bench, id, '/document?name=pay'))
+    await expect(main(theirs)).toContainText(count === 1 ? 'This document is not here, or you may not read it.' : 'An order that comes late')
+    await other.close()
+  }
+})
+
+test('two people change one base at the same time: nobody loses what the other one has written', async ({ page, context, bench, browser }) => {
+  const id = await madeBase(bench, { changes: [[rule('late')]] })
+  await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator'] })
+  await page.goto(ofBase(bench, id, '/who'))
+  await main(page).getByRole('button', { name: 'Change', exact: true }).click()
+  await dialog(page).getByLabel('What is in it').fill('What Ada wrote')
+  await using other = await asRole(bench, browser, 'administrator')
+  expect(await other.send('PATCH', `knowledge-bases/${id}`, { title: 'What Leo wrote' })).toBeLessThan(300)
+  await dialog(page).getByRole('button', { name: 'Save' }).click()
+  await expect(dialog(page)).toContainText('Somebody else has changed this knowledge base meanwhile')
+  await expect(dialog(page).getByLabel('What is in it')).toHaveValue('What Ada wrote')
+  await dialog(page).getByRole('button', { name: 'Save' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'What Leo wrote' })).toBeVisible()
+  await expect(main(page)).toContainText('What Ada wrote')
+  // and somebody deletes it while another one looks at it
+  expect(await other.send('DELETE', `knowledge-bases/${id}`)).toBeLessThan(300)
+  await main(page).getByRole('button', { name: 'Change', exact: true }).click()
+  await dialog(page).getByLabel('What is in it').fill('Too late')
+  await dialog(page).getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'There is no such knowledge base' })).toBeVisible()
+})
+
+test('a person makes a base, chooses documents and takes them out with the keyboard alone', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Kim Keyboard', { [AREA]: ['administrator'] })
+  await page.goto(`${bench.address}/areas/${AREA}/knowledge-bases`)
+  await settled(page)
+  const onto = async (one: Locator): Promise<void> => {
+    for (let presses = 0; presses < 120; presses++) {
+      if (await one.evaluate((element) => element === document.activeElement)) return
+      await page.keyboard.press('Tab')
+    }
+    throw new Error('The keyboard does not come there.')
+  }
+  await onto(main(page).getByRole('button', { name: 'New knowledge base' }))
+  await page.keyboard.press('Enter')
+  await expect(dialog(page).getByLabel('Name', { exact: true })).toBeFocused()
+  const title = `Keys ${crypto.randomUUID().slice(0, 6)}`
+  await page.keyboard.type(title)
+  await page.keyboard.press('Enter')
+  // an owner is missing, and the keyboard is there
+  await expect(dialog(page).getByLabel('Owner', { exact: true })).toBeFocused()
+  await page.keyboard.type('adm')
+  await onto(dialog(page).getByRole('button', { name: 'Make it' }))
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeFocused()
+  await onto(main(page).getByRole('button', { name: 'Add files' }))
+  const chooser = page.waitForEvent('filechooser')
+  await page.keyboard.press('Enter')
+  await (await chooser).setFiles(['a', 'b', 'c'].map((name) => ({ name: `${name}.md`, mimeType: 'text/markdown', buffer: Buffer.from(`# ${name}`) })))
+  await expect(main(page).locator('[data-document]')).toHaveCount(3)
+  for (const name of ['a', 'b']) {
+    await onto(main(page).getByRole('checkbox', { name: `Choose ${name}`, exact: true }))
+    await page.keyboard.press('Space')
+  }
+  await onto(main(page).getByRole('button', { name: 'Take out', exact: true }))
+  await page.keyboard.press('Enter')
+  await onto(dialog(page).getByRole('button', { name: 'Take out now' }))
+  await page.keyboard.press('Enter')
+  await expect(main(page).locator('[data-document]')).toHaveCount(1)
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeFocused()
+})
+
+/** Each page, and what opens on it. */
+const LOOKS: Record<string, { path: string; open?(page: Page): Promise<unknown> }> = {
+  'the list, and the form for a new one': { path: '', open: (page) => opened(page, /New knowledge base$/) },
+  'the documents, and what is chosen': { path: '/ID', open: (page) => main(page).getByRole('checkbox', { name: 'Choose all on this page' }).check() },
+  'how it searches, and a condition': { path: '/ID/how', open: (page) => main(page).getByRole('button', { name: 'Add a condition' }).click() },
+  'who may, and its form': { path: '/ID/who', open: (page) => opened(page, 'Change') },
+  'the versions, and a question': { path: '/ID/versions', open: (page) => opened(page, 'Withdraw the approval') },
+  'two versions side by side': { path: '/ID/versions?from=1&to=2' },
+  'a document, and what is known about it': { path: '/ID/document?name=late&version=3', open: (page) => opened(page, 'Title and fields') },
+  'a document beside its older version, and who may read it': { path: '/ID/document?name=late&version=3&from=1', open: (page) => opened(page, 'Who may read it') },
+}
+async function opened(page: Page, name: string | RegExp): Promise<void> {
+  await settled(page)
+  await main(page).getByRole('button', { name, exact: true }).click()
+  await expect(dialog(page)).toBeVisible()
+}
+const LONG = 'Regeln für <b>Reisen</b> 🧳 مرحبا '.repeat(7).slice(0, 190)
+for (const [name, { path, open }] of Object.entries(LOOKS)) {
+  test(`${name}: good to read in the light and in the dark, on a phone, at two hundred percent and in German`, async ({ page, context, bench, browser }) => {
+    const id = await approvedBase(bench, browser, { title: LONG, about: 'Was wir bezahlen, und was nicht. '.repeat(8).slice(0, 250), changes: [[{ ...rule('late'), title: LONG, fields: { country: ['DE', 'AT'] }, address: 'https://intranet.acme.test/late' }, rule('lost')]] })
+    await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator', 'librarian'] })
+    await handIn(bench, context, id, 'late', '# late\n\nThirty percent of the price.')
+    await handIn(bench, context, id, 'broken.pdf', '%PDF-1.7 nothing')
+    await handIn(bench, context, id, 'new.md', '# new\n\nSomething new.')
+    await page.goto(`${bench.address}/areas/${AREA}/knowledge-bases${path.replace('ID', id)}`)
+    await expect(main(page)).toContainText(path === '' ? 'Documents of the area' : 'rules')
+    await page.waitForLoadState('networkidle')
+    const look = async (): Promise<void> => {
+      await page.setViewportSize({ width: 1280, height: 800 })
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme })
+        await expectAccessible(page)
+      }
+      // two hundred percent of 1280 are 640
+      for (const width of [1440, 640, 390, 320]) {
+        await page.setViewportSize({ width, height: 700 })
+        await fits(page)
+      }
+    }
+    await look()
+    // no text of the page is left in English
+    await page.getByRole('combobox', { name: 'Language' }).selectOption('de')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+    expect(await main(page).innerText()).not.toMatch(/\b(version of|waits for|approved by|documents?|who may|searches|agents)\b/i)
+    await fits(page)
+    await page.getByRole('combobox', { name: 'Sprache' }).selectOption('en')
+    if (!open) return
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await open(page)
+    await look()
+  })
+}

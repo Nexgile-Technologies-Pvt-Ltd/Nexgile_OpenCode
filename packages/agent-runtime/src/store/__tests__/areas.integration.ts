@@ -293,6 +293,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listOldSummaries: { call: (tx) => store.listOldSummaries(tx, new Date('2030-01-01')), answer: [] },
   shortenSummary: { call: (tx) => store.shortenSummary(tx, { conversationId: TALK.id, number: 1 }, { body: new Uint8Array([4]), oldestAt: at }), answer: undefined },
   deleteSummary: { call: (tx) => store.deleteSummary(tx, { conversationId: TALK.id, number: 1 }), answer: undefined },
+  deleteTrouble: { call: (tx) => store.deleteTrouble(tx, { code: TROUBLE.code, about: TROUBLE.about }), answer: undefined },
   // conversation-events.ts
   holdTurnOfRun: { call: (tx, ids) => store.holdTurnOfRun(tx, ids.runId), answer: null },
   takeWriting: { call: (tx, ids) => store.takeWriting(tx, heldOf(ids), 'me', at), answer: undefined },
@@ -789,6 +790,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addBase: { call: (tx) => store.addBase(tx, BASE, at), answer: true },
   getBase: { call: (tx) => store.getBase(tx, 'rules', { holds: true }), answer: null },
   listBases: { call: async (tx) => [await store.listBases(tx), await store.listBases(tx, ['rules'])], answer: [[], []] },
+  hasBaseFor: { call: (tx) => store.hasBaseFor(tx, [BASE.owner, 'support', 'builder']), answer: false },
   setBase: { call: (tx) => store.setBase(tx, 'rules', { ...BASE, title: 'Mine' }, at), answer: undefined },
   deleteBase: { call: (tx) => store.deleteBase(tx, BASE), answer: undefined },
   getVersion: { call: (tx) => store.getVersion(tx, 'rules', 1), answer: null },
@@ -814,7 +816,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   itemUnreadable: { call: (tx, ids) => store.itemUnreadable(tx, BASE, { id: ids.itemId, name: 'next', file: FILE.next }, 'scan'), answer: undefined },
   listBasesToFinish: { call: (tx) => store.listBasesToFinish(tx), answer: [] },
   finishChange: { call: (tx) => store.finishChange(tx, BASE, at), answer: null },
-  listUnreadable: { call: (tx) => store.listUnreadable(tx, 'rules'), answer: [] },
+  listUnreadable: { call: (tx) => store.listUnreadable(tx, { ...BASE, latest: 1 }), answer: [] },
+  forgetUnreadable: { call: (tx) => store.forgetUnreadable(tx, 'rules', null), answer: undefined },
   getBaseDocument: { call: (tx) => store.getBaseDocument(tx, BASE_SHELF, { name: 'rule', edition: 1 }), answer: null },
   beginChange: { call: (tx) => store.beginChange(tx, 'rules', BY_PERSON, at), answer: null },
   // knowledge-lists.ts

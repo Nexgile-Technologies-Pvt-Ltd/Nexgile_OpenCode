@@ -352,6 +352,14 @@ The page of a document shows what is approved now, and the text as an agent gets
 
 On the page of a run, a read of documents names each document with its owner and its date, and what was found and not used, with the reason.
 
+## Knowledge bases
+
+The page **Knowledge bases** (`areas/<area>/knowledge-bases`) is there where the area has the part `knowledge`, for whoever sees at least one of them or may make one. [Knowledge bases of an area](knowledge-bases.md#on-the-page) says what each part of it does. How it is built (`src/knowledge`):
+
+- `adding.ts` holds the files on their way. It belongs to the Console and not to a page, so it goes on while the person is elsewhere. Up to 200 files are one change of the base. What has arrived is written down in the tab, for the case that the page is loaded anew.
+- What this person may do comes with the base (`may`). `e2e/knowledge-bases.e2e.ts` compares for nine roles what the pages offer with what the routes let them do.
+- What a person does there can take the page itself away, such as the base that they delete. Its dialog stays until it is known how it went, also when the answer got lost (`kept.ts`).
+
 ## Memory
 
 The page **Memory** (`areas/<area>/memory`) shows operators and auditors [what agents remember](memory.md) from one case for the next one. They search by the subject, such as the number of a customer, or by words of an entry. An operator corrects an entry, deletes it, or deletes everything that an agent remembers about a subject, each with a reason. Somebody who was slower than another person or than an agent hears so, and nothing is written over.

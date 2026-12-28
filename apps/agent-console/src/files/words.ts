@@ -75,6 +75,10 @@ type Reading = Pick<NonNullable<FileOfCase['read']>, 'why' | 'holds' | 'noticed'
 const LACKING = ['files_password', 'files_damaged', 'files_left_out', 'files_other', 'cells_left_out', 'attachments_left_out', 'macros']
 const isLacking = (read: Reading): boolean => read.why !== null || read.noticed.some(({ code }) => LACKING.includes(code))
 
+/** What of the file is not in the text that an agent gets. The Runtime calls the file read in part because of the same ones (`packages/agent-runtime/src/documents/whole/said.ts`), and `scripts/__tests__/knowledge-base-page.test.ts` compares the two. */
+export const NOT_IN_TEXT: readonly string[] = [...LACKING, 'hidden_text', 'pictures', 'charts', 'unseen']
+export const isNotInText = ({ code }: Reading['noticed'][number]): boolean => NOT_IN_TEXT.includes(code)
+
 /** Whether a person has to look at a file, or an agent has read it whole. Null: neither is known. */
 export function standingOf({ recognised, read, state }: Pick<FileOfCase, 'recognised' | 'read' | 'state'>): 'look' | 'read' | null {
   if (state !== 'ready' || (recognised === null && read === null)) return null
@@ -111,7 +115,7 @@ export function recognisedText({ t, language }: Pick<Texts, 't' | 'language'>, {
 }
 
 /** What of a file is not in its text at all, in the second line of a list. The page beside it says the rest. */
-const IN_A_LIST = [...LACKING, 'hidden_sheets', 'hidden_slides', 'hidden_text', 'pictures', 'charts', 'unseen']
+const IN_A_LIST = [...NOT_IN_TEXT, 'hidden_sheets', 'hidden_slides']
 
 /** The second line of a file in a list. */
 export function aboutFileOfCase(texts: Texts, file: Pick<FileOfCase, 'type' | 'size' | 'read' | 'recognised' | 'hasPassword' | 'state' | 'hasPictures'>): string {

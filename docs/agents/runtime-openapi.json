@@ -431,6 +431,9 @@
                               },
                               "runs": {
                                 "type": "boolean"
+                              },
+                              "bases": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -35623,6 +35626,9 @@
                             "type": "string",
                             "format": "date-time",
                             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "seen": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -35647,7 +35653,8 @@
                           "users",
                           "madeBy",
                           "madeAt",
-                          "changedAt"
+                          "changedAt",
+                          "seen"
                         ],
                         "additionalProperties": false
                       }
@@ -36017,6 +36024,9 @@
                       "type": "string",
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "seen": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -36041,7 +36051,8 @@
                     "users",
                     "madeBy",
                     "madeAt",
-                    "changedAt"
+                    "changedAt",
+                    "seen"
                   ],
                   "additionalProperties": false
                 }
@@ -36374,6 +36385,9 @@
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                     },
+                    "seen": {
+                      "type": "string"
+                    },
                     "timeZone": {
                       "type": "string"
                     }
@@ -36401,6 +36415,7 @@
                     "madeBy",
                     "madeAt",
                     "changedAt",
+                    "seen",
                     "timeZone"
                   ],
                   "additionalProperties": false
@@ -36560,6 +36575,10 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 3650
+                  },
+                  "seen": {
+                    "type": "string",
+                    "maxLength": 100
                   }
                 },
                 "additionalProperties": false
@@ -36753,6 +36772,9 @@
                       "type": "string",
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "seen": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -36777,7 +36799,8 @@
                     "users",
                     "madeBy",
                     "madeAt",
-                    "changedAt"
+                    "changedAt",
+                    "seen"
                   ],
                   "additionalProperties": false
                 }
@@ -36816,6 +36839,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -37851,7 +37884,7 @@
     "/api/v1/areas/{area}/knowledge-bases/{base}/document": {
       "get": {
         "operationId": "knowledge_bases.document",
-        "summary": "One document with its text, as agents get it, in the version that answers or in an older one. For whoever searches in the base and may read this document.",
+        "summary": "One document with its text, as agents get it, in the version that answers or in an older one. For whoever searches in the base and may read this document, and without its text for whoever changes documents.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -38015,26 +38048,55 @@
                       "maximum": 9007199254740991
                     },
                     "texts": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "place": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "place",
+                              "text"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "hasFile": {
+                      "type": "boolean"
+                    },
+                    "people": {
                       "type": "array",
                       "items": {
                         "type": "object",
                         "properties": {
-                          "place": {
+                          "id": {
                             "type": "string"
                           },
-                          "text": {
-                            "type": "string"
+                          "name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
-                          "place",
-                          "text"
+                          "id",
+                          "name"
                         ],
                         "additionalProperties": false
                       }
-                    },
-                    "hasFile": {
-                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -40560,6 +40622,9 @@
                             "type": "string",
                             "format": "date-time",
                             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "isThere": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -40568,7 +40633,8 @@
                           "why",
                           "message",
                           "change",
-                          "at"
+                          "at",
+                          "isThere"
                         ],
                         "additionalProperties": false
                       }
@@ -40581,6 +40647,117 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "knowledge"
+      },
+      "delete": {
+        "operationId": "knowledge_bases.forget_unreadable",
+        "summary": "Takes a document off the list of those that nobody could read, or all of them when no name is said. No document changes by it: an older text of the same one stays. For whoever changes documents.",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "base",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
           },
           "400": {
             "description": "bad_request",
