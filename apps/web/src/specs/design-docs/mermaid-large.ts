@@ -3,6 +3,7 @@
  * more boxes is far too small to read there. Here it can be made larger and smaller, its text copied, and a picture of it saved.
  * What does not fit is scrolled to. Plain DOM, as the editor's node view that opens it.
  */
+import { formatPercent } from '../../format'
 import { drawingOf, sizeOf } from './drawing-svg'
 import './diagram.css'
 
@@ -78,7 +79,7 @@ export function openLargeDiagram({ svg, source }: { svg: string; source: string 
     drawing.style.height = `${height * scale}px`
     area.scrollLeft = x * area.scrollWidth - area.clientWidth / 2
     area.scrollTop = y * area.scrollHeight - area.clientHeight / 2
-    percent.textContent = scale.toLocaleString(document.documentElement.lang || undefined, { style: 'percent' })
+    percent.textContent = formatPercent(Math.round(scale * 100))
     // Not `disabled`: the button that was pressed last keeps the focus, and with it the keys go on
     smaller.ariaDisabled = String(scale <= LEAST)
     larger.ariaDisabled = String(scale >= MOST)
