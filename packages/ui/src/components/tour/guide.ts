@@ -114,6 +114,8 @@ export class Guide<Words extends string, Need extends string> {
   /** The person came to the step by a button of the card, and not by themselves. */
   private isPressed = false
   private place: HTMLElement | null = null
+  /** The tour ends with the step that is shown (`TourPlace`). */
+  private isEnd = false
   /** From Help or by the offer: the focus goes to the card. */
   isAsked = false
   /** A page is being read for a step. */
@@ -221,14 +223,11 @@ export class Guide<Words extends string, Need extends string> {
     const step = this.step()
     if (!step) return
     this.isBack = false
-    const next = this.beside(1)
+    const next = this.isEnd ? null : this.beside(1)
     if (!next) return this.finish()
-    if (this.reach(next)) return
-    // Nobody knows the address yet, because it comes with what the person does: the press is that of the person, and it only opens something
-    if (!this.place) return
-    // a dialog that it opens gives the focus back to it
-    focusOn(this.place)
-    this.place.click()
+    // Where the person was already, the way back there is no second press: that would open the same window again. A window that it opens gives the focus back to the place
+    if (step.leads && this.place && this.running!.trail[next.id] === undefined) focusOn(this.place).click()
+    else this.reach(next)
   }
 
   back(): void {
@@ -266,6 +265,7 @@ export class Guide<Words extends string, Need extends string> {
     this.waits(false)
     keepHere(UNDER_WAY, this.whose, null)
     this.point(null)
+    this.view = NONE
     this.tell()
   }
 
@@ -392,6 +392,7 @@ export class Guide<Words extends string, Need extends string> {
       }
     }
     const found = isReady ? this.find(step.places) : null
+    this.isEnd = found?.isEnd === true
     if (this.left.has(step.id)) {
       const to = (this.isBack ? this.beside(-1) : null) ?? this.beside(1)
       if (!to) return this.finish()
@@ -410,11 +411,12 @@ export class Guide<Words extends string, Need extends string> {
     if (isReady && this.running!.trail[step.id] !== address) this.running = { ...this.running!, trail: { ...this.trailWith(tour, here), [step.id]: address } }
     keepHere(UNDER_WAY, this.whose, this.running)
     const those = steps.filter(({ id }) => !this.left.has(id))
-    const next = this.beside(1)
+    const next = this.isEnd ? null : this.beside(1)
     const says = found?.says ?? (this.view.kind === 'step' && wasShown ? this.view.says : null)
+    const number = those.indexOf(step) + 1
     this.show({
-      kind: 'step', tour, step: step.id, number: those.indexOf(step) + 1, count: those.length, says, isStuck: this.isStuck, isFirst: this.beside(-1) === null, isLast: next === null,
-      hasNext: next === null || found !== null || this.pageOf(tour, next, this.running!.trail) !== null,
+      kind: 'step', tour, step: step.id, number, count: this.isEnd ? number : those.length, says, isStuck: this.isStuck, isFirst: this.beside(-1) === null, isLast: next === null,
+      hasNext: next === null || (step.leads === true && found !== null) || this.pageOf(tour, next, this.running!.trail) !== null,
     })
     if (found && !wasShown) {
       if (wasAt !== found.place) bring(found.place)
@@ -434,8 +436,10 @@ export class Guide<Words extends string, Need extends string> {
     if (!this.hasRead || this.known.quiet || this.endedAt !== null || this.world.hasUnsaved() || hasWords()) return
     const before = kept<string[]>(OFFERED, this.world.person) ?? []
     const tour = this.world.tours.find((one) => {
-      const [first] = one.steps
-      return this.mayTake(one) && !before.includes(one.id) && !this.known.tours.some(({ tour }) => tour === one.id) && this.isPageOf(one, first!, here) && seen(one.pages[first!.on]!.ready) !== null && this.find(first!.places) !== null
+      if (!this.mayTake(one) || before.includes(one.id) || this.known.tours.some(({ tour }) => tour === one.id) || !this.isPageOf(one, one.steps[0]!, here)) return false
+      // a tour that has nothing to show here yet is offered when there is something
+      const [first] = this.stepsOf(one).filter((step) => this.isPageOf(one, step, here) && seen(one.pages[step.on]!.ready) !== null).flatMap(({ places }) => this.find(places) ?? [])
+      return first !== undefined && !first.isEnd
     })
     if (!tour) return
     this.offered = tour.id
@@ -448,10 +452,10 @@ export class Guide<Words extends string, Need extends string> {
     return { kind: 'offer', tour, count: this.stepsOf(tour).length }
   }
 
-  private find(places: readonly TourPlace<Words>[]): { place: HTMLElement; says: Words } | null {
-    for (const { at, says } of places) {
+  private find(places: readonly TourPlace<Words>[]): { place: HTMLElement; says: Words; isEnd?: true } | null {
+    for (const { at, ...one } of places) {
       const place = seen(at)
-      if (place) return { place, says }
+      if (place) return { place, ...one }
     }
     return null
   }

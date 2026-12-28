@@ -20,11 +20,12 @@ export const hasWords = (): boolean => {
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]'
 
-/** Puts the focus on the place, or on the first thing in it that takes one. */
-export function focusOn(place: HTMLElement): void {
+/** Puts the focus on the place, or on the first thing in it that takes one, and gives that back. */
+export function focusOn(place: HTMLElement): HTMLElement {
   const target = place.matches(FOCUSABLE) ? place : (place.querySelector<HTMLElement>(FOCUSABLE) ?? place)
   if (target === place && !place.matches(FOCUSABLE) && !place.hasAttribute('tabindex')) place.tabIndex = -1
   target.focus()
+  return target
 }
 
 export interface Box {

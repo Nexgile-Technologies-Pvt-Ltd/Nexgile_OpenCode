@@ -1,1 +1,0 @@
-{"extends": "./tsconfig.json", "include": [], "files": ["src/vite-env.d.ts", "src/studio/tours/StudioTours.tsx", "src/studio/routes.tsx"], "compilerOptions": {"noEmit": true}}

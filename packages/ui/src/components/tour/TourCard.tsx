@@ -122,11 +122,12 @@ export function TourCard<Words extends string, Need extends string>({ guide, wor
   }, [guide, isShown])
 
   useEffect(() => {
-    if (!(goesOnHere.current || guide.isAsked) || !isShown || isReading) return
+    const { isAsked } = guide
+    if (!(goesOnHere.current || isAsked) || !isShown || isReading) return
     goesOnHere.current = guide.isAsked = false
     const { activeElement: now } = document
     // whoever types by now, or was led to a field, stays there
-    if (now === null || now === document.body || now.matches('main, h1, h2, [tabindex="-1"]')) main.current?.focus({ preventScroll: true })
+    if (isAsked || now === null || now === document.body || now.matches('main, h1, h2, [tabindex="-1"]')) main.current?.focus({ preventScroll: true })
   }, [guide, view, isShown, isReading])
 
   if (view.kind === 'none') return null

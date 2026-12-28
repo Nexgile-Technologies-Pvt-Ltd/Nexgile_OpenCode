@@ -23,18 +23,19 @@ export const TOURS = [
       store: { address: 'o/:org/studio/store', ready: '[data-studio-store][data-ready]' },
       look: { address: 'o/:org/studio/store/ready/:ready', ready: '[data-store-look][data-ready]' },
       picture: { address: PROJECT, ready: '[data-studio-project][data-ready]:not(:has([data-view-loads]))' },
-      tables: { address: `${PROJECT}/tables`, ready: '[data-tables][data-ready]' },
+      map: { address: `${PROJECT}/map`, ready: '[data-studio-map][data-ready]' },
       try: { address: `${PROJECT}/try`, ready: TRY },
     },
     steps: [
-      { id: 'home', on: 'home', places: [{ at: '[data-studio-store-link]', says: 'studio.tours.first.home' }] },
-      { id: 'store', on: 'store', places: [{ at: '[data-store-shelf="ready"] [data-store-card]', says: 'studio.tours.first.store' }] },
-      { id: 'look', on: 'look', places: [{ at: '[data-store-use]', says: 'studio.tours.first.look' }] },
+      { id: 'home', on: 'home', places: [{ at: 'div:has(> [data-studio-store-link])', says: 'studio.tours.first.home' }] },
+      { id: 'store', on: 'store', leads: true, places: [{ at: '[data-store-shelf="ready"] [data-store-card]', says: 'studio.tours.first.store' }] },
+      { id: 'look', on: 'look', leads: true, places: [{ at: '[data-store-use]', says: 'studio.tours.first.look' }] },
       { id: 'picture', on: 'picture', places: [{ at: '[data-studio-project] [data-step-key]', says: 'studio.tours.first.picture' }] },
       {
-        id: 'rules', on: 'tables', places: [
-          { at: '[data-tables] ul > li', says: 'studio.tours.first.rules' },
-          { at: '[data-no-tables]', says: 'studio.tours.first.noRules' },
+        // on a narrow page the list stands alone
+        id: 'rules', on: 'map', places: [
+          { at: '[data-map-start]', says: 'studio.tours.first.rules' },
+          { at: '[data-map-list]', says: 'studio.tours.first.rules' },
         ],
       },
       {
@@ -50,11 +51,15 @@ export const TOURS = [
     title: 'studio.tours.chat.title',
     about: 'studio.tours.chat.about',
     needs: 'talk',
-    pages: { chat: { address: `${PROJECT}/try?chat=:chat`, usual: { chat: 'new' }, ready: '[data-try-view="chat"][data-ready]' } },
+    pages: {
+      chat: { address: `${PROJECT}/try?chat=:chat`, usual: { chat: 'new' }, ready: '[data-try-view="chat"][data-ready]' },
+      // no step stands here: from every page of a project the tour knows the way
+      project: { address: `${PROJECT}/*`, ready: '[data-studio-project]' },
+    },
     steps: [
       {
         id: 'agent', on: 'chat', places: [
-          { at: '[data-nobody-talks], [data-no-chat-area], [data-no-area]', says: 'studio.tours.chat.notYet' },
+          { at: '[data-nobody-talks], [data-no-chat-area], [data-no-area]', says: 'studio.tours.chat.notYet', isEnd: true },
           { at: '[data-chat-part="agent"]', says: 'studio.tours.chat.agent' },
           { at: '[data-chat-title]', says: 'studio.tours.chat.oneAgent' },
         ],
