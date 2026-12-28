@@ -7,6 +7,10 @@ const COMPLAINT = 'workflows/complaint.yaml'
 const REFUND_RULE = 'ontology/rules/refund-allowed.yaml'
 const LEAD = 'agents/lead.yaml'
 const CLERK = 'agents/clerk.yaml'
+const WRITE_NOTE = 'ontology/actions/write-note.yaml'
+const LIMIT_OF_NOTE = 'limit: { count_of: actions, max: 100, per: day, for: area }\n'
+/** People talk with an agent. */
+const TALKS = `chat:\n  open_to: [role:employee]\n  time_zone: Europe/Berlin\n  keep: 30d\n  max_turns: 50\n  budget: { money: { amount: "5.00", currency: USD } }\n`
 const READER = 'agents/letter-reader.yaml'
 const LETTERS = 'agents/letters.yaml'
 const FIND_LETTERS = 'ontology/reads/find-letters.yaml'
@@ -438,6 +442,16 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
   {
     code: 'MEMORY_WITHOUT_SUBJECT', name: 'nobody-knows-whose-memory-it-is', base: 'credit', at: { file: 'agents/orders.yaml', path: 'memory.about' },
     changes: [swap('agents/orders.yaml', 'input:\n', 'memory: { about: customerNumber, what: How the customer wants to get the goods., keep: 180d }\ninput:\n')],
+  },
+  {
+    code: 'CHAT_ACTS_FREELY', name: 'a-note-with-every-sentence', base: 'credit', at: { file: LEAD, path: 'team.helpers[3].agent' },
+    changes: [swap(LEAD, 'team:\n', `${TALKS}team:\n`), swap(WRITE_NOTE, LIMIT_OF_NOTE, 'limit: { max: none, reason: A note costs nothing. }\n')],
+    repair: [swap(WRITE_NOTE, 'limit: { max: none, reason: A note costs nothing. }\n', 'limit: { count_of: actions, max: 5, per: day, for: person }\n')],
+  },
+  {
+    code: 'CHAT_WITHOUT_INPUT', name: 'nobody-says-which-customer', base: 'credit', at: { file: 'agents/orders.yaml', path: 'chat' },
+    changes: [swap('agents/orders.yaml', 'input:\n', `memory: { about: customerId, what: How the customer wants to get the goods., keep: 180d }\n${TALKS}input:\n`)],
+    repair: [swap('agents/orders.yaml', 'about: customerId, ', '')],
   },
   {
     code: 'TEAM_GIVES_TOO_MUCH', name: 'a-reader-gets-the-right-to-write', base: 'credit', at: { file: LEAD, path: 'team.helpers[0].hands_over[0]' },

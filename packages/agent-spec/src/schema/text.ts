@@ -134,6 +134,17 @@ export function reference(kinds: readonly string[], example: string) {
 /** A role of the area in which the package runs. The Runtime's settings say who has it. */
 export const RoleSchema = reference(['role'], 'role:finance-lead').describe('A role, such as "role:finance-lead". The settings of the area say who has it.')
 
+/** Who may use something beside the operators and builders of the area. */
+export const OpenToSchema = z
+  .array(RoleSchema)
+  .min(1)
+  .max(PACKAGE_LIMITS.openTo)
+  .superRefine((roles, ctx) => {
+    roles.forEach((role, index) => {
+      if (roles.indexOf(role) !== index) ctx.addIssue({ code: 'custom', message: `The role "${role}" is there twice.`, path: [index] })
+    })
+  })
+
 const PERSON_PATTERN = /^person:[A-Za-z0-9][A-Za-z0-9._%+@-]{0,253}$/
 export const PersonSchema = z.string().superRefine((value, ctx) => {
   if (!PERSON_PATTERN.test(value)) ctx.addIssue({ code: 'custom', message: 'Write "person:" and the name with which this person signs in. For example "person:mia@acme.test".' })

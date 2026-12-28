@@ -1,0 +1,7 @@
+# People talk with this agent. There is no workflow around it: what holds it stands at its tools.
+format: nexgile.agents/v1
+name: helpdesk
+version: "1.0.0"
+title: Help desk for refunds
+description: Employees ask about invoices and about the rules for returns. The agent looks it up, says where it stands, and books a refund when somebody says yes.
+owner: role:finance-head

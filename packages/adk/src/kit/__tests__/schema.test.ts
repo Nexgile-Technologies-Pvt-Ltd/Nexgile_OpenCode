@@ -15,6 +15,7 @@ import credit from './packages/credit.ts'
 import eachKind from './packages/each-kind.ts'
 import eachValue from './packages/each-value.ts'
 import everything from './packages/everything.ts'
+import helpdesk from './packages/helpdesk.ts'
 
 type Schema = { [word: string]: any }
 type Schemas = Map<string, Schema>
@@ -164,7 +165,7 @@ function open(schemas: Schemas, models: Record<string, any>[]): string[] {
 }
 
 const isField = (place: string) => /\/properties\/[^/]+$/.test(place)
-const PACKAGES = [everything, credit, eachKind, eachValue, refund]
+const PACKAGES = [everything, credit, eachKind, eachValue, helpdesk, refund]
 
 describe('the kit and the schema of the format', () => {
   const schemas = published()

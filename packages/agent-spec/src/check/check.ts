@@ -4,6 +4,7 @@ import { checkExpressions } from '../places/index.ts'
 import type { CedarEngine } from '../policy/index.ts'
 import type { Problem } from '../schema/index.ts'
 import { amountsLikeThousand } from './amounts.ts'
+import { checkChats } from './chats.ts'
 import { CODES } from './codes.ts'
 import { Conditions } from './conditions.ts'
 import { checkDocuments } from './documents.ts'
@@ -114,6 +115,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   between()
   checkTeams(known, add)
   checkMemory(known, add)
+  checkChats(known, add)
   checkDocuments(known, add)
   between()
   checkFacts(known, add)

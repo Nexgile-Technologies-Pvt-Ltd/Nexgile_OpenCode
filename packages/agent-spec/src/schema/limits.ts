@@ -105,6 +105,8 @@ export const PACKAGE_LIMITS = {
   /** The longest text that an agent remembers as one entry, and the most entries about one subject. */
   memoryText: 2_000,
   memoryEntries: 200,
+  /** Messages of a person in one conversation with an agent. */
+  chatTurns: 1_000,
   /** The longest duration, in days. */
   days: 3_650,
   /** The longest time for the answer of a person, in days. The shortest is a minute. */

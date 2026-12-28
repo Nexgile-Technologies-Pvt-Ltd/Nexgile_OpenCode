@@ -51,6 +51,8 @@ test.skipIf(!uv).each([
   ['everything', 'tests/packages/everything.py'],
   // an agent that asks helpers, and a budget for a whole case
   ['credit', 'tests/packages/credit.py'],
+  // an agent that people talk with
+  ['helpdesk', 'tests/packages/helpdesk.py'],
 ])('the package %s in Python says the same as the one in YAML, with the bytes that TypeScript writes', async (name, source) => {
   const folder = mkdtempSync(join(tmpdir(), 'nexgile-python-'))
   try {

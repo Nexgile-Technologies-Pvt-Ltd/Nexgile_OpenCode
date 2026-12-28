@@ -16,7 +16,7 @@ import { z } from 'zod'
 import { ObjectDataSchema, DataSchemaSchema, type DataSchema, type ObjectData } from './data.ts'
 import { FormSchema, type FormField } from './forms.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
-import { DescriptionSchema, FieldNameSchema, IdSchema, RoleSchema, TitleSchema, text } from './text.ts'
+import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { AnswerTimeSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, TemplateSchema, TimeZoneSchema, durationMs, type Json, type Money } from './values.ts'
 
 export const STEP_KINDS = ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'each', 'repeat', 'wait', 'code', 'workflow', 'end'] as const
@@ -290,15 +290,7 @@ export const TriggerSchema = z
     [
       z.strictObject({
         ...triggerHead('manual'),
-        open_to: z
-          .array(RoleSchema)
-          .min(1)
-          .max(PACKAGE_LIMITS.openTo)
-          .superRefine((roles, ctx) => {
-            roles.forEach((role, index) => {
-              if (roles.indexOf(role) !== index) ctx.addIssue({ code: 'custom', message: `The role "${role}" is there twice.`, path: [index] })
-            })
-          })
+        open_to: OpenToSchema
           .describe('Who may use this start beside the operators and builders of the area: [role:employee]. These people see their own runs and no others.')
           .optional(),
       }),

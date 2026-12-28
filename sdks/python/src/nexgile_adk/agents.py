@@ -9,10 +9,22 @@ from typing import ClassVar, Literal
 from nexgile_adk._yaml import Json
 from nexgile_adk.data import Fields, maybe_shape, shape_of
 from nexgile_adk.entries import Action, BusinessObject, Read, Rule
-from nexgile_adk.part import Duration, Money, Part, Used, checked_id, maybe_duration, money_fields, place_of_caller, title_from, written
+from nexgile_adk.part import (
+    Duration,
+    Money,
+    Part,
+    Role,
+    Used,
+    checked_id,
+    maybe_duration,
+    money_fields,
+    place_of_caller,
+    title_from,
+    written,
+)
 from nexgile_adk.resources import Model, Skill
 
-__all__ = ["Agent", "Helper", "Memory", "Team", "agent", "helper", "memory", "team"]
+__all__ = ["Agent", "Chat", "Helper", "Memory", "Team", "agent", "chat", "helper", "memory", "team"]
 
 
 class Agent(Part):
@@ -72,6 +84,28 @@ def memory(what: str, *, keep: Duration, about: str | None = None) -> Memory:
     return Memory(written(about=about, what=what, keep=maybe_duration(keep)))
 
 
+@dataclass(frozen=True, slots=True)
+class Chat:
+    value: Mapping[str, Json]
+
+
+def chat(
+    *, open_to: Sequence[Role], time_zone: str, keep: Duration, max_turns: int, budget: Money, budget_tokens: int | None = None
+) -> Chat:
+    """People talk with an agent: ``chat(open_to=[role("employee")], time_zone="Europe/Berlin", keep="30d", max_turns=100, budget=money("2.00", "EUR"))``.
+
+    Each message is one step of the agent, with the tools, the policies, the limits and the approvals that it has in a workflow too. Each person sees
+    their own conversations and no others. A conversation is kept for ``keep`` after its last message, has at most ``max_turns`` messages of the
+    person, and may cost ``budget`` from its first message to its last.
+    """
+    return Chat(
+        written(
+            open_to=open_to, time_zone=time_zone, keep=maybe_duration(keep), max_turns=max_turns,
+            budget=written(money=money_fields(budget), tokens=budget_tokens),
+        )
+    )  # fmt: skip
+
+
 def agent(
     id: str,
     *,
@@ -87,6 +121,7 @@ def agent(
     memory: Memory | None = None,
     input: Fields | None = None,
     output: Fields,
+    chat: Chat | None = None,
     team: Team | None = None,
     budget: Money,
     budget_tokens: int | None = None,
@@ -108,15 +143,15 @@ def agent(
 
     With the ``mode`` ``read`` it can only look, with ``act`` it may also use the actions in its ``tools``. It is told about the objects and
     rules that it ``knows``. An answer of another shape than ``output`` is refused. ``budget``, ``max_model_calls`` and ``timeout`` are for one
-    step; the step ends before the call that would pass the budget, which is also for its helpers. ``team`` says whom it can ask, and
-    ``memory`` what it remembers from one case for the next one.
+    step; the step ends before the call that would pass the budget, which is also for its helpers. ``team`` says whom it can ask,
+    ``memory`` what it remembers from one case for the next one, and ``chat`` who may talk with it.
     """
     used = Used()
     value = written(
         id=checked_id(id, "an agent"), title=title_from(id, title), description=description, role=role, instructions=instructions, model=used.id(model),
         mode=mode, tools=[used.ref(tool) for tool in tools], knows=None if knows is None else [used.ref(entry) for entry in knows],
         skills=None if skills is None else [used.id(one) for one in skills], memory=None if memory is None else memory.value,
-        input=maybe_shape(input), output=shape_of(output),
+        input=maybe_shape(input), output=shape_of(output), chat=None if chat is None else chat.value,
         team=None if team is None else team.value, budget=written(money=money_fields(budget), tokens=budget_tokens), max_model_calls=max_model_calls, max_answer_tokens=max_answer_tokens,
         max_tool_calls=max_tool_calls, timeout=maybe_duration(timeout),
     )  # fmt: skip

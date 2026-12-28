@@ -1,0 +1,13 @@
+id: says-where-it-stands
+title: The agent alone looks at the invoice before it answers
+agent: refunds
+start:
+  ledgerly:
+    invoices:
+      - { invoiceId: INV-1, customerId: C-1, amount: "120.00", status: paid }
+input: {}
+expect:
+  state: done
+  actions:
+    - { action: book-refund, times: 0 }
+    - { action: book-large-refund, times: 0 }

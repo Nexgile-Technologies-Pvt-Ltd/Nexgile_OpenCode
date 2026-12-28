@@ -360,6 +360,21 @@ const AGENT: Shape = {
     memory: { as: 'group', optional: true, shape: { name: 'agent.memory', fields: { about: value(more(level((field) => (field === undefined ? 1 : 0))), optional), what: text, keep: time(more(duration)) } } },
     input: { as: 'data', in: 'input', optional: true },
     output: { as: 'data', in: 'output' },
+    chat: {
+      as: 'group',
+      optional: true,
+      risk: gives(),
+      shape: {
+        name: 'agent.chat',
+        fields: {
+          open_to: { as: 'set', one: gives() },
+          time_zone: value(),
+          keep: time(more(duration)),
+          max_turns: value(more(count)),
+          budget: { as: 'group', shape: budget('agent.chat.budget') },
+        },
+      },
+    },
     team: {
       as: 'group',
       optional: true,

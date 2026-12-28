@@ -5,7 +5,7 @@ import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
 import type { BuildProblem } from './build.ts'
 import type { CodePlace, NotedPlace } from './place.ts'
 
-export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'model', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'team', 'budget', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
+export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'model', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'chat', 'team', 'budget', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'connections', 'models', 'contents'] as const
 export const CONNECTION_FIELDS = ['kind', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
@@ -32,6 +32,20 @@ export interface MemorySpec<Field extends string = string> {
   keep: Duration
 }
 
+/** People talk with this agent. Each message is one step of it, with the tools, the policies, the limits and the approvals that it has in a workflow too. */
+export interface ChatSpec {
+  /** Who may talk with it: `[role('employee')]`. Each person sees their own conversations and no others. */
+  openTo: readonly Role[]
+  /** What "today" is in a conversation, such as "Europe/Berlin". */
+  timeZone: string
+  /** How long a conversation is kept after its last message. After it, it is deleted with everything that was said. */
+  keep: Duration
+  /** The most messages of the person in one conversation. */
+  maxTurns: number
+  /** What one conversation may cost, from its first message to its last. */
+  budget: { money: Money; tokens?: number }
+}
+
 interface AgentBase<I extends Shape, O extends Shape> {
   /** A short name for people. Without it, the id with spaces. */
   title?: string
@@ -52,6 +66,8 @@ interface AgentBase<I extends Shape, O extends Shape> {
   memory?: MemorySpec<NoInfer<keyof I & string>>
   /** The shape of the answer. An answer of another shape is refused. */
   output: Described<O>
+  /** Only for an agent that people talk with. It answers in words there, and an action that it can use needs a limit or an approval. */
+  chat?: ChatSpec
   /** Only for an agent that asks others. */
   team?: TeamSpec
   /** What one step of this agent may cost, together with its helpers. The step ends before the call that would pass it. */
@@ -112,6 +128,12 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
       if (!isGroup(spec.memory)) throw new DescriptionError(`"memory" says what the agent keeps for the next case: { about: 'customerId', what: 'How the customer wants letters.', keep: '180d' }.`)
       only(spec.memory, '"memory"', ['about', 'what', 'keep'])
     }
+    if (spec.chat !== undefined) {
+      if (!isGroup(spec.chat)) throw new DescriptionError(`"chat" says who may talk with the agent, and how much: { openTo: [role('employee')], timeZone: 'Europe/Berlin', keep: '30d', maxTurns: 100, budget: { money: money('2.00', 'EUR') } }.`)
+      only(spec.chat, '"chat"', ['openTo', 'timeZone', 'keep', 'maxTurns', 'budget'])
+      if (!isGroup(spec.chat.budget)) throw new DescriptionError(`"chat.budget" says what one conversation may cost: { money: money('2.00', 'EUR') }.`)
+      only(spec.chat.budget, '"chat.budget"', ['money', 'tokens'])
+    }
     if (!isGroup(spec.budget)) throw new DescriptionError(`"budget" says what one step may cost: { money: money('0.20', 'EUR') }.`)
     only(spec.budget, '"budget"', ['money', 'tokens'])
     return {
@@ -128,13 +150,16 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
         input: spec.input && objectOf(spec.input),
       }),
       output: objectOf(spec.output),
-      ...said({ team }),
+      ...said({ chat: spec.chat && chatOf(spec.chat), team }),
       budget: said({ money: spec.budget.money && { ...spec.budget.money }, tokens: spec.budget.tokens }),
       max_model_calls: spec.maxModelCalls,
       ...said({ max_answer_tokens: spec.maxAnswerTokens, max_tool_calls: spec.maxToolCalls, timeout: spec.timeout }),
     }
   })
 }
+
+const chatOf = ({ openTo, timeZone, keep, maxTurns, budget }: ChatSpec) =>
+  said({ open_to: openTo, time_zone: timeZone, keep, max_turns: maxTurns, budget: said({ money: budget.money && { ...budget.money }, tokens: budget.tokens }) })
 
 function teamOf(team: TeamSpec, compiler: Compiler, named: (refs: readonly Ref<Entry>[], list: string, ...parts: (keyof typeof TOOL_WORDS)[]) => string[]) {
   if (!isGroup(team) || !Array.isArray(team.helpers)) throw new DescriptionError('"team" says which agents this one can ask: { helpers: [reader, { agent: clerk, handsOver: [customer] }], tools: [getCustomer, writeNote] }.')

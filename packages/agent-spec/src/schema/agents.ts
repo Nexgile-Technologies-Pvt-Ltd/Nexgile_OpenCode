@@ -2,8 +2,8 @@
 import { z } from 'zod'
 import { ObjectDataSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
-import { DescriptionSchema, FieldNameSchema, IdSchema, TitleSchema, reference, text } from './text.ts'
-import { DurationSchema, MoneySchema } from './values.ts'
+import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, TitleSchema, reference, text } from './text.ts'
+import { DurationSchema, MoneySchema, TimeZoneSchema } from './values.ts'
 
 /** The kinds of tools an agent can be given: a read, an action or a rule of the business map. */
 export const TOOL_KINDS = ['read', 'action', 'rule'] as const
@@ -75,6 +75,24 @@ export const MemorySchema = z.strictObject({
 })
 export type Memory = z.infer<typeof MemorySchema>
 
+/**
+ * People talk with this agent. Each message of a person is one step of the agent, with the tools, the policies, the limits and the approvals
+ * that it has in a workflow too. It answers in words there, so `output` counts only in a workflow, and nobody gives it an `input`.
+ */
+export const ChatSchema = z.strictObject({
+  open_to: OpenToSchema.describe('Who may talk with it: [role:employee]. Each person sees their own conversations and no others.'),
+  time_zone: TimeZoneSchema.describe('What "today" is in a conversation, such as "Europe/Berlin".'),
+  keep: DurationSchema.describe('How long a conversation is kept after its last message: "30d". After it, it is deleted with everything that was said.'),
+  max_turns: z.int().min(1).max(PACKAGE_LIMITS.chatTurns).describe('The most messages of the person in one conversation. After them, a new one begins.'),
+  budget: z
+    .strictObject({
+      money: MoneySchema.describe('What the calls of models may cost in one conversation.'),
+      tokens: z.int().min(1).max(PACKAGE_LIMITS.tokens).describe('Tokens of one conversation, read and written.').optional(),
+    })
+    .describe('What one conversation may cost, from its first message to its last. The budget of the agent holds for each answer beside it.'),
+})
+export type Chat = z.infer<typeof ChatSchema>
+
 export const AgentSchema = z
   .strictObject({
     id: IdSchema.describe('The same as the name of the file.'),
@@ -94,6 +112,7 @@ export const AgentSchema = z
     memory: MemorySchema.describe('What the agent remembers from one case for the next one. It gets the tools "recall" and "remember" for it.').optional(),
     input: ObjectDataSchema.describe('What a step gives to the agent. Without it, the agent gets only its instructions.').optional(),
     output: ObjectDataSchema.describe('The shape of the answer. An answer of another shape is refused.'),
+    chat: ChatSchema.describe('Only for an agent that people talk with: who may do it, how long a conversation is kept, and what it may cost. An action that it can use there needs a limit or an approval.').optional(),
     team: TeamSchema.describe('Only for an agent that asks others: its helpers, and what they may do.').optional(),
     budget: BudgetSchema.describe('What one step of this agent may cost, together with its helpers. The step ends before the call that would pass it.'),
     max_model_calls: z.int().min(1).max(PACKAGE_LIMITS.modelCalls).describe('The most calls of a model in one step.'),

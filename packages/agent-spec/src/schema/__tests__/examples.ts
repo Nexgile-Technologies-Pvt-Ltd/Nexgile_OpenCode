@@ -56,6 +56,11 @@ export const largestAgent: Agent = {
   max_answer_tokens: L.answerTokens,
   max_tool_calls: L.toolCalls,
   timeout: `${L.days}d`,
+  chat: {
+    open_to: Array.from({ length: L.openTo }, (_, index) => `role:r-${index}` as const),
+    time_zone: 'America/Argentina/ComodRivadavia', keep: `${L.days}d`, max_turns: L.chatTurns,
+    budget: { money: { amount: `${'9'.repeat(18)}.999999`, currency: 'EUR' }, tokens: L.tokens },
+  },
 }
 
 const readStep: Step = { kind: 'read', id: 'find', title: 'Find', read: 'get-invoice' }

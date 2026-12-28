@@ -63,7 +63,7 @@ export const day: Phrase = (value) => (typeof value === 'string' ? dayWords(valu
 export const names: Phrase = (value, say) => (Array.isArray(value) ? (value.length > 0 ? formatList(value.map(raw)) : say.t('studio.changes.value.none')) : raw(value))
 
 /** A number with what it counts, in the right form: "1 item", "2 items". */
-export const count = (what: 'characters' | 'items' | 'tokens' | 'times' | 'runs' | 'results' | 'people'): Phrase => (value, say) =>
+export const count = (what: 'characters' | 'items' | 'tokens' | 'times' | 'runs' | 'results' | 'people' | 'messages'): Phrase => (value, say) =>
   typeof value === 'number' ? say.t(`studio.changes.count.${what}`, { count: value, number: numberWords(value) }) : raw(value)
 
 /** A word of the format, such as `final` or `before_effect`. One that this app does not know yet stays as it is. */
@@ -112,6 +112,11 @@ export const toolsOfTeam: Phrase = (value, say) => {
 export const helper: Phrase = (value, say) => {
   const { agent, hands_over: objects } = fieldsOf(value)
   return itemsOf(objects).length > 0 ? say.t('studio.changes.value.helperWrites', { name: raw(agent), objects: formatList(itemsOf(objects).map(raw)) }) : raw(agent)
+}
+/** Who may talk with an agent, and what one conversation may cost. */
+export const chat: Phrase = (value, say) => {
+  const { open_to: people, budget } = fieldsOf(value)
+  return say.t('studio.changes.value.chat', { who: formatList(itemsOf(people).map((one) => who(one, say))) || MISSING, money: money(fieldsOf(budget).money, say) })
 }
 /** What an agent keeps, for whom and for how long. */
 export const memory: Phrase = (value, say) => {

@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'documents' | 'given'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'chats' | 'documents' | 'given'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -28,6 +28,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   tables: { title: 'Decision tables', about: 'What the rows of a rule forget together. A rule with several inputs is seldom complete at the first try, and a run finds out only when such a case comes.' },
   teams: { title: 'Teams of agents', about: 'An agent that asks others can never give them more than it has itself, and only one of them changes an object at a time.' },
   memory: { title: 'What agents remember', about: 'What an agent knows of one customer never stands in the case of another one.' },
+  chats: { title: 'Agents that people talk with', about: 'In a conversation no workflow stands around the agent. What it may do there has to be decided in the files of its tools.' },
   given: { title: 'Files that people give', about: 'What a step hands on is the number of the file. An agent reads the text behind it when [its field says that it holds a file](agent-step.md#a-file-in-the-input).' },
   documents: { title: 'Documents', about: 'What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first.' },
 }
@@ -284,6 +285,17 @@ export const CODES = codes({
     group: 'memory', severity: 'error',
     says: 'The memory of an agent is about a field that is not in every input as a text or a whole number.',
     why: 'Nobody could say whose memory it is. What the agent knows of one customer could stand in the case of another one.',
+  },
+
+  CHAT_ACTS_FREELY: {
+    group: 'chats', severity: 'error',
+    says: 'People can talk with an agent, and it or a helper of it can use an action that has neither a limit nor an approval.',
+    why: 'In a workflow the steps decide when an action comes. In a conversation only the words of a person and of a model do, so nothing would hold a mistake up, or somebody who talks the agent into it.',
+  },
+  CHAT_WITHOUT_INPUT: {
+    group: 'chats', severity: 'error',
+    says: 'People can talk with an agent whose memory, or that of a helper, is about a field of its input.',
+    why: 'Nobody gives an input in a conversation, so nobody could say whose memory it is. The agent could not answer one message.',
   },
 
   NO_DOCUMENTS: {

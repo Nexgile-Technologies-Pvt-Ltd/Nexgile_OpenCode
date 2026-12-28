@@ -158,6 +158,8 @@ each failure means stands in [agent-step.md](agent-step.md).
 
 With `memory`, an agent keeps something from one case for the next one. Whose memory it is, and what is never kept, stands in [memory.md](memory.md).
 
+With `chat`, people talk with the agent: who may do it, how long a conversation is kept and what it may cost. In a conversation the agent answers in words, and an action that it can use there needs a limit or an approval. See [conversations.md](conversations.md).
+
 With `team`, an agent can ask other agents of the package. How that is written and what it allows stands in [teams.md](teams.md).
 
 <!-- example: refund/agents/letter-reader.yaml -->
@@ -223,6 +225,16 @@ timeout: 5m
 | `memory.keep` | yes | text | For how long, such as "180d". The time begins again when it is written anew. After it, the entry is deleted with its history. |
 | `input` |  | [shape](#shapes-of-data) of the type `object` | What a step gives to the agent. Without it, the agent gets only its instructions. |
 | `output` | yes | [shape](#shapes-of-data) of the type `object` | The shape of the answer. An answer of another shape is refused. |
+| `chat` |  | fields | Only for an agent that people talk with: who may do it, how long a conversation is kept, and what it may cost. An action that it can use there needs a limit or an approval. |
+| `chat.open_to` | yes | list: text | Who may talk with it: [role:employee]. Each person sees their own conversations and no others. |
+| `chat.time_zone` | yes | text | What "today" is in a conversation, such as "Europe/Berlin". |
+| `chat.keep` | yes | text | How long a conversation is kept after its last message: "30d". After it, it is deleted with everything that was said. |
+| `chat.max_turns` | yes | whole number | The most messages of the person in one conversation. After them, a new one begins. |
+| `chat.budget` | yes | fields | What one conversation may cost, from its first message to its last. The budget of the agent holds for each answer beside it. |
+| `chat.budget.money` | yes | fields | What the calls of models may cost in one conversation. |
+| `chat.budget.money.amount` | yes | text | How much, in quotes: "0.10". |
+| `chat.budget.money.currency` | yes | text | The currency, with three capital letters: EUR, USD. |
+| `chat.budget.tokens` |  | whole number | Tokens of one conversation, read and written. |
 | `team` |  | fields | Only for an agent that asks others: its helpers, and what they may do. |
 | `team.helpers` | yes | list: fields | The agents that this one can ask. |
 | `team.helpers[].agent` | yes | text | Another agent of the package. What it is for stands in its own file: the title, the description and the input. |

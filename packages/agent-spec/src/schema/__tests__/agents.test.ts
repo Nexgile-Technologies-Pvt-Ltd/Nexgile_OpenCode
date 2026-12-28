@@ -35,6 +35,26 @@ describe('an agent', () => {
     for (const [field, value, place] of over) expect(places(AgentSchema, { ...largestAgent, [field]: value })).toEqual([place])
   })
 
+  test('people talk with it: who, how long and for how much is always said', () => {
+    const chat = { open_to: ['role:employee'], time_zone: 'Europe/Berlin', keep: '30d', max_turns: 50, budget: { money: { amount: '1.00', currency: 'EUR' } } }
+    valid(AgentSchema, agent({ chat }))
+    for (const field of Object.keys(chat) as (keyof typeof chat)[]) expect(onlyProblem(AgentSchema, agent({ chat: without(chat, field) }), `chat.${field}`)).toStartWith(`The field "${field}" is missing.`)
+    const wrong: [string, unknown, string][] = [
+      ['open_to', [], 'chat.open_to wrong_value'],
+      ['open_to', ['employee'], 'chat.open_to[0] wrong_value'],
+      ['open_to', ['role:employee', 'role:employee'], 'chat.open_to[1] wrong_value'],
+      ['open_to', Array.from({ length: L.openTo + 1 }, (_, index) => `role:r-${index}`), 'chat.open_to too_large'],
+      ['time_zone', 'Europe/Bonn', 'chat.time_zone wrong_value'],
+      ['keep', `${L.days + 1}d`, 'chat.keep wrong_value'],
+      ['keep', 'forever', 'chat.keep wrong_value'],
+      ['max_turns', 0, 'chat.max_turns wrong_value'],
+      ['max_turns', 1.5, 'chat.max_turns wrong_type'],
+      ['max_turns', L.chatTurns + 1, 'chat.max_turns too_large'],
+      ['budget', { money: { amount: '0', currency: 'EUR' } }, 'chat.budget.money.amount wrong_value'],
+    ]
+    for (const [field, value, place] of wrong) expect(places(AgentSchema, agent({ chat: { ...chat, [field]: value } }))).toEqual([place])
+  })
+
   test('every field that is required says so', () => {
     for (const field of Object.keys(smallestAgent) as (keyof typeof smallestAgent)[]) {
       expect(onlyProblem(AgentSchema, without(smallestAgent, field), field)).toStartWith(`The field "${field}" is missing.`)

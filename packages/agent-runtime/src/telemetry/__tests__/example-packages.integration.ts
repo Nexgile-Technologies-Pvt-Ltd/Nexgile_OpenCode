@@ -170,7 +170,7 @@ async function send(): Promise<void> {
 
 describe('the example packages', () => {
   test('are those that this test runs', () => {
-    expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'refund', 'smallest'])
+    expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'helpdesk', 'refund', 'smallest'])
   })
 
   test('run, and none of 20 values of the business is in what goes to the collector', async () => {

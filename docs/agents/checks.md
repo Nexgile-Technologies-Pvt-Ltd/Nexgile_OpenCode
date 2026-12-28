@@ -1146,6 +1146,46 @@ A read asks for the facts of the documents, and no fact is approved whose words 
 
 <!-- end -->
 
+## Agents that people talk with
+
+In a conversation no workflow stands around the agent. What it may do there has to be decided in the files of its tools. The guide is [Conversations with an agent](conversations.md).
+
+<!-- codes: chats -->
+
+### CHAT_ACTS_FREELY
+
+People can talk with an agent, and it or a helper of it can use an action that has neither a limit nor an approval. In a workflow the steps decide when an action comes. In a conversation only the words of a person and of a model do, so nothing would hold a mistake up, or somebody who talks the agent into it.
+
+`ontology/actions/write-note.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ check: { read: get-customer, expect: "${output.note} == ${input.note}" }
+-limit: { max: none, reason: A note costs nothing. }
++limit: { count_of: actions, max: 5, per: day, for: person }
+ approval: { when: never, reason: "A note costs nothing, and can be taken away." }
+```
+
+- **The check says:** People can talk with the agent "lead", and its helper "clerk" can use the action "write-note", which has no limit and needs no approval. Nothing would hold it up in a conversation.
+- **Repair:** Write a limit into ontology/actions/write-note.yaml: { count_of: actions, max: 5, per: day, for: person }. Or an approval: { when: always, by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }. Or take "chat" out of agents/lead.yaml.
+
+### CHAT_WITHOUT_INPUT
+
+People can talk with an agent whose memory, or that of a helper, is about a field of its input. Nobody gives an input in a conversation, so nobody could say whose memory it is. The agent could not answer one message.
+
+`agents/orders.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ tools: [read:find-orders]
+-memory: { about: customerId, what: How the customer wants to get the goods., keep: 180d }
++memory: { what: How the customer wants to get the goods., keep: 180d }
+ chat:
+```
+
+- **The check says:** People can talk with the agent "orders", and its memory is about "customerId". Nobody gives an input in a conversation, so nobody could say whose memory it is.
+- **Repair:** Take "chat" out in line 11 of agents/orders.yaml, or "about" out of the memory in "agents/orders.yaml": then all cases of the area share one memory. Or make a second agent for conversations, without this memory.
+
+<!-- end -->
+
 ## Files that people give
 
 A step can [ask a person for a file](package-format.md#workflows). What it hands on is the number of the file, and not what is in it. An
