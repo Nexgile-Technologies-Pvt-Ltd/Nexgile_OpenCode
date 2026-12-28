@@ -100,6 +100,22 @@ export const CLOUD_RUN_ERRORS = {
   waited_too_long: 'specs.cloudRun.errors.waitedTooLong',
 } as const
 export type CloudRunErrorCode = keyof typeof CLOUD_RUN_ERRORS
+
+/**
+ * Why a run that is `running` does nothing for a while (its `errorCode` then): its AI model did not answer, and it asks again by itself.
+ * What the provider said is its `errorMessage`. Both are gone once it goes on.
+ */
+export const CLOUD_RUN_AI_WAITS = {
+  /** The provider takes no more requests for now: it goes on when that is over, for about a day. */
+  ai_limit: 'specs.cloudRun.waits.aiLimit',
+  /** Another failure: tried again three times at most, within some minutes. */
+  ai_failed: 'specs.cloudRun.waits.aiFailed',
+} as const
+export type CloudRunAiWait = keyof typeof CLOUD_RUN_AI_WAITS
+
+/** Why it waits to ask its AI model again, or null. */
+export const cloudRunAiWait = (run: { status: CloudRunStatus; errorCode: string | null }): CloudRunAiWait | null => (run.status === 'running' && run.errorCode !== null && Object.hasOwn(CLOUD_RUN_AI_WAITS, run.errorCode) ? (run.errorCode as CloudRunAiWait) : null)
+
 export const CLOUD_RUN_ERROR_CODES = Object.keys(CLOUD_RUN_ERRORS) as CloudRunErrorCode[]
 
 /** The `details.limitKey` of the organisation's daily budget refusal (402 `quota_exceeded`). */
@@ -218,9 +234,9 @@ export const CloudRun = z.strictObject({
   changes: z.array(CloudRunChange).max(CLOUD_RUN_STEP_LIMITS.rounds),
   /** You can ask for a change now (`askForChange`). */
   mayAskForChange: z.boolean(),
-  /** One of `CLOUD_RUN_ERRORS` for `failed`, `stopped` and `refused` (a thread stopped at its budget: `budget_reached`). */
+  /** One of `CLOUD_RUN_ERRORS` for `failed`, `stopped` and `refused` (a thread stopped at its budget: `budget_reached`); one of `CLOUD_RUN_AI_WAITS` while a running one waits for its AI model. */
   errorCode: z.string().max(40).nullable(),
-  /** Masked thread text or the runner's message, at most 2,000 characters (a run that finished without a pull request: its summary). */
+  /** Masked thread text or the runner's message, at most 2,000 characters (a run that finished without a pull request: its summary; one that waits for its AI model: what the provider said). */
   errorMessage: z.string().max(CLOUD_RUN_LIMITS.errorMessageChars).nullable(),
   createdAt: Timestamp,
   startedAt: Timestamp.nullable(),

@@ -151,6 +151,53 @@ describe('the steps of a new run', () => {
   })
 })
 
+describe('a run whose AI model does not answer', () => {
+  const REFUSED = 'Too many requests. Try again in an hour.'
+  const said = async (id: string) => {
+    const { run } = (await h.get(h.P.dana, id)).body
+    return [run.status, run.errorCode, run.errorMessage]
+  }
+  test('says why it waits, and goes on without a word of it', async () => {
+    const run = await h.running(h.P.dana, (await h.newItem()).key)
+    await h.event(run, { state: 'working', stopReason: 'ai_limit', summary: REFUSED })
+    expect(await said(run.id)).toEqual(['running', 'ai_limit', REFUSED])
+    await h.event(run, { state: 'working', stopReason: 'ai_failed' })
+    expect(await said(run.id)).toEqual(['running', 'ai_failed', null])
+    await h.event(run, { state: 'working', spentUsd: 0.4 })
+    expect(await said(run.id)).toEqual(['running', null, null])
+    await h.event(run, { state: 'working', stopReason: 'ai_limit', summary: REFUSED })
+    await h.event(run, { state: 'finished', pr: h.pr(311), summary: 'Done.' })
+    expect(await said(run.id)).toEqual(['finished', null, null])
+  })
+  test('the reason of its end takes the place of why it waited', async () => {
+    const run = await h.running(h.P.dana, (await h.newItem()).key)
+    await h.event(run, { state: 'working', stopReason: 'ai_failed', summary: REFUSED })
+    await h.event(run, { state: 'failed', summary: 'Payment required.' })
+    const [status, code, message] = await said(run.id)
+    expect([status, message]).toEqual(['failed', 'Payment required.'])
+    expect(code).not.toBe('ai_failed')
+    // what comes late from the thread changes nothing about the end
+    await h.event(run, { state: 'working', stopReason: 'ai_limit', summary: REFUSED })
+    expect((await said(run.id)).slice(1)).toEqual([code, message])
+  })
+  test('the last report of a runner from before is no reason, and neither is one that nobody knows', async () => {
+    const run = await h.running(h.P.dana, (await h.newItem()).key)
+    await h.event(run, { state: 'working', summary: 'I look at the shelf now.' })
+    expect(await said(run.id)).toEqual(['running', null, null])
+    await h.event(run, { state: 'working', stopReason: 'reason_of_next_year', summary: 'Something.' })
+    expect(await said(run.id)).toEqual(['running', null, null])
+  })
+  test('a key in the words of the provider is hidden', async () => {
+    const run = await h.running(h.P.dana, (await h.newItem()).key)
+    const key = `sk-ant-${'api03-'}${'aB3dE5gH7jK9'.repeat(8)}`
+    await h.event(run, { state: 'working', stopReason: 'ai_failed', summary: `Invalid key ${key}` })
+    const [, code, message] = await said(run.id)
+    expect(code).toBe('ai_failed')
+    expect(message).toContain('Invalid key')
+    expect(message).not.toContain(key)
+  })
+})
+
 describe('the steps go on', () => {
   test('one after the other up to the pull request: times, numbers, summaries; what they cost is what the run spent; the plan is on the item once', async () => {
     const { key } = await h.newItem()
