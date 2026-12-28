@@ -32,7 +32,7 @@ Each mitigation is built and tested in its owner issue. A threat is closed for l
 | C12 | CI/CD | GitHub Actions, the image registry, staging deploys and approved production promotion | OPS-03, OPS-02 |
 | C13 | Co-editing service | Real-time editing of spec documents (Yjs updates over WebSocket) | SPC-02 |
 | C14 | Specs MCP endpoint | `/mcp`: specs and work items for coding agents over HTTP | HND-01 |
-| C15 | Public feedback form, and the address that takes feedback from a customer's own application | The two unauthenticated ways to send feedback to a project | SAG-05, BTN-1 |
+| C15 | Public feedback form | The two unauthenticated ways to send feedback to a project: the form, and the address that takes feedback from a customer's own application | SAG-05, BTN-1 |
 | C16 | Knowledge extract service | Turns uploaded knowledge files into text for agents | SAG-02, OPS-02 |
 | C17 | Email | Notifications, invitations and sign-in mail | PLT-12 |
 | C18 | Customer's AI providers | Anthropic, OpenAI, DeepSeek and others, reached with the customer's keys or sign-ins | RUN-11 |
@@ -180,7 +180,7 @@ Each cell names the threats above that apply, or why the category does not.
 | C12 CI/CD | T11 | T6 | T21 (deploy log, OPS-03) | T11 | none: not reachable by customers | T11 |
 | C13 Co-editing service | T22 | T9, T22 | T21 (suggestions carry their source, SPC-04) | T22 | T15 | T22 |
 | C14 Specs MCP endpoint | T10 | T3 | T21 | T10 | T15 | T10 |
-| C15 Public feedback form and customers' applications | T20 | T3, T20 | none: anonymous by design, no IP stored (SAG-05, BTN-1) | T20 | T20 (daily cap) | T3 |
+| C15 Public feedback form | T20 | T3, T20 | none: anonymous by design, no IP stored (SAG-05, BTN-1) | T20 | T20 (daily cap) | T3 |
 | C16 Knowledge extract service | none: called only by platform-api | T3 | T21 | T23 | T23 | T23 |
 | C17 Email | T24 | T24 | T21 | T24 | T7 (sending caps, OPS-13) | none: sends only |
 | C18 Customer's AI providers | T25 | T3 | T21 | T4, T25 | T7 (provider quotas belong to the customer) | T25 |
