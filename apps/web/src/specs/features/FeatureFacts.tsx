@@ -25,7 +25,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { usePointsOfDocument } from '../open-points/PointsOfDocument'
 import { releasePath, releasesPath, specPath } from '../paths'
 import { codeFact, FactList, FACTS_LISTED, personFact, pointsFact, ShowAll, type T } from '../product-docs/facts'
-import { FeaturePlacesLine, liveWords, ShownForPlace, useFeaturePlaces } from '../places/FeaturePlacesPanel'
+import { FeaturePlacesLine, liveIn, liveWords, ShownForPlace, useFeaturePlaces } from '../places/FeaturePlacesPanel'
 import { utcDay } from '../retirement/model'
 import { showRetirement } from '../retirement/RetirementPanel'
 import { useVersionTimes } from '../versions/parts'
@@ -33,14 +33,19 @@ import { codePlace } from './connected-model'
 
 const RELEASES_READ = 20
 
+const RELEASE_KEYS = {
+  frozen: { one: 'specs.frame.facts.release.in', more: 'specs.frame.facts.release.inMore', many: 'specs.frame.facts.release.inMany' },
+  planned: { one: 'specs.frame.facts.release.planned', more: 'specs.frame.facts.release.plannedMore', many: 'specs.frame.facts.release.plannedMany' },
+}
+
 /** "In Release 3", or "In Release 3 and 2 more". The newest frozen one is named: a planned one may still change. */
 export function releaseWords(releases: readonly Pick<Release, 'name' | 'state'>[], hasMore: boolean, t: T): string | null {
   const first = releases.find(({ state }) => state === 'frozen') ?? releases[0]
   if (!first) return null
   const { name } = first
-  const [is, count] = [first.state === 'frozen' ? 'in' : 'planned', releases.length - 1]
-  if (count === 0) return t(`specs.frame.facts.release.${is}`, { name })
-  return t(hasMore ? `specs.frame.facts.release.${is}Many` : `specs.frame.facts.release.${is}More`, { name, count, formatted: formatNumber(count) })
+  const count = releases.length - 1
+  const keys = RELEASE_KEYS[first.state === 'frozen' ? 'frozen' : 'planned']
+  return t(count === 0 ? keys.one : hasMore ? keys.many : keys.more, { name, count, formatted: formatNumber(count) })
 }
 
 /** What stands of its way out of the product. */
@@ -84,6 +89,7 @@ export function FeatureFacts({ client, orgId, orgSlug, project, document, retire
   const retiring = retirementWords(document.retiredAt, retirement, day, t)
   const [specs, codeLinks, codeCount] = connected.status === 'ready' ? [connected.value.specs.filter(({ state }) => state === 'open'), connected.value.codeLinks, connected.value.counts.codeLinks] : [[], [], 0]
   const inReleases = releases.status === 'ready' && releases.value ? releases.value : null
+  const released = inReleases && releaseWords(inReleases.items, inReleases.nextCursor !== null, t)
   const counts = rules && markedCounts(rules)
   const isReading = connected.status === 'loading' || releases.status === 'loading' || looked.state.status === 'loading' || places.isReading || points.isReading || inside.isReading
 
@@ -104,7 +110,7 @@ export function FeatureFacts({ client, orgId, orgSlug, project, document, retire
       id: 'places',
       words: liveWords(places.answer, t),
       label: t('specs.frame.facts.label.places'),
-      details: <FeaturePlacesLine orgSlug={orgSlug} projectKey={project.key} answer={places.answer} chosen={places.chosen} onChoose={places.choose} />,
+      details: <div data-feature-places={liveIn(places.answer)}><FeaturePlacesLine orgSlug={orgSlug} projectKey={project.key} answer={places.answer} chosen={places.chosen} onChoose={places.choose} /></div>,
     },
     specs.length > 0 && {
       id: 'specs',
@@ -116,9 +122,9 @@ export function FeatureFacts({ client, orgId, orgSlug, project, document, retire
         </FactList>
       ),
     },
-    inReleases !== null && inReleases.items.length > 0 && {
+    inReleases !== null && released !== null && {
       id: 'releases',
-      words: releaseWords(inReleases.items, inReleases.nextCursor !== null, t),
+      words: released,
       label: t('specs.frame.facts.label.releases'),
       details: (
         <FactList more={(inReleases.items.length > FACTS_LISTED || inReleases.nextCursor !== null) && <ShellLink href={releasesPath(orgSlug, project.key)} className={LINK} data-fact-releases="">{t('specs.frame.facts.release.all')}</ShellLink>}>

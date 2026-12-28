@@ -83,6 +83,9 @@ const PAGES: Record<string, Row> = {
   'feature': { path: '/features/saved-basket', content: PROJECT_PAPER, reached: ['first', 'controls'], today: { wide: [538, 67], laptop: [570, 67], phone: [818, 36] } },
   'design document': { path: '/design/checkout-service', content: PROJECT_PAPER, reached: ['first', 'controls'], today: { wide: [397, 37], laptop: [444, 37], phone: [668, 23] } },
   'product document': { path: '/product/who-buys-here', content: PROJECT_PAPER, reached: ['first', 'controls'], today: { wide: [514, 48], laptop: [512, 47], phone: [800, 28] } },
+  'skill': { path: '/skills/get-started', content: PROJECT_PAPER, reached: ['first', 'controls'], today: { wide: [445, 42], laptop: [445, 41], phone: [609, 24] } },
+  // PGE-5: a component is read in the paper of a document, and what it says begins with its name
+  'component of the design': { path: '/design/components/Checkout', content: '.frame-column', reached: ['first', 'controls'], today: { wide: [255, 22], laptop: [255, 21], phone: [327, 12] } },
   'knowledge file': { path: shop => `/knowledge/${shop.files[0]}`, content: DOCUMENT, reached: ['first', 'controls'], today: { wide: [251, 9], laptop: [251, 9], phone: [233, 6] } },
   // The pages of one thing
   'board': { path: '/items/board', content: '[data-board-region]', today: { wide: [398, 35], laptop: [398, 35], phone: [836, 28] } },

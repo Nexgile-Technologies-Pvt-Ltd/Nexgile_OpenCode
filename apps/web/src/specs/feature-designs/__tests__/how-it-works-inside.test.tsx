@@ -83,7 +83,7 @@ describe('on the page of the design', () => {
   test('it names the feature and leads to it', () => {
     const html = render(view(designOf(), { on: 'design' }))
     expect(html).toContain('href="/o/acme/specs/SHOP/features/saved-basket"')
-    expect(textOf(html)).toContain('How this feature works inside: Saved basket')
+    expect(textOf(html)).toContain('Saved basket')
     expect(html).not.toContain('data-feature-design-link')
   })
   test('names are text, whatever is in them', () => {

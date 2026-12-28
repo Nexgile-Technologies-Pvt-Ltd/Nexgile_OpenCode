@@ -19,7 +19,7 @@
  * OLD-3: what an agent said that read the rule beside its code (RuleCode.tsx).
  * OLD-4: what an old handbook says otherwise (old-specs/RuleHandbook.tsx).
  */
-import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -329,8 +329,8 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
       return
     }
     opened.current = selected.seq
-    item?.scrollIntoView({ block: 'nearest' })
-    item?.focus({ preventScroll: true })
+    // soon: the tab that the panel stands in may be about to open, and nothing in a closed one takes the focus
+    if (item) focusSoon(() => item)
   }, [selected, ready, filter, onlyNotConfirmed])
 
   const key = projectKeyOfPage()

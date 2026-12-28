@@ -61,6 +61,8 @@ async function openProjectDoc(page: Page, team: SpecsTeam, key: string, name: st
   await page.goto(`${specsPaths.project(team.orgSlug, key)}/product/${name}`)
   await expect(page.locator(`[data-project-doc="${name}"]`)).toBeVisible()
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  // the pages of before open with it
+  await openPanel(page, 'front-matter')
 }
 
 const panel = (page: Page) => page.locator('[data-front-matter-panel]')
@@ -77,7 +79,6 @@ test('the Front matter tab: File match keeps unknown keys and comments; Auto nee
   const doc = await projectDoc(team, project.id, 'tech', OWNED)
 
   await openProjectDoc(page, team, 'PD', 'tech')
-  await openPanel(page, 'front-matter')
   await expect(page.locator('[data-side-panel-body="front-matter"]')).toBeVisible()
   await expect(panel(page)).toHaveAttribute('data-front-matter-access', 'edit')
   await expect(field(page, 'inclusion')).toHaveValue('always')

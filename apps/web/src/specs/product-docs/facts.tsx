@@ -65,7 +65,7 @@ export function personFact(of: Omit<Parameters<typeof LookedAfterLine>[0], 'isFa
   return {
     id: 'person',
     words: !person ? t('specs.frame.facts.person.nobody') : person.userId !== null && person.userId === me ? t('specs.frame.facts.person.you') : t('specs.frame.facts.person.other', { name: person.name ?? t('specs.members.unnamed') }),
-    label: t('specs.differences.lookedAfter.label'),
+    label: t('specs.frame.facts.label.person'),
     details: <LookedAfterLine {...of} isFact />,
   }
 }

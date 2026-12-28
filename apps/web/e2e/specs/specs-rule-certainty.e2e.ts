@@ -21,6 +21,7 @@ import { stack } from '../support/stack.ts'
 import { en } from '../support/session-checks.ts'
 import { editorContent, seedDocument, selectText, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, apiTokenOf, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openFacts } from './support/facts.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -107,6 +108,7 @@ test('RUL-2: read, concluded and confirmed: an agent cannot confirm, a person do
 
     // on the open page of the Viewer: a symbol and a word after each rule, and the numbers above the text
     await expect(marks(viewer)).toHaveText(['● read', '○ no evidence', '≈ concluded'], { timeout: 20_000 })
+    await openFacts(viewer)
     await expect(countLine(viewer)).toHaveText(counted(1, 1, 0, 1))
     // what a screen reader hears is the sentence, not the symbol
     await expect(viewer.getByRole('button', { name: `${en('specs.rules.certainty.concludedSentence')}. Show the rule`, exact: true })).toBeVisible()
@@ -131,8 +133,10 @@ test('RUL-2: read, concluded and confirmed: an agent cannot confirm, a person do
 
     // the same numbers in the document, in the tab, for the Viewer, on the home, in the API and for the agent
     const numbers = counted(1, 0, 1, 1)
+    await openFacts(editor)
     await expect(countLine(editor)).toHaveText(numbers)
     await expect(editor.locator('[data-rules-counts]')).toHaveText(numbers)
+    await openFacts(viewer)
     await expect(countLine(viewer)).toHaveText(numbers, { timeout: 15_000 })
     await expect(marks(viewer)).toHaveText(['● read', '○ no evidence', '✓ confirmed'])
     const listed = await owner.call('specs.featureRules.list', { params: { orgId, documentId: feature.id } })
@@ -161,6 +165,7 @@ test('RUL-2: read, concluded and confirmed: an agent cannot confirm, a person do
   await confirmButton(editor, 'REQ-REF-002').press('Enter')
   await expect(editor.locator('[data-rules-none]')).toHaveText(en('specs.rules.filter.none.notConfirmed'), { timeout: 10_000 })
   await expect(only).toBeFocused()
+  await openFacts(editor)
   await expect(countLine(editor)).toHaveText(counted(0, 0, 3))
   await editor.keyboard.press('Space')
   await expect.poll(() => shownRefs(editor)).toEqual(['REQ-REF-001', 'REQ-REF-002', 'REQ-REF-003'])
@@ -173,18 +178,21 @@ test('RUL-2: read, concluded and confirmed: an agent cannot confirm, a person do
   await typeOver('possible for', 'POSSIBLE for')
   await expect.poll(() => storedMarkdown(team, feature.id), { timeout: 15_000 }).toContain('A refund is POSSIBLE for 14 days.')
   await expect(ruleOf(editor, 'REQ-REF-002')).toContainText('POSSIBLE', { timeout: 15_000 })
+  await openFacts(editor)
   await expect(countLine(editor)).toHaveText(counted(0, 0, 3))
   await typeOver('14 days', '30 days')
   const reworded = ruleOf(editor, 'REQ-REF-002')
   await expect(reworded.locator('[data-rule-confirmed="earlier"]')).toContainText(en('specs.rules.confirm.earlier'), { timeout: 20_000 })
   await expect(reworded.locator('[data-rule-confirmed-text]')).toContainText('14 days')
   await expect(reworded.locator('[data-rule-certainty]')).toHaveAttribute('data-rule-certainty', 'without_evidence')
+  await openFacts(editor)
   await expect(countLine(editor)).toHaveText(counted(0, 0, 2, 1))
   await expectNoSeriousViolations(editor, { include: '[data-rules]' })
   // taken back: the rule is what the code says of it again
   await confirmButton(editor, 'REQ-REF-001').press('Enter')
   await expect(ruleOf(editor, 'REQ-REF-001').locator('[data-rule-certainty]')).toHaveAttribute('data-rule-certainty', 'read', { timeout: 10_000 })
   await expect(confirmButton(editor, 'REQ-REF-001')).toHaveText(en('specs.rules.confirm.action'))
+  await openFacts(editor)
   await expect(countLine(editor)).toHaveText(counted(1, 0, 1, 1))
 
   // a narrow page: nothing sticks out

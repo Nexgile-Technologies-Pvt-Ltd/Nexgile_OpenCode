@@ -5,6 +5,7 @@
  */
 import { useTranslation } from 'react-i18next'
 import type { DocumentLink, ProjectDocumentSummary, SkillSummary, SpecProjectDetail } from '@nexgile/platform-client'
+import type { SteeringInclusion } from '@nexgile/spec-model/steering/types'
 import { useSession } from '../../shell/session'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK_ACTION } from '../components/specs-styles'
@@ -37,12 +38,19 @@ export const linkPlace = (link: Pick<DocumentLink, 'href' | 'targetPath' | 'repo
   return link.lineTo === null || link.lineTo === link.lineFrom ? `${path}:${link.lineFrom}` : `${path}:${link.lineFrom}-${link.lineTo}`
 }
 
+const READ_KEYS: Record<SteeringInclusion, string> = {
+  always: 'specs.frame.facts.read.always',
+  fileMatch: 'specs.frame.facts.read.fileMatch',
+  manual: 'specs.frame.facts.read.manual',
+  auto: 'specs.frame.facts.read.auto',
+}
+
 /** When the agent reads a product or steering page. */
 function readFact({ frontMatter }: ProjectDocFactsProps['document'], t: T): Fact {
   const { inclusion, fileMatchPattern, description } = frontMatter
   return {
     id: 'read',
-    words: t(`specs.frame.facts.read.${inclusion}`),
+    words: t(READ_KEYS[inclusion]),
     label: t('specs.frame.facts.label.read'),
     details: (
       <div className="flex min-w-0 flex-col items-start gap-1">

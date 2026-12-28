@@ -19,7 +19,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
-import { editorContent, seedDocuments } from './support/spec-editor.ts'
+import { caretAtEndOf, editorContent, seedDocuments, untilStored } from './support/spec-editor.ts'
 
 const EDDIE = 'editor@acme.test'
 const VICTOR = 'viewer@acme.test'
@@ -42,6 +42,7 @@ const placeLine = (page: Page) => page.locator('[data-place-line]')
 const entry = (page: Page, marker: string) => page.locator('[data-page-bar-entries]').locator(marker)
 const dialog = (page: Page, name: string) => page.locator(`[data-settings-dialog="${name}"]`)
 const inTree = (page: Page, name: string) => page.locator('.document-tree a').filter({ hasText: name })
+const row = (page: Page, name: string) => page.getByRole('treeitem', { name, exact: true })
 const codeRows = (page: Page) => page.locator('[data-side-section="design-docs.links"] [data-link-row]')
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const openMenu = (page: Page) => page.locator('[data-page-bar-menu]').click()
@@ -126,18 +127,18 @@ test('one of each is opened with the tree, Back and Forward lead through them, a
     await expect(bar(page).locator('[data-bar-part="title"]')).toHaveText(name)
     await expect(ready(page)).toBeVisible()
   }
+  await open('Who buys here', paths.product)
   await open('Checkout service', paths.design)
   await expect(placeLine(page)).toContainText(en('specs.tree.designs'))
   await expect(placeLine(page)).toContainText(en('specs.designDocs.scope.service'))
-  await open('Who buys here', paths.product)
   await page.goBack()
-  await expect(bar(page).locator('[data-bar-part="title"]')).toHaveText('Checkout service')
-  await page.goForward()
   await expect(bar(page).locator('[data-bar-part="title"]')).toHaveText('Who buys here')
+  await page.goForward()
+  await expect(bar(page).locator('[data-bar-part="title"]')).toHaveText('Checkout service')
 
   // beside a skill stand the skills
   await openShown(page, team, paths.skill, ready(page))
-  await expect(inTree(page, 'Browser tests')).toHaveAttribute('aria-current', 'page')
+  await expect(row(page, 'Browser tests')).toHaveAttribute('aria-current', 'page')
   await expect(inTree(page, 'Saved basket')).toHaveCount(0)
   await placeLine(page).getByRole('link').click()
   await expect(page).toHaveURL(/\/skills$/)
@@ -170,7 +171,7 @@ test('the facts of a feature are one line, and a press opens them: three release
   await expect(facts(page)).toHaveAttribute('data-facts-line', 'closed')
   await expect(fact(page, 'releases')).toHaveText(en('specs.frame.facts.release.inMore_other', { name: 'Autumn', formatted: '2' }))
   await expect(fact(page, 'specs')).toHaveText(en('specs.frame.facts.specs_one', { formatted: '1' }))
-  await expect(fact(page, 'person')).toHaveText(en('specs.frame.facts.person.nobody'))
+  await expect(fact(page, 'person')).toHaveText(en('specs.frame.facts.person.you'))
   await expect(facts(page).locator('button')).toHaveCount(1)
   // nothing of it is written into the text
   await expect(editorContent(page).locator('input, select, textarea')).toHaveCount(0)
@@ -191,12 +192,15 @@ test('the facts of a feature are one line, and a press opens them: three release
   await expect(page.locator('[data-facts]')).toHaveCount(0)
   await expect(facts(page).locator('[data-facts-open]')).toBeFocused()
 
-  // a Viewer reads the same, and nobody asks them to choose somebody
+  // a Viewer reads the same with the name of the person, and is not asked to choose another
   const { page: viewer } = team.people[VICTOR]!
   await viewer.setViewportSize(DESK)
   await openShown(viewer, team, paths.feature, ready(viewer))
   await expect(fact(viewer, 'releases')).toBeVisible()
-  await expect(fact(viewer, 'person')).toHaveCount(0)
+  await expect(fact(viewer, 'person')).toHaveText(en('specs.frame.facts.person.other', { name: 'Olivia Owner' }))
+  await facts(viewer).locator('[data-facts-open]').click()
+  await expect(details(viewer, 'person')).toBeVisible()
+  await expect(details(viewer, 'person').locator('button')).toHaveCount(0)
 })
 
 test('a design with 60 places in the code: what is gone stands first, and a check that runs or failed is a line under "Code"', async ({ page, browser, specsTeam, consoleGuard }) => {
@@ -206,9 +210,9 @@ test('a design with 60 places in the code: what is gone stands first, and a chec
   await page.setViewportSize(DESK)
   // what a check of the repository found, which this project does not have
   let check: Record<string, unknown> = {}
-  let asked = 0
+  const asked = new Set<string | undefined>()
   await page.route(`**/documents/${documents.design.id}/links/check`, async (route) => {
-    asked += 1
+    asked.add(route.request().headers()['idempotency-key'])
     await new Promise((resolve) => setTimeout(resolve, 3_000))
     await route.fulfill({ status: 503, json: { error: { code: 'temporarily_unavailable', message: 'later' } } })
   })
@@ -250,7 +254,7 @@ test('a design with 60 places in the code: what is gone stands first, and a chec
   await expect(again).toBeDisabled()
   expect(await placesOf(page), 'while a check runs').toEqual(before)
   await expect(section.getByRole('alert')).toBeVisible({ timeout: 15_000 })
-  expect(asked).toBe(1)
+  expect(asked.size, 'the presses that reached the server').toBe(1)
   // one that failed, one that never ran, and checks that are paused: a line there, and nothing above the text
   for (const [state, more] of [['github_unavailable', { error: 'github_unavailable' }], ['never', { checkedAt: null, commitSha: null, attemptedAt: null }], ['paused', { paused: true }]] as const) {
     check = more
@@ -284,7 +288,7 @@ test('a product page: the line says when the agent reads it, and the front matte
 test('a skill: its long description is one line, its tree lists the skills, and rename, publish and delete are in the menu', async ({ page, browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, TEAM)
-  const { paths } = await shop(team)
+  const { client, params, paths } = await shop(team)
   await page.setViewportSize(DESK)
   await openShown(page, team, paths.skill, ready(page))
   await expect(fact(page, 'description')).toContainText('Use when a page of the shop is tested')
@@ -302,16 +306,23 @@ test('a skill: its long description is one line, its tree lists the skills, and 
   await dialog(page, 'rename-skill').locator('[data-rename-skill-name]').fill('shop-tests')
   await dialog(page, 'rename-skill').locator('[data-rename-skill-save]').dblclick()
   await expect(page).toHaveURL(/\/skills\/shop-tests$/)
-  await expect(inTree(page, 'Tests of the shop')).toHaveAttribute('aria-current', 'page')
+  await expect(row(page, 'Tests of the shop')).toHaveAttribute('aria-current', 'page')
 
   // the tree: an area is closed and open again with the keys, the search finds by what a skill is for
   await page.locator('[data-tree-filter-button]').click()
   await page.locator('[data-tree-search]').fill('click through')
   await expect(page.locator('.document-tree a')).toHaveCount(1)
-  await page.locator('[data-tree-search]').fill('no such words')
+  await page.locator('[data-tree-search]').fill('zanzibar')
   await expect(page.locator('.document-tree a')).toHaveCount(0)
   await expect(page.getByText(en('specs.tree.nothingFound'))).toBeVisible()
   await page.locator('[data-tree-filter-button]').click()
+
+  // one of the three that say how to write is renamed, and never deleted
+  const rules = (await client.call('specs.skills.list', { params })).items.find((one) => one.protected)!
+  await openShown(page, team, paths.skill.replace('browser-tests', rules.name), ready(page))
+  await openMenu(page)
+  await expect(entry(page, '[data-item-rename="skill"]')).toBeVisible()
+  await expect(entry(page, '[data-item-delete]')).toHaveCount(0)
 
   // who only reads finds none of it
   const { page: viewer } = team.people[VICTOR]!
@@ -366,7 +377,7 @@ for (const width of [390, 320]) {
   test(`a phone of ${width} pixels: nothing is wider, and what is pressed is high enough for a thumb`, async ({ browser, specsTeam }) => {
     test.setTimeout(240_000)
     const team = await specsTeam(browser, TEAM)
-    const { paths } = await shop(team)
+    const { paths, documents } = await shop(team)
     const context = await browser.newContext({ storageState: await team.owner.page.context().storageState(), viewport: { width, height: 844 }, hasTouch: true, isMobile: true, colorScheme: width === 320 ? 'dark' : 'light' })
     const page = await context.newPage()
     for (const kind of ['feature', 'design', 'product', 'skill'] as const) {
@@ -383,7 +394,19 @@ for (const width of [390, 320]) {
       await showTab(page, 'connections')
       expect(await sideways(page), `${kind}, Connections`).toBe(0)
       await expectNoSeriousViolations(page)
+      await page.locator('[data-frame-close-panel]').tap()
     }
+    // a design is linked with the menu, and what is typed on the phone is kept
+    await openShown(page, team, paths.design, ready(page))
+    await openMenu(page)
+    await entry(page, '[data-document-action="design-docs.link-design"]').tap()
+    await expect(page.locator('[data-link-picker]')).toHaveAttribute('data-link-picker', 'design')
+    expect(await sideways(page), 'with the picker').toBe(0)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('[data-link-picker]')).toHaveCount(0)
+    await caretAtEndOf(page, 'Checkout service')
+    await page.keyboard.type(' two')
+    await untilStored(team, documents.design.id, (markdown) => markdown.includes('# Checkout service two'), 'the title written on the phone')
     await context.close()
   })
 }

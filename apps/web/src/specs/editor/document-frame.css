@@ -842,8 +842,8 @@
 }
 
 /* The same words are the first line of the text: that one is the name */
-.document-name.sr-only ~ * .spec-editor .spec-editor-content > :is(h1:first-child, .spec-under-title:first-child + h1, .spec-front-matter:first-child + h1, .spec-under-title:first-child + .spec-front-matter + h1) {
-  margin-block-end: 1rem;
+[data-document-name].sr-only ~ * .spec-editor .spec-editor-content > :is(h1:first-child, .spec-under-title:first-child + h1, .spec-front-matter:first-child + h1, .spec-under-title:first-child + .spec-front-matter + h1) {
+  margin-block: 0 1rem;
   font-size: 1.75rem;
   font-weight: 650;
   line-height: 1.2;
@@ -898,7 +898,7 @@
     white-space: nowrap;
 
     &:not(:last-child)::after { white-space: pre; content: " · "; content: " · " / ", "; }
-    &[data-tone=warning] { color: var(--warning-text); font-weight: 600; }
+    &[data-tone=warning] { color: var(--info-text); font-weight: 600; }
   }
   & > .facts-wait { animation: facts-wait 0s .6s both; }
   & > dl {
@@ -910,9 +910,14 @@
     border: 1px solid var(--border);
     border-radius: .625rem;
 
-    & > div { display: flex; min-width: 0; flex-wrap: wrap; gap: .125rem 1rem; }
-    & dt { flex: 0 0 8.5rem; color: var(--text-secondary); }
+    & > div { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: .125rem 1rem; }
+    & dt {
+      flex: 0 0 8.5rem;
+      color: var(--text-secondary);
+      @media (width < 40rem) { flex-basis: 100%; }
+    }
     & dd { min-width: min(100%, 14rem); flex: 1 1 14rem; margin: 0; overflow-wrap: anywhere; }
+    & dd a { display: inline-block; max-width: 100%; padding-block: .25rem; }
   }
 }
 /* Nobody reads that something is read while it takes no time */

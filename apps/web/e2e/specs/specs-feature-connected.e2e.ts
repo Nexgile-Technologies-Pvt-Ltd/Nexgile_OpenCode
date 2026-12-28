@@ -17,7 +17,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { editorContent, seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { openPanel } from './support/side-panel.ts'
+import { isNewPage, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -166,7 +166,7 @@ test('DOC-6: the Checkout feature’s Connected tab lists its two specs, their d
   // 320 px: the tab fits
   await viewer.setViewportSize({ width: 320, height: 800 })
   await expect(panel(viewer).or(tab(viewer))).not.toHaveCount(0)
-  if (await tab(viewer).isVisible()) await openPanel(viewer, 'feature-connected')
+  if ((await isNewPage(viewer)) || (await tab(viewer).isVisible())) await openPanel(viewer, 'feature-connected')
   await expect(panel(viewer)).toBeVisible()
   expect(await viewer.evaluate(() => document.documentElement.scrollWidth <= 320)).toBe(true)
   await panel(viewer).screenshot({ path: test.info().outputPath('connected-320.png') })

@@ -39,8 +39,9 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
 import { dragOnto } from './support/drag.ts'
+import { expectFile } from './support/facts.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
+import { isNewPage, openPanel, showTab, SIDE_PANEL } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -126,7 +127,7 @@ test('an Editor creates "Checkout", links "Saved cards" to it in New spec, finis
   await dialog.locator('[data-create-feature]').dblclick()
   await expect(editor).toHaveURL(/\/specs\/SHOP\/features\/checkout$/)
   await expect(editor.locator('[data-project-doc="checkout"]')).toHaveAttribute('data-project-doc-kind', 'feature')
-  await expect(editor.locator('[data-project-doc="checkout"]')).toContainText('.nexgile/features/checkout.md')
+  await expectFile(editor, 'checkout', '.nexgile/features/checkout.md')
   await expectOpenTab(editor, 'features')
   await expect(editor.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   const made = await features(team, project.id)
@@ -160,7 +161,8 @@ test('an Editor creates "Checkout", links "Saved cards" to it in New spec, finis
 
   // New spec offers the project's features: "Saved cards", Quick Spec, changes Checkout
   await goToProjectTab(editor, 'specs')
-  await editor.getByRole('button', { name: en('specs.project.specs.newSpec') }).click()
+  // an empty project of the new screens says what a requirement page is, and has its own word for it
+  await editor.getByRole('button', { name: en('specs.project.specs.newSpec') }).or(editor.getByRole('button', { name: en('specs.help.empty.requirements.write') })).click()
   const newSpec = editor.locator('[data-settings-dialog="new-spec"]')
   await newSpec.getByLabel(en('specs.project.newSpec.name'), { exact: true }).fill('Saved cards')
   await newSpec.getByRole('radio', { name: new RegExp(`^${escape(en('specs.flow.quick'))}`) }).click()
@@ -177,6 +179,7 @@ test('an Editor creates "Checkout", links "Saved cards" to it in New spec, finis
   const header = editor.locator('[data-spec-features-field]')
   await expect(header.locator('[data-spec-feature="checkout"]')).toHaveText('Checkout')
   await expect(header.locator('[data-spec-feature]')).toHaveCount(1)
+  await showTab(editor, 'connections') // on the new screens they stand there, not in a header
   await expectNoSeriousViolations(editor, { include: '[data-spec-features-field]' })
   await header.locator('[data-spec-features-edit]').click()
   const edit = editor.locator('[data-settings-dialog="spec-features"]')
@@ -248,6 +251,7 @@ test('an Editor creates "Checkout", links "Saved cards" to it in New spec, finis
   await viewer.goto(specsPaths.spec(team.orgSlug, 'SHOP', 'saved-cards'))
   await expect(viewer.locator('[data-spec-features-field] [data-spec-feature]')).toHaveCount(2)
   await expect(viewer.locator('[data-spec-features-edit]')).toHaveCount(0)
+  await showTab(viewer, 'connections')
   // a feature's link in the header opens the feature
   await viewer.locator('[data-spec-feature="payments"]').click()
   await expect(viewer).toHaveURL(/\/specs\/SHOP\/features\/payments$/)
@@ -469,6 +473,22 @@ test('DOC-2.2: the feature tree: drag and Alt+arrows nest "Saved cards" under "C
   await row(mia, 'checkout').locator('a').click()
   await expect(mia).toHaveURL(/\/specs\/TREE\/features\/checkout$/)
   await expect(mia.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  if (await isNewPage(mia)) {
+    // the tree of the new screens has the requirements beside each document, and what is open on it (`specs-document-tree`, `specs-one-page`)
+    const inTree = (name: RegExp) => mia.locator('.document-tree').getByRole('treeitem', { name })
+    await mia.setViewportSize({ width: 1440, height: 900 }) // room for the tree, the text and the panel
+    await expect(inTree(/^Checkout\b/)).toHaveAttribute('aria-current', 'page')
+    await openPanel(mia, 'comments')
+    await mia.locator(`[data-comment-thread-item="${thread.id}"] button`).first().click()
+    await mia.goto(featuresPage(team, 'TREE'))
+    await expect(row(mia, 'checkout')).toBeVisible()
+    await expect(row(mia, 'checkout')).not.toHaveAttribute('data-unread', /.*/)
+    await mia.goto(specsPaths.spec(team.orgSlug, 'TREE', payByLink.slug))
+    await expect(inTree(/^Pay by link\b/)).toHaveAttribute('aria-current', 'page')
+    await inTree(/^Search\b/).getByRole('link').click()
+    await expect(mia).toHaveURL(/\/specs\/TREE\/features\/search$/)
+    return
+  }
   const rail = mia.locator('[data-with-feature-navigator="rail"] nav')
   await expect(rail.locator('[data-feature-row="checkout"]')).toHaveAttribute('aria-current', 'page')
   await expect(rail.locator('[data-feature-row="checkout"]')).toHaveAttribute('data-unread', '1')

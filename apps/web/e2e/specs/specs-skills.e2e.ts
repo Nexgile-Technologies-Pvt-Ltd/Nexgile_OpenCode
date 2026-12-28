@@ -44,6 +44,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
+import { expectFile } from './support/facts.ts'
 import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { canAdd, doWithSkill, openAdd, openSkillOf, saysRules, skillDeeds, skillRow } from './support/skills-page.ts'
@@ -112,7 +113,7 @@ test('an Editor creates "Write API errors" in Design; it opens in the editor; tw
   await dialog.locator('[data-create-skill]').dblclick()
   await expect(editor).toHaveURL(/\/specs\/SK\/skills\/write-api-errors$/)
   await expect(editor.locator('[data-project-doc="write-api-errors"]')).toHaveAttribute('data-project-doc-kind', 'skill')
-  await expect(editor.locator('[data-project-doc="write-api-errors"]')).toContainText('.nexgile/skills/write-api-errors/SKILL.md')
+  await expectFile(editor, 'write-api-errors', '.nexgile/skills/write-api-errors/SKILL.md')
   await expectOpenTab(editor, 'skills')
   await expect(editor.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   const listed = await skills(team, project.id)

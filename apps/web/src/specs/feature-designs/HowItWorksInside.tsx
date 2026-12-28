@@ -6,7 +6,7 @@
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { LoaderCircle, Workflow } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
 import type { FeatureDesign, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -69,7 +69,7 @@ export function useWorksInside({ client, orgId, orgSlug, project, featureId, on 
       id: 'inside',
       words: insideWords(design, on, t),
       isWarning: design.state === 'behind',
-      label: t('specs.featureDesigns.link'),
+      label: t(on === 'design' ? 'specs.frame.facts.label.feature' : 'specs.featureDesigns.link'),
       details: (
         <>
           <HowItWorksInsideView
@@ -100,11 +100,20 @@ export function useWorksInside({ client, orgId, orgSlug, project, featureId, on 
   }
 }
 
+const INSIDE_KEYS: Record<FeatureDesign['state'], string> = {
+  none: 'specs.frame.facts.inside.none',
+  empty: 'specs.frame.facts.inside.empty',
+  running: 'specs.frame.facts.inside.running',
+  suggested: 'specs.frame.facts.inside.suggested',
+  behind: 'specs.frame.facts.inside.behind',
+  up_to_date: 'specs.frame.facts.inside.up_to_date',
+}
+
 /** What the line says of it: on the page of the design whose it is, and on both how new it is. */
 export function insideWords(design: Pick<FeatureDesign, 'state' | 'suggestions' | 'featureTitle'>, on: 'feature' | 'design', t: T): string {
   const { state, suggestions: count, featureTitle: title } = design
   if (on === 'design') return t(state === 'behind' ? 'specs.frame.facts.inside.ofBehind' : 'specs.frame.facts.inside.of', { title })
-  return t(`specs.frame.facts.inside.${state}`, { count, formatted: formatNumber(count) })
+  return t(INSIDE_KEYS[state], { count, formatted: formatNumber(count) })
 }
 
 /** The card that asks to bring the design up to date. `problem`: why the agent did not begin when somebody pressed it. */
@@ -154,18 +163,11 @@ export function HowItWorksInsideView({ orgSlug, projectKey, design, on, mayWrite
   return (
     <section aria-label={t('specs.featureDesigns.region')} className="flex min-w-0 flex-col gap-2 text-label-sm" data-feature-design={design.state}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="flex min-w-0 items-center gap-2">
-          <Workflow aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          {on === 'design' ? (
-            <span className="min-w-0 wrap-anywhere">
-              {t('specs.featureDesigns.ofFeature')} <ShellLink href={featurePath(orgSlug, projectKey, design.featureName)} className={LINK} data-feature-design-feature="">{design.featureTitle}</ShellLink>
-            </span>
-          ) : design.design ? (
-            <ShellLink href={designDocPath(orgSlug, projectKey, design.design.name)} className={LINK} data-feature-design-link="">{t('specs.featureDesigns.link')}</ShellLink>
-          ) : (
-            <span className="font-medium">{t('specs.featureDesigns.link')}</span>
-          )}
-        </span>
+        {on === 'design' ? (
+          <ShellLink href={featurePath(orgSlug, projectKey, design.featureName)} className={`min-w-0 wrap-anywhere ${LINK}`} data-feature-design-feature="">{design.featureTitle}</ShellLink>
+        ) : (
+          design.design && <ShellLink href={designDocPath(orgSlug, projectKey, design.design.name)} className={`min-w-0 wrap-anywhere ${LINK}`} data-feature-design-link="">{design.design.title}</ShellLink>
+        )}
         <span role="status" className="flex min-w-0 items-center gap-1.5 text-foreground/70" data-feature-design-state="">
           {design.state === 'running' && <LoaderCircle aria-hidden="true" className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" />}
           {t(line.key, line.values)}
