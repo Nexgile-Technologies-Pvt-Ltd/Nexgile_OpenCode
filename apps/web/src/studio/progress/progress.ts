@@ -1,12 +1,12 @@
 /** The five steps of a project in words (docs/agents/projects.md, "The five steps"), and what is read for them. */
 import type { TFunction } from 'i18next'
-import { useCallback, useEffect } from 'react'
+import { useCallback } from 'react'
 import { STUDIO_STEPS, type StudioProgress, type StudioProgressList, type StudioStep } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import type { StudioClient } from '../home-store'
 import type { ProjectView } from '../paths'
 import type { Answer } from '../changes/use-read'
-import { useKept } from '../tests/use-kept'
+import { useKeptFresh } from '../tests/use-kept'
 
 /** Where each step is done. The other views of a project help with all of them (`ALSO_VIEWS`), or are about the project itself (`MENU_VIEWS`). */
 export const STEP_VIEWS: Readonly<Record<StudioStep, ProjectView>> = { procedure: 'picture', rules: 'map', try: 'try', tests: 'tests', release: 'releases' }
@@ -59,11 +59,5 @@ export function useProgress(client: StudioClient, orgId: string, { project, vers
     // eslint-disable-next-line react-hooks/exhaustive-deps -- another version or another view is a reason to look again
     [client, orgId, project, version, place],
   )
-  const answer = useKept(read)
-  const { again } = answer
-  useEffect(() => {
-    window.addEventListener('focus', again)
-    return () => window.removeEventListener('focus', again)
-  }, [again])
-  return answer
+  return useKeptFresh(read)
 }

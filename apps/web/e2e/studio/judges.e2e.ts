@@ -317,6 +317,57 @@ test('two people change the same judge: the second one is told, keeps the words,
   await admin.dispose()
 })
 
+test('Back and Forward, two tabs, two presses at once, and a sign-in that ends while a form is filled in', async ({ page, org, browser, consoleGuard }) => {
+  consoleGuard.allow(/status of (401|409)/)
+  const project = await makeProject(page.request, org, 'Refund a customer', FILES)
+  const { judge } = await makeJudge(page.request, org)
+  await page.goto(judgesPath(org, project))
+  await isShown(page)
+  await line(page, judge.id).getByRole('link').first().click()
+  await expect(part(page, 'judge')).toContainText(COMPLETE.title)
+  await page.goBack()
+  await expect(part(page, 'judge')).toHaveCount(0)
+  await page.goForward()
+  await expect(part(page, 'judge')).toContainText(COMPLETE.title)
+
+  // Two tabs turn it on at the same moment: it happens once, and both show the same
+  const tab = await page.context().newPage()
+  await tab.goto(judgesPath(org, project))
+  await isShown(tab)
+  await Promise.all([page, tab].map((one) => toggle(one, judge.name).click()))
+  await tab.bringToFront()
+  for (const one of [page, tab]) {
+    await one.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(toggle(one, judge.name)).toBeChecked()
+  }
+  const { files, version } = await filesOf(page.request, org, project)
+  expect(version, 'two presses at once are one version').toBe(2)
+  expect(files.filter(({ path }) => path === `judges/${judge.name}.yaml`)).toHaveLength(1)
+  // Another version that one tab made stands in the other one when the person comes back to it
+  await writeJudge(page.request, org, judge.id, 1, { ...COMPLETE, question: 'Asked more clearly in the other tab.' })
+  await tab.close()
+  await page.bringToFront()
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(part(page, 'judge').getByLabel('Question to the judge')).toHaveValue('Asked more clearly in the other tab.')
+
+  // A sign-in of its own, so that its end is not the end of the one that the other tests use
+  const theirs = await (await browser.newContext()).newPage()
+  const form = judgesPath(org, project, { judge: 'new' })
+  await signInAs(theirs, org.owner.email, form, { fresh: true })
+  await theirs.goto(form)
+  const fields = part(theirs, 'new')
+  await fields.getByLabel('Title').fill('Says what comes next')
+  await fields.getByLabel('Question to the judge').fill('Does the letter say what happens next?')
+  await theirs.context().clearCookies()
+  await theirs.locator('[data-make-judge]').click()
+  await expect(theirs).toHaveURL(/\/sign-in/)
+  await signInAs(theirs, org.owner.email, form, { fresh: true })
+  await theirs.goto(form)
+  await expect(fields.getByLabel('Title')).toHaveValue('Says what comes next')
+  await expect(fields.getByLabel('Question to the judge')).toHaveValue('Does the letter say what happens next?')
+  await theirs.context().close()
+})
+
 test('strange names, and phones of 390 and 320 px: as they were typed, nothing is cut, and nothing scrolls sideways', async ({ page, org }) => {
   test.slow()
   const project = await makeProject(page.request, org, 'Refund a customer', FILES)

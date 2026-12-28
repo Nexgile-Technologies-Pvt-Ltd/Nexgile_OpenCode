@@ -18,7 +18,7 @@ import type { StudioClient } from '../home-store'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
 import { dollars } from '../runtimes/runtime-words'
-import { useKept } from '../tests/use-kept'
+import { useKeptFresh } from '../tests/use-kept'
 import { AddAnswers } from './AddAnswers'
 import { MarkAnswer } from './MarkAnswer'
 import { Measure } from './Measure'
@@ -49,7 +49,7 @@ export function AsPeople({ client, params, orgSlug, judge, scale, mayEdit, onSay
   const { orgId } = params
   // eslint-disable-next-line react-hooks/exhaustive-deps -- another version counts in another way, so its marks and its results are other ones
   const read = useCallback((signal: AbortSignal) => client.call('studio.judges.answers', { params: { orgId, judgeId: judge.id } }, { signal }), [client, orgId, judge.id, judge.version])
-  const { value, error, again } = useKept(read)
+  const { value, error, again } = useKeptFresh(read)
   const [dialog, setDialog] = useState<'add' | 'measure' | { answer: string; isRow: boolean } | null>(null)
   const [which, setWhich] = useState<Which>('all')
   const [most, setMost] = useState(PAGE)

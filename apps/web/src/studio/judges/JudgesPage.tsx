@@ -20,7 +20,7 @@ import { CARD } from '../layout'
 import { useOnce } from '../once'
 import { useStep } from '../release/parts'
 import type { TestsPlace } from '../tests/place'
-import { useKept } from '../tests/use-kept'
+import { useKeptFresh } from '../tests/use-kept'
 import { cleaned, type Draft } from './fields'
 import { JudgeList, type JudgePlace } from './JudgeList'
 import { JudgePanel, NewJudge, OwnJudge } from './JudgePanel'
@@ -54,8 +54,8 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
   const askLibrary = useCallback((signal: AbortSignal) => client.call('studio.judges.list', { params: { orgId } }, { signal }), [client, orgId])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- another version of the project has other files
   const askProject = useCallback((signal: AbortSignal) => client.call('studio.judges.ofProject', { params: { orgId, projectId } }, { signal }), [client, orgId, projectId, version])
-  const library = useKept(askLibrary)
-  const ofProject = useKept(askProject)
+  const library = useKeptFresh(askLibrary)
+  const ofProject = useKeptFresh(askProject)
   const [said, setSaid] = useState<string | null>(null)
   const [copy, setCopy] = useState<{ draft: Draft; turn: number }>({ draft: { title: '' }, turn: 0 })
   /** What the project would lose, which the person has to say yes to. */

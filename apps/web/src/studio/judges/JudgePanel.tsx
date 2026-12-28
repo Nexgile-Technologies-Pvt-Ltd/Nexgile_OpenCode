@@ -22,7 +22,7 @@ import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
-import { useKept } from '../tests/use-kept'
+import { useKeptFresh } from '../tests/use-kept'
 import { isGroup, keepUnsent, unsentOf } from '../unsent'
 import { AsPeople } from './AsPeople'
 import { cleaned, draftOf, isSame, NEW_DRAFTS, problemsOf, type Draft } from './fields'
@@ -137,7 +137,7 @@ export function JudgePanel({ client, params, orgSlug, mayEdit, roles, heading, i
   const { t } = useTranslation()
   const { orgId } = params
   const ask = useCallback((signal: AbortSignal) => client.call('studio.judges.get', { params: { orgId, judgeId: id } }, { signal }), [client, orgId, id])
-  const { value, error, again } = useKept(ask)
+  const { value, error, again } = useKeptFresh(ask)
   const [dialog, setDialog] = useState<{ version: StudioJudgeVersion } | 'delete' | null>(null)
   const read = useMemo(() => value && readFile(value.file), [value])
   const changed = useCallback(() => {
