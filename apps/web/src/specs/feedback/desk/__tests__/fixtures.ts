@@ -1,6 +1,6 @@
 /** What the tests of the Feedback screen share (FDB-2): a work item that covers a theme, what the agent said, a decision, a report. */
 import type { ThemeAnswerGiven, ThemeDetail, ThemeReport, ThemeVerdict } from '@nexgile/platform-client'
-import { NO_ANSWER, NO_LOOK, T0, theme, uuid } from '../../__tests__/fixtures'
+import { NO_ANSWER, NO_LOOK, NOT_LIVE, T0, theme, uuid } from '../../__tests__/fixtures'
 
 export const ITEM: NonNullable<ThemeDetail['next']['workItem']> = { id: uuid('1e00', 2), key: 'SHOP-2', title: 'Keep the basket', status: 'in_progress', priority: 'high', assignee: { userId: uuid('0501', 1), name: 'Mia Member' } }
 
@@ -38,7 +38,7 @@ export const given = (o: Partial<ThemeAnswerGiven> = {}): ThemeAnswerGiven => ({
 
 /** A theme as it is opened, with what the agent said and what can be answered. */
 export const detail = (o: { theme?: Partial<ThemeDetail>; next?: Partial<ThemeDetail['next']>; look?: Partial<ThemeDetail['look']> } = {}): ThemeDetail =>
-  ({ ...theme(1), brief: null, case: null, links: [], ...o.theme, next: { ...NO_ANSWER, ...o.next }, look: { ...NO_LOOK, ...o.look } }) as ThemeDetail
+  ({ ...theme(1), brief: null, case: null, links: [], live: NOT_LIVE, ...o.theme, next: { ...NO_ANSWER, ...o.next }, look: { ...NO_LOOK, ...o.look } }) as ThemeDetail
 
 export const report = (n: number, o: Partial<ThemeReport> = {}): ThemeReport => ({
   id: uuid('fb00', n),
@@ -55,6 +55,7 @@ export const report = (n: number, o: Partial<ThemeReport> = {}): ThemeReport => 
   times: 1,
   lastAt: T0,
   inTheme: true,
+  fixedIn: null,
   createdAt: T0,
   updatedAt: T0,
   ...o,

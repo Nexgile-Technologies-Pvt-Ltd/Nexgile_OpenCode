@@ -59,6 +59,9 @@ export function often(people: number, weeks: readonly number[] = []): ThemeOften
 /** A theme nobody decided about yet, and that nothing covers (FDB-2). */
 export const NO_ANSWER: ThemeDetail['next'] = { current: null, workItem: null, fix: 'may', often: often(0) }
 
+/** A theme whose work is in no release, and that nobody called live (FDB-3). */
+export const NOT_LIVE: ThemeDetail['live'] = { now: null, back: null, told: null, tell: null }
+
 export function theme(n: number, o: Partial<Theme> = {}): Theme {
   return {
     id: uuid('7e00', n),
