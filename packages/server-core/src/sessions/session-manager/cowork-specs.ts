@@ -1,7 +1,7 @@
 /**
  * CWK-1: the specs of a Cowork workspace's repositories in its chats, with nothing to set up.
  *
- * Before each turn, `connectCoworkSpecs` asks the host (the cloud runner, `SessionManager.setCoworkSpecsHost`) what the
+ * Before each turn, `connectCoworkSpecs` asks the host (`SessionManager.setCoworkSpecsHost`) what the
  * person the turn works for knows of Specs (`turn-persons.ts`), and gives the chat the Specs MCP server as a server of the
  * app itself (`McpClientPool.addOwnServer`), or takes it away again. It is no source: no folder, no config, no credential of
  * it is on the disk of the workspace, and nobody else's list of sources names it.
@@ -80,10 +80,14 @@ const within = <T>(work: Promise<T>, ms: number): Promise<T | 'late'> => {
 async function specsForTurn(manager: SessionManager, managed: ManagedSession): Promise<TurnSpecs> {
   const host = manager.coworkSpecsHost
   if (!host || !isMcpServersEnabled() || !isSourceOnForSession(managed, COWORK_SPECS_SERVER)) return NO_COWORK_SPECS
-  const person = turnPersonOf(managed)
+  const person = personOf(host, managed)
   if (person.kind === 'several') return { state: 'several' }
-  return person.kind === 'person' ? host.specsOf(person.id) : NO_COWORK_SPECS
+  if (person.kind === 'nobody') return NO_COWORK_SPECS
+  const specs = await host.specsOf(person.id, { workspaceId: managed.workspace.id, folder: managed.workingDirectory })
+  return specs.state === 'offer' ? NO_COWORK_SPECS : specs
 }
+
+const personOf = (host: CoworkSpecsHost, managed: ManagedSession): TurnPerson => (host.self ? { kind: 'person', id: host.self } : turnPersonOf(managed))
 
 /** Gives the chat the Specs server for the turn that begins, or takes it away. Never throws. */
 export async function connectCoworkSpecs(this: SessionManager, managed: ManagedSession): Promise<void> {
@@ -95,10 +99,10 @@ export async function connectCoworkSpecs(this: SessionManager, managed: ManagedS
     managed.turnSpecs = specs
     if (specs.state !== 'on') return await pool.removeOwnServer(COWORK_SPECS_SERVER)
     if (pool.isConnected(COWORK_SPECS_SERVER)) return
-    const person = turnPersonOf(managed)
+    const person = personOf(host, managed)
     if (person.kind !== 'person') return
     const { url } = await host.accessOf(person.id)
-    const connected = await within(pool.addOwnServer(COWORK_SPECS_SERVER, { transport: 'http', url, fetch: signedSpecsFetch(host, () => turnPersonOf(managed)) as typeof fetch }), COWORK_SPECS_CONNECT_MS)
+    const connected = await within(pool.addOwnServer(COWORK_SPECS_SERVER, { transport: 'http', url, fetch: signedSpecsFetch(host, () => personOf(host, managed)) as typeof fetch }), COWORK_SPECS_CONNECT_MS)
     if (connected === 'late') managed.turnSpecs = { ...NO_COWORK_SPECS, state: 'unreachable' }
     sessionLog.info(`[cowork-specs] session ${managed.id}: ${connected === true ? 'connected' : connected === 'late' ? 'did not answer in time' : 'a source of that name is there'}`)
   } catch (error) {

@@ -11,6 +11,7 @@ import { COWORK_SPECS_FEATURE, createSpecsConnection, SPECS_STATUS_MS, SPECS_UNR
 
 const ANA = '01890000-0000-7000-8000-00000000000a'
 const BEN = '01890000-0000-7000-8000-00000000000b'
+const HERE = { workspaceId: 'ws' }
 const PROJECT = { id: '01890000-0000-7000-8000-0000000000f1', key: 'SHOP', name: 'Storefront checkout', path: '/o/acme-dev/specs/SHOP', repositories: ['acme-dev/shop'] }
 
 describe('the specs of a workspace', () => {
@@ -58,17 +59,17 @@ describe('the specs of a workspace', () => {
   })
 
   it('asks for a person, with the runner’s own token, and again only after half a minute', async () => {
-    expect(await specs.specsOf(ANA)).toEqual({ state: 'on', offBy: null, projects: [PROJECT] })
+    expect(await specs.specsOf(ANA, HERE)).toEqual({ state: 'on', offBy: null, projects: [PROJECT] })
     clock += SPECS_STATUS_MS - 1
-    await specs.specsOf(ANA)
+    await specs.specsOf(ANA, HERE)
     expect(asked).toEqual([{ userId: ANA, call: false, authorization: 'Bearer nrs_session' }])
     clock += 1
-    await specs.specsOf(ANA)
+    await specs.specsOf(ANA, HERE)
     expect(asked).toHaveLength(2)
   })
 
   it('one question for two chats that begin together, and one for each person', async () => {
-    await Promise.all([specs.specsOf(ANA), specs.specsOf(ANA), specs.specsOf(BEN)])
+    await Promise.all([specs.specsOf(ANA, HERE), specs.specsOf(ANA, HERE), specs.specsOf(BEN, HERE)])
     expect(asked.map(a => a.userId)).toEqual([ANA, BEN])
     const [one, two] = await Promise.all([specs.accessOf(ANA), specs.accessOf(ANA)])
     expect(one).toEqual(two)
@@ -96,7 +97,7 @@ describe('the specs of a workspace', () => {
     })
 
     it('is given up when the server refused it, and what the person knows is asked again', async () => {
-      await specs.specsOf(ANA)
+      await specs.specsOf(ANA, HERE)
       const first = await specs.accessOf(ANA)
       specs.refused(ANA, 'nga_another-one')
       expect(await specs.accessOf(ANA)).toEqual(first)
@@ -104,13 +105,13 @@ describe('the specs of a workspace', () => {
       expect((await specs.accessOf(ANA)).token).not.toBe(first.token)
       const before = asked.length
       specs.refused(ANA, 'nga_another-one')
-      await specs.specsOf(ANA)
+      await specs.specsOf(ANA, HERE)
       expect(asked.length).toBe(before + 1)
     })
 
     it('is none for a person who may open none of the projects, in words that do not say that there is one', async () => {
       answer = () => Response.json({ state: 'none', offBy: null, projects: [], access: null })
-      expect(await specs.specsOf(BEN)).toEqual({ state: 'none', offBy: null, projects: [] })
+      expect(await specs.specsOf(BEN, HERE)).toEqual({ state: 'none', offBy: null, projects: [] })
       const error = await specs.accessOf(BEN).then(() => null, (e: Error) => e)
       expect(error?.message).toBe('Nexgile Specs is not available for this work. Go on without it.')
     })
@@ -119,15 +120,15 @@ describe('the specs of a workspace', () => {
       await specs.accessOf(ANA)
       answer = () => Response.json({ state: 'none', offBy: null, projects: [], access: null })
       clock += SPECS_STATUS_MS
-      expect((await specs.specsOf(ANA)).state).toBe('none')
+      expect((await specs.specsOf(ANA, HERE)).state).toBe('none')
       await expect(specs.accessOf(ANA)).rejects.toThrow('not available')
     })
 
     it('is in no file, no environment and no line of the log', async () => {
       const { token } = await specs.accessOf(ANA)
-      await specs.specsOf(ANA)
+      await specs.specsOf(ANA, HERE)
       specs.refused(ANA, token)
-      specs.setOn(false)
+      specs.setOn('ws', false)
       const files = readdirSync(configDir, { recursive: true, encoding: 'utf8' }).map(f => join(configDir, f)).filter(f => statSync(f).isFile())
       expect(files.length).toBeGreaterThan(0)
       for (const text of [...files.map(f => readFileSync(f, 'utf8')), JSON.stringify(process.env), lines.join('\n')]) {
@@ -140,13 +141,13 @@ describe('the specs of a workspace', () => {
   describe('when the platform does not answer', () => {
     it('the turn begins without them after one retry, nobody waits again for half a minute, and then they are back', async () => {
       answer = () => new Response('bad gateway', { status: 502 })
-      expect((await specs.specsOf(ANA)).state).toBe('unreachable')
+      expect((await specs.specsOf(ANA, HERE)).state).toBe('unreachable')
       expect(asked).toHaveLength(2)
-      expect((await specs.specsOf(BEN)).state).toBe('unreachable')
+      expect((await specs.specsOf(BEN, HERE)).state).toBe('unreachable')
       expect(asked).toHaveLength(2)
       answer = given
       clock += SPECS_UNREACHABLE_MS
-      expect((await specs.specsOf(BEN)).state).toBe('on')
+      expect((await specs.specsOf(BEN, HERE)).state).toBe('on')
       await expect(specs.accessOf(BEN)).resolves.toMatchObject({ url: 'https://specs.example.test/mcp' })
     })
 
@@ -157,13 +158,13 @@ describe('the specs of a workspace', () => {
 
     it('an answer that is none of the platform’s is no answer', async () => {
       answer = () => Response.json({ state: 'on', projects: 'all of them' })
-      expect((await specs.specsOf(ANA)).state).toBe('unreachable')
+      expect((await specs.specsOf(ANA, HERE)).state).toBe('unreachable')
     })
 
     it('a person whom the platform does not take for one has nothing, and keeps nobody else from it', async () => {
       answer = body => body.userId === ANA ? given(body) : Response.json({ error: { code: 'validation_failed', message: 'no' } }, { status: 400 })
-      expect((await specs.specsOf('automation')).state).toBe('none')
-      expect((await specs.specsOf(ANA)).state).toBe('on')
+      expect((await specs.specsOf('automation', HERE)).state).toBe('none')
+      expect((await specs.specsOf(ANA, HERE)).state).toBe('on')
     })
   })
 
@@ -178,37 +179,37 @@ describe('the specs of a workspace', () => {
       expect(heard).toBe(1)
       expect(specs.isOffered()).toBe(false)
       const before = asked.length
-      expect(await specs.specsOf(ANA)).toEqual({ state: 'off', offBy: 'operator', projects: [] })
+      expect(await specs.specsOf(ANA, HERE)).toEqual({ state: 'off', offBy: 'operator', projects: [] })
       await expect(specs.accessOf(ANA)).rejects.toThrow('switched off')
       expect(asked).toHaveLength(before)
       setDisabledFeatures([])
       expect(heard).toBe(2)
-      expect((await specs.specsOf(ANA)).state).toBe('on')
+      expect((await specs.specsOf(ANA, HERE)).state).toBe('on')
     })
 
     it('by the organisation: the platform says so', async () => {
       answer = () => Response.json({ state: 'off', offBy: 'organisation', projects: [], access: null })
-      expect(await specs.specsOf(ANA)).toEqual({ state: 'off', offBy: 'organisation', projects: [] })
+      expect(await specs.specsOf(ANA, HERE)).toEqual({ state: 'off', offBy: 'organisation', projects: [] })
     })
 
     it('for this workspace: kept over a restart, and on again', async () => {
-      specs.setOn(false)
-      specs.setOn(false)
-      expect(await specs.specsOf(ANA)).toEqual({ state: 'off', offBy: 'workspace', projects: [] })
+      specs.setOn('ws', false)
+      specs.setOn('ws', false)
+      expect(await specs.specsOf(ANA, HERE)).toEqual({ state: 'off', offBy: 'workspace', projects: [] })
       specs.stop()
       specs = connection()
-      expect(specs.isOn()).toBe(false)
+      expect(specs.isOn('ws')).toBe(false)
       expect(specs.isOffered()).toBe(false)
       expect(asked).toEqual([])
-      specs.setOn(true)
-      expect((await specs.specsOf(ANA)).state).toBe('on')
+      specs.setOn('ws', true)
+      expect((await specs.specsOf(ANA, HERE)).state).toBe('on')
     })
 
     it('while the platform is being asked: the answer of before is not used', async () => {
       let release = () => {}
       const wait = new Promise<void>(resolve => { release = resolve })
       answer = async body => { await wait; return given(body) }
-      const status = specs.specsOf(ANA)
+      const status = specs.specsOf(ANA, HERE)
       const access = specs.accessOf(ANA)
       setDisabledFeatures([COWORK_SPECS_FEATURE])
       release()
@@ -224,7 +225,7 @@ describe('the specs of a workspace', () => {
       writeFileSync(join(configDir, 'cowork-specs.json'), '{ "on": tr')
       specs.stop()
       specs = connection()
-      expect(specs.isOn()).toBe(false)
+      expect(specs.isOn('ws')).toBe(false)
       expect(lines.join('\n')).toContain('unreadable')
     })
   })
@@ -232,16 +233,16 @@ describe('the specs of a workspace', () => {
   it('tells the screen when what a person knows changed, not at every answer', async () => {
     let heard = 0
     const stop = specs.onChanged(() => { heard++ })
-    await specs.specsOf(ANA)
+    await specs.specsOf(ANA, HERE)
     clock += SPECS_STATUS_MS
-    await specs.specsOf(ANA)
+    await specs.specsOf(ANA, HERE)
     expect(heard).toBe(0)
     answer = body => given(body, { projects: [PROJECT, { ...PROJECT, id: BEN, key: 'PAY', name: 'Payments', path: '/o/acme-dev/specs/PAY' }] })
     clock += SPECS_STATUS_MS
-    await specs.specsOf(ANA)
+    await specs.specsOf(ANA, HERE)
     expect(heard).toBe(1)
     stop()
-    specs.setOn(false)
+    specs.setOn('ws', false)
     expect(heard).toBe(1)
   })
 })

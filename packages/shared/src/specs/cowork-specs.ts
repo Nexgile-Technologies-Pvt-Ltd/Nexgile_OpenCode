@@ -1,7 +1,8 @@
 /**
- * CWK-1: what a chat of a Cowork workspace knows of Specs by itself: which projects the workspace's repositories belong to,
- * for the person who asked, and the words that tell the agent about them. The runner fetches it (`CoworkSpecsHost`), the
- * session manager connects it for each turn (server-core `sessions/session-manager/cowork-specs.ts`).
+ * CWK-1: what a chat knows of Specs by itself: which projects the repositories it works in belong to, for the person who
+ * asked, and the words that tell the agent about them. A `CoworkSpecsHost` fetches it (the cloud runner's
+ * `specs-connection.ts`; on a computer that is signed in, server-core `cloud/desktop-cowork-specs.ts`), the session manager
+ * connects it for each turn (server-core `sessions/session-manager/cowork-specs.ts`).
  *
  * Browser-safe: no Node imports.
  */
@@ -23,12 +24,13 @@ export interface CoworkSpecsProject {
 
 /**
  * - `on`: `projects` are those that this person can open.
+ * - `offer`: they would be there, and on a computer the person has to say so once (`setOn`). The agent hears nothing.
  * - `none`: nothing to tell. The workspace's repositories belong to no project, or to none that the person can open: which of
  *   the two is not said.
  * - `off`: switched off, by whom `offBy` says.
  * - `unreachable`: the platform did not answer.
  */
-export type CoworkSpecsState = 'on' | 'none' | 'off' | 'unreachable';
+export type CoworkSpecsState = 'on' | 'offer' | 'none' | 'off' | 'unreachable';
 export type CoworkSpecsOffBy = 'operator' | 'organisation' | 'workspace';
 
 export interface CoworkSpecs {
@@ -39,14 +41,44 @@ export interface CoworkSpecs {
 
 export const NO_COWORK_SPECS: CoworkSpecs = Object.freeze({ state: 'none', offBy: null, projects: [] }) as CoworkSpecs;
 
-/** Where the access to Specs comes from: the cloud runner. Without one (the desktop) a chat has what its sources give it. */
+/** Where a chat works. */
+export interface CoworkSpecsPlace {
+  workspaceId: string;
+  /** The chat's folder: on a computer its repository says which projects. */
+  folder?: string;
+}
+
+/** What the line in the chat shows (`coworkSpecs:getStatus`). */
+export interface CoworkSpecsStatus extends CoworkSpecs {
+  /** The workspace's own switch. */
+  workspaceOn: boolean;
+  /** Whether whoever asked may turn it. */
+  maySwitch: boolean;
+}
+
+/** Something of Specs that "@" finds. `text` is what goes into the message. */
+export interface CoworkSpecsFound {
+  kind: 'item' | 'requirements' | 'design';
+  title: string;
+  /** The key of its project. */
+  project: string;
+  /** `SHOP-2` for an item, `SHOP/old-baskets/requirements` for a document. */
+  text: string;
+}
+
+/** Where the access to Specs comes from. Without one a chat has what its sources give it. */
 export interface CoworkSpecsHost {
+  /** The one person who uses this app, on a computer: every turn is theirs. Absent where several people share a workspace. */
+  readonly self?: string;
+  /** The workspace's own switch. */
+  isOn(workspaceId: string): boolean;
+  setOn(workspaceId: string, on: boolean): void;
   /** Whether they are switched on here at all; whether a person has any is `specsOf`. */
   isOffered(): boolean;
   /** Called when that, or what a person knows, changed. Returns a function that stops it. */
   onChanged(listener: () => void): () => void;
   /** What this person knows of Specs here. Answers in a few seconds whatever happens, and never throws. */
-  specsOf(personId: string): Promise<CoworkSpecs>;
+  specsOf(personId: string, place: CoworkSpecsPlace): Promise<CoworkSpecs>;
   /** An access for a call of this person's chat. It throws with words for the agent when there is none. */
   accessOf(personId: string): Promise<{ url: string; token: string }>;
   /** The server refused this access: the next `accessOf` asks for another one. */

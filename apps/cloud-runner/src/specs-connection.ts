@@ -51,9 +51,6 @@ export interface SpecsConnectionOptions {
 }
 
 export interface SpecsConnection extends CoworkSpecsHost {
-  /** The workspace's own switch. */
-  isOn(): boolean
-  setOn(on: boolean): void
   stop(): void
 }
 
@@ -149,7 +146,7 @@ export function createSpecsConnection(options: SpecsConnectionOptions): SpecsCon
 
     isOffered: () => switchedOff() === null,
     isOn: () => on,
-    setOn(next) {
+    setOn(_workspaceId, next) {
       if (next === on) return
       atomicWriteJson(file, { on: next })
       on = next
