@@ -211,7 +211,7 @@ export function useNeeded(name: string): { error: boolean; read(event: FormEvent
 
 const isScalar = (value: unknown): value is string | number | boolean => ['string', 'number', 'boolean'].includes(typeof value)
 
-function SayNo({ view, isOff, onSend }: { view: Approval; isOff: boolean; onSend(reason: string, wanted: Record<string, unknown> | null): void }) {
+export function SayNo({ view, isOff, onSend }: { view: Approval; isOff: boolean; onSend(reason: string, wanted: Record<string, unknown> | null): void }) {
   const { t, language } = useTexts()
   const reason = useNeeded('reason')
   const [bad, setBad] = useState<{ name: string; isUnclear: boolean } | null>(null)

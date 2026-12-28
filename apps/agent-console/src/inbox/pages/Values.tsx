@@ -33,19 +33,45 @@ export function OutsideBox({ source, note, children }: { source: string; note?: 
   )
 }
 
-/** The lines of a value: what each is called, and what stands in it. `fields`: what the package says about them. `times`: how the page writes a moment. */
-export function Values({ value, fields, times }: { value: unknown; fields?: Fields; times: Times }) {
+/** One line of a card: what it is called, and what stands there. */
+export function RuledRow({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-x-3 py-2 sm:grid-cols-[minmax(6rem,10rem)_minmax(0,1fr)]">
+      <dt className="min-w-0 break-words text-secondary">
+        <bdi>{name}</bdi>
+      </dt>
+      <dd className="min-w-0">{children}</dd>
+    </div>
+  )
+}
+
+export interface ValuesProps {
+  value: unknown
+  /** What the package says about them. */
+  fields?: Fields
+  /** How the page writes a moment. */
+  times: Times
+  /** The lines of a card, with a rule between them. These stand behind those of the value. */
+  behind?: ReactNode
+}
+
+/** The lines of a value: what each is called, and what stands in it. */
+export function Values({ value, fields, times, behind }: ValuesProps) {
   const { t } = useTexts()
   const [shown, setShown] = useState(FIRST_ROWS)
   const { rows, isCut } = rowsOf(value, fields)
-  if (rows.length === 0) return <p className="text-secondary">{t('runs.none')}</p>
+  if (rows.length === 0 && behind === undefined) return <p className="text-secondary">{t('runs.none')}</p>
   // two more lines need no button
   const visibleRows = rows.length <= shown + 2 ? rows : rows.slice(0, shown)
   const left = rows.length - visibleRows.length
   return (
     <>
-      <dl className="space-y-1">
-        {visibleRows.map((row, index) => (
+      <dl className={behind === undefined ? 'space-y-1' : 'divide-y divide-subtle'}>
+        {visibleRows.map((row, index) => behind !== undefined ? (
+          <RuledRow key={index} name={visible(row.name)}>
+            <One row={row} times={times} />
+          </RuledRow>
+        ) : (
           <div key={index} className="grid gap-x-3 sm:grid-cols-[minmax(6rem,12rem)_minmax(0,1fr)]">
             {row.name !== '' && (
               <dt className="min-w-0 break-words text-secondary">
@@ -57,6 +83,7 @@ export function Values({ value, fields, times }: { value: unknown; fields?: Fiel
             </dd>
           </div>
         ))}
+        {behind}
       </dl>
       {left > 0 && (
         <Button className="mt-2" onClick={() => setShown(shown + MORE_ROWS)}>

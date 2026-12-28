@@ -108,6 +108,8 @@ const ASKED = {
   id: Id,
   /** The call for which somebody was asked. */
   call: z.string(),
+  /** So many characters of the text of the answer were there when it was asked. What the agent says from here on came afterwards. */
+  from: z.int(),
   /** The role that is asked. Null: people are asked by name, and `to` has the names. */
   role: z.string().nullable(),
   to: z.array(z.string()),

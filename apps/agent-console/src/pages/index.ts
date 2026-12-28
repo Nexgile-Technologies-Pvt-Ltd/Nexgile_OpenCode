@@ -57,6 +57,7 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'connections', title: 'connections.title', needs: 'connections.list', feature: ['connections', 'mcp'], load: async () => (await withLateTexts(import('./Connections.tsx'))).Connections },
   { path: 'pages', title: 'documents.title', needs: 'pages.list', load: async () => (await import('./Documents.tsx')).Documents },
   { path: 'knowledge-bases', title: 'bases.title', needs: 'knowledge_bases.document', feature: 'knowledge', isByLink: true, load: async () => (await withLateTexts(import('./KnowledgeBases.tsx'))).KnowledgeBases },
+  { path: 'conversations', title: 'chat.title', needs: 'conversations.list', feature: 'chat', isByLink: true, load: async () => (await withLateTexts(import('./Conversation.tsx'))).Conversation },
   { path: 'memory', title: 'memory.title', needs: 'memory.list', load: async () => (await import('./Memory.tsx')).Memory },
   { path: 'models', title: 'models.title', needs: 'models.list', feature: 'models', load: async () => (await withLateTexts(import('./Models.tsx'))).Models },
   { path: 'channels', title: 'channels.title', needs: 'my_channel_links.list', feature: 'channels', load: async () => (await withLateTexts(import('./Channels.tsx'))).Channels },

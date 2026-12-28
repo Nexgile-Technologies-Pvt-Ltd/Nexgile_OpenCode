@@ -127,6 +127,30 @@ export class HelpdeskWorld {
   }
 }
 
+/** A rule that a person decides, with a form of every kind of field that a rule can have. */
+const DAMAGE = `id: damage
+title: Is the parcel damaged?
+description: Look at the picture of the parcel and say what you see.
+input: { type: object, properties: { invoiceId: { type: string } }, required: [invoiceId] }
+output:
+  type: object
+  properties:
+    seen: { type: string, title: What do you see?, enum: [whole, dented, broken] }
+    lost: { type: string, title: What is lost, format: decimal, currency: EUR, maximum: "500.00" }
+    words: { type: string, title: In your words, maxLength: 200 }
+  required: [seen]
+decided_by: role:employee
+state: approved
+source: { kind: document, ref: returns.md }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }
+`
+/** The agent asks a person about the parcel too. */
+export const withDamage = (): Parameters<typeof installedRelease>[1] => ({
+  files: new Map([...helpdeskFiles(), ['ontology/rules/damage.yaml', new TextEncoder().encode(DAMAGE)]]),
+  change: { 'agents/refunds.yaml': ['tools: [read:get-invoice,', 'tools: [rule:damage, read:get-invoice,'] },
+})
+
 const HELPER = { package: 'helpdesk', agent: 'refunds' }
 
 /** Installs and activates it. `change`: as `testRelease` has it. */

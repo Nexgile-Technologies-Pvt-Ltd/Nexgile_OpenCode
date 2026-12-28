@@ -1,6 +1,6 @@
 /** What every page of the Console works with: the Runtime, the address, the language. Made once in `main.tsx`, and by tests for themselves. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { createClient, type Answer, type CallInput, type Client, type ClientOptions } from '../api/client.ts'
+import { createClient, createOpenStream, type Answer, type CallInput, type Client, type ClientOptions, type OpenStream } from '../api/client.ts'
 import type { RouteId } from '../api/routes.ts'
 import { languageOf, LANGUAGES, loadTexts, textsOf, type Language, type Texts } from '../i18n/index.ts'
 import { Address, type AddressOptions, type Place } from './address.ts'
@@ -11,6 +11,8 @@ import { Voice } from './voice.ts'
 
 export interface Console {
   client: Client
+  /** For what is shown while it happens, such as an answer that is being written. */
+  openStream: OpenStream
   connection: Connection
   answers: Answers
   address: Address
@@ -32,9 +34,10 @@ export function createConsole({ base, build, memory = createMemory(), ...options
   const address = new Address({ base: new URL(base).pathname, window: options.window })
   // nobody is signed in on the page of somebody outside the company, so a session never ends there, and the Runtime is back as soon as it says no
   const isStranger = address.get().kind === 'outside'
-  const client = createClient({ base, fetch: options.fetch, onAnswer: (answer) => connection.heard(isStranger ? { ...answer, signedOut: false } : answer) })
+  const asks: Omit<ClientOptions, 'timeoutMs'> = { base, fetch: options.fetch, onAnswer: (answer) => connection.heard(isStranger ? { ...answer, signedOut: false } : answer) }
+  const client = createClient(asks)
   const connection = new Connection({ build, probe: () => client('me.get'), ...options.connection })
-  return { client, connection, answers: new Answers(client, options.connection?.now, isStranger), address, memory, voice: new Voice() }
+  return { client, openStream: createOpenStream(asks), connection, answers: new Answers(client, options.connection?.now, isStranger), address, memory, voice: new Voice() }
 }
 
 /** The one that somebody has chosen in this browser, else that of the browser. */

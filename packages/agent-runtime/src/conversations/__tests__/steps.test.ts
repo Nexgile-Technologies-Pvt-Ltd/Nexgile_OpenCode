@@ -33,10 +33,19 @@ describe('the events of an answer', () => {
     expect(all([over('approval', 3)], 12).later).toEqual([{ from: 12, after: 3 }])
     expect(all([over('question', 2), over('approval', 3)], 12).later).toEqual([{ from: 12, after: 3 }])
     // nobody wrote in between, a program of before did not say it, and it only begins to wait
-    for (const event of [over('approval', 1), over('approval', undefined), over('approval', 3, { state: 'open' })]) expect(all([event], 12)).toEqual(NO_STEPS)
+    for (const event of [over('approval', 1), over('approval', undefined), over('approval', 3, { state: 'open' })]) expect(all([event], 12).later).toEqual([])
     const twice = withStep(all([over('approval', 2)], 5), over('question', 4) as Parameters<typeof withStep>[1], 20)
     expect(twice.later).toEqual([{ from: 5, after: 2 }, { from: 20, after: 4 }])
     expect([hasSteps(NO_STEPS), hasSteps(twice)]).toEqual([false, true])
+  })
+
+  test('say how far the answer had come when a person was asked, and keep the first time', () => {
+    const open = (id: string) => over('approval', undefined, { id, state: 'open' }) as Parameters<typeof withStep>[1]
+    const steps = withStep(withStep(all([open('a')], 7), open('b'), 20), open('a'), 30)
+    expect(steps).toEqual({ ...NO_STEPS, asked: [{ id: 'a', from: 7 }, { id: 'b', from: 20 }] })
+    expect(hasSteps(steps)).toBe(true)
+    expect(fitTo(steps, 12).asked).toEqual([{ id: 'a', from: 7 }, { id: 'b', from: 12 }])
+    expect(fitTo(all([over('approval', 3)], 12), 100)).not.toHaveProperty('asked')
   })
 
   test('of words are none of them', () => {

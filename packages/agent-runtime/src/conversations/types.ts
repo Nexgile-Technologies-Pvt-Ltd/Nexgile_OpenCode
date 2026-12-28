@@ -159,6 +159,8 @@ export interface AskedPart {
   id: string
   /** The call for which it was asked. */
   call: string
+  /** So many characters of the answer were there when it was asked: what the agent says from here on came afterwards. 0 for an answer of before. */
+  from: number
   /** The role that is asked. Null: people are asked by name, and `to` has the names. */
   role: string | null
   to: string[]

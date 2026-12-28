@@ -160,19 +160,28 @@ function Basis({ place, view, times }: { place: InboxPlace; view: Approval; time
         )}
       </Section>
       <Changes view={view} times={times} />
-      <Section title={t('inbox.why')}>
-        <p className="break-words">{askerOf(texts, view.askedBy, view.names)}</p>
-        {view.hasOpenDocuments && view.askedBy !== 'documents-check' && <p className="mt-1 break-words">{t('inbox.why.documents')}</p>}
-        {view.checks.map((check) => (
-          <CompanyCheck key={check.name} {...check} />
-        ))}
-        {view.because && (
-          <p className="mt-1 text-label break-words">
-            {t('inbox.why.when')} <code className="font-mono text-mono-ui">{visible(view.because)}</code>
-          </p>
-        )}
-      </Section>
+      <WhyAsked view={view} />
     </>
+  )
+}
+
+/** Which rule wants that a person looks, and what a server of the company said about it. */
+export function WhyAsked({ view }: { view: Approval }) {
+  const texts = useTexts()
+  const { t } = texts
+  return (
+    <Section title={t('inbox.why')}>
+      <p className="break-words">{askerOf(texts, view.askedBy, view.names)}</p>
+      {view.hasOpenDocuments && view.askedBy !== 'documents-check' && <p className="mt-1 break-words">{t('inbox.why.documents')}</p>}
+      {view.checks.map((check) => (
+        <CompanyCheck key={check.name} {...check} />
+      ))}
+      {view.because && (
+        <p className="mt-1 text-label break-words">
+          {t('inbox.why.when')} <code className="font-mono text-mono-ui">{visible(view.because)}</code>
+        </p>
+      )}
+    </Section>
   )
 }
 
@@ -202,7 +211,7 @@ function SeenAndNow({ place, view, times }: { place: InboxPlace; view: Approval;
   )
 }
 
-function AllSeen({ view, times, now }: { view: Approval; times: Times; now?: Now }) {
+export function AllSeen({ view, times, now }: { view: Approval; times: Times; now?: Now }) {
   const { t } = useTexts()
   return (
     <>

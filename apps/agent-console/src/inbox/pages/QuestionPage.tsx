@@ -68,7 +68,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
 }
 
 /** The run waits for the account of this person. The page of the Runtime on which they agree leads back to here. */
-function Connect({ area, connection }: { area: string; connection: string }) {
+export function Connect({ area, connection }: { area: string; connection: string }) {
   const { t } = useTexts()
   const { address } = useConsole()
   return (
@@ -96,7 +96,7 @@ function Standing({ view, times }: { view: Question; times: Times }) {
   )
 }
 
-function Answered({ view, times }: { view: Question; times: Times }) {
+export function Answered({ view, times }: { view: Question; times: Times }) {
   const { t } = useTexts()
   const fields = fieldsOf(view.form, view.details)
   if (view.system !== null && view.answer === null) return <Notice>{t('inbox.question.declined', { system: visible(view.system) })}</Notice>
