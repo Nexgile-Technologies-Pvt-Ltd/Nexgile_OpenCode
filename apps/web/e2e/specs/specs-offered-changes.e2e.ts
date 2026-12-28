@@ -19,7 +19,8 @@ import { clientOf, expect, setNewScreens, test, type SpecsTeam } from './support
 import { editorContent, lockDocument, openDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { expectPanelOpen, openPanel, showTab } from './support/side-panel.ts'
 
-const EDITOR = 'editor@acme.test'
+// "Accept at once" is kept for a person: not the one of the other files, which can run at the same time and turn it off
+const EDITOR = 'member@globex.test'
 const COMMENTER = 'member@acme.test'
 const VIEWER = 'viewer@acme.test'
 
@@ -83,7 +84,7 @@ test('taken, accepted, undone: two presses settle a finding, text, bar, list and
   await expect(cardOf(page, fast)).toContainText('You suggested this change. It waits for a decision.')
   await expect(title(page)).toContainText('7 things')
   expect(await storedMarkdown(team, made.documentId), 'the text is as before').toContain('check the prices fast enough')
-  await expect(cardOf(other, fast)).toContainText('Eddie Editor suggested this change.', soon(2_000))
+  await expect(cardOf(other, fast)).toContainText('Gus Globex Member suggested this change.', soon(2_000))
 
   // in the middle: a reload and a second tab with the same address
   await page.reload()
