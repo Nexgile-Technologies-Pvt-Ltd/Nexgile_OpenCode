@@ -164,6 +164,11 @@ describe('Questions that somebody writes, or brings in a table', () => {
     expect(await refused(w.questions.set(AREA, EDDIE, base, Bun.randomUUIDv7(), { question: 'Third?' }))).toBe('not_there')
     expect(await w.questions.set(AREA, EDDIE, base, b.id, { question: 'Third?', right: [{ document: 'refund', text: '14 days' }] })).toMatchObject({ id: b.id, question: 'Third?', marks: [{ name: 'refund', isRight: true }, { name: 'parking', isRight: false }] })
     expect(await w.questions.set(AREA, EDDIE, base, a.id, {})).toMatchObject({ question: 'First?', changedAt: a.changedAt })
+    // of two who have read the same words, the second one hears that they are not there any more, and nothing of the first one is lost
+    const other = await w.questions.set(AREA, EDDIE, base, a.id, { question: 'First, in other words?', seen: a.changedAt })
+    expect(await refused(w.questions.set(AREA, EDDIE, base, a.id, { question: 'First, in mine?', right: [], seen: a.changedAt }))).toBe('changed')
+    expect(await refused(w.questions.set(AREA, EDDIE, base, a.id, { isGood: true, seen: a.changedAt }))).toBe('changed')
+    expect(await w.questions.set(AREA, EDDIE, base, a.id, { question: 'First?', seen: other.changedAt })).toMatchObject({ question: 'First?' })
     expect(await w.questions.remove(AREA, EDDIE, base, [a.id, Bun.randomUUIDv7()])).toBe(1)
     expect((await list()).questions.map(({ question }) => question)).toEqual(['Third?'])
   })

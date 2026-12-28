@@ -45,14 +45,16 @@ export function WhoMay(of: OfBase) {
           </div>
         )}
       </div>
-      <Table label={t('bases.who', { title: visible(base.title) })} columns={[{ id: 'who', name: t('bases.who.column'), className: 'sm:w-2/5' }, { id: 'may', name: t('bases.may.column') }]}>
-        {allowedIn(base).map((one) => (
-          <Row key={one.who} data-who={one.who}>
-            <RowName className="max-sm:font-medium">{whoText(texts, one)}</RowName>
-            <Cell>{t(one.who === 'administrator' && one.may?.search ? 'bases.may.administratorReads' : one.who === 'owner' && one.may?.give ? 'bases.may.ownerGives' : MAY[one.who])}</Cell>
-          </Row>
-        ))}
-      </Table>
+      <div data-tour-at="who">
+        <Table label={t('bases.who', { title: visible(base.title) })} columns={[{ id: 'who', name: t('bases.who.column'), className: 'sm:w-2/5' }, { id: 'may', name: t('bases.may.column') }]}>
+          {allowedIn(base).map((one) => (
+            <Row key={one.who} data-who={one.who}>
+              <RowName className="max-sm:font-medium">{whoText(texts, one)}</RowName>
+              <Cell>{t(one.who === 'administrator' && one.may?.search ? 'bases.may.administratorReads' : one.who === 'owner' && one.may?.give ? 'bases.may.ownerGives' : MAY[one.who])}</Cell>
+            </Row>
+          ))}
+        </Table>
+      </div>
       <p className="mt-2 max-w-prose text-label text-secondary">{t('bases.who.documents')}</p>
       <dl className="mt-6 grid max-w-3xl gap-x-6 gap-y-2 text-label sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
         <Fact name={t('bases.fact.approval')}>{t(needsApproval ? 'bases.fact.approval.yes' : 'bases.fact.approval.no')}</Fact>

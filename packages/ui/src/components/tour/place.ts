@@ -37,8 +37,9 @@ export interface Box {
 export const CORNERS = ['bottom-end', 'bottom-start', 'top-end', 'top-start'] as const
 export type Corner = (typeof CORNERS)[number]
 
-/** How much of the box the other one covers. */
-const shared = (a: Box, b: Box): number => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
+/** How much of the second box the first one covers, from 0 to 1. What has no size is not covered. */
+const covered = (a: Box, b: Box): number =>
+  (Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))) / ((b.right - b.left) * (b.bottom - b.top)) || 0
 
 interface Around {
   /** From the card to the window. */
@@ -49,13 +50,13 @@ interface Around {
   first?: Corner
   isRightToLeft?: boolean
 }
-/** The corner in which the card covers none of these boxes, else the one in which it covers the least. */
+/** The corner in which the card covers none of these boxes, else the one in which it covers the least of them. The first box counts twice. */
 export function freeCorner(card: { width: number; height: number }, boxes: readonly Box[], window: { width: number; height: number }, { edge = 16, top = 64, first = CORNERS[0], isRightToLeft = false }: Around = {}): Corner {
   const corners = [first, ...CORNERS]
-  const covered = corners.map((corner) => {
+  const all = corners.map((corner) => {
     const isLeft = corner.endsWith('start') !== isRightToLeft
     const [left, up] = [isLeft ? edge : window.width - edge - card.width, corner.startsWith('top') ? top + edge : window.height - edge - card.height]
-    return boxes.reduce((sum, box) => sum + shared({ left, top: up, right: left + card.width, bottom: up + card.height }, box), 0)
+    return boxes.reduce((sum, box, i) => sum + covered({ left, top: up, right: left + card.width, bottom: up + card.height }, box) * (i === 0 ? 2 : 1), 0)
   })
-  return corners[covered.indexOf(Math.min(...covered))]!
+  return corners[all.indexOf(Math.min(...all))]!
 }

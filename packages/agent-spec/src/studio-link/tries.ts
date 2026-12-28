@@ -179,6 +179,13 @@ export const TryStep = z.object({
     input: TryValue,
     output: TryValue,
   })).optional(),
+  /** What a model found worth keeping after the answer of an agent. In a try nobody is asked, and nothing of it is kept. A Runtime from before #2081 does not say it. */
+  proposed: z.object({
+    /** Why nothing was looked for, or could be read. Null: the model answered. */
+    without: z.string().max(40).nullable(),
+    /** `sentence`: of the case, which says it. `as`: what would become of it, such as `try` or `left_out` with `why`. */
+    facts: z.array(z.object({ kind: Name, text: Text, sentence: Text, as: z.string().max(40), why: z.string().max(40).nullable() })).max(10),
+  }).optional(),
   models: list(z.object({ role: Name, model: z.string().max(2_100).nullable(), inputTokens: z.int().min(0), outputTokens: z.int().min(0), costUsd: Usd.nullable(), failure: z.string().max(100).nullable() })),
   tools: list(tool),
   asks: list(asked),
@@ -250,6 +257,7 @@ export const TryToldInput = z.object({
 export type TryToldInput = z.infer<typeof TryToldInput>
 export type TryAsk = TryStep['asks'][number]
 export type TryMemory = NonNullable<TryStep['memory']>[number]
+export type TryProposed = NonNullable<TryStep['proposed']>
 export type TryTool = TryStep['tools'][number]
 export type TryCode = NonNullable<TryStep['code']>[number]
 export type TryAnswer = NonNullable<TryStep['answers']>[number]

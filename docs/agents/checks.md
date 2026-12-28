@@ -382,7 +382,7 @@ A read and an action have the same name. A policy calls both `Action::"name"`, s
 
 ### START_WITHOUT_PERSON
 
-**A warning.** A workflow needs a person for whom it works, and a program, an event or the clock starts it. Such a run works for nobody. The first call with the access of a person, or with a limit for each person, is refused.
+**A warning.** A workflow needs a person for whom it works, and a program, an event or the clock starts it. Such a run works for nobody. The first call with the access of a person, with a limit for each person, or with a question about tables, is refused.
 
 `connections.yaml`, where `-` is wrong and `+` is right:
 

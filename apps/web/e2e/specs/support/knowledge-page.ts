@@ -20,7 +20,7 @@ const hasTree = (page: Page): boolean => HAS_NEW_SCREENS && !page.url().includes
  * What the page asks for about a file, a page or a folder that was just deleted: it hears of the deletion, at times before the answer to its own request, and
  * looks once more. A test that deletes files lets the browser's note about the 404 through (`consoleGuard.allow`).
  */
-export const GONE_FILE = /\/((knowledge|old-specs-of\/files)\/[0-9a-f-]{36}|documents\/[0-9a-f-]{36}\/restricted-sources|tree\?(of=ours&)?in=[0-9a-f-]{36})$/
+export const GONE_FILE = /\/((knowledge|meetings|old-specs-of\/files)\/[0-9a-f-]{36}|documents\/[0-9a-f-]{36}\/restricted-sources|tree\?(of=ours&)?in=[0-9a-f-]{36})$/
 
 /** Everything of the page: what is found, what is connected and what is said stand in here. */
 export const panel = (page: Page): Locator => page.locator('[data-knowledge-panel], [data-document-frame]')

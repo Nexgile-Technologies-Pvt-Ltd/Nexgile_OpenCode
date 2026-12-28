@@ -285,9 +285,18 @@ export class Runs {
         if (does === 'recall') return entries.length === 0 ? 'looks into its memory, which is empty' : `remembers ${entries.length === 1 ? '1 entry' : `${entries.length} entries`} from earlier cases`
         return refused === null ? `keeps for later cases, as entry ${entries[0]}: ${input.text}` : `wanted to keep something for later cases, and nothing was kept (${refused})`
       }
+      case 'memory.proposed': {
+        const { without, facts, output: said } = event as unknown as { without: string | null; facts: Array<{ as: string; why?: string }>; output: { facts?: Array<{ text: string }> } }
+        if (facts.length === 0) return without === null ? 'finds nothing in the case that is worth keeping' : `does not look for what is worth keeping (${without})`
+        return `finds worth keeping: ${facts.map(({ as, why }, at) => `${said.facts?.[at]?.text ?? ''} (${as === 'left_out' ? `left out: ${why}` : as === 'waits' ? 'waits for a yes' : as === 'try' ? 'only in this try' : as === 'kept' ? 'kept' : 'known already'})`).join('; ')}`
+      }
       case 'kept.found': {
         const { found, values } = event as unknown as { found: string[]; values: Record<string, unknown> }
         return found.length === 0 ? 'nothing is kept from earlier runs yet' : `earlier runs have kept ${found.map((name) => `${name}: ${valueText(values[name])}`).join(', ')}`
+      }
+      case 'database.asked': {
+        const { connection, sql, values } = event as unknown as { connection: string; sql: string; values: string[] }
+        return `asks the database ${connection}: ${sql}${values.length === 0 ? '' : `, with ${values.join(', ')}`}`
       }
       case 'other_agent.told': {
         const { agent, host, text, data } = event as unknown as { agent: string; host: string; text: string | null; data: unknown }

@@ -20,14 +20,15 @@ import { sealSetting, settingDigest } from '@nexgile/agent-runtime/area-settings
 import { madeUpPart } from '@nexgile/agent-runtime/releases/testing'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPackage } from '@nexgile/agent-spec/files'
+import { readTool } from '@nexgile/agent-spec/mcp'
 import { readPublicKey } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { handbookFiles, startAzure, startEmbeddingVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
-import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdSettings, linkChannelPerson, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
-import { DEV_ENTRA, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, PEOPLE, slackUser, startFakeApps, type World } from '../../../../infra/dev/fake-apps.ts'
+import { activateRelease, addApproval, addMemoryProposal, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdMemory, holdSettings, linkChannelPerson, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
+import { DEV_ENTRA, DEV_GOOGLE, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, PEOPLE, slackUser, startFakeApps, type World } from '../../../../infra/dev/fake-apps.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
-import { startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
+import { KEY as MCP_KEY, startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { type FaultOrder, isOver } from '../../../../infra/dev/fake-warehouses/core.ts'
 import { startWarehouses, type SystemName } from '../../../../infra/dev/fake-warehouses/world.ts'
@@ -46,6 +47,7 @@ import { activeLetters, keep } from './letters.ts'
 import { askApproval, askQuestion, openRun, readBefore, unknownResult } from './inbox-things.ts'
 import { filesOfCase } from './files-of-case.ts'
 import { freePort } from './free-port.ts'
+import { MIA, officeKey, officeLine } from './google-office.ts'
 import { daysOf, manyLow, runsOf, serviceIn } from './quality-scene.ts'
 import { QualityWorld } from './quality-world.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
@@ -148,7 +150,7 @@ const repairBooks = startLedgerly()
 const PHOTO_AREAS = ['darkroom', 'album', 'easel', 'frieze', 'mosaic', 'mural', 'fresco', 'gazette', 'almanac', 'folio', 'ledger']
 // and those of the files with which runs begin (#2022): nobody looks for viruses in the last one
 // and those of the files that a run has written (#2025), each for a test of its own
-const WRITTEN_AREAS = ['scribe', 'quill', 'inkwell', 'blotter', 'typeset', 'galley', 'proof']
+const WRITTEN_AREAS = ['scribe', 'quill', 'inkwell', 'blotter', 'typeset', 'galley', 'proof', 'errata']
 const FILE_AREAS = ['silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'granary', ...PHOTO_AREAS, ...WRITTEN_AREAS, 'loft']
 BOOKING_AREAS.push(...FILE_AREAS)
 const scanner = await testClamd()
@@ -194,6 +196,9 @@ const BUDGET_AREAS: Record<string, { parts?: string[]; settings?: string }> = {
 // with the reports of what agents cost (OBS-3): with budgets and settings, and alone
 for (const id of ['florin', 'guinea', 'shilling', 'crown']) BUDGET_AREAS[id] = { parts: ['budgets', 'settings', 'usage'], settings: '    usage: { costCentres: [{ id: "4711", title: Service }, { id: "4712", title: Accounts }] }\n' }
 BUDGET_AREAS.farthing = { parts: ['usage'] }
+// and those of the short tours (LIB-5): with a help desk and every part that has a tour. Two have a budget, and the last ones begin with nothing. No other area has the tours, so that no card lies on the pages of other tests
+const TOUR_AREAS = ['compass', 'sextant', 'astrolabe', 'quadrant', 'gnomon']
+for (const [i, id] of TOUR_AREAS.entries()) BUDGET_AREAS[id] = { parts: ['budgets', 'knowledge', 'memory', 'quality', 'settings', 'tours', 'usage'], ...(i < 2 && { settings: '    budgets: { all: { for: area, per: day, money: "20.00", atEnd: wait } }\n' }) }
 BOOKING_AREAS.push(...Object.keys(BUDGET_AREAS))
 /** Says no to a refund above 500 and asks a person above 100. */
 const exportControl = await companyServer(({ tool, value }) => {
@@ -216,7 +221,9 @@ const COMPANY_CHECKS = `checks:
 `
 // and those of the ready connections (#2011), with the made-up Todoist. The last one has none yet
 const APP_AREAS = ['bakery', 'brewery', 'cannery', 'dyery', 'foundry', 'glassworks', 'grindery', 'hatchery']
-BOOKING_AREAS.push(...APP_AREAS)
+/** With Google Workspace (#2013): each person their own account, and a service account for two mailboxes. */
+const GOOGLE_AREA = 'chandlery'
+BOOKING_AREAS.push(...APP_AREAS, GOOGLE_AREA)
 // and those of the models (#2030): each has a list for `main`, with made-up vendors
 const models = await startVendors()
 const [CHEAP, DEAR] = ["prices: { input: '1.00', output: '5.00' }", "prices: { input: '3.00', output: '15.00' }"]
@@ -305,12 +312,13 @@ models.otherwise = ({ body, path, headers }) => {
   return troubles.get(`${connection}/${model}`) ?? troubles.get(connection) ?? (asksForTool ? { kind: 'tool', name: 'note', input: '{"word":"ready"}' } : { kind: 'text' })
 }
 const apps = await startFakeApps({ port: 0 })
-const APPS_ENV = { TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), TEAMS_BOT: DEV_ENTRA.bot.clientSecret }
+const APPS_ENV = { TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret }
 /** Every bot that a page or the settings set up works here, in Microsoft Teams or in Slack. */
 const chatPrograms = apps.openWorld()
 chatPrograms.limits(false)
 channels.madeUp = chatPrograms.url
 const appsIn = (area: string): string => {
+  if (area === GOOGLE_AREA) return `      office-of-each: { kind: app, settings: { app: google-workspace, sign_in: { person: { client_id: ${DEV_GOOGLE.client.clientId} } }, made_up: '${apps.url}' }, secret: { env: GOOGLE_CLIENT }, test: true }\n${officeLine(apps, ['service-desk@fabrikam.test', MIA])}\n`
   if (!APP_AREAS.slice(0, -1).includes(area)) return ''
   const todoist = (name: string, signIn: string, secret: string, more = '') => `      ${name}: { kind: app, settings: { app: todoist, sign_in: ${signIn}, made_up: '${apps.url}'${more} }, secret: { env: ${secret} }, test: true }\n`
   const client = `client_id: ${DEV_TODOIST.clientId}`
@@ -355,9 +363,10 @@ MODEL_AREAS.papyrus = { roles: "{ main: { connection: meanings, model: made-up, 
 // and those whose workflows keep something between their runs (#2084): for all tests, for a thousand values, and where nothing is kept
 const KEPT_AREAS = ['mailroom', 'archive', 'pantry']
 BOOKING_AREAS.push(...KEPT_AREAS)
-// and those in which people see what agents remember of them (#2082): for all tests, for a thousand entries and what nobody uses, and where nothing is remembered
-const MEMORY_AREAS = ['annals', 'memoirs', 'blankbook']
+// and those in which people see what agents remember of them (#2082): for all tests, for a thousand entries and what nobody uses, and where nothing is remembered; what waits for a yes (#2081), and a thousand of that; and with a model for the meaning, for all tests and for a thousand entries
+const MEMORY_AREAS = ['annals', 'memoirs', 'blankbook', 'gleanings', 'hayloft', 'folklore', 'legends']
 BOOKING_AREAS.push(...MEMORY_AREAS)
+for (const area of ['folklore', 'legends']) MODEL_AREAS[area] = MODEL_AREAS.papyrus!
 const peopleIn = (area: string): string => (MEMORY_AREAS.includes(area) ? '    memory: { people: { employee_email: email, employee_id: { group: "staff-*" } } }\n' : '')
 const withLetters = new Map<string, Promise<unknown>>()
 /** The example "letters". A run of "Letters of a day" also takes the number of the last letter by its name, so that its record says what it found. */
@@ -425,11 +434,11 @@ const everyKindIn = (area: string): string => {
 // and those of the conversations (#1985), with a help desk whose model does what the message says
 const desk = new TalkDesk()
 BOOKING_AREAS.push(...TALK_AREAS, ...WORK_AREAS)
-const WITH_DESK = [...TALK_AREAS, ...WORK_AREAS]
+const WITH_DESK = [...TALK_AREAS, ...WORK_AREAS, ...TOUR_AREAS]
 const twice = BOOKING_AREAS.filter((area, at) => BOOKING_AREAS.indexOf(area) !== at)
 if (twice.length > 0) throw new Error(`two groups of tests have an area with the same name, so one of them needs another: ${twice.join(', ')}`)
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : WITH_DESK.includes(area) ? ['chat', 'files'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...([...KEPT_AREAS, ...MEMORY_AREAS].includes(area) ? ['memory'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || area === 'agora' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) || CONNECTION_AREAS.includes(area) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) || area === TALKS_OUTSIDE || CONNECTION_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) || CONNECTION_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || CONNECTION_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
+const partsIn = (area: string): string[] => [...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : WITH_DESK.includes(area) ? ['chat', 'files'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...([...KEPT_AREAS, ...MEMORY_AREAS].includes(area) ? ['memory'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || area === 'agora' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) || CONNECTION_AREAS.includes(area) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) || area === TALKS_OUTSIDE || CONNECTION_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) || CONNECTION_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(APP_AREAS.includes(area) || area === GOOGLE_AREA || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || CONNECTION_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
@@ -541,6 +550,13 @@ function nextConsole(): string {
 /** The made-up warehouses, and two accounts in the database of this Runtime. They start with the first test that asks for them. */
 const made: { databases?: ReturnType<typeof startDatabases> } = {}
 const databases = () => (made.databases ??= startDatabases())
+/** What a read over a connection of the area brings, or what went wrong. */
+async function over(areaId: string, connection: string, operation: JsonObject, input: JsonObject = {}): Promise<unknown> {
+  const found = await program!.runtime.connectors.of(areaId, connection)
+  if (!found) return 'no connection'
+  const outcome = await found.read({ areaId, connection, operation, input, outputSchema: null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 20_000 })
+  return outcome.kind === 'done' ? outcome.output : `${outcome.kind} ${outcome.code}`
+}
 async function startDatabases() {
   const { hostname, port: at, pathname } = new URL(installation.env.DB_OWNER_URL!)
   const id = crypto.randomUUID().slice(0, 8)
@@ -611,11 +627,15 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** One made-up system of each kind that can be asked here, with what somebody types to connect it (#2009). */
   async systems() {
     const { ledgerly, servicely } = business.openWorld().urls
+    const ledger = mcp.servers.of('ledger')
     return {
       ledgerly: { url: ledgerly, key: DEV_LEDGERLY.apiKeys.clerk, ...DEV_LEDGERLY.basic },
       servicely: { url: servicely, user: 'svc.agents', password: DEV_SERVICELY.users['svc.agents'].password },
       todoist: { url: apps.url, key: DEV_TODOIST.personalToken('eddie') },
       handbook: { url: mcp.servers.of('handbook').url },
+      parts: { url: ledger.url, key: MCP_KEY, digest: (await readTool(ledger.kind.content.tools!.find(({ name }) => name === 'part_stock')!))!.digest! },
+      // where a client asks for the account of a person
+      signIn: { authorize_url: `${business.url}/a`, token_url: `${business.url}/t` },
     }
   },
   /** The number of a delivery, read over a connection of the area, or what went wrong. */
@@ -640,10 +660,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /** The rows of a question, read over a connection of the area, or what went wrong. */
   async rows({ area, connection, query }) {
-    const found = await program!.runtime.connectors.of(area, connection)
-    if (!found) return 'no connection'
-    const outcome = await found.read({ areaId: area, connection, operation: { query, limit: 5 }, input: {}, outputSchema: null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 20_000 })
-    return outcome.kind === 'done' ? outcome.output : `${outcome.kind} ${outcome.code}`
+    return over(area, connection, { query, limit: 5 })
+  },
+  /** What an agent gets that reads over a connection of the area, or what went wrong. `operation`: as a release says it for this kind. */
+  async reads({ area, connection, operation, input }) {
+    return over(area, connection, operation, input)
   },
   /** A freight agent of another platform for one test: where its card is, and what it takes. */
   async freight() {
@@ -1056,8 +1077,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async remembered({ area = 'finance', value = null, field = 'customer_id', agent = 'letter-reader', name = 'refund', texts, days = 90, replaces }) {
     const { runtime } = program!
     const { store, clock, content, settings } = runtime
-    const options = { store, clock, content, keys: settings.encryptionKeys }
-    const memory = new StoredAgentMemory(options)
+    const memory = new StoredAgentMemory({ store, clock, content, keys: settings.encryptionKeys, search: runtime.search.memory, onWritten: runtime.search.memoryWritten })
     let id = ''
     const scope = await scopeOf(program!, await openRun(program!, { area }), area)
     for (const [index, text] of (texts as string[]).entries()) {
@@ -1066,7 +1086,22 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       if (done.kind !== 'kept') throw new Error(JSON.stringify(done))
       id = done.memory
     }
+    // nothing stands in it yet: something was only found for it
+    if (id === '') id = (await store.inArea(area, (tx) => holdMemory(tx, { package: name, agent, field: value === null ? null : field, subjects: [value ?? ''], tryCase: null }, `memory-${crypto.randomUUID()}`)))!.id
     return { id, run: scope.runId }
+  },
+  /** What a model has found worth keeping in the case of `remembered`, the last one the newest. `against`: the entry that says something else, as `{ number, version }`. */
+  async proposed({ area = 'finance', memory, run, facts, kind = 'How they want to be written to', place = 'letter', days = 30 }) {
+    const { store, clock } = program!.runtime
+    const [{ case_id: caseId }] = (await installation.owner`select case_id from runs where area_id = ${area} and id = ${run}`) as [{ case_id: string }]
+    const ids: string[] = []
+    for (const [index, { text, sentence, overAt, against = null, ...more }] of (facts as Array<{ text: string; sentence: string; overAt?: string; against?: { number: number; version: number }; kind?: string; place?: string }>).entries()) {
+      const [id, at] = [`proposal-${crypto.randomUUID()}`, new Date(clock.now().getTime() - (facts.length - index) * 1000)]
+      const row = { id, runId: run, requestKey: id, caseId, kind, place, ...more, text, sentence, said: id, keepMs: 90 * 86_400_000, overAt: overAt === undefined ? null : new Date(overAt), against, at, expiresAt: new Date(at.getTime() + days * 86_400_000) }
+      await store.inArea(area, (tx) => addMemoryProposal(tx, memory, row))
+      ids.push(id)
+    }
+    return { ids }
   },
   /** As if everything in this memory were written so many days ago. `readBefore`: an agent has read it last so many days ago. */
   async longAgo({ memory, days, readBefore = null }) {

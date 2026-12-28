@@ -152,7 +152,7 @@ test('an operator sees how the memory grows, finds what is kept about themselves
   const page = await open(bench, context, { groups: [`staff-${number}`] })
   await page.setViewportSize({ width: 1440, height: 1000 })
   const parts = main(page).getByRole('navigation', { name: 'Parts of the memory' })
-  await expect(parts.getByRole('link')).toHaveText(['All entries', 'What is kept about me', 'Values of workflows'])
+  await expect(parts.getByRole('link')).toHaveText(['All entries', 'Waits for a yes', 'What is kept about me', 'Values of workflows'])
   const growth = main(page).getByRole('region', { name: 'How it grows' })
   const chart = growth.getByRole('img')
   await expect(chart).toHaveAttribute('aria-label', /^What of the memory of today was there at the end of each month, from \w+ \d{4} with \d+ entries to \w+ \d{4} with \d+\./)
@@ -443,7 +443,7 @@ test('with a thousand entries the pages are there within a second', async ({ con
     expect([path, times[18]! < 1_000]).toEqual([path, true])
   }
   await page.goto(`${bench.address}/areas/memoirs/memory/me`)
-  await expect(main(page)).toContainText('1000 entries about Olga')
+  await expect(main(page)).toContainText('1,000 entries about Olga')
   await expect(main(page).getByRole('heading', { level: 2 })).toHaveCount(50)
   await page.getByRole('button', { name: 'The next ones' }).click()
   await expect(page).toHaveURL(/after=/)

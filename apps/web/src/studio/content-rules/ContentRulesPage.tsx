@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import type { StudioContentRulesAt, StudioContentRulesPage } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
-import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { serverNow } from '../../server-clock'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
@@ -23,12 +23,12 @@ import { useShellTitle } from '../../shell/titles'
 import { LINK, Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { STUDIO_PAGE } from '../layout'
-import { studioContentRulesPath, studioPath } from '../paths'
+import { studioContentRulesPath, studioPath, studioRulesTryPath } from '../paths'
 import { Keys } from '../release/KeyPage'
 import { useKept } from '../tests/use-kept'
 import { studioProblem } from '../studio-errors'
 import { CloudChecks, OwnChecks } from './Checks'
-import { AskDialog, DifferenceDialog, DraftCard, type StepProps, toReview } from './Draft'
+import { AskDialog, DespiteLine, DifferenceDialog, DraftCard, type StepProps, toReview } from './Draft'
 import { Harmful } from './Harmful'
 import { OwnRules, Readable, Topics } from './Lists'
 import { Models, Others } from './Others'
@@ -130,6 +130,7 @@ export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen }: 
           {page && isMain && (
             <div className="flex min-w-0 flex-wrap items-center gap-3">
               <Badge page={page} />
+              <ShellLink href={studioRulesTryPath(slug)} className={`${SECONDARY_BUTTON_CLASS} ${HEADER_ACTION}`} {...{ 'data-rules-to-try': '' }}>{t('studio.contentRules.try.pageTitle')}</ShellLink>
               {mayAsk && <PrimaryButton onClick={() => { setSaid(null); setAsking(true) }} disabled={isSaving} className={HEADER_ACTION} data-rules-ask="">{t('studio.contentRules.ask.title', { number: draft.version.number })}</PrimaryButton>}
               {draft?.version.state === 'asked' && page.mayNotReview === null && <PrimaryButton onClick={toReview} className={HEADER_ACTION} data-rules-to-review="">{t('studio.contentRules.review.decide', { number: draft.version.number })}</PrimaryButton>}
             </div>
@@ -171,6 +172,7 @@ function Newest({ at, orgId, mayLoad }: { at: StudioContentRulesAt; orgId: strin
   return (
     <section aria-label={t('studio.contentRules.versions.name', { number })} className="flex min-w-0 flex-col gap-2 px-1 text-label-sm text-secondary" data-rules-newest={number}>
       <p dir="auto" className="wrap-anywhere">{t('studio.contentRules.newest.line', { number, name: nameOr(t, approved?.by ?? null), time: formatDateTime(signed!.at) })} {asked?.words && t('studio.contentRules.newest.why', { words: asked.words })}</p>
+      <DespiteLine version={at.version} />
       {mayLoad && <p>{t('studio.contentRules.versions.fileAbout')} <FileLink orgId={orgId} version={at.version} /></p>}
     </section>
   )
@@ -195,6 +197,7 @@ function Older({ number, ...props }: StepProps & { number: number }) {
       <section aria-labelledby="rules-older" className="flex min-w-0 flex-col items-start gap-2 rounded-xl border border-border bg-raised p-4 shadow-lift-1 sm:p-5" data-rules-older={number}>
         <h2 id="rules-older" ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.contentRules.versions.name', { number })}</h2>
         {state === 'signed' && <p dir="auto" className="text-label-sm wrap-anywhere">{t('studio.contentRules.versions.line', { name: nameOr(t, approved?.by ?? null), time: formatDateTime(signed!.at) })} {asked?.words && t('studio.contentRules.newest.why', { words: asked.words })}</p>}
+        <DespiteLine version={at.version} />
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <GoBack {...props} to={number} onDone={(next, words) => { navigateShell(studioContentRulesPath(orgSlug)); props.onDone(next, words) }} />
           <SecondaryButton onClick={() => setOpen(true)} className={SMALL_BUTTON} data-rules-difference="">{t('studio.contentRules.draft.difference')}</SecondaryButton>

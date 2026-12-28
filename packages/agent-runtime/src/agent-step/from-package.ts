@@ -36,6 +36,7 @@ import { whoOf } from '../people/who.ts'
 import { holdsFile } from './file-step.ts'
 import type { StepHelper } from './helper-step.ts'
 import { filesOf } from './input-files.ts'
+import { askableAtStart, QUERY_INPUT } from './asked-step.ts'
 import { asMoney, type LimitHit, moneyToBillionths, type StepLimits } from './limits.ts'
 import type { StepMemory } from './memory-step.ts'
 import type { RuleStanding, RunTime, StepRule } from './own-tools.ts'
@@ -137,7 +138,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       ...toolsOf(pkg, agent, names, day),
       ...(getsFiles(pkg, agent) && { opensFiles: true }),
       skills,
-      ...(agent.memory && { memory: memoryOf(pkg, agent.id, agent.memory, about) }),
+      ...(agent.memory && { memory: memoryOf(pkg, agent, agent.memory, about) }),
       ...(agent.calculate && { calculate: { seconds: agent.calculate.seconds, ...(agent.calculate.memory_mb !== undefined && { memoryMb: agent.calculate.memory_mb }) } }),
       ...(agent.write_files && {
         writes: {
@@ -194,7 +195,7 @@ export function personalReadsOf(pkg: Pick<AgentPackage, 'reads' | 'connections'>
   return Object.values(pkg.reads).filter(({ connection }) => Object.hasOwn(connections, connection) && connections[connection]!.access === 'person').map(({ id }) => id)
 }
 
-function memoryOf(pkg: AgentPackage, agentId: string, { about: field, what, keep }: Memory, about: JsonObject): StepMemory {
+function memoryOf(pkg: AgentPackage, { id: agentId, model }: Pick<Agent, 'id' | 'model'>, { about: field, what, keep, propose }: Memory, about: JsonObject): StepMemory {
   const value = field === undefined ? null : subjectIn(about, field)
   if (field !== undefined && value === null) throw new Error(`${filePath('agents', agentId)}: the input has no "${field}", so nobody can say whose memory it is.`)
   return {
@@ -202,6 +203,7 @@ function memoryOf(pkg: AgentPackage, agentId: string, { about: field, what, keep
     what,
     keepMs: durationMs(keep)!,
     personalReads: personalReadsOf(pkg),
+    ...(propose && { propose: { kinds: propose.kinds, asks: propose.ask ?? true, model: propose.model ?? model } }),
   }
 }
 
@@ -340,8 +342,10 @@ function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, str
     const use = kind === 'read' ? useOf(pkg.reads[id]!) : null
     const answersQuestions = kind === 'read' && pkg.connections?.connections[entry.connection]?.kind === 'a2a' && answeredBy({ kind, input: entry.input, call: entry.call }) === 'agent'
     const input = jsonSchemaOf(entry.input)
+    const asks = kind === 'read' ? askableAtStart(pkg, pkg.reads[id]!, day) : null
+    if (asks) input.properties = { ...(input.properties as JsonObject), query: { ...((input.properties as JsonObject).query as JsonObject), description: QUERY_INPUT } }
     if (answersQuestions) input.properties = { ...(input.properties as JsonObject), [ANSWERS_QUESTION]: ANSWERS_QUESTION_SCHEMA }
-    tools.push({ ref: { kind, id }, name, title: entry.title, description: sentences(entry.title, entry.description, does), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }) })
+    tools.push({ ref: { kind, id }, name, title: entry.title, description: sentences(entry.title, entry.description, does), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }), ...(asks && { asks }) })
   }
   return { tools, rules }
 }

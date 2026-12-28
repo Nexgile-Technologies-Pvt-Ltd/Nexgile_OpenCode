@@ -30,7 +30,7 @@ import { documentActions, expectDocumentAction, expectFocusAt, expectNoDocumentA
 import { literal, systemSql } from './support/chat-turns.ts'
 import { editorContent, editorSpec, openDocument, untilStored, seedDocument } from './support/spec-editor.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { openPanel } from './support/side-panel.ts'
+import { leaveAgent, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -157,7 +157,7 @@ test('BRN-3.3: Link to code with agent on the Billing design: the drawer with th
   await asEditor.call('specs.suggestions.create', { params: suggestionParams, body: { kind: 'replace', anchor: { quote: { exact: GUIDANCE } }, text: LINE, note: '`createInvoice` is in invoice.ts; `chargeInvoice` is in charges.ts.' } })
   await finishWithText(chats[0]!.id, SUMMARY)
   await expect(drawer(editor).locator('[data-chat-message="agent"]')).toContainText('Accounts already links', { timeout: 15_000 })
-  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  await leaveAgent(editor)
   await expect(drawer(editor)).toHaveCount(0)
 
   // accepted in the Suggestions tab: the line is the section's text, not a line of guidance in italics
@@ -202,7 +202,7 @@ test('BRN-3.3: Link to code with agent on the Billing design: the drawer with th
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
-  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  await leaveAgent(editor)
   await editor.setViewportSize({ width: 1280, height: 800 })
 
   // a spec's design has it; its tasks document does not (Ask the agent is there)

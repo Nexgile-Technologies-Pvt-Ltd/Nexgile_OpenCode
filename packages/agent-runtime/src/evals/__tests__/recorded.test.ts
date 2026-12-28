@@ -2,6 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { type AgentPackage, type Recorded, RecordedSchema } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../../contracts/index.ts'
+import { askableFor, askedOperation, asksOf } from '../../gateway/asked.ts'
+import { figureMap } from '../../testing/figures.ts'
 import { recordedConnections, RecordedSystems, withRecordedSystems } from '../recorded.ts'
 
 const text = { type: 'string' } as const
@@ -146,6 +148,15 @@ describe('the package that such a test runs', () => {
     expect(Object.entries(connections).map(([name, { kind, access, app }]) => [name, kind, access, app])).toEqual([['ledger', 'http', 'person', undefined], ['post', 'http', 'itself', undefined], ['handbook', 'documents', 'itself', undefined], ['base', 'knowledge', 'itself', undefined], ['library', 'sharepoint', 'person', undefined]])
     expect([inTest.reads.invoice!.call, inTest.reads.find!.call, inTest.actions.book!.call]).toEqual([{ action: 'get-invoice', recorded_tool: 'read:invoice' }, { search: '${input.q}' }, { action: 'book', recorded_tool: 'action:book' }] as never)
     expect([RecordedSystems.isOne(inTest.reads.invoice!.call as never), RecordedSystems.isOne(inTest.reads.find!.call as never)]).toEqual([true, false])
+  })
+  test('a question in plain language still says its tables, and the call of it says whose answer is wanted', () => {
+    const { reads: { 'ask-figures': ask }, objects, links, numbers } = withRecordedSystems(figureMap())
+    const asks = asksOf(ask!, { objects, links, numbers }, (kind, id) => ({ entry: `${kind}/${id}` }) as never)!
+    expect(asks.ids).toContain('order')
+    const made = askedOperation(asks, askableFor(asks, new Set(), ['finance-lead']), { true: 'select count(*) from order', shown: 'select count(*) from order' }, { id: 'mia', email: null, roles: ['finance-lead'] }, () => '2027-06-01')
+    expect(made.ok && RecordedSystems.isOne(made.operation as never)).toBe(true)
+    // and outside of a test nothing stands there
+    expect(asksOf(figureMap().reads['ask-figures']!, { objects, links, numbers }, () => ({}) as never)!.others).toEqual({})
   })
   test('has a proof for each action, also when a read has the same name already', () => {
     expect(inTest.actions.book!.check).toEqual({ read: 'book-is-recorded', expect: '${output.is_done}' })

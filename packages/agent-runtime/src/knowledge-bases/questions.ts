@@ -156,13 +156,17 @@ export class KnownQuestions {
     }
   }
 
-  /** Other words, other places of the answer, or the word of a person that a draft is good. What is left out stays as it is. */
-  async set(areaId: string, asker: Asker, id: string, question: string, { question: words, right, isGood }: { question?: string; right?: readonly RightPlace[]; isGood?: true }): Promise<QuestionView> {
+  /**
+   * Other words, other places of the answer, or the word of a person that a draft is good. What is left out stays as it is. `seen`: when the question that
+   * this one has read was changed last. When somebody else has changed it since then, nothing is changed.
+   */
+  async set(areaId: string, asker: Asker, id: string, question: string, { question: words, right, isGood, seen }: { question?: string; right?: readonly RightPlace[]; isGood?: true; seen?: Date }): Promise<QuestionView> {
     const { store, clock } = this.parts
     return store.inArea(areaId, async (tx) => {
       const { base, may } = await baseFor(tx, asker, id, 'change', { holds: true })
       const before = await getKnownQuestion(tx, id, question, { holds: true })
       if (!before) throw new BaseRefused('not_there', 'There is no such question in this knowledge base.')
+      if (seen && seen.getTime() !== before.changedAt.getTime()) throw new BaseRefused('changed', 'Somebody else has changed this question since you have read it. Look at it once more, and then change it.')
       const at = clock.now()
       const next = { question: words === undefined ? before.question : usable(words), state: isGood ? ('known' as const) : before.state }
       if (!(await setKnownQuestion(tx, id, question, next, at))) throw new BaseRefused('exists', 'This knowledge base has the same question already.')

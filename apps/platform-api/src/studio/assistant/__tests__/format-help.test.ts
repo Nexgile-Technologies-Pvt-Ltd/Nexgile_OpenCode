@@ -11,14 +11,14 @@ test('every part of the guide is there, short enough to be read, without links a
   for (const part of FORMAT_PARTS) {
     const text = formatHelp(part)
     expect([part, text.length > 1_000 && text.length < 15_000, /\]\([^)]*\.md|\]\(#|<!--/.test(text)]).toEqual([part, true, false])
-    expect(formatPartsAbout(true).filter((about) => about.startsWith(`${part}: `))).toHaveLength(1)
+    expect(formatPartsAbout({ hasScripts: true, hasFiles: true }).filter((about) => about.startsWith(`${part}: `))).toHaveLength(1)
   }
 })
 
 test('the examples in it are whole, with their references', () => {
   const example = /```yaml\n([\s\S]*?)\n```/.exec(formatHelp('workflows'))![1]!
   expect(parse(example)).toMatchObject({ id: 'refund', case: { key: '${input.invoiceId}' } })
-  expect(formatHelp('calls')).toContain('principal == Workflow::"refund"')
+  expect(formatHelp('connections')).toContain('principal == Workflow::"refund"')
   expect(formatHelp('steps')).toContain('| Field | Needed |')
 })
 
@@ -31,7 +31,9 @@ test('a step with code stands apart: its fields, its file and what it can use, a
   expect(kinds(steps).slice(kinds(steps).indexOf('wait'), kinds(steps).indexOf('wait') + 3)).toEqual(['wait', 'code', 'workflow'])
   expect(kinds(formatHelp('data'))).toEqual(['data', 'remember'])
   expect(kinds(formatHelp('templates'))).toEqual(['write-file'])
-  expect(formatPartsAbout(false)).toEqual(formatPartsAbout(true).filter((about) => !about.startsWith('scripts: ')))
+  const all = formatPartsAbout({ hasScripts: true, hasFiles: true })
+  expect(formatPartsAbout({ hasFiles: true })).toEqual(all.filter((about) => !about.startsWith('scripts: ')))
+  expect(formatPartsAbout({ hasScripts: true })).toEqual(all.filter((about) => !about.startsWith('templates: ')))
 })
 
 test('the steps with a score stand apart, with what a score means', () => {

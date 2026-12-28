@@ -287,7 +287,7 @@ export const CODES = codes({
   START_WITHOUT_PERSON: {
     group: 'rights', severity: 'warning',
     says: 'A workflow needs a person for whom it works, and a program, an event or the clock starts it.',
-    why: 'Such a run works for nobody. The first call with the access of a person, or with a limit for each person, is refused.',
+    why: 'Such a run works for nobody. The first call with the access of a person, with a limit for each person, or with a question about tables, is refused.',
   },
   READ_WITHOUT_RULE: {
     group: 'rights', severity: 'error',

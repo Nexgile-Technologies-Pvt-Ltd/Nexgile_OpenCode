@@ -2,18 +2,26 @@
 import { useId, useState } from 'react'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { changeWords, History } from '../../systems/pages/History.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { KnownPart } from '../../ui/Page.tsx'
 import { momentIn } from '../../ui/time.ts'
 
+const newestOf = (area: string, name: string) => ({ params: { area, connection: name }, query: {} })
+
+/** What the page knows of a connection. When it asks again, because somebody has done something, it hears who changed what, too. */
+export function useWithChanges<Known extends { refresh(): Promise<void> }>(area: string, name: string, known: Known): Known {
+  const { answers } = useConsole()
+  return { ...known, refresh: async () => void (await Promise.all([known.refresh(), answers.ask('connections.changes', newestOf(area, name))])) }
+}
+
 export function ChangesStrip({ area, name, timeZone }: { area: AreaOfMe; name: string; timeZone: string }) {
   const { t, language } = useTexts()
   const id = useId()
   const [isOpen, setOpen] = useState(false)
-  const known = useAnswer('connections.changes', { params: { area: area.id, connection: name }, query: {} })
+  const known = useAnswer('connections.changes', newestOf(area.id, name))
   const newest = known.data?.changes[0]
   // the values of before and after stand on the page with all changes of the area
   const maySeeValues = maySee({ needs: 'settings.changes' }, area.roles) && (area.features?.includes('settings') ?? false)

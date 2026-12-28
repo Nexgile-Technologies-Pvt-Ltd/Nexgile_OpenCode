@@ -375,8 +375,9 @@ describe('random changes with a fixed seed', () => {
       const { value, what } = changeSomething(random, before.model)
       const model = value as AgentPackage
       // whoever takes a skill away takes its files too: one without its skill is a mistake of the package
-      const { skills = {}, skillFiles = {} } = model
-      model.skillFiles = Object.fromEntries(Object.entries(skillFiles).filter(([path]) => Object.hasOwn(skills, path.split('/')[0]!)))
+      const { skills, skillFiles } = model
+      // a change can also put nothing in the place of all of them, and that has to be refused as it is
+      if (skillFiles) model.skillFiles = Object.fromEntries(Object.entries(skillFiles).filter(([path]) => Object.hasOwn(skills ?? {}, path.split('/')[0]!)))
       const result = writePackage(model, before)
       // Most changes make a package that is not valid: those are refused, and the files stay.
       if (!result.ok) continue

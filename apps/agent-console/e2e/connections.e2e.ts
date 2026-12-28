@@ -11,7 +11,7 @@ const fits = async (page: Page) => expect(await page.evaluate(() => document.doc
 const german = (page: Page) => page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
 const cards = (page: Page) => main(page).getByRole('list', { name: 'Ready connections' }).getByRole('button')
 const card = (page: Page, system: string) => cards(page).filter({ has: page.getByText(system, { exact: true }) })
-const row = (page: Page, name: string) => main(page).getByRole('row').filter({ has: page.getByRole('rowheader', { name }) })
+const row = (page: Page, name: string | RegExp) => main(page).getByRole('row').filter({ has: page.getByRole('rowheader', { name }) })
 const account = (page: Page, name: string) => main(page).getByRole('region', { name, exact: true })
 /** On light and dark, on a wide screen and on two phones: nothing is cut off, and axe finds nothing. */
 async function looksRight(page: Page): Promise<void> {
@@ -278,6 +278,59 @@ test('an area without a connection to the system gets the lines for its settings
   await dialog.getByRole('button', { name: 'Copy the request' }).click()
   await expect(dialog).toContainText('The request is copied.')
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Please add Zoë’s <b>Lager</b> 📦 to the catalogue of ready connections.\nWhat agents should do there: Count the boxes')
+})
+
+test('Google Workspace: each person signs in with their own account, and a service account reaches only the people on the list', async ({ page, context, bench }) => {
+  await asAdministrator(bench, context, 'chandlery')
+  await open(page, bench, 'chandlery', '?system=google-workspace')
+  await expect(card(page, 'Google Workspace')).toContainText('Gmail, Calendar, Drive, Sheets')
+  await expect(row(page, 'office-of-each')).toContainText('Each person signs in')
+  await expect(row(page, /^office(?!-)/)).toContainText('A service account, for 2 addresses')
+  await looksRight(page)
+
+  await open(page, bench, 'chandlery', '/ready/google-workspace/accounts')
+  await expect(account(page, 'office')).toContainText('It works in the name of these 2 addresses and of nobody else:')
+  await expect(account(page, 'office').getByRole('listitem')).toHaveText(['service-desk@fabrikam.test', 'member@acme.test'])
+  await page.getByRole('link', { name: 'Connect your account: office-of-each' }).click()
+  await page.getByRole('button').click()
+  // Google lets a person leave out single rights: then nothing is connected, and the page says which one is missing and how it goes on
+  await page.getByRole('checkbox', { name: 'https://www.googleapis.com/auth/calendar.events' }).uncheck()
+  await page.getByRole('button', { name: /Mia Member/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Your account may not do enough' })).toBeVisible()
+  await expect(main(page)).toContainText('If you left one out while you agreed, try again and leave it in.')
+  await expect(main(page).getByRole('listitem')).toHaveText(['Read and change events (https://www.googleapis.com/auth/calendar.events)'])
+  await expectAccessible(page)
+  await page.getByRole('link', { name: 'Try again' }).click()
+  await page.getByRole('button').click()
+  await page.getByRole('button', { name: /Mia Member/ }).click()
+  await expect(account(page, 'office-of-each')).toContainText(/Your account is connected since \d+/)
+  await expect(account(page, 'office-of-each')).toContainText('1 person signed in')
+  await looksRight(page)
+
+  await page.getByRole('link', { name: 'Test', exact: true }).click()
+  await page.getByRole('button', { name: /^Test “office”/ }).click()
+  await expect(main(page).getByRole('region', { name: 'office', exact: true }).getByRole('definition').first()).toHaveText('Yes')
+  await looksRight(page)
+})
+
+test('the page warns that the key of a service account reaches everybody, and has the rights and the list to copy, in both languages', async ({ page, context, bench }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await asAdministrator(bench, context, 'hatchery')
+  await open(page, bench, 'hatchery', '?system=google-workspace')
+  await main(page).getByRole('link', { name: 'Set up a connection' }).click()
+  const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
+  await setUp.getByRole('radio', { name: /With a service account/ }).check()
+  await expect(setUp).toContainText('This key reaches everybody')
+  await expect(setUp).toContainText('because Google Workspace does not hold it to a few people')
+  await setUp.getByRole('button', { name: 'Copy the rights' }).click()
+  const rights = (await page.evaluate(() => navigator.clipboard.readText())).split(',\n')
+  expect(rights).toContain('https://www.googleapis.com/auth/gmail.modify')
+  await setUp.getByRole('button', { name: 'Copy the lines' }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('sign_in: { service_account: { acts_for: [')
+  await looksRight(page)
+  await german(page)
+  await expect(main(page)).toContainText('Dieser Schlüssel erreicht alle')
+  await looksRight(page)
 })
 
 test('rights that are missing are named, with the link for whoever gives them, also when the browser does not let the page copy it', async ({ page, context, bench }) => {

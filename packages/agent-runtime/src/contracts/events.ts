@@ -36,6 +36,7 @@ export type RunEvent =
   | RuleDecided
   | AnswerScored
   | MemoryUsed
+  | MemoryProposed
   | KeptFound
   | SourcesCompared
   | CodeAsked
@@ -59,6 +60,7 @@ export type RunEvent =
   | OutsideAnswered
   | OutsideEnded
   | ContentChecked
+  | DatabaseAsked
   | OtherAgentTold
   | OtherAgentAnswered
   | ConversationHeard
@@ -423,10 +425,34 @@ interface MemoryUsed {
   memory: string | null
   /** The entries that the model got or wrote: `3.1` is the first version of the third one. */
   entries: string[]
+  /** The agent asked with words, in an area that finds entries by their meaning: how many of `entries`, the best ones first, were found and by what. The others are what comes next. */
+  found?: { words: number; meaning: number; both: number }
+  /** Why only words were compared, such as `no_model` or `away`. Without it, the meaning was compared, too. */
+  only_words?: string
+  /** Whose vectors were compared, or would have been. */
+  model?: string
   /** Why nothing was kept, or null. `known`: the same text stood there already. */
   refused: 'known' | 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'changed' | null
   input: JsonObject
   /** `texts`: what the model got. */
+  output: JsonObject
+}
+
+/** After the answer of an agent, a model looked through the case for what is worth keeping (#2081). At most three facts. */
+interface MemoryProposed {
+  type: 'memory.proposed'
+  v: 1
+  step: string
+  /** The number of the memory. Null: nothing was compared with it or written there. */
+  memory: string | null
+  /** Why nothing was looked for, or why the model gave nothing that can be used. Null: it answered. */
+  without: string | null
+  /**
+   * What became of each one. `waits`: for a person. `kept`: at once, as the package says. `known`: an entry says it already, and `waited`: a proposal
+   * does. `left_out`: `why` says the reason, such as `no_sentence`. `try`: in a try nobody is asked.
+   */
+  facts: Array<{ as: 'waits' | 'kept' | 'known' | 'waited' | 'left_out' | 'try'; proposal?: string; entry?: string; against?: string; why?: string }>
+  /** `facts`: in the same order, what the model wrote, and the sentence of the case that says it. */
   output: JsonObject
 }
 
@@ -846,7 +872,34 @@ interface OutsideEnded {
   by: string | null
 }
 
-/** A check of the content found something, or could not look at a part (SHP-3). Without either there is no event. */
+/**
+ * A question in plain language has gone to a database (DAT-5), one event for each query. It is the text that the program wrote, never the one of the
+ * model: that one stands in the input of the same request.
+ */
+interface DatabaseAsked {
+  type: 'database.asked'
+  v: 1
+  requestKey: string
+  /** Of the package. */
+  connection: string
+  /** `postgresql`, `snowflake`, … */
+  system: string
+  /** With a sign such as `$1` in the place of each value. */
+  sql: string
+  /** As texts. What the area hides stands here as a sign, and the address of the person who asks as "person.email". */
+  values: string[]
+  /** The business objects, links and numbers of the map that it rests on. */
+  tables: string[]
+  links: string[]
+  numbers: string[]
+  /** Whose rows it reads. */
+  person: string
+  /** Year-month-day: what "today" was in it. */
+  today: string
+  /** The most lines of the answer, and what the database may read for it by its own word. Null: it does not say that. */
+  limits: { rows: number; bytes: number | null }
+}
+
 /** A text of ours has gone to an agent of another platform (OPN-3), one event for each. With signs in place of what the area hides, and of what the other agent is not told. */
 interface OtherAgentTold {
   type: 'other_agent.told'
@@ -887,6 +940,7 @@ interface OtherAgentAnswered {
   isCut?: true
 }
 
+/** A check of the content found something, or could not look at a part (SHP-3). Without either there is no event. */
 interface ContentChecked {
   type: 'content.checked'
   v: 1
@@ -1023,6 +1077,7 @@ export const RUN_EVENTS = {
   'rule.decided': [1],
   'answer.scored': [1],
   'memory.used': [1],
+  'memory.proposed': [1],
   'kept.found': [1],
   'sources.compared': [1],
   'code.asked': [1],
@@ -1046,6 +1101,7 @@ export const RUN_EVENTS = {
   'outside.answered': [1],
   'outside.ended': [1],
   'content.checked': [1],
+  'database.asked': [1],
   'other_agent.told': [1],
   'other_agent.answered': [1],
   'conversation.heard': [1],

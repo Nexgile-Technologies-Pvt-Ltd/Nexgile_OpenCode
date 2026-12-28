@@ -33,6 +33,15 @@ export interface MemorySpec<Field extends string = string> {
   what: string
   /** For how long. The time begins again when it is written anew. */
   keep: Duration
+  /** After the answer, a model proposes at most three things out of the case that are worth keeping, each with the sentence that says it, and a person says yes or no. */
+  propose?: {
+    /** What is worth keeping, each kind in a few words: ['How the customer wants to be reached', 'Where their goods go']. */
+    kinds: readonly string[]
+    /** Whether a person has to say yes before something is kept. Only `false` keeps it at once, and what contradicts the memory asks a person all the same. */
+    ask?: boolean
+    /** The role of the model that looks through the case, such as "small". Without it, the model of the agent does. */
+    model?: string
+  }
 }
 
 /** It writes small programs in Python, and a sealed box without a network runs them: it gets the tool "calculate" for it. */
@@ -178,7 +187,11 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
     if (spec.mode === 'read' && given) throw new DescriptionError(`This agent can only look ("mode: 'read'"), and it lets its helpers do "${given.slice('action:'.length)}". Write "mode: 'act'", or take the action out.`)
     if (spec.memory !== undefined) {
       if (!isGroup(spec.memory)) throw new DescriptionError(`"memory" says what the agent keeps for the next case: { about: 'customerId', what: 'How the customer wants letters.', keep: '180d' }.`)
-      only(spec.memory, '"memory"', ['about', 'what', 'keep'])
+      only(spec.memory, '"memory"', ['about', 'what', 'keep', 'propose'])
+      if (spec.memory.propose !== undefined) {
+        if (!isGroup(spec.memory.propose)) throw new DescriptionError(`"memory.propose" says what of a case is worth keeping: { kinds: ['How the customer wants to be reached'] }.`)
+        only(spec.memory.propose, '"memory.propose"', ['kinds', 'ask', 'model'])
+      }
     }
     if (spec.calculate !== undefined) {
       if (!isGroup(spec.calculate)) throw new DescriptionError(`"calculate" says how long a program of the agent may take: { seconds: 60 }.`)
@@ -212,7 +225,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
       ...said({
         knows: spec.knows && named(spec.knows, 'knows', 'objects', 'rules'),
         skills: spec.skills && spec.skills.map((ref, index) => compiler.use(ref, `skills[${index}]`, 'skills').id),
-        memory: spec.memory && said({ about: spec.memory.about, what: spec.memory.what, keep: spec.memory.keep }),
+        memory: spec.memory && memoryOf(spec.memory),
         calculate: spec.calculate && said({ seconds: spec.calculate.seconds, memory_mb: spec.calculate.memoryMb }),
         write_files: spec.writeFiles && agentFilesOf(spec.writeFiles, spec.input, id, compiler),
         input: spec.input && objectOf(spec.input),
@@ -239,6 +252,8 @@ function promptsOf(prompts: readonly unknown[], input: Described<Shape> | undefi
     return { read: compiler.use(one.read as Ref<ReadEntry>, `${where}.read`, 'reads').id, ...said({ with: given && Object.fromEntries(Object.entries(given).map(([name, value]) => [name, templateText(value, `${where}.with.${name}`)])) }) }
   })
 }
+
+const memoryOf = ({ about, what, keep, propose }: MemorySpec) => said({ about, what, keep, propose: propose && said({ kinds: propose.kinds, ask: propose.ask, model: propose.model }) })
 
 const chatOf = ({ openTo, timeZone, keep, maxTurns, budget, history, examples }: ChatSpec) =>
   said({ open_to: openTo, time_zone: timeZone, keep, max_turns: maxTurns, budget: said({ money: budget.money && { ...budget.money }, tokens: budget.tokens }), history: history && said({ last: history.last, older: history.older, model: history.model }), examples })

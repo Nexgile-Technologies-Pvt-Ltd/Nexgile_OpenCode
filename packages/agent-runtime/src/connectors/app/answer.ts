@@ -12,7 +12,7 @@ import { fitted } from '../output.ts'
 export type Run = Partial<Record<RunName, string | null>>
 
 /** What the codes of a system mean, as a status that every system has. */
-const STATUS: Record<Exclude<Meaning, 'day_used_up'>, number> = { not_allowed: 403, not_found: 404, sign_in_needed: 401, too_many_calls: 429, version_changed: 412, still_running: 425 }
+const STATUS: Record<Exclude<Meaning, 'day_used_up'>, number> = { not_allowed: 403, not_possible: 422, not_found: 404, sign_in_needed: 401, too_many_calls: 429, version_changed: 412, still_running: 425 }
 
 /** A good status with a refusal behind it, as the failure that it is. Null: the system did what it was asked. */
 export function refusedBehind(answer: Json | undefined, no: SaysNo | undefined, run: Run, { system, headers, at, secrets }: { system: string; headers: Headers; at: Date; secrets: readonly string[] }): CallFailure | null {

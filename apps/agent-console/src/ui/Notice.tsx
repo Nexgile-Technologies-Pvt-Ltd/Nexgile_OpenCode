@@ -7,9 +7,9 @@ const LOOKS = {
 } as const
 
 /** A box that says something about the page. Its words carry the meaning, and the colour only repeats it. */
-export function Notice({ kind = 'info', title, children }: { kind?: keyof typeof LOOKS; title?: string; children?: ReactNode }) {
+export function Notice({ kind = 'info', title, children, ...rest }: { kind?: keyof typeof LOOKS; title?: string; children?: ReactNode; [data: `data-${string}`]: string | undefined }) {
   return (
-    <div className={`rounded-lg border px-4 py-3 text-label ${LOOKS[kind]}`}>
+    <div className={`rounded-lg border px-4 py-3 text-label ${LOOKS[kind]}`} {...rest}>
       {title && <p className="font-semibold">{title}</p>}
       {children}
     </div>

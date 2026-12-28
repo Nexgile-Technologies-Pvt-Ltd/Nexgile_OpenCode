@@ -1,8 +1,7 @@
 /**
- * The card of a tour, in a corner of the window in which it hides neither the place that it shows nor what has the focus. It takes no focus by itself, waits while a
+ * The card of a tour, in a corner of the window in which it hides neither the place that it shows nor what has the focus, nor a field for a longer text. It takes no focus by itself, waits while a
  * dialog is open, and goes when it is closed. F8 leads to it from anywhere on the page, and from it to the place of the step.
  */
-import { X } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Guide, TourView } from './guide.ts'
@@ -10,28 +9,18 @@ import { type Corner, CORNERS, focusOn, freeCorner } from './place.ts'
 
 const KEY = 'F8'
 
-/** What the app says in its own language. */
+/** The buttons of the card, by the name of their words. */
+type Press = 'start' | 'later' | 'back' | 'next' | 'done' | 'goOn' | 'never' | 'close'
+/**
+ * What the card says itself. `progress`: "2 of 6". `offer`: how many steps there are, and where the tour is found later. `away`: at which step it waits, on a page
+ * that is not on the way. `keys`: only heard, with the offer, how the card is reached. `stuck`: the page of the step is not there after ten seconds.
+ */
+export type TourSaid = Press | 'progress' | 'offer' | 'away' | 'keys' | 'reading' | 'stuck'
+/** The words of the app, in its own language. */
 export interface TourWords<Words extends string> {
   text(key: Words): string
-  /** `2 of 6`. */
-  progress(number: number, count: number): string
-  /** Under the offer: how many steps there are, and where the tour is found later. */
-  offer(count: number): string
-  /** Where the tour waits, on a page that is not on the way. */
-  away(number: number): string
-  /** Only heard, with the offer: how the card is reached. */
-  keys(key: string): string
-  reading: string
-  /** The page of the step is not there after ten seconds. */
-  stuck: string
-  start: string
-  later: string
-  back: string
-  next: string
-  done: string
-  goOn: string
-  never: string
-  close: string
+  /** `number` and `of` stand in `progress`, `count` in `offer`, `number` in `away`, and `key` in `keys`. */
+  say(name: TourSaid, values?: { number?: number; of?: number; count?: number; key?: string }): string
 }
 
 export interface TourCardProps<Words extends string, Need extends string> {
@@ -52,10 +41,10 @@ const LOOKS = {
 const heardOf = <Words extends string>(view: TourView<Words>, words: TourWords<Words>): string | null => {
   if (view.kind === 'none') return null
   const title = words.text(view.tour.title)
-  if (view.kind === 'offer') return [title, words.text(view.tour.about), words.offer(view.count), words.keys(KEY)].join(' ')
-  if (view.kind === 'away') return `${title}. ${words.away(view.number)}`
-  if (view.says === null) return view.isStuck ? words.stuck : null
-  return `${title}, ${words.progress(view.number, view.count)}. ${words.text(view.says)}`
+  if (view.kind === 'offer') return [title, words.text(view.tour.about), words.say('offer', { count: view.count }), words.say('keys', { key: KEY })].join(' ')
+  if (view.kind === 'away') return `${title}. ${words.say('away', { number: view.number })}`
+  if (view.says === null) return view.isStuck ? words.say('stuck') : null
+  return `${title}, ${words.say('progress', { number: view.number, of: view.count })}. ${words.text(view.says)}`
 }
 
 /** The page's own heading, or its content. */
@@ -92,7 +81,7 @@ export function TourCard<Words extends string, Need extends string>({ guide, wor
       const box = card.current?.getBoundingClientRect()
       if (!box) return
       const focused = document.activeElement
-      const boxes = [guide.at(), focused !== document.body && !card.current!.contains(focused) ? focused : null].filter((one) => one !== null).map((one) => one.getBoundingClientRect())
+      const boxes = [guide.at(), focused !== document.body && !card.current!.contains(focused) ? focused : null, ...document.querySelectorAll('textarea')].filter((one) => one !== null).map((one) => one.getBoundingClientRect())
       setCorner((now) => freeCorner(box, boxes, { width: document.documentElement.clientWidth, height: window.innerHeight }, { first: now, isRightToLeft: getComputedStyle(card.current!).direction === 'rtl' }))
     }
     const soon = (): void => void (frame ||= requestAnimationFrame(measure))
@@ -142,38 +131,20 @@ export function TourCard<Words extends string, Need extends string>({ guide, wor
     if (place) focusOn(place)
   }
   const close = ends(() => guide.close())
-  const never = <button type="button" className={LOOKS.link} data-tour-press="never" onClick={ends(() => guide.finish(true))}>{words.never}</button>
-  const body = ((): { head: string; text: ReactNode; buttons: ReactNode } => {
-    const title = words.text(view.tour.title)
-    if (view.kind === 'offer') {
-      return {
-        head: title,
-        text: <>{words.text(view.tour.about)} {words.offer(view.count)}</>,
-        buttons: (
-          <>
-            <button ref={main} type="button" className={LOOKS.main} data-tour-press="start" onClick={() => guide.take(view.tour.id)}>{words.start}</button>
-            <button type="button" className={LOOKS.usual} data-tour-press="later" onClick={close}>{words.later}</button>
-            {never}
-          </>
-        ),
-      }
-    }
-    const head = `${words.progress(view.number, view.count)} · ${title}`
-    if (view.kind === 'away') return { head, text: words.away(view.number), buttons: <button ref={main} type="button" className={LOOKS.main} data-tour-press="go-on" onClick={goes(() => guide.goOn())}>{words.goOn}</button> }
-    return {
-      head,
-      text: view.says === null ? (view.isStuck ? words.stuck : words.reading) : words.text(view.says),
-      buttons: (
-        <>
-          <button type="button" className={LOOKS.usual} data-tour-press="back" aria-disabled={view.isFirst || undefined} onClick={goes(() => guide.back())}>{words.back}</button>
-          {view.isLast
-            ? <button ref={main} type="button" className={LOOKS.main} data-tour-press="done" onClick={ends(() => guide.finish())}>{words.done}</button>
-            : <button ref={main} type="button" className={LOOKS.main} data-tour-press="next" aria-disabled={!view.hasNext || undefined} onClick={goes(() => guide.next())}>{words.next}</button>}
-          {never}
-        </>
-      ),
-    }
-  })()
+  const press = (name: Press, look: keyof typeof LOOKS, act: () => void, isOff = false): ReactNode => (
+    <button key={name} ref={look === 'main' ? main : undefined} type="button" className={LOOKS[look]} data-tour-press={name} aria-disabled={isOff || undefined} onClick={act}>{words.say(name)}</button>
+  )
+  const never = press('never', 'link', ends(() => guide.finish(true)))
+  const title = words.text(view.tour.title)
+  const [head, text, buttons] = view.kind === 'offer'
+    ? [title, `${words.text(view.tour.about)} ${words.say('offer', { count: view.count })}`, [press('start', 'main', () => guide.take(view.tour.id)), press('later', 'usual', close), never]]
+    : [
+        `${words.say('progress', { number: view.number, of: view.count })} · ${title}`,
+        view.kind === 'away' ? words.say('away', { number: view.number }) : view.says === null ? words.say(view.isStuck ? 'stuck' : 'reading') : words.text(view.says),
+        view.kind === 'away'
+          ? press('goOn', 'main', goes(() => guide.goOn()))
+          : [press('back', 'usual', goes(() => guide.back()), view.isFirst), view.isLast ? press('done', 'main', ends(() => guide.finish())) : press('next', 'main', goes(() => guide.next()), !view.hasNext), never],
+      ]
   return createPortal(
     <section
       ref={card}
@@ -190,14 +161,19 @@ export function TourCard<Words extends string, Need extends string>({ guide, wor
       }}
     >
       <div className="flex items-start gap-2">
-        <h2 id={id} className="min-w-0 flex-1 text-label font-semibold wrap-anywhere">{body.head}</h2>
-        <button type="button" aria-label={words.close} title={words.close} data-tour-press="close" onClick={close} className="-me-2 -mt-2 inline-flex size-9 shrink-0 items-center justify-center rounded-lg hover:bg-fill-hover pointer-coarse:size-11">
-          <X aria-hidden="true" className="size-4" />
+        <h2 id={id} className="min-w-0 flex-1 text-label font-semibold wrap-anywhere">{head}</h2>
+        <button type="button" aria-label={words.say('close')} title={words.say('close')} data-tour-press="close" onClick={close} className="-me-2 -mt-2 inline-flex size-9 shrink-0 items-center justify-center rounded-lg hover:bg-fill-hover pointer-coarse:size-11">
+          {/* one of lucide alone would bring the code of all of them into the Console, which has none */}
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="size-4"><path d="M18 6 6 18M6 6l12 12" /></svg>
         </button>
       </div>
-      <p className="mt-1 wrap-anywhere" aria-busy={isReading || undefined}>{body.text}</p>
-      {view.kind !== 'offer' && <progress aria-hidden="true" max={view.count} value={view.number} className="tour-progress mt-3 block h-1.5 w-full" />}
-      <div className="mt-3 flex flex-wrap items-center gap-2">{body.buttons}</div>
+      <p className="mt-1 wrap-anywhere" aria-busy={isReading || undefined}>{text}</p>
+      {view.kind !== 'offer' && (
+        <div aria-hidden="true" className="mt-3 h-1.5 overflow-hidden rounded-full bg-fill-selected">
+          <div data-tour-bar="" className="h-full rounded-e-full bg-accent-solid" style={{ width: `${(view.number / view.count) * 100}%` }} />
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">{buttons}</div>
     </section>,
     document.body,
   )

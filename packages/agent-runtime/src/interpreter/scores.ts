@@ -2,7 +2,7 @@
 import { evaluateValue } from '@nexgile/agent-spec/expr'
 import { type ClassifyStep, type ImproveStep, type RankStep, type Retry } from '@nexgile/agent-spec/schema'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
-import { memoryProblem, runAgentStep, type SharedBudget, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
+import { type AgentStepRequest, type AgentStepResult, memoryProblem, proposeAfter, runAgentStep, type SharedBudget, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
 import { filesOf } from '../agent-step/input-files.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import * as scores from '../scores/index.ts'
@@ -36,7 +36,7 @@ export function rank(run: WorkflowRun, work: Work<RankStep>): Promise<Done> {
 }
 
 /** Several answers of an agent to the same input, and the best one. */
-export function improve(run: WorkflowRun, work: Work<ImproveStep>): Promise<Done> {
+export async function improve(run: WorkflowRun, work: Work<ImproveStep>): Promise<Done> {
   const { step, name, frame } = work
   const { services, scope, start, checked: { pkg } } = run
   const takes = pkg.agents[step.agent]!.input
@@ -48,18 +48,23 @@ export function improve(run: WorkflowRun, work: Work<ImproveStep>): Promise<Done
   }
   const { score: by } = step
   const most = 'judges' in by ? String(scores.scaleOf(pkg, by.judges).most) : mostOfRule(run, by)
-  return untilDone(run, work, input, async (value, _key, asker, { nth, rests, waitsForRepair }) => {
+  /** The answers that are there, by their keys. */
+  const there = new Map<string, { asked: AgentStepRequest; result: AgentStepResult }>()
+  const done = await untilDone(run, work, input, async (value, _key, asker, { nth, rests, waitsForRepair }) => {
     const { shared: budgets, until, waitsForModel } = asker
     // for whoever reads the run, each answer is one more attempt of this step. The keys go on when a person lets the step go again
     const keyOf = (number: number) => `${name.key}/attempt-${(nth - 1) * step.max + number}`
     return scores.improve(step, keyOf, { scope, workflowId: start.workflow, step: name.key, most, rests, budgets, isFinal: (code) => FINAL_FOR_AGENTS.has(code) || FINAL_FOR_SCORES.has(code) }, {
       ctx: run.ctx,
       record: services.record,
-      make: (key, draft, observationIds) => {
+      make: async (key, draft, observationIds) => {
         const request = agentRequest(run, step.agent, key, value, observationIds)
         const { limits } = request.agent
         const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
-        return runAgentStep({ ...request, draft, budgets, until, allowed: asker.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ...services, ctx: run.ctx })
+        const asked: AgentStepRequest = { ...request, draft, budgets, until, allowed: asker.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }
+        const result = await runAgentStep(asked, { ...services, ctx: run.ctx })
+        if (result.kind === 'done') there.set(key, { asked, result })
+        return result
       },
       score: (key, { output, messages }, writers) =>
         'judges' in by
@@ -67,7 +72,14 @@ export function improve(run: WorkflowRun, work: Work<ImproveStep>): Promise<Done
           : scoreByRule(run, work, by, key, output),
     })
   }, mayBegin)
+  // each answer has read the same case, so a model looks through it once: after the last answer, as after the one answer of an agent step. The
+  // first of the answers in the order of their keys, because two of a round end in any order, and a program that goes on has to ask the same again
+  const [first] = [...there.keys()].sort((one, other) => numberOf(one) - numberOf(other))
+  if (done.kind === 'done' && first !== undefined) await proposeAfter(there.get(first)!.asked, there.get(first)!.result, { ...services, ctx: run.ctx })
+  return done
 }
+
+const numberOf = (key: string): number => Number(key.slice(key.lastIndexOf('-') + 1))
 
 /** Failures of a judgement that every other answer would meet too. */
 const FINAL_FOR_SCORES: ReadonlySet<string> = new Set(['judge_is_writer', 'judge_too_long', 'rule_not_in_use'])

@@ -15,6 +15,7 @@
  *   texts/new                      the form for a new one
  *   texts/:textId                  one of them
  *   content-rules                  the content rules of the whole organisation (SAF-1), of which `?version=` opens an older one
+ *   content-rules/try              what they make of a text, and the examples that must stay right (SAF-2), with `?rules=`, `?place=` and `?project=`
  *   skills                         the library of skills (LIB-2), which takes the place of the shared texts, of which `?search=` and `?waits=` find some
  *   skills/new                     the form for a new one
  *   skills/:textId                 one of them, in its newest version or in `?version=`, with the file `?file=`
@@ -36,7 +37,7 @@
 export const PROJECT_VIEWS = ['picture', 'code', 'map', 'documents', 'tables', 'assistant', 'try', 'tests', 'versions', 'releases', 'git', 'members'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
@@ -50,6 +51,7 @@ export function matchStudioRoute(rest: string): StudioRoute {
   if (rest === 'start' || rest === 'start/') return { page: 'start' }
   if (rest === 'runtimes' || rest === 'runtimes/') return { page: 'runtimes' }
   if (rest === 'content-rules' || rest === 'content-rules/') return { page: 'contentRules' }
+  if (rest === 'content-rules/try' || rest === 'content-rules/try/') return { page: 'contentRulesTry' }
   if (rest === 'programs' || rest === 'programs/') return { page: 'programs' }
   if (parts[0] === 'agents') {
     const [, first, second] = parts
@@ -113,6 +115,8 @@ const queryOf = (place: Place): string => {
 }
 /** `place`: the older version that is open. */
 export const studioContentRulesPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/content-rules${queryOf(place)}`
+/** `place`: the version of the rules, the place of the text and the project whose rules count too. */
+export const studioRulesTryPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/content-rules/try${queryOf(place)}`
 /** `place`: what is searched there. */
 export const studioAgentsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/agents${queryOf(place)}`
 export const studioAgentPath = (orgSlug: string, projectId: string, agent: string): string => `${studioAgentsPath(orgSlug)}/${projectId}/${encodeURIComponent(agent)}`

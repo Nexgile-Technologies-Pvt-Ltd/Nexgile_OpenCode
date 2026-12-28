@@ -142,7 +142,7 @@ test('without the switch in the settings nothing is there, whatever an administr
     expect(await at(who, 'GET', '/a2a/finance/tells/.well-known/agent-card.json')).toEqual(none)
     expect(await at(who, 'POST', '/a2a/finance/tells', { jsonrpc: '2.0', id: 1, method: 'ListTasks', params: {} })).toEqual(none)
     expect(await at(who, 'GET', '/a2a/finance/tells/tasks')).toEqual(none)
-    expect((await at(who, 'GET', '/a2a/finance/agents'))[0]).toBe(404)
+    expect([(await at(who, 'GET', '/a2a/finance/agents'))[0], (await at(who, 'GET', '/a2a/keys'))[0]]).toEqual([404, 404])
   }
   for (const [method, path, body] of [['GET', ''], ['GET', '/callers'], ['GET', '/card?kind=workflow&package=orders&name=tells'], ['POST', '/switch', { on: false, seen: 0, reason: WHY }], ['POST', '/offers', { kind: 'workflow', package: 'orders', name: 'tells', on: false, callers: [], seen: 0, reason: WHY }]] as const) {
     expect([path, (await at(ada, method, `${AREA}${path}`, body))[0]]).toEqual([path, 404])
@@ -171,10 +171,13 @@ test('what was asked and what was refused stands beside it, with no word of what
   expect(refused.find(({ code }: any) => code === 'NOT_SIGNED_IN')).toMatchObject({ key: null, name: null, count: expect.any(Number) })
 })
 
+/** What this caller finds in the list of all cards. */
+const listed = async (who = partner) => (await call(w.program, who, 'GET', '/a2a/finance/agents')).body.agents.map(({ url }: any) => url)
 test('an agent whose workflow goes with the next release is not there any more, and is again with the one after', async () => {
   const { 'workflows/tells.yaml': _, ...without } = ASKED
   await activate(w.program, without)
   expect(await nothingThere('tells')).toEqual(NOT_THERE)
+  expect(await listed()).toEqual([])
   expect(await offer('tells')).toMatchObject({ release: null, on: true, title: 'tells' })
   // what is in no release can be switched off, and not on
   expect((await change('tells', { on: false })).status).toBe(200)
@@ -182,4 +185,5 @@ test('an agent whose workflow goes with the next release is not there any more, 
   await activate(w.program, ASKED)
   expect((await change('tells', {})).body.card).toBe(w.cardAt('tells'))
   expect((await card('tells')).status).toBe(200)
+  expect(await listed()).toEqual([w.cardAt('tells')])
 })

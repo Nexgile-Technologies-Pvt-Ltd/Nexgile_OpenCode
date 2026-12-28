@@ -41,7 +41,7 @@ import {
   RUNTIME_LOGIN,
   RUNTIME_SETTINGS_FILE,
   runtimeDatabase,
-  CONNECTION_SECRETS,
+  BOT_SECRETS, CONNECTION_SECRETS,
   runtimeSettings,
   SCRIPTED_MODEL,
   SIGN_IN_SECRET_VARIABLE,
@@ -377,7 +377,7 @@ describe('what a part gets from the shell', () => {
     for (const file of ['scripts/agents-dev.ts', 'scripts/agents-dev/cluster.ts', 'scripts/agents-dev/processes.ts', 'scripts/cloud-dev/local-postgres.ts', 'infra/dev/fake-business/stockly.ts', 'infra/dev/fake-business/ledgerly.ts']) {
       const imports = [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^import .* from '([^']+)'$/gm)].map(m => m[1] as string)
       expect(imports.length).toBeGreaterThan(0)
-      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly)\.ts|\.\.\/packages\/text-vectors\/src\/model\.ts)$/)
+      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly)\.ts|\.\.\/infra\/dev\/fake-apps\/(slack|telegram|microsoft\/entra)\.ts|\.\.\/packages\/text-vectors\/src\/model\.ts)$/)
       expect(imports).not.toContain('./local-dev.ts')
     }
     // The file with staging's settings is named in a comment only: nothing reads it
@@ -785,7 +785,7 @@ describe('the settings that the Runtime gets', () => {
       { name: 'ledgerly', kind: 'http', forTests: false, settings: { url: 'http://127.0.0.1:4251/ledgerly', sign_in: { header: 'X-Api-Key' } }, secret: { env: 'AGENTS_LEDGERLY_KEY' }, test: { worlds: 'http://127.0.0.1:4251/_dev/worlds', system: 'ledgerly', leaveOut: [] } },
       { name: 'stockly', kind: 'sql', forTests: true, settings: { system: 'postgresql', host: '127.0.0.1', port: 5543, database: 'stockly', user: 'stockly_reader', tls: 'off', person_setting: 'stockly.person' }, secret: { env: 'AGENTS_STOCKLY_PASSWORD' }, test: true },
       // the worker of the example "returned-goods", which the developer starts
-      { name: 'return-desk-code', kind: 'worker', forTests: false, settings: { functions: {} }, secret: null, functionSecrets: [] },
+      { name: 'return-desk-code', kind: 'worker', forTests: false, settings: { functions: {} }, secret: null, moreSecrets: [] },
     ])
     expect(support!.connections).toEqual([])
     // Each secret that they name is one that the command gives to the Runtime
@@ -797,6 +797,18 @@ describe('the settings that the Runtime gets', () => {
     expect(featuresIn()).toEqual([[], []])
     expect(featuresIn(['sealed_box', 'files'])).toEqual([['files', 'sealed_box'], []])
     expect(() => featuresIn(['made_up'])).toThrow('areas.finance.features.0')
+  })
+
+  test('with the channels the area finance has a bot in each made-up chat program, and the area support has none', () => {
+    const settings = read(runtimeSettings({ ...ports, apps: 4254 }, 'a-client', null, ['chat', 'channels']))
+    const [finance, support] = settings.areas.map((area) => area.channels)
+    expect(Object.keys(finance!)).toEqual(['teams', 'slack', 'telegram'])
+    for (const one of Object.values(finance!)) expect(one).toMatchObject({ agents: ['helpdesk.refunds'], madeUp: 'http://127.0.0.1:4254' })
+    expect(support).toEqual({})
+    const secrets = JSON.stringify(finance).match(/AGENTS_[A-Z_]+/g)!
+    expect(secrets.sort()).toEqual(Object.keys(BOT_SECRETS).sort())
+    // not a word of it without them
+    expect(runtimeSettings(ports, 'a-client', null, ['chat'])).not.toContain('channels')
   })
 
   test('with --features=knowledge the area finance has the model for the search by meaning, when its files are here', () => {

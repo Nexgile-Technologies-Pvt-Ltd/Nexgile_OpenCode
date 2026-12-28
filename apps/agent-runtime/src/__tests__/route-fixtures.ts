@@ -7,7 +7,7 @@
  */
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
-import { activateRelease, addObservation, addRunView, addSummary, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listPeopleFor, listTurns, markRecoveryTold, putAreaAccess, putConnection, putPersonAccess, type Role, type WebhookRow } from '@nexgile/agent-runtime/store'
+import { activateRelease, addMemoryProposal, addObservation, addRunView, addSummary, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listPeopleFor, listTurns, markRecoveryTold, putAreaAccess, putConnection, putPersonAccess, type Role, type WebhookRow } from '@nexgile/agent-runtime/store'
 import { hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
@@ -294,6 +294,18 @@ const ownMemory = (deed: '' | '/export' | '/delete' | 'entry' | 'entry/delete', 
   const { number } = (await program.runtime.memory.get('finance', id))!.entries[0]!
   return { path: `/api/v1/areas/finance/my-memory${deed.startsWith('entry') ? `/${id}/entries/${number}${deed.slice(5)}` : deed}`, ...(body === undefined ? {} : { body }) }
 }
+
+/** What a model has found in a case about somebody, and nobody has answered yet. */
+async function proposedIn(program: Program, field = 'customerId', value?: string): Promise<string> {
+  const { store, clock } = program.runtime
+  const [memory, id, at] = [await rememberedIn(program, field, value), `proposal-${crypto.randomUUID()}`, clock.now()]
+  await store.inArea('finance', (tx) => addMemoryProposal(tx, memory, {
+    id, runId: 'run-gone', requestKey: id, caseId: 'case-gone', kind: 'How they want to be reached', text: 'Can be reached from 16 on.', sentence: 'I am there from 16 on.', place: 'letter', said: id, keepMs: 86_400_000, overAt: null, against: null,
+    at, expiresAt: new Date(at.getTime() + 86_400_000),
+  }))
+  return id
+}
+const ownProposal = async (program: Program, _: unknown, caller?: TestCaller) => ({ path: `/api/v1/areas/finance/my-memory/proposals/${await proposedIn(program, 'employee', `${caller?.id || crypto.randomUUID()}@acme.test`)}/refuse` })
 
 /** One that has to stay for a legal case. */
 async function heldMemory(program: Program): Promise<string> {
@@ -670,6 +682,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.delete_subject': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/delete-subject`, body: { reason: 'She asked for it.' } }) },
   'memory.hold': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/hold`, body: { reason: 'A case at court.' } }) },
   'memory.end_hold': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await heldMemory(program)}/hold/end`, body: { reason: 'The case is over.' } }) },
+  'memory.find': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-found?search=mail') },
+  'memory.proposals': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-proposals') },
+  'memory.answer_proposal': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/memory-proposals/${await proposedIn(program)}`, body: { does: 'keep' } }) },
   'memory.growth': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-growth') },
   'memory.unused': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-unused') },
   'memory.delete_unused': { who: ['operator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-unused/delete', body: { before: '2020-01-01T00:00:00Z', reason: 'Nobody needs it.' } }) },
@@ -680,6 +695,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'my_memory.export': { who: 'own', status: 200, request: ownMemory('/export') },
   'my_memory.correct': { who: 'own', status: 204, request: ownMemory('entry', { version: 1, text: 'By mail.' }) },
   'my_memory.delete_entry': { who: 'own', status: 204, request: ownMemory('entry/delete', { version: 1 }) },
+  'my_memory.refuse_proposal': { who: 'own', status: 204, request: ownProposal },
   'my_memory.delete': { who: 'own', status: 200, request: ownMemory('/delete') },
   'knowledge_bases.list': { who: 'any_role', status: 200, request: async (program) => (await sameBase(program), { path: BASES }) },
   'knowledge_bases.make': { who: ['administrator', 'builder'], status: 201, request: async () => ({ path: BASES, body: { id: `made-n${crypto.randomUUID().slice(0, 8)}`, title: 'Travel rules', owner: 'administrator' } }) },

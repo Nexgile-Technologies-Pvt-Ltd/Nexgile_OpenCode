@@ -104,6 +104,9 @@ test('the size of a start: the document, its code with what that needs, the styl
   expect(withPage('t("budgets.title")')).toEqual(withTexts)
   expect(withPage('t("budgets.new")').page).toBe('late.js')
   expect(withPage('t("budgets.new")').bytes - withTexts.bytes).toBeGreaterThan(900)
+  expect(withPage('t(`budgets.${more}`)').page).toBe('late.js')
+  // an event of the record that is called like a text
+  expect(withPage('case "models.called":')).toEqual(withTexts)
 })
 
 test('the pages for employees: a start, their frame, its texts, and the largest page that opens in it', () => {
@@ -119,7 +122,7 @@ test('the pages for employees: a start, their frame, its texts, and the largest 
   }
   const alone = startSize({ 'index.html': files['index.html'], 'a.js': files['a.js'] }).bytes
   expect(startSize(files)).toMatchObject({ page: 'console.js', work: null })
-  const frame = chunk(`${random(1500)} t("work.title.x")`, { isDynamicEntry: true, facadeModuleId: '/src/work/WorkApp.tsx', dynamicImports: ['chat.js', 'cases.js'], imports: ['shared.js'] })
+  const frame = chunk(`${random(1500)} t("work.about.alone")`, { isDynamicEntry: true, facadeModuleId: '/src/work/WorkApp.tsx', dynamicImports: ['chat.js', 'cases.js'], imports: ['shared.js'] })
   const texts = { 'de-work.js': chunk(random(800), { isDynamicEntry: true, facadeModuleId: '/src/i18n/locales/de.json?work&late' }) }
   const { page, work } = startSize({ ...files, ...texts, 'work.js': frame })
   // a page of the Console is none of theirs, however large it is

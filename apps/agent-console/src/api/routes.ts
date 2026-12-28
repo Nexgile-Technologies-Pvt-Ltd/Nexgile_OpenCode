@@ -79,7 +79,7 @@ export interface ApiRoutes {
           runs: boolean
           bases?: boolean
         }
-        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs" | "usage">
+        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage">
       }>
       version: string
       development: boolean
@@ -459,7 +459,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs" | "usage">
+      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -6357,6 +6357,7 @@ export interface ApiRoutes {
         text?: string | null
       }>
       isGood?: true
+      seen?: string
     }
     answer: {
       id: string
@@ -7167,6 +7168,65 @@ export interface ApiRoutes {
         changedAt: string
       }>
       next: string | null
+      proposals: number
+      agents: Array<{
+        package: string
+        agent: string
+      }>
+      timeZone: string
+    }
+  }
+  /** The entries that say what somebody asks, in the same words or in others, the best one first, 50 at the most. Without those of tries. */
+  'memory.find': {
+    params: {
+      area: string
+    }
+    query: {
+      search: string
+      package?: string
+      agent?: string
+    }
+    body: undefined
+    answer: {
+      entries: Array<{
+        memory: string
+        package: string
+        agent: string
+        about: {
+          field: string
+          is: "plain" | "hidden" | "long"
+          value: string | null
+        } | null
+        number: number
+        version: number
+        text: string
+        at: string
+        until: string
+        run: string | null
+        case: string | null
+        by: {
+          id: string
+          name: string | null
+        } | null
+        isHeld: boolean
+        found: "words" | "meaning" | "both"
+        likeness: number | null
+      }>
+      more: boolean
+      without: "no_model" | "not_ready" | "away" | "late" | "kept" | "no_vector" | "only_codes" | "too_many" | null
+      about: Array<{
+        id: string
+        package: string
+        agent: string
+        about: {
+          field: string
+          is: "plain" | "hidden" | "long"
+          value: string | null
+        } | null
+        entries: number
+        changedAt: string
+      }>
+      moreAbout: boolean
       agents: Array<{
         package: string
         agent: string
@@ -7199,6 +7259,10 @@ export interface ApiRoutes {
           at: string
           until: string
           run: string | null
+          agreedBy: {
+            id: string
+            name: string | null
+          } | null
           by: {
             id: string
             name: string | null
@@ -7278,6 +7342,7 @@ export interface ApiRoutes {
     answer: {
       entries: number
       held: number
+      proposals: number
       left: number
     }
   }
@@ -7389,6 +7454,7 @@ export interface ApiRoutes {
     answer: {
       entries: number
       held: number
+      proposals: number
       left: number
     }
   }
@@ -7402,6 +7468,7 @@ export interface ApiRoutes {
         id: string
         name: string
         entries: number
+        proposals: number
       }>
     }
   }
@@ -7452,6 +7519,33 @@ export interface ApiRoutes {
             name: string | null
           } | null
         }>
+      }>
+      proposals: Array<{
+        id: string
+        memory: string
+        package: string
+        agent: string
+        about: {
+          field: string
+          is: "plain" | "hidden" | "long"
+          value: string | null
+        } | null
+        run: string
+        case: string | null
+        kind: string
+        text: string
+        sentence: string
+        place: string
+        overAt: string | null
+        against: {
+          number: number
+          now: {
+            version: number
+            text: string
+          } | null
+        } | null
+        at: string
+        expiresAt: string
       }>
       count: number
       held: number
@@ -7504,6 +7598,33 @@ export interface ApiRoutes {
           } | null
         }>
       }>
+      proposals: Array<{
+        id: string
+        memory: string
+        package: string
+        agent: string
+        about: {
+          field: string
+          is: "plain" | "hidden" | "long"
+          value: string | null
+        } | null
+        run: string
+        case: string | null
+        kind: string
+        text: string
+        sentence: string
+        place: string
+        overAt: string | null
+        against: {
+          number: number
+          now: {
+            version: number
+            text: string
+          } | null
+        } | null
+        at: string
+        expiresAt: string
+      }>
     }
   }
   /** Puts an entry about whoever is signed in right. Refused (`conflict`): `changed`, when it is another version by now, `hidden`, when the text holds a value that the area hides, `harmful`, when it can hurt people, and `marked`, when it looks like an order to an agent. */
@@ -7543,8 +7664,90 @@ export interface ApiRoutes {
     answer: {
       entries: number
       held: number
+      proposals: number
       left: number
     }
+  }
+  /** What was found worth keeping in cases and waits for a person, the newest first, 50 at a time. */
+  'memory.proposals': {
+    params: {
+      area: string
+    }
+    query: {
+      package?: string
+      agent?: string
+      after?: string
+    }
+    body: undefined
+    answer: {
+      proposals: Array<{
+        id: string
+        memory: string
+        package: string
+        agent: string
+        about: {
+          field: string
+          is: "plain" | "hidden" | "long"
+          value: string | null
+        } | null
+        run: string
+        case: string | null
+        kind: string
+        text: string
+        sentence: string
+        place: string
+        overAt: string | null
+        against: {
+          number: number
+          now: {
+            version: number
+            text: string
+          } | null
+        } | null
+        at: string
+        expiresAt: string
+      }>
+      count: number
+      next: string | null
+      agents: Array<{
+        package: string
+        agent: string
+      }>
+      timeZone: string
+    }
+  }
+  /** Says what becomes of a proposal. `keep`: it becomes an entry of its own. `replace`: it becomes the next version of the entry that says something else, of which `version` was read. `refuse`: it is not kept, and the same sentence is not proposed again. Refused (`conflict`): `decided`, when somebody was faster, `changed`, when the other entry is another one by now, `full`, and `held`, when it has to stay for a legal case. */
+  'memory.answer_proposal': {
+    params: {
+      area: string
+      proposal: string
+    }
+    query: undefined
+    body: {
+      does: "keep"
+    } | {
+      does: "replace"
+      version: number
+    } | {
+      does: "refuse"
+    }
+    answer: {
+      entry: {
+        memory: string
+        number: number
+        version: number
+      } | null
+    }
+  }
+  /** Whoever is signed in says no to something that was found about them and waits for an answer. Refused (`conflict`): `held`, when it has to stay for a legal case. */
+  'my_memory.refuse_proposal': {
+    params: {
+      area: string
+      proposal: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
   }
   /** What workflows keep between their runs, the value that changed last first, 50 at a time. Without those of tries. */
   'kept.list': {
@@ -8468,6 +8671,10 @@ export interface ApiRoutes {
           title: string
         }>
         limits: Array<{
+          id: string
+          title: string
+        }>
+        questions?: Array<{
           id: string
           title: string
         }>
@@ -10413,6 +10620,36 @@ export interface ApiRoutes {
       contact: string | null
       textsFor: Array<"builder" | "approver" | "operator" | "auditor" | "administrator">
     }
+  }
+  /** The short tours of the Console that were offered to you in any area, and the step at which you left each one. */
+  'my_tours.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      tours: Array<{
+        tour: string
+        step: string | null
+        address: string | null
+      }>
+      quiet: boolean
+    }
+  }
+  /** Keeps that you were offered a tour, and where you are in it. It is not offered again. With `quiet`, no tour comes by itself from now on. */
+  'my_tours.keep': {
+    params: {
+      area: string
+      tour: "budgets" | "chat" | "knowledge" | "quality"
+    }
+    query: undefined
+    body: {
+      step: string | null
+      address: string | null
+      quiet?: boolean
+    }
+    answer: null
   }
   /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. `own=cases` gives the cases of the caller alone. */
   'runs.list': {
@@ -13946,6 +14183,7 @@ knowledge_bases.measurement_file GET ~/knowledge-bases/{base}/measurements/{numb
 knowledge_bases.people GET ~/knowledge-bases/{base}/people *
 knowledge_bases.search_of_run GET ~/runs/{run}/searches/{receipt} *
 memory.list GET ~/memory operator,auditor
+memory.find GET ~/memory-found operator,auditor
 memory.get GET ~/memory/{memory} operator,auditor
 memory.correct PUT ~/memory/{memory}/entries/{number} operator
 memory.delete_entry POST ~/memory/{memory}/entries/{number}/delete operator
@@ -13962,6 +14200,9 @@ my_memory.export GET ~/my-memory/export -
 my_memory.correct PUT ~/my-memory/{memory}/entries/{number} -
 my_memory.delete_entry POST ~/my-memory/{memory}/entries/{number}/delete -
 my_memory.delete POST ~/my-memory/delete -
+memory.proposals GET ~/memory-proposals operator,auditor
+memory.answer_proposal POST ~/memory-proposals/{proposal} operator
+my_memory.refuse_proposal POST ~/my-memory/proposals/{proposal}/refuse -
 kept.list GET ~/kept operator,auditor
 kept.get GET ~/kept/{kept} operator,auditor
 kept.correct PUT ~/kept/{kept} operator
@@ -14030,6 +14271,8 @@ conversations.all GET ~/all-conversations operator,auditor
 conversations.read GET ~/all-conversations/{conversation}/messages *
 conversations.read_summary GET ~/all-conversations/{conversation}/summary *
 work.get GET ~/work *
+my_tours.list GET ~/my-tours *
+my_tours.keep PUT ~/my-tours/{tour} *
 runs.list GET ~/runs *
 runs.get GET ~/runs/{run} *
 runs.events GET ~/runs/{run}/events *

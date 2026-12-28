@@ -59,7 +59,7 @@ export function LowRuns({ area, agent: { package: name, agent, setting }, asked,
   const shown: Record<string, string> = isAll ? { runs: 'all' } : {}
   useHeard(() => (data ? t(isAll ? 'quality.runs.shown.all' : 'quality.runs.shown.low', { count: data.runs.length }) : null), { when: `${isAll} ${before ?? ''}` })
   return (
-    <section aria-labelledby={RUNS_HEADING} className="min-w-0">
+    <section aria-labelledby={RUNS_HEADING} data-tour-at="low-runs" className="min-w-0">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id={RUNS_HEADING} tabIndex={-1} className="text-label-lg font-semibold">
           {t(isAll ? 'quality.runs.all' : 'quality.runs.low')}

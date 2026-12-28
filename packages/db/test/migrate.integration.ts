@@ -525,6 +525,7 @@ describe('bun run db:migrate', () => {
       'studio_releases',
       'studio_round_talks',
       'studio_rounds',
+      'studio_rule_examples',
       'studio_runtime_agent_numbers',
       'studio_runtime_agents',
       'studio_runtime_nonces',

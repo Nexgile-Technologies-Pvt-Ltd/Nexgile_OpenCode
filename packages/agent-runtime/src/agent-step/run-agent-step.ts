@@ -24,6 +24,7 @@ import { CALCULATE, CALCULATED, type FolderFile } from '../calculations/index.ts
 import { type Decided, repeats } from '../knowledge/compare.ts'
 import { isPassedOnInside } from '../observations/passed-on.ts'
 import { compileSchema, readAnswer, schemaErrors } from './answer.ts'
+import { answerText, LOOK_UP, lookUpTables, MOST_CORRECTIONS, NO_MORE_CORRECTIONS, tablesOf, tablesText } from './asked-step.ts'
 import type { SharedBudget } from './budget.ts'
 import { Decision } from './decision.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
@@ -44,6 +45,7 @@ import { FILE, fileTool, openFile } from './file-step.ts'
 import { askRule, type StepRule } from './own-tools.ts'
 import { buildFirstMessage, buildInstructions, chatMessage, type PromptParts, type ServerPrompt, type SourceText } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
+import { PROPOSAL_TOKENS, proposeFacts, saysEnough, textsOfCase } from './propose-step.ts'
 import { SameQuestions } from './same-questions.ts'
 import { placesOf, signOf, Sources } from './sources.ts'
 import { PROGRAM_WORDS, programInput, readInput, readSkill, runSkillProgram } from './skills.ts'
@@ -67,6 +69,8 @@ const NAME = /^[A-Za-z0-9_:.-]{1,100}$/
 const SOURCE_TOKENS = 2_048
 /** So long a person waits for the summary of the older messages at most. Then the answer does without. */
 const LONGEST_SUMMARY_MS = 60_000
+/** The next message of the person waits for what is proposed after the last one. */
+const LONGEST_PROPOSAL_IN_CHAT_MS = 20_000
 /** What was asked, behind the name of a source. */
 const LONGEST_ASKED = 80
 /** Who says that a file holds something that no program could read. */
@@ -90,6 +94,8 @@ interface Offered {
   ref: ToolRef | null
   helper?: StepHelper
   documents?: StepTool['documents']
+  /** It answers a query that the model writes. */
+  asks?: true
   calculates?: true
   /** It gives the text of a file that another tool has brought. */
   opensFiles?: true
@@ -110,8 +116,19 @@ type Ending =
   | { kind: 'done'; output: Json }
   | { kind: 'failed'; code: AgentStepFailure; message: string; attemptId: string | null; harms?: readonly HarmFinding[] }
 
+const whyNoAnswer = (result: Exclude<ModelStepResult, { kind: 'answered' }>): string =>
+  result.kind === 'limit' ? result.hit.code : result.kind === 'held' ? 'content_refused' : result.kind === 'failed' ? result.answer.code : result.kind
+
 export async function runAgentStep(request: AgentStepRequest, services: AgentStepServices): Promise<AgentStepResult> {
   return new AgentStep(request, services).run()
+}
+
+/**
+ * After an answer, and with the same request: what of this case is worth keeping, when the package asks for it (#2081). The answer is kept already,
+ * and nothing in here changes it.
+ */
+export async function proposeAfter(request: AgentStepRequest, result: Pick<AgentStepResult, 'use' | 'read'>, services: AgentStepServices): Promise<void> {
+  if (request.agent.memory?.propose) await new AgentStep(request, services).propose(result)
 }
 
 class AgentStep {
@@ -139,6 +156,8 @@ class AgentStep {
   private readonly loop = new AbortController()
 
   private ending: Ending | null = null
+  /** The text of the files that the input names. */
+  private read: readonly SourceText[] = []
   /** An error of the engine, such as a canceled run. Pi would turn it into a tool result, so it is kept here. */
   private escaped: { error: unknown } | null = null
 
@@ -172,6 +191,9 @@ class AgentStep {
   private readonly known = new Set<string>()
   private readonly again = new Map<string, number>()
 
+  /** How often in a row a query of a tool could not be asked. */
+  private readonly wrongQueries = new Map<string, number>()
+
   /** What lies in the folder of its programs now. */
   private folder: FolderFile[] = []
   /** The answers of reads that lie there. */
@@ -200,6 +222,9 @@ class AgentStep {
         : null
     for (const tool of agent.tools) this.offer(this.gatewayTool(tool))
     for (const rule of agent.rules) this.offer(this.ruleTool(rule))
+    const tables = tablesOf(agent.tools, request)
+    const lookUp = tables.some(({ onlyNamed }) => onlyNamed.length > 0) ? this.freeName('look-up-tables', '-by-name') : null
+    if (lookUp !== null) this.offer({ ref: null, name: lookUp, ...LOOK_UP, call: (_key, input) => Promise.resolve(lookUpTables(agent.tools, input.tables as string[])) })
     for (const helper of team?.helpers ?? []) this.offer(this.helperTool(helper))
     const memoryNames = agent.memory && { recall: this.freeName('recall', '-memory'), remember: this.freeName('remember', '-memory') }
     if (memoryNames) for (const does of ['recall', 'remember'] as const) this.offer(this.memoryTool(memoryNames[does], does, agent.memory!))
@@ -212,7 +237,7 @@ class AgentStep {
     const programTool = programs && this.freeName(PROGRAM_TOOL, '-of-text')
     if (agent.skills.length > 0) this.offer(this.skillTool(skillTool, programTool))
     if (programs && programTool) this.offer(this.programTool(programTool, programs))
-    this.parts = { ...agent, ...request, skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(calculates !== undefined && { calculates }), ...(writing && { writing }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
+    this.parts = { ...agent, ...request, skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(tables.length > 0 && { tables: tablesText(tables, { lookUp, isChat: chat !== undefined }) }), ...(calculates !== undefined && { calculates }), ...(writing && { writing }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
   }
 
   /** The first messages, with the text of the files that the input names. */
@@ -232,6 +257,7 @@ class AgentStep {
     const serverPrompts = await this.readPrompts()
     const files = serverPrompts && (await this.readFiles())
     const older = files && (await this.hearOlder())
+    if (files) this.read = files.texts
     if (serverPrompts && files && older !== null) {
       const parts = { ...this.parts, serverPrompts, folder: await this.openFolder() }
       this.system = buildInstructions(parts)
@@ -249,7 +275,30 @@ class AgentStep {
       observationIds: [...this.seen],
       receipts: this.receipts,
       models: [...this.models],
+      read: this.read,
     }
+  }
+
+  /** Asks a model once, with what the step has left of its limits. */
+  async propose({ use: used, read }: Pick<AgentStepResult, 'use' | 'read'>): Promise<void> {
+    const { agent, key, scope, packageName, input, chat, observationIds, time: { timeZone } } = this.request
+    const { ctx, memory, record } = this.services
+    const { memory: of } = agent
+    const texts = textsOfCase(input, read, chat)
+    if (!of?.propose || !saysEnough(texts)) return
+    const { temperature: _temperature, topP: _topP, ...asked } = this.modelRequest()
+    const use: StepUse = { ...used }
+    await proposeFacts({
+      ctx, memory, record, scope, actor: this.actor, step: key, package: packageName, agent: agent.id, of: { ...of, propose: of.propose }, timeZone, texts, observationIds,
+      before: (chat?.history ?? []).map(({ by, text }) => ({ by, text })),
+      ask: async (callKey, instructions, messages) => {
+        const { limits } = agent
+        const result = await this.call(callKey, { ...asked, role: of.propose!.model, instructions, messages, tools: [], maxOutputTokens: PROPOSAL_TOKENS }, { messages: 0, tokens: 0 }, {
+          use, isAskedOnce: true, ask: async () => false, limits: { ...limits, modelCalls: Number.MAX_SAFE_INTEGER, activeMs: use.activeMs + (chat ? LONGEST_PROPOSAL_IN_CHAT_MS : LONGEST_SUMMARY_MS) },
+        })
+        return result.kind === 'answered' ? { text: result.answer.message.text, isCut: result.answer.ended === 'length' } : { problem: whyNoAnswer(result) }
+      },
+    })
   }
 
   /**
@@ -467,7 +516,7 @@ class AgentStep {
     this.readingCalls += use.modelCalls - before.modelCalls
     if (result.kind === 'answered') return { text: result.answer.message.text, isCut: result.answer.ended === 'length' }
     if (result.kind === 'not_wanted' || result.kind === 'overdue') return this.endWith(result)
-    return { problem: result.kind === 'limit' ? result.hit.code : result.kind === 'held' ? 'content_refused' : result.answer.code }
+    return { problem: whyNoAnswer(result) }
   }
 
   /** One call of the model for the work of the agent. Null: the step is over, and `ending` says why. */
@@ -615,25 +664,26 @@ class AgentStep {
     return outcome
   }
 
-  private gatewayTool({ ref, name, description, input, documents, title, answersQuestions }: StepTool): Omit<Offered, 'check'> {
+  private gatewayTool({ ref, name, description, input, documents, title, answersQuestions, asks }: StepTool): Omit<Offered, 'check'> {
     return {
       ref,
       name,
       description,
       input,
       ...(documents && { documents }),
+      ...(asks && { asks: true as const }),
       ...(title !== undefined && { title }),
-      call: (requestKey, given, observationIds) => this.told(requestKey, ref, title ?? ref.id, (onWait) => {
+      call: (requestKey, given, observationIds) => asks && (this.wrongQueries.get(name) ?? 0) > MOST_CORRECTIONS ? Promise.resolve(NO_MORE_CORRECTIONS) : this.told(requestKey, ref, title ?? ref.id, (onWait) => {
         const { [ANSWERS_QUESTION]: answer, ...rest } = given
         const answersQuestion = answersQuestions ? questionIn(answer) : undefined
         return this.callGateway(ref, requestKey, answersQuestions ? rest : given, observationIds, {
-          ...(answersQuestion && { answersQuestion }), keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null), ...(this.calculates && ref.kind === 'read' && { keepsFile: (output: Json) => answerFile(this.services.calculations!, this.request.scope, output) }), ...(onWait && { onWait }),
+          ...(answersQuestion && { answersQuestion }), ...(asks && { tells: answerText }), keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null), ...(this.calculates && ref.kind === 'read' && { keepsFile: (output: Json) => answerFile(this.services.calculations!, this.request.scope, output) }), ...(onWait && { onWait }),
         })
       }),
     }
   }
 
-  private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], { answersQuestion, ...more }: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'keepsFile' | 'onWait'> & Partial<Pick<ActionRequest, 'answersQuestion'>>): Promise<ToolOutcome> {
+  private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], { answersQuestion, ...more }: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'keepsFile' | 'tells' | 'onWait'> & Partial<Pick<ActionRequest, 'answersQuestion'>>): Promise<ToolOutcome> {
     const { ctx, gateway, stops } = this.services
     const { agent, scope, workflowId, forPerson, until, calledBy, about, seenBy, pinned } = this.request
     return callTool({ ctx, gateway, stops, workflowId, until, ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }), ...(pinned && { pinned }) } })
@@ -836,6 +886,7 @@ class AgentStep {
     if (branches.length === 1 && first) await first()
     else await ctx.all(branches, { atOnce: READS_AT_ONCE })
     this.use.activeMs += atWork(timesOf(), READS_AT_ONCE)
+    this.countWrong(batch, outcomes)
     this.lookForUnknown(outcomes)
     return outcomes
   }
@@ -854,6 +905,14 @@ class AgentStep {
     return {
       branches: [...others.map((index) => () => call(index)), ...(inOrder.length > 0 ? [oneAfterTheOther] : [])],
       timesOf: () => [...others.map((index) => outcomes[index]!.ms), ...(inOrder.length > 0 ? [inOrder.reduce((sum, index) => sum + outcomes[index]!.ms, 0)] : [])],
+    }
+  }
+
+  /** Several queries of one answer count as one try: the model has heard of none of them before it wrote the others. */
+  private countWrong(batch: ReadonlyArray<{ tool: Offered }>, outcomes: readonly ToolOutcome[]): void {
+    for (const name of new Set(batch.flatMap(({ tool }) => (tool.asks ? [tool.name] : [])))) {
+      const isWrong = batch.some(({ tool }, index) => tool.name === name && outcomes[index]!.kind === 'told' && (outcomes[index] as { isError: boolean }).isError)
+      this.wrongQueries.set(name, isWrong ? (this.wrongQueries.get(name) ?? 0) + 1 : 0)
     }
   }
 
@@ -930,6 +989,7 @@ class AgentStep {
       for (const name of result.models) this.models.add(name)
       if (result.kind === 'failed' && result.code === 'overdue') this.ending = { kind: 'failed', code: 'overdue', message: result.message, attemptId: null }
     }
+    this.countWrong(batch, outcomes)
     this.lookForUnknown(outcomes)
     return outcomes
   }

@@ -1,5 +1,6 @@
 /** An Excel workbook with places. A cell that holds nothing but a place keeps the kind of its value: a number stays one that can be summed. */
 import { type Level, isMissing, levelsOfPart, lookUp, countAt, NotWritten, valueAt, type Writing } from './data.ts'
+import { type CellToWork, type Held, resultsOf } from './excel-results.ts'
 import { type CellXml, ExcelStyles, inCell } from './excel-values.ts'
 import { lettersOf, MOST_ROWS, moveFormula, moveRanges, numberOf, type RowBlock, RowCopy, RowsAreGone, shareFormula } from './excel-rows.ts'
 import { type Room, writePieces } from './fill.ts'
@@ -41,6 +42,8 @@ export interface ExcelTemplate {
   sheets: Sheet[]
   isFrom1904: boolean
   hasPlaces: boolean
+  /** The texts that cells name by their number. */
+  texts: string[]
 }
 
 const WORKBOOK = 'spreadsheetml.sheet.main+xml'
@@ -66,7 +69,7 @@ export function readExcel(file: OfficeFile, problems: Problems): { template: Exc
     return [sheet.sheet]
   })
   const isFrom1904 = /<workbookPr\b[^>]*\sdate1904="(?:1|true)"/.test(xml)
-  return { template: { workbook, sheets, isFrom1904, hasPlaces: pieces.some((piece) => typeof piece !== 'string') }, pieces }
+  return { template: { workbook, sheets, isFrom1904, hasPlaces: pieces.some((piece) => typeof piece !== 'string'), texts: texts.map(textIn) }, pieces }
 }
 
 interface Run {
@@ -290,7 +293,7 @@ interface Placed {
 
 type Move = (formula: string, copy: RowCopy) => string
 
-export function fillExcel(file: OfficeFile, { workbook, sheets, isFrom1904, hasPlaces }: ExcelTemplate, levels: readonly Level[], writing: Writing, room: Room): void {
+export function fillExcel(file: OfficeFile, { workbook, sheets, isFrom1904, hasPlaces, texts }: ExcelTemplate, levels: readonly Level[], writing: Writing, room: Room): void {
   if (!hasPlaces) return
   const styles = new ExcelStyles(file, workbook)
   const placed = sheets.map((sheet) => ({ sheet, ...layOut(sheet, levels) }))
@@ -298,8 +301,8 @@ export function fillExcel(file: OfficeFile, { workbook, sheets, isFrom1904, hasP
   const rowsOf = (sheet: string | null) => (sheet === null ? null : (byName.get(sheet.toLowerCase()) ?? null))
   let hasFormulas = false
 
-  /** The cell as it stands in the file. */
-  const write = (cell: Cell, { levels: around, copy, isEmpty, row }: Placed, name: string, move: Move): CellXml => {
+  /** The cell as it stands in the file. A formula still needs its result. */
+  const write = (cell: Cell, { levels: around, copy, isEmpty, row }: Placed, name: string, move: Move): CellXml & { formula?: string } => {
     const empty = { attributes: cell.style > 0 ? ` s="${cell.style}"` : '', inside: '' }
     if (isEmpty) return empty
     switch (cell.is) {
@@ -309,7 +312,9 @@ export function fillExcel(file: OfficeFile, { workbook, sheets, isFrom1904, hasP
         hasFormulas = true
         try {
           const open = cell.open.replace(/(\sref=")([^"]*)"/, (_, before: string, ref: string) => `${before}${moveRanges(ref, copy)}"`)
-          return { ...empty, inside: `${open}${escapeXml(move(cell.formula, copy))}</f>` }
+          const formula = move(cell.formula, copy)
+          // one for several cells together, or a table of what would be, has no result that is known here
+          return { ...empty, inside: `${open}${escapeXml(formula)}</f>`, formula: /\st="/.test(open) ? '' : formula }
         } catch (error) {
           if (!(error instanceof RowsAreGone)) throw error
           throw new NotWritten(`The formula in ${name}!${lettersOf(cell.column)}${row.number} names ${error.message}, and with these values that row is left out.`)
@@ -330,24 +335,47 @@ export function fillExcel(file: OfficeFile, { workbook, sheets, isFrom1904, hasP
     }
   }
 
+  const written: Array<Array<Array<CellXml & CellToWork>>> = []
+  const around: Array<[before: string, behind: string]> = []
   for (const { sheet, all, rows } of placed) {
     const move: Move = (formula, copy) => moveFormula(formula, (name) => (name === null || name.toLowerCase() === sheet.name.toLowerCase() ? copy : rowsOf(name)))
-    const written = rows.map((one) => {
-      const cells = one.row.cells.map((cell) => {
-        const { attributes, inside } = write(cell, one, sheet.name, move)
-        const open = `<c r="${lettersOf(cell.column)}${one.out}"${attributes}`
-        return inside === '' ? `${open}/>` : `${open}>${inside}</c>`
-      })
-      const text = `<row r="${one.out}"${one.row.attributes}>${cells.join('')}</row>`
-      room.take(text.length)
-      return text
-    })
+    written.push(rows.map((one) => one.row.cells.map((cell) => {
+      const made = { ...write(cell, one, sheet.name, move), row: one.out, column: cell.column }
+      room.take(made.inside.length + made.attributes.length + MARKS_OF_A_CELL)
+      return made
+    })))
     const rules = (xml: string) => moveRules(xml, all, move)
-    file.write(sheet.part, `${rules(sheet.head)}<sheetData>${written.join('')}</sheetData>${rules(sheet.tail)}`)
+    around.push([rules(sheet.head), rules(sheet.tail)])
     moveOthers(file, sheet.part, all)
+  }
+  const results = hasFormulas ? resultsOf(placed.map(({ sheet }, at) => ({ name: sheet.name, cells: written[at]!.flatMap((row) => row.map((cell) => Object.assign(cell, cell.formula === undefined && { held: heldIn(cell, texts) }))) }))) : []
+  for (const [at, { sheet, rows }] of placed.entries()) {
+    const lines = rows.map(({ out, row }, index) => `<row r="${out}"${row.attributes}>${written[at]![index]!.map((cell) => sayCell(cell, results[at]?.get(cell))).join('')}</row>`)
+    file.write(sheet.part, `${around[at]![0]}<sheetData>${lines.join('')}</sheetData>${around[at]![1]}`)
   }
   moveNames(file, workbook, (formula) => moveFormula(formula, rowsOf), hasFormulas)
   styles.save()
+}
+
+/** `<c r="AB12"></c>`, so that a sheet of nothing but empty cells has an end too. */
+const MARKS_OF_A_CELL = 16
+
+/** With the result of its formula, for whoever does not calculate. */
+function sayCell({ row, column, attributes, inside }: CellXml & CellToWork, result: Held | undefined): string {
+  const type = typeof result === 'string' ? ' t="str"' : typeof result === 'boolean' ? ' t="b"' : ''
+  const all = result === undefined || result === null ? inside : `${inside}<v>${typeof result === 'string' ? inCell(result) : Number(result)}</v>`
+  const open = `<c r="${lettersOf(column)}${row}"${attributes}${type}`
+  return all === '' ? `${open}/>` : `${open}>${all}</c>`
+}
+const textOfXml = (xml: string): string => readText(xml, 0, xml.length).text.replaceAll('_x005F_', '_')
+/** What a cell without a formula holds, for the formulas that need it. */
+function heldIn({ attributes, inside }: CellXml, texts: readonly string[]): Held {
+  if (inside === '') return null
+  const type = /\st="([^"]*)"/.exec(attributes)?.[1] ?? 'n'
+  const value = /<v\b[^>]*>([^<]*)<\/v>/.exec(inside)?.[1]
+  if (type === 'inlineStr') return [...inside.matchAll(/<t\b[^>]*>([^<]*)<\/t>/g)].map(([, text]) => textOfXml(text!)).join('')
+  if (value === undefined) return null
+  return type === 's' ? (texts[Number(value)] ?? '') : type === 'b' ? value === '1' : type === 'n' ? Number(value) : textOfXml(value)
 }
 
 /** Says for each row of the template where it stands in the file, and with which entry of the data. */
@@ -464,7 +492,7 @@ function moveNames(file: OfficeFile, workbook: string, move: (formula: string) =
   }
   let xml = file.text(workbook).replace(/(<definedName\b[^>]*>)([^<]*)(<\/definedName>)/g, moved)
   if (hasFormulas) {
-    // no result of a formula stands in the file, so Excel calculates all of them when it opens
+    // the results in the file are for whoever does not calculate, so Excel works out all of them when it opens
     if (/<calcPr\b/.test(xml)) xml = xml.replace(/<calcPr\b([^>]*?)(\/?)>/, (_, attributes: string, end: string) => `<calcPr${attributes.replace(/\sfullCalcOnLoad="[^"]*"/, '')} fullCalcOnLoad="1"${end}>`)
     else xml = xml.replace(/<(?:oleSize|customWorkbookViews|pivotCaches|smartTagPr|smartTagTypes|webPublishing|fileRecoveryPr|webPublishObjects|extLst|\/workbook)\b/, (next) => `<calcPr fullCalcOnLoad="1"/>${next}`)
   }

@@ -9,6 +9,7 @@
 import { FIRST_MONDAY, type CheckedColumn, type CheckedKey, type CheckedQuestion, type DayPart } from '@nexgile/agent-spec/asked'
 import { parseDay, writeDay, type Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
+import { daysLeft } from './days-left.ts'
 import { by, exactOf, minus, plus, times, written, writtenWith, type Exact } from './exact.ts'
 import type { QuestionSql } from './sql.ts'
 import { NotWritten, RowsWriter, type AskedRows, type Asking } from './write.ts'
@@ -36,7 +37,7 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   // where a value stands is only known when the whole query is there
   const marked: QuestionSql = { ...sql, place: (at) => `${MARK}${at - 1}${MARK}` }
   const values: string[] = []
-  const rows = new RowsWriter(marked, tables, asking, values)
+  const rows = new RowsWriter(marked, tables, { ...asking, daysOf: (path) => daysLeft(question.where, path) }, values)
   const names = new Names()
 
   const keys = question.keys.map((key) => names.add(nameOf(key)))

@@ -186,13 +186,22 @@ export function createChangesStore(client: ChangesClient, target: ChangesTarget)
   const listeners = new Set<() => void>()
   let asked = 0
   let shown = 0
+  let joined: Promise<void> | null = null
   const set = (next: Partial<ChangesState>) => {
     state = { ...state, ...next }
     for (const l of [...listeners]) l()
   }
   const params = { orgId: target.orgId, chatId: target.chatId }
 
-  async function reload(): Promise<void> {
+  /** Asked for several times in the same moment (a box that opens asks, and so does whatever keeps it up to date), it is read once. */
+  function reload(): Promise<void> {
+    return (joined ??= Promise.resolve().then(() => {
+      joined = null
+      return read()
+    }))
+  }
+
+  async function read(): Promise<void> {
     const mine = ++asked
     try {
       const changes = await client.call('specs.agentChats.changes', { params })

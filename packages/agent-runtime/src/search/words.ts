@@ -15,16 +15,16 @@ const MOST_HITS = 2_000
 /** So many parts are read and counted. */
 const MOST_READ = 300
 
-const short = (word: string): string => [...word].slice(0, MOST_LETTERS).join('')
+export const short = (word: string): string => [...word].slice(0, MOST_LETTERS).join('')
 /** The words by which a part is found. */
 export const indexWords = (...texts: readonly string[]): string[] => [...new Set(texts.flatMap((text) => wordsOf(text)).map(short))]
 
 /** What `addSearchDocument` wants of a part. */
 export const indexedPart = (title: string, { place, text }: { place: string; text: string }): NewSearchPart => ({ place, text, length: wordsOf(text).length, words: indexWords(title, place, text) })
 
-const exactly = (word: string): string => `'${word}'`
+export const exactly = (word: string): string => `'${word}'`
 /** Every form of a word begins with this. */
-const anyForm = (word: string): string => (word.length < 4 ? exactly(word) : `'${startOf(word)}':*`)
+export const anyForm = (word: string): string => (word.length < 4 ? exactly(word) : `'${startOf(word)}':*`)
 
 export interface PartHit extends PartKey {
   place: string
@@ -102,13 +102,13 @@ export function firstOfEach(documents: readonly FoundDocumentRow[]): FoundDocume
 }
 
 /** A part that PostgreSQL has found, and which words of the question it has for sure. `all`: all of them, or a code. */
-type Hit = PartKey & { has: readonly number[] | 'all' }
+export type Hit = PartKey & { has: readonly number[] | 'all' }
 
 /** What one word says about a part that has it, by how many parts have it. Always more than 0. */
-const rarityOf = (counts: readonly number[], total: number): number[] => counts.map((count) => Math.log(1 + (Math.max(total, count) - count + 0.5) / (count + 0.5)))
+export const rarityOf = (counts: readonly number[], total: number): number[] => counts.map((count) => Math.log(1 + (Math.max(total, count) - count + 0.5) / (count + 0.5)))
 
 /** Those with rare words first, and with many of them: a rough count, for choosing which ones are read at all. */
-function candidatesOf(hits: readonly Hit[], counts: readonly number[], total: number): PartKey[] {
+export function candidatesOf(hits: readonly Hit[], counts: readonly number[], total: number): PartKey[] {
   const weights = rarityOf(counts, total)
   const all = weights.reduce((sum, one) => sum + one, 1)
   const found = new Map<string, PartKey & { score: number; seen: Set<number> }>()

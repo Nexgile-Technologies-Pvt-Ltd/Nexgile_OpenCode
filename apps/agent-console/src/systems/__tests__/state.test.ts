@@ -1,6 +1,8 @@
 /** What the pages say about a connection, a system and the catalogue. */
 import { describe, expect, test } from 'bun:test'
-import type { AppSummary } from '@nexgile/agent-connectors/catalogue'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { AppSummary } from '@nexgile/agent-connectors/late'
 import type { Group } from '@nexgile/agent-connectors/schema'
 import { textsOf } from '../../i18n/all.ts'
 import { cataloguePath, connectHref, isTab, systemPath } from '../address.ts'
@@ -140,4 +142,10 @@ test('the addresses of the pages', () => {
   expect([isTab(''), isTab('used-by'), isTab('nothing')]).toEqual([true, true, false])
   expect(connectHref('/agents/', { area: 'finance', connection: 'to-dos', whose: 'area', to: '/areas/finance/connections?a=1' })).toBe('/agents/connect?area=finance&connection=to-dos&for=area&to=%2Fareas%2Ffinance%2Fconnections%3Fa%3D1')
   expect(connectHref('/', { area: 'finance', connection: 'to-dos', whose: 'person', to: '/x' })).not.toContain('for=')
+})
+
+test('no page brings the list of all systems in its own code: it grows with each system, and the start of the Console may not', () => {
+  const src = join(import.meta.dir, '../..')
+  const bringing = [...new Bun.Glob('**/*.{ts,tsx}').scanSync(src)].filter((file) => !file.includes('__tests__') && /^import (?!type)[^\n]*agent-connectors\/(?:catalogue|all)'/m.test(readFileSync(join(src, file), 'utf8')))
+  expect(bringing).toEqual([])
 })

@@ -408,6 +408,8 @@ export const OPENED_COLUMNS: Record<string, readonly string[]> = {
   studio_judge_measurements: ['reasons_encrypted'],
   // studio-content-rules.jsonl (SAF-1, studio/content-rules/privacy.ts)
   studio_content_rules: ['rules_encrypted'],
+  // studio-rule-examples.jsonl (SAF-2, the same file)
+  studio_rule_examples: ['example_encrypted'],
 }
 
 /**
@@ -576,8 +578,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // studio-judges.json (QUA-1): the versions of judges that the person wrote, and the answers that they marked
     studio_judge_versions: ['org_id', 'judge_id', 'version', 'title', 'note', 'written_by', 'written_at'],
     studio_judge_answers: ['org_id', 'id', 'judge_id', 'ready', 'mark', 'marked_by', 'marked_at'],
-    // studio-content-rules.json (SAF-1): the versions of the organisation's content rules that the person changed last, asked for, refused, approved or signed
-    studio_content_rules: ['org_id', 'number', 'changed_by', 'changed_at', 'asked_by', 'asked_at', 'asked_words', 'refused_by', 'refused_at', 'refused_words', 'approved_by', 'approved_at', 'approved_words', 'signed_by', 'signed_at'],
+    // studio-content-rules.json (SAF-1, SAF-2): the versions of the organisation's content rules that the person changed last, asked for, refused, approved or signed, and the examples that they added or changed last
+    studio_content_rules: ['org_id', 'number', 'changed_by', 'changed_at', 'asked_by', 'asked_at', 'asked_words', 'refused_by', 'refused_at', 'refused_words', 'approved_by', 'approved_at', 'approved_words', 'examples_words', 'signed_by', 'signed_at'],
+    studio_rule_examples: ['org_id', 'added_by', 'added_at', 'changed_by', 'changed_at', 'revision'],
     // studio-agents.json (LIB-1): the agents that the person answers for, and the lists of agents that they keep
     studio_registry_notes: ['org_id', 'project_id', 'agent', 'owner_id'],
     studio_registry_outside: ['id', 'org_id', 'name', 'owner_id'],

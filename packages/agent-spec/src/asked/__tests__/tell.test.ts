@@ -1,0 +1,117 @@
+/** What a model reads of a map before it writes a query. */
+import { describe, expect, test } from 'bun:test'
+import type { BusinessObject, PackageNumber } from '../../schema/index.ts'
+import { askableOf, checkQuestion, MOST_TOLD, QUERY_RULES, tellNamed, tellTables, type Askable } from '../index.ts'
+import { isWordFor } from '../tell.ts'
+import { ASKABLE, FIGURES, TABLES, TODAY } from './world.ts'
+
+const COLUMNS = Array.from({ length: 40 }, (_, at) => `column_${at}`)
+/** Sixty tables of forty columns, among them the six of the example. */
+function large(more: Record<string, Partial<BusinessObject>> = {}): Askable {
+  const order = FIGURES.objects.order!
+  const made = Object.fromEntries(Array.from({ length: 54 }, (_, at): [string, BusinessObject] => [`thing-${at}`, {
+    ...order, id: `thing-${at}`, title: `Things of kind ${at}`, description: 'Something else that the company writes down.', key: ['column_0'], questions: { ...order.questions!, also: [] },
+    fields: Object.fromEntries(COLUMNS.map((name) => [name, { type: 'string', title: `Column ${name.slice(7)}`, description: 'Nobody asks for this one in these questions.', agents_may: ['show', 'group'] }])),
+  } as BusinessObject]))
+  const objects = { ...FIGURES.objects, ...made, ...more } as Record<string, BusinessObject>
+  return askableOf({ ...FIGURES, objects }, [...TABLES, ...Object.keys(made), ...Object.keys(more)], TODAY)
+}
+
+describe('what a model is told', () => {
+  const all = tellTables(ASKABLE, ['How did turnover change?'])
+  test('a small map in full, with the names, the kinds, the rights, the words and the links', () => {
+    expect(all.onlyNamed).toEqual([])
+    for (const name of TABLES) expect(all.text).toContain(`## ${name.replace('-', '_')}: `)
+    expect(all.text).toContain("- region (text; show, group): The country to which we deliver. Also called country, market. Values such as 'DE', 'AT', 'CH', 'FR', 'IT', 'NL'. 'DACH' stands for 'DE', 'AT', 'CH'.")
+    expect(all.text).toContain('- amount (amount in the currency that currency names; show, add up): Invoice amount.')
+    expect(all.text).toContain('- turnover (in EUR): Turnover. What customers pay for their orders, without tax. An order that was cancelled does not count. Also called sales, revenue. It is sum(net_amount) of the rows with state != "cancelled", by order_day.')
+    expect(all.text).toContain("- complaint JOIN order ON complaint.about_no = order.order_no: several rows of complaint for one of order, where complaint.about is 'order'")
+  })
+  test('no column that nobody may touch, no name of the database, and no rule about rows', () => {
+    for (const hidden of ['bank_account', 'sales_person', 'iban', 'rep_mail', 'trade.orders', 'net_amt', 'role:', 'person.email']) expect(all.text).not.toContain(hidden)
+  })
+  test('the same text for the same map, whatever is asked, so that a vendor reads it once', () => {
+    expect(tellTables(ASKABLE, ['How many complaints?']).text).toBe(all.text)
+    expect(tellTables(ASKABLE, []).text).toBe(all.text)
+  })
+  test('of each query in the rules the program takes the form', () => {
+    for (const query of [
+      'SELECT region, turnover FROM order GROUP BY region',
+      "SELECT 100 * sum(net_amount) FILTER (WHERE region = 'DE') / sum(net_amount) AS part FROM order",
+      "SELECT date_trunc('month', order_day), turnover FROM order WHERE during('this year to date', 'last year to date') GROUP BY date_trunc('month', order_day)",
+      "SELECT order_no FROM order WHERE during(shipped_day, 'last month') AND NOT contains(order_no, 'X') AND region IN ('DE') AND net_amount BETWEEN 1 AND 2 AND shipped_day IS NOT NULL AND starts_with(order_no, 'A') AND order_no LIKE 'A%'",
+      "SELECT CASE WHEN net_amount > 100 THEN 'large' ELSE 'small' END AS size, count(*), avg(net_amount), min(net_amount), max(net_amount), count(DISTINCT customer), round(sum(net_amount), 0) FROM order GROUP BY 1",
+      'SELECT year(order_day), quarter(order_day), month(order_day), weekday(order_day), turnover FROM order GROUP BY 1, 2, 3, 4',
+    ]) { const found = checkQuestion(query, ASKABLE, { today: TODAY, limit: 100 }); expect([query, found.ok ? [] : found.problems]).toEqual([query, []]) }
+    expect(QUERY_RULES.length).toBeLessThan(4_000)
+  })
+})
+
+describe('of a map that is too large for one question', () => {
+  const askable = large()
+  const told = (...words: string[]) => tellTables(askable, words)
+  test('the tables that fit its words are told in full, and all others by their names', () => {
+    const { text, onlyNamed } = told('Welche Kunden aus der Schweiz haben im März am meisten Umsatz (turnover) gemacht?')
+    expect(text).toContain('## order: Orders')
+    expect(text.length).toBeLessThan(MOST_TOLD * 1.6)
+    expect(onlyNamed.length).toBeGreaterThan(50)
+    expect(onlyNamed).not.toContain('order')
+    for (const name of onlyNamed) expect(text).toContain(`- ${name}: `)
+    expect(text).toContain('- complaint: Complaints. What customers were not happy with, about an order or about a product. Also called cases. Numbers: Days to an answer.')
+  })
+  test('each of the examples of the agent finds its tables', () => {
+    const fits = (question: string, ...wanted: string[]) => { const { onlyNamed } = told(question); expect([question, wanted.filter((name) => onlyNamed.includes(name))]).toEqual([question, []]) }
+    fits('How did turnover in DACH change by month this year, compared with last year?', 'order')
+    fits('Which ten customers bought the most last quarter?', 'customer')
+    fits('How long do complaints about damaged goods stay open?', 'complaint')
+    fits('How many pumps and valves did we sell to key accounts?', 'product', 'customer')
+    fits('Which invoices in CHF are overdue?', 'invoice')
+    fits('How many pieces of each product group were ordered?', 'product', 'order_line')
+  })
+  test('a table between two that fit comes along, because the way from one to the other goes through it', () => {
+    const { text } = told('turnover (orders) by product group')
+    expect(text).toContain('## order_line: Order lines')
+  })
+  test('what a person has said before counts too: "and without Austria?" is about the same tables', () => {
+    expect(told('and without Austria?', 'How long do complaints stay open?').onlyNamed).not.toContain('complaint')
+  })
+  test('words that fit nothing leave the names, and the model can look one up', () => {
+    const { text, onlyNamed } = told('Wie ist das Wetter?')
+    expect([onlyNamed.length, text.includes('##')]).toEqual([60, false])
+    const found = tellNamed(askable, ['order-line', 'product', 'made_up'])
+    expect(found.unknown).toEqual(['made_up'])
+    expect(found.text).toContain('## order_line: Order lines')
+    expect(found.text).toContain('order_line JOIN product ON')
+    expect(tellNamed(askable, []).text).toBe('')
+  })
+  test('is ready in a moment', () => {
+    const began = performance.now()
+    for (let count = 0; count < 5; count++) told('How did turnover in DACH change by month this year, compared with last year?')
+    expect(performance.now() - began).toBeLessThan(1_500)
+  })
+  test('of a table with hundreds of columns the ones that fit, the key and the days of its numbers are told, and the names of the others', () => {
+    const wide = Object.fromEntries(Array.from({ length: 300 }, (_, at) => [`field_${at}`, { type: 'string', title: `Field ${at}`, description: 'One of many fields of this table.', agents_may: ['show', 'group'] }]))
+    const { text } = tellTables(large({ order: { ...FIGURES.objects.order!, fields: { ...FIGURES.objects.order!.fields, ...wide } } as BusinessObject }), ['turnover by region'])
+    for (const name of ['order_no', 'order_day', 'region', 'customer']) expect(text).toContain(`\n- ${name} (`)
+    expect(text).toContain('More columns: ')
+    expect(text).toMatch(/More columns: .*field_17,.* and \d+ others\./)
+    expect(text).not.toContain('- field_17 (')
+  })
+})
+
+describe('a word that means two things', () => {
+  const numbers = { ...FIGURES.numbers, 'pieces-sold': { ...FIGURES.numbers['pieces-sold']!, also: ['sales'] } as PackageNumber }
+  const askable = askableOf({ ...FIGURES, numbers }, TABLES, TODAY)
+  test('is named with its meanings, so that the person is asked back', () => {
+    const { text } = tellTables(askable, ['What were our sales last month?'])
+    expect(text).toContain('Unless the person has said which, ask back:\n- "sales": the number pieces_sold (Pieces sold) or the number turnover (Turnover)')
+  })
+  test('is not spoken of when nobody has said it', () => {
+    for (const question of ['turnover last month', 'What is the turnover of the salesman?', '']) expect(tellTables(askable, [question]).text).not.toContain('ask back')
+  })
+})
+
+test('a word is found in its other forms, and not in another word', () => {
+  for (const [a, b] of [['order', 'orders'], ['umsatz', 'umsatze'], ['quartalsumsatz', 'umsatz'], ['umsatzentwicklung', 'umsatz'], ['de', 'de']] as const) expect([a, b, isWordFor(a, b), isWordFor(b, a)]).toEqual([a, b, true, true])
+  for (const [a, b] of [['de', 'der'], ['order', 'border'], ['in', 'invoice'], ['region', 'religion'], ['cost', 'accost'], ['art', 'article']] as const) expect([a, b, isWordFor(a, b)]).toEqual([a, b, false])
+})

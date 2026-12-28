@@ -32,6 +32,13 @@ const MEMORY_WHY: Readonly<Record<string, string>> = {
   of_a_person: 'studio.try.step.memory.why.of_a_person', changed: 'studio.try.step.memory.why.changed',
 }
 export const memoryWhy = (t: TFunction, code: string): string => (Object.hasOwn(MEMORY_WHY, code) ? t(MEMORY_WHY[code]!) : t('studio.try.step.memory.why.other', { code }))
+/** Why a fact that a model has found in the case would not wait for a person, or why it was not asked for any. */
+const PROPOSED_WHY: Readonly<Record<string, string>> = {
+  ...MEMORY_WHY,
+  no_sentence: 'studio.try.step.proposed.why.no_sentence', other_number: 'studio.try.step.proposed.why.other_number', other_kind: 'studio.try.step.proposed.why.other_kind', no_text: 'studio.try.step.proposed.why.no_text',
+  over: 'studio.try.step.proposed.why.over', harmful: 'studio.try.step.proposed.why.harmful', no_subject: 'studio.try.step.proposed.why.no_subject', answer_cut: 'studio.try.step.proposed.why.answer_cut', answer_invalid: 'studio.try.step.proposed.why.answer_invalid',
+}
+export const proposedWhy = (t: TFunction, code: string): string => (Object.hasOwn(PROPOSED_WHY, code) ? t(PROPOSED_WHY[code]!) : t('studio.try.step.memory.why.other', { code }))
 /** What stands in the way of a Runtime, and what to do about it. */
 export const NOT_READY: Readonly<Record<NotReady, string>> = {
   waiting: 'studio.try.where.notReady.waiting', silent: 'studio.try.where.notReady.silent', taken_back: 'studio.try.where.notReady.takenBack',

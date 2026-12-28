@@ -203,6 +203,7 @@ export const a2aRoutes = [
     who: { kind: 'anyone', why: 'the public halves of the keys with which the cards of agents are signed' },
     summary: 'The keys (JWKS) with which somebody checks the signature of a card. Those of before stay, for cards that somebody has kept.',
     answer: { own: 'A JSON Web Key Set.' },
+    errors: ['not_found'],
     handle: async ({ runtime }) => {
       if (!runtime.settings.areas.some(({ id }) => hasFeature(runtime.settings, id, 'a2a'))) throw new HttpError('not_found', 'There is nothing at this address.')
       return Response.json(runtime.asked.cards.publicKeys(), { headers: { 'content-type': 'application/jwk-set+json', 'cache-control': `public, max-age=${CARD_SECONDS}` } })

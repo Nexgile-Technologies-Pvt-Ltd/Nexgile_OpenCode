@@ -26,11 +26,19 @@ export function newScript(language: ScriptLanguage, title: string, files: Packag
 export const isNamed = (part: PartName): boolean => PACKAGE_PARTS[part].after !== undefined || part === 'connections' || part === 'models'
 /**
  * The kinds in the lists of what a project has, and of what can be made. A note is written on the picture, where it stands (`../notes`),
- * a file of a skill belongs to its skill, and a template is made in Word, Excel or PowerPoint and chosen as a file (`../code/NewFile`).
+ * and a file of a skill belongs to its skill.
  */
-export const LISTED_PARTS: readonly PartName[] = PART_NAMES.filter((part) => part !== 'notes' && part !== 'skillFiles' && part !== 'templates')
-/** Those of a project. A script belongs to a step that runs it, so where such steps are not offered, only a project that has one lists its kind. */
-export const partsListed = (files: PackageFiles, hasScripts: boolean): PartName[] => LISTED_PARTS.filter((part) => hasScripts || !isScriptLanguage(part) || idsOf(files, part).length > 0)
+export const LISTED_PARTS: readonly PartName[] = PART_NAMES.filter((part) => part !== 'notes' && part !== 'skillFiles')
+/** Those of a project. A script belongs to a step that runs it, so where such steps are not offered, only a project that has one lists its kind. The same holds for a template. */
+export const partsListed = (files: PackageFiles, { hasScripts, hasFiles }: { hasScripts: boolean; hasFiles: boolean }): PartName[] =>
+  LISTED_PARTS.filter((part) => (part === 'templates' ? hasFiles : hasScripts || !isScriptLanguage(part)) || idsOf(files, part).length > 0)
+
+/** The name of a template from the name of its file: "Claim letter.DOCX" becomes "claim-letter.docx". */
+export function templateName(file: string, taken: ReadonlySet<string> = new Set()): string {
+  const [, stem = file, ending = ''] = /^(.*?)(\.[^.]*)?$/s.exec(file)!
+  const end = ending.toLowerCase()
+  return `${idFrom(stem, 'template', new Set([...taken].filter((name) => name.endsWith(end)).map((name) => name.slice(0, name.length - end.length))))}${end}`
+}
 
 const NO_FIELDS = { type: 'object', properties: {}, required: [] } satisfies Json
 

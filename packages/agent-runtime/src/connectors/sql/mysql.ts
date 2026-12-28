@@ -15,7 +15,9 @@ import { connectionLost, guarded, openedInTime, Rows, tooSlow } from './guard.ts
 import { checkNames, columnsOf, queryText, tableText, type Dialect, type Made, type Place, type TableColumn } from './plain.ts'
 import type { DatabaseSecret } from './secret.ts'
 import type { SettingsOf } from './settings.ts'
+import { mysqlBytes, type Allowed } from './stated.ts'
 import type { SimpleKind } from './values.ts'
+import { tooManyBytes } from './warehouse/asked.ts'
 import { checkWords, type Words } from './words.ts'
 
 const refused = (code: string, message: string) => new SqlFailure('refused', code, message)
@@ -178,6 +180,8 @@ class MysqlSession implements Session {
       // a read of a table has a limit of its own, and asks the catalogue before it
       const isCopy = await this.begin(request.timeoutMs, question.kind === 'query' ? limit + 1 : undefined)
       const { made, columns: described } = question.kind === 'table' ? await this.tableRead(question, limit) : { made: queryText(mysqlDialect, question), columns: null }
+      const stated = request.allowed ? await this.statedBytes(made, request.allowed) : null
+      const began = performance.now()
       const rows = new Rows(limit)
       let columns = described
       await this.stream(made, (fields) => {
@@ -190,9 +194,28 @@ class MysqlSession implements Session {
         const read = fields.map((field, index) => cellOf(field, columns![index]!.kind as SimpleKind))
         return (row) => rows.add(row.map((cell, index) => read[index]!(cell)))
       })
+      const ms = Math.round(performance.now() - began)
       if (question.kind === 'query' && made.values.length > 0) await this.checkCasts()
-      return { columns: columns ?? [], ...rows.answer, behindSeconds: isCopy ? 'unknown' : null }
+      return { columns: columns ?? [], ...rows.answer, ...(request.allowed && { used: { statedBytes: stated, readBytes: null, ms } }), behindSeconds: isCopy ? 'unknown' : null }
     })
+  }
+
+  /** What this query would read, by the way that the server would take through its tables. Refuses it when that is too much. */
+  private async statedBytes({ text, values }: Made, { mostBytes, tables }: Allowed): Promise<number> {
+    const { fields, rows } = await this.prepared({ text: `explain ${text}`, values })
+    const at = (name: string) => fields.findIndex((field) => field.name === name)
+    const [id, table, type, count, filtered] = ['id', 'table', 'type', 'rows', 'filtered'].map(at) as [number, number, number, number, number]
+    const number = (cell: Cell | undefined): number | null => (cell === null || cell === undefined ? null : Number(cell))
+    const steps = rows.map((row) => ({ id: number(row[id]), table: row[table] === null ? null : String(row[table]), type: row[type] === null ? null : String(row[type]), rows: number(row[count]), filtered: number(row[filtered]) }))
+    const names = [...tables]
+    const sizes = await this.prepared({
+      text: `select table_schema, table_name, data_length, table_rows from information_schema.tables where ${names.map(() => '(table_schema = ? and table_name = ?)').join(' or ')}`,
+      values: names.flatMap(([, { schema, name }]) => [{ text: schema }, { text: name }]),
+    })
+    const byName = new Map(sizes.rows.map(([schema, name, bytes, all]) => [JSON.stringify([String(schema), String(name)]), { bytes: Number(bytes ?? 0), rows: Number(all ?? 0) }]))
+    const stated = mysqlBytes(steps, new Map(names.flatMap(([short, { schema, name }]) => { const size = byName.get(JSON.stringify([schema, name])); return size ? [[short, size] as const] : [] })))
+    if (stated > mostBytes) throw tooManyBytes(this.title, stated, mostBytes)
+    return stated
   }
 
   inspect(signal: AbortSignal): Promise<AccountReport> {

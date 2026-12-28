@@ -2006,7 +2006,11 @@ The base tables:
   tenant convention, with `project_access`: rounds of simulated users with an agent of a draft, each beside its row in `studio_runtime_orders`, and
   the conversations of each round, encrypted with the organisation's key, with what a person says of one in place of the judge. They go with the
   order after 30 days. `studio_runtime_orders.kind` takes `simulate`. Expand only.
-- `0516_user_tours.sql` (LIB-5, [../agents/tours.md](../agents/tours.md)) adds `user_tours`, a person's table: which short tours of Studio they were
+- `0516_studio_rule_examples.sql` (SAF-2, [../agents/content-rules.md](../agents/content-rules.md#examples-that-must-stay-right)) adds `studio_rule_examples`, on the
+  tenant convention: a text that must stay right when somebody changes the content rules, and what has to become of it, encrypted with the organisation's key.
+  `studio_content_rules.examples_*`: how they were when a version was approved, and why it was approved all the same. The orders for a Runtime get the kind
+  `text`. Expand only.
+- `0518_user_tours.sql` (LIB-5, [../agents/tours.md](../agents/tours.md)) adds `user_tours`, a person's table: which short tours of Studio they were
   offered, and where they left one. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database

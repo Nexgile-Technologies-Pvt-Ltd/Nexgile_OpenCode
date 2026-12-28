@@ -46,7 +46,7 @@ import { steady } from '../support/waits.ts'
 import { answerPlayer } from './support/answer-progress.ts'
 import { finishCiting } from './support/chat-turns.ts'
 import { editorSpec, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { clientOf, expect, HAS_NEW_SCREENS, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -222,7 +222,7 @@ test.describe('a person’s chat history (AGT-5)', () => {
     // the menu by keyboard: Enter opens it on Rename…, ArrowDown and End move, Escape closes it and gives the focus back
     await openMenu(page, list, older.chat.id)
     await page.keyboard.press('End')
-    await expect(menuItem(page, older.chat.id, 'download')).toBeFocused()
+    await expect(menuItem(page, older.chat.id, HAS_NEW_SCREENS ? 'go-on' : 'download')).toBeFocused()
     await page.keyboard.press('Home')
     await expect(menuItem(page, older.chat.id, 'rename')).toBeFocused()
     await expectNoSeriousViolations(page)

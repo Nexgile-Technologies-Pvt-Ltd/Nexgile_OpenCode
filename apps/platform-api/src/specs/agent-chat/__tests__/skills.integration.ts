@@ -33,6 +33,7 @@ import { agentChatEnvOf, configureAgentChat } from '../env.ts'
 import { agentChatsPersonalPart } from '../privacy.ts'
 import { recordChosenSkill, recordSkillUse } from '../skills.ts'
 import { finishTurn, type AgentChatEnv, type AgentChatTurnStart } from '../service.ts'
+import { lockMessageAndChat, readChat } from '../store.ts'
 
 setDefaultTimeout(60_000)
 
@@ -378,6 +379,39 @@ describe('a question that chooses a skill, and a turn that reads skills', () => 
     const exported = (files['agent-chats.json'] as Array<{ id: string; messages: Array<{ skillIds: string[] | null }> }>).find((x) => x.id === chatId)!
     expect(exported.messages.map((m) => m.skillIds)).toEqual([[reviewId], ids, [gone], [gone]])
     expect(JSON.stringify(files)).not.toContain(REVIEW_BODY)
+  })
+
+  test('a skill is read while somebody holds the chat and waits for the answer: neither ends in a deadlock, and the read counts', async () => {
+    const chatId = await newChat(P.editor)
+    const s = SentAgentChatMessage.parse((await send(P.editor, chatId, 'Sort what people wrote')).body)
+    const turn = { chatId, messageId: s.messageId }
+    await withClient(await agentToken(P.editor, { turn }), async (client) => {
+      for (const [n, skill] of ['sort-feedback', 'review-criteria'].entries()) {
+        const held = Promise.withResolvers<void>()
+        const read = Promise.withResolvers<void>()
+        // what a workflow's larger limits, a stop or the end of the answer do: the chat first, then the answer
+        const other = env.db.withOrg(A, async (tx) => {
+          await readChat(tx, chatId, { lock: true })
+          held.resolve()
+          await Promise.race([read.promise, Bun.sleep(1_500)])
+          return (await lockMessageAndChat(tx, s.messageId))?.status
+        })
+        await Promise.race([held.promise, other])
+        const got = await call(client, 'read_skill', { project: 'AGS', skill }).finally(read.resolve)
+        expect([got.isError, await other]).toEqual([undefined, 'streaming'])
+        expect(await skillIdsOf(s.messageId)).toHaveLength(n + 1)
+      }
+      const [row] = await w.t.admin<{ reads: Record<string, number> }[]>`select skill_reads as reads from spec_agent_chat_messages where id = ${s.messageId}`
+      expect(Object.keys(row!.reads)).toHaveLength(2)
+      // many at once, with somebody else at the same chat all the time
+      const answers = await Promise.all([
+        ...['sort-feedback', 'review-criteria', 'requirements-writing-rules', 'sort-feedback', 'review-criteria', 'requirements-writing-rules'].map((skill) => call(client, 'read_skill', { project: 'AGS', skill })),
+        ...Array.from({ length: 6 }, () => env.db.withOrg(A, async (tx) => ({ isError: (await lockMessageAndChat(tx, s.messageId)) === null || undefined }))),
+      ])
+      expect(answers.map((one) => one.isError)).toEqual(Array.from({ length: 12 }, () => undefined))
+      expect(await skillIdsOf(s.messageId)).toHaveLength(3)
+    })
+    await answer(s.messageId)
   })
 
   test('an answer records at most 20 skills', async () => {

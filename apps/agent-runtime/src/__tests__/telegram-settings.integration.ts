@@ -248,6 +248,8 @@ describe('on the page', () => {
     // it is a conversation as every other, and hers
     const { conversations } = (await mia.ask('GET', '/conversations')).body
     expect(conversations).toMatchObject([{ agent: 'refunds', turns: 2 }])
+    // the page of the Console on which she goes on with it
+    expect(answer.keyboard!.flat().map(({ url }) => url)).toContain(`${HERE}/work/finance/chat/${conversations[0].id}`)
     const secret = wordFor(TOKEN, EVENTS)
     for (const value of [TOKEN, secret]) {
       expect(await has(value)).toEqual([])

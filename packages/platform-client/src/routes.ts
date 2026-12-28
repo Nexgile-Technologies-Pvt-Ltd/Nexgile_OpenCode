@@ -62,6 +62,7 @@ import { STUDIO_PIPELINE_ROUTES } from './schemas/studio-pipeline.ts'
 import { STUDIO_PROGRESS_ROUTES } from './schemas/studio-progress.ts'
 import { STUDIO_STORE_ROUTES } from './schemas/studio-store.ts'
 import { STUDIO_CONTENT_RULES_ROUTES } from './schemas/studio-content-rules.ts'
+import { STUDIO_RULE_TRY_ROUTES } from './schemas/studio-rule-tries.ts'
 import { STUDIO_CASE_TEST_ROUTES } from './schemas/studio-case-tests.ts'
 import { STUDIO_TREND_ROUTES } from './schemas/studio-test-trend.ts'
 import { STUDIO_JUDGE_ROUTES } from './schemas/studio-judges.ts'
@@ -433,6 +434,7 @@ export const ROUTES = {
   ...STUDIO_JUDGE_ROUTES,
   ...STUDIO_ROUND_ROUTES,
   ...STUDIO_CONTENT_RULES_ROUTES,
+  ...STUDIO_RULE_TRY_ROUTES,
   ...STUDIO_TABLES_ROUTES,
   ...STUDIO_MAP_ROUTES,
   ...STUDIO_PROJECT_ROUTES,

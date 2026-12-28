@@ -5,15 +5,14 @@
  */
 import { z } from 'zod'
 import { whyNoPattern } from '../content-rules/pattern.ts'
-import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentPlace, HARM_LEVELS, TOPIC_RULES } from '../content-rules/words.ts'
+import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, HARM_LEVELS, TOPIC_RULES } from '../content-rules/words.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { noneTwice, text } from './text.ts'
 
 /** What a package can ask for. To let something through would add nothing. */
 export const PACKAGE_DATA_RULES = ['note', 'hide', 'ask', 'refuse'] as const
 export const PACKAGE_HARM_RULES = ['note', 'ask', 'refuse'] as const
-/** Where a subject counts when the package names no place: in what an agent says. To ask a model about each text that comes in is slow. */
-export const USUAL_TOPIC_PLACES: readonly ContentPlace[] = ['to_system']
+export { USUAL_TOPIC_PLACES } from '../content-rules/words.ts'
 
 const places = (otherwise: string) =>
   z.array(z.enum(CONTENT_PLACES)).min(1).superRefine(noneTwice).describe(`Where: "input" is what starts a case or what a person answers, "from_outside" what a system, a tool or a document gave, "to_model" what a model is about to read, and "to_system" what leaves the Runtime. ${otherwise}`).optional()

@@ -237,6 +237,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `outside_index` | An index for the search outside of this Runtime |
 | `programs` | [Other programs follow runs, and are called](programs.md) when one waits for a person or is over |
 | `quality` | [Scores for real work](quality.md): a sample of the runs that are over is judged each day, people say what they think of a run, and somebody is warned when the work becomes worse |
+| `questions` | [Agents answer questions](questions.md) out of tables of a database, in plain language: releases whose reads ask with `question` can be used |
 | `runs` | Finding runs by everything in them, a run [on the picture of its workflow](console.md#a-run-on-its-picture), and two runs beside each other. Runs from before the update are counted beside the other work, the newest first; the log says `old_runs_counted` when it is done |
 | `sealed_box` | [Code in a sealed box](sealed-box.md) |
 | `settings` | [Settings of the area that administrators change in the Console](area-settings.md), with every change in a list and a way back |

@@ -5,7 +5,7 @@ import { Paperclip } from 'lucide-react'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import type { TrySource } from '@nexgile/agent-spec/studio-link'
 import type { StudioTryMessageFile } from '@nexgile/platform-client'
-import { FOCUS } from '../../changes/parts'
+import { FOCUS, SaidHere } from '../../changes/parts'
 import type { StudioClient } from '../../home-store'
 import { dollars } from '../../runtimes/runtime-words'
 import { wordsOfTool } from '../steps'
@@ -142,7 +142,8 @@ export function Column({ client, params, model, title, role, turns, sending, err
               </div>
             )
           })}
-          {sending && <><Message text={sending.text} files={sending.files} /><p role="status" className="text-secondary" data-chat-sending="">{t('studio.try.chat.sending')}</p></>}
+          {sending && <Message text={sending.text} files={sending.files} />}
+          <SaidHere>{sending && <p className="text-secondary" data-chat-sending="">{t('studio.try.chat.sending')}</p>}</SaidHere>
         </div>
       </div>
       {source && <SourceDialog source={source} tool={toolOf(source, turns.flatMap(({ answer: one }) => (one.seen ? [answerIn(one.seen)] : [])))} model={model} onClose={() => setSource(null)} />}

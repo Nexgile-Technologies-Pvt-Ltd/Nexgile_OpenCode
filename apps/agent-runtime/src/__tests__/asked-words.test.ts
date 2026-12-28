@@ -4,10 +4,15 @@ import { describe, expect, test } from 'bun:test'
 import { readCard } from '@nexgile/agent-spec/a2a'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPackage } from '@nexgile/agent-spec/files'
+import type { AskedTaskRow } from '@nexgile/agent-runtime/store'
 import type { AgentPackage, ObjectData } from '@nexgile/agent-spec/schema'
 import { cardOf, CardSigner, fieldForText, FORM_EXTENSION, sampleInput } from '../asked/card.ts'
 import { meantBy, saidIn } from '../asked/input.ts'
+import type { Asking } from '../asked/operations.ts'
 import { AskedError, assertVersion, type Part, readRequest } from '../asked/protocol.ts'
+import { streamOf } from '../asked/stream.ts'
+import { askerOf } from '../asked/who.ts'
+import type { Runtime } from '../runtime.ts'
 
 /** What is refused, as the caller reads it: each field with its words. */
 function refused(work: () => unknown): { code: string; fields: Record<string, string> } {
@@ -217,6 +222,27 @@ describe('the signature of a card', () => {
     expect(fits(card, text.replace('Größe prüfen 🚚', 'Gr\\u00f6\\u00dfe pr\\u00fcfen \\ud83d\\ude9a'))).toBe(true)
     expect(fits(card, text.replace('Größe', 'Grösse'))).toBe(false)
   })
+})
+
+describe('whoever asks', () => {
+  const asks = (headers: Record<string, string>, asAdministrator = () => Promise.resolve(null) as Promise<unknown>) =>
+    askerOf({ settings: {}, store: { asAdministrator }, clock: { now: () => new Date() } } as unknown as Runtime, new Request('http://127.0.0.1', { headers }), 'finance').then(() => null, (reason: unknown) => reason as AskedError)
+  const authorization = `Bearer nxa_${'x'.repeat(43)}`
+  test('without a word of who it is hears how it signs in', async () => {
+    const [nobody, unknown] = [await asks({}), await asks({ authorization })]
+    expect([nobody?.code, nobody?.message]).toEqual(['NOT_SIGNED_IN', 'Sign in first: send an access key as "Authorization: Bearer <key>". The card says which other ways there are.'])
+    expect([unknown?.code, unknown?.message]).toEqual(['NOT_SIGNED_IN', 'This access key is not known here, or it has ended.'])
+  })
+  test('is not told that its key is wrong when nobody can look', async () => {
+    const away = new Error('The database does not answer.')
+    expect(await asks({ authorization }, () => Promise.reject(away))).toBe(away as never)
+  })
+})
+
+test('a Runtime that ends opens no line, and says when to come again', async () => {
+  const asking = { runtime: { programs: { closing: AbortSignal.abort() } }, request: new Request('http://127.0.0.1'), asker: {}, offer: {} } as unknown as Asking
+  const error = await streamOf(asking, {} as AskedTaskRow, { isAnswer: true, wrap: (event) => event }).then(() => null, (reason: unknown) => reason as AskedError)
+  expect([error?.code, error?.more.headers]).toEqual(['AWAY', { 'retry-after': '1' }])
 })
 
 describe('the field for a text', () => {

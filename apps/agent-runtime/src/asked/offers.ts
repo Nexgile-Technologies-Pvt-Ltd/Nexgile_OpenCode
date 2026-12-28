@@ -28,10 +28,13 @@ export function offeredIn(pkg: AgentPackage, { kind, name }: Pick<OfferRow, 'kin
 /** Whether somebody could ask for it: what only people start needs a sign-in service whose tokens this Runtime takes. */
 export const canBeAsked = ({ signIn }: Pick<Runtime['settings'], 'signIn'>, offered: Offered): boolean => openToOf(offered).programs || Boolean(signIn?.programs)
 
+/** What an address can be: `a2a_offers` takes no other. With a byte 0 in it, PostgreSQL would not even look. */
+const ADDRESS = /^[a-z0-9][a-z0-9-]{0,199}$/
+
 /** The agent at this address. */
 export async function openOffer(runtime: Runtime, area: string, address: string): Promise<OpenOffer> {
   const { settings, store, releases } = runtime
-  if (!hasFeature(settings, area, 'a2a')) throw notThere()
+  if (!ADDRESS.test(address) || !hasFeature(settings, area, 'a2a')) throw notThere()
   const found = await store.inArea(area, async (tx) => {
     const row = await getOpenOffer(tx, address)
     return row && { row, digest: await findActiveDigest(tx, row.package) }

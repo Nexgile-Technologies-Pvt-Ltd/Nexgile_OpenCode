@@ -36,7 +36,7 @@ export class StoredFacts implements GatewayFacts {
 
   async person(areaId: string, personId: string): Promise<PersonFacts | null> {
     const person = await this.store.inArea(areaId, (tx) => personIn(tx, personId), 'gateway.person')
-    return person && { isHere: person.active && person.roles.length > 0, roles: person.roles }
+    return person && { isHere: person.active && person.roles.length > 0, roles: person.roles, email: person.email }
   }
 
   async accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }): Promise<{ own: Accounts; others: Accounts }> {

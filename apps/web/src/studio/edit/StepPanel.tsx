@@ -17,7 +17,7 @@ import { AllowIt } from './AllowIt'
 import { ASKED_OF_STEP, FourQuestions } from './FourQuestions'
 import { Panel, PANEL_BUTTON } from './panel'
 import { oneUpOrDown, stepAt } from './places'
-import { ThingForm } from './ThingForm'
+import { type OnNew, ThingForm } from './ThingForm'
 import type { Editing } from './use-editing'
 
 export interface StepPanelProps {
@@ -33,7 +33,7 @@ export interface StepPanelProps {
   onCopy(): void
   onRemove(): void
   onOpenThing(part: PartName, id: string): void
-  onNewThing(part: PartName, use: (id: string) => void): void
+  onNewThing: OnNew
   onRenamed(id: string): void
   /** Where the tries are: their last values, for a step that reshapes data, and the place to try a script. Without it a step that reshapes data has the general form only. */
   tries?: TriesOf | null

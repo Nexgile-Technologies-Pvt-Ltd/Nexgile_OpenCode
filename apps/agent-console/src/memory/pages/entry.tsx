@@ -46,6 +46,8 @@ export interface OneText extends Version {
   run: string | null
   case?: string | null
   by: { name: string | null } | null
+  /** A model found it, and this person said yes. */
+  agreedBy?: { name: string | null } | null
   reason?: string | null
 }
 
@@ -180,7 +182,7 @@ function Correct({ number, now, reasonLabel, send, at, refresh }: CorrectProps) 
 }
 
 /** A model or a person wrote the text: it is only text, in a box that says so. */
-function OneVersion({ area, timeZone, version: { version, text, at, run, case: key = null, by, reason = null }, isNow = false }: { area: string; timeZone: string; version: OneText; isNow?: boolean }) {
+function OneVersion({ area, timeZone, version: { version, text, at, run, case: key = null, by, agreedBy = null, reason = null }, isNow = false }: { area: string; timeZone: string; version: OneText; isNow?: boolean }) {
   const { t, language } = useTexts()
   const moment = momentIn(language, Date.parse(at), timeZone)
   const who = by === null ? t('memory.byAgent', { at: moment }) : t('memory.byPerson', { who: by.name === null ? t('shell.somebody') : visible(by.name), at: moment })
@@ -190,6 +192,7 @@ function OneVersion({ area, timeZone, version: { version, text, at, run, case: k
         <LongText text={text} label={t('memory.text')} />
       </OutsideBox>
       {reason !== null && <p className="mt-1 text-label break-words">{t('memory.why', { reason: visible(reason) })}</p>}
+      {agreedBy !== null && <p className="mt-1 text-label break-words">{t('memories.waits.agreed', { who: agreedBy.name === null ? t('shell.somebody') : visible(agreedBy.name) })}</p>}
       {key !== null && <p className="mt-1 text-label break-words text-secondary">{t('memories.mine.case', { key: visible(key) })}</p>}
       {run !== null && (
         <p className="mt-1 text-label">

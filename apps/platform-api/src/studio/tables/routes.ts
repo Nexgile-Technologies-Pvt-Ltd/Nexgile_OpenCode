@@ -14,6 +14,7 @@ import { askTables, stopTables, tablesPlaces, tablesWork, type TablesEnv } from 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
 /** Each one works in the database of a customer, and some cost money for a model. */
 const ASKS: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
+const STOPS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 
 const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId' } as const
 const EDIT = { action: 'studio.package.edit', orgFrom: 'params.orgId' } as const
@@ -29,6 +30,6 @@ export function studioTablesHandlers(deps: AppDeps): Handlers<typeof STUDIO_TABL
     'studio.tables.places': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => tablesPlaces(env, orgScope(ctx).tx, actorOf(ctx).userId, params.projectId) },
     'studio.tables.ask': { authz: EDIT, rateLimit: ASKS, audit: OWN_ROWS, handle: (ctx, { params, body }) => askTables(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, body) },
     'studio.tables.work': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => tablesWork(env, orgScope(ctx).tx, params.projectId, params.workId) },
-    'studio.tables.stop': { authz: EDIT, rateLimit: READS, audit: OWN_ROWS, handle: (ctx, { params }) => stopTables(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.workId) },
+    'studio.tables.stop': { authz: EDIT, rateLimit: STOPS, audit: OWN_ROWS, handle: (ctx, { params }) => stopTables(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.workId) },
   }
 }

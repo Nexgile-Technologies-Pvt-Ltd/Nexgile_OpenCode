@@ -8,11 +8,13 @@ export interface PersonNeed {
   connections: { id: string; title: string }[]
   /** The actions on the way that have a limit for each person. */
   limits: { id: string; title: string }[]
+  /** The reads on the way that answer a question with the rows that a person may see. Absent: there are none. */
+  questions?: { id: string; title: string }[]
 }
 
 /**
  * Whether one read or action cannot be called without a person for whom it is done: it goes to a system with the access of a person, the
- * look at what became of it does, or it has a limit for each person. The gateway refuses such a call when nobody is named. How somebody takes
+ * look at what became of it does, it has a limit for each person, or it answers a question with the rows that a person may see. The gateway refuses such a call when nobody is named. How somebody takes
  * the action back does not count here: whoever does that is a person.
  */
 export function toolNeedsPerson(model: Pick<PackageModel, 'reads' | 'actions' | 'connections'>, { kind, id }: { kind: 'read' | 'action'; id: string }): boolean {
@@ -20,8 +22,11 @@ export function toolNeedsPerson(model: Pick<PackageModel, 'reads' | 'actions' | 
   const action = kind === 'action' && Object.hasOwn(model.actions, id) ? model.actions[id]! : null
   const connections = model.connections?.connections ?? {}
   const isOfPerson = ({ connection }: { connection: string }) => Object.hasOwn(connections, connection) && connections[connection]!.access === 'person'
+  if (kind === 'read' && readOf(id).some(isQuestion)) return true
   return (action ? [action, ...readOf(action.check.read)] : kind === 'read' ? readOf(id) : []).some(isOfPerson) || (action !== null && limitsOf(action).some((limit) => limit.for === 'person'))
 }
+
+const isQuestion = ({ call }: { call: object }): boolean => 'question' in call
 
 /** What calls a system, or leads to something that does. An object or a rule calls nothing. */
 const LEADS_ON: ReadonlySet<string> = new Set(['workflows', 'agents', 'reads', 'actions'])
@@ -45,6 +50,7 @@ export function personNeedOf({ workflows, ...others }: PackageModel, workflow: s
   }
   const connections = Object.entries(model.connections?.connections ?? {}).filter(([id, { access }]) => access === 'person' && seen.has(`connections/${id}`))
   const limits = Object.values(model.actions).filter((action) => seen.has(`actions/${action.id}`) && limitsOf(action).some((limit) => limit.for === 'person'))
-  if (connections.length + limits.length === 0) return null
-  return { connections: connections.map(([id, { title = id }]) => ({ id, title })), limits: limits.map(({ id, title }) => ({ id, title })) }
+  const questions = Object.values(model.reads).filter((read) => seen.has(`reads/${read.id}`) && isQuestion(read))
+  if (connections.length + limits.length + questions.length === 0) return null
+  return { connections: connections.map(([id, { title = id }]) => ({ id, title })), limits: limits.map(({ id, title }) => ({ id, title })), ...(questions.length > 0 && { questions: questions.map(({ id, title }) => ({ id, title })) }) }
 }

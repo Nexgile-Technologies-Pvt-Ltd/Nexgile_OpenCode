@@ -11,7 +11,11 @@ mode: act
 tools: [read:one-order, action:close-order, rule:may-close]
 knows: [object:order, rule:may-close]
 skills: [tidy-desk]
-memory: { about: orderId, what: How the order is packed., keep: 90d }
+memory:
+  about: orderId
+  what: How the order is packed.
+  keep: 90d
+  propose: { kinds: [How the order is packed, Who takes it at the door], ask: false, model: small }
 calculate: { seconds: 60, memory_mb: 512 }
 write_files:
   kinds: [docx, csv]

@@ -8,7 +8,7 @@ import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentRule, type C
 export {
   AWAY_RULES, type AwayRule, CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, type ContentRule, type ContentShape, FOUND_RULES, type FoundRule, HARM_ANSWERS, HARM_LEVELS,
   HARM_RULES, type HarmAnswer, type HarmLevel, type HarmLevels, type HarmRule, LONGEST_OWN, LONGEST_READABLE, MARK_RULES, type MarkRule, ORDER_MARKS, type OrderMark, OUTSIDE_FAILS, type OutsideFails, READABLE_MOST,
-  SHAPES_FOR_PEOPLE, TOPIC_RULES, type TopicRule, USUAL_CHECK_PLACES,
+  SHAPES_FOR_PEOPLE, TOPIC_RULES, type TopicRule, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES,
 } from '../content-rules/words.ts'
 export * from './harm-choices.ts'
 

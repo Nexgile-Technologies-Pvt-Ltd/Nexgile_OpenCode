@@ -14,7 +14,6 @@ import { shareModel } from '../support/workspace.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
 import { clientOf, createSpec, expect, test } from './support/specs-fixtures.ts'
-import { openPanel } from './support/side-panel.ts'
 
 const [ADMIN, EDITOR] = ['admin@acme.test', 'editor@acme.test']
 
@@ -83,7 +82,6 @@ test('an administrator sets what agents may spend, and the next refusal says who
 
   // The first draft takes the day's dollar; the second is refused, and says what to do
   await openDocument(editor, team, target, 'requirements')
-  await openPanel(editor, 'agent')
   const panel = editor.locator('[data-agent-panel]')
   const other = await createSpec(team, target.project.id, { name: 'Remember the basket', type: 'feature' })
   await clientOf(team).call('specs.agentJobs.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { kind: 'draft', target: 'requirements', specId: other.id } })

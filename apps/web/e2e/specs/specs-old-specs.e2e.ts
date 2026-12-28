@@ -464,6 +464,9 @@ test.describe('with runner containers', () => {
     await owner.getByRole('dialog').getByLabel(d('decide.reason')).fill('The board never agreed to it.')
     await owner.locator('[data-old-difference-save]').click()
     await expect(said(owner)).toHaveText(d('done.handbook_one', { number: 1 }))
+    // the list has followed already: the five that were chosen are sent, and the answer says what became of the one
+    await expect(editor.locator('[data-old-differences-bar="4"]')).toBeAttached({ timeout: 30_000 })
+    await expect(dialog).toContainText(d('decide.titleCode_other', { number: 5 }))
     await editor.locator('[data-old-difference-save]').click()
     await expect(said(editor)).toHaveText(`${d('done.code_other', { number: 4 })} ${d('done.others_one', { number: 1 })}`)
     await expect(totals(editor, all - 5, 0, 5)).toBeVisible()

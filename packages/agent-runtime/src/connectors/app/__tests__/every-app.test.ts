@@ -14,7 +14,7 @@ for (const id of appIds()) {
   test.each(waysOf(app))(`${id}: the lines for the settings file are right, signed in by %s`, (way) => {
     const { settings, ...rest } = (Bun.YAML.parse(settingsText(app, { name: 'our-own', way })) as { 'our-own': { settings: unknown } })['our-own']
     expect(appSettingsProblem(settings, { [id]: app })).toBeNull()
-    expect(rest).toEqual({ kind: 'app', secret: { env: way === 'key' || way === 'certificate' ? 'OUR_OWN_KEY' : 'OUR_OWN_SECRET' } })
+    expect(rest).toEqual({ kind: 'app', secret: { env: ['key', 'certificate', 'service_account'].includes(way) ? 'OUR_OWN_KEY' : 'OUR_OWN_SECRET' } })
     // and the page to go to, where nothing is left to be filled in
     const { address, isExample } = setUpPage(app, way)
     expect(address).toMatch(/^https:\/\/[^\s{}$]+$/)

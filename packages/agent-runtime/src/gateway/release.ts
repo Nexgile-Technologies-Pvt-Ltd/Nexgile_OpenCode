@@ -15,6 +15,7 @@ import { baseAccount, createStandIn, KNOWLEDGE } from '../connectors/knowledge/i
 import { createOwnDocuments, OWN_DOCUMENTS, type OwnIndex } from '../connectors/own-documents/index.ts'
 import { basesIn } from '../knowledge-bases/users.ts'
 import type { Counts, JsonObject, ToolConnector, ToolRef } from '../contracts/index.ts'
+import { type Asks, asksOf } from './asked.ts'
 import { whyNotToday } from './later-days.ts'
 import { limitNames } from './limit-names.ts'
 import type { NamedEntry } from './parts.ts'
@@ -46,6 +47,8 @@ export interface PreparedRead extends Tool {
   use: DocumentUse | null
   /** It reads what the package itself holds: no connection of the area is asked, and nobody needs an access. */
   own: ToolConnector | null
+  /** The model writes the question, over the names of these tables (DAT-5). Null: the package has written what is asked. */
+  asks: Asks | null
   /** For the try of a draft: the documents of the package that stand in for a knowledge base of the area. Null: the package names none. */
   inTries: ToolConnector | null
 }
@@ -197,7 +200,7 @@ export class PreparedRelease {
     return [...new Set(ids)].map((id) => this.entry('rule', id, own(this.pkg.rules, id)))
   }
 
-  private entry(kind: 'object' | 'read' | 'rule' | 'action', id: string, file: Pick<Action, 'state' | 'valid' | 'approved'> | null): Entry {
+  private entry(kind: 'object' | 'link' | 'number' | 'read' | 'rule' | 'action', id: string, file: Pick<Action, 'state' | 'valid' | 'approved'> | null): Entry {
     if (!file) throw new BrokenPackage(`There is no ${kind} "${id}" in the package.`)
     return { entry: `${kind}/${id}`, digest: file.approved?.digest ?? null, isApproved: file.state === 'approved', valid: file.valid }
   }
@@ -239,6 +242,7 @@ export class PreparedRelease {
       connection: this.connection(read.connection),
       own: this.ownConnections.includes(read.connection) ? this.ownDocuments : null,
       inTries: this.standIn(read.connection),
+      asks: asksOf(read, this.pkg, (kind, name) => this.entry(kind, name, this.pkg[({ object: 'objects', link: 'links', number: 'numbers' } as const)[kind]][name] ?? null)),
       operation: operationFor(this.connection(read.connection), read.call as Read['call'] & JsonObject),
       entries: [this.entry('read', id, read), ...(read.object === undefined ? [] : [this.entry('object', read.object, own(this.pkg.objects, read.object))])],
     }

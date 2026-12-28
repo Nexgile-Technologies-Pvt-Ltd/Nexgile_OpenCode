@@ -49,8 +49,8 @@ export function KnownQuestions({ area, base }: OfBase) {
   const refresh = (): void => void known.refresh()
   const act = useAct(known)
   const stopping = useAct(known)
-  const decide = (question: string, isGood: boolean): void =>
-    void act.run(() => (isGood ? client('knowledge_bases.set_question', { params: { ...params, question }, body: { isGood } }) : client('knowledge_bases.remove_questions', { params, body: { questions: [question] } })), {
+  const decide = ({ id: question, changedAt }: KnownQuestion, isGood: boolean): void =>
+    void act.run(() => (isGood ? client('knowledge_bases.set_question', { params: { ...params, question }, body: { isGood, seen: changedAt } }) : client('knowledge_bases.remove_questions', { params, body: { questions: [question] } })), {
       isDone: ({ questions }) => !questions.some(({ id }) => id === question), said: t(isGood ? 'bases.known.approved' : 'bases.known.removed'),
     })
   const counts = data?.counts
@@ -143,7 +143,7 @@ interface CardProps {
   refresh(): void
   isBusy: boolean
   /** A person has looked at a draft. */
-  onDecided(id: string, isGood: boolean): void
+  onDecided(question: KnownQuestion, isGood: boolean): void
 }
 
 function QuestionCard({ area, base, question, at, isThere, refresh, isBusy, onDecided }: CardProps) {
@@ -192,11 +192,11 @@ function QuestionCard({ area, base, question, at, isThere, refresh, isBusy, onDe
         <div className="flex flex-wrap gap-2">
           {isDraft && (
             <>
-              <Button look="main" disabled={isBusy} aria-describedby={nameId} onClick={() => onDecided(id, true)}>
+              <Button look="main" disabled={isBusy} aria-describedby={nameId} onClick={() => onDecided(question, true)}>
                 {t('bases.known.approve')}
               </Button>
               <QuestionDialog area={area} base={base} question={question} at={at} refresh={refresh} />
-              <Button disabled={isBusy} aria-describedby={nameId} onClick={() => onDecided(id, false)}>
+              <Button disabled={isBusy} aria-describedby={nameId} onClick={() => onDecided(question, false)}>
                 {t('bases.known.reject')}
               </Button>
             </>

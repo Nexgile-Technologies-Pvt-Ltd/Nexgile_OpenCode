@@ -44,6 +44,8 @@ export interface PackageReading {
   values(files: ReadonlyArray<{ path: string; content: string }>): Promise<unknown[]>
   /** What the list of agents says about each of these files. Undefined for one that took too long this time. */
   agents(files: ReadonlyArray<{ path: string; content: string }>): Promise<Array<AgentSays | null | undefined>>
+  /** What each of these templates of Word, Excel or PowerPoint needs, in words. Null for a file that is none, and for one that took too long. */
+  templates(files: ReadonlyArray<{ path: string; content: string }>): Promise<Array<string | null>>
   /** `joinPackages`. Files that take too long to join are places that a person has to decide. */
   join(base: TextFiles, theirs: TextFiles, mine: TextFiles, prefer?: 'mine' | 'theirs'): Promise<JoinedPackage>
   /** What is different between two versions, or null when the packages are too large for it. */
@@ -112,6 +114,12 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
     async agents(files) {
       const parts = await Promise.all([...partsOf(files)].map(async (part) => (await run({ task: 'agents', files: part }, size(part))) ?? part.map(() => undefined)))
       return parts.flat()
+    },
+    async templates(files) {
+      const words: Array<string | null> = []
+      // each for itself: one that takes too long is not the end of the others
+      for (const { path, content } of files) words.push(...((await run({ task: 'templates', files: [[path, content]] }, READ_AT_ONCE + 1)) ?? [null]))
+      return words
     },
     async join(base, theirs, mine, prefer) {
       const task = { task: 'join' as const, base: [...base], theirs: [...theirs], mine: [...mine], ...(prefer && { prefer }) }

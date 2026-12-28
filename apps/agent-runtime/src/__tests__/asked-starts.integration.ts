@@ -16,6 +16,8 @@ const FLOWS: Record<string, string> = {
   ...CLAIMS,
   ...flow('one-by-one', { input: ORDER, steps: `  - { id: rest, title: A rest, kind: wait, for: 1h }\n${DONE}`, triggers: TRIGGERS.replace('kind: api', 'kind: api, limit: { at_once: 1 }') }),
   ...flow('outer', { input: '{ type: object, properties: { words: { type: string, maxLength: 200 } }, required: [words] }', key: '${run.id}', steps: `  - { id: inside, title: Inside, kind: workflow, workflow: claims, with: { words: "\${input.words}" } }\n${DONE}` }),
+  ...flow('prices', { input: ORDER, key: '${run.id}', steps: `  - { id: order, title: Read the order, kind: read, read: get-order, with: { order: "\${input.order}" } }
+  - { id: letter, title: Write a letter, kind: write-file, name: price, content: "It costs {{amount}}.", with: { amount: "\${steps.order.output.amount}" }, as: txt }\n${DONE}` }),
   ...flow('proves', {
     input: ORDER, key: '${run.id}', more: 'output: { said: "${steps.proof.output.note}" }\n',
     steps: `  - { id: proof, title: A proof, kind: ask, to: role:finance-lead, question: Where is the proof?, form: [{ id: note, label: What is it?, kind: text, required: true, max_length: 200 }, { id: paper, label: The paper, kind: file, required: true, types: [text/plain, image/png], max_bytes: 5000000 }], deadline: 48h }\n${DONE}`,
@@ -265,6 +267,18 @@ describe('a file', () => {
     expect(input).toMatchObject({ words: 'A broken lamp', photo: expect.stringMatching(/^file-/), papers: [expect.stringMatching(/^file-/), expect.stringMatching(/^file-/)], sender: { letter: expect.stringMatching(/^file-/) } })
     // what came in is no address for its caller
     expect(await read(partner, url.replace(/files\/.*/, `files/${input.photo}`))).toEqual([404, null])
+  })
+
+  test('that the person who asked may not read is not named, and is not there under its number', async () => {
+    const hers = await w.inTheNameOf(await addPerson(w.program, 'Mia', { finance: ['shop-floor'] }))
+    const { result: { task } } = await rpc(hers, 'prices', 'SendMessage', { message: message([{ data: { order: '70' } }]) })
+    // what a system has told the program is not hers to read, on the page either
+    expect(task).toMatchObject({ status: { state: 'TASK_STATE_COMPLETED' } })
+    expect(JSON.stringify(task)).not.toContain('/files/')
+    const [{ id }] = (await w.t.owner`select id from files where run_id = ${task.id}`) as [{ id: string }]
+    expect((await fetch(`${w.at('prices')}/files/${id}`, { headers: hers.headers })).status).toBe(404)
+    const theirs = (await rpc(await w.inTheNameOf(olga), 'prices', 'SendMessage', { message: message([{ data: { order: '70' } }]) })).result.task
+    expect(theirs.artifacts).toMatchObject([{ name: 'price.txt' }])
   })
 
   test('that a run has written which a step began comes out too', async () => {

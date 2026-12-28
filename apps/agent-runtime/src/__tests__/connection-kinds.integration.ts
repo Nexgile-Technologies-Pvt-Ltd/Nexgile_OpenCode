@@ -12,6 +12,7 @@ import { DEV_SERVICELY, type FakeBusiness, startFakeBusiness, type World } from 
 import { KEY, type MadeUpServers, partsShop, startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
 import type { PartsBase, Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
+import { everyRow } from './killed-letters.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 
 setDefaultTimeout(60_000)
@@ -185,8 +186,12 @@ test('another kind under the same name leads elsewhere: a second administrator a
   expect((await rowsOfSecrets()).includes('changing')).toBe(false)
 })
 
-test('no secret stands in an answer, in the log or in the database', async () => {
-  const answers = JSON.stringify(await Promise.all([api('GET', '/connections'), ...['prices', 'desk', 'sites', 'todo', 'parts'].map(get)]))
-  const [rows] = (await t.owner`select (select json_agg(x)::text from connections x) || (select json_agg(x)::text from secrets x) || (select json_agg(x)::text from area_events x) || (select json_agg(x)::text from area_settings x) as text`) as [{ text: string }]
-  for (const secret of ['MARKER', KEY, DEV_SERVICELY.users['svc.agents'].password, DEV_TODOIST.personalToken('mia')]) for (const text of [answers, JSON.stringify(t.lines), rows.text]) expect(text).not.toContain(secret)
+test('no secret of any kind stands in an answer, in the log or in a row of the database', async () => {
+  const { connections } = await api('GET', '/connections')
+  const names = connections.map(({ name }: { name: string }) => name)
+  expect([...new Set(connections.map(({ kind }: { kind: string }) => kind))].sort()).toEqual(['app', 'mcp', 'servicenow', 'sharepoint', 'sql', 'worker'])
+  const answers = [api('GET', '/connections'), api('GET', '/settings'), api('GET', '/settings/changes'), ...names.flatMap((name: string) => [get(name), ...['test', 'changes', 'uses'].map((what) => api(what === 'test' ? 'POST' : 'GET', `/connections/${name}/${what}`))])]
+  const texts = [['an answer', JSON.stringify(await Promise.all(answers))], ['the log', JSON.stringify(t.lines)]]
+  for await (const { table, text } of everyRow(t.owner)) texts.push([`the table ${table}`, text])
+  for (const secret of ['MARKER', KEY, DEV_SERVICELY.users['svc.agents'].password, DEV_TODOIST.personalToken('mia')]) expect(texts.filter(([, text]) => text!.includes(secret)).map(([where]) => where)).toEqual([])
 })

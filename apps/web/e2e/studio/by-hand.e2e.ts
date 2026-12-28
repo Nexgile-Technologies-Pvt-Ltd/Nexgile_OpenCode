@@ -20,7 +20,7 @@ import { en } from '../support/session-checks.ts'
 import { ByHand } from './support/by-hand.ts'
 import { mapPath } from './support/map.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
-import { leaveStudio, openStudio, type StudioOrg } from './support/studio.ts'
+import { leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -207,6 +207,11 @@ for (const [whole, part, id] of [...ALL_THINGS.filter(([, ...thing]) => process.
     test.setTimeout(300_000)
     await page.setViewportSize({ width: 1440, height: 1000 })
     page.setDefaultTimeout(10_000)
+    // Some fields belong to parts that an organisation has only with a switch
+    if (part === 'agents' || part === 'workflows') {
+      test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
+      for (const gap of ['sbx', 'fil', 'flw', 'mem'] as const) await setGaps(page.request, org, gap, true)
+    }
     const file = filePath(part, id)
     const isEntry = part === 'connections' || part === 'models'
     const without = isEntry ? edit(whole, { do: 'setField', file, path: [part, id] }) : null

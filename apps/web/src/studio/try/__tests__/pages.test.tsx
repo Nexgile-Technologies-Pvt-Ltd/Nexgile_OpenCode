@@ -237,6 +237,16 @@ describe('a step', () => {
     expect(words(refused)).toContain('paid is missing.')
     expect(card(event, { model: EVERYTHING, onSay: null })).not.toContain('data-go-on')
   })
+  test('shows what a model found worth keeping, with the sentence of the case, and why something was left out', () => {
+    const fact = (more: object) => ({ kind: 'How they want to be reached', text: 'Wants letters on <b>paper</b>.', sentence: 'Please on paper.', as: 'try', why: null, ...more })
+    const open = (proposed: TryStep['proposed']) => card({ key: 'read-letter', kind: 'agent', state: 'running', proposed })
+    const page = open({ without: null, facts: [fact({}), fact({ as: 'left_out', why: 'no_sentence', sentence: 'I am rich.' }), fact({ as: 'left_out', why: 'something_newer' })] })
+    for (const part of ['Worth keeping: Wants letters on <b>paper</b>.', 'The case says: “Please on paper.”', 'No sentence of the case says it.', 'The model says that the case says: “I am rich.”', 'The Runtime says why: something_newer.', 'In a try nobody is asked, and nothing of it is kept.']) expect(words(page), part).toContain(part)
+    expect(page).not.toContain('<b>paper')
+    expect(words(open({ without: null, facts: [] }))).toContain('found nothing that is worth keeping')
+    expect(words(open({ without: 'answer_cut', facts: [] }))).toContain('No fact was looked for that is worth keeping for the next case. The answer of the model was too long.')
+    expect(open(undefined)).not.toContain('data-try-proposed')
+  })
   test('inside of others stands further in, but never out of the page', () => {
     expect(card({ key: 'more>more>more>more>more>more>look', id: 'look' }, { model: EVERYTHING })).toContain('margin-inline-start:3rem')
     expect(words(card({ key: 'every-look/2', id: 'every-look' }, { model: EVERYTHING }))).toContain('Look (2)')

@@ -389,6 +389,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'studio_releases.published_by',
     'studio_releases.reviewed_by',
     'studio_releases.taken_back_by',
+    'studio_rule_examples.added_by',
+    'studio_rule_examples.changed_by',
     'studio_runtime_orders.created_by',
     'studio_runtimes.created_by',
     'studio_signing_keys.created_by',

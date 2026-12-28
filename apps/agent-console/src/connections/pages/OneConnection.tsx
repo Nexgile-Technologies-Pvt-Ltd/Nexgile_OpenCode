@@ -15,6 +15,7 @@ import { type AreaOfMe, type ConsolePageProps, isHere } from '../../pages/index.
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { type Shown as Asked, useAnswer, useTexts } from '../../state/console.tsx'
 import { kindName, type Listed, systemName } from '../kinds.ts'
+import { useWithChanges } from './ChangesStrip.tsx'
 
 interface OneConnectionProps extends Pick<ConsolePageProps, 'area' | 'me'> {
   name: string
@@ -33,7 +34,7 @@ const HAS_WHOLE_PAGE: readonly string[] = ['a2a', 'mcp']
 
 export function OneConnection({ area, me, name, all, above, list }: OneConnectionProps) {
   const { t } = useTexts()
-  const known = useAnswer('connections.get', { params: { area: area.id, connection: name } })
+  const known = useWithChanges(area.id, name, useAnswer('connections.get', { params: { area: area.id, connection: name } }))
   const listed = all.data?.connections.find((one) => one.name === name)
   const about = listed ? systemName(t, listed) : known.data ? kindName(t, known.data.kind) : ''
   const refresh = async (): Promise<void> => void (await Promise.all([known.refresh(), all.refresh()]))

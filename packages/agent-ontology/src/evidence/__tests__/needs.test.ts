@@ -47,6 +47,18 @@ test('an entry whose source is another one now gives at most a hundred changes, 
   expect(changesFor(fact('text'), now({}))).toEqual([])
 })
 
+test('a read that answers questions rests on the columns that agents may use, and on those that say whose rows they are', () => {
+  const text = { type: 'string', agents_may: ['show'] }
+  const customer = { table: 'public.customers', key: ['no'], questions: { connection: 'erp', rows: [{ roles: ['sales'], where: 'area == person.region' }] }, fields: { no: text, name: { ...text, column: 'nm' }, area: { type: 'string', agents_may: [] }, bank: { type: 'string', agents_may: [] }, no_word: { type: 'string' } } }
+  const needs = needsFor({ objects: { customer }, reads: { ask: { ...read('erp', { question: ['customer', 'nobody'] }) } } }, 'ask')
+  expect(needs).toMatchObject([{ kind: 'database', ref: 'erp', query: null, tables: [{ table: 'public.customers', isRead: true }] }])
+  expect((needs[0] as DatabaseNeed).tables[0]!.columns.map(({ name }) => name)).toEqual(['no', 'nm', 'area'])
+  const before = table('public.customers', ['no', 'nm', 'area', 'bank'].map((name) => column(name)))
+  const without = (gone: string) => ({ ...before, columns: before.columns.filter(({ name }) => name !== gone) })
+  expect(told(needs, [before], [without('bank')])).toEqual([])
+  expect(told(needs, [before], [without('area')])).toEqual(['broken: The column "area" of the table "public.customers" is gone.'])
+})
+
 describe('a number with one meaning', () => {
   const field = { type: 'string', agents_may: ['show', 'add_up'] }
   const order = { table: 'public.orders', key: [], questions: { connection: 'erp', rows: [] }, fields: { net: { ...field, format: 'decimal', column: 'net_amt' }, state: { ...field, column: 'st' }, day: { ...field, format: 'date', column: 'ord_dt' }, region: { ...field, column: 'ctry' }, note: field } }

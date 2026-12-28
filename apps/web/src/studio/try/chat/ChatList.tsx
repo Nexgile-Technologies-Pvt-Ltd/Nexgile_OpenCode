@@ -6,7 +6,7 @@ import type { StudioTryChatLine } from '@nexgile/platform-client'
 import { formatDateTime } from '../../../format'
 import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import { ShellLink } from '../../../shell/ShellLink'
-import { LINK, MoreButton, Problem, Reading } from '../../changes/parts'
+import { LINK, MoreButton, Problem, Reading, SaidHere } from '../../changes/parts'
 import { useOlder } from '../../changes/use-pages'
 import type { StudioClient } from '../../home-store'
 import { dollars } from '../../runtimes/runtime-words'
@@ -64,7 +64,7 @@ function Lines({ client, params, model, asked, refreshMs, hrefOf, onMove, onRead
     <>
       {first.error !== null && <Problem error={first.error} onRetry={first.again} />}
       {!items && first.error === null && <Reading text={t('studio.try.chat.list.reading')} />}
-      {items?.length === 0 && <p role="status" className="text-secondary" data-no-chats="">{asked === '' ? t('studio.try.chat.list.none') : t('studio.try.chat.list.notFound', { words: asked })}</p>}
+      <SaidHere>{items?.length === 0 && <p className="text-secondary" data-no-chats="">{asked === '' ? t('studio.try.chat.list.none') : t('studio.try.chat.list.notFound', { words: asked })}</p>}</SaidHere>
       {chats.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col gap-2" data-chats={chats.length}>
           {chats.map((chat) => (

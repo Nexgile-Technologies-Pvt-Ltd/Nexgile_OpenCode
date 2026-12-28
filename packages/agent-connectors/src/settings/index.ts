@@ -13,8 +13,9 @@ export interface FieldProblem {
 export function fieldProblems({ name, settings = {}, addresses, sign_in }: Pick<AppDescription, 'name' | 'settings' | 'addresses' | 'sign_in'>, fields: Readonly<Record<string, string>>): FieldProblem[] {
   const inAddress = new Set(referencesIn([addresses, sign_in.consent, sign_in.program, sign_in.certificate, sign_in.service_account]).map(([, field]) => field))
   const problems: FieldProblem[] = Object.keys(fields).filter((field) => !Object.hasOwn(settings, field)).map((field) => ({ field, message: `${name} has no such field.${Object.keys(settings).length === 0 ? ' It needs none.' : ` There ${Object.keys(settings).length === 1 ? 'is' : 'are'} ${Object.keys(settings).map((one) => `"${one}"`).join(', ')}.`}` }))
-  for (const [field, { title, example, pattern = USUAL_SETTING }] of Object.entries(settings)) {
+  for (const [field, { title, example, pattern = USUAL_SETTING, optional }] of Object.entries(settings)) {
     const value = Object.hasOwn(fields, field) ? fields[field]! : undefined
+    if (value === undefined && optional) continue
     if (value === undefined || value === '') problems.push({ field, message: `is missing: ${title.en}, such as "${example}".` })
     // nothing that stands in an address may lead to another host, whatever the pattern of the description says
     else if (!new RegExp(pattern).test(value) || (inAddress.has(field) && /[\s/?#@:\\]/.test(value))) problems.push({ field, message: `is not in the form that ${name} needs: ${title.en}, such as "${example}".` })
@@ -47,9 +48,9 @@ export interface ExampleSettings {
   fields?: Record<string, string>
 }
 
-/** Settings in the right form, to be filled in: each field with its example. Without a way, the one that needs the least before a first try. */
+/** Settings in the right form, to be filled in: each field that has to be there, with its example. Without a way, the one that needs the least before a first try. */
 export function exampleSettings({ id, sign_in, settings = {} }: Pick<AppDescription, 'id' | 'sign_in' | 'settings'>, way: SignInWay = sign_in.key ? 'key' : sign_in.program ? 'program' : sign_in.certificate ? 'certificate' : 'person'): ExampleSettings {
-  const fields = Object.entries(settings).map(([field, { example }]) => [field, example] as const)
+  const fields = Object.entries(settings).flatMap(([field, { example, optional }]) => (optional ? [] : [[field, example] as const]))
   return { app: id, sign_in: way === 'key' ? 'key' : way === 'service_account' ? { service_account: { acts_for: ['service-desk@example.com'] } } : { [way]: { client_id: 'the-id-of-your-program', ...(way === 'certificate' && sign_in.certificate?.account && { user: sign_in.certificate.account.example }) } }, ...(fields.length > 0 && { fields: Object.fromEntries(fields) }) }
 }
 

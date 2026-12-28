@@ -93,10 +93,12 @@ export interface OpenApp extends Pick<HttpSettings, 'url' | 'at_once' | 'per_sec
   /** With a service account: in whose names it may work. `sign_in` holds only for a call that says for whom, and what it wants to do (`inNameOf`). */
   acts_for?: readonly string[]
   only: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>
+  /** Where a made-up copy answers in place of the system. */
+  made_up?: string
 }
 
 /** `https://slack.com/api` at a made-up copy: `http://127.0.0.1:4154/slack.com/api`. */
-const placed = (address: string, madeUp: string | undefined): string => (madeUp === undefined ? address : `${madeUp.replace(/\/+$/, '')}/${address.replace(/^https?:\/\//, '')}`)
+export const placed = (address: string, madeUp: string | undefined): string => (madeUp === undefined ? address : `${madeUp.replace(/\/+$/, '')}/${address.replace(/^https?:\/\//, '')}`)
 
 function opened(apps: Apps, { app: id, sign_in, fields = {}, actions, starts, only = {}, at_once, per_second, made_up }: AppSettings): OpenApp {
   // the page where rights are given is one of the company's own at some systems
@@ -110,7 +112,7 @@ function opened(apps: Apps, { app: id, sign_in, fields = {}, actions, starts, on
   const pace = { at_once: at_once ?? app.pace?.at_once, per_second: per_second ?? app.pace?.per_second }
   const said = { ...(pace.at_once !== undefined && { at_once: pace.at_once }), ...(pace.per_second !== undefined && { per_second: pace.per_second }) }
   const people = typeof sign_in === 'object' && 'service_account' in sign_in ? { acts_for: sign_in.service_account.acts_for } : {}
-  return { app, url: addresses.api!, addresses, hosts, fields, allowed, only, ...said, ...people, sign_in: signInOf(app, sign_in, allowed, at, fields) }
+  return { app, url: addresses.api!, addresses, hosts, fields, allowed, only, ...said, ...people, ...(made_up !== undefined && { made_up }), sign_in: signInOf(app, sign_in, allowed, at, fields) }
 }
 
 function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: Chosen, at: (address: string) => string, fields: Readonly<Record<string, string>>): OpenApp['sign_in'] {

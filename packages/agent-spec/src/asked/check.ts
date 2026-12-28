@@ -19,13 +19,14 @@ export type CheckedKey =
   /** A number that is worked out in each row. Never for groups. */
   | { kind: 'number'; expr: Expr }
 export type ColumnKind = 'text' | 'number' | 'whole' | 'flag' | 'time' | DayPart
-/** How a value came out of many rows, for a title in the language of whoever reads it. */
+/** What made a value out of many rows. Sums and counts of several lines can be added up, and nothing else can. */
 export type HowMade = 'sum' | 'average' | 'min' | 'max' | 'count' | 'count_different'
 
 export interface CheckedColumn {
   /** What the model calls it, or the title in the map. */
   title: string
   isOwnTitle: boolean
+  /** Null: it is worked out of several of them, or its lines are amounts in different currencies. */
   how: HowMade | null
   kind: ColumnKind
   /** `EUR`, `%`, `days` */
@@ -94,11 +95,11 @@ interface Outside {
   isDay: boolean
   unit: string | null
   title: string | null
-  how: HowMade | null
   number: AskableNumber | null
   digits: number | null
 }
 
+const madeBy = (expr: Expr): HowMade | null => (expr.kind === 'call' && Object.values(FUNCTIONS).includes(expr.name as HowMade) ? (expr.name as HowMade) : null)
 const bare = (expr: unknown): string => JSON.stringify(expr, (key, value: unknown) => (key === 'from' || key === 'to' ? undefined : value))
 const isSame = (a: unknown, b: unknown): boolean => bare(a) === bare(b)
 
@@ -386,7 +387,7 @@ class Check {
       const made = this.outside(expr)
       this.items.push({ as, asked: expr, made })
       const kind = made.isDay ? 'day' : made.isWhole && made.digits === null ? 'whole' : 'number'
-      return { title: title ?? made.title ?? this.written(expr), isOwnTitle: title !== null, how: title === null ? made.how : null, kind, unit: made.unit, digits: made.digits, isPersonal: this.isPersonal(made.expr), number: made.number?.id ?? null, from: { formula: made.expr } }
+      return { title: title ?? made.title ?? this.written(expr), isOwnTitle: title !== null, how: made.money?.currency === null ? null : madeBy(made.expr), kind, unit: made.unit, digits: made.digits, isPersonal: this.isPersonal(made.expr), number: made.number?.id ?? null, from: { formula: made.expr } }
     }
     const before = this.keys.length
     const at = this.key(expr, isGrouped)
@@ -408,12 +409,12 @@ class Check {
 
   private outside(expr: AskedExpr): Outside {
     const { from, to } = expr
-    const plain = { money: null, isWhole: false, isDay: false, unit: null, title: null, how: null, number: null, digits: null }
+    const plain = { money: null, isWhole: false, isDay: false, unit: null, title: null, number: null, digits: null }
     const own = this.numberOf(expr)
     if (own) return this.named(own, expr)
     switch (expr.kind) {
       case 'number': return { ...plain, expr: { kind: 'literal', type: expr.value.includes('.') ? 'decimal' : 'whole', value: expr.value, from, to }, isWhole: !expr.value.includes('.') }
-      case 'minus': { const of = this.outside(expr.of); return { ...of, expr: { kind: 'minus', of: of.expr, from, to }, title: null, how: null, number: null } }
+      case 'minus': { const of = this.outside(expr.of); return { ...of, expr: { kind: 'minus', of: of.expr, from, to }, title: null, number: null } }
       case 'math': return this.workedOut(expr)
       case 'name': {
         const item = this.itemOf(expr)
@@ -436,7 +437,7 @@ class Check {
     const money = op === '/' ? (a && b ? null : a) : (a ?? b)
     // a sum of things with one unit keeps it. 100 * a / b has none that somebody would know
     const unit = money?.currency ?? (op === '+' || op === '-' ? (left.unit === right.unit ? left.unit : isPlain(left) ? right.unit : isPlain(right) ? left.unit : null) : null)
-    return { expr: { kind: 'math', op, left: left.expr, right: right.expr, from, to }, money, isWhole: op !== '/' && left.isWhole && right.isWhole, isDay: false, unit, title: null, how: null, number: null, digits: null }
+    return { expr: { kind: 'math', op, left: left.expr, right: right.expr, from, to }, money, isWhole: op !== '/' && left.isWhole && right.isWhole, isDay: false, unit, title: null, number: null, digits: null }
   }
 
   private function(expr: Extract<AskedExpr, { kind: 'call' }>): Outside {
@@ -534,7 +535,7 @@ class Check {
   private made(how: HowMade, value: Expr | null, conditions: Expr[], spot: Spot, { money = null, isWhole = false, isDay = false, title = null, unit = null }: Partial<Outside>): Outside {
     this.conditions.push(null)
     const when = both(conditions)
-    return { expr: call(how, [...(value ? [value] : []), ...(when ? [when] : [])], spot), money, isWhole, isDay, unit, title, how, number: null, digits: null }
+    return { expr: call(how, [...(value ? [value] : []), ...(when ? [when] : [])], spot), money, isWhole, isDay, unit, title, number: null, digits: null }
   }
 
   /** The table whose rows are the lines of all tables together. */
@@ -570,7 +571,7 @@ class Check {
     // in WHERE it would take away the lines that LEFT JOIN keeps
     const made = withCondition(own(number.formula), both(conditions), () => this.conditions.push(table.isOptional ? null : where))
     const isWhole = made.kind === 'call' && (made.name === 'count' || made.name === 'count_different')
-    return { expr: made, money: number.currency === null ? null : { currency: number.currency, holder: null }, isWhole, isDay: false, unit: number.unit, title: number.title, how: null, number, digits: null }
+    return { expr: made, money: number.currency === null ? null : { currency: number.currency, holder: null }, isWhole, isDay: false, unit: number.unit, title: number.title, number, digits: null }
   }
 
   /** The condition that all functions of the query have in common, when each of them belongs to a number. */

@@ -239,6 +239,12 @@ describe('activate', () => {
     expect((await installed(await testRelease(key, { files: exampleFiles('sales'), version: '2.0.0' }), parts)).missing.features).toEqual([])
   })
 
+  test('that writes files, in a step or by an agent, needs that part (FIL-4)', async () => {
+    const parts = releasesWith([key.trust], { features: () => [] })
+    expect((await installed(await testRelease(key, { files: exampleFiles('supplier-claims') }), parts)).missing.features).toEqual(['files', 'memory'])
+    expect((await installed(await testRelease(key, { change: { 'agents/letter-reader.yaml': ['timeout: 5m', 'write_files: { kinds: [csv] }\ntimeout: 5m'] } }), parts)).missing.features).toEqual(['files'])
+  })
+
   test('names a part of the Runtime that it uses and that is switched off, and is not activated until it is on (#1994)', async () => {
     const heard: string[] = []
     const withParts = (features: string[]) => releasesWith([key.trust], { features: () => features, onChange: (areaId) => heard.push(areaId) })

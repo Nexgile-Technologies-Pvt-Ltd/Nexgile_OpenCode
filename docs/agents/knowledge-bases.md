@@ -23,7 +23,7 @@ The page **Knowledge bases** of the [Console](console.md) does all of this witho
 | The list | All bases that you may see, with the owner, how many documents there are, which agents search in them, the last change and the state. A search, the owner and the state narrow it, and the address keeps that |
 | **Documents** | Adds files or a whole folder, by a button or dropped anywhere on the page. Finds, chooses and takes out documents, one, a page of them, or all that a search finds |
 | **How it searches** | The [settings](#how-it-is-searched). What is wrong is said beside its field before anything is sent, and the question before saving names each change with what holds now |
-| **Test a search** | [Asks a question](#test-a-search) as an agent would, or as another person, and says for each part why it is there. **Right one** and **Wrong one** keep the question with its answer. Beside it stand the settings, to try others without keeping them, and below it how many of the [known questions](#questions-whose-answer-is-known) find their answer with each way, before and after. **Run again** measures, **Each question** shows what each of them found with each way, and **Keep these settings** makes yours those of the base |
+| **Test a search** | [Asks a question](#test-a-search) as an agent would, or as another person, and says for each part why it is there. After you have changed who searches or how, the list says that it is the one from before. **Right one** and **Wrong one** keep the question with its answer. Beside it stand the settings, to try others without keeping them, and below it how many of the [known questions](#questions-whose-answer-is-known) find their answer with each way, before and after. **Run again** measures, **Each question** shows what each of them found with each way, and **Keep these settings** makes yours those of the base |
 | **Questions with a known answer**, behind that tab | Writes, changes and deletes them, brings and saves them as a table, and lets a model write drafts that a person reads one by one |
 | **Who may** | Who sees, reads and changes the base, in words, and the form for the people whom it needs |
 | **Versions** | Each version with what changed, who did it and what the owner said, two of them side by side, and the way back to one. The owner gives an approval again here, or withdraws it |
@@ -202,6 +202,7 @@ There are four ways to get one:
 - **The same question is there once.** Whoever marks a second part for it adds a place.
 - **The text of a part is taken from the base,** never from whoever marks it. When the document is corrected later, the mark holds as long as half of the shorter text still stands in the longer one. Otherwise the question does not count any more, and the measurement says so (`gone`).
 - **Whoever may not read a document** sees that a part of it is marked, and not the text.
+- `PATCH …/questions/<question>` changes the words and the places. Send as `seen` the `changedAt` of the question that you have read: when somebody else was faster, nothing is changed and you hear it (409). The page then shows what they have written, before yours takes its place.
 - `POST …/questions/remove` deletes questions for ever, with what was measured of them.
 
 ## Measure a base

@@ -78,7 +78,7 @@ export function ownModel({ options }: Pick<Call, 'options'>, { env }: Surroundin
 }
 
 /** The names that this file may have at its top, and below `models`. What is in them, the Runtime checks. */
-const FIELDS = ['boxes', 'connections', 'content', 'events', 'features', 'hashKeys', 'models', 'network', 'secrets', 'testWorkers', 'timeZone']
+const FIELDS = ['boxes', 'connections', 'content', 'events', 'features', 'hashKeys', 'models', 'network', 'office', 'secrets', 'testWorkers', 'timeZone']
 const MODEL_FIELDS = ['connections', 'exchangeRates', 'roles']
 
 export interface DevFile {
@@ -198,7 +198,7 @@ function withAddresses(connections: unknown, servers: RuntimeServers | null): un
 function ownName(field: string): string | null {
   if (field.startsWith(`areas.${AREA}.`)) return field.slice(`areas.${AREA}.`.length)
   if (field.startsWith(`models.areas.${AREA}`)) return `models.roles${field.slice(`models.areas.${AREA}`.length)}`
-  return /^(?:boxes|models|network|secrets)\b/.test(field) ? field : null
+  return /^(?:boxes|models|network|office|secrets)\b/.test(field) ? field : null
 }
 
 /** Where a field begins, or the nearest group around it. A name can have a dot in it. */
@@ -287,6 +287,7 @@ export function runtimeSettings(place: Place, file: DevFile, { port, database, m
     releases: { keys: [{ name: 'dev', publicKey: keys.signing.public_key }] },
     ...(ownBoxes === undefined ? {} : { boxes: ownBoxes }),
     ...(own.network === undefined ? {} : { network: own.network }),
+    ...(own.office === undefined ? {} : { office: own.office }),
     ...(own.secrets === undefined ? {} : { secrets: own.secrets }),
     models: {
       exchangeRates: beside(models.exchangeRates, ROUGH_RATES),

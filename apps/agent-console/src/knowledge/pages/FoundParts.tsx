@@ -11,7 +11,7 @@ import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { dateIn } from '../../ui/time.ts'
 import { documentPath } from '../address.ts'
-import { type Answered, BY_TONES, countBy, type Found, lacksOf, msText, scoreText, type Sent, whyText } from '../testing.ts'
+import { type Answered, BY_TONES, countBy, type Found, isInOwnOrder, lacksOf, msText, scoreText, type Sent, whyText } from '../testing.ts'
 import type { OneBase } from '../words.ts'
 import { placeText } from './DocumentText.tsx'
 import { Refused } from './Refused.tsx'
@@ -45,6 +45,7 @@ export function FoundParts(props: FoundProps) {
         ))}
         {found.version !== base.inUse && <span>{t('bases.test.inVersion', { version: found.version })}</span>}
       </h2>
+      {isInOwnOrder(found) && <p className="mb-3 text-label text-secondary">{t('bases.test.order')}</p>}
       {isHeld && (
         <div className="mb-3">
           <Notice>{t('bases.test.held', { version: found.version })}</Notice>

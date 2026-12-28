@@ -16,6 +16,7 @@ import { Page } from '../../ui/Page.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { aboutText, begunText, foundByText } from '../words.ts'
 import { EntryCard, NotDone } from './entry.tsx'
+import { ProposalList } from './Proposals.tsx'
 
 type Mine = Answer<'my_memory.list'>
 
@@ -67,7 +68,7 @@ export function MyMemory({ area: { id: area, roles }, me, path, children }: MyMe
           <p className="max-w-prose text-secondary">{t('memories.mine.explained')}</p>
           <FoundBy mine={data} />
           {data.count > 0 && <p className="text-label font-medium break-words">{`${t('memories.mine.count', { count: data.count, name: visible(me.name) })} ${t('memories.mine.agents', { count: data.agents })}`}</p>}
-          {data.count === 0 && data.isSetUp && <Notice>{t('memories.mine.none')}</Notice>}
+          {data.count + data.proposals.length === 0 && data.isSetUp && <Notice>{t('memories.mine.none')}</Notice>}
           <ul className="space-y-4">
             {data.entries.map((entry) => {
               const params = { area, memory: entry.memory, number: String(entry.number) }
@@ -93,6 +94,15 @@ export function MyMemory({ area: { id: area, roles }, me, path, children }: MyMe
             back={after ? { text: t('memory.newest'), go: () => address.go(path) } : null}
             on={data.next === null ? null : { text: t('agents.list.more'), go: () => address.go(`${path}?${new URLSearchParams({ after: data.next! }).toString()}`) }}
           />
+          {data.proposals.length > 0 && (
+            <section aria-labelledby="mine-waits">
+              <h2 id="mine-waits" className="mb-1 text-label-lg font-semibold">
+                {t('memories.waits.mine')}
+              </h2>
+              <p className="mb-3 max-w-prose text-label text-secondary">{t('memories.waits.mine.more')}</p>
+              <ProposalList area={area} timeZone={data.timeZone} proposals={data.proposals} as="own" at={known.at} refresh={known.refresh} />
+            </section>
+          )}
           <Elsewhere area={area} />
         </div>
       )}
@@ -134,7 +144,7 @@ function Elsewhere({ area }: { area: string }) {
         {t('memories.mine.elsewhere')}
       </h2>
       <ul className="divide-y divide-subtle rounded-lg border bg-paper">
-        {others.map(({ id, name, entries }) => (
+        {others.map(({ id, name, entries, proposals }) => (
           <li key={id} className="px-4 py-3 text-label">
             {address.leadsTo(areaPath(id, 'memory', 'me')) === null ? (
               <a href={`${address.base}${areaPath(id, 'memory', 'me')}`} className="font-medium break-words underline underline-offset-2">{visible(name)}</a>
@@ -144,6 +154,7 @@ function Elsewhere({ area }: { area: string }) {
               </Link>
             )}{' '}
             · {t('memory.count', { count: entries })}
+            {proposals > 0 && ` · ${t('memories.waits.some', { count: proposals })}`}
           </li>
         ))}
       </ul>

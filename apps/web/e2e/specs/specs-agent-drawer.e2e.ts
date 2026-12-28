@@ -31,7 +31,7 @@ import { runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
 import { clientOf, expect, HAS_NEW_SCREENS, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { openPanel, showTab } from './support/side-panel.ts'
+import { isNewPage, openPanel, showTab } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -100,14 +100,14 @@ async function questionsOf(team: SpecsTeam, email: string, chatId: string): Prom
   return detail.messages.filter((m) => m.role === 'person')
 }
 
-/** On a document's page of the new screens (PGE-1) the drawer lies in the panel, whose tab Agent is its button. */
+/** On a page of the new screens with a document's frame (PGE-1), as Knowledge is one, the drawer lies in the panel, whose tab Agent is its button. */
 const agentTab = (page: Page) => page.locator('[data-frame-tab="agent"]')
 
 /** The drawer opens from the button with the focus in the question box; Escape closes it and gives the focus back. */
 async function opensAndCloses(page: Page, what: string): Promise<void> {
-  if ((await page.locator('[data-document-frame]').count()) > 0) {
-    // where nothing is open yet the panel is folded, and its button stands beside the page
-    await agentTab(page).or(toggle(page)).filter({ visible: true }).first().click()
+  if (await isNewPage(page)) {
+    // where nothing is there yet, as on an empty page Knowledge, the panel lies folded: its button at the edge unfolds it
+    await showTab(page, 'agent')
     await expect(drawer(page), `the drawer on ${what}`).toBeVisible()
     await expect(agentTab(page)).toHaveAttribute('aria-selected', 'true')
     await showTab(page, 'comments')
@@ -169,7 +169,7 @@ test.describe('the agent drawer', () => {
     for (const p of pages) {
       await openShown(page, team, p.path, toggle(page).or(agentTab(page)).first())
       await opensAndCloses(page, p.what)
-      if (await agentTab(page).isVisible()) await altJ(page)
+      if (await isNewPage(page)) await altJ(page)
       else await toggle(page).click()
       await expect(chip(page), `the chip on ${p.what}`).toHaveAttribute('data-agent-chip', p.chip)
       await expect(chip(page).locator('[data-agent-chip-label]')).toHaveText(p.label)
@@ -180,7 +180,7 @@ test.describe('the agent drawer', () => {
     // the spec editor: the chip names the spec and the document; the button and Alt+J work there too
     await openDocument(page, team, f.target, 'requirements')
     await opensAndCloses(page, 'the spec editor')
-    if (await agentTab(page).isVisible()) await altJ(page)
+    if (await isNewPage(page)) await altJ(page)
     else await toggle(page).click()
     await expect(chip(page)).toHaveAttribute('data-agent-chip', 'document')
     await expect(chip(page).locator('[data-agent-chip-label]')).toHaveText(en('specs.agent.drawer.specDocument', { spec: f.target.spec.title, document: 'Requirements' }))
@@ -356,7 +356,9 @@ test.describe('the agent drawer', () => {
     const asked = await questionsOf(team, ANA, started!.id)
     expect(asked.map((m) => m.context ?? null)).toEqual([null, { kind: 'page', page: 'items' }])
 
-    // back on the Agent page: the same chat, both questions; Delete there takes it out of the drawer's list too
+    // back on the Agent page: the same chat, both questions; Delete there takes it out of the drawer's list too. What it changed may
+    // just be read again when it goes: that answers 404, which the page takes for "nothing"
+    team.people[ANA]!.consoleGuard.allow(`/agent-chats/${started!.id}/changes`)
     await goToProjectTab(page, 'ask')
     await expect(agentPage.locator('[data-chat-message="person"]')).toHaveCount(2)
     await expect(agentPage.locator(`[data-chat-item="${started!.id}"]`)).toHaveAttribute('aria-current', 'true')

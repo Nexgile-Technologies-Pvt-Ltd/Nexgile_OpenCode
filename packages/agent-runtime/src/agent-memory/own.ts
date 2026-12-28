@@ -5,12 +5,13 @@
  * Whoever is looked for comes from the session. No route has a field for it.
  */
 import { heldHarms } from '../content-checks/harm/held.ts'
-import { type AreaActor, countEntriesOf, forgetHiddenValues, listEntriesOf, listMemoriesAbout, listOlderVersions, type MemoryAbout, type MemoryEntryKey, type MemoryEntryRow } from '../store/index.ts'
+import { type AreaActor, countEntriesOf, countMemoryProposals, forgetHiddenValues, listEntriesOf, listMemoriesAbout, listOlderVersions, type MemoryAbout, type MemoryEntryKey, type MemoryEntryRow } from '../store/index.ts'
 import { type BegunDeletion, beginDeletion } from './deletions.ts'
 import { type MemoryDeed, type MemoryDesk, type ShownListed, shownListed } from './desk.ts'
 import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import { type AgentMemoryOptions, subjectOutside, subjectsOf } from './memory.ts'
+import { ProposalDesk, type ShownProposal } from './proposal-desk.ts'
 
 /**
  * How a field names a person. `email`: with the address of the sign-in, in any letters. `group`: whoever is in the group `staff-4711` is the
@@ -69,9 +70,11 @@ export function ownValues(people: MemoryPeople, { email, groups }: Pick<OwnPerso
 
 export class OwnMemory {
   private readonly sealer: Sealer
+  private readonly proposals: ProposalDesk
 
   constructor(private readonly options: AgentMemoryOptions & { desk: MemoryDesk; peopleOf: (areaId: string) => MemoryPeople }) {
     this.sealer = createSealer(options.keys)
+    this.proposals = new ProposalDesk(options)
   }
 
   /** What is kept about them, what was written last first. One more than `limit` when there are more. */
@@ -96,12 +99,27 @@ export class OwnMemory {
     }, 'memory.own')
   }
 
-  /** How many entries are about them. */
-  async count(areaId: string, person: OwnPerson): Promise<number> {
+  /** What a model has found about them and nobody has answered yet, the newest first. It is no part of the memory, and it is about them all the same. */
+  async waiting(areaId: string, person: OwnPerson): Promise<ShownProposal[]> {
     const memories = await this.memoriesOf(areaId, person)
-    if (memories.length === 0) return 0
+    return memories.length === 0 ? [] : (await this.proposals.list(areaId, { package: null, agent: null, memories }, { after: null, limit: MOST_PROPOSALS })).proposals
+  }
+
+  /** Says no to one of these. Whether something is remembered about them, others of the area say. */
+  async refuse(areaId: string, person: OwnPerson, proposal: string, actor: AreaActor & { id: string }): Promise<MemoryDeed> {
+    const deed = await this.proposals.answer(areaId, proposal, { does: 'refuse' }, actor, { memories: await this.memoriesOf(areaId, person), own: true })
+    return deed.is === 'refused' ? 'done' : deed.is === 'held' ? 'held' : 'gone'
+  }
+
+  /** How many entries are about them, and how many proposals. */
+  async count(areaId: string, person: OwnPerson): Promise<{ entries: number; proposals: number }> {
+    const memories = await this.memoriesOf(areaId, person)
+    if (memories.length === 0) return { entries: 0, proposals: 0 }
     const { store, clock } = this.options
-    return (await store.inArea(areaId, (tx) => countEntriesOf(tx, memories, clock.now()), 'memory.own')).reduce((sum, { entries }) => sum + entries, 0)
+    return store.inArea(areaId, async (tx) => {
+      const now = clock.now()
+      return { entries: (await countEntriesOf(tx, memories, now)).reduce((sum, { entries }) => sum + entries, 0), proposals: await countMemoryProposals(tx, { package: null, agent: null, memories }, now) }
+    }, 'memory.own')
   }
 
   /** Everything that is kept about them, for a file. */
@@ -170,3 +188,5 @@ export class OwnMemory {
 }
 
 const PART = 200
+/** More than wait in the memories of all agents about one person. */
+const MOST_PROPOSALS = 1_000

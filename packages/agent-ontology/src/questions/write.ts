@@ -11,7 +11,8 @@ import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnOf, type Columns } from '@nexgile/agent-spec/meanings'
 import { columnOf as columnIn, type TableDescription } from '../from-sql/describe.ts'
 import { UNKNOWN_SORT, type ColumnSort } from '../from-sql/plain.ts'
-import { beginOf, dayAfter, shiftsOf, type Clocks } from './clock.ts'
+import { beginOf, dayAfter, shiftsOf, shiftsWithin, type Clocks } from './clock.ts'
+import { EVERY, type DaysLeft } from './days-left.ts'
 import type { QuestionSql } from './sql.ts'
 
 /** Why nothing can be written, in a sentence for the owner of the entry. */
@@ -34,6 +35,8 @@ export interface Asking {
   today: string
   /** Who asks. Only where rows are chosen for a person. */
   person?: { id: string; email: string | null }
+  /** The days of a column that the whole query lets through. A row of another day is never in the answer, so nobody works out its time by another clock. */
+  daysOf?(path: string): DaysLeft
 }
 
 /** The parts of a day as the trees of a question name them. */
@@ -243,8 +246,11 @@ export class RowsWriter {
     const { name, sort } = column
     const isInstant = this.sql.timeSort(this.timed(column)) === 'instant'
     const time = isInstant ? this.sql.inUtc(name) : name
-    const shifts = shiftsOf(this.clocksOf(column), this.asking.today)
+    const clocks = this.clocksOf(column)
+    const shifts = shiftsWithin(shiftsOf(clocks, this.asking.today), this.asking.daysOf?.(column.id) ?? EVERY, clocks)
     if (shifts.length === 1) return shifts[0]!.minutes === 0 ? time : this.sql.later(time, String(shifts[0]!.minutes))
+    const known = clocks.from === 'UTC' && /^[A-Za-z][\w+-]*(?:\/[\w+-]+)*$/.test(clocks.to) ? this.sql.inZone?.(name, isInstant, clocks.to) : undefined
+    if (known !== undefined) return known
     const local: ColumnSort = { kind: 'moment', type: isInstant ? '' : sort.type }
     const minutes = `case ${shifts.map(({ since, minutes }) => (since === null ? `else ${minutes}` : `when ${time} >= ${this.sql.fixedTime(since, local)} then ${minutes}`)).join(' ')} end`
     return this.sql.later(time, `(${minutes})`)

@@ -37,7 +37,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   git: 'git.connect git.disconnect git.decide',
   assistant: `
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse`,
-  settings: 'registry.settings contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw',
+  settings: 'registry.settings contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin',
 }
 /** What a program asks for with `studio:release`, and nothing else of Studio. */
 const RELEASE = ['studio.pipeline.release', 'studio.releases.ask', 'studio.releases.withdraw']
@@ -107,8 +107,9 @@ test('the list: each route of Studio has one right or a reason, and what only pe
   expect(FOR_PROGRAMS.length + FOR_PEOPLE.length).toBe(STUDIO_ROUTE_IDS.length)
   expect(FOR_PROGRAMS.filter((id) => !(STUDIO_SCOPES as readonly string[]).includes(rightOf(id)) || routeOf(id).scopes!.length !== 1)).toEqual([])
   expect(FOR_PROGRAMS.filter((id) => rightOf(id) === 'studio:release')).toEqual(RELEASE)
-  // whatever changes something needs more than the right to read
-  expect(FOR_PROGRAMS.filter((id) => rightOf(id) === 'studio:read' && routeOf(id).method !== 'GET')).toEqual([])
+  // whatever changes something needs more than the right to read. These only look at the text in their body, and keep nothing
+  const LOOKS = ['studio.contentRules.try', 'studio.contentRules.tryFile', 'studio.contentRules.runExamples']
+  expect(FOR_PROGRAMS.filter((id) => rightOf(id) === 'studio:read' && routeOf(id).method !== 'GET')).toEqual(LOOKS)
 })
 
 test('what only people do: no token opens it, not even one of an Owner with every right that there is, and nothing changes', async () => {
@@ -134,8 +135,8 @@ const REFUSED_TO_HIM: Record<string, number> = {
   // no Runtime for tests stands ready
   'studio.tries.start': 404,
   'studio.judges.measure': 404,
-  // there is no such try
-  'studio.tryPins.add': 404,
+  // the request names a project and a Runtime that are not there
+  'studio.contentRules.tryInRuntime': 404,
   // no repository is connected
   'studio.skills.look': 404,
 }

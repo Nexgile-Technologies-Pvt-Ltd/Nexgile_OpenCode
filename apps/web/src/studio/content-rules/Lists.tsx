@@ -2,7 +2,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lock, Plus, X } from 'lucide-react'
-import { CONTENT_PLACES, type ContentPlace, type ContentRule, LONGEST_OWN, LONGEST_READABLE, READABLE_MOST, STRICTER_RULES, TOPIC_RULES, type TopicRule } from '@nexgile/agent-spec/content'
+import { CONTENT_PLACES, type ContentPlace, type ContentRule, LONGEST_OWN, LONGEST_READABLE, READABLE_MOST, STRICTER_RULES, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES } from '@nexgile/agent-spec/content'
 import { OWN_MOST, TOPICS_MOST, whyNoPattern } from '@nexgile/agent-spec/content-rules'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../format'
@@ -60,7 +60,7 @@ export function Topics({ rules, edit }: CardProps) {
           {topics.map((topic) => (
             <Entry key={topic.name} name={topic.name} edit={edit} onOpen={() => setOpen(topic)} onRemove={() => edit?.choose(withEntry('topics', topic, null))}>
               <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{written(topic.about)}</p>
-              <p className="text-label-sm text-secondary">{t(`studio.contentRules.topics.then.${topic.then ?? 'refuse'}`)} · {placesWord(t, topic.places ?? CONTENT_PLACES)}</p>
+              <p className="text-label-sm text-secondary">{t(`studio.contentRules.topics.then.${topic.then ?? 'refuse'}`)} · {placesWord(t, topic.places ?? USUAL_TOPIC_PLACES)}</p>
             </Entry>
           ))}
         </ul>
@@ -76,10 +76,11 @@ function TopicDialog({ topic, rules, edit, onClose }: { topic: Topic | null; rul
   const id = useId()
   const [name, setName] = useState(topic?.name ?? '')
   const [about, setAbout] = useState(topic?.about ?? '')
-  const [places, setPlaces] = useState<ContentPlace[]>([...(topic?.places ?? CONTENT_PLACES)])
+  const [places, setPlaces] = useState<ContentPlace[]>([...(topic?.places ?? USUAL_TOPIC_PLACES)])
   const [then, setThen] = useState<TopicRule>(topic?.then ?? 'refuse')
   const [isTouched, setTouched] = useState(false)
-  const is: Topic = { name: name.trim(), about: about.trim(), then, ...(places.length < CONTENT_PLACES.length && { places }) }
+  // without a place it would be only what goes out, also when somebody chose all of them
+  const is: Topic = { name: name.trim(), about: about.trim(), then, places }
   /** As it was when the dialog opened. */
   const [was] = useState(is)
   const nameProblem = useNameProblem()(name.trim(), (rules.content?.topics ?? []).map((one) => one.name).filter((one) => one !== topic?.name))

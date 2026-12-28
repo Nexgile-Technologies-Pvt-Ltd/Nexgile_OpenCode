@@ -11,10 +11,11 @@
  * - A Viewer sees every change and who decides, and nothing to press. Their own question gives the agent no tool that writes.
  * - At the end nothing waits, the documents say what was accepted, and the ring says how much of the chat is still known.
  */
-import type { Browser, Locator, Page } from '@playwright/test'
+import type { Browser, Locator, Page, Request } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { StartScriptedModel } from '../support/fixtures.ts'
 import type { ConsoleGuard } from '../support/guards.ts'
+import { NETWORK_CHANGED } from '../support/load.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { aShop, nineChanges, waitingIn, type AgentChange, type Shop } from './support/changed-documents.ts'
@@ -39,11 +40,38 @@ const box = (page: Page) => page.locator('[data-changed]')
 const dock = (page: Page) => page.locator('[data-review-dock]')
 const counter = (page: Page) => dock(page).locator('[data-dock-counter]')
 const accept = (page: Page) => page.locator('[data-change-card] [data-change-decision="accept"]')
+const dockRetry = (page: Page) => dock(page).locator('[data-dock-retry]')
 const nextDocument = (page: Page) => dock(page).locator('[data-dock-next-document]')
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
 /** Presses a control the way this walk works. */
 type Press = (control: Locator) => Promise<void>
+
+/**
+ * Accepts the change in the text. A runner container that starts or stops changes the machine's network, and Chromium
+ * then ends the requests of that moment (net::ERR_NETWORK_CHANGED): the bar says so, and the person presses Retry.
+ * After any other failure Retry is not pressed, and the walk stops there.
+ */
+async function acceptChange(page: Page, press: Press, left: number): Promise<void> {
+  let cut = 0
+  const onFailed = (request: Request) => {
+    if (request.url().endsWith('/accept') && request.failure()?.errorText === NETWORK_CHANGED) cut++
+  }
+  page.on('requestfailed', onFailed)
+  try {
+    await press(accept(page))
+    const isThrough = async () => (await counter(page).evaluateAll((all) => all.map((one) => one.getAttribute('data-dock-counter')))).join() !== `1/${left}`
+    for (let retries = 0; ; retries++) {
+      await expect.poll(async () => (await isThrough()) || (await dockRetry(page).isVisible()), { timeout: 30_000 }).toBe(true)
+      if (await isThrough()) return
+      expect(cut, 'a decision only fails because the network changed').toBeGreaterThan(retries)
+      expect(retries, 'the network does not change all the time').toBeLessThan(4)
+      await press(dockRetry(page))
+    }
+  } finally {
+    page.off('requestfailed', onFailed)
+  }
+}
 
 /** With the keyboard alone: Tab, or Shift+Tab, until the control has the focus, then Enter. */
 async function tabTo(page: Page, control: Locator, max = 150): Promise<void> {
@@ -313,7 +341,7 @@ test.describe('with a runner container', () => {
           for (let left = n; left > 0; left--) {
             await expect(counter(page)).toHaveText(`1 of ${left} change${left > 1 ? 's' : ''}`, { timeout: 30_000 })
             if (left === n) await shot(`bar-${n}`)
-            await press(accept(page))
+            await acceptChange(page, press, left)
           }
           await expect.poll(() => waitingIn(team, document).then((ids) => ids.length), { timeout: 15_000 }).toBe(0)
           const now = await editorMarkdown(page, document === shop.documents.checkout ? 'design' : 'requirements')

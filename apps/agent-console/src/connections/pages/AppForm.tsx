@@ -1,6 +1,6 @@
 /** The form for a connection to a ready system, such as Todoist: what this system wants to know, how the area signs in, and what of it the area allows. */
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
-import { loadApp } from '@nexgile/agent-connectors/catalogue'
+import { loadApp } from '@nexgile/agent-connectors/late'
 import type { SignInWay } from '@nexgile/agent-connectors/settings'
 import { type ComponentType, useId, useMemo, useState } from 'react'
 import { type Draft, linesOf } from '../../http-services/form.ts'
@@ -12,7 +12,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { LongText } from '../../http-services/pages/Fields.tsx'
 import { type Bound, boundsOf, draftForApp, formOfApp, listOf, type Rules, rulesIn, withList, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
-import { freeName, namesIn } from '../names.ts'
+import { freeName } from '../names.ts'
 import { type Entry, TickList } from './TickList.tsx'
 
 type AppFormProps = Omit<ConnectionFormProps, 'kind' | 'words' | 'of' | 'looser' | 'before' | 'more' | 'proposed'> & { app: string }
@@ -37,7 +37,7 @@ function Unknown() {
   return <Notice>{t('connections.none.here.more')}</Notice>
 }
 
-function Known({ app, form: ofKind, start, settings, ...props }: Omit<AppFormProps, 'app'> & { app: AppDescription }) {
+function Known({ app, form: ofKind, start, ...props }: Omit<AppFormProps, 'app'> & { app: AppDescription }) {
   const { language } = useTexts()
   const form = useMemo(() => formOfApp(ofKind, app), [ofKind, app])
   const words = useMemo(() => wordsOfApp(app, language), [app, language])
@@ -46,11 +46,10 @@ function Known({ app, form: ofKind, start, settings, ...props }: Omit<AppFormPro
     <ConnectionForm
       {...props}
       form={form}
-      settings={settings}
       kind="app"
       of={app.id}
       words={words}
-      start={start ?? { name: freeName(app.id, namesIn(settings)), draft }}
+      start={start ?? { name: freeName(app.id, props.taken ?? []), draft }}
       looser={(before, now) => (worksForMore(before, now) ? 'connect.app.second' : null)}
       before={(draft) => <PageOver app={app} draft={draft} />}
       more={(draft, set) => <Allowed app={app} draft={draft} set={set} />}

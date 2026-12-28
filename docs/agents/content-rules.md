@@ -35,6 +35,45 @@ what of the version it cannot hold. The signed file of each version can be taken
   organization.
 - **When the switch goes off again**, nobody writes rules and no Runtime hears of a new version. Each one keeps the version that it has.
 
+## Try the rules
+
+The page **Try the rules** (`/o/<organization>/studio/content-rules/try`, SAF-2, [#2034](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2034))
+shows what becomes of a text before anybody else sees it: what the model would read of it, what was found and where, and what follows. Whoever sees Studio may
+try a text or the text of a file, with the version that holds, with the draft, or with an older one, and with the rules of a project on top.
+
+- **The code is that of a run.** Studio's server looks at the text with the content checks of the Runtime itself
+  (`@nexgile/agent-runtime/content-checks/alone`), with the same small models for names and harmful content.
+- **The text is kept nowhere:** not in a table, a log or an error. Only what somebody keeps as an [example](#examples-that-must-stay-right) is stored.
+- **What only the network of the company can look for** is named as such: subjects, for which a model of an area is asked, and the
+  [servers of the company](company-checks.md). Whoever may change a project can ask a connected Runtime for these. The text goes there and back
+  [locked for the two of them](connect-studio.md#a-text-that-somebody-tries), and the order is deleted as soon as the answer is here.
+- **A text of up to 500,000 characters.** One of 5,000 takes less than a tenth of a second and one of 500,000 about three seconds, on a server with four cores. An
+  organization has one text of more than 50,000 characters at a time, and four more wait.
+- **What an area adds is not seen here:** its own settings are in its Runtime, and only a text that is tried there counts them.
+
+## Examples that must stay right
+
+An example is a text of up to 5,000 characters with what has to become of it: which parts must be hidden, whether it goes on, waits for a person or stops, and
+whether the next change waits for a person. Everything that is not named must stay as it is, so an example finds a rule that hides too much as well as one that
+hides too little: "My order 4711 of 4 May" holds no date of birth.
+
+- **They run with each change of the draft,** and the page says which one is broken and why. 1,000 examples take less than a second.
+- **A version with a broken example is approved only with a reason.** Whoever approves it says why it holds all the same. The reason stays with the
+  version, and the record says how many were broken. The examples run once more in the moment of the approval, with what they are then, so nobody can
+  leave them out by calling the API. An example that could not be tried, because the small models cannot work on the server, counts like a broken one.
+- **Who may what.** Owners and Admins write them. An example can hold a word of a secret list or a sentence of a real letter, so its text is for those who may
+  write or approve the rules. Everybody else sees that it is there and whether it is right. In the database it is encrypted with the key of the organization.
+- **Limits:** 1,000 examples and a million characters in an organization.
+
+What only a Runtime can look for is not part of an example: it could be answered differently in each area.
+
+## Ready beginnings
+
+For a bank, an insurance company, health care, a shop and a public office there is a set of rules to begin with, each with 20 examples of its own in English and
+German. One press puts its rules into the draft on top of what is there. Nothing gets looser by it, and nothing holds before somebody approves the draft. A beginning is
+a proposal of Nexgile and no legal advice: read what it changes, and take out what does not fit. Pressed twice, it changes nothing the second time, and an
+example that you changed stays as you changed it.
+
 ## What stands in the rules
 
 The words are those of [`content`](content-checks.md#what-an-area-chooses) and [`checks`](company-checks.md) of an area, so there is one
@@ -178,4 +217,6 @@ The program may run meanwhile and works with the change within seconds. Each cha
 | The join for texts and for servers | `packages/agent-runtime/src/content-checks/join.ts`, `company-checks` |
 | The rules of a package | `packages/agent-spec/src/schema/content-rules.ts`, `packages/agent-runtime/src/content-checks/of-package.ts`, and `stored-policies.ts`, which finds the release of a text |
 | The versions, their approval and what a Runtime hears of them in Studio | `apps/platform-api/src/studio/content-rules` |
+| A text that somebody tries, and the examples | `packages/agent-runtime/src/content-checks/alone`, `packages/agent-spec/src/content-rules/examples.ts`, and in Studio `try-routes.ts`, `text-checks.ts`, `in-a-runtime.ts` and `examples.ts` of the folder above |
+| The ready beginnings | `packages/agent-spec/src/content-rules/beginnings` |
 | The page, its routes and the command | `apps/agent-runtime/src/routes/organization-rules.ts`, `apps/agent-runtime/src/rules-command.ts`, `apps/agent-console/src/pages/OrganizationRules.tsx` |

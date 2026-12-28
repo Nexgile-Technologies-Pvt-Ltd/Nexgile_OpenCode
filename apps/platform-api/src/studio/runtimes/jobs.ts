@@ -3,7 +3,8 @@
  *
  * - An order that no Runtime took in its time, or that three programs took and none answered, failed, and whoever waits hears so.
  * - A try in the test Runtime of ours ends after an hour, so that somebody else has its place.
- * - What a person typed into a try, and what came of it, is deleted after 30 days.
+ * - What a person typed into a try, and what came of it, is deleted after 30 days. A text that somebody tried with the content rules is deleted with
+ *   the request that waits for it (SAF-2), and here when that server ended before.
  * - A pinned answer that no try had for 90 days is deleted (FLW-10).
  * - The words of old requests, and the numbers of days that no page shows any more, are deleted.
  */
@@ -16,6 +17,8 @@ import { ORDER_DAYS, STUDIO_ORDERS_CHANNEL, TRIES } from './orders.ts'
 export const STUDIO_RUNTIMES_JOB = 'studio.runtimes.watch'
 const EVERY_SECONDS = 300
 const DAY_MS = 86_400_000
+/** Nobody waits longer than a minute for a text. */
+const TEXT_MS = 15 * 60_000
 
 export async function watchRuntimes(db: Db, now: number): Promise<{ ended: number; deleted: number }> {
   const at = new Date(now)
@@ -28,7 +31,7 @@ export async function watchRuntimes(db: Db, now: number): Promise<{ ended: numbe
           where (state = 'waiting' and expires_at < ${at}) or (state = 'taken' and taken_until < ${at} and tries >= ${TRIES}) returning id)
         select pg_notify(${STUDIO_ORDERS_CHANNEL}, id::text) from late`
       const lent = await endLent(tx, at)
-      const deleted = await tx.named('studio.runtimes.old_orders')`delete from studio_runtime_orders where created_at < ${new Date(now - ORDER_DAYS * DAY_MS)} returning 1`
+      const deleted = await tx.named('studio.runtimes.old_orders')`delete from studio_runtime_orders where created_at < ${new Date(now - ORDER_DAYS * DAY_MS)} or (kind = 'text' and created_at < ${new Date(now - TEXT_MS)}) returning 1`
       await tx.named('studio.runtimes.old_pins')`delete from studio_try_pins where used_at < ${new Date(now - STUDIO_TRY_PIN_LIMITS.days * DAY_MS)}`
       await tx.named('studio.runtimes.old_words')`delete from studio_runtime_nonces where until < ${at}`
       const oldest = new Date(now - STUDIO_RUNTIME_LIMITS.numberDays * DAY_MS).toISOString().slice(0, 10)

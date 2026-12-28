@@ -106,7 +106,8 @@ export function Differences({ client, params, at, kind, state, numbers, read, hr
   const { list, problem, isReading, load } = read
   const counts = countsOf(numbers.kinds, kind)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
-  const [dialog, setDialog] = useState<OldSpecOutcome | null>(null)
+  // with what was chosen when it opened: the list goes on without a difference that somebody else decides, and the answer names it
+  const [dialog, setDialog] = useState<{ outcome: OldSpecOutcome; chosen: readonly string[] } | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   const shows = `${kind} ${state}`
   const [of, setOf] = useState(shows)
@@ -153,7 +154,7 @@ export function Differences({ client, params, at, kind, state, numbers, read, hr
     })
   const open = (outcome: OldSpecOutcome) => {
     setSaid(null)
-    setDialog(outcome)
+    setDialog({ outcome, chosen: marked })
   }
   const outcomes = state === 'decided' ? [] : ([['code', 'specs.oldSpecs.difference.decide.code'], ['handbook', 'specs.oldSpecs.difference.decide.handbook'], ['expert', 'specs.oldSpecs.difference.decide.expert']] as const)
   return (
@@ -217,12 +218,16 @@ export function Differences({ client, params, at, kind, state, numbers, read, hr
         <DecideDialog
           client={client}
           params={params}
-          outcome={dialog}
-          chosen={marked}
-          onLeaveOut={(ids) => setChosen(new Set(marked.filter((one) => !ids.includes(one))))}
+          outcome={dialog.outcome}
+          chosen={dialog.chosen}
+          onLeaveOut={(ids) => {
+            const left = dialog.chosen.filter((one) => !ids.includes(one))
+            setDialog({ ...dialog, chosen: left })
+            setChosen(new Set(left))
+          }}
           onClose={() => setDialog(null)}
           onStale={() => void load(null)}
-          onDecided={(answer, expert) => onDecided(dialog, answer, expert)}
+          onDecided={(answer, expert) => onDecided(dialog.outcome, answer, expert)}
         />
       )}
     </section>

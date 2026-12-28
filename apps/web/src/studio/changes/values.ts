@@ -182,6 +182,11 @@ export const memory: Phrase = (value, say) => {
   const { about, what, keep } = fieldsOf(value)
   return say.t(has(about) ? 'studio.changes.value.memoryAbout' : 'studio.changes.value.memory', { what: raw(what), about: raw(about), keep: duration(keep, say) })
 }
+/** What of a case is worth keeping, and whether a person is asked. */
+export const proposes: Phrase = (value, say) => {
+  const { kinds, ask } = fieldsOf(value)
+  return say.t(ask === false ? 'studio.changes.value.proposesAlone' : 'studio.changes.value.proposes', { kinds: formatList(itemsOf(kinds).map((kind) => `“${raw(kind)}”`)) || MISSING })
+}
 /** What an agent remembers when a test begins. */
 export const remembered: Phrase = (value, say) =>
   itemsOf(value).map((one) => {

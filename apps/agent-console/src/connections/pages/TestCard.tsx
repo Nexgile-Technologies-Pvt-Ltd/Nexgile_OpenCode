@@ -4,7 +4,7 @@ import type { Answer, ApiError } from '../../api/client.ts'
 import type { TextKey, Texts } from '../../i18n/index.ts'
 import type { Held } from '../../http-services/pages/use-edit.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
-import { useConsole, useTexts } from '../../state/console.tsx'
+import { useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
 import { mayTest } from '../../systems/TestConnection.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -53,9 +53,19 @@ function lineOf(t: Texts['t'], kind: string, { question, state, code, message, m
 
 const MARKS = { yes: { sign: '✓', look: 'text-success', words: 'connections.test.answer.yes' }, no: { sign: '✕', look: 'text-destructive', words: 'connections.test.answer.no' }, not_tested: { sign: '●', look: 'text-tertiary', words: 'connections.test.answer.notTested' } } as const satisfies Record<Step['state'], { sign: string; look: string; words: TextKey }>
 
-export function TestLines({ kind, tested, timeZone }: { kind: string; tested: Tested; timeZone: string | undefined }) {
+interface TestLinesProps {
+  kind: string
+  tested: Tested
+  timeZone: string | undefined
+  /** Until when the secret of before goes on. Once it has ended, it helps nobody that it worked. */
+  oldUntil?: string | null | undefined
+}
+
+export function TestLines({ kind, tested, timeZone, oldUntil }: TestLinesProps) {
   const { t, language } = useTexts()
   const { steps, warnings, message, old, ok } = tested
+  const now = useNow(60_000)
+  const isOver = old?.until != null && oldUntil !== undefined && (oldUntil === null || Date.parse(oldUntil) <= now)
   return (
     <div className="space-y-2 text-label">
       {steps.length > 0 && (
@@ -81,7 +91,7 @@ export function TestLines({ kind, tested, timeZone }: { kind: string; tested: Te
           {visible(message ?? '')}
         </p>
       )}
-      {old && <Notice kind={old.works ? 'info' : 'bad'}>{old.works ? (old.until === null ? t('connect.check.old.works') : t('connect.check.old.until', { at: momentIn(language, Date.parse(old.until), timeZone) })) : t('connect.check.old.refused')}</Notice>}
+      {old && !(old.works && isOver) && <Notice kind={old.works ? 'info' : 'bad'}>{old.works ? (old.until === null ? t('connect.check.old.works') : t('connect.check.old.until', { at: momentIn(language, Date.parse(old.until), timeZone) })) : t('connect.check.old.refused')}</Notice>}
       {warnings.length > 0 && (
         <ul lang="en" className="list-disc space-y-1 ps-5 wrap-anywhere">
           {warnings.map((one) => (
@@ -164,7 +174,7 @@ interface TestCardProps {
 export function TestCard({ area, name, system, held, refresh }: TestCardProps) {
   const { t } = useTexts()
   const { client } = useConsole()
-  const { lastTest, kind, timeZone } = held
+  const { lastTest, kind, timeZone, oldUntil } = held
   const { state, test, tested, isNewer } = useTest(async () => {
     try {
       return await client('connections.test', { params: { area: area.id, connection: name } }, TEST_TAKES)
@@ -190,7 +200,7 @@ export function TestCard({ area, name, system, held, refresh }: TestCardProps) {
           {t(may ? 'connect.check.none' : 'connect.check.none.read')}
         </p>
       ) : (
-        <TestLines kind={kind} tested={shown} timeZone={timeZone} />
+        <TestLines kind={kind} tested={shown} timeZone={timeZone} oldUntil={oldUntil} />
       )}
       <LastGood {...held} />
       <Said when={state} className="text-label font-medium empty:hidden">

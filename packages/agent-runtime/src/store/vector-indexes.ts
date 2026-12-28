@@ -1,5 +1,5 @@
 /**
- * The indexes that find the nearest vectors (`search_vectors`, #1994). No migration can make them: they need pgvector, which may come to a
+ * The indexes that find the nearest vectors (`search_vectors`, #1994, and `agent_memory_search`, #2081). No migration can make them: they need pgvector, which may come to a
  * database long after its migrations, and go with it. So `migrateStore` looks after them at its end, with the login of the owner. Without them,
  * the search compares the question with each vector of its shelf.
  */
@@ -42,7 +42,9 @@ export async function makeSearchIndexes(ownerUrl: string): Promise<IndexesMade> 
       try {
         await conn`select set_config('lock_timeout', ${LOCK_TIMEOUT}, false), set_config('statement_timeout', ${STATEMENT_TIMEOUT}, false)`
         await conn`select pg_advisory_lock(${LOCK})`
-        return { support, made: await ensureVectorIndexes(conn, { name: 'search_vectors', lengths: VECTOR_SIZES, ties: TIES }), problem: null }
+        const made: string[] = []
+        for (const name of ['search_vectors', 'agent_memory_search']) made.push(...(await ensureVectorIndexes(conn, { name, lengths: VECTOR_SIZES, ties: TIES })))
+        return { support, made, problem: null }
       } catch (err) {
         return { support, made: [], problem: `SQLSTATE ${sqlState(err) ?? 'unknown'}` }
       }

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { StudioRound, StudioRoundLook } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { SaidHere } from '../changes/parts'
 import { FIELD, Labelled } from '../judges/parts'
 import { CARD, SECTION_TITLE, SUMMARY } from '../layout'
 import { nameOr } from '../release/words'
@@ -53,7 +54,7 @@ export function LastRound({ look, rounds, more, isReadingMore, mayEdit, busy, on
         </div>
         <p className="shrink-0 font-semibold" data-good={counts.good}>{t('studio.rounds.last.goodOf', { good: formatNumber(counts.good), all: formatNumber(all) })}</p>
       </div>
-      {isWorking && <p role="status" className="text-secondary" data-progress={counts.over}>{round.state === 'waiting' ? t(STATES.waiting) : t('studio.rounds.last.over', { ...numbers(counts.over), all: formatNumber(all) })}</p>}
+      <SaidHere>{isWorking && <p className="text-secondary" data-progress={counts.over}>{round.state === 'waiting' ? t(STATES.waiting) : t('studio.rounds.last.over', { ...numbers(counts.over), all: formatNumber(all) })}</p>}</SaidHere>
       {round.state === 'failed' && (
         <div data-round-failed="">
           <p>{t(STATES.failed)}</p>

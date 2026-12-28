@@ -6,6 +6,8 @@
  *   the record is one replacement by the Editor with source Person; the stored Markdown keeps the before-text.
  * - AC2: a Commenter does the same; their edit is a draft until the server applied it (their socket stays read-only
  *   and sends nothing), then the owner sees it and the record names the Commenter.
+ * - Typing goes on while the suggestion is being saved: the next words go behind the ones that arrived, although the
+ *   sync puts the whole paragraph in anew, and somebody else writes in it meanwhile.
  * - A draft whose request found no connection says that it is sent when the connection is back, with Retry, and Retry
  *   sends it.
  * - What cannot be suggested is said (formatting); Enter in a paragraph is a suggested line break, and typing after it
@@ -17,6 +19,7 @@
 import type { Page } from '@playwright/test'
 import type { Suggestion } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
@@ -116,6 +119,19 @@ test('AC1: an Editor suggests a replacement; the owner sees it struck and underl
   await expectNoSeriousViolations(editor)
 })
 
+/** The suggestions that this person sends wait until `open()`. `asked()`: how many are on their way or were. */
+async function holdSuggestions(page: Page, team: SpecsTeam, documentId: string): Promise<{ open: () => void; asked: () => number }> {
+  const held = gate()
+  let asked = 0
+  await page.route(`**/api/v1/orgs/${team.orgId}/documents/${documentId}/suggestions`, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    asked++
+    await held.promise
+    return route.fallback()
+  })
+  return { open: held.open, asked: () => asked }
+}
+
 test('AC2: a Commenter suggests the same; it reaches others only once the server applied it, and names the Commenter', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
   const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })
@@ -128,15 +144,21 @@ test('AC2: a Commenter suggests the same; it reaches others only once the server
   await expect(collabStatus(commenter)).toHaveAttribute('data-collab-status', 'read-only')
   await expect(editorContent(commenter)).toHaveAttribute('contenteditable', 'true')
 
-  await replace(commenter, '15 minutes', '30 minutes')
+  const held = await holdSuggestions(commenter, team, documentId)
+  await selectText(commenter, '15 minutes')
+  // at once, as from a keyboard that puts in whole words: what counts here is the way of one draft
+  await commenter.keyboard.insertText('half an hour')
   // a draft: struck and typed on the Commenter's page only
   await expect(commenter.locator('.spec-suggest-draft-delete')).toHaveText('15 minutes')
-  await expect(commenter.locator('.spec-suggest-draft-insert')).toHaveText('30 minutes')
+  await expect(commenter.locator('.spec-suggest-draft-insert')).toHaveText('half an hour')
   expect(await inserted(owner)).toBe('')
   // sent 800 ms after typing stops; the marks come back from the server for everyone
-  await expect.poll(() => inserted(owner), soon()).toBe('30 minutes')
+  await expect.poll(() => held.asked(), soon()).toBe(1)
+  await expect(commenter.locator('.spec-suggest-draft-insert')).toHaveText('half an hour')
+  held.open()
+  await expect.poll(() => inserted(owner), soon()).toBe('half an hour')
   await expect.poll(() => deleted(owner), soon()).toBe('15 minutes')
-  await expect.poll(() => inserted(commenter), soon()).toBe('30 minutes')
+  await expect.poll(() => inserted(commenter), soon()).toBe('half an hour')
   await expect(commenter.locator('[data-suggest-draft]')).toHaveCount(0)
   // nothing went over the Commenter's own socket: still read-only, nothing waiting to be sent, no unsent banner
   await expect(collabStatus(commenter)).toHaveAttribute('data-collab-status', 'read-only')
@@ -144,11 +166,54 @@ test('AC2: a Commenter suggests the same; it reaches others only once the server
 
   const items = await pending(team, documentId)
   expect(items.map(s => ({ kind: s.kind, source: s.source, author: s.authorUserId, before: s.beforeText, after: s.afterText }))).toEqual([
-    { kind: 'replace', source: 'person', author: team.people[COMMENTER]!.userId, before: '15 minutes', after: '30 minutes' },
+    { kind: 'replace', source: 'person', author: team.people[COMMENTER]!.userId, before: '15 minutes', after: 'half an hour' },
   ])
-  await expect(owner.locator(`[aria-description="${en('specs.suggestions.marks.insertionBy', { name: items[0]!.authorName! })}"]`)).toHaveText('30 minutes', { timeout: 10_000 })
+  await expect(owner.locator(`[aria-description="${en('specs.suggestions.marks.insertionBy', { name: items[0]!.authorName! })}"]`)).toHaveText('half an hour', { timeout: 10_000 })
   expect(await storedMarkdown(team, documentId)).toBe(REQUIREMENTS)
   await expectNoSeriousViolations(commenter)
+})
+
+test('a Commenter types on while the first words are being saved, and the owner writes in the same line: every word stands where it was typed', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })
+  const owner = team.owner.page
+  const commenter = team.people[COMMENTER]!.page
+  await openDocument(owner, team, target, 'requirements')
+  await openDocument(commenter, team, target, 'requirements')
+  const held = await holdSuggestions(commenter, team, documentId)
+
+  await replace(commenter, '15 minutes', '30 minut')
+  await expect.poll(() => held.asked(), soon()).toBe(1)
+  await commenter.keyboard.type('e')
+  await expect(commenter.locator('.spec-suggest-draft-insert')).toHaveText(['30 minut', 'e'])
+  // the owner's words land in the same paragraph, before and behind the drafts
+  await selectText(owner, 'WHEN the link')
+  await owner.keyboard.press('ArrowRight')
+  await owner.keyboard.type(' in the mail')
+  await caretAtEndOf(owner, 'SHALL refuse it')
+  await owner.keyboard.type(' and say why')
+  await expect(editorContent(commenter)).toContainText('WHEN the link in the mail is older than')
+  await expect(editorContent(commenter)).toContainText('SHALL refuse it and say why')
+  await commenter.keyboard.type('s')
+  // the two letters are one piece or, where the owner's words took longer than a pause in typing, two
+  await expect.poll(() => commenter.locator('.spec-suggest-draft-insert').allInnerTexts().then((texts) => texts.join(''))).toBe('30 minutes')
+
+  held.open()
+  await expect.poll(() => inserted(owner), soon()).toBe('30 minutes')
+  await expect.poll(() => deleted(owner), soon()).toBe('15 minutes')
+  await expect(commenter.locator('[data-suggest-draft]')).toHaveCount(0)
+  // the caret is behind the last letter: what comes next goes on there
+  await commenter.keyboard.type(' or more')
+  await expect.poll(() => inserted(owner), soon()).toBe('30 minutes or more')
+  await expect(commenter.locator('[data-suggest-draft]')).toHaveCount(0)
+  // the Commenter's name stands at their caret, behind the last letter
+  await expect(editorContent(owner)).toHaveText(/WHEN the link in the mail is older than 15 minutes30 minutes or more(Mia Member)? THEN the system SHALL refuse it and say why/)
+
+  const items = await pending(team, documentId)
+  expect(items.filter((s) => s.kind === 'replace').map((s) => [s.beforeText, s.afterText])).toEqual([['15 minutes', '30 minut']])
+  const added = items.filter((s) => s.kind !== 'replace')
+  expect(added.every((s) => s.kind === 'insert' && !s.beforeText)).toBe(true)
+  expect(added.map((s) => s.afterText).sort().join('')).toBe(' or morees')
 })
 
 test('a draft that found no connection says that it is sent later, with Retry; Retry sends it once the request goes through', async ({ browser, specsTeam }) => {

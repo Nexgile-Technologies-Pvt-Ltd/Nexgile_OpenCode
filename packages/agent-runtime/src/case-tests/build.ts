@@ -336,6 +336,11 @@ class Builder {
       const helpers = new Map(run.events.flatMap(({ event }) => (event.type === 'helper.asked' ? [[withoutAttempt(event.step), event] as const] : [])))
       const written = new Set<string>()
       for (const { event } of run.events) {
+        if (event.type === 'memory.proposed') {
+          const facts = Array.isArray(event.output.facts) ? event.output.facts : []
+          for (const [at, { as }] of event.facts.entries()) if (as === 'kept' && typeof (facts[at] as JsonObject | undefined)?.text === 'string') written.add(((facts[at] as JsonObject).text as string).trim())
+          continue
+        }
         if (event.type !== 'memory.used') continue
         // what this case itself has kept was not there at its start
         if (event.does === 'remember') {

@@ -216,6 +216,31 @@ describe('before others', () => {
     expect(w.chat.in(MIA).at(-1)).toBe('You earn 4,000')
   })
 
+  test('what the agent can only see with the rights of whoever asks is asked once more for them alone, in the conversation of their own chat', async () => {
+    await w.link('ada')
+    w.talks.answer = ({ seenBy }) => (seenBy === 'everyone' ? { kind: 'done', answer: saying('I cannot look there.', { seenBy }), needsThem: true } : { kind: 'done', answer: saying('You earn 4,000') })
+    await w.write({ text: 'My salary?', place: GROUP })
+    expect(w.talks.said.slice(-2)).toMatchObject([{ text: 'My salary?', seenBy: 'everyone' }, { text: 'My salary?', seenBy: 'asker', agent: 'help.desk', channel: 'chat' }])
+    expect(w.chat.in(GROUP.id)).toEqual([String.raw`Mia M\., the answer is for you alone, so I have sent it to you in our own chat.`])
+    expect(w.chat.in(MIA).at(-1)).toBe('You earn 4,000')
+    // they go on there with the same conversation, and the group with its own
+    const [inGroup, alone] = [...w.talks.turns.values()].slice(-2)
+    await w.write({ text: 'And next year?' })
+    expect(w.talks.said.at(-1)).toMatchObject({ text: 'And next year?', conversation: alone!.conversation, seenBy: 'asker' })
+    await w.write({ text: 'My holidays?', place: GROUP })
+    expect(w.talks.said.slice(-2)).toMatchObject([{ conversation: inGroup!.conversation, seenBy: 'everyone' }, { conversation: alone!.conversation, seenBy: 'asker' }])
+  })
+
+  test('when that needs a chat that the bot cannot begin, nothing more is asked, and the person hears what to do', async () => {
+    await w.link('ada')
+    await w.sql`update channel_people set private_place = null`
+    w.chat.without.add(MIA)
+    w.talks.answer = ({ seenBy }) => ({ kind: 'done', answer: saying('I cannot look there.', { seenBy }), needsThem: true })
+    await w.write({ text: 'My salary?', place: GROUP })
+    expect(w.talks.said.at(-1)).toMatchObject({ seenBy: 'everyone' })
+    expect(w.chat.in(GROUP.id)).toEqual([expect.stringContaining('Write to me in a chat with me alone')])
+  })
+
   test('when the chat program lets the bot begin no chat, nobody reads it, and the person hears what to do', async () => {
     await w.link('ada')
     await w.sql`update channel_people set private_place = null`

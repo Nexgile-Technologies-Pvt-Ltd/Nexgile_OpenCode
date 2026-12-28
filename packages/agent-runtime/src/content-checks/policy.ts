@@ -3,7 +3,7 @@
  * or not known gets the value of `DEFAULT_CONTENT_POLICY`, which is the careful one. The rules of an organisation have the same form.
  */
 
-import { MARK_RULES, type MarkRule, OUTSIDE_FAILS, type OutsideFails, SHAPES_FOR_PEOPLE, TOPIC_RULES, type TopicRule } from '@nexgile/agent-spec/content-rules'
+import { MARK_RULES, type MarkRule, OUTSIDE_FAILS, type OutsideFails, SHAPES_FOR_PEOPLE, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES } from '@nexgile/agent-spec/content-rules'
 import { CONTENT_MEANINGS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS, type ContentPlace, type ContentRule, type ContentShape, type HarmRule, type OrderMark } from '../contracts/index.ts'
 import { type HarmPolicy, looksForHarm, parseHarmPolicy } from './harm/rules.ts'
 import type { OwnRule } from './own-rules.ts'
@@ -113,7 +113,7 @@ export function parseContentPolicy(stored: unknown, otherwise: Pick<ContentPolic
     topics: list(own(stored, 'topics')).map((topic): Topic => ({
       name: String(own(topic, 'name')),
       about: String(own(topic, 'about')),
-      places: own(topic, 'places') === undefined ? ['to_system'] : CONTENT_PLACES.filter((place) => list(own(topic, 'places')).includes(place)),
+      places: own(topic, 'places') === undefined ? USUAL_TOPIC_PLACES : CONTENT_PLACES.filter((place) => list(own(topic, 'places')).includes(place)),
       then: pick(own(topic, 'then'), TOPIC_RULES, 'refuse'),
     })),
     readable: list(own(stored, 'readable')).filter((entry) => typeof entry === 'string'),

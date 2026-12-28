@@ -35615,6 +35615,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "enum": [
               "basics",
               "agents",
+              "skills",
               "workflows",
               "steps",
               "data",
@@ -35628,6 +35629,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "templates",
               "scripts",
               "calls",
+              "connections",
               "xml",
               "tests",
               "judges",
@@ -35659,6 +35661,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "enum": [
                   "basics",
                   "agents",
+                  "skills",
                   "workflows",
                   "steps",
                   "data",
@@ -35672,6 +35675,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "templates",
                   "scripts",
                   "calls",
+                  "connections",
                   "xml",
                   "tests",
                   "judges",

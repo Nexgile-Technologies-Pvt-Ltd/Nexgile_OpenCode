@@ -134,6 +134,9 @@ test('from an empty page to a version that works in a Runtime, and back again in
   await expect(dialog(page).getByText(en('studio.contentRules.name.missing'))).toBeVisible()
   await dialog(page).locator('[data-rules-name]').fill('Prices')
   await dialog(page).locator('[data-rules-lines="about"]').fill('Prices and discounts that are not public.')
+  // at first only in what goes out, as everywhere: a model reads each text for it
+  await expect(dialog(page).locator('[data-rules-place] input:checked')).toHaveCount(1)
+  for (const place of ['input', 'from_outside', 'to_model']) await dialog(page).locator(`[data-rules-place="${place}"] input`).check()
   await expectAccessible(page)
   await saveDialog(page)
   await page.locator('[data-rules-add="own"]').click()
@@ -184,7 +187,7 @@ test('from an empty page to a version that works in a Runtime, and back again in
   const written = await rulesIn(page, org)
   expect(written).toMatchObject({
     content: {
-      places: { to_model: { name: 'hide', iban: 'hide' }, to_system: { birth_date: 'refuse' } }, harm: { tell: ['approver'], says: { refused: { en: 'We cannot take this text in. Ask the works council.' } } }, topics: [{ name: 'Prices' }], marks: { invisible_characters: 'approval' },
+      places: { to_model: { name: 'hide', iban: 'hide' }, to_system: { birth_date: 'refuse' } }, harm: { tell: ['approver'], says: { refused: { en: 'We cannot take this text in. Ask the works council.' } } }, topics: [{ name: 'Prices', places: ['input', 'from_outside', 'to_model', 'to_system'] }], marks: { invisible_characters: 'approval' },
       own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'], pattern: 'P-[0-9]{4}', secret: true }], readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse',
     },
     checks: { 'model-armor': { places: ['input'] }, 'export-control': { away: 'ask' } }, models: { names: ['claude-*'] },

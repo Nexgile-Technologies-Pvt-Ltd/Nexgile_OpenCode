@@ -142,7 +142,7 @@ const claimDelivery = workflow('claim-delivery', {
     const look = b.ask('look', {
       title: 'Is the letter right?',
       to: PURCHASING,
-      question: `Letter ${letter.output.version} for the order ${w.input.order} claims ${compare.output.total}. Is it right?`,
+      question: `Letter ${letter.output.version} for the order ${w.input.order} claims ${compare.output.total}. Is it right? The letter is ${letter.output.file} and its table is ${table.output.file}.`,
       form: [
         { id: 'answer', label: 'Is it right?', kind: 'choice', required: true, options: [{ value: 'send', label: 'Yes, it can go to the finance lead' }, { value: 'again', label: 'No, it has to say something as well' }] },
         { id: 'sentence', label: 'What it has to say as well', help: 'The supplier reads this sentence as you write it.', kind: 'text', maxLength: 1000 },

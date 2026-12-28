@@ -11,6 +11,8 @@
  * - `commentsBeside(page)`: after a page was opened, as `openSpec` does.
  * - `panelsOffered(page)`: the ids of all panels that this person has. `SIDE_PANEL`: the panel itself.
  * - `closeAgent(page)`: closes the agent where it stands: its drawer, or the panel with the four tabs.
+ * - `leaveAgent(page)`: away from the chat: its drawer is closed, and the panel with the four tabs shows Comments again (closed where it
+ *   lies over the text).
  * - `inPanel(page, 'history', look)`: the same for a narrow window: `look` sees it, and then the panel is closed again.
  */
 import type { Page } from '@playwright/test'
@@ -87,7 +89,8 @@ export async function expectPanelOpen(page: Page, id: string): Promise<void> {
   if (!(await hasFourTabs(page))) return expect(page.locator(`[data-side-panel-tab="${id}"]`)).toHaveAttribute('aria-selected', 'true')
   const { tab, isTab } = placeOfPanel(id)
   await expect(page.locator(`[data-frame-tab="${tab}"]`)).toHaveAttribute('aria-selected', 'true')
-  if (!isTab) await expect(page.locator(`[data-side-panel-body="${id}"]`)).toBeVisible()
+  // the agent's job has no fold: it is there or it is not
+  if (!isTab) await expect(page.locator(id === 'agent' ? '[data-side-section="agent"]' : `[data-side-panel-body="${id}"]`)).toBeVisible()
 }
 
 /** The document has no such panel for this person: no tab of before, and no section where it would be. */
@@ -106,6 +109,13 @@ export async function panelsOffered(page: Page): Promise<string[]> {
   for (const tab of tabs) await showTab(page, tab)
   await showTab(page, open)
   return page.locator('[data-side-section]').evaluateAll((all) => all.map((one) => one.getAttribute('data-side-section')!))
+}
+
+export async function leaveAgent(page: Page): Promise<void> {
+  if (!(await isNewPage(page))) return page.locator('[data-agent-drawer] [data-agent-drawer-close]').click()
+  const isOver = await page.locator('.frame-bar [data-frame-open]').isVisible()
+  await showTab(page, 'comments')
+  if (isOver) await page.locator('[data-frame-close-panel]').click()
 }
 
 export const closeAgent = (page: Page): Promise<void> => page.locator('[data-agent-drawer-close], [data-frame-close-panel]').filter({ visible: true }).first().click()

@@ -41,7 +41,7 @@ export class RoundRuntime extends MadeUpRuntime {
   static async connect(request: APIRequestContext, org: StudioOrg, name: string, over: Partial<Pick<MadeUpRuntime, 'link' | 'takes' | 'areas'>> = {}): Promise<RoundRuntime> {
     const { pairing } = await platformClient(request).call('studio.runtimes.create', { params: { orgId: org.id }, body: { name } })
     const runtime = new RoundRuntime({ fetch: (url, init) => fetch(url.replace('http://api.test', stack.api), init) }, { get now() { return Date.now() } })
-    Object.assign(runtime, { link: 6, takes: ['releases', 'tests'], areas: [REAL_AREA, { ...TEST_AREA, models: [{ role: 'judge', model: 'careful-1' }, { role: 'main', model: 'careful-1' }] }] }, over)
+    Object.assign(runtime, { link: 8, takes: ['releases', 'tests'], areas: [REAL_AREA, { ...TEST_AREA, models: [{ role: 'judge', model: 'careful-1' }, { role: 'main', model: 'careful-1' }] }] }, over)
     expect((await runtime.pair(pairing.code)).status).toBe(200)
     await runtime.news()
     return runtime

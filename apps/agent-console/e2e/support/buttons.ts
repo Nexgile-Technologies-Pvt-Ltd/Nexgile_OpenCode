@@ -1746,6 +1746,18 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => page.getByRole('button', { name: 'Withdraw the approval' }), shows: says(page, 'The approval is withdrawn.'), count: async () => ((await get('pages')).pages.some((one: any) => one.page === name.page) ? 0 : 1) }
     },
   },
+  'something found worth keeping that is kept': {
+    route: 'memory.answer_proposal',
+    hears: /^(Kept\. The agent reads it in later cases|It does not wait any more)\.$/,
+    async open(bench, context) {
+      const { id, run } = await bench.tell('remembered', { area: 'annals', value: unique('C'), texts: ['Pays late.'] })
+      const text = `Wants mail, ${id}.`
+      await bench.tell('proposed', { area: 'annals', memory: id, run, facts: [{ text, sentence: 'Please write mails.' }] })
+      const { page, get } = await at(bench, context, 'annals', 'memory/waiting', ['operator'])
+      const waits = (): Locator => main(page).getByRole('listitem', { name: text })
+      return { page, button: () => waits().getByRole('button', { name: 'Keep', exact: true }), shows: isGone(waits), count: async () => (await get(`memory/${id}`)).entries.length - 1 }
+    },
+  },
   'an entry of a memory that is corrected': {
     route: 'memory.correct',
     hears: /^The entry is corrected\./,
@@ -1820,6 +1832,20 @@ export const BUTTONS: Record<string, PressedButton> = {
       await settled(page)
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete them together' }), 'Why?', 'Delete them')
       return { page, ...form, shows: () => expect(main(page)).toContainText('Every entry was used or written within the last year.'), count: async () => ((await get('memory-unused')).entries.length === 0 ? 1 : 0) }
+    },
+  },
+  'something found about me that I refuse': {
+    route: 'my_memory.refuse_proposal',
+    hears: /^(Not kept\. The same sentence is not proposed again|It does not wait any more)\.$/,
+    async open(bench, context) {
+      const email = `${unique('mia')}@acme.test`
+      const { id, run } = await bench.tell('remembered', { area: 'annals', field: 'employee_email', value: email, texts: ['Prefers trains.'] })
+      await bench.tell('proposed', { area: 'annals', memory: id, run, facts: [{ text: 'Works from home.', sentence: 'I am at home on Fridays.' }] })
+      await bench.signInAs(context, 'Mia', {}, { email })
+      const page = await context.newPage()
+      await page.goto(`${bench.address}/areas/annals/memory/me`)
+      const waits = (): Locator => main(page).getByRole('listitem', { name: 'Works from home.' })
+      return { page, button: () => waits().getByRole('button', { name: 'Not', exact: true }), shows: isGone(waits), count: async () => 1 - (await (await page.request.get(`${bench.address}/api/v1/areas/annals/my-memory`)).json()).proposals.length }
     },
   },
   'an entry about me that I correct': {
@@ -2470,7 +2496,6 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'other words of a known question': {
     route: 'knowledge_bases.set_question',
-    isToldBySecond: true,
     hears: /^The question is kept\./,
     async open(bench, context) {
       const { page, confirm, its } = await withQuestion(bench, context)

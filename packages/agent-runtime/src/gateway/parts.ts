@@ -38,6 +38,8 @@ export interface PersonFacts {
   /** Has an account and at least one role in the area now. */
   isHere: boolean
   roles: string[]
+  /** Only when the sign-in service says that it is verified. */
+  email: string | null
 }
 
 /** An entry of the business map, as `<kind>/<id>`, with the digest of what was approved when the release has it. */
