@@ -1,4 +1,4 @@
-/** What PostgreSQL and SQL Server have in common for a read. */
+/** What all databases have in common for a read. Each system has a file with its `Session`, and stands in `systems.ts`. */
 import type { ColumnKind } from './values.ts'
 
 /** One comparison of a column. */
@@ -53,6 +53,11 @@ export interface Session {
   catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal): Promise<Array<Record<string, unknown>>>
   /** The columns that a question gives, as the database says it, without reading a row. Rejects with a `SqlFailure`. */
   describe(question: Question, signal: AbortSignal): Promise<Column[]>
+  /**
+   * For the test of a connection alone: tries to make a table with this name in the database, outside of a transaction that may only read. True
+   * when the database let it. Then the table is taken away again.
+   */
+  tryToWrite(table: string, signal: AbortSignal): Promise<boolean>
   /** Ends the connection at once, also in the middle of a read. */
   destroy(): void
   /** False when the connection cannot be used for another read. */
@@ -64,6 +69,8 @@ export interface AccountReport {
   version: string
   /** Why the account must not be used, or null. */
   refusal: string | null
+  /** Something that the account can change, in a few words such as `INSERT on shop.orders`, or null. */
+  canChange: string | null
   /** What an administrator should know: more rights than needed, no encryption. */
   warnings: string[]
 }

@@ -1,0 +1,35 @@
+diff --git a/lib/thin/sqlnet/ntTcp.js b/lib/thin/sqlnet/ntTcp.js
+index 31a67c8ecae035922ae8358341bac5e41bcaa152..dd1a7fcd344e4f1fe43a4f2fe3180fefbf7d5745 100644
+--- a/lib/thin/sqlnet/ntTcp.js
++++ b/lib/thin/sqlnet/ntTcp.js
+@@ -39,6 +39,8 @@ const { findValue, findNVPair } = require("./nvStrToNvPair.js");
+ const { EZTLSKeyVerifier } = require("./ezTls.js");
+ 
+ const PACKET_HEADER_SIZE = 8;
++// Nexgile: a wallet that holds only the certificates of an authority has no key and no certificate of the client
++const ownKeyIn = (wallet) => (/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(wallet) ? wallet : undefined);
+ const DEFAULT_PORT = 1521;
+ const DEFAULT_HTTPS_PROXY_PORT = 80;
+ 
+@@ -359,8 +361,8 @@ class NTTCP {
+           this.doDNMatch = false; //Don't match initial connect
+         try {
+           const tlsOptions = {
+-            cert: this.atts.wallet,
+-            key: this.atts.wallet,
++            cert: ownKeyIn(this.atts.wallet),
++            key: ownKeyIn(this.atts.wallet),
+             passphrase: this.atts.walletPassword,
+             ca: this.atts.wallet,
+           };
+@@ -714,8 +716,8 @@ class NTTCP {
+     try {
+       this.doDNMatch = true;
+       const secureContext = tls.createSecureContext({
+-        cert: this.atts.wallet,
+-        key: this.atts.wallet,
++        cert: ownKeyIn(this.atts.wallet),
++        key: ownKeyIn(this.atts.wallet),
+         passphrase: this.atts.walletPassword,
+         ca: this.atts.wallet,
+       });

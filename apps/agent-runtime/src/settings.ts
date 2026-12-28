@@ -20,7 +20,7 @@ import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
 import { STUDIO_LINK_TAKES, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
 import { z } from 'zod'
-import { connectionsSchema, type ConnectionSettings } from './connectors-part.ts'
+import { checkSwitches, connectionsSchema, type ConnectionSettings } from './connectors-part.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from './door-limit.ts'
 import { eventsSchema, type EventSecrets } from './event-secrets.ts'
 import { isFeature, notAFeature, type AreaFeature } from './features.ts'
@@ -438,7 +438,7 @@ function schemas({ folder, env }: SettingsSource) {
       .nullish()
       .transform((v): AreaFeature[] => (v ?? []).toSorted()),
     roles: z.record(z.string(), holders),
-  })
+  }).superRefine(checkSwitches)
 
   return {
     address: Web.transform((value) => {

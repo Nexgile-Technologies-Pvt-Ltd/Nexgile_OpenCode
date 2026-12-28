@@ -37,6 +37,8 @@ export interface Connectors {
   of(areaId: string, connection: string): Promise<ToolConnector | null>
   /** For an administrator: what the account of a database may do. */
   inspectDatabase: SqlConnector['inspect']
+  /** For the page of a connection: whether it works, question by question. It tries to write, which has to be refused. */
+  testDatabase: SqlConnector['test']
   /** For the watch: all tools that a server offers now. */
   lookAtTools: McpConnector['look']
   /** For the watch: what a database says about the tables, columns and queries that entries rest on. */
@@ -95,6 +97,7 @@ export function connectorsOf({ store, secretOf, people, toolChanged, fetch, docu
       return (row && byKind.get(row.kind)) ?? null
     },
     inspectDatabase: sql.inspect,
+    testDatabase: sql.test,
     lookAtTools: mcp.look,
     lookAtDatabase: sql.look,
     descriptionOf: http.description,

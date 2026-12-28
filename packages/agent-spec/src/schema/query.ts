@@ -28,11 +28,17 @@ export interface QueryText {
 const SKIPPED: ReadonlyArray<{ begin: RegExp; end: (match: RegExpExecArray) => string; name: string; doubled?: boolean }> = [
   { begin: /'/y, end: () => "'", name: 'text', doubled: true },
   { begin: /"/y, end: () => '"', name: 'name in quotes', doubled: true },
+  // MySQL
+  { begin: /`/y, end: () => '`', name: 'name in quotes', doubled: true },
   { begin: /--/y, end: () => '\n', name: 'comment' },
   { begin: /\/\*/y, end: () => '*/', name: 'comment' },
   // PostgreSQL: $$ … $$ and $name$ … $name$
   { begin: /\$([A-Za-z_][A-Za-z_0-9]*)?\$/y, end: ([all]) => all, name: 'text' },
 ]
+
+/** Oracle: q'[it's]', with any sign in place of the brackets. */
+const OWN_QUOTE = /n?q'([^\s'])/iy
+const CLOSED_BY: Record<string, string> = { '[': ']', '{': '}', '(': ')', '<': '>' }
 
 const NAME = /[A-Za-z_][A-Za-z_0-9]*/y
 /** A colon after one of these is a cast (`::`) or a part of a list (`a[1:n]`). */
@@ -52,6 +58,10 @@ export function readQuery(text: string): QueryText {
 
   /** The place behind a text, a quoted name or a comment that begins here, or `at` itself. */
   const skipped = (): number => {
+    OWN_QUOTE.lastIndex = at
+    const own = /[\w$'"]/.test(text[at - 1] ?? ' ') ? null : OWN_QUOTE.exec(text)
+    const ownEnd = own ? text.indexOf(`${CLOSED_BY[own[1]!] ?? own[1]}'`, at + own[0].length) : -1
+    if (ownEnd >= 0) return ownEnd + 2
     for (const { begin, end: endOf, name, doubled } of SKIPPED) {
       begin.lastIndex = at
       const match = begin.exec(text)

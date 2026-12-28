@@ -2,8 +2,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Json, JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 import { SqlSettingsSchema, createSqlConnector } from '../index.ts'
-import { openPostgres } from '../postgres.ts'
+import { systemOf } from '../systems.ts'
 import { ATTACKS } from './attacks.ts'
+import { expectFortyReads } from './forty-reads.ts'
 import { startProxy } from './proxy.ts'
 import { expectReadsLikeAList, madeRows } from './random-reads.ts'
 import { BY_ID, ROWS, SECRET, callOf, openShop, rows, type Shop } from './world.ts'
@@ -110,6 +111,10 @@ describe('a table with its columns', () => {
       create table shop.made (id int, n int, net numeric(10, 2), c0 text, c1 text, yes boolean, day date, at timestamptz); grant select on shop.made to ${shop.reader};
       insert into shop.made select id, n, net, c0, c1, yes, day::date, at::timestamptz from (values ${values}) v(id, n, net, c0, c1, yes, day, at)`)
     await expectReadsLikeAList(shop.connector, 'shop.made', made, Array.from({ length: 300 }, (_, seed) => seed))
+  }, 30_000)
+
+  test('the same 40 reads as on every other database give the same rows', async () => {
+    await expectFortyReads('postgresql', shop.connector, (text) => shop.admin.query(text), (name) => shop.admin.query(`grant select on ${name} to ${shop.reader}`))
   }, 30_000)
 
   test('0 rows is an answer; one row for an output that is an object, and several are an error', async () => {
@@ -312,7 +317,8 @@ describe('nothing can change the query or the data', () => {
   })
 
   test('the database takes one statement and no second one behind it, whatever our own check of a query says', async () => {
-    const session = await openPostgres(SqlSettingsSchema.parse(shop.settings), SECRET, AbortSignal.timeout(5_000))
+    const settings = SqlSettingsSchema.parse(shop.settings)
+    const session = await systemOf(settings).open(settings, { password: SECRET }, AbortSignal.timeout(5_000))
     try {
       for (const text of ['select 1 as id; delete from shop.log', 'select 1 as id; commit; select 2']) {
         const question = { kind: 'query' as const, parts: [text], values: new Map() }

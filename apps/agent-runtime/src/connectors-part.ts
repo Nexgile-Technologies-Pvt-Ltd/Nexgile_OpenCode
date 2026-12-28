@@ -16,6 +16,7 @@ import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
 import { AreaSecrets, keyServices, localSecrets, outerPlace, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { deleteConnection, deleteSecret, getSecretRow, listConnectionRows, listSecrets, putConnection, putSecret, type AreaTx, type SetConnection, type SetConnections, type Store } from '@nexgile/agent-runtime/store'
 import { WORKER_SECRET, workerSecretName, WorkerSettingsSchema } from '@nexgile/agent-runtime/workers'
+import type { AreaFeature } from './features.ts'
 import type { Log } from './log.ts'
 import type { Environment } from './models-part.ts'
 import type { Settings } from './settings.ts'
@@ -85,6 +86,19 @@ export const connectionsSchema = z
       return { ...own, secret: null, functionSecrets: Object.entries(connection.secrets).map(([secret, place]) => ({ name: workerSecretName(name, secret), field: secret, place })) }
     }),
   )
+
+/** The databases that a connection could read before there was a switch. */
+const BEFORE_THE_SWITCH = ['postgresql', 'sqlserver']
+
+/** What the connections of an area need and its `features` do not have. */
+export function checkSwitches({ connections, features }: { connections: readonly ConnectionSettings[]; features: readonly AreaFeature[] }, ctx: z.RefinementCtx): void {
+  // after a mistake in one of the two it is not in its form yet, and that mistake is said first
+  if (!Array.isArray(connections) || !Array.isArray(features) || features.includes('connections')) return
+  for (const { name, kind, settings } of connections) {
+    if (kind !== 'sql' || BEFORE_THE_SWITCH.includes(settings.system as string)) continue
+    ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', 'system'], message: 'is one of the new databases, which are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
+  }
+}
 
 function checkWorker({ settings: { functions }, secrets }: { settings: { functions: Record<string, { secrets: string[] }> }; secrets: Record<string, unknown> }, ctx: z.RefinementCtx): void {
   const used = new Set<string>()

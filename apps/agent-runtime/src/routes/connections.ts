@@ -2,7 +2,9 @@
  * The connections of an area to its business systems. The settings of the installation make them; for one with `secret: stored`, an
  * administrator of the area gives the value here. No answer, no event and no line of the log ever holds it. (docs/agents/secrets.md)
  */
+import { TEST_QUESTIONS } from '@nexgile/agent-runtime/connectors/sql'
 import { z } from 'zod'
+import { actorOf } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
@@ -44,6 +46,44 @@ export const connectionRoutes = [
       const names = await namesIn(runtime, area, [...unused, ...connections.flatMap(({ secret }) => secret?.kept ?? [])].map(({ changedBy }) => changedBy))
       const kept = <T extends { changedBy: string }>(one: T) => ({ ...one, changedBy: { id: one.changedBy, name: names.get(one.changedBy) ?? null } })
       return { connections: connections.map((one) => ({ ...one, secret: one.secret && { ...one.secret, kept: one.secret.kept && kept(one.secret.kept) } })), unused: unused.map(kept) }
+    },
+  }),
+  route({
+    id: 'connections.test',
+    method: 'POST',
+    path: '/api/v1/areas/:area/connections/:connection/test',
+    who: { kind: 'roles', roles: ['operator', 'administrator'] },
+    feature: 'connections',
+    summary: 'Asks a database whether the connection to it works: does it answer, is its certificate right, does it take the account, can the account read, and can it only read. For the last one it tries to make a table, which the database has to refuse.',
+    params,
+    errors: ['conflict'],
+    answer: z.object({
+      /** Every question has the right answer. */
+      ok: z.boolean(),
+      /** Such as `Oracle 19.24`. Null when nobody got so far. */
+      version: z.string().nullable(),
+      steps: z.array(
+        z.object({
+          question: z.enum(TEST_QUESTIONS),
+          /** `not_tested`: a question before it has no right answer, or the connection is not encrypted. */
+          state: z.enum(['yes', 'no', 'not_tested']),
+          /** Why not, as the read of an agent would say it. */
+          code: z.string().optional(),
+          message: z.string(),
+        }),
+      ),
+      warnings: z.array(z.string()),
+      /** Without `steps`: the settings or the secret are not right, so nothing was asked. */
+      code: z.string().optional(),
+      message: z.string().optional(),
+    }),
+    async handle({ runtime, area, caller, params: { connection } }) {
+      const row = (await runtime.keptSecrets.list(area)).connections.find(({ name }) => name === connection)
+      if (!row) throw new HttpError('not_found', 'The area has no such connection.')
+      if (row.kind !== 'sql') throw new HttpError('conflict', 'Only a connection to a database can be tested so far.', { reason: 'no_database' })
+      const result = await runtime.connectors.testDatabase(area, connection)
+      runtime.log.info('connection_tested', { area, connection, by: actorOf(caller).id, ok: result.ok })
+      return result
     },
   }),
   route({

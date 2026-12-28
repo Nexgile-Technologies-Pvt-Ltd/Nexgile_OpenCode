@@ -60,6 +60,16 @@ test('a name that nobody knows is a mistake, with its line and the names that ex
   for (const wrong of ['yes', 'true', '1', 'null']) expect(problemOf(`features: [${wrong}]`)).toStartWith(`${field}.0 (${LINE}): `)
 })
 
+test('a database that is new needs the switch, and the two that were there before need none', () => {
+  const connection = (system: string, more = '') => `connections: { shop: { kind: sql, settings: { system: ${system}, host: db.acme.test, database: SHOP, user: reader }, secret: { env: NEXGILE_SHOP_PASSWORD } } }${more}`
+  const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.shop.settings.system`
+  for (const system of ['postgresql', 'sqlserver']) expect(read(connection(system)).areas[0]!.connections).toHaveLength(1)
+  for (const system of ['oracle', 'mysql', 'mariadb']) {
+    for (const features of ['', '\n    features: [files]']) expect(problemOf(connection(system, features))).toBe(`${field} (${LINE}): is one of the new databases, which are off in this area. Write "features: [connections]" beside "connections" to switch them on`)
+    expect(read(connection(system, '\n    features: [connections]')).areas[0]!.connections).toMatchObject([{ name: 'shop', kind: 'sql', settings: { system } }])
+  }
+})
+
 describe('what the API says of them', () => {
   const person = (roles: string[], area = 'finance'): Caller => ({ kind: 'person', id: 'p', name: 'P', email: null, signInId: 's', signedInAt: new Date(0), areas: new Map([[area, new Set(roles)]]) })
   const things = (feature?: AreaFeature, more: Partial<Route> = {}): Route => ({ ...route({ id: 'things.list', method: 'GET', path: '/api/v1/areas/:area/things', who: { kind: 'roles', roles: ['operator'] }, summary: 'Things', answer: z.object({ things: z.number() }), handle: async () => ({ things: 1 }) }), ...(feature ? { feature } : {}), ...more })

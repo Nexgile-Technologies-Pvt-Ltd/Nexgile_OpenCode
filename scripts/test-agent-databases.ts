@@ -1,0 +1,31 @@
+/**
+ * The tests of what agents read, on real servers: `bun run test:databases`, or `bun run test:databases mysql oracle` for some of them. Each
+ * server is the one of `TEST_MYSQL_URL` and so on, or a container that the test starts and stops, for which Docker has to run. PostgreSQL is
+ * in `bun run test:platform`. Several names run one after the other, because two servers and their tests do not fit into a small machine.
+ */
+const FOLDERS = ['packages/agent-runtime/src', 'apps/agent-runtime/src']
+/** Files that are not called like their database. */
+const OTHERS: Record<string, string[]> = { sqlserver: ['apps/agent-runtime/src/__tests__/command-line-map.container.ts'] }
+
+const root = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+const files = new Map<string, string[]>()
+for (const folder of FOLDERS) {
+  for (const file of new Bun.Glob(`${folder}/**/__tests__/*.container.ts`).scanSync(root)) {
+    const path = file.replaceAll('\\', '/')
+    const database = Object.keys(OTHERS).find((name) => OTHERS[name]!.includes(path)) ?? path.split('/').at(-1)!.replace('.container.ts', '')
+    files.set(database, [...(files.get(database) ?? []), path])
+  }
+}
+
+const wanted = Bun.argv.slice(2)
+const unknown = wanted.filter((name) => !files.has(name))
+if (unknown.length > 0) {
+  console.error(`There are no tests for ${unknown.join(', ')}. There are: ${[...files.keys()].sort().join(', ')}.`)
+  process.exit(2)
+}
+let failed = false
+for (const name of wanted.length > 0 ? wanted : [...files.keys()].sort()) {
+  const child = Bun.spawn(['bun', 'test', ...files.get(name)!.sort().map((file) => `./${file}`)], { cwd: root, stdio: ['ignore', 'inherit', 'inherit'] })
+  if ((await child.exited) !== 0) failed = true
+}
+process.exit(failed ? 1 : 0)

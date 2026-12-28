@@ -189,6 +189,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // this Runtime is not connected, so Studio has none for it
   'studio.install': { who: ['operator'], status: 404, request: at(`/api/v1/areas/finance/studio/releases/${'a'.repeat(64)}/install`) },
   'connections.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/connections') },
+  // none of the connections there is a database
+  'connections.test': { who: ['operator', 'administrator'], status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/test` }) },
   'connections.put_secret': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret`, body: { value: 'made-up' } }) },
   'connections.remove_secret': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret` }) },
   'my_connections.list': { who: 'any_role', keys: false, status: 200, request: async (program) => (await ownAccounts(program), { path: '/api/v1/areas/finance/my-connections' }) },

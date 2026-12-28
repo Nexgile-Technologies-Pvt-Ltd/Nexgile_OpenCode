@@ -1,0 +1,87 @@
+/**
+ * Every database that a connection can lead to. A further one needs a file with its `Session`, its settings (settings.ts), readers for the map
+ * (`@nexgile/agent-ontology/from-sql` and `/checks`) and a place in this list. Nothing else knows which systems there are.
+ */
+import { mysqlRows, oracleRows, postgresRows, sqlServerRows, type RowQuestions } from '@nexgile/agent-ontology/checks'
+import { mysqlReader, oracleReader, postgresReader, sqlServerReader, type DatabaseReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
+import type { AccountReport, Session } from './driver.ts'
+import { openMysql } from './mysql.ts'
+import { openOracle } from './oracle.ts'
+import { openPostgres } from './postgres.ts'
+import type { DatabaseSecret } from './secret.ts'
+import type { SettingsOf, SqlSettings, SystemName } from './settings.ts'
+import { openSqlServer } from './sqlserver.ts'
+
+export interface DatabaseSystem<Name extends SystemName = SystemName> {
+  title: string
+  /** The port when the settings name none. */
+  portOf(settings: SettingsOf<Name>): number
+  /** Opens one connection, or rejects with a `SqlFailure`. */
+  open(settings: SettingsOf<Name>, secret: DatabaseSecret, signal: AbortSignal): Promise<Session>
+  /** For the drafts of the business map and the watch over it. */
+  reader(connection: SqlConnection, name: string): DatabaseReader
+  /** For the checks of the map. */
+  rows(connection: SqlConnection): RowQuestions
+  /**
+   * Why no read is made with an account that can change something. Null for PostgreSQL alone: its transactions for reading hold by themselves,
+   * and connections of before go on with a warning. A test of a new connection refuses such an account everywhere.
+   */
+  whyOnlyReading: string | null
+  /** What an administrator runs in the database to make an account that can only read. The password is a word to replace. */
+  accountForReading(settings: SettingsOf<Name>): string
+}
+
+const NEW_ACCOUNT = 'nexgile_reader'
+const PASSWORD = '<a long password>'
+
+const mysql = (title: 'MySQL' | 'MariaDB'): DatabaseSystem<'mysql' | 'mariadb'> => ({
+  title,
+  portOf: ({ port }) => port ?? 3306,
+  open: openMysql,
+  reader: (connection, name) => mysqlReader(connection, name, title === 'MySQL' ? 'mysql' : 'mariadb'),
+  rows: mysqlRows,
+  whyOnlyReading: `A statement such as "create table" ends a transaction of ${title} that may only read, so the account must have no right to change.`,
+  accountForReading: ({ database, tls }) => `create user '${NEW_ACCOUNT}'@'%' identified by '${PASSWORD}'${tls === 'off' ? '' : ' require ssl'}; grant select on \`${database}\`.* to '${NEW_ACCOUNT}'@'%';`,
+})
+
+export const SYSTEMS: { readonly [Name in SystemName]: DatabaseSystem<Name> } = {
+  postgresql: {
+    title: 'PostgreSQL',
+    portOf: ({ port }) => port ?? 5432,
+    open: openPostgres,
+    reader: postgresReader,
+    rows: postgresRows,
+    whyOnlyReading: null,
+    accountForReading: ({ database }) => `create role ${NEW_ACCOUNT} login password '${PASSWORD}'; grant connect on database "${database}" to ${NEW_ACCOUNT}; revoke create on schema public from public; grant usage on schema public to ${NEW_ACCOUNT}; grant select on all tables in schema public to ${NEW_ACCOUNT};`,
+  },
+  sqlserver: {
+    title: 'SQL Server',
+    portOf: ({ port }) => port ?? 1433,
+    open: openSqlServer,
+    reader: sqlServerReader,
+    rows: sqlServerRows,
+    whyOnlyReading: 'SQL Server has no transaction that can only read, so the account must have no right to change.',
+    accountForReading: ({ database }) => `create login ${NEW_ACCOUNT} with password = '${PASSWORD}'; use [${database}]; create user ${NEW_ACCOUNT} for login ${NEW_ACCOUNT}; grant select on schema::dbo to ${NEW_ACCOUNT};`,
+  },
+  oracle: {
+    title: 'Oracle',
+    portOf: ({ port, tls }) => port ?? (tls === 'off' ? 1521 : 2484),
+    open: openOracle,
+    reader: oracleReader,
+    rows: oracleRows,
+    whyOnlyReading: 'A statement such as "create table" ends a transaction of Oracle that may only read, so the account must have no right to change.',
+    accountForReading: () => `create user ${NEW_ACCOUNT} identified by "${PASSWORD}"; grant create session to ${NEW_ACCOUNT}; grant select on SHOP.ORDERS to ${NEW_ACCOUNT};`,
+  },
+  mysql: mysql('MySQL') as DatabaseSystem<'mysql'>,
+  mariadb: mysql('MariaDB') as DatabaseSystem<'mariadb'>,
+}
+
+export const systemOf = <Settings extends SqlSettings>({ system }: Settings): DatabaseSystem => SYSTEMS[system] as unknown as DatabaseSystem
+
+/** Why this account must not be used for reads, or null. */
+export function refusalOf(settings: SqlSettings, { refusal, canChange }: AccountReport): string | null {
+  const { whyOnlyReading } = systemOf(settings)
+  return refusal ?? (canChange === null || whyOnlyReading === null ? null : `The account can change something (${canChange}). ${whyOnlyReading} ${howToRead(settings)}`)
+}
+
+export const howToRead = (settings: SqlSettings): string => `Make an account that can only read: ${systemOf(settings).accountForReading(settings)}`

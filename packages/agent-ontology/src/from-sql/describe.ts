@@ -1,11 +1,11 @@
 /**
- * What a database says about itself, in one shape for every engine. The readers write it (postgres.ts, sqlserver.ts), and everything else
+ * What a database says about itself, in one shape for every engine. The readers write it (postgres.ts, oracle.ts, …), and everything else
  * in this folder only reads it.
  *
  * It holds no value of a row, except in `examples`, and those are only there when the setting of the area allows it.
  */
 
-export const DATABASE_ENGINES = ['postgresql', 'sqlserver'] as const
+export const DATABASE_ENGINES = ['postgresql', 'sqlserver', 'oracle', 'mysql', 'mariadb'] as const
 export type DatabaseEngine = (typeof DATABASE_ENGINES)[number]
 
 export interface TableName {

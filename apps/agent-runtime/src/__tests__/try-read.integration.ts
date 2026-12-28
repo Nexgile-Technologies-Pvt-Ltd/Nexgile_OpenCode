@@ -63,9 +63,11 @@ async function run(...args: string[]) {
 const at = (name: string): string => join(folder, name)
 
 test('without a read, it says what the account may do', async () => {
-  expect(await run('--connection', at('warehouse.yaml'))).toEqual({ code: 0, out: '', err: expect.stringMatching(/^Connected: PostgreSQL 1\d.*\nLook at this: The connection is not encrypted/) })
+  expect(await run('--connection', at('warehouse.yaml'))).toEqual({ code: 0, out: '', err: expect.stringMatching(/^Connected: PostgreSQL 1\d.*\nyes The server answers in \d+ ms\.\n- {3}The connection is not encrypted .*\nyes The server takes the account\.\nyes It can read .*\nyes It can only read\. The server refused to make a table\.$/) })
   await admin.unsafe(`grant update on orders to ${reader}`)
-  expect((await run('--connection', at('warehouse.yaml'))).err).toContain('The account can change data, for example in public.orders')
+  // a new connection with it is not kept, and one of before goes on: its transactions can only read
+  expect(await run('--connection', at('warehouse.yaml'))).toEqual({ code: 1, out: '', err: expect.stringMatching(/\nNO {2}The account can change something \(.*public\.orders.*\)\. Make an account that can only read: create role .* \(too_many_rights\)$/) })
+  expect(await run('--connection', at('warehouse.yaml'), '--read', at('order.yaml'), '--input', '{"orderNos":["A-1"]}')).toMatchObject({ code: 0, err: expect.stringContaining('The account can change data, for example in public.orders') })
   await admin.unsafe(`revoke update on orders from ${reader}`)
 })
 

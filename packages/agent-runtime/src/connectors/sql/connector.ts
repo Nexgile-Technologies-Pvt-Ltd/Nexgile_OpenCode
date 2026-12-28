@@ -1,5 +1,5 @@
 /**
- * The connector for databases (KDL-1): reads from PostgreSQL and SQL Server, live, and changes nothing.
+ * The connector for databases (KDL-1, DAT-1): reads from every system of `systems.ts`, live, and changes nothing.
  *
  * What is read stands in the package: a table with its columns and conditions, or a query that a person wrote. Of a model come only values,
  * and they reach the database beside the text. (docs/agents/databases.md)
@@ -14,16 +14,18 @@ import { outputSchemaOf } from '../output.ts'
 import { MAX_READ_MS, type AccountReport, type RawAnswer, type Session } from './driver.ts'
 import { SqlFailure } from './failure.ts'
 import { lookWith, type DatabaseLook, type DatabaseQuestions } from './look.ts'
-import { openPostgres } from './postgres.ts'
 import { SessionPool } from './pool.ts'
 import { behindInWords, operationOf, questionOf, secondsInWords, type Operation } from './question.ts'
 import { shapeRows } from './rows.ts'
-import { openSqlServer } from './sqlserver.ts'
+import { secretOf, secretsIn, type DatabaseSecret } from './secret.ts'
 import { SqlSettingsSchema, settingsProblem, type SqlSettings } from './settings.ts'
+import { refusalOf, systemOf } from './systems.ts'
+import { testConnection, type ConnectionTest } from './test.ts'
 
 export interface SqlConnection {
   /** `SqlSettingsSchema`. */
   settings: JsonObject
+  /** The password, or JSON with the parts of a sign-in by certificate (secret.ts). */
   password: string
 }
 
@@ -44,6 +46,11 @@ export interface SqlConnectorOptions {
 export interface SqlConnector extends ToolConnector {
   /** What the account of a connection may do. For the page of an administrator. */
   inspect(areaId: string, connection: string): Promise<{ ok: true; report: AccountReport } | { ok: false; code: string; message: string }>
+  /**
+   * The test of a connection, one line for each question: is the server there, is its certificate right, does it take the account, can the
+   * account read, and is a write refused. For the page of an administrator, before a connection is kept, and for the command line.
+   */
+  test(areaId: string, connection: string): Promise<ConnectionTest>
   /** For the watch: what the database says now about the tables, columns and queries that entries of the map rest on. No row is read. */
   look(areaId: string, connection: string, questions: DatabaseQuestions, signal?: AbortSignal): Promise<DatabaseLook>
   /** Ends all connections. Reads that run end first. */
@@ -65,8 +72,10 @@ class OverError extends Error {
 
 export function createSqlConnector({ connectionOf, addressOf, now = () => new Date() }: SqlConnectorOptions): SqlConnector {
   const pools = new Map<string, { digest: string; pool: SessionPool }>()
+  /** Who asks while a test runs gets its answer too: an account with a wrong password is locked after a few tries. */
+  const tests = new Map<string, Promise<ConnectionTest>>()
 
-  async function poolOf(areaId: string, name: string): Promise<{ pool: SessionPool; settings: SqlSettings; password: string }> {
+  async function settingsOf(areaId: string, name: string): Promise<{ settings: SqlSettings; secret: DatabaseSecret; secrets: string[] }> {
     let connection: SqlConnection | null
     try {
       connection = await connectionOf(areaId, name)
@@ -79,15 +88,20 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     const problem = settingsProblem(connection.settings)
     if (problem !== null) throw new SqlFailure('not_sent', 'bad_connection', `The settings of the connection "${name}" are not right. ${problem}`)
     const settings = SqlSettingsSchema.parse(connection.settings)
-    const { password } = connection
+    const secret = secretOf(settings, connection.password)
+    return { settings, secret, secrets: secretsIn(connection.password, secret) }
+  }
+
+  async function poolOf(areaId: string, name: string): Promise<{ pool: SessionPool; settings: SqlSettings; secrets: string[] }> {
+    const { settings, secret, secrets } = await settingsOf(areaId, name)
     const key = JSON.stringify([areaId, name])
-    const digest = createHash('sha256').update(JSON.stringify([settings, password])).digest('hex')
+    const digest = createHash('sha256').update(JSON.stringify([settings, secret])).digest('hex')
     const before = pools.get(key)
-    if (before?.digest === digest) return { pool: before.pool, settings, password }
-    const pool = new SessionPool(settings.at_once ?? DEFAULT_AT_ONCE, (signal) => openChecked(settings, password, signal))
+    if (before?.digest === digest) return { pool: before.pool, settings, secrets }
+    const pool = new SessionPool(settings.at_once ?? DEFAULT_AT_ONCE, (signal) => openChecked(settings, secret, signal))
     pools.set(key, { digest, pool })
     before?.pool.close()
-    return { pool, settings, password }
+    return { pool, settings, secrets }
   }
 
   async function inWordsOfDatabase(call: ToolCall): Promise<string | null> {
@@ -106,14 +120,14 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     const cancel = () => over.abort(new OverError('canceled'))
     if (signal?.aborted) cancel()
     signal?.addEventListener('abort', cancel, { once: true })
-    let password = ''
+    let secrets: string[] = []
     /** Whether a read has left for the database. */
     let hasLeft = false
     try {
       over.signal.throwIfAborted()
       const { question, person, limit } = questionOf(operation, { input: call.input, forPerson: await untilOver(inWordsOfDatabase(call), over.signal) })
       const found = await untilOver(poolOf(call.areaId, call.connection), over.signal)
-      password = found.password
+      secrets = found.secrets
       for (let attempt = 1; ; attempt++) {
         const at = now()
         try {
@@ -131,7 +145,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         }
       }
     } catch (error) {
-      if (error instanceof SqlFailure) return { kind: error.kind, code: error.code, message: withoutSecrets(error.message, [password]) }
+      if (error instanceof SqlFailure) return { kind: error.kind, code: error.code, message: withoutSecrets(error.message, secrets) }
       if (!(error instanceof OverError)) throw error
       if (error.code === 'canceled') return { kind: 'not_known', code: 'canceled', message: 'The read was canceled.' }
       const message = `The database did not answer within ${call.timeoutMs >= 1000 ? `${Math.round(call.timeoutMs / 1000)} seconds` : `${call.timeoutMs} milliseconds`}.`
@@ -139,6 +153,17 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     } finally {
       clearTimeout(timer)
       signal?.removeEventListener('abort', cancel)
+    }
+  }
+
+  async function test(areaId: string, name: string): Promise<ConnectionTest> {
+    try {
+      const { settings, secret, secrets } = await settingsOf(areaId, name)
+      const { steps, ...rest } = await testConnection(settings, secret)
+      return { ...rest, steps: steps.map((step) => ({ ...step, message: withoutSecrets(step.message, secrets) })) }
+    } catch (error) {
+      if (error instanceof SqlFailure) return { ok: false, version: null, warnings: [], steps: [], code: error.code, message: error.message }
+      throw error
     }
   }
 
@@ -152,10 +177,11 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     async inspect(areaId, name) {
       const signal = AbortSignal.timeout(10_000)
       try {
-        const { settings, password } = await poolOf(areaId, name)
-        const session = await open(settings, password, signal)
+        const { settings, secret } = await settingsOf(areaId, name)
+        const session = await systemOf(settings).open(settings, secret, signal)
         try {
-          const report = await session.inspect(signal)
+          const found = await session.inspect(signal)
+          const report = { ...found, refusal: refusalOf(settings, found) }
           return { ok: true, report: settings.tls === 'off' ? { ...report, warnings: [...report.warnings, 'The connection is not encrypted ("tls: off"). This is only for a database on the same machine.'] } : report }
         } finally {
           session.destroy()
@@ -166,18 +192,24 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         throw error
       }
     },
+    test(areaId, name) {
+      const key = JSON.stringify([areaId, name])
+      const running = tests.get(key) ?? test(areaId, name).finally(() => tests.delete(key))
+      tests.set(key, running)
+      return running
+    },
     async look(areaId, name, questions, outer) {
       const time = AbortSignal.timeout(LOOK_MS)
       const signal = outer ? AbortSignal.any([outer, time]) : time
-      let password = ''
+      let secrets: string[] = []
       try {
         const found = await untilOver(poolOf(areaId, name), signal)
-        password = found.password
-        return { ok: true, ...(await found.pool.use(signal, (session) => lookWith(session, found.settings.system, name, questions, signal))) }
+        secrets = found.secrets
+        return { ok: true, ...(await found.pool.use(signal, (session) => lookWith(session, systemOf(found.settings), name, questions, signal))) }
       } catch (error) {
         if (outer?.aborted) return { ok: false, code: 'canceled', message: 'The look was canceled.' }
         if (time.aborted) return { ok: false, code: 'timeout', message: `The database did not say what is in it within ${LOOK_MS / 60_000} minutes.` }
-        if (error instanceof SqlFailure) return { ok: false, code: error.code, message: withoutSecrets(error.message, [password]) }
+        if (error instanceof SqlFailure) return { ok: false, code: error.code, message: withoutSecrets(error.message, secrets) }
         // of the readers of the catalogue
         if (error instanceof SqlFailed) return { ok: false, code: 'failed', message: `The database could not say what is in it (code ${error.code}).` }
         if (error instanceof ConnectionLost) return { ok: false, code: 'connection_lost', message: error.message }
@@ -191,13 +223,11 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
   }
 }
 
-const open = (settings: SqlSettings, password: string, signal: AbortSignal): Promise<Session> => (settings.system === 'sqlserver' ? openSqlServer : openPostgres)(settings, password, signal)
-
 /** A connection whose account is no danger: for one that may do everything, no rule of the database holds. */
-async function openChecked(settings: SqlSettings, password: string, signal: AbortSignal): Promise<Session> {
-  const session = await open(settings, password, signal)
+async function openChecked(settings: SqlSettings, secret: DatabaseSecret, signal: AbortSignal): Promise<Session> {
+  const session = await systemOf(settings).open(settings, secret, signal)
   try {
-    const { refusal } = await session.inspect(signal)
+    const refusal = refusalOf(settings, await session.inspect(signal))
     if (refusal !== null) throw new SqlFailure('refused', 'too_many_rights', refusal)
     return session
   } catch (error) {

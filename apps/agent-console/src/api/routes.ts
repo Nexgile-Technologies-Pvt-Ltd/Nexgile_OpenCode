@@ -191,6 +191,28 @@ export interface ApiRoutes {
       }>
     }
   }
+  /** Asks a database whether the connection to it works: does it answer, is its certificate right, does it take the account, can the account read, and can it only read. For the last one it tries to make a table, which the database has to refuse. */
+  'connections.test': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      ok: boolean
+      version: string | null
+      steps: Array<{
+        question: "reached" | "certificate" | "sign_in" | "can_read" | "no_write"
+        state: "yes" | "no" | "not_tested"
+        code?: string
+        message: string
+      }>
+      warnings: Array<string>
+      code?: string
+      message?: string
+    }
+  }
   /** Gives the Runtime the secret of a connection with `secret: stored`, or another one in its place. The next call signs in with it. Nobody can read it back. */
   'connections.put_secret': {
     params: {
@@ -4607,6 +4629,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'me.get': { method: 'GET', path: '/api/v1/me', roles: null },
   'area.get': { method: 'GET', path: '/api/v1/areas/{area}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'connections.list': { method: 'GET', path: '/api/v1/areas/{area}/connections', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'connections.test': { method: 'POST', path: '/api/v1/areas/{area}/connections/{connection}/test', roles: ['operator', 'administrator'] },
   'connections.put_secret': { method: 'PUT', path: '/api/v1/areas/{area}/connections/{connection}/secret', roles: ['administrator'] },
   'connections.remove_secret': { method: 'DELETE', path: '/api/v1/areas/{area}/connections/{connection}/secret', roles: ['administrator'] },
   'my_connections.list': { method: 'GET', path: '/api/v1/areas/{area}/my-connections', roles: ['*'] },

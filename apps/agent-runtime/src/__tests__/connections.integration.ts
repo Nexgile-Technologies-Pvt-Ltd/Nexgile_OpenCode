@@ -132,3 +132,47 @@ test('in an area for tests nobody needs an identity, and in every other one noth
   expect(await missing()).toEqual([])
   expect(await book('inv-1011')).toMatchObject({ kind: 'done' })
 }, 30_000)
+
+test('whoever runs the area asks whether a database works, question by question, and nothing of the password is in the answer', async () => {
+  const TEST = `${PATH}/warehouse/test`
+  const { hostname, port, pathname } = new URL(t.env.DB_OWNER_URL!)
+  const password = `Reader-${crypto.randomUUID()}`
+  const [reader, writer] = ['reads', 'writes'].map((name) => `nexgile_test_${name}_${crypto.randomUUID().slice(0, 8)}`)
+  const settings = (user: string) => `      ${user === reader ? 'warehouse' : 'other'}: { kind: sql, settings: { system: postgresql, host: "${hostname.replace(/^\[|\]$/g, '')}", port: ${port}, database: "${pathname.slice(1)}", user: ${user}, tls: off }, secret: stored }\n`
+  await t.owner.unsafe(`create role ${reader} login password '${password}'; create role ${writer} login password '${password}'; create table test_prices (id int); grant select on test_prices to ${reader}; grant select, insert on test_prices to ${writer}`)
+  try {
+    const more = settings(reader!) + settings(writer!)
+    await start({ more })
+    // the switch is off, so the address is not there
+    expect((await call(program, admin, 'POST', TEST)).status).toBe(404)
+    await program.stop()
+    await start({ more: `${more}    features: [connections]\n` })
+    const [otto, aud, sam] = [await addPerson(program, 'Otto', { finance: ['operator'] }), await addPerson(program, 'Aud', { finance: ['auditor', 'builder'] }), await addPerson(program, 'Sam', { sales: ['administrator'] })]
+
+    expect(await call(program, otto, 'POST', TEST)).toMatchObject({ status: 200, body: { ok: false, version: null, steps: [], message: expect.stringContaining('cannot be read at the moment') } })
+    expect((await put(password, admin, `${PATH}/warehouse/secret`)).status).toBe(200)
+    const [first, second] = await Promise.all([call(program, otto, 'POST', TEST), call(program, otto, 'POST', TEST)])
+    expect(first.body).toEqual(second.body)
+    expect(first.body).toMatchObject({
+      ok: true, version: expect.stringMatching(/^PostgreSQL 1\d/),
+      steps: [{ question: 'reached', state: 'yes' }, { question: 'certificate', state: 'not_tested' }, { question: 'sign_in', state: 'yes' }, { question: 'can_read', state: 'yes' }, { question: 'no_write', state: 'yes' }],
+    })
+    expect((await put(password, admin, `${PATH}/other/secret`)).status).toBe(200)
+    expect((await call(program, otto, 'POST', `${PATH}/other/test`)).body).toMatchObject({ ok: false, steps: [{}, {}, {}, { state: 'yes' }, { question: 'no_write', state: 'no', code: 'too_many_rights', message: expect.stringContaining('create role') }] })
+    // the server of a developer may take every password, and no server takes a role that may not sign in
+    await t.owner.unsafe(`alter role ${reader} nologin`)
+    const wrong = await call(program, otto, 'POST', TEST)
+    expect(wrong.body).toMatchObject({ ok: false, steps: [{ state: 'yes' }, {}, { question: 'sign_in', state: 'no', code: 'no_login' }, { state: 'not_tested' }, { state: 'not_tested' }] })
+
+    expect(await call(program, otto, 'POST', `${PATH}/ledgerly/test`)).toMatchObject({ status: 409, body: { error: { reason: 'no_database' } } })
+    expect((await call(program, otto, 'POST', `${PATH}/nothing/test`)).status).toBe(404)
+    expect((await call(program, aud, 'POST', TEST)).status).toBe(403)
+    expect((await call(program, sam, 'POST', TEST)).status).toBe(404)
+    expect((await t.owner`select count(*)::int as n from information_schema.tables where table_name like 'nexgile_write%'`)[0].n).toBe(0)
+    expect(JSON.stringify([t.lines, first, wrong])).not.toContain(password)
+    expect(t.lines.filter(({ event }) => event === 'connection_tested').at(-1)).toMatchObject({ area: 'finance', connection: 'warehouse', by: otto.id, ok: false })
+  } finally {
+    await program.stop()
+    await t.owner.unsafe(`drop table test_prices; drop owned by ${reader}, ${writer}; drop role ${reader}, ${writer}`)
+  }
+}, 30_000)

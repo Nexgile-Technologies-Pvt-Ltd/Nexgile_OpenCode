@@ -21,15 +21,15 @@ const ALL: Record<string, DataSchema> = { ...FORMS, ...Object.fromEntries(Object
 /** One value for each form that a text can have. */
 export const TEXTS = ['1', '1.5', '2027-01-01', '2027-01-01T10:00:00Z', '14:00', 'ada@example.test', 'https://example.test/a']
 
-/** `make`: a table with the columns `id`, from 0 on, and `v`. `unclear`: types of which the database says too little, so that not everything can be told before. */
-export async function expectToldBefore(connector: SqlConnector, types: Record<string, string[]>, unclear: readonly string[], make: (table: string, one: TableOfAType) => Promise<unknown>): Promise<void> {
+/** `make`: a table with the columns `id`, from 0 on, and `v`. `unclear`: types of which the database says too little, so that not everything can be told before. `own`: a query that gives the column. */
+export async function expectToldBefore(connector: SqlConnector, types: Record<string, string[]>, unclear: readonly string[], make: (table: string, one: TableOfAType) => Promise<unknown>, own = (table: string): string => `select v from ${table}`): Promise<void> {
   const wrong: string[] = []
   const count = { read: 0, told: 0 }
   for (const [at, [type, values]] of Object.entries(types).entries()) {
     const table = `shop.told_${at}`
     await make(table, { type, values })
     const need = (form: DataSchema): DatabaseNeed => ({ kind: 'database', ref: 'warehouse', tables: [{ table, isRead: true, columns: [{ name: 'v', shape: form }] }], query: null })
-    const look = await connector.look('sales', 'warehouse', { needs: [need(FORMS.text!)], queries: [{ name: 'own', operation: { query: `select v from ${table}`, limit: 1 } }] })
+    const look = await connector.look('sales', 'warehouse', { needs: [need(FORMS.text!)], queries: [{ name: 'own', operation: { query: own(table), limit: 1 } }] })
     if (!look.ok) throw new Error(`${type}: ${look.message}`)
     for (const [name, form] of Object.entries(ALL)) {
       const output = rows({ v: form as unknown as JsonObject }, ['v'])

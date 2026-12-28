@@ -18,6 +18,8 @@ const LOST: Record<Lost, (column: string, rows: string) => string> = {
   no_number: (column, rows) => `In ${rows} "${column}" is no number (NaN or infinity). It is left out there.`,
   no_day: (column, rows) => `In ${rows} "${column}" is no day between the years 1 and 9999 ("infinity", for example). It is left out there.`,
   no_time: (column, rows) => `In ${rows} "${column}" is 24:00, the end of a day, which is no time of a clock. It is left out there.`,
+  no_clock: (column, rows) => `In ${rows} "${column}" is a time before 0:00 or after 24:00, which is a span and no time of a clock. It is left out there.`,
+  no_flag: (column, rows) => `In ${rows} "${column}" is neither 0 nor 1, so nobody can say whether it means yes or no. It is left out there.`,
   unreadable: (column, rows) => `In ${rows} "${column}" could not be read. It is left out there.`,
 }
 
@@ -110,6 +112,7 @@ function formOf(kind: ColumnKind, wanted: DataSchema): ColumnKind {
   return simpleFormOf(kind, wanted)
 }
 function simpleFormOf(kind: SimpleKind, wanted: DataSchema): SimpleKind {
+  if (kind === 'flag' || kind === 'digit') return wanted.type === 'boolean' ? 'flag' : 'integer'
   if (wanted.type !== 'string') return kind
   return kind === 'json' ? 'json_text' : kind === 'time' && wanted.format === 'time' ? 'clock' : kind
 }

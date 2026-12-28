@@ -50,7 +50,8 @@ describe('one value', () => {
   })
 
   test('a number in a question has every digit and no exponent', () => {
-    expect([0, -0.5, 1e21, 1.5e-7, '120.00', '-7', '9'.repeat(38)].map(numberText)).toEqual(['0', '-0.5', '1000000000000000000000', '0.00000015', '120.00', '-7', '9'.repeat(38)])
+    expect([0, -0.5, 1e21, 1.5e-7, '120.00', '-7', '9'.repeat(38)].map((value) => numberText(value))).toEqual(['0', '-0.5', '1000000000000000000000', '0.00000015', '120.00', '-7', '9'.repeat(38)])
+    expect([numberText('9'.repeat(39)), numberText('9'.repeat(65), 65), numberText('9'.repeat(66), 65)]).toEqual([null, '9'.repeat(65), null])
     expect(['', '1e3', '1,5', ' 1', '0x1', 'NaN', true, '9'.repeat(39), 1e300].map(numberText)).toEqual(Array(9).fill(null))
   })
 

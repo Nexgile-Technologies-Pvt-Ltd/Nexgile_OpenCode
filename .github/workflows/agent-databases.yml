@@ -1,0 +1,75 @@
+name: Databases that agents read
+
+# DAT-1 (#2003): the connector for databases on a real server of each system, in the container image that its vendor or
+# the community offers for development and tests, with a made-up shop in it. A job of its own, because the images are
+# large and only a change of the connector, of the readers for the map or of their tests can change the result.
+# PostgreSQL is in the platform tests of every pull request.
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/agent-databases.yml"
+      - "packages/agent-ontology/src/from-sql/**"
+      - "packages/agent-ontology/src/checks/**"
+      - "packages/agent-ontology/src/evidence/**"
+      - "packages/agent-runtime/src/connectors/sql/**"
+      - "packages/agent-runtime/src/sql-reader/**"
+      - "packages/agent-runtime/src/testing/databases.ts"
+      - "packages/agent-runtime/src/testing/sqlserver.ts"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/agent-databases.yml"
+      - "packages/agent-ontology/src/from-sql/**"
+      - "packages/agent-ontology/src/checks/**"
+      - "packages/agent-ontology/src/evidence/**"
+      - "packages/agent-runtime/src/connectors/sql/**"
+      - "packages/agent-runtime/src/sql-reader/**"
+      - "packages/agent-runtime/src/testing/databases.ts"
+      - "packages/agent-runtime/src/testing/sqlserver.ts"
+  schedule:
+    # Monthly: a new image of a database may change what it answers
+    - cron: "17 5 4 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-databases-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  read:
+    name: Read ${{ matrix.database }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [mysql, mariadb, oracle, sqlserver]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Read the made-up shop
+        run: bun run test:databases ${{ matrix.database }}

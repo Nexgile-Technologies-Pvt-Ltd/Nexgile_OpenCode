@@ -8,8 +8,11 @@ import { SQLSERVER_TIMEOUT, SqlFailed, sqlServerFailure } from '@nexgile/agent-o
 import type { Connection } from 'tedious'
 import { MAX_ANSWER_BYTES, MAX_READ_MS, type AccountReport, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
 import { SqlFailure } from './failure.ts'
-import { personSettingOf, type SqlSettings } from './settings.ts'
-import { numberText, timeForColumn, type SimpleKind } from './values.ts'
+import { fitting, fittingId } from './fit.ts'
+import { connectionLost, guarded, openedInTime, tooLarge } from './guard.ts'
+import type { DatabaseSecret } from './secret.ts'
+import { personSettingOf, type SettingsOf } from './settings.ts'
+import { numberText, type SimpleKind } from './values.ts'
 
 const quoted = (name: string): string => `[${name.replaceAll(']', ']]')}]`
 const refused = (code: string, message: string) => new SqlFailure('refused', code, message)
@@ -69,42 +72,23 @@ export function tableText({ table, columns, where, order }: Extract<Question, { 
   const own = (column: string, name = quoted(column)): string => (AS_TEXT.has(typeOf(column)) ? `cast(${name} as nvarchar(max))` : name)
   const isText = (column: string): boolean => kindOf(typeOf(column)) === 'text' && typeOf(column) !== 'uniqueidentifier'
 
-  const wrong = (column: string, what: string) => refused('bad_input', `The value for "${column}" does not fit: the column holds ${what}.`)
-  const timeOf = (column: string, value: Scalar, kind: 'date' | 'moment' | 'local_moment'): string => {
-    const time = timeForColumn(String(value), kind, zone)
-    if (time === null) throw wrong(column, kind === 'date' ? 'days, such as 2027-03-31' : 'times, such as 2027-03-31T14:00:00Z')
-    return time
-  }
   /** The value in the type of the column, so that the server neither guesses the form of a day nor cuts digits. */
   const typed = (column: string, value: Scalar): string => {
     const type = typeOf(column)
     const kind = kindOf(type)
+    // a text that is longer than an id would be cut and then found
+    const text = type === 'uniqueidentifier' ? fittingId(column, value) : fitting(column, kind, value, zone)
+    const place = () => values.place(text)
     switch (kind) {
       case 'integer':
       case 'decimal':
-      case 'float': {
-        const number = numberText(value)
-        if (number === null) throw wrong(column, 'numbers')
-        return `cast(${values.place(number)} as decimal(38, ${number.split('.')[1]?.length ?? 0}))`
-      }
-      case 'boolean': {
-        if (!/^(true|false|0|1)$/.test(String(value))) throw wrong(column, 'only true and false')
-        return `cast(${values.place(String(value))} as bit)`
-      }
-      case 'date':
-      case 'moment':
-      case 'local_moment': {
-        return `cast(${values.place(timeOf(column, value, kind))} as ${kind === 'date' ? 'date' : kind === 'moment' ? 'datetimeoffset' : 'datetime2'})`
-      }
-      case 'time':
-        if (!/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,7})?)?$/.test(String(value))) throw wrong(column, 'times of the day, such as 14:30')
-        return `cast(${values.place(String(value))} as time)`
-      case 'binary':
-        throw wrong(column, 'files')
-      default:
-        // a text that is longer than an id would be cut and then found
-        if (type === 'uniqueidentifier' && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(value))) throw wrong(column, 'ids, such as 7c9e6679-7425-40de-944b-e07fc1f90ae7')
-        return values.place(String(value))
+      case 'float': return `cast(${place()} as decimal(38, ${text.split('.')[1]?.length ?? 0}))`
+      case 'boolean': return `cast(${place()} as bit)`
+      case 'date': return `cast(${place()} as date)`
+      case 'moment': return `cast(${place()} as datetimeoffset)`
+      case 'local_moment': return `cast(${place()} as datetime2)`
+      case 'time': return `cast(${place()} as time)`
+      default: return place()
     }
   }
   /**
@@ -113,7 +97,7 @@ export function tableText({ table, columns, where, order }: Extract<Question, { 
    * what is shown, there is no step.
    */
   const around = (column: string, value: Scalar): { from: () => string; to: () => string; isExact: boolean } => {
-    const text = timeOf(column, value, 'local_moment')
+    const text = fitting(column, 'local_moment', value, zone)
     const at = Date.parse(`${text.slice(0, 19)}${(/\.\d{1,3}/.exec(text)?.[0] ?? '')}Z`)
     const isExact = !/\.\d{3}\d*[1-9]/.test(text)
     const half = (thousandth: number): string => {
@@ -235,7 +219,9 @@ export function namesInQuery(parts: ReadonlyArray<string | { parameter: string }
 /** The longest time until a database has let the account in. */
 const CONNECT_MS = 5_000
 
-export async function openSqlServer(settings: SqlSettings, password: string, signal: AbortSignal): Promise<Session> {
+type Settings = SettingsOf<'sqlserver'>
+
+export async function openSqlServer(settings: Settings, { password }: DatabaseSecret, signal: AbortSignal): Promise<Session> {
   signal.throwIfAborted()
   // only who reads a SQL Server loads its driver
   const driver = await import('tedious')
@@ -257,22 +243,8 @@ export async function openSqlServer(settings: SqlSettings, password: string, sig
   })
   // an error of a connection that nobody uses at the moment must not end the program
   connection.on('error', () => {})
-  const over = Promise.withResolvers<never>()
-  over.promise.catch(() => {})
-  const stop = () => over.reject(signal.reason as Error)
-  signal.addEventListener('abort', stop, { once: true })
-  try {
-    const connected = new Promise<void>((resolve, reject) => connection.connect((error) => (error ? reject(error) : resolve())))
-    connected.catch(() => {})
-    await Promise.race([connected, over.promise])
-    return new SqlServerSession(settings, connection, driver)
-  } catch (error) {
-    connection.close()
-    if (signal.aborted) throw signal.reason
-    throw connectFailure(error)
-  } finally {
-    signal.removeEventListener('abort', stop)
-  }
+  await openedInTime(signal, () => new Promise<void>((resolve, reject) => connection.connect((error) => (error ? reject(error) : resolve()))), () => connection.close(), connectFailure)
+  return new SqlServerSession(settings, connection, driver)
 }
 
 type Row = Record<string, unknown>
@@ -281,7 +253,7 @@ class SqlServerSession implements Session {
   usable = true
 
   constructor(
-    private readonly settings: SqlSettings,
+    private readonly settings: Settings,
     private readonly connection: Connection,
     private readonly driver: typeof import('tedious'),
   ) {
@@ -333,9 +305,22 @@ class SqlServerSession implements Session {
       const refusal =
         !isAzure && Number(version.split('.')[0]) < 13 ? 'This connection needs SQL Server 2016 or later.'
         : isSysadmin === 1 || isOwner === 1 ? 'The account is an administrator of the database, for whom no rule holds. Make an account that can only read.'
-        : right !== null ? `The account can change something (${right}). SQL Server has no transaction that can only read, so the account must have no right to change. Make an account that can only read.`
         : null
-      return { version: `${isAzure ? 'Azure SQL' : 'SQL Server'} ${version}`, refusal, warnings: canExecute === null ? [] : ['The account can run stored procedures (EXECUTE). No read needs it.'] }
+      return { version: `${isAzure ? 'Azure SQL' : 'SQL Server'} ${version}`, refusal, canChange: right, warnings: canExecute === null ? [] : ['The account can run stored procedures (EXECUTE). No read needs it.'] }
+    })
+  }
+
+  tryToWrite(table: string, signal: AbortSignal): Promise<boolean> {
+    return this.guarded(signal, CONNECT_MS, async () => {
+      await this.run('set lock_timeout 2000; begin transaction', [], true)
+      try {
+        await this.run(`create table ${quoted(table)} (n int)`)
+        return true
+      } catch (error) {
+        // no right to make one, or none in the schema of the account, or a database that is a copy
+        if ([...errorsIn(error)].some(({ number }) => [262, 2760, 3906].includes(number ?? 0))) return false
+        throw error
+      }
     })
   }
 
@@ -406,31 +391,10 @@ class SqlServerSession implements Session {
   }
 
   /** Runs `work` in a transaction that is always taken back, and ends it in the database too when `signal` or the clock says so. */
-  private async guarded<T>(signal: AbortSignal, timeoutMs: number, work: () => Promise<T>, failure: (error: unknown) => unknown = failureOf): Promise<T> {
-    signal.throwIfAborted()
-    const stopped = Promise.withResolvers<never>()
-    stopped.promise.catch(() => {})
-    const stop = (reason: Error) => {
-      this.usable = false
-      stopped.reject(reason)
-    }
-    const abort = () => stop(signal.reason as Error)
-    const timer = setTimeout(() => stop(new SqlFailure('not_known', 'timeout', 'The database ended the read, because it took too long. Ask for fewer rows, or let an administrator add an index.')), timeoutMs)
-    signal.addEventListener('abort', abort, { once: true })
-    const done = work()
-    done.catch(() => {})
-    try {
-      return await Promise.race([done, stopped.promise])
-    } catch (error) {
-      if (signal.aborted) throw signal.reason
-      throw failure(error)
-    } finally {
-      clearTimeout(timer)
-      signal.removeEventListener('abort', abort)
-      if (this.usable) await this.run('if @@trancount > 0 rollback transaction', [], true).catch(() => { this.usable = false })
-      // the server ends what a connection does as soon as the connection is closed
-      else this.connection.close()
-    }
+  private guarded<T>(signal: AbortSignal, timeoutMs: number, work: () => Promise<T>, failure: (error: unknown) => unknown = failureOf): Promise<T> {
+    // the server ends what a connection does as soon as the connection is closed
+    const drop = () => this.destroy()
+    return guarded({ signal, timeoutMs, isUsable: () => this.usable, stop: drop, undo: () => this.run('if @@trancount > 0 rollback transaction', [], true), drop, failure }, work)
   }
 
   /** A new session on the same connection: what the last read set is gone, also the person. */
@@ -448,8 +412,8 @@ class SqlServerSession implements Session {
     const pieces: string[] = []
     let bytes = 0
     let sets = 0
-    const tooLarge = Promise.withResolvers<never>()
-    tooLarge.promise.catch(() => {})
+    const large = Promise.withResolvers<never>()
+    large.promise.catch(() => {})
     const asked = this.ask(text, values, false, ([cell]) => {
       if (bytes > MAX_ANSWER_BYTES) return
       const piece = String(cell!.value)
@@ -457,11 +421,11 @@ class SqlServerSession implements Session {
       pieces.push(piece)
       if (bytes > MAX_ANSWER_BYTES) {
         this.usable = false
-        tooLarge.reject(refused('too_large', `The answer has more than ${MAX_ANSWER_BYTES / 1024 / 1024} MB. Read fewer rows or fewer columns.`))
+        large.reject(tooLarge())
       }
     }, () => { sets++ })
     asked.catch(() => {})
-    await Promise.race([asked, tooLarge.promise])
+    await Promise.race([asked, large.promise])
     if (sets > 1) throw refused('bad_query', 'The query gives more than one list of rows. One read is one query.')
     return pieces.join('')
   }
@@ -561,6 +525,6 @@ function failureOf(error: unknown): Error {
   const all = [...errorsIn(error)]
   const numbered = all.find(({ number }) => number !== undefined)
   if (numbered) return aboutNumber(numbered.number!, numbered.message)
-  if (all.some(({ code }) => /^(ECONN|ESOCKET|EPIPE|ETIMEDOUT|EINVALIDSTATE|ECLOSE)/.test(code ?? ''))) return new SqlFailure('not_known', 'connection_lost', 'The connection to the database ended before the answer came.', true)
+  if (all.some(({ code }) => /^(ECONN|ESOCKET|EPIPE|ETIMEDOUT|EINVALIDSTATE|ECLOSE)/.test(code ?? ''))) return connectionLost()
   return refused('failed', `The database could not finish this read (${all.find(({ code }) => /^E[A-Z]+$/.test(code ?? ''))?.code ?? 'unknown'}).`)
 }

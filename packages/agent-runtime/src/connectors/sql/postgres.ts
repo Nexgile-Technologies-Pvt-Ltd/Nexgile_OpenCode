@@ -4,9 +4,11 @@
  */
 import { ConnectionLost, postgresLimits, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import pg from 'pg'
-import { MAX_ANSWER_BYTES, MAX_READ_MS, type AccountReport, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
+import { MAX_READ_MS, type AccountReport, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
 import { SqlFailure } from './failure.ts'
-import { personSettingOf, type SqlSettings } from './settings.ts'
+import { connectionLost, guarded, openedInTime, Rows, tooSlow } from './guard.ts'
+import type { DatabaseSecret } from './secret.ts'
+import { personSettingOf, type SettingsOf } from './settings.ts'
 import { timeForColumn, type ColumnKind, type SimpleKind } from './values.ts'
 
 const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
@@ -115,7 +117,9 @@ const CONNECT_MS = 5_000
 /** Every value as the text that the database writes. */
 const AS_TEXT = { getTypeParser: () => (text: string) => text } as unknown as pg.CustomTypesConfig
 
-async function connect(settings: SqlSettings, password: string, signal: AbortSignal): Promise<{ client: pg.Client; destroy: () => void }> {
+type Settings = SettingsOf<'postgresql'>
+
+async function connect(settings: Settings, { password, certificate }: DatabaseSecret, signal: AbortSignal): Promise<{ client: pg.Client; destroy: () => void }> {
   signal.throwIfAborted()
   const client = new pg.Client({
     host: settings.host,
@@ -123,7 +127,7 @@ async function connect(settings: SqlSettings, password: string, signal: AbortSig
     database: settings.database,
     user: settings.user,
     password,
-    ssl: settings.tls === 'off' ? false : { rejectUnauthorized: true, ...(settings.ca !== undefined && { ca: settings.ca }) },
+    ssl: settings.tls === 'off' ? false : { rejectUnauthorized: true, ...(settings.ca !== undefined && { ca: settings.ca }), ...(certificate && { cert: certificate.pem, key: certificate.pem, passphrase: certificate.password }) },
     connectionTimeoutMillis: CONNECT_MS,
     keepAlive: true,
     application_name: 'nexgile-agent',
@@ -132,30 +136,13 @@ async function connect(settings: SqlSettings, password: string, signal: AbortSig
   const destroy = () => (client as unknown as { connection: { stream: { destroy(): void } } }).connection.stream.destroy()
   // an error of a connection that nobody uses at the moment must not end the program
   client.on('error', () => {})
-  const aborted = Promise.withResolvers<never>()
-  const abort = () => {
-    destroy()
-    aborted.reject(signal.reason as Error)
-  }
-  aborted.promise.catch(() => {})
-  signal.addEventListener('abort', abort, { once: true })
-  try {
-    const connected = client.connect()
-    connected.catch(() => {})
-    await Promise.race([connected, aborted.promise])
-    return { client, destroy }
-  } catch (error) {
-    destroy()
-    if (signal.aborted) throw signal.reason
-    throw connectFailure(error)
-  } finally {
-    signal.removeEventListener('abort', abort)
-  }
+  await openedInTime(signal, () => client.connect(), destroy, connectFailure)
+  return { client, destroy }
 }
 
-export async function openPostgres(settings: SqlSettings, password: string, signal: AbortSignal): Promise<Session> {
-  const { client, destroy } = await connect(settings, password, signal)
-  return new PostgresSession(settings, client, destroy, (at) => connect(settings, password, at))
+export async function openPostgres(settings: Settings, secret: DatabaseSecret, signal: AbortSignal): Promise<Session> {
+  const { client, destroy } = await connect(settings, secret, signal)
+  return new PostgresSession(settings, client, destroy, (at) => connect(settings, secret, at))
 }
 
 class PostgresSession implements Session {
@@ -165,7 +152,7 @@ class PostgresSession implements Session {
   private readonly ownKinds = new Map<number, ColumnKind>()
 
   constructor(
-    private readonly settings: SqlSettings,
+    private readonly settings: Settings,
     private readonly client: pg.Client,
     private readonly end: () => void,
     private readonly another: (signal: AbortSignal) => Promise<{ client: pg.Client; destroy: () => void }>,
@@ -194,20 +181,15 @@ class PostgresSession implements Session {
       const { text, values } = postgresText(await this.withTimes(request.question), limit)
       await this.run(`declare nexgile_read no scroll cursor for ${text}\n`, values)
       if (person?.hasRowRules) await this.checkRowRules()
-      const rows: RawAnswer['rows'] = []
+      const rows = new Rows(limit)
       let columns: Column[] = []
-      let bytes = 0
-      for (let isMore = true; isMore && rows.length <= limit; ) {
-        const batch = await this.query(`fetch ${Math.min(BATCH_ROWS, limit + 1 - rows.length)} from nexgile_read`)
+      for (let isMore = true; isMore; ) {
+        const batch = await this.query(`fetch ${Math.min(BATCH_ROWS, limit + 1 - rows.all.length)} from nexgile_read`)
         columns = await this.columnsOf(batch.fields)
-        for (const row of batch.rows) {
-          bytes += row.reduce((sum, cell) => sum + (cell?.length ?? 0), 0)
-          rows.push(row)
-        }
-        if (bytes > MAX_ANSWER_BYTES) throw new SqlFailure('refused', 'too_large', `The answer has more than ${MAX_ANSWER_BYTES / 1024 / 1024} MB. Read fewer rows or fewer columns.`)
         isMore = batch.rows.length > 0
+        for (const row of batch.rows) isMore = rows.add(row)
       }
-      return { columns, rows: rows.slice(0, limit), more: rows.length > limit, behindSeconds: behind === null || behind === 'unknown' ? behind : Number(behind) }
+      return { columns, ...rows.answer, behindSeconds: behind === null || behind === 'unknown' ? behind : Number(behind) }
     })
   }
 
@@ -217,13 +199,34 @@ class PostgresSession implements Session {
       const [row] = await this.run(`
         select current_setting('server_version'), r.rolsuper, r.rolbypassrls,
           (select string_agg(t.name, ', ') from (select format('%I.%I', n.nspname, c.relname) as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
-             where c.relkind in ('r', 'p', 'v', 'f') and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg\\_%' and has_table_privilege(c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE') limit 5) t)
+             where c.relkind in ('r', 'p', 'v', 'f') and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg\\_%' and has_table_privilege(c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE') limit 5) t),
+          (select min(n.nspname) from pg_namespace n where n.nspname <> 'information_schema' and n.nspname not like 'pg\\_%' and has_schema_privilege(n.oid, 'CREATE'))
         from pg_roles r where r.rolname = current_user`)
-      const [version, isSuperuser, isAboveRowRules, writable] = row!
+      const [version, isSuperuser, isAboveRowRules, writable, canMake] = row!
       const warnings: string[] = []
       if (writable) warnings.push(`The account can change data, for example in ${writable}. Every read is a read-only transaction, but an account that can only read is safer.`)
       if (isAboveRowRules === 't') warnings.push('The rules of the database about rows do not hold for this account (BYPASSRLS).')
-      return { version: `PostgreSQL ${version}`, refusal: isSuperuser === 't' ? 'The account is a superuser, for which no rule of the database holds. Make an account that can only read.' : null, warnings }
+      return {
+        version: `PostgreSQL ${version}`,
+        refusal: isSuperuser === 't' ? 'The account is a superuser, for which no rule of the database holds. Make an account that can only read.' : null,
+        canChange: writable ? `rows of ${writable}` : canMake ? `it can make tables in the schema ${canMake}` : null,
+        warnings,
+      }
+    })
+  }
+
+  tryToWrite(table: string, signal: AbortSignal): Promise<boolean> {
+    return this.guarded(signal, async () => {
+      await this.run('begin')
+      await this.run("select set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)", [String(CONNECT_MS)])
+      try {
+        await this.run(`create table ${quoted(table)} (n int)`)
+        return true
+      } catch (error) {
+        // no right to make one, no schema in which the account could, or a server that is a copy
+        if (['42501', '3F000', '25006'].includes((error as { code?: string }).code ?? '')) return false
+        throw error
+      }
     })
   }
 
@@ -293,28 +296,14 @@ class PostgresSession implements Session {
   }
 
   /** Runs `work` in a transaction that is always taken back, and ends it in the database too when `signal` says so. */
-  private async guarded<T>(signal: AbortSignal, work: () => Promise<T>, failure: (error: unknown) => unknown = failureOf): Promise<T> {
-    signal.throwIfAborted()
-    const stopped = Promise.withResolvers<never>()
+  private guarded<T>(signal: AbortSignal, work: () => Promise<T>, failure: (error: unknown) => unknown = failureOf): Promise<T> {
+    const drop = () => { this.usable = false }
     const stop = () => {
-      this.usable = false
-      stopped.reject(signal.reason as Error)
+      drop()
       void this.cancel()
     }
-    stopped.promise.catch(() => {})
-    signal.addEventListener('abort', stop, { once: true })
-    try {
-      const done = work()
-      done.catch(() => {})
-      return await Promise.race([done, stopped.promise])
-    } catch (error) {
-      if (signal.aborted) throw signal.reason
-      throw failure(error)
-    } finally {
-      signal.removeEventListener('abort', stop)
-      // everything that a query could set for the session is undone, also what it did not set for the transaction alone
-      if (this.usable) await Promise.race([this.run('rollback'), stopped.promise]).catch(() => { this.usable = false })
-    }
+    // everything that a query could set for the session is undone, also what it did not set for the transaction alone
+    return guarded({ signal, isUsable: () => this.usable, stop, undo: () => this.run('rollback'), drop, failure }, work)
   }
 
   private async run(text: string, values: Array<string | null> = []): Promise<Array<Array<string | null>>> {
@@ -369,7 +358,7 @@ function failureOf(error: unknown): Error {
   const { code = '', message = '' } = (error ?? {}) as { code?: string; message?: string }
   const refused = (own: string, text: string) => new SqlFailure('refused', own, text)
   switch (code) {
-    case '57014': return new SqlFailure('not_known', 'timeout', 'The database ended the read, because it took too long. Ask for fewer rows, or let an administrator add an index.')
+    case '57014': return tooSlow()
     case '42501': return refused('no_access', 'The account of the connection may not read this table or one of its columns.')
     case '42P01': case '3F000': return refused('no_table', `The database has no such table: ${message}.`)
     case '42703': return refused('no_column', `The database has no such column: ${message}.`)
@@ -379,7 +368,7 @@ function failureOf(error: unknown): Error {
     case '40001': case '40P01': return new SqlFailure('not_known', 'conflict', 'The database ended the read because of another one.', true)
   }
   // pg has no code for a connection that ended
-  if (/^(57P|08|ECONN|EPIPE|ETIMEDOUT)/.test(code) || (code === '' && /^(Connection terminated|Client )/.test(message))) return new SqlFailure('not_known', 'connection_lost', 'The connection to the database ended before the answer came.', true)
+  if (/^(57P|08|ECONN|EPIPE|ETIMEDOUT)/.test(code) || (code === '' && /^(Connection terminated|Client )/.test(message))) return connectionLost()
   if (ABOUT_THE_TEXT.test(code)) return refused('bad_query', `The database cannot run this read: ${message}.`)
   // other codes can hold values in their words
   return refused('failed', `The database could not finish this read (code ${/^[0-9A-Z_]{1,40}$/.test(code) ? code : 'unknown'}).`)

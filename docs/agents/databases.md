@@ -1,13 +1,22 @@
 # Databases of a company
 
-An agent reads the databases of a company where they are, live, and changes nothing in them. This page says how an administrator prepares a database, what a package writes for a read, and what an agent gets. The code is in `packages/agent-runtime/src/connectors/sql`.
+An agent reads the databases of a company where they are, live, and changes nothing in them: PostgreSQL, SQL Server, Oracle, MySQL and MariaDB. This page says how an administrator prepares a database, what a package writes for a read, and what an agent gets. The code is in `packages/agent-runtime/src/connectors/sql`.
 
 The rules that make this safe do not depend on a model:
 
 - A read stands in the package: a table with its columns and conditions, or a query that a person wrote. A model chooses only values, and each value goes to the database beside the text of the query, never in it.
-- Each read is a transaction that is taken back at its end. On PostgreSQL it is read-only, so the database itself refuses to write. SQL Server has no such transaction. There an account that can change anything is refused, and so is a query with a word such as `delete` or `exec`.
+- Each read is a transaction that is taken back at its end. On PostgreSQL it is read-only, so the database itself refuses to write. SQL Server has no such transaction, and on Oracle, MySQL and MariaDB a statement such as `create table` ends it. There an account that can change anything is refused too, and so is a query with a word such as `delete` or `call`.
 - The database ends a read after 5 seconds. A read of an agent gives at most as many rows as the package says, and at most 4 MB.
 - An account for which no rule of the database holds, such as a superuser, is refused.
+
+| Database | Versions | How the account signs in | Rules about rows for a person |
+| --- | --- | --- | --- |
+| PostgreSQL | One that its makers still support | Password, or a certificate of its own | Yes |
+| SQL Server, Azure SQL | 2016 or later | Password | Yes |
+| [Oracle](#prepare-an-oracle-database) | 19c or later | Password, with a wallet where the server asks for one | Yes |
+| [MySQL, MariaDB](#prepare-a-mysql-or-mariadb-database) | MySQL 8.0 or later, MariaDB 10.6 or later | Password, or a certificate of its own | No |
+
+The Runtime speaks to each of them by itself: no program of the maker is installed beside it. Oracle, MySQL and MariaDB are new, and an area has them when its settings say [`features: [connections]`](runtime.md#new-parts-of-an-area). They were tried with servers of these versions in containers; Oracle only with 23ai, because there is no free image of 19c.
 
 ## Prepare a PostgreSQL database
 
@@ -58,6 +67,52 @@ The settings are the same, with `system: sqlserver`. Without `port` it is 1433.
 - An account sees the checks of a table only with `grant view definition on object::sales.orders to agent_reader`. Without it a draft of the business map has no choices for its columns. It gives no right to change anything.
 - In a query that a person wrote, the comparison is the server's own. For a `varchar` column write `where code = cast(:code as varchar(20))`, or its index is not used.
 - A list is JSON in a query: `where order_no in (select value from openjson(:orderNos))`. On PostgreSQL it is `where order_no = any(:orderNos)`.
+
+## Prepare an Oracle database
+
+```sql
+create user agent_reader identified by "…";
+grant create session to agent_reader;
+grant select on SHOP.ORDERS to agent_reader;
+```
+
+```yaml
+system: oracle
+host: db.internal.example.com
+port: 2484                     # without it, 2484, or 1521 with "tls: off"
+database: ORDERS               # the name of the service, not the SID
+user: agent_reader
+ca: |                          # only for a company's own certificate authority
+  -----BEGIN CERTIFICATE-----
+```
+
+- Without `tls: off` the connection is encrypted (TCPS), and the certificate has to be right and to name the host. The own encryption of Oracle on port 1521 ("native network encryption") cannot be used.
+- An account with a right such as `INSERT` on one table or one of its columns, with a right for the whole database such as `CREATE TABLE`, one that owns a table, and an administrator are refused with the right that is too much. That also holds for what a role, or `PUBLIC`, may do. A right to run a procedure (`EXECUTE`) is a warning.
+- **Names are in capitals.** Oracle keeps a name in capitals when nobody wrote it in quotes, so a read says `table: SHOP.ORDERS` and `columns: { orderNo: ORDER_NO }`. When only the capitals are wrong, the message says so. A query that a person wrote follows the rules of Oracle: `select order_no as "orderNo"`.
+- A server that wants to see a certificate of each program (mutual TLS, as Oracle's own cloud does) needs `sign_in: wallet`. Then the secret of the connection is JSON: `{"wallet": "…", "wallet_password": "…", "password": "…"}`, and `wallet` is the text of the file `ewallet.pem`.
+- For Oracle a text without a letter is no value at all. So the answer has `null` there, and `is: empty` finds both.
+- A column of the type `DATE` has a time too. As a day (`format: date`) it is read when every row has midnight; otherwise write `trunc(PLACED_AT)` in a query.
+- A list is JSON in a query: `where ORDER_NO in (select no from json_table(:orderNos, '$[*]' columns (no varchar2(100) path '$')))`.
+- For a second after a table was made, or emptied, Oracle gives none of its rows to a transaction that only reads. The Runtime tries again for two and a half seconds.
+- A rule about rows is a policy (`DBMS_RLS`). It asks for the person with `sys_context('USERENV', 'CLIENT_IDENTIFIER')`. An address of more than 64 bytes does not fit there, and such a read is refused. The account must not have the right `EXEMPT ACCESS POLICY`.
+
+## Prepare a MySQL or MariaDB database
+
+```sql
+create user 'agent_reader'@'%' identified by '…' require ssl;
+grant select on sales.orders to 'agent_reader'@'%';
+```
+
+The settings are those of PostgreSQL with `system: mysql` or `system: mariadb`, without `person_setting`. Without `port` it is 3306.
+
+- An account that may do more than read is refused with the right that is too much, also when the right comes from a role. `FILE` is such a right, because it writes files of the server. `CREATE TEMPORARY TABLES` is none: nobody else sees them, and no query with `create` is run.
+- With `sign_in: certificate` the account shows a certificate (`require x509` or `require subject '…'`). Then the secret of the connection is JSON: `{"certificate": "…", "certificate_password": "…", "password": "…"}`, and `certificate` holds the certificate and its key as PEM, one below the other. The two parts with a password are left out when there is none.
+- A value for a table with columns finds only what is written with the same signs, as far as the collation of the column tells them apart. With a collation such as `utf8mb4_0900_ai_ci` "Open" and "open" are one value, as [on SQL Server](#prepare-a-sql-server-database), and "fermé" is "ferme" too.
+- MySQL and MariaDB have no rules about rows, so `person: row_rules` is refused. Name the column with the person, or write `:for_person` into the query.
+- `tinyint(1)` and `bit(1)` can be yes and no, because `boolean` becomes the first one there.
+- A `timestamp` is a moment and is given in UTC; a `datetime` has no zone and gets the one of the connection. The day `0000-00-00` is left out with a note.
+- A list is JSON in a query: `where order_no in (select no from json_table(:orderNos, '$[*]' columns (no varchar(100) path '$')) as l)`.
+- In a query `"…"` is a text, and a name with special signs stands in backticks.
 
 ## Reads in the name of a person
 
@@ -125,7 +180,20 @@ bun run apps/agent-runtime/src/main.ts try-read --connection warehouse.yaml --re
 bun run apps/agent-runtime/src/main.ts try-read --connection warehouse.yaml --read shop/ontology/reads/my-tickets.yaml --for mia@example.com
 ```
 
-The first one says what the account may do. The others read the way an agent reads, and print the rows as JSON, with the time and the notes behind them. The command ends with 1 when the database refuses something, and with 2 when a file or an argument is wrong.
+The first one tests the connection. Each question has a line of its own, so that you know where to look:
+
+```text
+Connected: PostgreSQL 16.4.
+yes The server answers in 3 ms.
+yes The certificate is right.
+yes The server takes the account.
+yes It can read 14 tables and views.
+yes It can only read. The server refused to make a table.
+```
+
+For the last one the test tries to make a table with a name of its own, `nexgile_write_test_…`. The database has to refuse it. When it does not, the table is taken away at once, and the test says which right is too much and how to make a better account. With `features: [connections]` in the area, an operator or an administrator asks the running program for the same test: `POST /api/v1/areas/<area>/connections/<name>/test`.
+
+The others read the way an agent reads, and print the rows as JSON, with the time and the notes behind them. The command ends with 1 when the database refuses something, and with 2 when a file or an argument is wrong.
 
 ## What an agent gets
 
@@ -133,7 +201,7 @@ The first one says what the account may do. The others read the way an agent rea
 - Each answer has the time when it was read.
 - Amounts and numbers with a point are texts with every digit, such as `"5000.01"`. Whole numbers are numbers as long as JSON holds them exactly.
 - An amount (`format: decimal`) has at most six digits behind the point. An exact number with more of them, such as a coordinate, is never rounded: leave the format out, and the field is a text with every digit, or round it in a query. A column with measured numbers (`double precision`, `real`, `float`) is never exact. There the amount is rounded to six digits, and a note says so.
-- Yes and no (`type: boolean`) come only from a column with yes and no. What means yes in a column of numbers or texts (`1`, `Y`, `X`), only you know: write it into a query, such as `select active = 1 as active` on PostgreSQL, and `cast(case when active = 1 then 1 else 0 end as bit)` on SQL Server.
+- Yes and no (`type: boolean`) come only from a column with yes and no. What means yes in a column of numbers or texts (`1`, `Y`, `X`), only you know: write it into a query, such as `select active = 1 as active` on PostgreSQL and MySQL, and `cast(case when active = 1 then 1 else 0 end as bit)` on SQL Server. On Oracle a column of the type `NUMBER(1)` can also be yes and no, because it had no other type for them before 23ai.
 - A time of day is not dropped: a day (`format: date`) comes from a column with days, or from one without a zone that has midnight in every row. For any other time write a query, which says in which zone the day is: `(placed_at at time zone 'Europe/Berlin')::date`.
 - A column with JSON is what the output names: a group or a list with its fields, or, for `type: string`, the JSON as the database writes it.
 - A list of PostgreSQL is a list, also of choices (an enum) and of other types that somebody made. If it can hold empty places, say `nullable: true` for its items.
@@ -152,4 +220,4 @@ At the first look it already says when a read can never make its output of a col
 
 The name of a table leads the look to the same table as the read: without a schema, to the first one that the account finds. So another name for a table (a synonym), a part of a partitioned table and the table with the old rows of another one can be read and are watched. Of a table in another database of the same SQL Server nobody can tell whether it is as it was, and an operator reads that.
 
-When a grant is taken away on PostgreSQL, the Runtime sees that the table is still there, and an operator reads that nobody can tell whether its entries are right. SQL Server hides a table that the account may not read, so there it counts as gone, and its entries are stopped.
+When a grant is taken away on PostgreSQL, the Runtime sees that the table is still there, and an operator reads that nobody can tell whether its entries are right. The others hide a table that the account may not read, so there it counts as gone, and its entries are stopped.

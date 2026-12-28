@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ColumnKind } from '../describe.ts'
+import { changingGrants, choicesInMysqlCheck, rulesInCreateTable } from '../mysql.ts'
+import { choicesInOracleCheck } from '../oracle.ts'
 import { choicesInCheck } from '../postgres.ts'
 import { choicesInSqlServerCheck } from '../sqlserver.ts'
 
@@ -60,4 +62,64 @@ describe('and as SQL Server writes it: turned around, with the name of the colum
     [`(len([status])=(3))`, null],
     ['', null],
   ])('%s', (text, found) => { expect(choicesInSqlServerCheck(text)).toEqual(found) })
+})
+
+describe('and as MySQL and MariaDB write it', () => {
+  test.each<[string, { column: string; values: string[] } | null]>([
+    [String.raw`(${'`status`'} in (_utf8mb4\'open\',_utf8mb4\'paid\'))`, { column: 'status', values: ['open', 'paid'] }],
+    [String.raw`((${'`status`'} = _utf8mb4\'a\') or (${'`status`'} = _utf8mb4\'b\'))`, { column: 'status', values: ['a', 'b'] }],
+    ["(`s` in (_utf8mb4\\'it\\\\\\'s\\',_utf8mb4\\'a\\\\\\\\b\\',_latin1\\'€\\'))", { column: 's', values: ["it's", 'a\\b', '€'] }],
+    ["(`level` in (1,-2,3))", { column: 'level', values: ['1', '-2', '3'] }],
+    ["`status` in ('open','paid')", { column: 'status', values: ['open', 'paid'] }],
+    [String.raw`${'`a``b`'} in ('it\'s','a\\b','(x) or','b''c')`, { column: 'a`b', values: ["it's", 'a\\b', '(x) or', "b'c"] }],
+    ["`status` = 'a' or `status` = 'b'", { column: 'status', values: ['a', 'b'] }],
+    ["(`amount` > 0)", null],
+    ["`status` = 'a' or `kind` = 'b'", null],
+    ["`status` = 'a' and `status` = 'b'", null],
+    ["lcase(`status`) = 'open'", null],
+    [String.raw`(lower(${'`status`'}) in (_utf8mb4\'open\'))`, null],
+    ["`status` not in ('open')", null],
+    ["`status` in ('open',lcase('X'))", null],
+    ['', null],
+  ])('%s', (text, found) => { expect(choicesInMysqlCheck(text)).toEqual(found) })
+
+  test('the links and the checks stand in the text that makes a table', () => {
+    const text = ['CREATE TABLE `orders` (', "  `status` varchar(9) DEFAULT NULL COMMENT 'it\\'s a CHECK (x)' CHECK (`status` in ('open','paid')),", "  `note` varchar(9) DEFAULT 'a CHECK (b',", '  `buyer` int(11) DEFAULT NULL,', '  PRIMARY KEY (`id`),',
+      '  CONSTRAINT `to buyer` FOREIGN KEY (`buyer`, `land`) REFERENCES `crm`.`cust``omers` (`id`, `land`) ON DELETE CASCADE,', '  CONSTRAINT `own` FOREIGN KEY (`parent`) REFERENCES `orders` (`id`),', '  CONSTRAINT `positive` CHECK (`amount` > 0)', ') ENGINE=InnoDB'].join('\n')
+    expect(rulesInCreateTable(text, 'shop')).toEqual({
+      checks: ["(`status` in ('open','paid'))", '(`amount` > 0)'],
+      links: [{ name: 'to buyer', columns: ['buyer', 'land'], to: { schema: 'crm', name: 'cust`omers' }, toColumns: ['id', 'land'] }, { name: 'own', columns: ['parent'], to: { schema: 'shop', name: 'orders' }, toColumns: ['id'] }],
+    })
+  })
+
+  test.each<[string, string[]]>([
+    ['GRANT USAGE ON *.* TO `r`@`%`', []],
+    ['GRANT SELECT, SHOW VIEW ON `shop`.* TO `r`@`%`', []],
+    ['GRANT SELECT (`insert`, `a)b`), UPDATE (`status`) ON `shop`.`orders` TO `r`@`%`', ['UPDATE on shop.orders']],
+    ['GRANT ALL PRIVILEGES ON *.* TO `r`@`%` WITH GRANT OPTION', ['ALL PRIVILEGES on everything']],
+    // only this session sees such a table
+    ['GRANT SELECT, CREATE TEMPORARY TABLES ON `shop`.* TO `r`@`%`', []],
+    ["GRANT FILE ON *.* TO `r`@`%` IDENTIFIED BY PASSWORD '*AB'", ['FILE on everything']],
+    ['GRANT `readers`@`%` TO `r`@`%`', []],
+    ["GRANT PROXY ON ''@'%' TO 'r'@'%'", []],
+  ])('the rights that change something: %s', (line, changes) => {
+    expect(changingGrants([line]).changes.map(({ right, on }) => `${right} on ${on ?? 'everything'}`)).toEqual(changes)
+  })
+})
+
+describe('and as somebody wrote it for Oracle, which keeps it', () => {
+  test.each<[string, { column: string; values: string[] } | null]>([
+    [`status in ('open', 'paid')`, { column: 'STATUS', values: ['open', 'paid'] }],
+    [`"status" IN (N'größe','it''s')`, { column: 'status', values: ['größe', "it's"] }],
+    [`( status = 'a' or STATUS = 'b' )`, { column: 'STATUS', values: ['a', 'b'] }],
+    [`"status" = 'a' or "STATUS" = 'b'`, null],
+    [`status = 'a' or status = 'b'`, { column: 'STATUS', values: ['a', 'b'] }],
+    [`lvl in (1, 2)`, { column: 'LVL', values: ['1', '2'] }],
+    [`"STATUS" IS NOT NULL`, null],
+    [`upper(status) in ('OPEN')`, null],
+    [`status not in ('x')`, null],
+    [`status in ('a') and amount > 0`, null],
+    [`amount > 0`, null],
+    ['', null],
+  ])('%s', (text, found) => { expect(choicesInOracleCheck(text)).toEqual(found) })
 })

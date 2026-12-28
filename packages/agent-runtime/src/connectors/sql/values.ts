@@ -5,11 +5,12 @@
 import type { Json } from '../../contracts/index.ts'
 import { withoutExponent } from '../numbers.ts'
 
-export type SimpleKind = 'text' | 'padded' | 'integer' | 'decimal' | 'money' | 'float' | 'boolean' | 'date' | 'time' | 'clock' | 'moment' | 'local_moment' | 'json' | 'json_text' | 'binary'
+/** `flag` and `digit`: a whole number of one digit, with which a system without a sort for yes and no says it. `flag` is there for nothing else. */
+export type SimpleKind = 'text' | 'padded' | 'integer' | 'decimal' | 'money' | 'float' | 'boolean' | 'flag' | 'digit' | 'date' | 'time' | 'clock' | 'moment' | 'local_moment' | 'json' | 'json_text' | 'binary'
 export type ColumnKind = SimpleKind | { list: SimpleKind }
 
 /** Why a value is left out. */
-export type Lost = 'file' | 'no_number' | 'no_day' | 'no_time' | 'unreadable'
+export type Lost = 'file' | 'no_number' | 'no_day' | 'no_time' | 'no_clock' | 'no_flag' | 'unreadable'
 export type Read = { value: Json } | { lost: Lost }
 
 export interface Zone {
@@ -22,6 +23,7 @@ export interface Zone {
 const INTEGER = /^-?\d+$/
 const DECIMAL = /^(-?)(\d+)(?:\.(\d+))?$/
 const DAY = /^(\d{4})-(\d\d)-(\d\d)$/
+const OF_A_CLOCK = /^([01]\d|2[0-3]):[0-5]\d/
 const MOMENT = /^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d:\d\d(?:\.\d{1,9})?)(Z|[+-]\d\d(?::?\d\d(?::\d\d)?)?)?$/
 
 export function toJson(text: string, kind: ColumnKind, zone: Zone): Read {
@@ -31,6 +33,8 @@ export function toJson(text: string, kind: ColumnKind, zone: Zone): Read {
     // `character(5)`: the spaces at its end are no part of the value
     case 'padded': return { value: text.replace(/ +$/, '') }
     case 'boolean': return { value: text === 't' || text === 'true' || text === '1' }
+    case 'flag': return text === '0' || text === '1' ? { value: text === '1' } : { lost: 'no_flag' }
+    case 'digit':
     case 'integer': return { value: wholeOrText(text) }
     case 'decimal': return DECIMAL.test(text) ? { value: shortened(text) } : { lost: 'no_number' }
     // `-$1,234.50`, as PostgreSQL writes it with the sign of the plain locale
@@ -38,7 +42,7 @@ export function toJson(text: string, kind: ColumnKind, zone: Zone): Read {
     case 'float': return float(text)
     case 'date': return DAY.test(text) && !text.startsWith('0000') ? { value: text } : { lost: 'no_day' }
     case 'time': return { value: text }
-    case 'clock': return text.startsWith('24') ? { lost: 'no_time' } : { value: text }
+    case 'clock': return text.startsWith('24') ? { lost: 'no_time' } : OF_A_CLOCK.test(text) ? { value: text } : { lost: 'no_clock' }
     case 'moment':
     case 'local_moment': return moment(text, zone)
     case 'json': return { value: exactJson(text) }
@@ -132,10 +136,10 @@ export function timeForColumn(value: string, kind: 'date' | 'moment' | 'local_mo
 }
 
 /** A value as a number with all its digits and without an exponent, or null when it is none or has more digits than a database can hold. */
-export function numberText(value: unknown): string | null {
+export function numberText(value: unknown, most = 38): string | null {
   const text = typeof value === 'number' ? withoutExponent(String(value), 40) : typeof value === 'string' ? value : ''
   const [, , whole = '', fraction = ''] = DECIMAL.exec(text) ?? []
-  return whole !== '' && whole.length + fraction.length <= 38 ? text : null
+  return whole !== '' && whole.length + fraction.length <= most ? text : null
 }
 
 /** JSON with each number as it was written: a whole number that JSON holds exactly stays one, every other number is a text. */

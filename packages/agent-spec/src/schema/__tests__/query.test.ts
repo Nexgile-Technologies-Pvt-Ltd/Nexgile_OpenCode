@@ -21,11 +21,13 @@ describe('the parameters of a query', () => {
     for (const text of [
       "select ':x'", "select 'it''s :x'", "select E'it\\'s :x'", "select e'\\\\' || ':x'", 'select "a:x"', 'select "a"":x"', 'select 1 -- :x', 'select 1 -- \' :x\n', 'select /* :x */ 1', 'select /* /* */ :x */ 1',
       'select $$ :x $$', 'select $a$ $$ :x $a$', 'select a::text', "select '1'::int", 'select a[1:n]', 'select a[m:n]', "select '2027-01-01 10:30:00'",
+      // Oracle has another way to write a text, and MySQL another one for a name
+      "select q'[it's; :x]' from dual", "select nq'!it's :x!' from dual", "select Q'(:x)' || q'{'}' || q'<:x>' from dual", 'select `a:x` from `b``;:x`',
     ]) expect({ text, names: names(text), said: said(text) }).toEqual({ text, names: [], said: [] })
   })
 
   test('behind such a part it counts again', () => {
-    for (const text of ["select ':y' || :x", "select 'it''s' || :x", "select E'\\'' || :x", "select E'\\\\' || :x", "select 'a\\' || :x", 'select "a" , :x', 'select 1 -- :y\n + :x', 'select /* /* :y */ */ :x', 'select $$ :y $$ || :x', 'select a$b$ , :x', 'select :x::text', "select type'a' , :x", 'select array[:x]'])
+    for (const text of ["select ':y' || :x", "select 'it''s' || :x", "select E'\\'' || :x", "select E'\\\\' || :x", "select 'a\\' || :x", 'select "a" , :x', 'select 1 -- :y\n + :x', 'select /* /* :y */ */ :x', 'select $$ :y $$ || :x', 'select a$b$ , :x', 'select :x::text', "select type'a' , :x", "select q'[it's]' , :x", "select seq'[a' , :x", "select 'q' , :x", 'select `:y` , :x', 'select array[:x]'])
       expect({ text, names: names(text), said: said(text) }).toEqual({ text, names: ['x'], said: [] })
   })
 
@@ -44,6 +46,7 @@ describe('the parameters of a query', () => {
     readQuery(`select ${'/* '.repeat(6_000)}`)
     readQuery(`select ${':a,'.repeat(6_000)} 1`)
     readQuery(`select ${'$a'.repeat(9_000)}`)
+    readQuery(`select ${" q'[a'".repeat(3_000)}`)
     expect(performance.now() - before).toBeLessThan(500)
   })
 })

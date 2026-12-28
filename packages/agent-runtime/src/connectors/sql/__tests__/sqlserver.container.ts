@@ -10,6 +10,7 @@ import { randomFrom } from '../../../testing/random.ts'
 import { createSqlConnector, type DatabaseLook } from '../index.ts'
 import { comparedBy } from '../sqlserver.ts'
 import { ATTACKS } from './attacks.ts'
+import { expectFortyReads } from './forty-reads.ts'
 import { expectFoundAgain, type TableOfAType } from './found-again.ts'
 import { tryMadeChecks } from './made-checks.ts'
 import { startProxy } from './proxy.ts'
@@ -80,6 +81,10 @@ describe('SQL Server', () => {
     await shop.run(`create table shop.made (id int, n int, net decimal(10, 2), c0 varchar(10), c1 nvarchar(10), yes bit, day date, at datetimeoffset); insert into shop.made values ${values}; grant select on shop.made to ${shop.reader}`)
     await expectReadsLikeAList(shop.connector, 'shop.made', made, Array.from({ length: 300 }, (_, seed) => seed))
   }, 60_000)
+
+  test('the same 40 reads as on every other database give the same rows', async () => {
+    await expectFortyReads('sqlserver', shop.connector, shop.run, (name) => shop.run(`grant select on ${name} to ${shop.reader}`))
+  }, 30_000)
 
   test('a table that a read finds is there for the look, by whatever name, and one that it does not find is not', async () => {
     const own = await openSqlServerShop(server)

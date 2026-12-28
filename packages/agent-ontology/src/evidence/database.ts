@@ -38,6 +38,8 @@ export function partsOfRead(name: string): string[] | null {
 
 /** The table that an entry means with `finance.invoices`, `invoices` or `"Größen".KUNNR`, when only the tables are known. */
 export function tableFor<T extends TableName>(written: string, tables: readonly T[], engine: DatabaseEngine): T | null {
+  const exact = tables.find((one) => placeOf(one) === written)
+  if (exact) return exact
   const fold = foldOf(engine)
   const whole = tables.filter((one) => fold(placeOf(one)) === fold(written))
   if (whole.length === 1) return whole[0]!
@@ -49,8 +51,11 @@ export function tableFor<T extends TableName>(written: string, tables: readonly 
   return named.find((one) => SCHEMAS.includes(one.schema.toLowerCase())) ?? (named.length === 1 ? named[0]! : null)
 }
 
-/** SQL Server does not tell capitals and small letters apart in a name; the Runtime writes names of PostgreSQL in quotes, so there they count. */
-const foldOf = (engine: DatabaseEngine) => (engine === 'sqlserver' ? (name: string): string => name.toLowerCase() : (name: string): string => name)
+/**
+ * SQL Server, MySQL and MariaDB do not tell capitals and small letters apart in the name of a column. The Runtime writes the names of PostgreSQL and
+ * Oracle in quotes, so there they count. A person who writes about Oracle still means `CUSTOMERS` with `customers`: nobody there writes in capitals.
+ */
+const foldOf = (engine: DatabaseEngine, isRead = false) => (engine === 'postgresql' || (engine === 'oracle' && isRead) ? (name: string): string => name : (name: string): string => name.toLowerCase())
 
 /** Asks the database where the names lead that these entries write. */
 export async function findNeeded(reader: Pick<DatabaseReader, 'find'>, needs: readonly Pick<DatabaseNeed, 'tables'>[]): Promise<Map<string, Found | null>> {
@@ -113,14 +118,14 @@ export function databaseEvidence(need: DatabaseNeed, now: DatabaseNow, entry: st
     addTable(evidence, found.column === null ? one : { ...one, columns: [...one.columns, { name: found.column }] }, table, now)
   }
   if (query?.kind === 'not_read') return { ok: false, why: query.message }
-  if (query?.kind === 'columns' && need.query) addQuery(evidence, need.query.output, query.columns, entry)
+  if (query?.kind === 'columns' && need.query) addQuery(evidence, need.query.output, query.columns, entry, now.engine)
   if (query?.kind === 'gone') evidence.missing.push({ place: QUERY, what: `something that the query of "${entry}" reads`, instead: query.message, isWhole: query.isTable })
   return { ok: true, evidence }
 }
 
 function addTable({ facts, missing, wrong }: Evidence, need: TableNeed, table: TableDescription, now: DatabaseNow): void {
   const place = placeOf(table)
-  const fold = foldOf(now.engine)
+  const fold = foldOf(now.engine, need.isRead)
   const columnFor = (name: string) => table.columns.find((one) => one.name === name) ?? table.columns.find((one) => fold(one.name) === fold(name))
   facts[place] ??= {
     what: `the ${table.kind} "${place}"`,
@@ -137,7 +142,7 @@ function addTable({ facts, missing, wrong }: Evidence, need: TableNeed, table: T
       continue
     }
     facts[own] = { what, sort: sortOfColumn(found), says: saysOfColumn(found) }
-    if (shape && !(need.isRead ? canBeRead(shape, found) : canHold(shape, found.kind))) wrong.push(neverFits(own, shape, what, found))
+    if (shape && !(need.isRead ? canBeRead(shape, found, now.engine) : canHold(shape, found))) wrong.push(neverFits(own, shape, what, found))
   }
   const areThere = (names: readonly string[]) => names.every((name) => columnFor(name))
   if (need.key && areThere(need.key)) {
@@ -153,7 +158,7 @@ function addTable({ facts, missing, wrong }: Evidence, need: TableNeed, table: T
 }
 
 /** What a read takes from the answer to its query, and no other column: with `select *`, there can be many that nobody asked for. */
-function addQuery({ facts, missing, wrong }: Evidence, output: DataSchema, columns: readonly QueryColumn[], entry: string): void {
+function addQuery({ facts, missing, wrong }: Evidence, output: DataSchema, columns: readonly QueryColumn[], entry: string, engine: DatabaseEngine): void {
   const names = columns.map(({ name }) => name)
   const taken = takenFrom(output)
   facts[QUERY] = { what: `the query of "${entry}"`, sort: 'query', names: Object.fromEntries(columns.map((one) => [one.name, sortOfColumn(one)])) }
@@ -161,7 +166,7 @@ function addQuery({ facts, missing, wrong }: Evidence, output: DataSchema, colum
     // a field that need not be there, and never was, can be meant so
     if (!found) return void missing.push({ place, what, within: QUERY, isWhole: false, ...(isNeeded ? {} : { isUnproven: true }), ...(others.length > 1 ? { instead: `Several columns could be it now: ${others.map((name) => `"${name}"`).join(', ')}.` } : {}) })
     facts[place] = { what, sort: sortOfColumn(found), says: { type: found.type } }
-    if (!canBeRead(shape, found)) wrong.push(neverFits(place, shape, what, found))
+    if (!canBeRead(shape, found, engine)) wrong.push(neverFits(place, shape, what, found))
   }
   if (taken.kind === 'first') add(`${QUERY} value`, `the first column that the query of "${entry}" gives`, taken.shape, columns[0], true)
   else {
@@ -201,29 +206,34 @@ const READ_AS: Record<string, readonly ColumnKind[]> = {
   time: ['time'],
 }
 /** A time in some zone is never only a day, and neither is one in a list. A column without a zone can hold days, as midnight. */
-const NEVER_A_DAY = /^date-time$|^datetimeoffset|with time zone|^list of |\[\]$/
+const NEVER_A_DAY = /^date-time$|^datetimeoffset|with (?:local )?time zone|^list of |\[\]$/i
+/** For these systems a "timestamp" is a time in the zone of the session, and for the others one without a zone. */
+const isMysql = (engine: DatabaseEngine): boolean => engine === 'mysql' || engine === 'mariadb'
+/** A column that can be a yes or no, or one digit: these systems have no word for the difference. */
+const IS_FLAG = /^(?:tinyint\(1\)|bit\(1\)|number\(1\))$/i
 
 /** Whether a read can make this shape of a column at all. A no is certain: each read that finds a value there fails. */
-function canBeRead(shape: DataSchema, { kind, items = 'other', type }: Pick<ColumnDescription, 'kind' | 'items' | 'type'>): boolean {
+function canBeRead(shape: DataSchema, { kind, items = 'other', type }: Pick<ColumnDescription, 'kind' | 'items' | 'type'>, engine: DatabaseEngine): boolean {
   if (kind === 'json') return true
   if (shape.type === 'array') {
     // the database says of what a list of lists is in the end
     let item = shape.items
     while (item.type === 'array') item = item.items
-    return kind === 'list' && canBeRead(item, { kind: items, type })
+    return kind === 'list' && canBeRead(item, { kind: items, type }, engine)
   }
   if (shape.type === 'object' || kind === 'list') return false
   if (kind === 'text' || kind === 'other') return shape.type !== 'boolean'
   const form = shape.type === 'string' ? (shape.format ?? 'text') : shape.type
-  return (READ_AS[form] ?? []).includes(kind) && !(form === 'date' && kind === 'moment' && NEVER_A_DAY.test(type))
+  if (IS_FLAG.test(type) && (form === 'boolean' || READ_AS[form]?.includes('integer'))) return true
+  return (READ_AS[form] ?? []).includes(kind) && !(form === 'date' && kind === 'moment' && (NEVER_A_DAY.test(type) || (isMysql(engine) && /^timestamp\b/i.test(type))))
 }
 
 /** Whether a column of this kind could hold what an object says about it. A query can turn a time into a day, so only what is far off is a no. */
-function canHold(shape: DataSchema, kind: ColumnKind): boolean {
+function canHold(shape: DataSchema, { kind, type }: Pick<ColumnDescription, 'kind' | 'type'>): boolean {
   if (kind === 'other' || kind === 'json' || kind === 'text') return shape.type !== 'array' || kind !== 'text'
   if (kind === 'list') return shape.type === 'array'
   if (shape.type === 'string') return shape.format !== 'decimal' || kind === 'decimal' || kind === 'integer'
-  if (shape.type === 'integer') return kind === 'integer' || kind === 'decimal'
+  if (shape.type === 'integer') return kind === 'integer' || kind === 'decimal' || IS_FLAG.test(type)
   if (shape.type === 'boolean') return kind === 'boolean' || kind === 'integer'
   return false
 }

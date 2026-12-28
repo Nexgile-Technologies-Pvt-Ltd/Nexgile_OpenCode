@@ -9,6 +9,7 @@
  */
 import { parseArgs } from 'node:util'
 import { stringify } from 'yaml'
+import type { ConnectionTest } from '@nexgile/agent-runtime/connectors/sql'
 import type { JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { ReadSchema, fitData, pathText, type Read } from '@nexgile/agent-spec/schema'
 import { checkPlace, placesOfRead } from '@nexgile/agent-spec/places'
@@ -27,7 +28,8 @@ const USAGE = `Usage: try-read --connection <file> [--tool <name> | --read <file
                        For SharePoint "kind: sharepoint" and "settings:" as in docs/agents/sharepoint.md, and as the
                        secret an access token of the person who reads
   --tool <name>        Everything about one tool of an MCP server. Without it, all tools are named with their digests
-  --read <file>        A read of a package, such as ontology/reads/order.yaml. Without it, only the connection is checked
+  --read <file>        A read of a package, such as ontology/reads/order.yaml. Without it, only the connection is tested. The
+                       test of a database tries to make a table, which has to be refused
   --input <json>       The input of the read, such as '{"orderId":"A-1"}'
   --for <person>       In the name of this person, such as mia@example.com. For databases only`
 
@@ -112,6 +114,7 @@ function databaseIn({ kind, connector }: Opened<'sql'>, options: Options, output
     forPerson: options.for,
     connector,
     async look() {
+      if (options.read === undefined) return sayTest(await connector.test('', 'connection'), output)
       const account = await connector.inspect('', 'connection')
       if (!account.ok) {
         output.err(`${account.message} (${account.code})`)
@@ -124,6 +127,17 @@ function databaseIn({ kind, connector }: Opened<'sql'>, options: Options, output
       return refusal === null
     },
   }
+}
+
+const STATES = { yes: 'yes', no: 'NO', not_tested: '-' } as const
+
+/** One line for each question, so that it is known where to look: the network, the certificate, the account or its rights. */
+function sayTest({ ok, version, warnings, steps, code, message }: ConnectionTest, output: Output): boolean {
+  if (version !== null) output.err(`Connected: ${version}.`)
+  for (const warning of warnings) output.err(`Look at this: ${warning}`)
+  if (message !== undefined) output.err(`${message} (${code})`)
+  for (const step of steps) output.err(`${STATES[step.state].padEnd(3)} ${step.message}${step.code === undefined ? '' : ` (${step.code})`}`)
+  return ok
 }
 
 function serviceIn({ kind, connector }: Opened<'http'>, options: Options, output: Output): Tried {
