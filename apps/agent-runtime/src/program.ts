@@ -13,7 +13,8 @@ import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { Identities, tellKeyEnds } from '@nexgile/agent-runtime/identity'
 import { checkKeys } from '@nexgile/agent-runtime/keys'
 import { PageDesk, StoredPages } from '@nexgile/agent-runtime/knowledge'
-import { KeptSecrets } from '@nexgile/agent-runtime/secrets'
+import { azureTokens } from '@nexgile/agent-runtime/models'
+import { KeptSecrets, localSecrets } from '@nexgile/agent-runtime/secrets'
 import { SignsOfLife } from '@nexgile/agent-runtime/signs'
 import { tellsOfHarm } from '@nexgile/agent-runtime/people'
 import { StoredStops } from '@nexgile/agent-runtime/stops'
@@ -367,10 +368,12 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const code = new CodeDesk({ store, clock, record, content, stops, boxes: settings.boxes && new RemoteBoxes({ ...settings.boxes, fetch: network.fetch }), isHere: (area) => hasFeature(settings, area, 'sealed_box') })
     const releases = createReleases({ settings, areaSettings, store, clock, code, inTest: options.inTest, onChange: () => search.ring(), accounts: (tx, pkg) => readyConnections.needsIn(tx, pkg) }, closing.signal)
     const tape = recording && new Tape({ store, files, log, path: tapeIn(recording.folder), play })
-    const vendors = await createModels({ settings, areaSettings, env, network, store, stops, releases, clock, machineClock, log })
-    const modelTests = createModelTests({ settings, areaSettings, env, network, store, stops, clock, machineClock, log })
+    // one for all, so that an identity is asked for a token once
+    const azure = azureTokens({ fetch: network.fetch, own: localSecrets(env, settings.folder), now: () => machineClock.now(), env })
+    const vendors = await createModels({ settings, areaSettings, env, network, azure, store, stops, releases, clock, machineClock, log })
+    const modelTests = createModelTests({ settings, areaSettings, env, network, azure, store, stops, clock, machineClock, log })
     const models = tape?.models(vendors) ?? options.aroundModels?.(vendors) ?? vendors
-    const search = createSearch({ settings, areaSettings, env, network, store, releases, stops, policyOf, meanings, labelsOf: labelsOfAgents(releases), outside: companyChecks.outside, clock, machineClock, log }, options.search)
+    const search = createSearch({ settings, areaSettings, env, network, azure, store, releases, stops, policyOf, meanings, labelsOf: labelsOfAgents(releases), outside: companyChecks.outside, clock, machineClock, log }, options.search)
     const knowledge = createKnowledge({ settings, store, files, search, releases, stops, clock, log })
     const personAccess = createPersonAccess({ settings, store, network, secrets, questions, clock })
     const areaAccess = createAreaAccess({ settings, store, network, secrets, clock })

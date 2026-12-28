@@ -4,7 +4,7 @@
  */
 import { type PartName, partsFor, type SecretPart, type SignsIn } from '@nexgile/agent-connectors/secrets'
 import { CallFailure } from '../../failure.ts'
-import { type Certificate, certificateIn, certificatesIn, holdsKey, privateKeyIn, type PrivateKey, UnusableKey } from './keys.ts'
+import { type Certificate, certificateIn, certificatesIn, holdsKey, privateKeyIn, type PrivateKey, UnusableKey } from '../../../secrets/keys.ts'
 
 /** The parts by name, and `undefined` for one that is not there. */
 export type Parts = Partial<Record<PartName, string>>

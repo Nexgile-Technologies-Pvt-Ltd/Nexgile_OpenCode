@@ -16,6 +16,10 @@
  *   request), `Message` in the reference of Bedrock's API (20 of 3.75 MB, in the messages of the user) and
  *   `developers.openai.com/api/docs/guides/images-vision`. The smallest number of each holds for all here.
  *
+ * - Azure and Google Vertex with the models of other makers (`placeRefuses`), read on 28 December 2026: `learn.microsoft.com/azure/foundry/foundry-models/how-to/configure-entra-id`,
+ *   `platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai` (no `model` in the body, and `anthropic_version` in it), Mistral's reference of `chat/completions`
+ *   (an id of a call has nine letters and digits, and a field that it does not know is an error), and Google's for models as a service (`maker/model`, `max_tokens`).
+ *
  * The list is not complete, and a vendor can change it. The one proof is a request to the real vendor.
  */
 import type { Context } from '@earendil-works/pi-ai'
@@ -31,6 +35,38 @@ const isBlank = (value: unknown): boolean => typeof value !== 'string' || value.
 /** What this vendor would say to the request, or an empty list when it takes it. */
 export function vendorRefuses(shape: VendorShape, body: Record<string, unknown>, { isAzure = false, model = String(body.model) }: { isAzure?: boolean; model?: string } = {}): string[] {
   return [...valueFaults(shape, body, model), ...requestFaults(shape, body, isAzure), ...pictureFaults(picturesIn(shape, body))]
+}
+
+/** What a cloud says to a request that is right for the maker of the model and not for the place where it runs. */
+export function placeRefuses({ path, headers, body }: { path: string; headers: Record<string, string | string[] | undefined>; body: Loose }): string[] {
+  const has = (name: string): boolean => headers[name] !== undefined
+  const faults: string[] = []
+  const not = (names: string[], why: string) => faults.push(...names.filter((name) => name in body).map((name) => `${name}: ${why}`))
+  if (path.startsWith('/openai/') || path.startsWith('/anthropic/')) {
+    // whether it is a good one, `azure-identity.ts` knows
+    const isToken = String(headers.authorization ?? '').startsWith('Bearer ')
+    if (isToken === (has('api-key') || has('x-api-key'))) faults.push('Access denied due to invalid subscription key or wrong API endpoint.')
+    if (path.includes('/chat/completions')) not(['store'], 'Unrecognized request argument supplied')
+  }
+  if (path.startsWith('/anthropic/') || path.includes('/publishers/anthropic/')) {
+    not(['betas'], 'Extra inputs are not permitted')
+    if (has('anthropic-beta')) faults.push('Unexpected value(s) for the `anthropic-beta` header')
+  }
+  if (!path.startsWith('/v1/projects/')) return faults
+  if (has('x-goog-api-key') || has('x-api-key') || headers.authorization !== 'Bearer made-up-google-token') faults.push('Request had invalid authentication credentials.')
+  if (path.includes('/publishers/anthropic/')) {
+    not(['model'], 'Extra inputs are not permitted')
+    if (body.anthropic_version !== 'vertex-2023-10-16') faults.push('anthropic_version: Field required')
+  } else if (path.endsWith(':streamRawPredict')) {
+    not(['stream_options', 'store', 'max_completion_tokens', 'prompt_cache_key'], 'Extra inputs are not permitted')
+    if (typeof body.model !== 'string' || /[/@]/.test(body.model)) faults.push('model: is the name alone')
+    const ids = listOf(body.messages).flatMap(({ tool_calls: calls, tool_call_id: id }) => [...listOf(calls).map((one) => one.id), ...(id === undefined ? [] : [id])])
+    faults.push(...ids.filter((id) => !/^[a-zA-Z0-9]{9}$/.test(String(id))).map((id) => `Tool call id was ${String(id)} but must be a-z, A-Z, 0-9, with a length of 9.`))
+  } else if (path.endsWith('/chat/completions')) {
+    not(['store', 'max_completion_tokens'], 'Unknown name')
+    if (typeof body.model !== 'string' || !/^[a-z0-9-]+\/[^/]+$/.test(body.model)) faults.push('model: is "maker/model"')
+  }
+  return faults
 }
 
 const MOST_PICTURES = 20

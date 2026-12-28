@@ -9,7 +9,7 @@ import type { Fetch } from '../../../http/index.ts'
 import { CallFailure, networkFailure } from '../../failure.ts'
 import type { HttpSettings } from '../settings.ts'
 import { digestOf } from '../tokens.ts'
-import type { Certificate } from './keys.ts'
+import type { Certificate } from '../../../secrets/keys.ts'
 
 const ASK_WITHIN_MS = 10_000
 /** After so long without a write, a certificate may have been taken back meanwhile. */

@@ -13,7 +13,8 @@ export const keyPlace = z.union(
 )
 
 const isLoopback = (host: string): boolean => host === 'localhost' || host === '[::1]' || /^127(\.\d{1,3}){3}$/.test(host)
-const address = (example: string) =>
+/** Where a token or a secret of the installation goes. */
+export const secretAddress = (example: string) =>
   z
     .string()
     .max(2000)
@@ -27,23 +28,27 @@ const line = z.string().min(1).max(500).regex(/^\S+$/, 'use one word without spa
 /** Where a sign-in method of Vault is mounted, such as `approle` or `clusters/west`. */
 const mount = z.string().max(200).regex(/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/, 'use a path without "auth/" and without a slash at its ends')
 
-/** Who the program is in Azure. `machine`: the managed identity of the machine. */
+/** Who the program is in Azure. `machine`: the managed identity of the machine, the app or the container. */
 export const azureAccess = z.union(
   [
     z.literal('machine'),
+    /** One of several identities that the machine has, by its client id. */
+    z.strictObject({ identity: line }),
     z.strictObject({ tenant: line, clientId: line, secret: keyPlace }),
+    /** The certificate of the client with its key, as PEM. `password`: for a key that is locked with one. */
+    z.strictObject({ tenant: line, clientId: line, certificate: keyPlace, password: keyPlace.optional() }),
     /** The identity that Kubernetes gives to the pod. */
     z.strictObject({ tenant: line, clientId: line, tokenFile: z.string().min(1).max(4096) }),
   ],
-  { error: 'use machine, { tenant: …, clientId: …, secret: … } or { tenant: …, clientId: …, tokenFile: … }' },
+  { error: 'use machine, { identity: … } for one of several identities of the machine, or { tenant: …, clientId: … } with a secret, a certificate or a tokenFile' },
 )
 export type AzureAccess = z.output<typeof azureAccess>
-export const azureSignIn = address('https://login.microsoftonline.com').default('https://login.microsoftonline.com')
+export const azureSignIn = secretAddress('https://login.microsoftonline.com').default('https://login.microsoftonline.com')
 
 export const secretServicesSettings = z.strictObject({
   vault: z
     .strictObject({
-      address: address('https://vault.example.com:8200'),
+      address: secretAddress('https://vault.example.com:8200'),
       namespace: line.optional(),
       access: z.union(
         [
@@ -60,19 +65,19 @@ export const secretServicesSettings = z.strictObject({
     .strictObject({
       region: z.string().regex(/^[a-z]{2}(-[a-z]+)+-\d$/, 'use the name of an AWS region, such as eu-central-1'),
       /** Only for a private endpoint; else the region says it. */
-      address: address('https://secretsmanager.eu-central-1.amazonaws.com').optional(),
+      address: secretAddress('https://secretsmanager.eu-central-1.amazonaws.com').optional(),
       /** `machine`: what the machine has already, such as the role of its container. Nothing is stored. */
       access: z.union([z.literal('machine'), z.strictObject({ accessKeyId: keyPlace, secretAccessKey: keyPlace, sessionToken: keyPlace.optional() })], { error: 'use machine, or { accessKeyId: …, secretAccessKey: … }' }),
     })
     .optional(),
   azure: z
     .strictObject({
-      address: address('https://acme-agents.vault.azure.net'),
+      address: secretAddress('https://acme-agents.vault.azure.net'),
       /** `machine`: the managed identity of the machine. */
       access: azureAccess,
       /** Other clouds of Azure have others. */
       signInAddress: azureSignIn,
-      audience: address('https://vault.azure.net').default('https://vault.azure.net'),
+      audience: secretAddress('https://vault.azure.net').default('https://vault.azure.net'),
     })
     .optional(),
 })

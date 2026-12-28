@@ -12,9 +12,10 @@ import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
 import { pause } from '../clock/index.ts'
 import type { Clock, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelRequest, ModelTry, ModelUsage, ModelWatch, PassedOverReason, Stops } from '../contracts/index.ts'
 import type { Network } from '../http/index.ts'
+import { azureTokens, type AzureTokens } from './azure.ts'
 import { type Chosen, nameOf, type NextChosen, placeOf, seesPictures } from './chosen.ts'
 import { compare, highest, sum } from './decimal.ts'
-import { failureOf, MAY_PASS, retryAfterOf, sentenceFor } from './failures.ts'
+import { failureOf, MAY_PASS, retryAfterOf, sentenceFor, withAnswer } from './failures.ts'
 import { googleAccess, GoogleAccessProblem, type GoogleAccess } from './google-access.ts'
 import { beginningOf, leastInputTokens, mostInputTokens, mostOutputTokens, pictureTokensOf } from './highest-use.ts'
 import { type AboutCall, aboutCall, askInTurn, type AwayOfList } from './in-turn.ts'
@@ -24,8 +25,9 @@ import { listedModel, type ListedModel } from './price-list.ts'
 import { costOf, highestCostOf, type ModelPrices } from './prices.ts'
 import { withoutPictures, withoutQuestion } from './repeated.ts'
 import { SecretMissing, type SecretSource } from '../secrets/local.ts'
+import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { withoutMasked, withoutSecrets } from '../secrets/without.ts'
-import { type ConnectionSettings, labelsInWords, lacksLabels, ownPrices, type ModelChoice, type ModelSettings, reportValuesOf, SLOW_AFTER_SECONDS } from './settings.ts'
+import { type ConnectionSettings, labelsInWords, lacksLabels, newWay, ownPrices, type ModelChoice, type ModelSettings, reportValuesOf, SLOW_AFTER_SECONDS } from './settings.ts'
 import { digestOfTest } from './test-of.ts'
 import { knownLeftOut, leftOutOf, type ModelValues, refusedValue, valuesOf, without } from './values.ts'
 import { type ModelStates, statesInMemory } from './states.ts'
@@ -64,6 +66,9 @@ export interface ModelClientParts {
   tell(notice: ModelNotice): Promise<void>
   clock: Clock
   google?: GoogleAccess
+  azure?: AzureTokens
+  /** Whether the area has the part `models`, with which some ways to a model came. Without it, every area has it. */
+  hasNewWays?(areaId: string): boolean
   /** Between 0 and 1. Only a test gives another one. */
   random?(): number
 }
@@ -109,12 +114,13 @@ interface Asking {
 export async function pricesFor(connection: ConnectionSettings, choice: ModelChoice): Promise<{ listed: ListedModel | null; prices: ModelPrices | null }> {
   // the model on this machine writes nothing, and nobody sends a bill for it
   if (connection.kind === 'on-this-machine') return { listed: null, prices: null }
-  const listed = await listedModel(connection, choice.knownAs ?? choice.model)
+  const listed = await listedModel(connection, choice.knownAs ?? choice.model, choice.model)
   return { listed, prices: ownPrices(choice) ?? listed?.prices ?? null }
 }
 
 export function createModelClient(parts: ModelClientParts): ModelClient {
   const google = parts.google ?? googleAccess({ fetch: parts.network.fetch, clock: parts.clock })
+  const azure = parts.azure ?? azureTokens({ fetch: parts.network.fetch, own: parts.secrets, now: () => parts.clock.now() })
   const random = parts.random ?? Math.random
   const general = new Map<string, number>()
   /** The models whose last calls all failed with something that may pass: since when, and who heard of it. */
@@ -291,7 +297,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
 
   /** One question to one vendor. A value that its model does not take is left out, and the question is asked at once without it. */
   async function ask(request: ModelRequest, chosen: Chosen, tries: ModelTry[], about: AboutCall, asking: Asking): Promise<ModelAnswer> {
-    const known = [...knownLeftOut(chosen.connection.kind, chosen.choice, chosen.listed), ...(refused.get(keyOf(chosen)) ?? [])]
+    const known = [...knownLeftOut(chosen.connection, chosen.choice, chosen.listed), ...(refused.get(keyOf(chosen)) ?? [])]
     const learned: LeftOutValue[] = []
     const hasPictures = sees(chosen) && request.messages.some(message => sentPictures(message).length > 0)
     let isBlind = !hasPictures
@@ -330,9 +336,10 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const ended = new AbortController()
     const both = AbortSignal.any([ended.signal, ...(signal ? [signal] : []), ...(reader ? [reader.enough] : [])])
     const seen: { status: number | null; retryAfterMs: number | null; networkError: string | null; tooLarge: string | null } = { status: null, retryAfterMs: null, networkError: null, tooLarge: null }
-    const fail = async (code: ModelFailure, said: string, usage: ModelUsage | null = null, repeatsQuestion = false): Promise<Failed> => {
-      const answer = failed(code, chosen, said, tries, usage, seen.retryAfterMs)
-      about.forOperators = repeatsQuestion ? `${sentenceFor(code, placeOf(chosen), '')} Its answer repeats a part of the question, so it is not shown here.` : answer.message
+    /** `why`: a sentence that says more than the usual one for this code. */
+    const fail = async (code: ModelFailure, said: string, usage: ModelUsage | null = null, repeatsQuestion = false, why: string | null = null): Promise<Failed> => {
+      const answer = { ...failed(code, chosen, said, tries, usage, seen.retryAfterMs), ...(why !== null && { message: withAnswer(why, said) }) }
+      about.forOperators = repeatsQuestion ? `${why ?? sentenceFor(code, placeOf(chosen), '')} Its answer repeats a part of the question, so it is not shown here.` : answer.message
       if (code === 'model_gone' || code === 'not_allowed' || code === 'not_set_up') {
         await tell({ areaId: request.areaId, code, about: placeOf(chosen), message: about.forOperators })
       }
@@ -340,11 +347,15 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     }
     const record = (failure: ModelFailure | null) => tries.push({ connection: chosen.connectionId, model: chosen.choice.model, failure })
 
+    const way = parts.hasNewWays?.(request.areaId) === false ? newWay(chosen.connection, chosen.choice.model) : null
+    if (way !== null) return fail('not_set_up', `It ${way}, a new part of the models that is off in this area. The settings file switches it on: "features: [models]".`)
+
     let vendor: VendorCall
     try {
       vendor = await vendorCall(chosen.connectionId, chosen.connection, chosen.choice, chosen.listed, {
         secrets: parts.secrets,
         google,
+        azure,
         signal: both,
         fetch: async (input, init) => {
           try {
@@ -369,10 +380,17 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
         record(code)
         return fail(code, error.message)
       }
+      if (error instanceof SecretUnreadable) {
+        // whoever gives the tokens is away: that passes, as when the vendor itself is
+        const isAway = error.code === 'away'
+        const code = isAway ? 'server_error' : 'not_allowed'
+        const { connection, model } = placeOf(chosen)
+        record(code)
+        return fail(code, '', null, false, `The model "${model}" of the connection "${connection}" cannot be asked${isAway ? ' now' : ''}: ${error.message}`)
+      }
       throw error
     }
 
-    const secrets = [...vendor.secrets, ...parts.network.secrets]
     const counted = { usage: 'none' as 'none' | 'input' | 'all', version: null as string | null }
     let pieces = 0
     let late: 'first' | 'next' | null = null
@@ -438,6 +456,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     }
 
     const said = seen.tooLarge ?? [withoutPiece(answer.errorMessage ?? ''), seen.networkError ?? ''].filter(one => one !== '').join(' ')
+    // one more can have come on the way
+    const secrets = [...vendor.secrets, ...parts.network.secrets]
     const text = withoutMasked(withoutSecrets(isBlind ? said : withoutPictures(said), secrets), secrets)
     // A word of a customer, such as "expired", does not say why the vendor said no
     const own = withoutQuestion(text, request)
@@ -455,10 +475,12 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
               stopReason: answer.rawStopReason ?? null,
               begun: pieces > 0 && (answer.content.length > 0 || counted.usage !== 'none'),
             })
-    record(code)
+    const repair = pieces === 0 && late === null ? (vendor.repair?.(seen.status, own.words) ?? null) : null
+    record(repair?.code ?? code)
     about.isSilent = late === 'first'
     about.isSlow = late === 'first' && slowAfter !== undefined
     about.said = own.words
+    if (repair) return fail(repair.code, repair.isLikely ? text : '', null, repair.isLikely && own.repeats, repair.message)
     const within = late === 'first' ? firstWithin : chosen.connection.nextPieceWithin
     // The vendor did work as soon as it sent a piece of an answer, and it may count that work
     const paid = code === 'broken_answer' || (code === 'filtered' && pieces > 0)
@@ -531,7 +553,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     // it makes vectors and writes nothing; the settings refuse it for any other role
     if (connection.kind === 'on-this-machine') return null
     const { listed, prices } = await pricesFor(connection, choice)
-    return { connectionId: choice.connection, connection, choice, listed, prices, values: valuesOf(choice, connection.kind, request) }
+    return { connectionId: choice.connection, connection, choice, listed, prices, values: valuesOf(choice, connection, request) }
   }
 
   /** The reserve model of the area, when this release may use it in place of `main`. */

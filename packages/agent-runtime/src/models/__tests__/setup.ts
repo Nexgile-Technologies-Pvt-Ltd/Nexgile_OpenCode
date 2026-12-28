@@ -8,8 +8,15 @@ import { localSecrets } from '../../secrets/local.ts'
 /** Every made-up key holds this text. No output may. */
 export const MARKER = 'MARKER-5f1e9c'
 
-export const KINDS = ['chat', 'responses', 'anthropic', 'azure', 'bedrock', 'bedrock-keys', 'vertex'] as const
+export const KINDS = ['chat', 'responses', 'anthropic', 'azure', 'azure-token', 'azure-chat', 'azure-claude', 'bedrock', 'bedrock-keys', 'vertex', 'vertex-claude', 'vertex-mistral', 'vertex-llama'] as const
 export type Kind = (typeof KINDS)[number]
+
+/** At Google, the maker of a model stands in its name, and says which form its requests have. */
+export const modelAt = (kind: string, name = 'made-up-1'): string => {
+  const maker = { 'vertex-claude': 'anthropic', 'vertex-mistral': 'mistralai', 'vertex-llama': 'meta' }[kind]
+  return maker === undefined ? name : `${maker}/${name}`
+}
+export const isClaudeKind = (kind: string): boolean => kind === 'anthropic' || kind.endsWith('-claude')
 
 const googleKey = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } })
 
@@ -21,6 +28,7 @@ export function madeUpEnv(vendors: MadeUpVendors): Record<string, string> {
     CHAT_KEY: `sk-${MARKER}-chat`,
     CLAUDE_KEY: `sk-ant-${MARKER}-claude`,
     AZURE_KEY: `${MARKER}-azure`,
+    AZURE_SECRET: `${MARKER}-client`,
     BEDROCK_KEY: `${MARKER}-bedrock`,
     AWS_ID: `AKIA${MARKER}`,
     AWS_SECRET: `${MARKER}/aws+secret=`,
@@ -35,14 +43,21 @@ export function madeUpEnv(vendors: MadeUpVendors): Record<string, string> {
 
 export function connections(vendors: MadeUpVendors): Record<Kind, Record<string, unknown>> {
   const { address } = vendors
+  const google = { kind: 'google-vertex', project: 'made-up-project', location: 'europe-west4', address, access: { serviceAccount: { env: 'GOOGLE_ACCOUNT' } } }
   return {
     chat: { kind: 'openai-compatible', address: `${address}/v1`, key: { env: 'CHAT_KEY' } },
     responses: { kind: 'openai-compatible', address: `${address}/v1`, api: 'responses', key: { env: 'CHAT_KEY' } },
     anthropic: { kind: 'anthropic', address, key: { env: 'CLAUDE_KEY' } },
     azure: { kind: 'azure-openai', address: `${address}/openai/v1`, key: { env: 'AZURE_KEY' } },
+    'azure-token': { kind: 'azure-openai', address, access: { tenant: 'made-up-tenant', clientId: 'made-up-client', secret: { env: 'AZURE_SECRET' } }, signInAddress: `${address}/token` },
+    'azure-chat': { kind: 'azure-openai', address, api: 'chat', key: { env: 'AZURE_KEY' } },
+    'azure-claude': { kind: 'azure-openai', address: `${address}/anthropic`, api: 'messages', key: { env: 'AZURE_KEY' } },
     bedrock: { kind: 'amazon-bedrock', region: 'eu-central-1', address, access: { key: { env: 'BEDROCK_KEY' } } },
     'bedrock-keys': { kind: 'amazon-bedrock', region: 'eu-central-1', address, access: { accessKeyId: { env: 'AWS_ID' }, secretAccessKey: { env: 'AWS_SECRET' } } },
-    vertex: { kind: 'google-vertex', project: 'made-up-project', location: 'europe-west4', address, access: { serviceAccount: { env: 'GOOGLE_ACCOUNT' } } },
+    vertex: google,
+    'vertex-claude': google,
+    'vertex-mistral': google,
+    'vertex-llama': google,
   }
 }
 
@@ -81,10 +96,10 @@ export interface Made {
 export function makeClient(
   vendors: MadeUpVendors,
   settings: ModelSettings | (() => ModelSettings),
-  more: { reserveTested?: ModelClientParts['reserveTested']; stop?: (question: StopQuestion) => Stop | null } & Partial<Pick<ModelClientParts, 'secrets' | 'network' | 'tell' | 'stops' | 'states'>> = {},
+  more: { reserveTested?: ModelClientParts['reserveTested']; stop?: (question: StopQuestion) => Stop | null } & Partial<Pick<ModelClientParts, 'secrets' | 'network' | 'tell' | 'stops' | 'states' | 'azure' | 'hasNewWays'>> & { clock?: ReturnType<typeof quickClock> } = {},
 ): Made {
   const notices: ModelNotice[] = []
-  const clock = quickClock()
+  const clock = more.clock ?? quickClock()
   const env = madeUpEnv(vendors)
   const client = createModelClient({
     settings: typeof settings === 'function' ? settings : () => settings,
@@ -96,6 +111,8 @@ export function makeClient(
     clock,
     random: () => 0.5,
     ...(more.states && { states: more.states }),
+    ...(more.azure && { azure: more.azure }),
+    ...(more.hasNewWays && { hasNewWays: more.hasNewWays }),
   })
   return { client, notices, clock, env }
 }

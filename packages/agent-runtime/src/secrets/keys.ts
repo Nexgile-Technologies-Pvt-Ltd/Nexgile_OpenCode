@@ -1,6 +1,10 @@
 /** Private keys and certificates, in each form in which a company gets one: PEM, a JSON Web Key, or the key file of a cloud. Nothing here says in a message what stands in one. */
-import { createHash, createPrivateKey, type KeyObject, X509Certificate } from 'node:crypto'
-import type { SignedTokenSettings } from './settings.ts'
+import { constants, createHash, createPrivateKey, type KeyObject, sign, X509Certificate } from 'node:crypto'
+
+/** The algorithms with which the Runtime signs (RFC 7518). */
+export type SigningAlgorithm = 'RS256' | 'PS256' | 'ES256'
+/** How a token names the certificate of its key (RFC 7515). */
+export type CertificateName = 'x5t' | 'x5t#S256' | 'x5c'
 
 /** Why a key or a certificate cannot be used, for whoever has to give another one. */
 export class UnusableKey extends Error {
@@ -61,7 +65,7 @@ function jsonOf(text: string): Record<string, unknown> | undefined {
 }
 
 /** Whether this algorithm can sign with this key. A key that is too short is refused by the service later, with less to read. */
-export function checkFits({ asymmetricKeyType: type, asymmetricKeyDetails: about }: KeyObject, algorithm: SignedTokenSettings['algorithm']): void {
+export function checkFits({ asymmetricKeyType: type, asymmetricKeyDetails: about }: KeyObject, algorithm: SigningAlgorithm): void {
   if (algorithm === 'ES256') {
     if (type !== 'ec' || !['prime256v1', 'P-256'].includes(about?.namedCurve ?? '')) throw new UnusableKey(`is no key for ES256, which needs one of the curve P-256`)
   } else if (type !== 'rsa') throw new UnusableKey(`is no key for ${algorithm}, which needs one of RSA`)
@@ -112,7 +116,24 @@ export function certificateIn(text: string, { keyText = text, password }: { keyT
 export const endOf = (chain: readonly X509Certificate[]): Date => new Date(Math.min(...chain.map((one) => Date.parse(one.validTo))))
 
 /** How a token names the certificate of its key (RFC 7515, 4.1.6 to 4.1.8). */
-export function certificateHead(as: NonNullable<SignedTokenSettings['certificate_as']>, chain: readonly X509Certificate[]): Record<string, string | string[]> {
+export function certificateHead(as: CertificateName, chain: readonly X509Certificate[]): Record<string, string | string[]> {
   if (as === 'x5c') return { x5c: chain.map((one) => one.raw.toString('base64')) }
   return { [as]: createHash(as === 'x5t' ? 'sha1' : 'sha256').update(chain[0]!.raw).digest('base64url') }
+}
+
+export function signatureOf(algorithm: SigningAlgorithm, text: string, key: KeyObject): Buffer {
+  const data = Buffer.from(text)
+  switch (algorithm) {
+    case 'RS256': return sign('sha256', data, key)
+    case 'PS256': return sign('sha256', data, { key, padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: 32 })
+    // the two numbers one after the other, and not the form of a certificate
+    case 'ES256': return sign('sha256', data, { key, dsaEncoding: 'ieee-p1363' })
+  }
+}
+
+/** Head and body of a JSON Web Token with their signature (RFC 7519). */
+export function signedJwt(algorithm: SigningAlgorithm, head: object, body: object, key: KeyObject): string {
+  const encoded = (value: object): string => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const text = `${encoded({ alg: algorithm, typ: 'JWT', ...head })}.${encoded(body)}`
+  return `${text}.${signatureOf(algorithm, text, key).toString('base64url')}`
 }

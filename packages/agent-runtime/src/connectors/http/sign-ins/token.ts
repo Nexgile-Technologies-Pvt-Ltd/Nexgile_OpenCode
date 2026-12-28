@@ -1,13 +1,11 @@
 /** JSON Web Tokens that the Runtime signs with a key of the connection (RFC 7519, RFC 7518). A token is made for one request, and its number is never used again. */
-import { constants, type KeyObject, randomUUID, sign, type X509Certificate } from 'node:crypto'
+import { randomUUID, type X509Certificate } from 'node:crypto'
 import { CallFailure } from '../../failure.ts'
-import { certificateHead, checkFits, type PrivateKey, UnusableKey } from './keys.ts'
+import { certificateHead, checkFits, type PrivateKey, signedJwt, UnusableKey } from '../../../secrets/keys.ts'
 import { type SignedTokenSettings, USUAL_TOKEN_SECONDS } from './settings.ts'
 
 /** A token begins a little in the past, so that a system whose clock is behind takes it too. */
 const BEFORE_S = 30
-
-const encoded = (value: object): string => Buffer.from(JSON.stringify(value)).toString('base64url')
 
 export interface Claims {
   issuer?: string | undefined
@@ -25,7 +23,7 @@ export function signedToken(settings: SignedTokenSettings, { key, id, owner, cha
     throw error
   }
   const begin = Math.floor(now.getTime() / 1000) - BEFORE_S
-  const head = { alg: algorithm, typ: 'JWT', ...(key_id !== undefined && { kid: key_id }), ...(as !== undefined && certificateHead(as, chain)) }
+  const head = { ...(key_id !== undefined && { kid: key_id }), ...(as !== undefined && certificateHead(as, chain)) }
   const body = {
     ...claims,
     ...(issuer !== undefined && { iss: issuer }),
@@ -36,16 +34,5 @@ export function signedToken(settings: SignedTokenSettings, { key, id, owner, cha
     nbf: begin,
     exp: begin + seconds,
   }
-  const text = `${encoded(head)}.${encoded(body)}`
-  return `${text}.${signatureOf(algorithm, text, key).toString('base64url')}`
-}
-
-export function signatureOf(algorithm: SignedTokenSettings['algorithm'], text: string, key: KeyObject): Buffer {
-  const data = Buffer.from(text)
-  switch (algorithm) {
-    case 'RS256': return sign('sha256', data, key)
-    case 'PS256': return sign('sha256', data, { key, padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: 32 })
-    // the two numbers one after the other, and not the form of a certificate
-    case 'ES256': return sign('sha256', data, { key, dsaEncoding: 'ieee-p1363' })
-  }
+  return signedJwt(algorithm, head, body, key)
 }

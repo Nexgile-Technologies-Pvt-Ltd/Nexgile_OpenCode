@@ -3,10 +3,11 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { Clock, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
 import { NetworkProblem, openNetwork, type Network } from '@nexgile/agent-runtime/http'
-import { askOne, createModelClient, localSecrets, ModelTests, SecretMissing, tellOperators, statesInStore, type KeyPlace, type ModelStates, type SecretSource } from '@nexgile/agent-runtime/models'
+import { askOne, type AzureTokens, createModelClient, localSecrets, ModelTests, SecretMissing, tellOperators, statesInStore, type KeyPlace, type ModelStates, type SecretSource } from '@nexgile/agent-runtime/models'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
+import { hasFeature } from './features.ts'
 import type { Log } from './log.ts'
 import { SettingsError, type Settings } from './settings.ts'
 
@@ -52,6 +53,7 @@ interface ModelsBase {
   areaSettings: AreaSettingsNow
   env: Environment
   network: Network
+  azure: AzureTokens
   store: Store
   stops: Stops
   releases: Pick<StoredReleases, 'reserveTested'>
@@ -65,30 +67,32 @@ const statesOf = ({ store, log }: Pick<ModelsBase, 'store' | 'log'>): ModelState
   statesInStore({ store, say: (error) => log.warn('model_states_failed', { error: (error as Error).message, says: 'What is known of models that are away could not be read or written. This copy of the program remembers for itself until it can.' }) })
 
 export async function createModels(base: ModelsBase): Promise<ModelClient> {
-  const { settings, areaSettings, env, network, store, stops, releases, clock, machineClock, log } = base
+  const { settings, areaSettings, env, network, azure, store, stops, releases, clock, machineClock, log } = base
   const secrets = localSecrets(env, settings.folder)
   await warnOfMissing(settings, secrets, log)
   return createModelClient({
     settings: async ({ areaId, runId }) => ({ ...settings.models, areas: { [areaId]: await areaSettings.ofRun(areaId, runId, 'models') } }),
     secrets,
     network,
+    azure,
     reserveTested: (question) => releases.reserveTested(question),
     states: statesOf(base),
     stops,
     tell: tellOperators({ store, clock }),
     clock: machineClock,
+    hasNewWays: (area) => hasFeature(settings, area, 'models'),
   })
 }
 
 /** The tests of the models of a list: by the program itself, and when an administrator asks for one. */
 export function createModelTests(base: Omit<ModelsBase, 'releases'>): ModelTests {
-  const { settings, areaSettings, env, network, store, stops, clock, machineClock } = base
+  const { settings, areaSettings, env, network, azure, store, stops, clock, machineClock } = base
   const { connections } = settings.models
   return new ModelTests({
     store,
     clock: machineClock,
     states: statesOf(base),
-    ask: askOne({ connections, secrets: localSecrets(env, settings.folder), network, stops, tell: tellOperators({ store, clock }), clock: machineClock }),
+    ask: askOne({ connections, secrets: localSecrets(env, settings.folder), network, azure, stops, tell: tellOperators({ store, clock }), clock: machineClock, hasNewWays: (area) => hasFeature(settings, area, 'models') }),
     settingsOf: (area) => ({ connections, roles: areaSettings.of(area, 'models') }),
   })
 }

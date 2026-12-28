@@ -10,7 +10,7 @@ import { mostInputTokens, pictureTokensOf } from '../highest-use.ts'
 import { toPi } from '../messages.ts'
 import { listedModel } from '../price-list.ts'
 import { withoutPictures } from '../repeated.ts'
-import { connections, KINDS, type Kind, makeClient, PRICES, REFUND_TOOL, request, settingsOf } from './setup.ts'
+import { connections, KINDS, type Kind, makeClient, modelAt, PRICES, REFUND_TOOL, request, settingsOf } from './setup.ts'
 
 let vendors: MadeUpVendors
 let jpeg: string
@@ -33,11 +33,11 @@ const ABOUT = ['Page 1 of the file "invoice.pdf":', 'Page 2 of the file "invoice
 const shown = (): Extract<ModelMessage, { role: 'user' }> => ({ role: 'user', text: TEXT, pictures: ABOUT.map((about, at) => ({ file: 'f1', page: at + 1, about, jpeg })) })
 const withPages = (more: Partial<ModelRequest> = {}) => request({ messages: [shown()], ...more })
 const REFUSED: VendorPlan = { kind: 'error', status: 400, message: 'this model does not support image input' }
-const SHAPES: Record<Kind, VendorShape> = { chat: 'chat', responses: 'responses', anthropic: 'anthropic', azure: 'responses', bedrock: 'bedrock', 'bedrock-keys': 'bedrock', vertex: 'vertex' }
+const SHAPES: Record<Kind, VendorShape> = { chat: 'chat', responses: 'responses', anthropic: 'anthropic', azure: 'responses', 'azure-token': 'responses', 'azure-chat': 'chat', 'azure-claude': 'anthropic', bedrock: 'bedrock', 'bedrock-keys': 'bedrock', vertex: 'vertex', 'vertex-claude': 'anthropic', 'vertex-mistral': 'chat', 'vertex-llama': 'chat' }
 const sent = (kind: Kind) => vendors.seen.filter(({ path }) => !path.startsWith('/token')).map(({ body }) => ({ text: JSON.stringify(body), pictures: picturesIn(SHAPES[kind], body) }))
 
 describe.each([...KINDS])('%s', (kind) => {
-  const make = (more: Record<string, unknown> = {}) => makeClient(vendors, settingsOf(vendors, { main: { connection: kind, model: 'made-up-1', prices: PRICES, ...more } }))
+  const make = (more: Record<string, unknown> = {}) => makeClient(vendors, settingsOf(vendors, { main: { connection: kind, model: modelAt(kind), prices: PRICES, ...more } }))
 
   test('a model that can see gets the pages in their order, each after its name, and then the text', async () => {
     const answer = await make({ sees: true }).client.call(withPages())
@@ -82,7 +82,7 @@ describe.each([...KINDS])('%s', (kind) => {
     const answer = await client.call(withPages())
     expect(answer).toMatchObject({ kind: 'answer', tries: [{ failure: 'bad_request' }, { failure: null }] })
     expect(sent(kind).map(({ pictures }) => pictures.length)).toEqual([2, 0])
-    expect(notices).toEqual([{ areaId: 'finance', code: 'no_pictures', about: { connection: kind, model: 'made-up-1' }, message: expect.stringContaining('this model does not support image input') }])
+    expect(notices).toEqual([{ areaId: 'finance', code: 'no_pictures', about: { connection: kind, model: modelAt(kind) }, message: expect.stringContaining('this model does not support image input') }])
 
     // for an hour it gets the texts alone
     expect(await client.takesPictures!(request())).toBeNull()

@@ -56,8 +56,8 @@ describe('the object store of the settings', () => {
     expect(await checked(azure('pod-token'))).toBe('works')
     expect(await checked(azure('not-there'))).toContain('The file not-there cannot be read')
     writeFileSync(join(folder, 'other-token'), 'of another pod')
-    expect(await reason(azure('other-token'))).toBe('Azure does not let the Runtime in (HTTP 401). Look at "objects.azure.access" in the settings.')
-    expect(await checked(azure('other-token'))).toBe('The object store (Azure Blob Storage) cannot be asked: Azure does not let the Runtime in (HTTP 401). Look at "objects.azure.access" in the settings.')
+    expect(await reason(azure('other-token'))).toBe('Azure does not let the Runtime in (HTTP 401, invalid_client). Look at "objects.azure.access" in the settings.')
+    expect(await checked(azure('other-token'))).toBe('The object store (Azure Blob Storage) cannot be asked: Azure does not let the Runtime in (HTTP 401, invalid_client). Look at "objects.azure.access" in the settings.')
   })
 
   test('the copies of the lists have a place and an identity of their own', async () => {

@@ -13,7 +13,7 @@ import { hasOpenssl, openCompany, type Company } from '../../testing/index.ts'
 
 const PASSWORD = 'p@ss:MARKER-7d2/word'
 const LOGIN = `runtime:${PASSWORD}`
-const NAMES = ['models.example.test', 'api.anthropic.com', 'bedrock-runtime.eu-central-1.amazonaws.com', 'europe-west4-aiplatform.googleapis.com', 'oauth2.googleapis.com']
+const NAMES = ['models.example.test', 'api.anthropic.com', 'bedrock-runtime.eu-central-1.amazonaws.com', 'europe-west4-aiplatform.googleapis.com', 'oauth2.googleapis.com', 'login.microsoftonline.com']
 
 let company: Company | null
 let dir: string
@@ -39,15 +39,22 @@ beforeEach(() => {
   vendors?.reset()
 })
 
+const VERTEX = { kind: 'google-vertex', project: 'made-up-project', location: 'europe-west4', access: { serviceAccount: { env: 'GOOGLE_ACCOUNT' } } }
 /** The usual addresses of the vendors, where they have one. */
 const CONNECTIONS: Record<(typeof KINDS)[number], Record<string, unknown>> = {
   chat: { kind: 'openai-compatible', address: 'https://models.example.test/v1', key: { env: 'CHAT_KEY' } },
   responses: { kind: 'openai-compatible', address: 'https://models.example.test/v1', api: 'responses', key: { env: 'CHAT_KEY' } },
   anthropic: { kind: 'anthropic', key: { env: 'CLAUDE_KEY' } },
   azure: { kind: 'azure-openai', address: 'https://models.example.test/openai/v1', key: { env: 'AZURE_KEY' } },
+  'azure-token': { kind: 'azure-openai', address: 'https://models.example.test/openai/v1', access: { tenant: 'made-up-tenant', clientId: 'made-up-client', secret: { env: 'AZURE_KEY' } } },
+  'azure-chat': { kind: 'azure-openai', address: 'https://models.example.test/openai/v1', key: { env: 'AZURE_KEY' }, api: 'chat' },
+  'azure-claude': { kind: 'azure-openai', address: 'https://models.example.test', key: { env: 'AZURE_KEY' }, api: 'messages' },
   bedrock: { kind: 'amazon-bedrock', region: 'eu-central-1', access: { key: { env: 'BEDROCK_KEY' } } },
   'bedrock-keys': { kind: 'amazon-bedrock', region: 'eu-central-1', access: { accessKeyId: { env: 'AWS_ID' }, secretAccessKey: { env: 'AWS_SECRET' } } },
-  vertex: { kind: 'google-vertex', project: 'made-up-project', location: 'europe-west4', access: { serviceAccount: { env: 'GOOGLE_ACCOUNT' } } },
+  vertex: VERTEX,
+  'vertex-claude': VERTEX,
+  'vertex-mistral': VERTEX,
+  'vertex-llama': VERTEX,
 }
 
 type Printed = Record<string, { kind: string; code?: string; message: string | { text: string } }>
@@ -88,7 +95,7 @@ describe.skipIf(!hasOpenssl)('a proxy with a login that opens TLS with its own c
 
   test('without the certificate of the authority, no key goes to a server that nobody knows', async () => {
     const { answers } = await callAll({ ...network(), certificates: [] })
-    for (const kind of KINDS) expect([kind, answers[kind]!.kind, answers[kind]!.code]).toEqual([kind, 'failed', 'no_connection'])
+    for (const kind of KINDS) expect([kind, answers[kind]!.kind, answers[kind]!.code]).toEqual([kind, 'failed', kind === 'azure-token' ? 'server_error' : 'no_connection'])
     expect(vendors.seen).toHaveLength(0)
   }, 60_000)
 

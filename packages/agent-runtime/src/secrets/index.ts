@@ -13,7 +13,7 @@ import { vaultService } from './vault.ts'
 
 export { AreaSecrets, FRESH_MS, HOLDS_MS, type AreaSecretsDeps, type ReadSecret, type ServiceName } from './area-secrets.ts'
 export { awsMachine, type AwsIdentity } from './aws.ts'
-export { azureLogin, type AzureIdentity } from './azure.ts'
+export { azureLogin, nameInToken, type AzureIdentity, type AzureParts } from './azure.ts'
 export { KeptSecrets, usableAsSecret, type KeptSecret, type SecretKept, type ShownConnection } from './kept.ts'
 export { localSecrets, SecretMissing, type SecretSource } from './local.ts'
 export { cleanedValue, secretCleaner, valueCleaned, withoutSecrets } from './without.ts'

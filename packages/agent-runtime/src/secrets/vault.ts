@@ -51,10 +51,10 @@ export function vaultService(settings: VaultSettings, { fetch, own, now }: { fet
 }
 
 /** What the Runtime itself needs for the service. */
-export async function readOwn(own: SecretSource, place: KeyPlace): Promise<string> {
+export async function readOwn(own: SecretSource, place: KeyPlace, without = 'The Runtime has no access to the key service.'): Promise<string> {
   try {
     return await own.read(place)
   } catch (error) {
-    throw new SecretUnreadable('not_allowed', `The Runtime has no access to the key service. ${error instanceof Error ? error.message : ''}`.trim())
+    throw new SecretUnreadable('not_allowed', `${without} ${error instanceof Error ? error.message : ''}`.trim())
   }
 }

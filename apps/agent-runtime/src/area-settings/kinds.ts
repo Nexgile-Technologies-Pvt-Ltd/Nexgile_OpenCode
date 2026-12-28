@@ -5,7 +5,7 @@ import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { type Budget, BUDGET_ID, budgetSchema } from '@nexgile/agent-runtime/budgets'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, writeContentPolicy } from '@nexgile/agent-runtime/content-checks'
-import { choiceProblems, isSameReserve, labelProblems, type ModelChoice, modelChoice, PART_MODELS, SAME_RESERVE } from '@nexgile/agent-runtime/models'
+import { choiceProblems, isSameReserve, labelProblems, type ModelChoice, modelChoice, partOfRole, SAME_RESERVE } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { type Quality, QUALITY_ID, qualitySchema } from '@nexgile/agent-runtime/quality'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
@@ -99,9 +99,9 @@ export function areaSettingKinds({ areas, checks, models, development }: Pick<Se
         const reading = readValue(modelChoice, value)
         if (!reading.ok) return reading
         const { features = [], modelLabels = [] } = byId.get(id) ?? {}
-        const part = features.includes('models') ? undefined : PART_MODELS.find((name) => reading.value[name] !== undefined)
+        const part = features.includes('models') ? null : partOfRole(models.connections, reading.value)
         const problems = [
-          ...(part ? [{ path: [part], message: 'is a new part of the models, which is off in this area. The settings file switches it on: "features: [models]"' }] : []),
+          ...(part ? [{ path: part.path, message: `${part.message}, which is off in this area. The settings file switches it on: "features: [models]"` }] : []),
           ...choiceProblems(key!, models.connections, reading.value, () => 'is no connection of "models.connections" in the settings file'),
           ...labelProblems(models.connections, reading.value, modelLabels),
         ]

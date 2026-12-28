@@ -13,7 +13,7 @@ import { HARM_ANSWERS, harmLevels, isInOrder, LONGEST_READABLE, parseContentPoli
 import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { networkSettings, type NetworkSettings, plainHost } from '@nexgile/agent-runtime/http'
-import { labelProblems, labelsOfModels, modelSettings, type ModelSettings, PART_MODELS } from '@nexgile/agent-runtime/models'
+import { labelProblems, labelsOfModels, modelSettings, type ModelSettings, partOfRole } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { QUALITY_ID, type QualityOfArea, qualitySchema, twiceIn } from '@nexgile/agent-runtime/quality'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
@@ -853,8 +853,8 @@ function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: 
   for (const { id, features, modelLabels } of areas) {
     for (const [role, chosen] of Object.entries(models.areas[id] ?? {})) {
       const at = (path: ReadonlyArray<string | number>) => ['models', 'areas', id, role, ...path.map(String)]
-      const part = PART_MODELS.find((name) => chosen[name] !== undefined)
-      if (part && !features.includes('models')) problem(at([part]), `is a new part of the models, which is off in this area. Write "features: [models]" in "areas.${id}" to switch it on`)
+      const part = features.includes('models') ? null : partOfRole(models.connections, chosen, { isFile: true })
+      if (part) problem(at(part.path), `${part.message}, which is off in this area. Write "features: [models]" in "areas.${id}" to switch it on`)
       for (const { path, message } of labelProblems(models.connections, chosen, modelLabels)) problem(at(path), message)
     }
   }

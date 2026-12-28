@@ -7,7 +7,7 @@ import { asksPerson, CheckAway, type ContentPolicy, createContentChecks, forgott
 import { shelvedDocuments } from '@nexgile/agent-runtime/connectors'
 import type { Clock, Stops } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
-import { EMBEDDING_ROLE, labelsInWords } from '@nexgile/agent-runtime/models'
+import { type AzureTokens, EMBEDDING_ROLE, labelsInWords } from '@nexgile/agent-runtime/models'
 import { isByMeaning, type StoredReleases } from '@nexgile/agent-runtime/releases'
 import { createVectorModels, DocumentSearch, type ReleaseIndex, type SearchedRelease, SearchIndexer, type VectorModel, type VectorModels, type VectorModelsParts, VectorProblem } from '@nexgile/agent-runtime/search'
 import { localSecrets } from '@nexgile/agent-runtime/secrets'
@@ -26,6 +26,7 @@ interface Base {
   areaSettings: AreaSettingsNow
   env: Environment
   network: Network
+  azure: AzureTokens
   store: Store
   releases: Pick<StoredReleases, 'load'>
   stops: Stops
@@ -61,10 +62,10 @@ export interface SearchInProgram {
   part: Part | null
 }
 
-export function createSearch({ settings, areaSettings, env, network, store, releases, stops, policyOf, meanings, labelsOf, outside, clock, machineClock, log }: Base, { models: given, here, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
+export function createSearch({ settings, areaSettings, env, network, azure, store, releases, stops, policyOf, meanings, labelsOf, outside, clock, machineClock, log }: Base, { models: given, here, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const areas = settings.areas.map(({ id }) => id).filter(isOn)
-  const models = given ?? createVectorModels({ connections: settings.models.connections, choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], secrets: localSecrets(env, settings.folder), network, clock: machineClock, ...(here && { here }) })
+  const models = given ?? createVectorModels({ connections: settings.models.connections, choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], secrets: localSecrets(env, settings.folder), network, azure, clock: machineClock, ...(here && { here }) })
   const checks = createContentChecks({ values: forgottenValues, policyOf, meanings, outside })
 
   /** A text of the index belongs to no case. What the rules of the area hide from a model is hidden from this one too, and nothing of it is kept. */

@@ -5,10 +5,10 @@ import { yardlyKeys } from '../../../../../../../infra/dev/fake-business.ts'
 import { CallFailure } from '../../../failure.ts'
 import { httpForm } from '../../forms.ts'
 import { keyOf, signedBody } from '../body.ts'
-import { privateKeyIn } from '../keys.ts'
+import { privateKeyIn, signatureOf } from '../../../../secrets/keys.ts'
 import type { SignedBodySettings, SignedTokenSettings } from '../settings.ts'
 import { passwordDigest, withSignIn } from '../soap-header.ts'
-import { signatureOf, signedToken } from '../token.ts'
+import { signedToken } from '../token.ts'
 import { EC_OF_THE_RFC, ES256_OF_THE_RFC, RS256_OF_THE_RFC, RSA_OF_THE_RFC } from './rfc-7515.ts'
 
 const NOW = new Date('2026-12-28T10:00:00.500Z')
