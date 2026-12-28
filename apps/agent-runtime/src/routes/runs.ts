@@ -46,14 +46,14 @@ const Run = z.object({
   costUsd: z.string(),
   /**
    * Whom or what it waits for now. `role`: whoever has it, or one person as `person:` and their id or address; `people`: the names of who is
-   * asked by name. `name` and `key`: of an `event`, its id and which one of them, such as the number of an invoice; of a `worker`, the connection and the function that no action worker takes at the moment. The key
+   * asked by name. `name` and `key`: of an `event`, its id and which one of them, such as the number of an invoice; of a `worker`, the connection and the function that no action worker takes at the moment; of an `agent` of another platform, its name and the connection. The key
    * of an event is null for whoever may not see the values of a case, and when the area hides it. Whoever may has to know it, as they have to
    * know what an action was called with. `until`: when nobody is asked or waited for
    * any longer, and of a `time` when the step goes on by itself. Of many steps that wait at the same time, the first ones stand here.
    */
   waitsFor: z.array(
     z.object({
-      about: z.enum(['approval', 'question', 'event', 'time', 'worker']), id: Id, role: z.string().nullable(), people: z.array(z.string()), name: z.string().nullable(), key: z.string().nullable(), since: Time,
+      about: z.enum(['approval', 'question', 'event', 'time', 'worker', 'agent']), id: Id, role: z.string().nullable(), people: z.array(z.string()), name: z.string().nullable(), key: z.string().nullable(), since: Time,
       until: Time.nullable(),
     }),
   ),

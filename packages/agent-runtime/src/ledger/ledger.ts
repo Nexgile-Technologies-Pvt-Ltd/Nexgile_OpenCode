@@ -13,7 +13,7 @@
  * wait. So each transaction changes them last, after the attempt and the record of the run. With the same order everywhere, no two wait for
  * each other.
  */
-import { LedgerRefused, type Actor, type Claim, type ClaimResult, type Json, type JsonObject, type Ledger, type LimitUse, type Problem, type Settlement } from '../contracts/index.ts'
+import { type Actor, type Claim, type ClaimResult, type Json, type JsonObject, type Ledger, LedgerRefused, type LimitUse, type Problem, type Settlement } from '../contracts/index.ts'
 import {
   addAttempt,
   contradictAttempt,
@@ -27,11 +27,13 @@ import {
   findForgottenAttempt,
   findUndoOf,
   getAttempt,
+  holdWorkingTalk,
   listAttempts,
   lockAttempt,
   markAttemptAnswered,
   markAttemptLooked,
   markAttemptSent,
+  markAttemptWaits,
   noteAttempt,
   reserveAmount,
   type AreaTx,
@@ -40,6 +42,7 @@ import {
   type AttemptRow,
   type Kept,
   type Store,
+  talkOf,
 } from '../store/index.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import { isAmount } from './amount.ts'
@@ -258,13 +261,15 @@ export class PostgresLedger implements Ledger {
         if (a.state === 'claimed') throw new LedgerRefused(attemptId, a.state, 'done', 'it was not sent')
         if (evidence.saw === 'said_done' && a.state === 'sent') return { kind: 'same', attempt: (await markAttemptAnswered(tx, a, { at: now, ...output! }))! }
         if (evidence.saw === 'happened' || evidence.saw === 'said_done') return this.happened(tx, a, now, from, evidence.saw === 'happened' ? (evidence.times ?? 1) : 1, output!)
+        if (evidence.saw === 'at_work') return { kind: 'same', attempt: a.state === 'sent' ? await this.waits(tx, a, now, evidence) : a }
         if (a.state !== 'sent') return evidence.saw === 'not_happened' ? this.didNotHappen(tx, a, now, from, evidence) : this.lookedAgain(tx, a, now, from, false)
 
         const answerBy = from === 'answer' && now < a.answerBy! ? now : a.answerBy!
         const lateUntil = later(answerBy, a.lateMs)
+        if (evidence.saw === 'not_happened' && evidence.ofAttempt) return this.didNotHappen(tx, a, now, from, evidence)
         const open = { answerBy, keyIsSent: a.keyIsSent, looks: a.looks, lookedAt: a.lookedAt }
         if (from === 'answer') {
-          if (evidence.saw === 'not_happened' && (a.sent === 1 || evidence.ofAttempt)) return this.didNotHappen(tx, a, now, from, evidence)
+          if (evidence.saw === 'not_happened' && a.sent === 1) return this.didNotHappen(tx, a, now, from, evidence)
           // a system that refuses the second call may have done the first one: no more calls, only looks
           const isRefused = evidence.saw === 'not_happened' && !evidence.notArrived
           return { kind: 'same', attempt: (await markAttemptLooked(tx, attemptId, { ...open, keyIsSent: a.keyIsSent && !isRefused, lookAt: answerBy }))! }
@@ -276,6 +281,13 @@ export class PostgresLedger implements Ledger {
         return { kind: 'settled', attempt: await this.end(tx, a, now, { state: 'unknown', settledBy: null, problem: problemOf(problem), output: a.output, notes: a.notes }) }
       }),
     )
+  }
+
+  /** The task cannot go on before this is written, so the one that wakes what waits for it does not miss it. When it has gone on already, a look is due now. */
+  private async waits(tx: AreaTx, a: AttemptRow, now: Date, { waitsFor, until }: Extract<Evidence, { saw: 'at_work' }>): Promise<AttemptRow> {
+    const talk = talkOf(waitsFor)
+    if (talk && now < until && (await holdWorkingTalk(tx, talk))) return (await markAttemptWaits(tx, a.id, { waitsFor, until }))!
+    return (await markAttemptLooked(tx, a.id, { answerBy: now, keyIsSent: false, looks: a.looks, lookedAt: null, lookAt: now }))!
   }
 
   async get(areaId: string, attemptId: string): Promise<LedgerAttempt | null> {
@@ -371,6 +383,7 @@ export class PostgresLedger implements Ledger {
       endedBy: r.settledBy,
       contradiction: r.contradiction as Contradiction | null,
       notedBy: r.notedBy,
+      waitsFor: r.waitsFor,
     }
   }
 

@@ -106,7 +106,7 @@ card says is filled in, and what you typed stays. Studio looks at that address, 
 host. When the card is not open to everybody, put in its text instead.
 
 With the address of a card, Studio asks for the card once an hour. When it comes, the agent **answers**; when not, the page says since when and why. Studio asks only
-addresses that begin with `https://`, and none in a private network. It sends nothing but the request for the card, and it never gives the agent any work.
+addresses that begin with `https://`, and none in a private network. It sends nothing but the request for the card, and it never gives the agent any work. That does the Runtime, for a package that names a skill of it: [Ask agents of other platforms](other-agents.md).
 
 Studio does not run these agents, so it knows no runs and no cost of them. Do not write a password or a key into the fields: Studio refuses what looks like one.
 

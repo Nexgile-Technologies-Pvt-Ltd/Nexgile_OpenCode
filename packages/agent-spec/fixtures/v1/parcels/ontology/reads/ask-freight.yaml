@@ -1,0 +1,27 @@
+id: ask-freight
+title: Ask the freight agent about a parcel
+description: In plain words. When it asks for the number, the agent that has asked answers it.
+connection: freight
+call:
+  skill: find-shipment
+  digest: sha256:f9e24e44a253b60528b6cf2cf0be2653751e51a1badab884696df526483d7072
+  message: "${input.question}"
+  asks_back: agent
+input:
+  type: object
+  properties:
+    question: { type: string, title: What to ask, minLength: 1, maxLength: 1000 }
+  required: [question]
+output:
+  type: object
+  properties:
+    text: { type: string }
+    files: { type: array, items: { type: string, format: file }, maxItems: 10 }
+    status: { type: string }
+    place: { type: string }
+    day: { type: string, format: date }
+  required: [text]
+state: approved
+source: { kind: service, ref: freight, place: find-shipment }
+owner: role:shipping-lead
+valid: { from: 2026-01-01, until: null }

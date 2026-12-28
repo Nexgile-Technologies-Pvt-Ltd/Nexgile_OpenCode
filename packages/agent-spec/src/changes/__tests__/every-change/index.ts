@@ -16,8 +16,8 @@ export const versionOf = (model: Partial<AgentPackage>): Version => ({
   files: new Map(),
   broken: new Set(),
 })
-/** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, people outside who answer, a step that reshapes data, steps with code, tables that agents may ask, one whose models have to be in a region, a system of the catalogue, and systems that speak XML. */
-export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/letters', 'v1/offer', 'v1/orders', 'v1/bulk-order', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+/** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, people outside who answer, a step that reshapes data, steps with code, tables that agents may ask, one whose models have to be in a region, a system of the catalogue, an agent of another platform, and systems that speak XML. */
+export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/letters', 'v1/offer', 'v1/orders', 'v1/bulk-order', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight', 'v1/parcels'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
 
 /** Other values that fit where the first one stands. */
 const LIKE: [RegExp, string[]][] = [

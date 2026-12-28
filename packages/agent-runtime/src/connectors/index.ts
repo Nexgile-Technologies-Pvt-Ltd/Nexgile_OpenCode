@@ -2,8 +2,10 @@
  * The connectors to business systems, and which one belongs to a connection of an area. Only the gateway and the program may import from
  * this folder: nothing else calls a business system.
  */
+import { skillKey } from '@nexgile/agent-spec/a2a'
 import type { ToolConnector } from '../contracts/index.ts'
 import type { SecretsToTry } from '../secrets/index.ts'
+import { type A2aConnector, type A2aConnectorOptions, type A2aSettings, createA2aConnector, notAllowed as skillNotAllowed, skillsSeen, StoredTalks, type TalkBook } from './a2a/index.ts'
 import { confirmedToolDigests, getConnection, getPersonInArea, type ConnectionRow, type Store } from '../store/index.ts'
 import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFile, type HttpConnector, isBelow } from './http/index.ts'
 import { type AppConnector, createAppConnector } from './app/index.ts'
@@ -27,6 +29,10 @@ export interface ConnectorsParts {
   accounts?: Pick<AreaAccess, 'accessOf'>
   /** A call has met another tool than the approved one: `ToolWatch.sawAtCall`. */
   toolChanged?: McpConnectorOptions['changed']
+  /** Whether agents of other platforms may be asked from this area (OPN-3). Without it, from none. */
+  mayAskAgents?(areaId: string): boolean
+  /** Where such an agent tells that a task has gone on. Null: nobody can reach this program from outside. */
+  callBackAt?: A2aConnectorOptions['callBackAt']
   /** Whether the new parts of MCP are on in this area: texts, prompts, and what a server asks back. */
   hasNewMcp?(areaId: string): boolean
   /** The area reads Excel, PowerPoint, emails and more in documents that it finds (FIL-3). */
@@ -58,8 +64,10 @@ export interface Connectors {
   accountOf: AppConnector['account']
   /** What has happened since a time, for a start of the kind `app`. It changes nothing. */
   happened: AppConnector['happened']
-  /** For the watch: all tools that a server offers now. */
+  /** For the watch: all tools that a server offers now, or the skills on the card of another agent. */
   lookAtTools: McpConnector['look']
+  /** The agents of other platforms: for the page that adds one, and for the program that follows their tasks. */
+  agents: A2aConnector
   /** For the page that adds an MCP server: what it offers, and one of its prompts. Nothing of it is saved. */
   surveyMcp: McpConnector['survey']
   mcpPrompt: McpConnector['prompt']
@@ -89,7 +97,7 @@ export { type ConnectionForm, type ConnectionForms, connectionForms, type WayToS
 export { shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, people, accounts, toolChanged, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, basesOf, urlOf, readsEveryKind, now }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, people, accounts, toolChanged, mayAskAgents, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, basesOf, urlOf, readsEveryKind, now }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
@@ -112,7 +120,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
     fetch,
     now,
   })
-  const connectionsOf = (kind: 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'app') => async (areaId: string, name: string, forPerson: string | null) => {
+  const connectionsOf = (kind: 'http' | 'mcp' | 'a2a' | 'servicenow' | 'sharepoint' | 'app') => async (areaId: string, name: string, forPerson: string | null) => {
     const row = await rowOf(areaId, name)
     if (row?.kind !== kind) return null
     const { settings } = row
@@ -146,6 +154,17 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
     fetch,
     now,
   })
+  const talks: TalkBook = new StoredTalks({ store, clock: { now: now ?? (() => new Date()) } })
+  const agentOf = connectionsOf('a2a')
+  const agents = createA2aConnector({
+    talks,
+    connectionOf: async (areaId, name, forPerson) => (mayAskAgents?.(areaId) ? agentOf(areaId, name, forPerson) : null),
+    confirmed: ({ areaId, connection, tool, digest }) => store.inArea(areaId, (tx) => confirmedToolDigests(tx, { connection, tool: skillKey(tool), pinnedDigest: digest }), 'connectors.confirmed_skills'),
+    changed: async ({ areaId, connection, skill, card }) => toolChanged?.({ areaId, connection, tool: skillKey(skill), seen: await skillsSeen(card.card) }),
+    callBackAt,
+    fetch,
+    now,
+  })
   const app = createAppConnector({ connectionOf: connectionsOf('app'), fetch, now })
   const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp], ['servicenow', servicenow], ['sharepoint', sharepoint], ['app', app]])
   return {
@@ -153,13 +172,24 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
       if (baseOfAccount(connection) !== null) return basesOf?.(areaId) ?? null
       const row = await rowOf(areaId, connection)
       if (row?.kind === 'mcp') return { ...mcp, notAllowed: (operation) => notAllowed(row.settings, operation) }
+      if (row?.kind === 'a2a') {
+        if (!mayAskAgents?.(areaId)) return null
+        const settings = row.settings as unknown as A2aSettings
+        return { ...agents, notAllowed: (operation, way) => skillNotAllowed(settings, way, operation), ...(settings.hide && { hides: settings.hide }) }
+      }
       return (row && byKind.get(row.kind)) ?? null
     },
     inspectDatabase: sql.inspect,
     testDatabase: sql.test,
     accountOf: app.account,
     happened: app.happened,
-    lookAtTools: mcp.look,
+    async lookAtTools(areaId, connection, signal, prompts) {
+      const row = await rowOf(areaId, connection)
+      if (row?.kind !== 'a2a') return mcp.look(areaId, connection, signal, prompts)
+      const seen = await agents.look(areaId, connection, signal)
+      return seen.ok ? { ok: true, at: seen.at, tools: await skillsSeen(seen.card) } : { ...seen, kind: 'refused' }
+    },
+    agents,
     surveyMcp: mcp.survey,
     mcpPrompt: mcp.prompt,
     lookAtDatabase: sql.look,

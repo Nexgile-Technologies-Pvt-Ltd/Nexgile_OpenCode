@@ -46,7 +46,7 @@ const RAW = /studio\.(changes|words|canvas)|\{\{|\}\}|undefined|\[object|NaN|[\u
 const PEOPLE = /^(approval|entry\.owner|entry\.approved|manifest\.owner|rule\.|step\.(to|stand_in|kind)|agent(?!\.prompts)|action)\b/
 
 /** Only a digest is another one, and both of them say nothing to a person. */
-const DIGESTS = ['call.digest.changed', 'prompt.digest.changed', 'test.made_from.changed']
+const DIGESTS = ['agent_call.digest.changed', 'call.digest.changed', 'prompt.digest.changed', 'test.made_from.changed']
 
 describe('a sign that nobody sees (#1625)', () => {
   /** The same value with such a sign in each of its texts. */

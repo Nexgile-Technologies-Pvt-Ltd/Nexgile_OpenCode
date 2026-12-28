@@ -9,6 +9,7 @@ import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import type { AppEvents } from '@nexgile/agent-runtime/connectors/app'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
+import type { TaskFollower } from '@nexgile/agent-runtime/connectors/a2a'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks'
 import type { AreaAccess, ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
@@ -139,6 +140,8 @@ export interface Runtime {
   readonly workflows: Workflows
   /** Where runs and action workers meet: the programs of the customer that run own functions. */
   readonly workers: WorkerExchange
+  /** Follows the tasks that agents of other platforms have taken. */
+  readonly tasks: TaskFollower
   /** Where agents of other kits come in: each of their calls goes through the gateway. */
   readonly door: DoorHandler
   readonly budgets: BudgetDesk

@@ -1,3 +1,4 @@
+import type { ContentShape } from './content.ts'
 import type { ApprovedVersion, FoundDocument } from './documents.ts'
 import type { Json, JsonObject, Time } from './json.ts'
 
@@ -40,11 +41,21 @@ export interface ToolCall {
    * The run that asks, and its request, for a system that takes calls over a restart of this program, such as an action worker. Every call of
    * the gateway has it. `agentId`: for a system that writes beside each question who asked it.
    */
-  from?: { runId: string; requestKey: string; agentId?: string }
+  from?: { runId: string; requestKey: string; agentId?: string; /** How often an operator has let this step go again. */ retries?: number }
   /** What the system asked about this same work in calls before, with the answers, the first one first. */
   answers?: readonly AnsweredBack[]
   /** The answers belong to another call that is over, such as the same read a while ago. The system asks once more, and hears the same. */
   isAskedAnew?: true
+  /**
+   * The run can wait for hours and days. A system whose work goes on after `timeoutMs` answers `not_known` with `waitsFor`, and the same call gets the
+   * end later. Without it, this call is the only chance. An action always waits: the ledger does it.
+   */
+  mayWait?: true
+  /**
+   * What must not leave to this system is not in `input` and `answers`: signs such as `[name 1 kfzqt]` stand in its place. The connector puts the
+   * values back wherever the system says one of these signs, so that the answer is right.
+   */
+  hidden?: ReadonlyArray<{ sign: string; value: string }>
   /** Headers from the start of the run, for a connection whose settings take them. The connector sends those that its settings name, and no other one. */
   passOn?: Readonly<Record<string, string>>
   /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
@@ -85,6 +96,40 @@ export const SYSTEM_AWAY = 'system_away'
 /** With one of these, nobody has answered. A system that is started again is back in a few minutes. */
 export const NOBODY_ANSWERED: ReadonlySet<string> = new Set([SYSTEM_AWAY, 'not_reachable', 'connection_lost', 'no_answer'])
 
+/** The code of an outcome while another agent still works on it (`waitsFor`). */
+export const AT_WORK = 'at_work'
+
+/** A file that came with an answer. */
+export interface CameAlong {
+  name: string | null
+  mediaType: string | null
+  bytes: Uint8Array
+}
+/** What stands in the field `files` of an output until the gateway has kept the file with this place in `CameAlong[]`. */
+export const placeOfFile = (at: number): string => `came-along:${at}`
+
+/** What was said to an agent of another platform and what it said, for the record. The same `talk` and `turn` can come more than once. */
+export interface Exchange {
+  /** Our number of the talk, and which of our texts in it this is about: 1 is the first. */
+  talk: string
+  turn: number
+  /** The name on the card of the other agent, and the host that was asked. */
+  agent: string
+  host: string
+  skill: string
+  /** The number of the task over there. Null: none is known. */
+  task: string | null
+  sent: { text: string | null; data: JsonObject | null }
+  /** Null while it is at work. `state`: a word of the protocol, such as "completed". `files`: their names. */
+  said: { state: string; text: string | null; data: Json[]; files: string[]; marks?: ExchangeMark[] } | null
+}
+/**
+ * Words with which another agent may want more than it gets: `wants_secret`, a password or a key; `speaks_of_approval`, that somebody has approved
+ * something. Neither does anything here, and what the run changes next waits for a person.
+ */
+export const EXCHANGE_MARKS = ['wants_secret', 'speaks_of_approval'] as const
+export type ExchangeMark = (typeof EXCHANGE_MARKS)[number]
+
 /** For so long a caller waits on top of its time for a system that has to wake up (`ToolCall.wakeMs`). */
 export const WAKE_WITHIN_MS = 60_000
 
@@ -98,7 +143,7 @@ export interface ReadUse {
 }
 
 /** What is known after a call. There is no fifth way: a connector that cannot tell answers `not_known`. */
-export type ToolOutcome =
+export type ToolOutcome = (
   | {
       kind: 'done'
       output: Json
@@ -117,13 +162,24 @@ export type ToolOutcome =
       documents?: FoundDocument[]
       /** What the read took over there, from a system where each question costs money. */
       used?: ReadUse
+      /** Files that belong to the answer. */
+      files?: CameAlong[]
     }
   /** The system answered no, so nothing was changed. */
   | ({ kind: 'refused'; code: string; message: string; asks?: AskedBack } & AboutAttempt)
   /** Proven: the call never reached the system (no address, no connection). Nothing was changed. */
   | ({ kind: 'not_sent'; code: string; message: string } & AboutAttempt)
-  /** The call left and no clear answer came: a timeout, a closed connection, a 502 or 504. It may have happened. */
-  | { kind: 'not_known'; code: string; message: string; asks?: AskedBack }
+  /**
+   * The call left and no clear answer came: a timeout, a closed connection, a 502 or 504. It may have happened.
+   *
+   * `waitsFor`, for the code `AT_WORK`: the system has taken the work and will be done later. Then the run gets the signal
+   * a signal for it, and the same call gets the end. At `waitsUntil`, the task is given up.
+   */
+  | { kind: 'not_known'; code: string; message: string; asks?: AskedBack; waitsFor?: string; waitsUntil?: Time }
+) & {
+  /** Only from an agent of another platform. */
+  exchange?: Exchange
+}
 
 /**
  * `asks`, for the code `ASKS_BACK`: a person can answer this, and then the same call is sent again with `answers`.
@@ -152,21 +208,30 @@ export type FoundWrite =
   /** `times` above 1: the system did it more than once. `output` and `notes` are as in the answer to the write. */
   | { kind: 'found'; times: number; output: Json; notes: string[] }
   /** The answer to the write came after nobody waited for it any more. As every answer, it still has to be shown by the check of the package. */
-  | { kind: 'answered'; output: Json; notes: string[] }
+  | { kind: 'answered'; output: Json; notes: string[]; files?: CameAlong[]; exchange?: Exchange }
+  /** The same, and the answer is a no: nothing was changed. */
+  | { kind: 'refused'; code: string; message: string; asks?: AskedBack; exchange?: Exchange }
   /** Not now. It may still be on its way, and somebody may have taken the number away, so this alone does not prove that nothing happened. */
   | { kind: 'not_found' }
-  | { kind: 'not_known'; code: string; message: string }
+  /** `waitsFor`, `waitsUntil`: as in the answer to the write. */
+  | { kind: 'not_known'; code: string; message: string; waitsFor?: string; waitsUntil?: Time; exchange?: Exchange }
 
 /**
- * The way to one kind of business system: HTTP (GTW-5), MCP (GTW-6), SQL (KDL-1), SharePoint (KDL-2), ServiceNow (KDL-3). Only the gateway
- * calls it. It gets its secrets handed in when it is made, and hides them from every outcome.
+ * The way to one kind of business system: HTTP (GTW-5), MCP (GTW-6), SQL (KDL-1), SharePoint (KDL-2), ServiceNow (KDL-3), an agent of another
+ * platform (OPN-3). Only the gateway calls it. It gets its secrets handed in when it is made, and hides them from every outcome.
  *
  * A failure is an outcome. Both methods reject only for a mistake of our code, such as an `operation` that this connector cannot read.
  * `connectorTests` of `../testing` holds a connector to it.
  */
 export interface ToolConnector {
-  /** `http`, `mcp`, `sql`, `sharepoint`, `servicenow`: what `connections.yaml` names. */
+  /** `http`, `mcp`, `a2a`, `sql`, `sharepoint`, `servicenow`: what `connections.yaml` names. */
   readonly kind: string
+
+  /**
+   * What this connection is not told, whatever the rules of the area let through (`ToolCall.hidden`). Left out: an agent of another platform
+   * is told what the area tells a model, and any other system everything that the gateway lets leave.
+   */
+  readonly hides?: readonly ContentShape[]
 
   /**
    * Reads. It must not change anything in the system.
@@ -202,13 +267,13 @@ export interface ToolConnector {
    * Why an administrator of the area does not let this operation be used, for a connection that says what of a system is open: words for a person,
    * or null. The gateway asks before it asks anybody for an approval; a call of it is refused as well. A connector without this method has no such list.
    *
-   * It only compares and asks no system.
+   * It only compares and asks no system. `way`: whether the package uses the operation in a read or in an action.
    *
    * - Repeat: the same answer.
    * - Restart: call again.
    * - Cancel: does not concern it.
    */
-  notAllowed?(operation: ToolCall['operation']): string | null
+  notAllowed?(operation: ToolCall['operation'], way: 'read' | 'write'): string | null
 
   /**
    * Looks for what a write has done, by the number of the attempt (`attemptId`) that the connector left beside the record. It gets the same

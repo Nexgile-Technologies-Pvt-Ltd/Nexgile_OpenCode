@@ -3,7 +3,7 @@
  * here beside them are facts that only the gateway needs, and `StoredFacts` of `facts.ts` reads them from the database.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { ActionRequest, AnsweredBack, Approvals, AskedBack, Clock, ContentChecks, JsonObject, Observations, PolicyDecider, RunRecord, SeenPage, Stops, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
+import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, JsonObject, Observations, PolicyDecider, RunRecord, SeenPage, Stops, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
 import type { ApprovedPages } from '../knowledge/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
 import type { Eyes } from '../observations/index.ts'
@@ -135,6 +135,18 @@ export interface AsksBack {
   answersOfRead(areaId: string, observationId: string): Promise<AnsweredBack[]>
 }
 
+/** The runs that wait for agents of other platforms: `StoredTalks` of `connectors/a2a`. */
+export interface TaskWaits {
+  /** The number whose `workerSignal` the run gets when the task goes on; the same for the same request until then. Null: it has gone on already. */
+  wait(areaId: string, waitsFor: string, by: { runId: string; requestKey: string }): Promise<string | null>
+}
+
+/** Keeps the files that come with the answer of a system as files of the run: `StoredCameAlong` of `../files`. */
+export interface CameAlongFiles {
+  /** For each of them, in their order, its number, or why nobody gets it. The same `key` gives the same numbers. */
+  keep(scope: ActionRequest['scope'], from: { key: string; requestKey: string; connection: string; field: string }, files: readonly CameAlong[], signal: AbortSignal): Promise<Array<{ id: string } | { why: string }>>
+}
+
 /** The operators, after a restore from a backup: `Recoveries` of `../recovery`. */
 export interface Operators {
   /** What an operator says about an action of which nobody knows whether it was done already. The same request gives the same question, until it is answered. */
@@ -193,6 +205,10 @@ export interface GatewayParts {
   personAccess?: PeopleAccess
   /** Without it, nobody answers what a system asks back, and the call has failed. */
   asksBack?: AsksBack
+  /** Without it, no run waits for an agent of another platform: what is not done within one call has failed. */
+  tasks?: TaskWaits
+  /** Without it, a file in an answer is left out, and a note says so. */
+  cameAlong?: CameAlongFiles
   /** Without them, no document is approved, so a search for a decision finds nothing that may be used. */
   pages?: ApprovedPages
   /** The index over the documents of releases, for a search by meaning. Without it, their words are compared. */

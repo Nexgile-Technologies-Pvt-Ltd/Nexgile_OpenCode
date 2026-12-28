@@ -1,42 +1,51 @@
 /**
- * Tries a connection to a database, an HTTP service, an MCP server, a system of the catalogue, ServiceNow or SharePoint, and a read of a
- * package with it, before an agent uses them. It reads the way the Runtime reads, needs no settings and no running Runtime, and changes
- * nothing. docs/agents/databases.md, http.md, mcp.md, ready-connections.md, servicenow.md and sharepoint.md are the guides.
+ * Tries a connection to a database, an HTTP service, an MCP server, an agent of another platform, a system of the catalogue, ServiceNow or
+ * SharePoint, and a read of a package with it, before an agent uses them. It reads the way the Runtime reads, needs no settings and no
+ * running Runtime, and changes nothing. docs/agents/databases.md, http.md, mcp.md, other-agents.md, ready-connections.md, servicenow.md and
+ * sharepoint.md are the guides.
  *
  *     try-read --connection warehouse.yaml                                            what the account may do
  *     try-read --connection warehouse.yaml --read ontology/reads/order.yaml --input '{"orderId":"A-1"}'
  *     try-read --connection tools.yaml [--tool get_order | --prompt house_style]      what an MCP server offers, with digests
+ *     try-read --connection freight.yaml [--skill find-shipment]                      what the card of an agent says, with digests
  */
 import { parseArgs } from 'node:util'
 import { stringify } from 'yaml'
 import { personSignInOf, rightsLacking } from '@nexgile/agent-runtime/connectors'
+import { type A2aSettings, notAllowed, skillsSeen, type SignatureState, USUAL_SECONDS } from '@nexgile/agent-runtime/connectors/a2a'
 import type { ConnectionTest } from '@nexgile/agent-runtime/connectors/sql'
 import type { JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
+import { skillKey } from '@nexgile/agent-spec/a2a'
 import { ReadSchema, fitData, pathText, type Read } from '@nexgile/agent-spec/schema'
 import { checkPlace, placesOfRead } from '@nexgile/agent-spec/places'
 import { written } from '@nexgile/agent-spec/signs'
 import { openConnectionFile, yamlIn, type OpenedConnection } from './connection-file.ts'
 import { count, WrongCall } from './draft-map-file.ts'
 import type { Output } from './main.ts'
-import { promptForPackage, toolForPackage } from './mcp-package-text.ts'
+import { promptForPackage, skillForPackage, toolForPackage } from './mcp-package-text.ts'
 
-const USAGE = `Usage: try-read --connection <file> [--tool <name> | --prompt <name> [--input <json>] | --read <file> [--input <json>] [--for <person>]]
+const USAGE = `Usage: try-read --connection <file> [--tool <name> | --skill <name> | --prompt <name> [--input <json>] | --read <file> [--input <json>] [--for <person>]]
   --connection <file>  A YAML file with "settings:" as in docs/agents/databases.md, and
                        "password: { env: NAME }" or "password: { file: /path }".
                        For an MCP server "kind: mcp" and "settings:" as in docs/agents/mcp.md, for an HTTP service
                        "kind: http" and "settings:" as in docs/agents/http.md, for ServiceNow "kind: servicenow"
                        and "settings:" as in docs/agents/servicenow.md, and for each of these three
                        "secret: { env: NAME }" or "secret: { file: /path }".
+                       For an agent of another platform "kind: a2a" and "settings:" as in docs/agents/other-agents.md,
+                       and its secret in the same way.
                        For a system of the catalogue "kind: app" and "settings:" as in docs/agents/ready-connections.md,
                        and as the secret its key, or an access token when somebody agrees on a page of the system.
                        For SharePoint "kind: sharepoint" and "settings:" as in docs/agents/sharepoint.md, and as the
                        secret an access token of the person who reads
   --tool <name>        Everything about one tool of an MCP server. Without it, all tools are named with their digests, and
                        with them the texts and the prompts of the server
+  --skill <name>       Everything about one skill of an agent of another platform. Without it, all skills of its card are
+                       named with their digests, and with what the settings say of them
   --prompt <name>      One prompt of an MCP server as a package names it, with its digest. With --input, these values are
                        fixed: the server gets them now, such as '{"tone":"friendly"}'. Every other value stays open
   --read <file>        A read of a package, such as ontology/reads/order.yaml. Without it, only the connection is tested. The
-                       test of a database tries to make a table, which has to be refused
+                       test of a database tries to make a table, which has to be refused. A read of an agent of another platform asks
+                       that agent, which begins a task for it
   --input <json>       The input of the read, such as '{"orderId":"A-1"}'
   --for <person>       In the name of this person, such as mia@example.com. For databases only`
 
@@ -46,6 +55,7 @@ const OF_THE_TOKEN = 'the person of the token'
 interface Options {
   connection: string
   tool?: string
+  skill?: string
   prompt?: string
   read?: string
   input?: string
@@ -55,8 +65,12 @@ interface Tried {
   /** What it reads from, in words. */
   what: string
   reads(read: Read): boolean
+  /** Why the settings do not let this read through, or null. */
+  refuses?(read: Read): string | null
   /** What the connection of the package puts into each call. */
   own?: JsonObject
+  /** Longer than usual, when an answer takes its time. */
+  timeoutMs?: number
   /** For whom it reads; left out: with the account of the connection. */
   forPerson?: string
   connector: ToolConnector & { close?(): unknown }
@@ -76,15 +90,17 @@ export async function tryRead(args: string[], output: Output, env: Record<string
 
 async function run(args: string[], output: Output, env: Record<string, string | undefined>, signal?: AbortSignal): Promise<number> {
   const options = optionsOf(args)
-  const { what, reads, own, forPerson = null, connector, look } = triedIn(options, output, env, signal)
+  const { what, reads, refuses, own, timeoutMs = TIMEOUT_MS, forPerson = null, connector, look } = triedIn(options, output, env, signal)
   try {
     const read = options.read === undefined ? null : readIn(options.read)
     if (read && !reads(read)) throw new WrongCall(`${options.read} does not read from ${what}.`)
     const input = inputFor(read, options.input)
+    const why = (read && refuses?.(read)) ?? null
+    if (why !== null) throw new WrongCall(`${options.connection}: ${why}`)
     if (!(await look())) return 1
     if (!read) return 0
 
-    const answer = await connector.read({ areaId: '', connection: 'connection', operation: { ...(read.call as JsonObject), ...own }, input, outputSchema: (read.output ?? null) as unknown as JsonObject | null, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: TIMEOUT_MS }, signal)
+    const answer = await connector.read({ areaId: '', connection: 'connection', operation: { ...(read.call as JsonObject), ...own }, input, outputSchema: (read.output ?? null) as unknown as JsonObject | null, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs }, signal)
     if (answer.kind !== 'done') {
       output.err(`${answer.message} (${answer.code})`)
       return 1
@@ -102,14 +118,16 @@ async function run(args: string[], output: Output, env: Record<string, string | 
 /** The file, when it is of this kind. */
 type Opened<Kind extends OpenedConnection['kind']> = Extract<OpenedConnection, { kind: Kind }>
 
-const NAMES: Record<OpenedConnection['kind'], string> = { sql: 'a database', app: 'a ready connection', http: 'an HTTP service', mcp: 'an MCP server', servicenow: 'ServiceNow', sharepoint: 'SharePoint' }
+const NAMES: Record<OpenedConnection['kind'], string> = { a2a: 'an agent of another platform', sql: 'a database', app: 'a ready connection', http: 'an HTTP service', mcp: 'an MCP server', servicenow: 'ServiceNow', sharepoint: 'SharePoint' }
 
 function triedIn(options: Options, output: Output, env: Record<string, string | undefined>, signal?: AbortSignal): Tried {
   const opened = openConnectionFile(options.connection, env)
   const { path, kind } = opened
   if (options.for !== undefined && kind !== 'sql') throw new WrongCall(`--for is for databases. To ${NAMES[kind]} the secret says who is reading: put the access of this person into the file.`)
   if ((options.tool ?? options.prompt) !== undefined && kind !== 'mcp') throw new WrongCall(`${options.tool === undefined ? '--prompt' : '--tool'} is for an MCP server, and ${path} is ${NAMES[kind]}.`)
+  if (options.skill !== undefined && kind !== 'a2a') throw new WrongCall(`--skill is for an agent of another platform, and ${path} is ${NAMES[kind]}.`)
   switch (kind) {
+    case 'a2a': return otherAgentIn(opened, options, output, signal)
     case 'sql': return databaseIn(opened, options, output)
     case 'app': return appIn(opened, options, output, signal)
     case 'http': return serviceIn(opened, options, output)
@@ -257,6 +275,55 @@ function serverIn({ kind, connection, connector }: Opened<'mcp'>, options: Optio
   }
 }
 
+const SIGNED: Record<SignatureState, string> = {
+  none: 'The card is not signed: nobody can tell whether somebody has changed it on the way.',
+  right: 'The card is signed, and the signature is right.',
+  wrong: 'The card is signed, and the signature is wrong: somebody has changed it. It is not used.',
+  unknown: 'The card is signed, and its signature cannot be checked: its key cannot be read, or lies with somebody else.',
+}
+
+function otherAgentIn({ kind, connection, connector }: Opened<'a2a'>, options: Options, output: Output, signal?: AbortSignal): Tried {
+  const settings = connection.settings as unknown as A2aSettings
+  return {
+    what: NAMES[kind],
+    reads: ({ call }) => 'skill' in call,
+    refuses: ({ call }) => notAllowed(settings, 'read', call as unknown as JsonObject),
+    // its settings say how long a question stays on the line
+    timeoutMs: ((settings.seconds ?? USUAL_SECONDS) + 30) * 1_000,
+    connector,
+    async look() {
+      if (options.read !== undefined) return true
+      const answer = await connector.look('', 'connection', signal)
+      if (!answer.ok) {
+        output.err(`${answer.message} (${answer.code})`)
+        return false
+      }
+      const { card, signature, at } = answer
+      const seen = await skillsSeen(card)
+      const ofSkill = (id: string) => seen.find(({ definition }) => definition.name === skillKey(id))!
+      if (options.skill !== undefined) {
+        if (!card.skills.some(({ id }) => id === options.skill)) {
+          output.err(`The card has no skill with the name "${plain(options.skill)}".`)
+          return false
+        }
+        const { text, problem } = skillForPackage(options.skill, ofSkill(options.skill))
+        output.out(text)
+        output.err(problem === null ? 'This is what the agent says about itself. Nobody has checked it. Read the whole text before you take its digest.' : `It cannot be used: ${plain(problem)}`)
+        return true
+      }
+      for (const id of new Set(card.skills.map((skill) => skill.id))) {
+        const { digest, problem } = ofSkill(id)
+        const way = settings.skills?.[id]
+        output.out(`${plain(id)}  ${digest ?? '-'}  ${problem === null ? (way ?? 'not allowed') : `cannot be used: ${plain(problem)}`}`)
+      }
+      output.err(`${plain(card.name)}${card.provider ? ` of ${plain(card.provider.name)}` : ''}, version ${plain(card.version)}. ${SIGNED[signature]}`)
+      if (card.needs.length > 0) output.err(`It wants extensions of the protocol that the Runtime does not have: ${card.needs.map(plain).join(', ')}.`)
+      output.err(`${count(card.skills.length, 'skill')}, read at ${at}. With --skill <name> you see everything about one of them.`)
+      return signature !== 'wrong' && card.needs.length === 0
+    },
+  }
+}
+
 /** One prompt in the form in which a package names it. Every value that is not given now is filled in each case, from a field with the same name. */
 async function onePrompt(connector: Opened<'mcp'>['connector'], connection: Opened<'mcp'>['connection'], name: string, given: JsonObject, output: Output, signal?: AbortSignal): Promise<boolean> {
   if (Object.values(given).some((value) => typeof value !== 'string')) throw new WrongCall('The values of a prompt are texts: --input \'{"tone":"friendly"}\'')
@@ -287,12 +354,12 @@ const plain = (text: string): string => written(text)
 function optionsOf(args: string[]): Options {
   let values
   try {
-    values = parseArgs({ args, options: { connection: { type: 'string' }, tool: { type: 'string' }, prompt: { type: 'string' }, read: { type: 'string' }, input: { type: 'string' }, for: { type: 'string' } } }).values
+    values = parseArgs({ args, options: { connection: { type: 'string' }, tool: { type: 'string' }, skill: { type: 'string' }, prompt: { type: 'string' }, read: { type: 'string' }, input: { type: 'string' }, for: { type: 'string' } } }).values
   } catch {
     throw new WrongCall(USAGE)
   }
   const { connection, ...rest } = values
-  const asked = [rest.read, rest.tool, rest.prompt].filter((name) => name !== undefined).length
+  const asked = [rest.read, rest.tool, rest.skill, rest.prompt].filter((name) => name !== undefined).length
   if (connection === undefined || asked > 1 || (rest.input !== undefined && rest.read === undefined && rest.prompt === undefined) || (rest.for !== undefined && rest.read === undefined)) throw new WrongCall(USAGE)
   return { connection, ...rest }
 }

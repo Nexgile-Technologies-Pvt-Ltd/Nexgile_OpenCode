@@ -459,6 +459,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'events.take': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/events/nowhere.orders.returns.shop', body: { order: 'A-1' } }) },
   // the same for the address of a connection: app-starts.integration.ts
   'events.take_of_connection': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/connection-events/nowhere.to-dos', body: { event_name: 'item:completed' } }) },
+  // an agent of another platform calls with the word of its task: other-agents.integration.ts
+  'other_agents.called': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/agent-calls/finance.00000000-0000-4000-8000-000000000000', body: {} }) },
   'conversations.agents': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/chat-agents') },
   // which roles talk with an agent stands in its file
   'conversations.begin': { who: 'any_role', keys: false, onlyFor: ['operator'], status: 201, request: async (program) => (await talksFor(program), { path: '/api/v1/areas/finance/conversations', body: { package: 'helpdesk', agent: 'refunds', text: 'Is INV-1 paid?' } }) },

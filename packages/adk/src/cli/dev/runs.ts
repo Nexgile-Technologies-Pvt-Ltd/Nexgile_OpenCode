@@ -289,6 +289,14 @@ export class Runs {
         const { found, values } = event as unknown as { found: string[]; values: Record<string, unknown> }
         return found.length === 0 ? 'nothing is kept from earlier runs yet' : `earlier runs have kept ${found.map((name) => `${name}: ${valueText(values[name])}`).join(', ')}`
       }
+      case 'other_agent.told': {
+        const { agent, host, text, data } = event as unknown as { agent: string; host: string; text: string | null; data: unknown }
+        return `tells ${agent} at ${host}: ${text ?? valueText(data)}`
+      }
+      case 'other_agent.answered': {
+        const { agent, state, text, files } = event as unknown as { agent: string; state: string; text: string | null; files: string[] }
+        return `${agent} says (${state.replaceAll('_', ' ')})${text === null ? '' : `: ${text}`}${files.length === 0 ? '' : `, with ${files.join(', ')}`}`
+      }
       case 'code.asked':
         return `runs a program in ${event.language === 'python' ? 'Python' : 'JavaScript'} in a sealed box`
       case 'code.ended': {

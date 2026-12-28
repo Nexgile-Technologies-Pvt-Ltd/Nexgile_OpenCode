@@ -1,8 +1,10 @@
 /**
- * Tools and prompts of MCP servers that are not what a person approved any more (docs/agents/mcp.md). The entry of the package that uses one is
- * refused in every run, until its owner has read the new text beside the old one and confirmed it.
+ * Tools and prompts of MCP servers, and skills of agents of other platforms, that are not what a person approved any more (docs/agents/mcp.md,
+ * other-agents.md). The entry of the package that uses one is refused in every run, until its owner has read the new text beside the old one
+ * and confirmed it.
  */
 import { namesOf } from '@nexgile/agent-runtime/people'
+import { skillKey } from '@nexgile/agent-spec/a2a'
 import { getOpenToolChange, getPersonInArea, listOpenToolChanges, type AreaTx, type OpenToolChange } from '@nexgile/agent-runtime/store'
 import { confirmTool } from '@nexgile/agent-runtime/watch'
 import { promptText } from '@nexgile/agent-spec/mcp'
@@ -21,8 +23,8 @@ const Change = z.object({
   /** `gone`: the server does not offer it any more. `twice`: it offers two different ones. `unusable`: the new one cannot be called from here. */
   what: z.enum(['changed', 'gone', 'twice', 'unusable']),
   connection: z.string(),
-  /** A prompt is approved like a tool, and its owner confirms another one in the same way. */
-  thing: z.enum(['tool', 'prompt']),
+  /** A prompt, and a skill on the card of an agent of another platform, is approved like a tool, and its owner confirms another one in the same way. */
+  thing: z.enum(['tool', 'prompt', 'skill']),
   /** Its name. For a prompt also the values with which the package asks for it. */
   tool: z.string(),
   /** A role, or `person:` and an id or an address. */
@@ -36,13 +38,19 @@ const Change = z.object({
 const Text = z.object({
   title: z.string().nullable(),
   description: z.string().nullable(),
-  /** JSON, as the other two. For a prompt: its values. */
+  /** JSON, as the other two. For a prompt: its values. For a skill: its words, examples and kinds of content. */
   input: z.string(),
-  /** For a prompt: its text, as it comes into the instructions. */
+  /** For a prompt: its text, as it comes into the instructions. For a skill: what the card says about the agent. */
   output: z.string().nullable(),
   hints: z.string().nullable(),
 })
-const PROMPT = 'prompt:'
+/** With what the watch marks what is no tool. */
+const MARKS = { prompt: 'prompt:', skill: skillKey('') } as const
+const isOf = (mark: keyof typeof MARKS, tool: string): boolean => tool.startsWith(MARKS[mark])
+function thingOf(tool: string): Pick<z.input<typeof Change>, 'thing' | 'tool'> {
+  for (const thing of ['prompt', 'skill'] as const) if (isOf(thing, tool)) return { thing, tool: tool.slice(MARKS[thing].length) }
+  return { thing: 'tool', tool }
+}
 
 async function namesNow(tx: AreaTx, caller: Caller): Promise<string[]> {
   const person = caller.kind === 'person' ? await getPersonInArea(tx, caller.id) : null
@@ -51,7 +59,7 @@ async function namesNow(tx: AreaTx, caller: Caller): Promise<string[]> {
 
 function asAnswer({ package: name, entry, kind: what, connection, tool, owner, seenAt }: OpenToolChange, names: readonly string[]): z.input<typeof Change> {
   const at = entry.indexOf('/')
-  return { package: name, entry: { kind: entry.slice(0, at) as 'read' | 'action', id: entry.slice(at + 1) }, what, connection, ...(tool.startsWith(PROMPT) ? { thing: 'prompt', tool: tool.slice(PROMPT.length) } : { thing: 'tool', tool }), owner, seenAt, mayConfirm: what === 'changed' && names.includes(owner) }
+  return { package: name, entry: { kind: entry.slice(0, at) as 'read' | 'action', id: entry.slice(at + 1) }, what, connection, ...thingOf(tool), owner, seenAt, mayConfirm: what === 'changed' && names.includes(owner) }
 }
 
 const json = (value: unknown): string | null => (value === null || value === undefined ? null : JSON.stringify(value, null, 2))
@@ -73,7 +81,7 @@ export const toolRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/tool-changes',
     who: { kind: 'any_role' },
-    summary: `The reads and actions whose tool or prompt is not the approved one any more, the newest first, ${MOST} at most. None of them is used until its owner confirms the new one.`,
+    summary: `The reads and actions whose tool, prompt or skill is not the approved one any more, the newest first, ${MOST} at most. None of them is used until its owner confirms the new one.`,
     answer: z.object({ changes: z.array(Change), more: z.boolean() }),
     handle: ({ runtime, area, caller }) =>
       runtime.store.inArea(area, async (tx) => {
@@ -87,7 +95,7 @@ export const toolRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/tool-changes/:package/:kind/:entry',
     who: { kind: 'any_role' },
-    summary: 'What the server said about the approved tool or prompt, and what it says now.',
+    summary: 'What the server, or the card of the other agent, said about the approved tool, prompt or skill, and what it says now.',
     params,
     answer: Change.extend({
       /** Null: this program has never seen the approved tool, and knows only its digest. */
@@ -101,7 +109,7 @@ export const toolRoutes = [
       runtime.store.inArea(area, async (tx) => {
         const change = await getOpenToolChange(tx, { package: name, entry: `${kind}/${entry}` })
         if (!change) throw new HttpError('not_found', NOT_THERE)
-        const isPrompt = change.tool.startsWith(PROMPT)
+        const isPrompt = isOf('prompt', change.tool)
         return { ...asAnswer(change, await namesNow(tx, caller)), before: asText(change.before, isPrompt), after: asText(change.after, isPrompt), digest: change.seenDigest }
       }, 'tools.get_change'),
   }),
@@ -110,7 +118,7 @@ export const toolRoutes = [
     method: 'POST',
     path: '/api/v1/areas/:area/tool-changes/:package/:kind/:entry/confirm',
     who: { kind: 'any_role', people: true },
-    summary: 'The owner of the read or the action takes the new tool or prompt. From then on it is used again. The record of the area names the person.',
+    summary: 'The owner of the read or the action takes the new tool, prompt or skill. From then on it is used again. The record of the area names the person.',
     params,
     body: z.strictObject({ digest: z.string().regex(/^sha256:[0-9a-f]{64}$/, 'is not the digest of a tool') }),
     errors: ['conflict'],

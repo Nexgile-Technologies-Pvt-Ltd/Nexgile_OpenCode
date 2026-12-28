@@ -59,6 +59,8 @@ test.skipIf(!uv).each([
   ['region', 'tests/packages/region.py'],
   // a tool, the texts and a prompt of an MCP server
   ['servers', 'tests/packages/servers.py'],
+  // two skills of an agent of another platform
+  ['parcels', 'tests/packages/parcels.py'],
   // XML, SOAP, a text and tables in texts
   ['freight', 'tests/packages/freight.py'],
   // knowledge bases of the area

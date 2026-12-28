@@ -1104,6 +1104,15 @@ export interface ApiRoutes {
       secret: "kept" | "missing" | "none"
     }
   }
+  /** An agent of another platform tells that a task of ours has gone on. The Runtime then asks that agent at once how the task stands: what stands in the call itself is not read. */
+  'other_agents.called': {
+    params: {
+      address: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
   /** The business systems that agents use with the account of the person they work for, and whether you have connected yours. */
   'my_connections.list': {
     params: {
@@ -5986,7 +5995,7 @@ export interface ApiRoutes {
       why: string
     }
   }
-  /** The reads and actions whose tool or prompt is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new one. */
+  /** The reads and actions whose tool, prompt or skill is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new one. */
   'tools.list_changes': {
     params: {
       area: string
@@ -6002,7 +6011,7 @@ export interface ApiRoutes {
         }
         what: "changed" | "gone" | "twice" | "unusable"
         connection: string
-        thing: "tool" | "prompt"
+        thing: "tool" | "prompt" | "skill"
         tool: string
         owner: string
         seenAt: string
@@ -6011,7 +6020,7 @@ export interface ApiRoutes {
       more: boolean
     }
   }
-  /** What the server said about the approved tool or prompt, and what it says now. */
+  /** What the server, or the card of the other agent, said about the approved tool, prompt or skill, and what it says now. */
   'tools.get_change': {
     params: {
       area: string
@@ -6029,7 +6038,7 @@ export interface ApiRoutes {
       }
       what: "changed" | "gone" | "twice" | "unusable"
       connection: string
-      thing: "tool" | "prompt"
+      thing: "tool" | "prompt" | "skill"
       tool: string
       owner: string
       seenAt: string
@@ -6051,7 +6060,7 @@ export interface ApiRoutes {
       digest: string | null
     }
   }
-  /** The owner of the read or the action takes the new tool or prompt. From then on it is used again. The record of the area names the person. */
+  /** The owner of the read or the action takes the new tool, prompt or skill. From then on it is used again. The record of the area names the person. */
   'tools.confirm_change': {
     params: {
       area: string
@@ -7914,7 +7923,7 @@ export interface ApiRoutes {
         deadlineAt: string | null
         costUsd: string
         waitsFor: Array<{
-          about: "approval" | "question" | "event" | "time" | "worker"
+          about: "approval" | "question" | "event" | "time" | "worker" | "agent"
           id: string
           role: string | null
           people: Array<string>
@@ -7972,7 +7981,7 @@ export interface ApiRoutes {
       deadlineAt: string | null
       costUsd: string
       waitsFor: Array<{
-        about: "approval" | "question" | "event" | "time" | "worker"
+        about: "approval" | "question" | "event" | "time" | "worker" | "agent"
         id: string
         role: string | null
         people: Array<string>
@@ -11154,6 +11163,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'mcp_servers.look_again': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/{connection}/look', roles: ['builder', 'administrator'] },
   'mcp_servers.for_package': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/{connection}/for-package', roles: ['builder', 'administrator'] },
   'mcp_servers.save': { method: 'PUT', path: '/api/v1/areas/{area}/mcp-servers/{connection}', roles: ['administrator'] },
+  'other_agents.called': { method: 'POST', path: '/api/v1/agent-calls/{address}', roles: null },
   'my_connections.list': { method: 'GET', path: '/api/v1/areas/{area}/my-connections', roles: ['*'] },
   'my_connections.connect': { method: 'POST', path: '/api/v1/areas/{area}/my-connections/{connection}/connect', roles: ['*'] },
   'my_connections.take_back': { method: 'DELETE', path: '/api/v1/areas/{area}/my-connections/{connection}', roles: ['*'] },

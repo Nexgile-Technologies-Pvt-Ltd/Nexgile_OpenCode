@@ -91,6 +91,10 @@ export const fieldsOfText = document('fields-of-text', { title: 'Every field', f
 
 export const findByQuery = read('find-by-query', { connection: 'warehouse', call: { query: 'select PART_NO as "partId" from store.parts where PART_NO = :partId', person: 'row_rules', limit: 1 }, input: PART_ID, output: { partId: 'text' }, state: 'approved', ...OWNED, source: FOUND })
 
+/** Who else answers when an agent of another platform asks something back. The package with parcels has the agent that asked. */
+const CARRIER = { digest: `sha256:${'0'.repeat(64)}` } as const
+export const askCarrier = read('ask-carrier', { connection: 'carrier', call: ({ input }) => ({ skill: 'find', ...CARRIER, message: input.partId, asksBack: 'person' }), input: PART_ID, output: { text: 'text' }, state: 'approved', ...OWNED, source: FOUND })
+
 export const mayOrder = rule('may-order', {
   input: { spare: 'boolean', count: 'integer', boughtOn: date() },
   output: { yes: 'boolean' },
@@ -128,6 +132,7 @@ export const putPart = action('put-part', { ...COMMON, call: { method: 'PUT', pa
 export const boxPart = action('box-part', { ...COMMON, call: ({ input }) => ({ method: 'PATCH', path: '/boxes', xml: `<Box>${input.partId}</Box>`, answer: { kind: 'xml', namespaces: { stock: 'urn:stock' } } }), approval: { when: 'never', reason: 'It can be put back.' }, source: FOUND })
 export const dropPart = action('drop-part', { ...COMMON, call: { method: 'DELETE', path: '/parts/{partId}' }, approval: { when: 'never', reason: 'It can be put back.' }, source: FOUND })
 export const notePart = action('note-part', { ...COMMON, connection: 'desk', call: ({ input }) => ({ table: 'incident', change: 'create', values: { part: input.partId } }), approval: { when: 'never', reason: 'It is only a note.' }, source: FOUND })
+export const tellCarrier = action('tell-carrier', { ...COMMON, connection: 'carrier', call: ({ input }) => ({ skill: 'fetch', ...CARRIER, message: input.partId, asksBack: 'nobody' }), approval: { when: 'never', reason: 'They only fetch what is ready.' }, source: FOUND })
 
 export const keeper = agent('keeper', {
   role: 'You keep the store of spare parts.',
@@ -214,7 +219,7 @@ export default agentPackage({
   title: 'Each value',
   description: 'Each fixed value and each form of a value that the format takes.',
   owner: LEAD,
-  connections: { stock: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
+  connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [store, boxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, partInJson, partsWithCommas!, partsWithLines!, boxPart, waits, judged],
+  contents: [store, boxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, tellCarrier, waits, judged],
 })

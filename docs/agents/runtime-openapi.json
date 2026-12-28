@@ -8881,6 +8881,69 @@
         "x-feature": "mcp"
       }
     },
+    "/api/v1/agent-calls/{address}": {
+      "post": {
+        "operationId": "other_agents.called",
+        "summary": "An agent of another platform tells that a task of ours has gone on. The Runtime then asks that agent at once how the task stands: what stands in the call itself is not read.",
+        "description": "Needs no sign-in: the agent proves itself with a word that only the task has that it speaks of, and what else it sends is not read.",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
     "/api/v1/areas/{area}/my-connections": {
       "get": {
         "operationId": "my_connections.list",
@@ -48075,7 +48138,7 @@
     "/api/v1/areas/{area}/tool-changes": {
       "get": {
         "operationId": "tools.list_changes",
-        "summary": "The reads and actions whose tool or prompt is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new one.",
+        "summary": "The reads and actions whose tool, prompt or skill is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new one.",
         "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
@@ -48139,7 +48202,8 @@
                             "type": "string",
                             "enum": [
                               "tool",
-                              "prompt"
+                              "prompt",
+                              "skill"
                             ]
                           },
                           "tool": {
@@ -48251,7 +48315,7 @@
     "/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}": {
       "get": {
         "operationId": "tools.get_change",
-        "summary": "What the server said about the approved tool or prompt, and what it says now.",
+        "summary": "What the server, or the card of the other agent, said about the approved tool, prompt or skill, and what it says now.",
         "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
@@ -48344,7 +48408,8 @@
                       "type": "string",
                       "enum": [
                         "tool",
-                        "prompt"
+                        "prompt",
+                        "skill"
                       ]
                     },
                     "tool": {
@@ -48558,7 +48623,7 @@
     "/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm": {
       "post": {
         "operationId": "tools.confirm_change",
-        "summary": "The owner of the read or the action takes the new tool or prompt. From then on it is used again. The record of the area names the person.",
+        "summary": "The owner of the read or the action takes the new tool, prompt or skill. From then on it is used again. The record of the area names the person.",
         "description": "Needs a role in the area, also one that only a package names. Not with an access key.",
         "parameters": [
           {
@@ -63670,7 +63735,8 @@
                                     "question",
                                     "event",
                                     "time",
-                                    "worker"
+                                    "worker",
+                                    "agent"
                                   ]
                                 },
                                 "id": {
@@ -64109,7 +64175,8 @@
                               "question",
                               "event",
                               "time",
-                              "worker"
+                              "worker",
+                              "agent"
                             ]
                           },
                           "id": {

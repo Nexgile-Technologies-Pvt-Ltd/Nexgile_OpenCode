@@ -1,5 +1,6 @@
 /** How a connection of any kind signs in, whatever its settings look like: for whoever does not know the kinds, such as the access of a person. */
 import { createHash } from 'node:crypto'
+import { CARD_PATH } from '@nexgile/agent-spec/a2a'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import type { ConnectionRow } from '../store/index.ts'
 import { type Lacking, openApp, rightsLackingIn } from './app/settings.ts'
@@ -42,11 +43,17 @@ export function addressOf(settings: JsonObject): string | null {
 }
 
 /** The same connection to another copy of the system. A service for access tokens that is a part of the system is there too. */
-export function settingsAt(settings: JsonObject, url: string): JsonObject {
+export function settingsAt({ agent_at: _elsewhere, ...settings }: JsonObject, url: string): JsonObject {
   // of a ready connection, every address goes along: each host of the system is a part of the path there
   if (isReady(settings)) return { ...settings, made_up: url }
   const { url: before, sign_in: signIn } = settings
-  if (typeof before !== 'string' || !isObject(signIn)) return { ...settings, url }
+  if (typeof before !== 'string') return { ...settings, url }
+  if (before.endsWith(CARD_PATH)) {
+    // of an agent of another platform the settings name its card, which lies below the agent itself. Over there it may lead to no other host
+    const there = settingsAt({ ...settings, url: before.slice(0, -CARD_PATH.length) }, url.replace(/\/+$/, ''))
+    return { ...there, url: `${String(there.url)}${CARD_PATH}` }
+  }
+  if (!isObject(signIn)) return { ...settings, url }
   const [from, to] = [before, url].map((one) => one.replace(/\/+$/, '')) as [string, string]
   const isOf = (value: string): boolean => value === from || value.startsWith(`${from}/`)
   const leadsToIt = (name: string): boolean => name.endsWith('_url') || ['issuer', 'resource', 'audience'].includes(name)

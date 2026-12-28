@@ -5,7 +5,7 @@ import type { LeftOut, SourceDocument } from './documents.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelName, ModelUsage } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
-import type { ReadUse } from './tools.ts'
+import type { ExchangeMark, ReadUse } from './tools.ts'
 
 /**
  * What can happen in a run. The run record (RTM-8) keeps these events, the Console shows them, and the tests of a package read them.
@@ -17,6 +17,7 @@ export type RunEvent =
   | RunStarted
   | RunStartedWithHeaders
   | FileGiven
+  | FileCame
   | FileRead
   | FileReadWhole
   | FileRows
@@ -50,6 +51,8 @@ export type RunEvent =
   | OutsideAnswered
   | OutsideEnded
   | ContentChecked
+  | OtherAgentTold
+  | OtherAgentAnswered
   | ConversationHeard
   | CaseGivenOut
   | CaseKeptBack
@@ -107,6 +110,23 @@ interface FileGiven {
   /** SHA-256 of the file. */
   digest: string
   /** The program that found no virus in it. Null: the area names none, so nobody has looked for viruses. */
+  lookedBy: string | null
+}
+
+/** A file that came with the answer of a system (OPN-3), such as an agent of another platform. It belongs to the run from then on. */
+interface FileCame {
+  type: 'file.came'
+  v: 1
+  requestKey: string
+  connection: string
+  file: string
+  /** Where its number stands: `ask-freight.files.1` for the first one that this read has brought. */
+  field: string
+  name: string
+  mediaType: string
+  size: number
+  digest: string
+  /** As in `file.given`. */
   lookedBy: string | null
 }
 
@@ -661,6 +681,46 @@ interface OutsideEnded {
 }
 
 /** A check of the content found something, or could not look at a part (SHP-3). Without either there is no event. */
+/** A text of ours has gone to an agent of another platform (OPN-3), one event for each. With signs in place of what the area hides, and of what the other agent is not told. */
+interface OtherAgentTold {
+  type: 'other_agent.told'
+  v: 1
+  requestKey: string
+  /** Of the package. */
+  connection: string
+  /** The name on its card, and the host that was asked. */
+  agent: string
+  host: string
+  skill: string
+  /** Our number of the talk, the same in all of its events. `turn`: 1 is the first text, and each answer of ours to a question is one more. */
+  talk: string
+  turn: number
+  text: string | null
+  data: Json
+  /** What was said is longer than a record takes, and only its beginning stands here. */
+  isCut?: true
+}
+
+/** What the other agent said to that: its answer, its question, or that it will not do it. All of it is a text from outside. */
+interface OtherAgentAnswered {
+  type: 'other_agent.answered'
+  v: 1
+  requestKey: string
+  connection: string
+  agent: string
+  talk: string
+  turn: number
+  /** A word of the protocol, such as "completed", "input_required" or "canceled". */
+  state: string
+  text: string | null
+  data: Json[]
+  /** The names of the files that came with it. */
+  files: string[]
+  /** Words with which it may want more than it gets. They do nothing here. */
+  marks: ExchangeMark[]
+  isCut?: true
+}
+
 interface ContentChecked {
   type: 'content.checked'
   v: 1
@@ -779,6 +839,7 @@ type RunFinished = RunFinished1 | RunFinished2
 export const RUN_EVENTS = {
   'run.started': [1, 2],
   'file.given': [1],
+  'file.came': [1],
   'file.read': [1, 2],
   'file.rows': [1],
   'file.corrected': [1],
@@ -811,6 +872,8 @@ export const RUN_EVENTS = {
   'outside.answered': [1],
   'outside.ended': [1],
   'content.checked': [1],
+  'other_agent.told': [1],
+  'other_agent.answered': [1],
   'conversation.heard': [1],
   'case.given_out': [1],
   'case.kept_back': [1],

@@ -38,6 +38,7 @@ export const MAP_FIELDS = {
   toolCall: ['tool', 'digest'],
   resourceCall: ['resource'],
   promptCall: ['prompt', 'digest', 'values'],
+  skillCall: ['skill', 'digest', 'message', 'data', 'asksBack'],
   functionCall: ['function', 'version'],
   appCall: ['action', 'version', 'values', 'limit'],
   tableCall: ['table', 'columns', 'where', 'person', 'order', 'limit', 'behind'],
@@ -379,6 +380,18 @@ interface PromptCall {
   /** For each value of the prompt a fixed text, which the server gets, or a field of the input, which it never sees. Without it, each field of the input. */
   values?: { readonly [name: string]: string | AnyExpr }
 }
+interface SkillCall<By extends 'agent' | 'person' | 'nobody'> {
+  /** The id of one skill on the card of an agent of another platform. */
+  skill: string
+  /** The digest of what the card says about the agent and about this skill. */
+  digest: Sha256
+  /** What the other agent is told. */
+  message?: string | AnyExpr
+  /** Values that go along with the text, for an agent that takes data. */
+  data?: { readonly [name: string]: Sent }
+  /** Who answers when the other agent asks something back. For a read, when nothing is written, the agent that has asked it; for an action, a person. */
+  asksBack?: By
+}
 interface FunctionCall {
   /** The name of the function in the action worker. */
   function: string
@@ -470,8 +483,8 @@ interface RecordCall {
   values: { readonly [column: string]: Sent }
 }
 
-export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | TableCall | QueryCall | SearchCall | FactsCall | FunctionCall | AppReadCall
-export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | RecordCall | FunctionCall | AppCall
+export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | SearchCall | FactsCall | FunctionCall | AppReadCall
+export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | SkillCall<'person' | 'nobody'> | RecordCall | FunctionCall | AppCall
 
 /** The call as it is, or a function that gets the input and gives the call, so that fields of the input can be sent. */
 type CallOf<Call, I extends Shape> = Call | ((values: { input: ObjectExpr<I>; output: UnknownExpr }) => Call)
@@ -502,6 +515,10 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
   if ('prompt' in call) {
     only(call, 'A call with "prompt"', MAP_FIELDS.promptCall)
     return said({ prompt: call.prompt, digest: call.digest, values: call.values === undefined ? undefined : textsOf(call.values as object, 'call.values') })
+  }
+  if ('skill' in call) {
+    only(call, 'A call with "skill"', MAP_FIELDS.skillCall)
+    return said({ skill: call.skill, digest: call.digest, message: call.message === undefined ? undefined : templateText(call.message, 'call.message'), data: sent(call.data, 'call.data'), asks_back: call.asksBack })
   }
   if ('function' in call) return only(call, 'A call with "function"', MAP_FIELDS.functionCall) ?? { function: call.function, version: call.version }
   if ('action' in call) {

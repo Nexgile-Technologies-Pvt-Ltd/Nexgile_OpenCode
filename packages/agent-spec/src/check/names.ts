@@ -249,9 +249,9 @@ const PARTS_ALONE = { workflow: 'workflows', agent: 'agents', rule: 'rules', act
 /** Whether a person decides this rule. One that cannot be read may be such a rule. */
 const canDecide = (known: Known, id: string): boolean => known.rule(id)?.decided_by !== undefined || known.is('rules', id) === 'broken'
 
-/** Whether a run can wait for a person at this step. An agent waits when one of its tools has to be approved, or for a rule that a person decides. An MCP server can ask something before it answers a read. */
+/** Whether a run can wait for a person at this step. An agent waits when one of its tools has to be approved, or for a rule that a person decides. An MCP server and an agent of another platform can ask something before they answer a read. */
 const canAsk = (known: Known, step: Step): boolean =>
-  (step.kind === 'read' && known.connection(known.pkg.reads[step.read]?.connection ?? '')?.kind === 'mcp') ||
+  (step.kind === 'read' && ['mcp', 'a2a'].includes(known.connection(known.pkg.reads[step.read]?.connection ?? '')?.kind ?? '')) ||
   step.kind === 'ask' || step.kind === 'action' || step.kind === 'agent' || (step.kind === 'rule' && (canDecide(known, step.rule) || known.is('rules', step.rule) === 'absent'))
 
 /** What a step uses by its name. Its field is called like its kind. */
@@ -270,6 +270,7 @@ export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'acti
 function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if ('method' in call) return ['http']
   if ('tool' in call || 'resource' in call || 'prompt' in call) return ['mcp']
+  if ('skill' in call) return ['a2a']
   if ('function' in call) return ['worker']
   if ('search' in call) return ['documents', 'knowledge', 'sharepoint']
   if ('facts' in call) return ['documents']
@@ -282,6 +283,7 @@ function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
 const CALL_OF: Record<ConnectionKind, string> = {
   http: '"method" and "path"',
   mcp: '"tool" and "digest", or for a read also "resource", or "prompt" and "digest"',
+  a2a: '"skill" and "digest", with "message" or "data",',
   sql: '"table" with "columns", or "query"',
   sharepoint: '"search"',
   servicenow: '"table" with "columns" for a read, or with "change" and "values" for an action,',

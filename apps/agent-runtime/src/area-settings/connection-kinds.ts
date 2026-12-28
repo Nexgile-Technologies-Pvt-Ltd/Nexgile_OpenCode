@@ -24,6 +24,12 @@ export interface KindOfPages {
   addresses(settings: JsonObject): NamedAddress[]
   /** Where a secret and the texts of runs go, and how that is protected: without the number of a client, which is no secret and leads nowhere. */
   way(settings: JsonObject): Way
+  /** What else a second administrator has to agree to, although it leads to the same place: it lets more happen there, or tells the other side more. */
+  allowsMore?(from: JsonObject, to: JsonObject): Problem[]
+}
+interface Problem {
+  path: string[]
+  message: string
 }
 
 /** `{ oauth: { client_id: … } }` without the client. */
@@ -59,7 +65,33 @@ function databaseAddress({ host, port, tls }: JsonObject): string | null {
   return URL.canParse(address) ? address : null
 }
 
+/** More skills are none of it: each one has its rules in the package that uses it. */
+function agentAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
+  const [before, after] = [from, to].map(({ skills = {}, hide = [], signed = false }) => ({ skills: skills as Record<string, string>, hide: hide as string[], signed })) as [AgentRules, AgentRules]
+  const told = before.hide.filter((shape) => !after.hide.includes(shape))
+  return [
+    ...(before.signed && !after.signed ? [{ path: ['settings', 'signed'], message: 'is gone: a card that nobody has signed would be used' }] : []),
+    ...(told.length > 0 ? [{ path: ['settings', 'hide'], message: `has less in it: the other agent would be told ${told.join(', ')}` }] : []),
+    ...Object.entries(after.skills).flatMap(([id, way]) => (way === 'reads' && Object.hasOwn(before.skills, id) && before.skills[id] === 'changes' ? [{ path: ['settings', 'skills', id], message: 'would only read, and it counts as a change now' }] : [])),
+  ]
+}
+interface AgentRules {
+  skills: Record<string, string>
+  hide: string[]
+  signed: unknown
+}
+
+const http = service('connections')
+const agent = service('a2a')
+
 const KINDS = {
+  // an agent of another platform: beside its card, the host where it works
+  a2a: {
+    switch: agent.switch,
+    addresses: (settings) => [...agent.addresses(settings), ...(typeof settings.agent_at === 'string' ? [{ path: ['settings', 'agent_at'], address: settings.agent_at }] : [])],
+    way: (settings) => [...agent.way(settings), [['settings', 'agent_at'], settings.agent_at ?? null]],
+    allowsMore: agentAllowsMore,
+  },
   app: {
     switch: 'connections',
     addresses(settings) {
@@ -72,11 +104,11 @@ const KINDS = {
       [['settings', 'app'], app], [['settings', 'sign_in'], signInWay(signIn)], [['settings', 'fields'], fields ?? {}], [['settings', 'made_up'], made_up ?? null], [['settings', 'tls'], tls ?? 'verify'],
     ],
   },
-  http: service('connections'),
+  http,
   mcp: service('mcp'),
-  servicenow: service('connections'),
+  servicenow: http,
   // the sites are words of a search, and nothing is sent there
-  sharepoint: service('connections'),
+  sharepoint: http,
   sql: {
     switch: 'connections',
     addresses: (settings) => [{ path: ['settings', 'host'], address: databaseAddress(settings), encryptedBy: ['settings', 'tls'] }],
@@ -98,9 +130,12 @@ export const SWITCHES_OF_PAGES: readonly AreaFeature[] = [...new Set(Object.valu
 export const isOfMachine = ({ sign_in: signIn }: JsonObject): boolean => typeof signIn === 'object' && signIn !== null && ((signIn as JsonObject).aws as JsonObject | undefined)?.access === 'machine'
 
 /** What of a way is another one than before. */
-export function otherWay(from: ConnectionSettings, to: ConnectionSettings): Array<{ path: string[]; message: string }> {
+export function otherWay(from: ConnectionSettings, to: ConnectionSettings): Problem[] {
   const message = 'is not what holds now'
   if (from.kind !== to.kind) return [{ path: ['kind'], message }]
   const before = KINDS[from.kind].way(from.settings)
   return KINDS[to.kind].way(to.settings).flatMap(([path, value], at) => (Bun.deepEquals(value, before[at]![1]) ? [] : [{ path, message }]))
 }
+
+/** What it would allow that it does not allow now. */
+export const allowsMore = (from: ConnectionSettings, to: ConnectionSettings): Problem[] => (from.kind === to.kind ? (kindOfPages(to.kind).allowsMore?.(from.settings, to.settings) ?? []) : [])

@@ -68,8 +68,11 @@ export interface OpenSystem<S> {
 }
 
 export interface SendOptions {
-  /** A look before or after a write. By itself it says nothing about whether the write happened. */
-  isRead?: true
+  /**
+   * True: a look before or after a write. By itself it says nothing about whether the write happened. False: a request of a read that is not sent
+   * twice, because it begins something over there. Not there: as the call is.
+   */
+  isRead?: boolean
   /** It holds the key against repeats, so the system tells the same write from a new one. */
   hasKey?: boolean
   /** An address that is not the system's own gets no secret. */
@@ -78,6 +81,8 @@ export interface SendOptions {
   signal?: AbortSignal
   /** `take` gets an answer that leads to another address, too. Without this, a read follows it inside the same system. */
   takesRedirects?: true
+  /** `take` gets an answer with one of these statuses too: its protocol says there why it did not do it. */
+  takesStatus?: readonly number[]
 }
 
 /** The first try and two more. */
@@ -97,6 +102,7 @@ interface Under {
   /** How long it may stand in the line of the system from now on. */
   mayWait(): number
   takesRedirects: boolean
+  takesStatus: readonly number[]
 }
 
 type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs'>
@@ -144,9 +150,9 @@ export class HttpWay<S extends WaySettings> {
         // one for the whole call: what one request has learned about a token holds for the others
         let own: SignIn | null = null
         const signInOnce = (): SignIn => (own ??= this.signIns.of(connection, call, name, hide))
-        const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false } = {}) => {
+        const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false, takesStatus = [] } = {}) => {
           const signIn: SignIn = withoutSignIn ? async () => null : signInOnce()
-          const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, mayWait: () => deadline.mayWaitMs, tell: isRead && way === 'write' ? () => {} : tell }
+          const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, takesStatus, mayWait: () => deadline.mayWaitMs, tell: isRead && way === 'write' ? () => {} : tell }
           return this.sent(request, signIn, gate, settings, under, take)
         }
         return await work({
@@ -161,7 +167,7 @@ export class HttpWay<S extends WaySettings> {
               try {
                 return await send(request, take, options)
               } catch (error) {
-                const isRead = way === 'read' || options?.isRead === true
+                const isRead = options?.isRead ?? way === 'read'
                 const mayTryAgain = error instanceof CallFailure && error.mayPass && attempt < TRIES && (isRead || !isCalled || mayWriteAgain(error, options?.hasKey === true))
                 if (!mayTryAgain) throw error
                 const wait = Math.max(WAIT_MS * attempt ** 2, error.waitMs ?? 0)
@@ -200,7 +206,7 @@ export class HttpWay<S extends WaySettings> {
   }
 
   /** One request with its sign-in, behind the gate of the system. `take` gets a good answer. */
-  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, takesRedirects }: Under, take: Take<T>): Promise<T> {
+  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, takesRedirects, takesStatus }: Under, take: Take<T>): Promise<T> {
     /** The secret that goes first was refused, and the other one of two is on its way. */
     let isOther = false
     /** With what this request goes once more after a no to its sign-in. */
@@ -224,7 +230,7 @@ export class HttpWay<S extends WaySettings> {
         const at = this.now()
         tell('sent')
         const response = await follow(fetch, ready, { way, signal, system, takesRedirects }, (url) => access?.signed({ ...request, url }, this.now(), (one) => void secrets.push(one)) ?? { ...request, url })
-        const failure = takesRedirects && isMoved(response) ? null : withClock(await failureIn(response, system, at, secrets), access, response, at)
+        const failure = (takesRedirects && isMoved(response)) || takesStatus.includes(response.status) ? null : withClock(await failureIn(response, system, at, secrets), access, response, at)
         const taken = failure ?? (await taking(take(response, at, secrets)))
         if (!(taken instanceof CallFailure)) return taken.value
         if (taken.kind === 'refused') tell('refused')

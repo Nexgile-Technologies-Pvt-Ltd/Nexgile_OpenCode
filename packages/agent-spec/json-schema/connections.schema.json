@@ -33,6 +33,7 @@
           "enum": [
             "http",
             "mcp",
+            "a2a",
             "sql",
             "sharepoint",
             "servicenow",
@@ -41,7 +42,7 @@
             "app",
             "knowledge"
           ],
-          "description": "How the system is reached. \"worker\" runs own functions of the company. \"documents\" are those of this package, in the folder documents/: they need no address and no account. \"app\" is one of the catalogue of ready connections. \"knowledge\" is a knowledge base of the area, which many agents share."
+          "description": "How the system is reached. \"a2a\" is an agent of another platform, over the open protocol A2A. \"worker\" runs own functions of the company. \"documents\" are those of this package, in the folder documents/: they need no address and no account. \"app\" is one of the catalogue of ready connections. \"knowledge\" is a knowledge base of the area, which many agents share."
         },
         "app": {
           "type": "string",

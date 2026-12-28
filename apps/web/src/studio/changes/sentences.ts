@@ -39,7 +39,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // names, titles, versions and references by their id
   ...all('action.connection action.object action.depends_on.value agent.model agent.model_labels agent.skills agent.temperature agent.top_p agent.title branch.title', PLAIN),
   ...all('fact.from fact.link fact.to thing.about thing.also thing.kind thing.name', PLAIN),
-  ...all('call.action call.columns call.digest call.function call.method call.path call.resource call.table call.tool call.version check.read connection.app connection.base connection.test_documents.value connection.title document.source document.title trigger.connection trigger.start trigger.version', PLAIN),
+  ...all('call.action call.columns call.digest call.function call.method call.path agent_call.digest agent_call.skill call.resource call.table call.tool call.version check.read connection.app connection.base connection.test_documents.value connection.title document.source document.title trigger.connection trigger.start trigger.version', PLAIN),
   ...all('data.currency data.currency_field data.title data.types.value entry.title form_field.label form_field.types.value', PLAIN),
   ...all('prompt.prompt prompt.digest', PLAIN),
   ...all('number.also number.day number.object number.unit object.questions.also object.questions.connection object.questions.time_zone object_field.also object_field.examples', PLAIN),
@@ -52,7 +52,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // texts for people and for models
   ...all('agent.description agent.instructions agent.role connection.description data.description entry.description form_field.help manifest.description', TEXT),
   ...all('agent.memory.what agent.sign_of_life.question kept.description', TEXT),
-  ...all('call.xml model.description policy policy.statement row.note document.body fact.words script skill.body skill.description step.description step.message step.question test.description', TEXT),
+  ...all('agent_call.message call.xml model.description policy policy.statement row.note document.body fact.words script skill.body skill.description step.description step.message step.question test.description', TEXT),
   ...all('action.limit.reason approval.reason workflow.description', TEXT),
   ...all('mail.subject mail.text mail.page', TEXT),
   ...all('call.answer call.body call.soap mail.fields test.start', DATA),
@@ -77,7 +77,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('data.nullable form_field.required object_field.ignore_changes object_field.personal test.must', { as: v.yesNo }),
   // conditions, and values with references in them
   ...all('branch.when call.is_error check.expect rule.expressions step.items step.until step.when test.expect.output', { as: v.condition }),
-  ...all('call.headers call.query call.record call.search call.facts call.to call.values document.fields check.times check.with prompt.values row.then step.key step.output step.with table.otherwise test.input', { as: v.any }),
+  ...all('agent_call.data call.headers call.query call.record call.search call.facts call.to call.values document.fields check.times check.with prompt.values row.then step.key step.output step.with table.otherwise test.input', { as: v.any }),
   ...all('kept.begin kept.key step.add step.only_if step.put step.set', { as: v.any }),
   ...all('step.forget step.look', { as: v.keptEntry }),
   ...all('kept.entries kept.schema', { as: v.dataType }),
@@ -100,6 +100,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // words of the format
   ...all('action.effect', { as: v.word('effect') }),
   ...all('agent.mode', { as: v.word('mode') }),
+  ...all('agent_call.asks_back', { as: v.word('asksBack') }),
   ...all('call.by', { as: v.word('searchBy') }),
   ...all('call.change', { as: v.word('change') }),
   ...all('connection.access', { as: v.word('access') }),

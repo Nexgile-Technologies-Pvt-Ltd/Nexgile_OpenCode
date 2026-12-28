@@ -1396,6 +1396,83 @@
       },
       "private": null,
       "digest": "f326944aef2ecac5945ce5abf5b1cd5aec3dbf9125555de63012c911628a6445"
+    },
+    {
+      "number": 55,
+      "key": "example-55",
+      "at": "2026-12-04T10:00:55.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.came",
+      "v": 1,
+      "previousDigest": "f326944aef2ecac5945ce5abf5b1cd5aec3dbf9125555de63012c911628a6445",
+      "details": {
+        "type": "file.came",
+        "v": 1,
+        "requestKey": "work/1",
+        "connection": "freight",
+        "file": "file-2",
+        "field": "ask-freight.files.1",
+        "mediaType": "application/pdf",
+        "size": 1234,
+        "lookedBy": "ClamAV"
+      },
+      "private": "AAF+yz6IKUerhiK5svdLTVYmU87b/+Y/20n4IOE6QzJ+JZpRgu6dFlFwXMXQT/XtcT0BC0Kc0SCxWsp0qAzIjp3w+iThs4zUqUXR5bNArqoJ+z7vtCsTgIZjZA==",
+      "digest": "6e283c233515c2ece70294c4c398364bf40522d61b36b0e93874eda99f477b81"
+    },
+    {
+      "number": 56,
+      "key": "example-56",
+      "at": "2026-12-04T10:00:56.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "other_agent.told",
+      "v": 1,
+      "previousDigest": "6e283c233515c2ece70294c4c398364bf40522d61b36b0e93874eda99f477b81",
+      "details": {
+        "type": "other_agent.told",
+        "v": 1,
+        "requestKey": "ask-freight",
+        "connection": "freight",
+        "agent": "Freight agent",
+        "host": "freight.partner.test",
+        "skill": "find-shipment",
+        "talk": "talk-1",
+        "turn": 1
+      },
+      "private": "AAExeBr+THhk2OPxuFL8v/7Qq1AUjwEZ1H8CnI1KCLq8e5+8B9HK7rjNsstyRj4OJMMpdXO2MfsmSaMX5Q2a+RIQ20gsHUlpz8P6OalCLbzFxG0Ki0Tt1hi6z2TxeVZkWrqFxEYJ",
+      "digest": "06209977f3b9307ddd6241cdd2f89111555a0fb46af7f6ec6eeb377599cac287"
+    },
+    {
+      "number": 57,
+      "key": "example-57",
+      "at": "2026-12-04T10:00:57.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "other_agent.answered",
+      "v": 1,
+      "previousDigest": "06209977f3b9307ddd6241cdd2f89111555a0fb46af7f6ec6eeb377599cac287",
+      "details": {
+        "type": "other_agent.answered",
+        "v": 1,
+        "requestKey": "ask-freight",
+        "connection": "freight",
+        "agent": "Freight agent",
+        "talk": "talk-1",
+        "turn": 1,
+        "state": "completed",
+        "marks": [
+          "speaks_of_approval"
+        ]
+      },
+      "private": "AAG5eFmCUpygUJIdc075QnQYB0mErHGBTnUB8azhbhXFr2SVLHdcXVPWCViPwDcSJZKijJ/Xn1V0wHhtyy3P7ohKKiOpZ5VfcmmCsmltjzf/uVzIvkg8go7SIUbtEbjLwbnxWnemZ4UhluST6f5/CY3fslBGXNx0",
+      "digest": "f4078f856f9d677bdc806fd3d11d4bbd30c0044dfbef09cacbfa1aebae5b9070"
     }
   ]
 }

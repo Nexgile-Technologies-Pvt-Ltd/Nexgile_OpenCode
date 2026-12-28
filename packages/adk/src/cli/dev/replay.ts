@@ -17,7 +17,9 @@ import { givenIn, innerNameIn, tapeOf, Traces, type Trace } from './traces.ts'
 
 /** Nothing listens there, and nobody goes there. */
 const NOWHERE = 'http://127.0.0.1:9'
+const A2A = { kind: 'a2a', settings: { url: `${NOWHERE}/.well-known/agent-card.json`, sign_in: 'none' } }
 const PLACEHOLDERS: Record<string, unknown> = {
+  a2a: A2A,
   app: { kind: 'app', test: true, secret: { env: 'NEXGILE_DEV_KEY' } },
   http: { kind: 'http', settings: { url: NOWHERE, sign_in: 'none' } },
   mcp: { kind: 'mcp', settings: { url: `${NOWHERE}/mcp`, sign_in: 'none' } },
@@ -25,17 +27,24 @@ const PLACEHOLDERS: Record<string, unknown> = {
   worker: { kind: 'worker' },
 }
 
-/** Of a ready connection, the settings have to fit the system that the package names. */
-function placeholderOf({ kind, app }: Connection): unknown {
+/** Of a ready connection, the settings have to fit the system that the package names. Those of another agent name each skill that may be used. */
+function placeholderOf(name: string, { kind, app }: Connection, { reads = {}, actions = {} }: Partial<AgentPackage>): unknown {
+  if (kind === 'a2a') {
+    const skills = [...Object.values(reads).map((one) => [one, 'reads'] as const), ...Object.values(actions).map((one) => [one, 'changes'] as const)]
+      .flatMap(([{ connection, call }, way]) => (connection === name && 'skill' in call ? [[call.skill, way] as const] : []))
+    return { ...A2A, settings: { ...A2A.settings, ...(skills.length > 0 && { skills: Object.fromEntries(skills) }) } }
+  }
   if (kind !== 'app' || app === undefined || !Object.hasOwn(APPS, app)) return PLACEHOLDERS[kind]
   return { ...(PLACEHOLDERS.app as object), settings: { ...exampleSettings(APPS[app]!), made_up: NOWHERE } }
 }
 
 /** What a package needs, without a key and without an address: every answer comes from the recording. */
 export function settingsOfReplay({ settings: { time_zone, content, exchange_rates }, runs }: Recording, name: string, pkg: AgentPackage | null): DevFile {
-  const connections = Object.entries(pkg?.connections?.connections ?? {}).flatMap(([name, connection]) => (Object.hasOwn(PLACEHOLDERS, connection.kind) ? [[name, placeholderOf(connection)] as const] : []))
+  const connections = Object.entries(pkg?.connections?.connections ?? {}).flatMap(([name, connection]) => (Object.hasOwn(PLACEHOLDERS, connection.kind) ? [[name, placeholderOf(name, connection, pkg!)] as const] : []))
+  const has = (kind: string) => connections.some(([, one]) => (one as { kind: string }).kind === kind)
   const features = [
-    ...(connections.some(([, one]) => (one as { kind: string }).kind === 'app') ? ['connections'] : []),
+    ...(has('a2a') ? ['a2a'] : []),
+    ...(has('app') ? ['connections'] : []),
     ...(Object.values(pkg?.connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge') ? ['knowledge'] : []),
     ...(runs.some(({ files }) => files?.some(isOfInput)) ? ['files'] : []),
     ...(Object.values(pkg?.workflows ?? {}).some(({ kept }) => kept !== undefined) ? ['memory'] : []),

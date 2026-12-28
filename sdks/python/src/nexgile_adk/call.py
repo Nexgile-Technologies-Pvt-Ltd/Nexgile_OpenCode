@@ -11,6 +11,7 @@ kind of the connection    call
 ========================  ================================================================
 ``http``                  ``call.http``
 ``mcp``                   ``call.tool``, and for a read ``call.resource`` or ``call.prompt``
+``a2a``                   ``call.skill``
 ``sql``                   ``call.table`` or ``call.query``, for a read
 ``servicenow``            ``call.table`` for a read, ``call.create`` or ``call.update`` for an action
 ``sharepoint``            ``call.search``, for a read
@@ -32,7 +33,7 @@ from nexgile_adk.part import Answered, Condition, Duration, Requested, Value, ma
 
 __all__ = [
     "ActionCall", "AnyAnswer", "AnyCall", "Comparison", "Fits", "ReadAnswer", "ReadCall", "Soap", "Where", "app", "as_csv", "as_json", "as_text", "as_xml", "create",
-    "facts", "fits", "function", "http", "prompt", "query", "resource", "search", "soap", "table", "tool", "update", "where",
+    "facts", "fits", "function", "http", "prompt", "query", "resource", "search", "skill", "soap", "table", "tool", "update", "where",
 ]  # fmt: skip
 
 
@@ -237,6 +238,31 @@ def prompt(name: str, digest: str, *, values: Asked | None = None) -> ReadCall:
     An agent gets the prompt with ``agent(prompts=[...])``.
     """
     return ReadCall(written(prompt=name, digest=digest, values=None if values is None else value_with(values, Requested())))
+
+
+def skill(
+    name: str,
+    digest: str,
+    *,
+    message: Callable[[Requested], str] | str | None = None,
+    data: Callable[[Requested], Mapping[str, Value]] | Mapping[str, Value] | None = None,
+    asks_back: Literal["agent", "person", "nobody"] | None = None,
+) -> AnyCall:
+    """A skill of an agent of another platform, with the digest of what its card says about it.
+
+    ``message`` is what the other agent is told: ``message=lambda c: f"Where is shipment {c.input.shipment}?"``. ``data`` goes along with it, for
+    an agent that takes data. One of the two has to be there. ``asks_back`` says who answers when the other agent asks something back. When
+    nothing is written: for a read, the agent that has asked it, and for an action a person. No agent answers for an action.
+    """
+    return AnyCall(
+        written(
+            skill=name,
+            digest=digest,
+            message=None if message is None else value_with(message, Requested()),
+            data=None if data is None else value_with(data, Requested()),
+            asks_back=asks_back,
+        )
+    )
 
 
 def function(name: str, version: str) -> AnyCall:

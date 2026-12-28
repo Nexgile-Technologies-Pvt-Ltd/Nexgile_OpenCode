@@ -22,6 +22,7 @@ import {
 import { fillFromInput } from '@nexgile/agent-spec/expr'
 import { placeOf } from '@nexgile/agent-spec/mcp'
 import { checkRule } from '@nexgile/agent-spec/tables'
+import { answeredBy, ANSWERS_QUESTION, ANSWERS_QUESTION_SCHEMA } from '@nexgile/agent-spec/a2a'
 import type { Decimal, Json, JsonObject, RunScope, SeenBy, Time } from '../contracts/index.ts'
 import { spelled } from '../ledger/key.ts'
 import { dayOf } from '../ledger/window.ts'
@@ -272,7 +273,10 @@ function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, str
     const entry = kind === 'read' ? pkg.reads[id]! : pkg.actions[id]!
     const does = kind === 'read' ? 'It only reads.' : 'It changes something in a business system.'
     const use = kind === 'read' ? useOf(pkg.reads[id]!) : null
-    tools.push({ ref: { kind, id }, name, title: entry.title, description: sentences(entry.title, entry.description, does), input: jsonSchemaOf(entry.input), ...(use && { documents: { use, connection: entry.connection } }) })
+    const answersQuestions = kind === 'read' && pkg.connections?.connections[entry.connection]?.kind === 'a2a' && answeredBy({ kind, input: entry.input, call: entry.call }) === 'agent'
+    const input = jsonSchemaOf(entry.input)
+    if (answersQuestions) input.properties = { ...(input.properties as JsonObject), [ANSWERS_QUESTION]: ANSWERS_QUESTION_SCHEMA }
+    tools.push({ ref: { kind, id }, name, title: entry.title, description: sentences(entry.title, entry.description, does), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }) })
   }
   return { tools, rules }
 }

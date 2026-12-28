@@ -84,9 +84,9 @@ export class Files {
     this.parts = new FileParts({ objects: options.store.objects, keys: options.keys })
   }
 
-  /** Makes room for a file. Its bytes come with `receive`. */
-  begin(file: NewComer): Promise<{ kind: 'begun'; file: FileRow } | FileRefused> {
-    return this.make(file, null)
+  /** Makes room for a file. Its bytes come with `receive`. `number`: whoever brings it knows how it is called here. */
+  begin(file: NewComer, number?: string): Promise<{ kind: 'begun'; file: FileRow } | FileRefused> {
+    return this.make(file, null, number)
   }
 
   /** A file that somebody made up for a try or a test, which is only its text. It is ready at once: there is nothing to look into. `number`: a test names it already. */
