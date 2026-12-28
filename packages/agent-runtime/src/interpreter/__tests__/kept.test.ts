@@ -130,6 +130,19 @@ describe('what a run finds when it begins', () => {
   })
 })
 
+test('what a step looks up is what the rules of the area let through by now', async () => {
+  const pkg = flow('- { id: it, title: It, kind: remember, name: last, look: true }\n- { id: over, title: Over, kind: end, result: over, message: "${steps.it.output.value}" }', 'kept: { last: { schema: { type: string }, keep: 30d } }')
+  const look = async (verdict: 'pass' | 'refuse') => {
+    const workflows = new MemoryWorkflows(pkg, {
+      content: { check: async ({ place, value }) => ({ verdict: place === 'from_outside' ? verdict : 'pass', value: (place === 'from_outside' ? { value: '[email 1 bcdfg]' } : value) as never, found: [], marks: [], raisesApproval: false, gaps: [] }) },
+    })
+    workflows.kept.values.set(nameOf('flow', 'last', null, pkg.manifest.name), 'ada@example.test')
+    return workflows.run('flow', {})
+  }
+  expect((await look('pass')).engine).toMatchObject({ output: { end: { message: '[email 1 bcdfg]' } } })
+  expect(await look('refuse')).toMatchObject({ result: 'failed', problem: { code: 'content_refused' } })
+})
+
 test('a value that is hidden or wrong ends the step and not the program, and "on_failure" can go on from it', async () => {
   const pkg = flow(
     `- id: it
