@@ -59,6 +59,10 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { en } from '../support/session-checks.ts'
 import { editorSpec, seedDocument, writeFromOutside } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { expectOpenTab } from './support/project-tabs.ts'
+
+/** The empty list says one or the other: the new screens name the button that makes the first one. */
+const NONE_YET = new RegExp(`^(?:${[en('specs.automations.empty'), en('specs.automations.home.othersEmpty')].join('|')})$`)
 
 /** A connection key the scripted model accepts; nothing secret about it. */
 const TEST_MODEL_KEY = 'e2e-fake-model-key'
@@ -122,8 +126,8 @@ test.describe('automations with runner containers', () => {
 
     // the empty list
     await page.goto(automationsPath(team.orgSlug, project.key))
-    await expect(page.locator('[data-project-tab="automations"]')).toHaveAttribute('aria-current', 'page')
-    await expect(page.locator('[data-automations-empty]')).toHaveText(en('specs.automations.empty'))
+    await expectOpenTab(page, 'automations')
+    await expect(page.locator('[data-automations-empty]')).toHaveText(NONE_YET)
     await expectNoSeriousViolations(page)
 
     // the editor, with each trigger and each action type
@@ -663,7 +667,7 @@ test('AUTO-2.2: the owner adds a design review and a code push entry from Recomm
 
     // the section: both entries, not the one whose skill does not ship; a code push entry asks for a repository first
     await page.goto(list)
-    await expect(page.locator('[data-automations-empty]')).toHaveText(en('specs.automations.empty'))
+    await expect(page.locator('[data-automations-empty]')).toHaveText(NONE_YET)
     await expect(section.getByRole('heading', { name: en('specs.automations.recommended.title') })).toBeVisible()
     await expect(section).toContainText(en('specs.automations.recommended.intro'))
     await expect(reviewCard).toHaveAttribute('data-recommended-version', '1')

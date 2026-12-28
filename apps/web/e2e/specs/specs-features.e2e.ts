@@ -37,7 +37,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
-import { goToProjectTab } from './support/project-tabs.ts'
+import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
 import { dragOnto } from './support/drag.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -97,7 +97,7 @@ test('an Editor creates "Checkout", links "Saved cards" to it in New spec, finis
   await editor.goto(specsPaths.project(team.orgSlug, 'SHOP'))
   await goToProjectTab(editor, 'features')
   await expect(editor).toHaveURL(/\/specs\/SHOP\/features$/)
-  await expect(editor.locator('[data-project-tab="features"]')).toHaveAttribute('aria-current', 'page')
+  await expectOpenTab(editor, 'features')
   await expect(editor.locator('[data-features-empty]')).toContainText(en('specs.features.page.emptyCreate'))
   await expectNoSeriousViolations(editor)
 
@@ -127,7 +127,7 @@ test('an Editor creates "Checkout", links "Saved cards" to it in New spec, finis
   await expect(editor).toHaveURL(/\/specs\/SHOP\/features\/checkout$/)
   await expect(editor.locator('[data-project-doc="checkout"]')).toHaveAttribute('data-project-doc-kind', 'feature')
   await expect(editor.locator('[data-project-doc="checkout"]')).toContainText('.nexgile/features/checkout.md')
-  await expect(editor.locator('[data-project-tab="features"]')).toHaveAttribute('aria-current', 'page')
+  await expectOpenTab(editor, 'features')
   await expect(editor.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   const made = await features(team, project.id)
   expect(made.map((f) => ({ name: f.name, title: f.title }))).toEqual([{ name: 'checkout', title: 'Checkout' }])

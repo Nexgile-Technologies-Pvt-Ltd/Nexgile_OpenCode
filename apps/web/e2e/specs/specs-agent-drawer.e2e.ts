@@ -29,7 +29,7 @@ import type { ScriptedModel } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
-import { goToProjectTab } from './support/project-tabs.ts'
+import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
 import { clientOf, expect, openShown, reloadShown, showThisPage, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
@@ -305,12 +305,11 @@ test.describe('the agent drawer', () => {
       await expect(cancel).toHaveCount(0, { timeout: 30_000 })
     }
 
-    // the old address opens the page; its tab reads Agent; no drawer and no Agent button here
-    const tab = page.locator('[data-project-tab="ask"]')
+    // the old address opens the page; its tab reads Agent, and on the new screens it is All conversations; no drawer and no Agent button here
+    const tab = page.locator('[data-project-tab="ask"], nav[data-project-menu] [data-place="ask"] .project-menu-name')
     await openShown(page, team, `${project}/ask`, tab)
-    await expect(tab).toHaveText(en('specs.project.tabs.ask'))
-    expect(en('specs.project.tabs.ask')).toBe('Agent')
-    await expect(tab).toHaveAttribute('aria-current', 'page')
+    await expect(tab).toHaveText(/^(Agent|All conversations)$/)
+    await expectOpenTab(page, 'ask')
     await expect(toggle(page)).toHaveCount(0)
     // the list beside the chat
     await expect(agentPage).toHaveAttribute('data-agent-chat-layout', 'split')
