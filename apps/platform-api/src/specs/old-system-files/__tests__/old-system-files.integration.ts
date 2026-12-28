@@ -337,6 +337,9 @@ test('a difference about a rule that is gone, and about an area that is retired,
   expect(await of()).toEqual({ rules: names.length, area: 1, about: [[id, s.feature]] })
   await write(s.feature, featureOf({ ...RULES, fee: undefined as unknown as string }))
   expect(await of()).toEqual({ rules: names.length - 1, area: 1, about: [[null, s.feature]] })
+  // an area without any rule left is there as long as a difference is about it
+  await write(s.feature, '# Booking\n\nNothing is left of it.\n')
+  expect(await of()).toEqual({ rules: 0, area: 1, about: [[null, s.feature]] })
   await w.t.admin`update spec_documents set retired_at = now() where id = ${s.feature}`
   expect(await of()).toEqual({ rules: 0, area: 0, about: [[null, null]] })
 })
