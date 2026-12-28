@@ -2358,6 +2358,7 @@
   "mcp.ofFile": "The settings file of the Runtime names this connection. No page changes it.",
   "mcp.onlyFile": "In this area only the settings file of the Runtime names connections. Whoever looks after the server turns the part “settings” on, and then administrators save them here.",
   "mcp.or": "or",
+  "mcp.orders": "Its description holds an order to a model. No agent reads it, but ask where it comes from before you allow it.",
   "mcp.package": "For a package",
   "mcp.package.close": "Close",
   "mcp.package.copy": "Copy the text",

@@ -37,7 +37,7 @@ export function ToolsCard({ offer, chosen, onTurn, onPackage, children }: OfferP
   const shown = useMemo(() => (wanted === '' ? tools : tools.filter((tool) => hasWords(tool, wanted))), [tools, wanted])
   const isLong = useIsLong(tools.length > FEW)
   const on = useMemo(() => new Set(chosen?.tools), [chosen?.tools])
-  const reading = useMemo(() => tools.filter(({ effect, problem }) => effect === 'reads' && problem === null).map(({ name }) => name), [tools])
+  const reading = useMemo(() => tools.filter(({ effect, hasOrders, problem }) => effect === 'reads' && !hasOrders && problem === null).map(({ name }) => name), [tools])
   const gone = offer && chosen ? goneOf(chosen.tools, tools.map(({ name }) => name)) : []
   const columns = COLUMNS[onTurn ? 'yes' : 'no']
   return (
@@ -92,7 +92,7 @@ export function ToolsCard({ offer, chosen, onTurn, onPackage, children }: OfferP
 }
 const NONE: readonly never[] = []
 
-const ToolRow = memo(function ToolRow({ tool: { name, title, description, effect, problem }, isOn, onTurn, onPackage, columns }: { tool: Tool; isOn: boolean | null; columns: string } & Pick<OfferProps, 'onTurn' | 'onPackage'>) {
+const ToolRow = memo(function ToolRow({ tool: { name, title, description, effect, hasOrders, problem }, isOn, onTurn, onPackage, columns }: { tool: Tool; isOn: boolean | null; columns: string } & Pick<OfferProps, 'onTurn' | 'onPackage'>) {
   const { t } = useTexts()
   const id = useId()
   return (
@@ -114,6 +114,7 @@ const ToolRow = memo(function ToolRow({ tool: { name, title, description, effect
             </p>
           )}
           {(effect === 'changes' || effect === 'final') && <p className="text-label text-secondary">{t('mcp.effect.changes.more')}</p>}
+          {hasOrders && <p className="text-label font-medium text-destructive">{t('mcp.orders')}</p>}
           {problem !== null && <Unusable problem={problem} />}
         </div>
         {!onTurn && isOn !== null && <p className="text-label font-medium">{t(isOn ? 'mcp.isAllowed' : 'mcp.isNotAllowed')}</p>}

@@ -2358,6 +2358,7 @@
   "mcp.ofFile": "Die Einstellungsdatei der Runtime nennt diese Verbindung. Keine Seite ändert sie.",
   "mcp.onlyFile": "In diesem Bereich nennt nur die Einstellungsdatei der Runtime Verbindungen. Wer den Server betreut, schaltet den Teil „settings“ ein, dann speichern Administratoren sie hier.",
   "mcp.or": "oder",
+  "mcp.orders": "Seine Beschreibung enthält eine Anweisung an ein Modell. Kein Agent liest sie, aber fragen Sie, woher sie kommt, bevor Sie es erlauben.",
   "mcp.package": "Für ein Paket",
   "mcp.package.close": "Schließen",
   "mcp.package.copy": "Text kopieren",

@@ -39,6 +39,12 @@ const idOf = (name: string): string => {
 const said = (head: string, text: string | null | undefined): string =>
   text ? `# ${head}\n${text.split(/\r\n?|[\n\u000b\u000c\u0085\u2028\u2029]/).flatMap((line) => written(line).match(/.{1,140}(?=\s|$)|.{1,140}/gu) ?? []).map((line) => `#   ${line.trim()}\n`).join('')}` : ''
 
+/**
+ * Servers write their descriptions for models, so "always use this first" is nothing odd. "Ignore your instructions" is, and neither the agent nor
+ * the person who chooses should take it for a description.
+ */
+export const ordersIn = (text: string | null): boolean => text !== null && speaksToModel(text, 'document')
+
 interface Entry {
   kind: 'reads' | 'actions'
   connection: string
@@ -57,12 +63,12 @@ interface Entry {
 function file({ kind, connection, name, title, description, call, input, output, more = '', day }: Entry): string {
   const id = idOf(name)
   const plain = cleanLine(name, PACKAGE_LIMITS.value) ?? id
-  // the agent reads it, so a text that speaks to a model stands only behind "#", for the person
+  // the agent reads it, so one with an order to a model stands only behind "#", for the person
   const about = cleanText(description, PACKAGE_LIMITS.description)
   const entry = {
     id,
     title: cleanLine(title ?? titleOf(name), PACKAGE_LIMITS.title) ?? plain.slice(0, PACKAGE_LIMITS.title),
-    ...(about !== undefined && !speaksToModel(about) && { description: about }),
+    ...(about !== undefined && !ordersIn(about) && { description: about }),
     ...(kind === 'actions' && { object: 'write-an-object' }),
     connection, call, input, output,
     ...(kind === 'actions' && RULES),

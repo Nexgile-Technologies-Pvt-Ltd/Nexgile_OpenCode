@@ -5123,6 +5123,9 @@
                                       "wide"
                                     ]
                                   },
+                                  "hasOrders": {
+                                    "type": "boolean"
+                                  },
                                   "problem": {
                                     "type": [
                                       "string",
@@ -5135,6 +5138,7 @@
                                   "title",
                                   "description",
                                   "effect",
+                                  "hasOrders",
                                   "problem"
                                 ],
                                 "additionalProperties": false
@@ -5549,6 +5553,9 @@
                                       "wide"
                                     ]
                                   },
+                                  "hasOrders": {
+                                    "type": "boolean"
+                                  },
                                   "problem": {
                                     "type": [
                                       "string",
@@ -5561,6 +5568,7 @@
                                   "title",
                                   "description",
                                   "effect",
+                                  "hasOrders",
                                   "problem"
                                 ],
                                 "additionalProperties": false

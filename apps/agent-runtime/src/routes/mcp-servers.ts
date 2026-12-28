@@ -61,6 +61,8 @@ const LookedAt = z.object({
       description: z.string().nullable(),
       /** What the tool does, as far as its server and its form say it. `wide`: it takes a program or a query, so nobody can say it. */
       effect: z.enum(TOOL_EFFECTS),
+      /** Its description holds an order to a model, such as "ignore your instructions". */
+      hasOrders: z.boolean(),
       /** Why it cannot be used. */
       problem: z.string().nullable(),
     })),

@@ -296,6 +296,34 @@ test('for a package: a tool, a text and a prompt with a value that is always the
   await expect(dialog(builder)).toHaveCount(0)
 })
 
+test('a server with odd tools: an order to the model, signs that nobody sees, a name of 128 letters, a shape without an end, one name for two tools, and a name that another server has too', async ({ context, bench }) => {
+  const { page, urls, one } = await open(bench, context, 'ropery')
+  await lookAt(page, urls.parts!)
+  await turn(page, 'part_stock').check()
+  await save(page, 'shop')
+  await page.goto(`${bench.address}/areas/ropery/connections/new-mcp`)
+  await lookAt(page, urls.odd!)
+  await expect(tools(page).getByRole('heading')).toHaveText('Tools: 5 found')
+  const row = (name: string) => tools(page).getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) })
+  await expect(row('read_notes')).toContainText('Its description holds an order to a model.')
+  await expect(row('family')).toContainText('It cannot be used: Its input schema refers to itself, so it has no end.')
+  await expect(row('twice')).toContainText('It cannot be used: There is another tool with this name.')
+  for (const name of ['family', 'twice']) await expect(turn(page, name)).toBeDisabled()
+  const long = `gives_${'a_very_long_name_'.repeat(7)}end`
+  await expect(row(long)).toContainText('Größe & Preis <b>fett</b> 🔧 مرحبا')
+  await expect(row(long)).toContainText('Shows [U+202E]sdrawkcab[U+200B] something.')
+  await expect(row(long).locator('b')).toHaveCount(0)
+  await fits(page)
+  await expectAccessible(page)
+  // somebody looks at the one with the order first
+  await button(page, 'Allow the 2 that only read').click()
+  await expect(turn(page, 'read_notes')).not.toBeChecked()
+  await save(page, 'other-shop')
+  expect([(await one('shop'))!.allow.tools, (await one('other-shop'))!.allow.tools]).toEqual([['part_stock'], [long, 'part_stock']])
+  await button(page, `For a package: ${long}`).click()
+  await expect(dialog(page).getByRole('region', { name: 'Text for a package' })).toContainText(`tool: ${long}`)
+})
+
 test('who sees what: an auditor and an operator read, others and other areas find nothing, and the route refuses what the page does not offer', async ({ context, bench }) => {
   const made = await open(bench, context, 'saddlery')
   await lookAt(made.page, made.urls.handbook!)

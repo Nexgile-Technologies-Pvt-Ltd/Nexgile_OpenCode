@@ -187,7 +187,7 @@ const BASE_AREAS = ['scriptorium']
 BOOKING_AREAS.push(...BASE_AREAS)
 // and those of the MCP servers (#2019): for one test each, one with a thousand connections, and one whose settings file alone names them. The buttons are pressed in `echo`
 const mcp = await startFakeOAuthMcp({ port: 0 })
-const MCP_AREAS = ['smithy', 'tannery', 'pottery', 'joinery', 'weavery', 'smokery', 'saddlery', 'cooperage']
+const MCP_AREAS = ['smithy', 'tannery', 'pottery', 'joinery', 'weavery', 'smokery', 'saddlery', 'cooperage', 'ropery']
 BOOKING_AREAS.push(...MCP_AREAS)
 /** One with more servers than a screen has, one whose servers stand in the file alone, and one that also has the catalogue of ready connections. */
 const [MANY_SERVERS, OF_FILE, WITH_CATALOGUE] = ['tannery', 'joinery', 'cooperage']
