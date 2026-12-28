@@ -82,6 +82,7 @@ import type {
   SPECS_OLD_SPECS_ROUTES,
   SPECS_CODE_SORTS_ROUTES,
   SPECS_RULE_VERDICT_ROUTES,
+  SPECS_RULE_SAMPLE_ROUTES,
   SPECS_OLD_SYSTEM_ROUTES,
   SPECS_FORK_ROUTES,
   SPECS_PRODUCT_MERGE_ROUTES,
@@ -183,6 +184,7 @@ import { cutoverHandlers } from './cutover/routes.ts'
 import { recheckHandlers } from './feature-rechecks/routes.ts'
 import { codeSortsHandlers } from './code-sorts/routes.ts'
 import { ruleVerdictsHandlers } from './rule-verdicts/routes.ts'
+import { ruleSampleHandlers } from './rule-samples/routes.ts'
 import { oldSystemHandlers } from './old-system/routes.ts'
 import { oldSpecsHandlers } from './old-specs/routes.ts'
 import { productForkHandlers } from './product-forks/routes.ts'
@@ -282,6 +284,7 @@ export function specsHandlers(
     typeof SPECS_OLD_SPECS_ROUTES &
     typeof SPECS_CODE_SORTS_ROUTES &
     typeof SPECS_RULE_VERDICT_ROUTES &
+    typeof SPECS_RULE_SAMPLE_ROUTES &
     typeof SPECS_OLD_SYSTEM_ROUTES &
     typeof SPECS_FORK_ROUTES &
     typeof SPECS_PRODUCT_MERGE_ROUTES &
@@ -391,6 +394,7 @@ export function specsHandlers(
     ...oldSpecsHandlers(deps),
     ...codeSortsHandlers(deps),
     ...ruleVerdictsHandlers(deps),
+    ...ruleSampleHandlers(deps),
     ...oldSystemHandlers(deps),
     ...productForkHandlers(deps),
     ...productMergeHandlers(deps),

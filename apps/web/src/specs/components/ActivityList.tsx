@@ -105,6 +105,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.old_specs.changed': 'specs.project.activity.oldSpecsChanged',
   'specs.code_sort.changed': 'specs.project.activity.codeSortChanged',
   'specs.old_system.changed': 'specs.project.activity.oldSystemChanged',
+  'specs.rule_sample.changed': 'specs.project.activity.ruleSampleChanged',
   // RPO-15: the forks of the product were named, compared or read
   'specs.product_fork.changed': 'specs.project.activity.productForkChanged',
   // DOC-7: the folders of the specification (the entry names no folder)

@@ -144,6 +144,11 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'cs5' || row_to_json(t)::text from code_sort_jobs t where org_id = ${a}
       union all select 'rv1' || row_to_json(t)::text from rule_verdicts t where org_id = ${a}
       union all select 'rv2' || row_to_json(t)::text from rule_verdict_jobs t where org_id = ${a}
+      union all select 'rs1' || row_to_json(t)::text from rule_samples t where org_id = ${a}
+      union all select 'rs2' || row_to_json(t)::text from rule_sample_layers t where org_id = ${a}
+      union all select 'rs3' || row_to_json(t)::text from rule_sample_rules t where org_id = ${a}
+      union all select 'rs4' || row_to_json(t)::text from rule_sample_people t where org_id = ${a}
+      union all select 'rs5' || row_to_json(t)::text from rule_sample_grades t where org_id = ${a}
       union all select 'fc1' || row_to_json(t)::text from feature_vectors t where org_id = ${a}
       union all select 'fc2' || row_to_json(t)::text from feature_looks t where org_id = ${a}
       union all select 'fc3' || row_to_json(t)::text from feature_look_pairs t where org_id = ${a}

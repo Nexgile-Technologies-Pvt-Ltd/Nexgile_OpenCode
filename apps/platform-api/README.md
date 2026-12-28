@@ -1271,6 +1271,26 @@ stop a run of the kind `check`, too.
 - Kill switch `specs.rule_verdicts`. Tests: `rule-verdicts/__tests__/`, `packages/spec-model/src/__tests__/rule-verdicts.test.ts`,
   `packages/shared/src/codebase-index/__tests__/code-around.test.ts`.
 
+**A sample of the rules, graded by experts (OLD-5, `src/specs/rule-samples/`, migration `0487_rule_samples.sql`).** What people read about it:
+[docs/specs/rule-checks.md](../../docs/specs/rule-checks.md#how-sure-can-we-be). All paths are under `/spec-projects/:projectId/rule-samples`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …?system=&sample=` | `specs.ruleSamples.get` | `specs.document.read` |
+| `GET …/plan?system=&share=&within=` | `specs.ruleSamples.plan` | `specs.document.edit` |
+| `POST …` | `specs.ruleSamples.create` | `specs.document.edit` |
+| `PATCH …/:sampleId` | `specs.ruleSamples.update` | `specs.document.edit` |
+| `POST …/:sampleId/next` | `specs.ruleSamples.next` | `specs.document.suggest`, and asked to grade |
+| `POST …/:sampleId/rules/:ruleId/grade` | `specs.ruleSamples.grade` | the same, and the rule was given to the caller |
+| `GET …/:sampleId/rules?show=` | `specs.ruleSamples.rules` | `specs.document.read`; answers of others only with `specs.document.edit` |
+
+- **The draw and the figure** are pure, in `packages/spec-model/src/rule-samples.ts`; `draw.ts` gives it the rules and the ranks (a digest of seed and rule).
+  `turn.ts` is pure too: who gets which rule, and when it is enough. `store.ts` has the rows; whoever changes a sample holds its row.
+- **What a grade does** in the project is the answer to a check of the rule (`rule-checks/service.ts`), in transactions of its own after the grade is
+  kept, and only while the rule has the words of the draw.
+- **Events** `specs.rule_sample.changed`: ids, counts and codes. Kill switch `specs.rule_samples`. Tests: `rule-samples/__tests__/`,
+  `packages/spec-model/src/__tests__/rule-samples.test.ts` (1,000 simulated samples).
+
 **An old system on one page, with its seven steps (OLD-1, `src/specs/old-system/`, migration `0435_old_systems.sql`).** What people
 read about it: [docs/specs/old-systems.md](../../docs/specs/old-systems.md). All paths are under `/spec-projects/:projectId/old-system`.
 

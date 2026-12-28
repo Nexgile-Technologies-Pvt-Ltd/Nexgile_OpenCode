@@ -630,6 +630,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.open_point.decided': (data, ctx) => openPointEmail(data.outcome, data, ctx, { actorName: data.actorName }),
   'specs.rule_checks.sent': (data, ctx) => ruleChecksEmail('sent', data, ctx, { actorName: data.actorName ?? String(ctx.t(`${P}.specs.rule_checks.someone`)) }),
   'specs.rule_checks.reminder': (data, ctx) => ruleChecksEmail('reminder', data, ctx, {}),
+  'specs.rule_samples.asked': ruleSamplesEmail,
   'specs.expert_interview.sent': (data, ctx) => expertInterviewEmail('sent', data, ctx, 'checks'),
   'specs.expert_interview.done': (data, ctx) => expertInterviewEmail('done', data, ctx, `checks/interviews/${enc(data.interviewId)}`),
   'specs.skill_proposal.for_you': (data, ctx) => skillProposalEmail(data, ctx),
@@ -938,6 +939,19 @@ function ruleChecksEmail(kind: 'sent' | 'reminder', data: { projectKey: string; 
     heading: subject,
     paragraphs: [{ key: `${P}.specs.rule_checks.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.rule_checks.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/checks` },
+    reason: reason(ctx),
+  }
+}
+
+/** OLD-5: rules that were drawn by chance, for the recipient to grade with others. Never a rule's words. */
+function ruleSamplesEmail(data: NotificationPayload<'specs.rule_samples.asked'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey, actorName: data.actorName ?? String(ctx.t(`${P}.specs.rule_checks.someone`)) }
+  const subject: Msg = { key: `${P}.specs.rule_samples.asked.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.rule_samples.asked.body`, params: { count: data.count } }],
+    action: { label: { key: `${P}.specs.rule_samples.asked.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/old-system?system=${enc(data.systemId)}&step=experts` },
     reason: reason(ctx),
   }
 }

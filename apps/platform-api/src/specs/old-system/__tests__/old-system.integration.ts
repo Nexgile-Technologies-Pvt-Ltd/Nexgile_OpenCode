@@ -457,7 +457,7 @@ describe('one page with the seven steps', () => {
     expect(found.kinds.filter((k) => k.open + k.asked + k.decided > 0)).toEqual([{ kind: 'value', open: 6, asked: 0, decided: 0 }, { kind: 'only_handbook', open: 1, asked: 0, decided: 0 }])
 
     const progress = RuleCheckProgress.parse((await app.call(P.editor, 'GET', checks)).body)
-    expect(numbers(now, 'experts')).toEqual({ asked: progress.rules, confirmed: progress.confirmed, waiting: 3, toRead: progress.attention.nobody + progress.attention.wrong + progress.attention.disagree })
+    expect(numbers(now, 'experts')).toEqual({ asked: progress.rules, confirmed: progress.confirmed, waiting: 3, toRead: progress.attention.nobody + progress.attention.wrong + progress.attention.disagree, sample: null })
     expect(numbers(now, 'experts')).toMatchObject({ asked: 5, confirmed: 1, toRead: 1 })
 
     expect(says(now)).toEqual({ read: 'done', sort: 'not_begun', write: 'needs_you: documents_to_review', check: 'done', compare: 'needs_you: differences_to_decide', experts: 'needs_you: answers_to_read', publish: 'coming' })

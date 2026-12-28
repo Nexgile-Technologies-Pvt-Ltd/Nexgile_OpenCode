@@ -16,6 +16,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { OldSpecKindCounts } from './specs-old-differences.ts'
+import { RuleSampleHead } from './specs-rule-samples.ts'
 
 export const OLD_SYSTEM_LIMITS = {
   /** Systems of one project. */
@@ -67,8 +68,9 @@ export const OLD_SYSTEM_REASONS = [
   'points',
   /** People have to say which side is right. */
   'differences_to_decide',
-  /** Experts: answers that somebody has to read. */
+  /** Experts: answers that somebody has to read; fewer rules are right than the goal of the sample says (OLD-5). */
   'answers_to_read',
+  'below_goal',
   /** A person paused or stopped it, or why it paused by itself. */
   'person',
   'stopped',
@@ -199,6 +201,8 @@ export const OldSystemExperts = step('experts', {
   confirmed: Count,
   waiting: Count,
   toRead: Count,
+  /** OLD-5: the newest sample of its rules that experts grade; null without one, and while `specs.rule_samples` is off. */
+  sample: RuleSampleHead.nullable(),
 })
 export const OldSystemPublish = step('publish', {})
 export const OldSystemStep = z.discriminatedUnion('step', [OldSystemRead, OldSystemSort, OldSystemWrite, OldSystemCheck, OldSystemCompare, OldSystemExperts, OldSystemPublish])

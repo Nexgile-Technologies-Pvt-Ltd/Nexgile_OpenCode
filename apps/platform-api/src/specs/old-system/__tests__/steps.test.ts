@@ -241,12 +241,29 @@ describe('check, compare, experts, publish', () => {
   })
 
   test('experts: what they answered', () => {
-    const experts = (asked: number, confirmed: number, waiting: number, toRead: number, isOn = true) => says(expertsStep({ isOn, asked, confirmed, waiting, toRead }))
+    const experts = (asked: number, confirmed: number, waiting: number, toRead: number, isOn = true) => says(expertsStep({ isOn, asked, confirmed, waiting, toRead, sample: null }))
     expect(experts(0, 0, 0, 0)).toBe('not_begun')
     expect(experts(0, 0, 0, 0, false)).toBe('not_begun: switched_off')
     expect(experts(9, 5, 4, 0)).toBe('going')
     expect(experts(9, 5, 3, 1)).toBe('needs_you: answers_to_read')
     expect(experts(9, 9, 0, 0)).toBe('done')
+  })
+
+  test('experts: while a sample is graded it goes on, and its figure says whether that is enough (OLD-5)', () => {
+    const sample = { id: ID, number: 1, createdAt: '2026-12-28T10:00:00.000Z', state: 'open' as const, goal: { share: 0.97, within: 0.03 }, size: 160, graded: 0, figure: null as { share: number; from: number; to: number } | null }
+    const experts = (of: Partial<Omit<typeof sample, 'state'>> & { state: 'open' | 'enough' | 'all' | 'ended' }, asked = 0, toRead = 0) => says(expertsStep({ isOn: true, asked, confirmed: 0, waiting: 0, toRead, sample: { ...sample, ...of } }))
+    expect(experts({ state: 'open' })).toBe('going')
+    expect(experts({ state: 'open', graded: 30, figure: { share: 0.5, from: 0.3, to: 0.7 } }, 30, 4)).toBe('going')
+    expect(experts({ state: 'enough', graded: 160, figure: { share: 0.98, from: 0.95, to: 0.99 } }, 160)).toBe('done')
+    // the range still reaches the goal, or not any more
+    expect(experts({ state: 'enough', graded: 160, figure: { share: 0.95, from: 0.92, to: 0.97 } }, 160)).toBe('done')
+    expect(experts({ state: 'enough', graded: 160, figure: { share: 0.9, from: 0.86, to: 0.94 } }, 160, 9)).toBe('needs_you: below_goal')
+    expect(experts({ state: 'enough', graded: 160, figure: { share: 0.98, from: 0.95, to: 0.99 } }, 160, 2)).toBe('needs_you: answers_to_read')
+    // every answer was about words that a rule had before: no check came of one
+    expect(experts({ state: 'all', graded: 3, figure: { share: 1, from: 1, to: 1 } })).toBe('done')
+    // a person ended it: what was asked before counts, as without one
+    expect(experts({ state: 'ended', graded: 30, figure: { share: 0.5, from: 0.3, to: 0.7 } })).toBe('not_begun')
+    expect(experts({ state: 'ended', graded: 30, figure: { share: 0.5, from: 0.3, to: 0.7 } }, 30)).toBe('done')
   })
 
   test('publish comes later, and has no number', () => {
@@ -264,7 +281,7 @@ const steps = (more: Partial<Steps> = {}): Steps => ({
   write: write(run('done'), { rules: 5, features: 1 }),
   check: checkOf({ withCode: 5, agree: 5 }),
   compare: compareStep({ isOn: true, plan: null }),
-  experts: expertsStep({ isOn: true, asked: 0, confirmed: 0, waiting: 0, toRead: 0 }),
+  experts: expertsStep({ isOn: true, asked: 0, confirmed: 0, waiting: 0, toRead: 0, sample: null }),
   publish: publishStep(),
   ...more,
 })

@@ -127,6 +127,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.question_set.done': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', setId: QUESTIONS.setId, reason: 'answered', missing: 0 },
   'guest.questions': { ...QUESTIONS, kind: 'sent', orgName: SAMPLE_ORG.name, openUrl: `${SAMPLE_PUBLIC_URL}/shared/northwind/questions/${QUESTIONS.setId}` },
   'specs.source_questions.reminder': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', count: 3 },
+  'specs.rule_samples.asked': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', systemId: '0195d8a4-6c1e-7a00-8000-0000000000e2', count: 160, actorName: 'Dana Owner' },
   'specs.rule_checks.reminder': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', count: 12 },
   'specs.expert_interview.sent': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', count: 15, actorName: 'Dana Owner' },
   'specs.expert_interview.done': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', interviewId: '0195d8a4-6c1e-7a00-8000-0000000000e2', count: 12, actorName: 'Eva Expert' },

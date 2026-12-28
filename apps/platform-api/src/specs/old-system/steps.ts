@@ -6,6 +6,7 @@
  * - A step that has nothing to do yet has not begun, whatever the one before it is doing.
  */
 import { OLD_SYSTEM_LIMITS, type CodeSortPause, type CodeSortState, type OldSpecKindCounts, type OldSpecPause, type OldSpecPlanState, type OldSystemNumbers, type OldSystemReason, type OldSystemState, type OldSystemStepName, type OldSystemStepOf, type RecoveryPause, type RecoveryRunState } from '@nexgile/platform-client'
+import { goalStand } from '@nexgile/spec-model/rule-samples'
 
 const said = <N extends OldSystemStepName>(step: N, numbers: OldSystemNumbers<N> | null, state: OldSystemState, reason: OldSystemReason | null = null) => ({ step, state, reason, numbers }) as OldSystemStepOf<N>
 const sum = <T>(rows: readonly T[], of: (row: T) => number) => rows.reduce((n, r) => n + of(r), 0)
@@ -206,10 +207,18 @@ export interface ExpertsFacts {
   confirmed: number
   waiting: number
   toRead: number
+  /** OLD-5: the newest sample of the rules. */
+  sample: OldSystemNumbers<'experts'>['sample']
 }
 
 export function expertsStep({ isOn, ...numbers }: ExpertsFacts): OldSystemStepOf<'experts'> {
   const step = (state: OldSystemState, reason: OldSystemReason | null = null) => said('experts', numbers, state, reason)
+  const { sample } = numbers
+  if (sample?.state === 'open') return step('going')
+  // it says how sure the team can be; one that a person ended says nothing
+  const isGraded = sample !== null && sample.state !== 'ended'
+  if (isGraded && sample.figure !== null && goalStand(sample.figure, sample.goal) === 'missed') return step('needs_you', 'below_goal')
+  if (numbers.asked === 0 && isGraded) return step('done')
   if (numbers.asked === 0) return step('not_begun', isOn ? null : 'switched_off')
   if (numbers.toRead > 0) return step('needs_you', 'answers_to_read')
   return step(numbers.waiting > 0 ? 'going' : 'done')

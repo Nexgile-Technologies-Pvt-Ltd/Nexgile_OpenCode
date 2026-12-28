@@ -88,6 +88,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'specs.open_point.decided', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.open_point.decided.title' },
   { type: 'specs.rule_checks.sent', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.rule_checks.sent.title' },
   { type: 'specs.rule_checks.reminder', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.rule_checks.reminder.title' },
+  { type: 'specs.rule_samples.asked', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.rule_samples.asked.title' },
   { type: 'specs.expert_interview.sent', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.expert_interview.sent.title' },
   { type: 'specs.expert_interview.done', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.expert_interview.done.title' },
   { type: 'specs.question_set.sent', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.question_set.sent.title' },

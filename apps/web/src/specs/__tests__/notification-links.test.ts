@@ -211,6 +211,13 @@ describe('specsNotificationLink', () => {
     }
   })
 
+  test('OLD-5: rules to grade open the step Experts of their old system', () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', systemId: '0198F1B0-0000-7000-8000-000000000001', count: 151, actorName: 'Olivia' }
+    expect(link('specs.rule_samples.asked', payload)).toBe('/o/acme-dev/specs/NEX/old-system?system=0198f1b0-0000-7000-8000-000000000001&step=experts')
+    expect(link('specs.rule_samples.asked', { ...payload, systemId: '1&step=read' })).toBe('/o/acme-dev/specs/NEX/old-system?step=experts')
+    expect(link('specs.rule_samples.asked', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+  })
+
   test('RUL-5: questions open where the person answers them, and what was answered the page of who asked', () => {
     const payload = { projectId: 'p', projectKey: 'NEX', count: 3, interviewId: '0198F1B0-0000-7000-8000-000000000001' }
     expect(link('specs.expert_interview.sent', payload)).toBe('/o/acme-dev/specs/NEX/checks')

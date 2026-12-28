@@ -245,6 +245,18 @@ export const SCANS: readonly Scan[] = [
       from old_spec_decisions x where x.org_id = ${tx.orgId} and x.id > ${after}::uuid order by x.id limit ${limit}`,
   },
   {
+    // OLD-5: the rules of an old system as they were drawn, and what experts said is right; one place for a sample
+    kind: 'rule_sample',
+    tables: ['rule_samples', 'rule_sample_layers', 'rule_sample_rules', 'rule_sample_grades'],
+    rows: 5,
+    read: (tx, after, limit) => tx.named('knowledge.places.rule_samples')<ScanRow>`
+      select s.id::text as id, s.id::text as object, s.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(
+        (select jsonb_agg(l.title) from rule_sample_layers l where l.org_id = s.org_id and l.sample_id = s.id),
+        (select jsonb_agg(jsonb_build_array(r.title, r.heading, r.rule_text)) from rule_sample_rules r where r.org_id = s.org_id and r.sample_id = s.id),
+        (select jsonb_agg(g.right_text) from rule_sample_grades g where g.org_id = s.org_id and g.sample_id = s.id)) as text
+      from rule_samples s where s.org_id = ${tx.orgId} and s.id > ${after}::uuid order by s.id limit ${limit}`,
+  },
+  {
     kind: 'question_set',
     tables: ['question_sets', 'question_set_questions', 'question_asks'],
     rows: 100,

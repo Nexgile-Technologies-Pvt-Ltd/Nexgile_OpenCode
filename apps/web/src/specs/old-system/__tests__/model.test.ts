@@ -129,6 +129,7 @@ describe('the words', () => {
     expect(said(step('check', 'needs_you', checked({ person: 1 }), 'rules_to_decide'))).toBe('1 rule waits for somebody to say what is right.')
     expect(said(step('check', 'needs_you', checked({ left: 1_200 }), 'rules_left'))).toBe('1,200 rules were not checked yet, as they are now and with their code of now.')
     expect(said(step('experts', 'needs_you', { toRead: 4 }, 'answers_to_read'))).toBe('4 rules have an answer that somebody has to read.')
+    expect(said(step('experts', 'needs_you', {}, 'below_goal'))).toBe('Fewer rules are right than the team wants. Look at what was not right, then have the rules checked again.')
     expect(reasonWords(step('read'))).toBeNull()
   })
   test('the system is named by its languages and its size', () => {

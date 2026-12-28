@@ -926,6 +926,21 @@
   "rule_verdicts": {
     "optional": true
   },
+  "rule_sample_grades": {
+    "optional": true
+  },
+  "rule_sample_layers": {
+    "optional": true
+  },
+  "rule_sample_people": {
+    "optional": true
+  },
+  "rule_sample_rules": {
+    "optional": true
+  },
+  "rule_samples": {
+    "optional": true
+  },
   "rule_sightings": {
     "optional": true
   },

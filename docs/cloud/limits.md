@@ -1207,6 +1207,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.ruleChecks.rules` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
 | `specs.ruleChecks.send` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
 | `specs.ruleIds.create` (POST /api/v1/orgs/:orgId/documents/:documentId/rule-ids) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-1 |
+| `specs.ruleSamples.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.grade` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/rules/:ruleId/grade) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.next` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/next) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.plan` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/plan) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.rules` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleVerdicts.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/rules/:verdictId/decision) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-3 |
 | `specs.ruleVerdicts.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-3 |
 | `specs.ruleWhy.ask` (POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-3 |
@@ -2209,6 +2216,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Rules sent at once | request | 2,000 | — | 422 `limit_reached` (`details.limit`: `rule_checks_send`) | RUL-3 |
 | Features one send names, and the people each goes to | request | 500; 10 | — | 400 `validation_failed` | RUL-3 |
 | Reminders of rules that wait | person and project | 2, after 5 and 10 working days | — | no more is sent | RUL-3 |
+| Rules drawn for a sample of an old system; people who grade one | sample | 2,500; 100 | — | a sample never asks for more rules; 400 `validation_failed` for more people | OLD-5 |
+| A drawn rule that is kept for the person who has it before them | person and sample | one rule | 15 minutes | somebody else gets it; the answer of the first person still counts as a second one | OLD-5 |
 | Questions an interview is sent with | interview | 14 and the last one, “What did we not ask?” | — | 400 `validation_failed`; the agent asks no more | RUL-5 |
 | Further questions about an answer | answer | 1 | — | none is asked | RUL-5 |
 | Questions of an interview with those that were added since | interview | 60 | — | 422 `limit_reached` (`details.limit`: `expert_questions`) for one that is passed on; no further question is asked | RUL-5 |

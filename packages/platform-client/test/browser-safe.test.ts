@@ -1126,6 +1126,8 @@
  * MAP-4 (2026-12-28): one lasting design for each feature (two routes and the state of each design), which the pages of features and
  * designs read, comes after the programs that try a Studio package and the uses of a skill: 1,344,058 bytes minified, 570 past 1,312 KB,
  * and 320,698 gzip. Both plans still go on, so the budget is now 1,376 KB minified and 332 KB gzip.
+ *
+ * OLD-5 (2026-12-28): the random sample that experts grade adds 5,671 bytes, 1,549 gzip: within that budget.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

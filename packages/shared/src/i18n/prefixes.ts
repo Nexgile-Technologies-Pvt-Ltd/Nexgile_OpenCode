@@ -425,6 +425,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   oldSystem: 'specs',
   // OLD-2: what each piece of code is about, business or technical.
   codeSort: 'specs',
+  // OLD-5: a sample of the rules of an old system that experts grade, and how sure it makes.
+  ruleSamples: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.
   secondLook: 'specs',
   // RPO-12: who owns the code, and who that is here (a recovery run, the project's settings, asking for a review).

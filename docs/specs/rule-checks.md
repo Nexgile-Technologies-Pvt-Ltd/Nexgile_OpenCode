@@ -113,6 +113,73 @@ correction of them waits in the document (nobody wrote what is right, it could n
 its rules, with every answer, its date and the words it was about. A rule whose open point is decided or dismissed
 needs nothing more: it leaves the list, and leads to the decision. An answer given after that brings it back.
 
+## How sure can we be
+
+An old system can hold thousands of rules, and nobody can read them all. So chance picks some, experts grade them, and the page says how
+many of **all** rules are right: "94 % are right, between 90 % and 97 %" (OLD-5). It stands in the step **Experts** of an
+[old system](old-systems.md).
+
+**What the figure means.** Think of a large pot of soup: a few spoons tell how the whole pot tastes, as long as it was stirred well. The rules that
+are graded are the spoons, and drawing them by chance is the stirring. The first number is the share of right rules. The two others say how far off it can be:
+if you did the same a hundred times, the true share would lie between them about 95 times. More graded rules bring the two numbers closer together. That is why
+the page never shows the first number alone, and none at all before 20 rules are graded.
+
+**What it does not mean.** It says nothing about one single rule, and nothing about rules that nobody wrote down
+([the second look](second-look.md) searches for those). It is about the rules of the day of the draw.
+
+### Drawing a sample
+
+Who may edit the project's documents presses **Draw a sample** and says two things:
+
+- **The goal**: "97 % right, sure within 3 points". The dialog says at once how many rules that takes, for example 151 of 8,420.
+- **Who grades**: up to 100 people who may suggest in the project's documents. Those who know the most of the rules are proposed. Guests are not asked.
+  Each gets one notice.
+
+The server draws, and nobody can put a rule in or take one out. Every business rule that rests on the system's code can be drawn, whether or not
+somebody confirmed it before. The draw follows from a number that is kept with the sample, the seed: the same seed and rules give the same sample.
+
+- **Every area has its share**, by its number of rules. Small areas share theirs.
+- **Where money moves, twice as many are drawn**, because a mistake costs more there. A rule counts as one about money when it names an amount or a word for it,
+  such as premium, fee or refund. The figure takes this into account: it is about all rules, not about money first of all.
+- **A sample is never changed.** A new draw is a new sample, and the earlier ones can still be read. One sample of a system is graded at a time; a new one
+  ends the one before, after a question.
+
+### Grading
+
+**One rule at a time**: its words in large letters, the lines of code it was read in and what calls them, and what the old handbook says of it, with the
+[kind of difference](old-specs.md#where-code-and-handbook-differ). Five buttons, also the keys 1 to 5:
+
+| Answer | For the figure | What becomes of it |
+| --- | --- | --- |
+| **Right** | Right | The rule is confirmed in the person's name, as in the queue |
+| **Nearly, let me correct it** | Not right, and shown apart | A suggestion in the person's name on the words that differ |
+| **Wrong** | Not right | Whoever sent rules or drew the sample sees it under **Progress of the checks** |
+| **The handbook is right** | Not right | An [open point](open-points.md#a-rule-that-looks-wrong): the code does it wrong, and this is how it is meant |
+| **I do not know** | Does not count | The rule goes to somebody else. When nobody knows it, the next rule of the draw takes its place |
+
+- **An answer is about the words of the draw.** When a rule was changed since, the page says so and shows both. The answer counts for the sample, and
+  nothing happens to the rule in its document.
+- **Rules that are corrected do not improve the figure.** It says how good the rules were when they were drawn. The next sample shows what the corrections did.
+- **One rule in ten goes to a second expert**, and neither is told. The first answer counts. How often the two agree is shown: when they often do not,
+  the rules are hard to judge, and the figure is worth less.
+- **Whoever comes first gets the next rule.** A rule is kept for a person for 15 minutes. Who stops leaves the rest to the others, and an answer that comes later
+  still counts.
+- **An answer can be changed** as long as the sample is graded. The earlier one stays in the history.
+- **Without a connection** the answer is kept in the browser and sent as soon as there is one.
+
+### When it is enough
+
+After each 20 grades the page works out again how many are still needed: "About 60 more rules to grade, chosen by chance, most of them where money moves." With
+many wrong rules it takes more, with few of them it takes no fewer than the goal asked for in the beginning.
+
+The sample ends by itself with **Enough** when the range is as narrow as the goal asks, or when all rules are graded. The page then says how
+the goal lies to it: reached, still possible, or missed. It does not stop earlier because things look good, or bad: whoever stops at a lucky moment is wrong
+more often than the range admits.
+
+By area the page shows a figure where 20 rules or all of the area are graded.
+
+**What is kept**: the seed, the drawn rules with their words, and every answer with its person and time, also those that were changed since. All of it goes with the project.
+
 ## Who is asked and no longer there
 
 A rule that needs somebody else to answer is listed as such: everybody who was asked does not know, or said that it is not
@@ -148,7 +215,21 @@ A person's browser session only: no agent, automation or API token sends or answ
 | `GET …/rule-checks/mine` | `project.view` | one's own rules that wait, in the order of the Features page, each with its neighbours (`first`: the check somebody reads, in front while it waits), and with `proposal` what the agent reads in the code now; `show=answered` has the answers |
 | `PUT …/rule-checks/:checkId/answer` | `document.suggest` | `{ answer: right, text }`, `{ answer: wrong, text, right?, codeWrong? }`, `{ answer: unknown }` or `{ answer: not_mine, passTo? }` |
 
-409 `conflict` with `details.reason` `reworded` when the rule has other words by now, `not_in_text` when its line is gone;
+The samples of [How sure can we be](#how-sure-can-we-be), all below `/api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples`:
+
+| Route | Needs | |
+| --- | --- | --- |
+| `GET …?system=&sample=` | `document.read` | the samples of an old system, and one of them (the newest) with its figure. Who grades is named only to who may edit |
+| `GET …/plan?system=&share=&within=` | `document.edit` | how many rules a goal takes |
+| `POST …` | `document.edit` | draws: `{ systemId, goal: { share, within }, personIds, instead? }` |
+| `PATCH …/:sampleId` | `document.edit` | `{ personIds }`, or `{ end: true }` |
+| `POST …/:sampleId/next` | `document.suggest`, and asked to grade | the person's next rule, kept for them for 15 minutes |
+| `POST …/:sampleId/rules/:ruleId/grade` | the same, and the rule was given to them | `{ answer: right \| wrong \| unknown }` or `{ answer: nearly \| handbook, right }`. The answer has the next rule |
+| `GET …/:sampleId/rules?show=&cursor=&limit=` | `document.read` | what was graded: one's own (`mine`), or for who may edit `all`, `not_right`, `differ`, `unknown` |
+
+409 `conflict` with `details.reason` `no_rules`, `sample_open`, `sample_ended` or `rule_not_given`.
+
+For the checks: 409 `conflict` with `details.reason` `reworded` when the rule has other words by now, `not_in_text` when its line is gone;
 404 for a check of somebody else; 422 `limit_reached` (`rule_checks_waiting` with `details.people`, `rule_checks_send`).
 
 ## For developers
@@ -162,5 +243,10 @@ A person's browser session only: no agent, automation or API token sends or answ
   ([database.md](../cloud/database.md)).
 - Whether a rule is confirmed is stored in one place only, the rule (RUL-2): `settleRule` writes it there and takes back
   only what somebody who was asked had confirmed.
+- Samples: `apps/platform-api/src/specs/rule-samples/`. `packages/spec-model/src/rule-samples.ts` has the draw and the figure (Wilson's range for 95 %,
+  weighted by layer) without a database, and its test draws 1,000 samples to see how often the range holds the true share. `turn.ts` says who
+  gets which rule and when it is enough, `store.ts` has the rows. The tables `rule_samples`, `rule_sample_layers`, `rule_sample_rules`,
+  `rule_sample_people` and `rule_sample_grades` are described in [database.md](../cloud/database.md). Kill switch `specs.rule_samples`; without
+  `specs.rule_checks` or `specs.rule_certainty` there are no samples either.
 - The kill switch is `specs.rule_checks` ([kill-switches.md](../runbooks/kill-switches.md#specsrule_checks)); the limits are
   in [limits.md](../cloud/limits.md).

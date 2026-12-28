@@ -324,6 +324,7 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'specs.question_set.reminder': counting('web.notifications.email.specs.question_set.reminder.subject'),
   'specs.rule_checks.sent': counting('web.notifications.email.specs.rule_checks.sent.subject'),
   'specs.rule_checks.reminder': counting('web.notifications.email.specs.rule_checks.reminder.subject'),
+  'specs.rule_samples.asked': (payload, { somebody }) => ({ key: 'web.notifications.email.specs.rule_samples.asked.subject', values: { projectKey: textOf(payload, 'projectKey') ?? '', actorName: personName(payload.actorName, somebody) } }),
   'specs.expert_interview.sent': counting('web.notifications.email.specs.expert_interview.sent.subject'),
   'specs.expert_interview.done': counting('web.notifications.email.specs.expert_interview.done.subject'),
   'specs.source_questions.reminder': counting('web.notifications.email.specs.source_questions.reminder.subject'),

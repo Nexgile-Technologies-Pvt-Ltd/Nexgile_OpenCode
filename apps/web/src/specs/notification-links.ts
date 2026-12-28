@@ -25,6 +25,8 @@
  *   the project's lists without a usable id;
  * - questions about sources (TRC-5, `specs.source_questions.*`): those that wait for the person, `/o/<slug>/specs/<KEY>/questions?mine=1`;
  * - rules to check (RUL-3, `specs.rule_checks.*`): the person's queue, `/o/<slug>/specs/<KEY>/checks`;
+ * - rules of a sample to grade (OLD-5, `specs.rule_samples.asked`): the step Experts of the old system, `/o/<slug>/specs/<KEY>/
+ *   old-system?system=<id>&step=experts`, or of the project's first one without a usable id;
  * - a drop of a parity plan to agree to (RPL-1, `specs.parity.asked`): the plan with what waits, `/o/<slug>/specs/<KEY>/
  *   parity?plan=<id>&show=waiting`, or the project's parity plans without a usable id;
  * - security finding types (IMP-10, `specs.security_finding.*`): the finding, `/o/<slug>/specs/<KEY>/security/<id>`, or
@@ -75,7 +77,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, differencePath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, librarySkillPath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, sourceQuestionsPath, securityFindingPath, securityFindingsPath, skillProposalPath, skillsLibraryPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath, releaseFixesPath } from './paths'
+import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, differencePath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
 import { memberQuestionsPath } from '../guest/paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
@@ -152,6 +154,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   }
   // RUL-3: rules that wait for the recipient
   if (item.type.startsWith('specs.rule_checks.')) return ruleChecksPath(org.slug, key)
+  // OLD-5: rules to grade, which chance picked
+  if (item.type.startsWith('specs.rule_samples.')) {
+    const systemId = payloadString(item, 'systemId')
+    return `${oldSystemPath(org.slug, key)}?${systemId && isDocumentId(systemId) ? `system=${systemId.toLowerCase()}&` : ''}step=experts`
+  }
   // RUL-5: questions that wait for the recipient; one whose questions are all answered, for who asked
   if (item.type === 'specs.expert_interview.done') {
     const interviewId = payloadString(item, 'interviewId')

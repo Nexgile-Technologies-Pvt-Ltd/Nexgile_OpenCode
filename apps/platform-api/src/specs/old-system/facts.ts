@@ -19,6 +19,9 @@ import { readActiveRun, readRepositories, readRun, type RunRow } from '../recove
 import { sumDocuments } from '../recovery/work-store.ts'
 import { askedAbout } from '../rule-checks/read.ts'
 import { RULE_CHECKS_FLAG } from '../rule-checks/service.ts'
+import { RULE_SAMPLES_FLAG } from '../rule-samples/events.ts'
+import { sampleHeads } from '../rule-samples/read.ts'
+import { samplesOf } from '../rule-samples/store.ts'
 import { countChecked } from '../rule-verdicts/marks.ts'
 import { openVerdicts } from '../rule-verdicts/store.ts'
 import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
@@ -146,7 +149,10 @@ export async function factsOf(env: FactsEnv, tx: OrgTx, system: SystemRow): Prom
     })
   })
   const compare = await one('compare', async () => compareStep({ isOn: isOn(OLD_SPECS_FLAG), plan: plan && { id: plan.id, name: plan.name, state: plan.state, pause: plan.pause, ...(await comparisonNumbers(tx, plan, { rulesOn: isOn(OLD_SPECS_FROM_CODE_FLAG) }, new Date(env.now()))) } }))
-  const experts = await one('experts', async () => expertsStep({ isOn: isOn(RULE_CHECKS_FLAG), ...(await askedAbout(tx, projectId, new Set(await features()))) }))
+  const experts = await one('experts', async () => {
+    const samples = isOn(RULE_SAMPLES_FLAG) ? await sampleHeads(tx, await samplesOf(tx, projectId, ids, 1)) : []
+    return expertsStep({ isOn: isOn(RULE_CHECKS_FLAG), ...(await askedAbout(tx, projectId, new Set(await features()))), sample: samples[0] ?? null })
+  })
   const steps: Steps = { read, sort, write, check, compare, experts, publish: publishStep() }
   // a project has one run at a time: while one is at work for another system, no check can be planned
   const active = await readActiveRun(tx, projectId)

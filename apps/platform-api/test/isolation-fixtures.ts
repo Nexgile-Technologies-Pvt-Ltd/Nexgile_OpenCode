@@ -44,6 +44,7 @@ import { createPlan as createOldSpecPlan } from '../src/specs/old-specs/service.
 import { insertFindings as insertOldSpecFindings, readFiles as readOldSpecFiles, writeFiles as writeOldSpecFiles } from '../src/specs/old-specs/store.ts'
 import { newPieces } from '../src/specs/code-sorts/pieces.ts'
 import { insertSystem, readSystem, setRepositories as setSystemRepositories, writeSystem } from '../src/specs/old-system/store.ts'
+import { hold, insertSample, placesOf as drawnPlacesOf, setGraders } from '../src/specs/rule-samples/store.ts'
 import { insertRepositories as insertSortRepositories, insertSort, readRepository as readSortRepository, readSort, writeFiles as writeSortFiles, writePieces, writeRepository as writeSortRepository, writeSort } from '../src/specs/code-sorts/store.ts'
 import { insertItems as insertRecheckItems, readItems as readRecheckItems, writeItem as writeRecheckItem, writeRecheck } from '../src/specs/feature-rechecks/store.ts'
 import { insertCells, insertComparison, readCells, readComparisons, writeCell, writeComparison } from '../src/specs/product-forks/store.ts'
@@ -873,6 +874,40 @@ function ruleCheckFixture(make: (c: { projectId: string; featureId: string; chec
         returning project_id as "projectId"`) as [{ projectId: string }]
       const input = make({ projectId: row.projectId, featureId, checkId, userId }, ctx)
       return { input, ids: [...ids, checkId], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** OLD-5: a sample of the rules of A's old system, with a rule that its owner has before them. */
+function ruleSampleFixture(make: (c: { projectId: string; systemId: string; sampleId: string; ruleId: string; userId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx, { repository: true })
+      const userId = ctx.members.A.owner.userId
+      const at = new Date(ctx.world.clock.now)
+      const system = { id: Bun.randomUUIDv7(), projectId: p.projectId, name: 'A secret old system with a sample' }
+      const [sampleId, text] = [Bun.randomUUIDv7(), 'A secret rule that was drawn by chance']
+      const ruleId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          await insertSystem(tx, { ...system, createdBy: userId, at })
+          await setSystemRepositories(tx, system, [p.connectionId!], at)
+          const drawn = { title: 'A secret feature', ref: 'REQ-SEC-001', heading: null, text, textKey: 'a'.repeat(64), codeKey: 'b'.repeat(64) }
+          await insertSample(
+            tx,
+            { id: sampleId, projectId: p.projectId, repositoryIds: [p.connectionId!], seed: 'c'.repeat(32), goal: { share: 0.97, within: 0.03 }, population: 2, drawn: 2, first: 2, size: 2, createdBy: userId, createdAt: at },
+            [{ nth: 1, documentId: null, title: 'A secret feature', money: false, size: 2 }],
+            [1, 2].map((place) => ({ ...drawn, place, layer: 0, isDouble: false, ruleId: null, documentId: null })),
+          )
+          await setGraders(tx, { id: sampleId, projectId: p.projectId }, [userId], userId, at)
+          const { id } = (await drawnPlacesOf(tx, sampleId))[0]!
+          await hold(tx, sampleId, userId, { ruleId: id, until: at })
+          return id
+        },
+        { userId },
+      )
+      const input = make({ projectId: p.projectId, systemId: system.id, sampleId, ruleId, userId }, ctx)
+      return { input, ids: [...p.ids, system.id, sampleId, ruleId, text], mixed: underB(ctx, input) }
     },
   }
 }
@@ -5067,6 +5102,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.rechecks.takeLines': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, recheckId: p.recheckId, documentId: p.documentId } })),
   'specs.ruleVerdicts.list': ruleVerdictFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
   'specs.ruleVerdicts.decide': ruleVerdictFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, verdictId: p.verdictId }, body: { version: 1 } })),
+  'specs.ruleSamples.get': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { system: p.systemId } })),
+  'specs.ruleSamples.plan': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { system: p.systemId, share: '0.97', within: '0.03' } })),
+  'specs.ruleSamples.create': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { systemId: p.systemId, goal: { share: 0.97, within: 0.03 }, personIds: [p.userId] } })),
+  'specs.ruleSamples.update': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId }, body: { end: true } })),
+  'specs.ruleSamples.next': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId } })),
+  'specs.ruleSamples.grade': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId, ruleId: p.ruleId }, body: { answer: 'right' } })),
+  'specs.ruleSamples.rules': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId } })),
   'specs.recovery.list': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.recovery.create': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: {} })),
   'specs.recovery.get': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),

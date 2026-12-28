@@ -16,7 +16,7 @@ switch `specs.new_screens`). Without them the same address shows [the recovery r
 | **Write** | An agent writes the rules down, area by area | Rules in plain words | [Long recovery runs](recovery-runs.md) |
 | **Check** | An agent that did not write a rule reads it beside its code. What is wrong is written again | Rules that agree with the code, and how many of them were written again or wait for a person | [Each rule checked](rule-verdicts.md), [Second look](second-look.md) |
 | **Compare** | The old handbook is compared with the rules, and the rules are looked for in it | The differences that wait for a decision | [Where code and handbook differ](old-specs.md#where-code-and-handbook-differ) |
-| **Experts** | People who know the business confirm the rules | Rules that they confirmed | [Rules for experts](rule-checks.md) |
+| **Experts** | People who know the business grade rules that chance picked | How much of the sample is graded, then the share of right rules with its range. Without a sample: rules that they confirmed | [How sure can we be](rule-checks.md#how-sure-can-we-be) |
 | **Publish** | The result is handed on | | is still to come |
 
 Each step says where it stands:
@@ -34,7 +34,8 @@ The numbers are the ones that the page of each step shows. Nothing is counted in
 
 - **Seven cards in a row**, each with its one number, and one that says **Next**: what to do now, what it will cost, and one button.
 - **The work of the step you open**, below the cards. "Sort", "Write", "Check" and "Compare" can be started, stopped and paid for right there.
-  "Experts" shows what they said, and leads to the questions.
+  "Experts" is where the rules of a [sample](rule-checks.md#how-sure-can-we-be) are drawn and graded, with **How sure can we be?** beside them. It also shows what the
+  experts said of rules that were sent to them, and leads to those.
 - **Where code and handbook differ**, in "Compare": a bar for each [kind of difference](old-specs.md#where-code-and-handbook-differ), which
   leads to the ones that wait for a decision.
 - **The rules that wait for a person**, in "Check": each text a rule had, what was said of it, and its lines of code. You take one of the texts, or keep the

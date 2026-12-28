@@ -838,6 +838,16 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
 - **Command and back on**: `kill specs.rule_verdicts`, then `set specs.rule_verdicts --enabled true`. The rules that were left are
   checked by the next run. Guide: [../specs/rule-verdicts.md](../specs/rule-verdicts.md).
 
+### specs.rule_samples
+
+- **When**: the samples of rules that experts grade (OLD-5) misbehave: a figure that cannot be right, rules that nobody gets, or a draw that
+  slows the database down.
+- **What stops**: nobody draws a sample, grades a rule or reads a figure (403 `feature_disabled`). The step "Experts" of an old system shows the
+  rules that were confirmed, as it did before. Turning off `specs.rule_checks` or `specs.rule_certainty` stops this too.
+- **What stays**: every sample, its rules and all answers. What an answer did (a confirmed rule, a suggestion, an open point) stays.
+- **Command and back on**: `kill specs.rule_samples`, then `set specs.rule_samples --enabled true`. Grading goes on where it was.
+  Guide: [../specs/rule-checks.md](../specs/rule-checks.md#how-sure-can-we-be).
+
 ### specs.gitlab_code
 
 - **When**: reading the files of GitLab repositories (RPO-2.1) goes wrong: link checks give wrong statuses for them, their

@@ -2552,6 +2552,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate above, specs/recovery/service.ts (a run that checks rules), specs/rule-verdicts/work.ts (each job) and specs/rule-verdicts/kind.ts (the agent job and its answer)',
   },
   {
+    key: 'specs.rule_samples',
+    description:
+      'How sure a team can be of the rules of an old system (OLD-5): experts grade rules that the server draws by chance, and the share of right ones is shown with its range. While off, its routes answer 403 feature_disabled, no sample is drawn or graded, and the page of the old system counts what experts confirmed instead. Samples, grades and what came of them stay. Also off while specs.rule_checks or specs.rule_certainty is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.ruleSamples.get', 'specs.ruleSamples.plan', 'specs.ruleSamples.create', 'specs.ruleSamples.update', 'specs.ruleSamples.next', 'specs.ruleSamples.grade', 'specs.ruleSamples.rules'] },
+    enforcedIn: 'the route gates above, specs/rule-samples/routes.ts (ruleSamplesOn, with the switches of the checks) and specs/old-system/read.ts (the step of the experts)',
+  },
+  {
     key: 'specs.submodules',
     description:
       'Submodules and large files in Git LFS (RPO-11): while off, a checkout gets no submodule (the ones that are there stay as they are), the status, the code coverage and the agent name none, a code link into a submodule is not checked, and the agent has no tool that fetches a large file; the pointer files of Git LFS are still counted as large files, not read. Runners read the switch with their heartbeat.',

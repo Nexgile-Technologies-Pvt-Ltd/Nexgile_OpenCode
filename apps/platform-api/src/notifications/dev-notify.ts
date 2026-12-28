@@ -163,6 +163,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', actorName: 'A development owner', outcome: 'decided' }
     case 'specs.rule_checks.sent':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 12, actorName: 'A development owner' }
+    case 'specs.rule_samples.asked':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', systemId: crypto.randomUUID(), count: 160, actorName: 'A development owner' }
     case 'specs.expert_interview.sent':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 15, actorName: 'A development owner' }
     case 'specs.expert_interview.done':

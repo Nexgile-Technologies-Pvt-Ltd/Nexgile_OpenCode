@@ -24,6 +24,7 @@ import { agentProblem } from '../agent/model'
 import { countsOf } from '../old-specs/differences-model'
 import { errorWords, type Words } from '../old-specs/model'
 import { amountOf, recoveryProblem, REPOSITORY_ERROR_KEYS } from '../recovery/model'
+import { figureWords, gradedPercent, isCertain } from '../rule-samples/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export type Translate = (key: string, values?: Record<string, string | number>) => string
@@ -46,7 +47,7 @@ export function readOldSystemQuery(search: string): OldSystemQuery {
 }
 
 /** What the steps keep in the address for themselves: it goes with the step. */
-const OF_A_STEP = ['show', 'repository', 'owner', 'rules', 'pieces', 'sheet'] as const
+const OF_A_STEP = ['show', 'repository', 'owner', 'rules', 'pieces', 'sheet', 'sample'] as const
 
 /** The query of the page with another system or step; what is not the page's (`?chat=`) stays. */
 export function oldSystemSearch(q: OldSystemQuery, search = ''): string {
@@ -104,6 +105,7 @@ const REASON_KEYS = {
   points: 'specs.oldSystem.reason.points',
   differences_to_decide: 'specs.oldSystem.reason.differencesToDecide',
   answers_to_read: 'specs.oldSystem.reason.answersToRead',
+  below_goal: 'specs.oldSystem.reason.belowGoal',
   person: 'specs.oldSystem.reason.person',
   stopped: 'specs.oldSystem.reason.stopped',
   budget: 'specs.oldSystem.reason.budget',
@@ -178,7 +180,12 @@ export function cardOf(step: OldSystemStep, t: Translate): Card {
       return { main: formatNumber(open), line: settled > 0 ? t('specs.oldSystem.card.differAndSettled', { ...n(open), settled: formatNumber(settled) }) : t('specs.oldSystem.card.differ', n(open)) }
     }
     case 'experts': {
-      const { asked, confirmed } = step.numbers
+      const { asked, confirmed, sample } = step.numbers
+      if (sample && sample.state === 'open') return { main: formatPercent(gradedPercent(sample)), line: t('specs.oldSystem.card.sampleGraded') }
+      if (sample?.figure) {
+        const { share, from, to } = figureWords(sample.figure)
+        return { main: share, line: isCertain(sample.figure) ? t('specs.oldSystem.card.sampleAll') : t('specs.oldSystem.card.sampleRight', { from, to }) }
+      }
       return asked === 0 ? notYet('specs.oldSystem.card.expertsLater') : { main: formatNumber(confirmed), line: t('specs.oldSystem.card.confirmed', n(asked)) }
     }
     case 'publish':

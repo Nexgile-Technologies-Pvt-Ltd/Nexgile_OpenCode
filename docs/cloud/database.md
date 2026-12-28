@@ -1902,6 +1902,11 @@ The base tables:
   when its person answered the offer to go on in a new one; and to `spec_agent_chat_messages` `is_summary`, the question and the answer
   that make the summary with which such a chat begins, and `edited_at`, when the person corrected it. Expand only.
   `0486_agent_chat_continued_index.sql` indexes `continued_from`, outside a transaction.
+- `0487_rule_samples.sql` (OLD-5, [../specs/rule-checks.md](../specs/rule-checks.md#how-sure-can-we-be)) adds five tables on the tenant convention
+  with `area_limit`. `rule_samples`: one draw of the rules of an old system, with its seed, its goal and how it ended. `rule_sample_layers`: the parts that
+  each have their share of it. `rule_sample_rules`: the drawn rules in their order, with the words they had; never changed. `rule_sample_people`: who
+  grades, and the rule each has before them. `rule_sample_grades`: every answer; one that was changed keeps its row with `replaced_at`. All go with the
+  project. The rule, its feature, the check and the people are set to null, a grader's row goes with the account. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
