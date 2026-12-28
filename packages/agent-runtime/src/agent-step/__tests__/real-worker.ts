@@ -14,6 +14,7 @@ import { StoredCalculations } from '../../calculations/index.ts'
 import { CodeDesk } from '../../code/index.ts'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../../content-checks/index.ts'
 import type { DurableContext, Json, RunScope, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import type { Printer } from '../../documents/index.ts'
 import { PostgresEngine } from '../../engine/index.ts'
 import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { attemptEvents, Gateway, StoredFacts, StoredRulesInUse } from '../../gateway/index.ts'
@@ -23,11 +24,12 @@ import { StoredObservations } from '../../observations/index.ts'
 import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles } from '../../people/index.ts'
 import { StoredRunRecord } from '../../record/index.ts'
 import { StoredStops } from '../../stops/index.ts'
-import { FolderObjects, openStore } from '../../store/index.ts'
+import { FolderObjects, openStore, sha256 } from '../../store/index.ts'
 import { StoredAgentMemory } from '../../agent-memory/index.ts'
 import { StoredSourceAnswers } from '../../knowledge/index.ts'
 import { letsAllThrough } from '../../testing/index.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
+import { StoredWrittenFiles } from '../../written-files/index.ts'
 import { agentRequests, runAgentStep } from '../index.ts'
 
 export interface RealWorkerSettings {
@@ -40,6 +42,8 @@ export interface RealWorkerSettings {
   began: number
   /** The agent may also calculate with code. Its programs run as processes of this machine. */
   calculates?: boolean
+  /** The agent may also write files. */
+  writesFiles?: boolean
 }
 
 export const ALL_RUNS_ENDED = 'ended'
@@ -132,7 +136,9 @@ async function work(settings: RealWorkerSettings): Promise<void> {
   const desk = new CodeDesk({ store, clock, record, content, stops: new StoredStops({ store, record, clock }), boxes, isHere: () => true })
   const files = new Files({ store, keys: KEYS, clock, rulesOf: () => USUAL_FILE_RULES, onError: (error) => console.error(error) })
   if (settings.calculates) pkg.agents['letter-reader']!.calculate = { seconds: 20 }
-  const services = { calculations: new StoredCalculations({ desk, store, keys: KEYS, clock, files, observations: new StoredObservations({ store, keys: KEYS }) }), models, record, questions, content, stops, gateway, rules, rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }) }
+  if (settings.writesFiles) pkg.agents['letter-reader']!.write_files = { kinds: ['md', 'pdf'] }
+  const writtenFiles = new StoredWrittenFiles({ store, keys: KEYS, clock, files, isOn: () => true, office: null, printer: printsItsDigest })
+  const services = { writtenFiles, calculations: new StoredCalculations({ desk, store, keys: KEYS, clock, files, observations: new StoredObservations({ store, keys: KEYS }) }), models, record, questions, content, stops, gateway, rules, rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }) }
   const { requestFor } = agentRequests({ dollarsFor: dollarsFor(reading.settings) })
 
   engine.register(PROGRAM, async (ctx, input) => {
@@ -162,6 +168,9 @@ async function work(settings: RealWorkerSettings): Promise<void> {
   await store.close()
   await sql.close()
 }
+
+/** A program that prints, as far as a run sees it. */
+const printsItsDigest: Printer = { print: async (_type, bytes) => ({ ok: true, pdf: new TextEncoder().encode(`%PDF-1.7 of ${sha256(bytes)}`) }) }
 
 /** Keeps each refund under the key of the call, and how often it was asked for it. It holds its data beside the process, as a real one does. */
 function madeUpFinance(sql: SQL, now: () => Date): ToolConnector {

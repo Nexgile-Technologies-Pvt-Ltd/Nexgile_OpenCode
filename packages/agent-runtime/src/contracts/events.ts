@@ -34,6 +34,7 @@ export type RunEvent =
   | AnswersPinned
   | HelperAsked
   | RuleDecided
+  | AnswerScored
   | MemoryUsed
   | KeptFound
   | SourcesCompared
@@ -371,6 +372,33 @@ interface RuleDecided {
   person: string | null
   input: JsonObject
   output: JsonObject
+}
+
+/** What one judge said about an answer, on its own scale. */
+export interface JudgeSaid {
+  judge: string
+  result: number
+  least: number
+  most: number
+  reason: string
+}
+
+/** One of several answers of an agent to the same input got its score (FLW-6). What became of the others, and which one went on, stands in the output of the step. */
+interface AnswerScored {
+  type: 'answer.scored'
+  v: 1
+  step: string
+  /** Counted from 1 through all rounds. */
+  number: number
+  round: number
+  answer: Json
+  /** As a text: `4.6`. */
+  score: Decimal
+  /** The highest score that there is. Null: the rule that scored it names none. */
+  most: Decimal | null
+  reason: string
+  /** Empty when a rule has scored it. */
+  judges: JudgeSaid[]
 }
 
 /** What the runs before have kept, as this one has found it when it began (#2084). What a step looks up or changes stands in the output of the step. */
@@ -993,6 +1021,7 @@ export const RUN_EVENTS = {
   'answers.pinned': [1],
   'helper.asked': [1],
   'rule.decided': [1],
+  'answer.scored': [1],
   'memory.used': [1],
   'kept.found': [1],
   'sources.compared': [1],

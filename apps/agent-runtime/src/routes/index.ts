@@ -22,6 +22,7 @@ import { conversationRoutes } from './conversations.ts'
 import { decisionRoutes } from './decision.ts'
 import { doorRoutes } from './door.ts'
 import { filePageRoutes } from './file-pages.ts'
+import { fileVersionRoutes } from './file-versions.ts'
 import { fileRoutes } from './files.ts'
 import { findRunRoutes } from './find-runs.ts'
 import { healthRoutes } from './health.ts'
@@ -29,6 +30,7 @@ import { identityRoutes } from './identities.ts'
 import { inboxRoutes } from './inbox.ts'
 import { meRoutes } from './me.ts'
 import { knowledgeBaseRoutes } from './knowledge-bases.ts'
+import { knowledgeQuestionRoutes } from './knowledge-questions.ts'
 import { keptValueRoutes } from './kept-values.ts'
 import { memoryRoutes } from './memory.ts'
 import { modelConnectionRoutes } from './model-connections.ts'
@@ -55,6 +57,8 @@ import { studioRoutes } from './studio.ts'
 import { telemetryRoutes } from './telemetry.ts'
 import { toolRoutes } from './tools.ts'
 import { troubleRoutes } from './troubles.ts'
+import { toursRoutes } from './tours.ts'
+import { usageRoutes } from './usage.ts'
 import { workRoutes } from './work.ts'
 import { workerRoutes } from './worker.ts'
 
@@ -78,6 +82,7 @@ export const ROUTES: readonly Route[] = [
   ...identityRoutes,
   ...agentRoutes,
   ...budgetRoutes,
+  ...usageRoutes,
   ...qualityRoutes,
   ...caseTestRoutes,
   ...releaseRoutes,
@@ -91,6 +96,7 @@ export const ROUTES: readonly Route[] = [
   ...sourceRoutes,
   ...pageRoutes,
   ...knowledgeBaseRoutes,
+  ...knowledgeQuestionRoutes,
   ...memoryRoutes,
   ...keptValueRoutes,
   ...boxRoutes,
@@ -103,8 +109,10 @@ export const ROUTES: readonly Route[] = [
   ...startRoutes,
   ...fileRoutes,
   ...filePageRoutes,
+  ...fileVersionRoutes,
   ...conversationRoutes,
   ...workRoutes,
+  ...toursRoutes,
   ...runRoutes,
   ...findRunRoutes,
   ...runPictureRoutes,

@@ -83,6 +83,14 @@ export async function putPerson(tx: AdminTx, person: { id: string; issuer: strin
   return row!
 }
 
+/** Whom the sign-in service names in a token: by its own number for them, or by theirs in the directory of Microsoft Entra. Null: nobody who was ever here. */
+export async function findPersonOfToken(tx: AdminTx, { issuer, subject, directoryId }: { issuer: string; subject: string; directoryId: string | null }): Promise<PersonRow | null> {
+  const rows = await sqlOf(tx)<PersonRow>`
+    select id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt" from people
+    where issuer = ${issuer} and (subject = ${subject} or directory_id = ${directoryId}::text) order by subject = ${subject} desc limit 1`
+  return rows[0] ?? null
+}
+
 /** The name and the address as the sign-in service says them now. It is no visit of the person. */
 export async function renamePerson(tx: AdminTx, personId: string, now: { name: string; email: string | null }): Promise<void> {
   await sqlOf(tx)`update people set name = ${now.name}, email = ${now.email} where id = ${personId} and (name, email) is distinct from (${now.name}, ${now.email}::text)`
@@ -119,6 +127,26 @@ export async function findPeople(tx: AdminTx, email: string): Promise<PersonRow[
       select id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt" from people
       where lower(email) = lower(${email}) and deactivated_at is null order by last_seen_at desc nulls last, id limit 20`,
   )
+}
+
+export interface PersonTour {
+  tour: string
+  /** Where they left it. Null: they were offered it, or it is over. */
+  step: string | null
+  /** The page of the Console on which that step stood. */
+  address: string | null
+}
+
+/** The tours of the Console that a person was offered, and whether they want none to come by itself any more. */
+export async function toursOf(tx: AdminTx, personId: string): Promise<{ tours: PersonTour[]; quiet: boolean }> {
+  const rows = all(await sqlOf(tx)<PersonTour & { quiet: boolean }>`select tour, step, address, quiet from person_tours where person_id = ${personId} order by tour`)
+  return { tours: rows.map(({ quiet: _, ...tour }) => tour), quiet: rows.some(({ quiet }) => quiet) }
+}
+
+export async function keepTour(tx: AdminTx, { personId, tour, step, address, quiet, at }: PersonTour & { personId: string; quiet: boolean; at: Date }): Promise<void> {
+  await sqlOf(tx)`
+    insert into person_tours (person_id, tour, step, address, quiet, changed_at) values (${personId}, ${tour}, ${step}, ${address}, ${quiet}, ${at})
+    on conflict (person_id, tour) do update set step = excluded.step, address = excluded.address, quiet = person_tours.quiet or excluded.quiet, changed_at = excluded.changed_at`
 }
 
 /** What a person may do in every area: one of the five roles, or one that packages name. */

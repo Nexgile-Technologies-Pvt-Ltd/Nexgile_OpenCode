@@ -112,7 +112,7 @@ test('the settings that change what a run does go into the recording and come ba
   expect(settings).toEqual({ time_zone: 'Asia/Tokyo', content: own.content, exchange_rates: { EUR: '1.1' } })
   expect(settingsToRecord(file({}))).toEqual({ time_zone: new Intl.DateTimeFormat().resolvedOptions().timeZone })
 
-  const pkg = { connections: { connections: { ledgerly: { kind: 'http' }, tools: { kind: 'mcp' }, orders: { kind: 'sql' }, share: { kind: 'sharepoint' } } }, agents: { a: { model: 'main' }, b: { model: 'judge' } } } as unknown as AgentPackage
+  const pkg = { connections: { connections: { ledgerly: { kind: 'http' }, tools: { kind: 'mcp' }, orders: { kind: 'sql' }, share: { kind: 'sharepoint' } } }, agents: { a: { model: 'main' }, b: { model: 'judge' } }, workflows: {}, judges: {} } as unknown as AgentPackage
   const { value } = settingsOfReplay({ settings, runs: [{}] } as Recording, 'x.json', pkg) as unknown as { value: { connections: object; models: { exchangeRates: object; roles: object } } }
   expect(value).toMatchObject({ timeZone: 'Asia/Tokyo', content: own.content })
   expect(value.models.exchangeRates).toEqual({ EUR: '1.1' })
@@ -122,7 +122,7 @@ test('the settings that change what a run does go into the recording and come ba
 })
 
 test('a ready connection gets settings that fit the system that the package names, and its switch', () => {
-  const pkg = (kind: object) => ({ connections: { connections: { 'to-do': kind } }, agents: {} }) as unknown as AgentPackage
+  const pkg = (kind: object) => ({ connections: { connections: { 'to-do': kind } }, agents: {}, workflows: {}, judges: {} }) as unknown as AgentPackage
   const valueOf = (kind: object, files: string[] = []) => settingsOfReplay({ settings: { time_zone: 'UTC' }, runs: [{}, { files: files.map((name) => ({ name })) }] } as Recording, 'x.json', pkg(kind)).value as { features?: string[]; connections: Record<string, unknown> }
   expect(valueOf({ kind: 'app', app: 'todoist' })).toMatchObject({ features: ['connections'], connections: { 'to-do': { kind: 'app', test: true, settings: { app: 'todoist', sign_in: 'key', made_up: 'http://127.0.0.1:9' }, secret: { env: 'NEXGILE_DEV_KEY' } } } })
   const skill = (name: string, connection = 'to-do') => ({ connection, call: { skill: name, digest: 'sha256:x' } })

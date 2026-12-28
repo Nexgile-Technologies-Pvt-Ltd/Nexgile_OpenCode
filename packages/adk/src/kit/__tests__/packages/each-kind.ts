@@ -3,7 +3,7 @@
  * once. The schema of the format repeats a field at each kind that takes it, so this one writes them there too: steps of its own after a
  * failure at every kind of step that can fail, the kind of error to try again after at each kind that tries again, and the limit per hour at each trigger.
  */
-import { action, agent, agentPackage, kept, list, money, object, policy, read, role, rule, script, text, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, judge, kept, list, money, object, policy, read, role, rule, script, text, workflow } from '@nexgile/adk'
 
 const DESK = role('desk-lead')
 const APPROVED = { state: 'approved', owner: DESK, valid: { from: '2027-01-01', until: null } } as const
@@ -64,6 +64,8 @@ export const tell = workflow('tell', { timeZone: 'UTC', case: { key: ({ input })
 
 export const addOne = script('add-one', { language: 'javascript', text: 'export const run = ({ a }) => a + 1\n', input: { a: 'integer' }, output: 'integer' })
 
+export const clear = judge('clear', { question: 'Is the word clear?', scale: 'yes_no', model: 'judge' })
+
 const done = kept('done', { holds: 'integer', keep: '30d' })
 
 export const eachKind = workflow(
@@ -106,6 +108,12 @@ export const eachKind = workflow(
     w.data('count', () => ({ notes: look.output.notes.length() }), { onFailure: { steps: (f) => f.end('count-failed'), then: 'continue' } })
     w.script('add', addOne, { a: 1 }, { retry: TRY, onFailure: { steps: (f) => f.end('add-failed'), then: 'continue' } })
     w.writeFile('note', { name: 'Note', content: 'Ticket {{id}}', with: { id: w.input.ticketId }, as: 'pdf', retry: TRY, onFailure: { steps: (f) => f.end('note-failed'), then: 'continue' } })
+    w.classify('topic', w.input.ticketId, {
+      classes: { bug: { title: 'Bug', description: 'Something is broken.' }, other: { title: 'Other', description: 'Everything else.' } },
+      model: 'main', budget: { money: money('0.05', 'EUR') }, retry: { ...TRY, errors: 'any_error' }, onFailure: { steps: (f) => f.end('topic-failed'), then: 'continue' },
+    })
+    w.rank('order', look.output.notes, { by: 'The newest note first.', max: 10, model: 'main', budget: { money: money('0.05', 'EUR') }, retry: { ...TRY, errors: 'before_effect' }, onFailure: { steps: (f) => f.end('order-failed'), then: 'continue' } })
+    w.improve('best', sorter, with_, { score: { judges: [clear] }, goodFrom: '1', atOnce: 1, max: 2, budget: { money: money('0.50', 'EUR') }, onFailure: { steps: (f) => f.end('best-failed'), then: 'continue' } })
     w.remember('how-many', done, { look: true, onFailure: 'continue' })
     w.remember('one-more', done, { add: 1, onFailure: { steps: (f) => f.end('one-more-failed'), then: 'continue' } })
     w.code('compute', { connection: 'own', function: 'sum', version: '1', with: { a: 1 }, output: 'integer', retry: { ...TRY, errors: 'any_error' }, onFailure: { steps: (f) => f.end('compute-failed'), then: 'continue' } })
@@ -127,6 +135,6 @@ export default agentPackage({
   description: 'What every kind of step and of trigger can say, said at each kind.',
   owner: DESK,
   connections: { desk: { kind: 'http', access: 'itself' }, own: { kind: 'worker', access: 'itself' } },
-  models: { main: { testedWith: 'maker/model-large-1' } },
+  models: { main: { testedWith: 'maker/model-large-1' }, judge: {} },
   contents: [eachKind, policy('desk', POLICY)],
 })

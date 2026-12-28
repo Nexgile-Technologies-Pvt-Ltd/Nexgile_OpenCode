@@ -808,7 +808,7 @@ export class Gateway implements ActionGateway {
     const fieldOfFile = (id: string): string => fieldOf(filePlaces(tool.input, input).find((place) => place.id === id) ?? { path: ['file'] })
     const missing = ids.filter((id) => !files?.has(id))
     if (missing.length > 0) throw new Refused('bad_input', `The input does not fit. ${missing.map(fieldOfFile).join(', ')}: ${filesToSend ? NO_SUCH_FILE : 'No file can leave here.'}`)
-    if (!filesToSend!.mustBeRead(scope.areaId)) return []
+    if (!(await filesToSend!.mustBeRead(scope))) return []
     const answers: ContentAnswer[] = []
     for (const id of ids) {
       const field = fieldOfFile(id)
@@ -1470,14 +1470,14 @@ export class Gateway implements ActionGateway {
     const write = (name: string, event: RunEvent) => record.append({ scope, eventKey: `other_agents/${talk}.${turn}/${name}`, actor: { kind: 'system' }, event })
     if (sent.text !== null || sent.data !== null) {
       const { text, data, isCut } = shortened(sent.text, sent.data)
-      const { value } = await content.check({ areaId, caseId, place: 'to_system', value: [text, data], onlyHere: true })
+      const { value } = await content.check({ areaId, caseId, place: 'to_system', value: [text, data], onlyHere: true, about: { run: scope.runId } })
       const [shownText, shownData] = value as [string | null, Json]
       await write('told', { type: 'other_agent.told', v: 1, ...about, host, skill, text: shownText, data: shownData, ...(isCut && { isCut }) })
     }
     if (said === null) return
     const { state, files, marks = [] } = said
     const { text, data, isCut } = shortened(said.text, said.data)
-    const checked = await content.check({ areaId, caseId, place: 'from_outside', value: [text, data ?? [], files], onlyHere: true, marks: marks.map(() => ({ kind: 'speaks_to_model' as const, by: agent })) })
+    const checked = await content.check({ areaId, caseId, place: 'from_outside', value: [text, data ?? [], files], onlyHere: true, about: { run: scope.runId }, marks: marks.map(() => ({ kind: 'speaks_to_model' as const, by: agent })) })
     if (marks.length > 0) await this.writeContent(scope, requestKey, 'from_outside', checked)
     const [shownText, shownData, shownFiles] = checked.value as [string | null, Json[], string[]]
     await write(`answered/${state}`, { type: 'other_agent.answered', v: 1, ...about, state, text: shownText, data: shownData, files: shownFiles, marks, ...(isCut && { isCut }) })

@@ -251,6 +251,13 @@ export async function listVersions(tx: AreaTx, base: string, { before = null, li
     select ${versionColumns(tx)} from knowledge_versions where area_id = ${tx.area} and base_id = ${base} and (${before}::int is null or number < ${before}::int) order by number desc limit ${pageSize(limit, 200, 50)}`).map(toVersion)
 }
 
+/** When each of these versions was made. One that the base does not keep any more is not there. */
+export async function versionTimes(tx: AreaTx, base: string, numbers: readonly number[]): Promise<Map<number, Date>> {
+  if (numbers.length === 0) return new Map()
+  const rows = all(await sqlOf(tx)<{ number: number; at: Date }>`select number, made_at as at from knowledge_versions where area_id = ${tx.area} and base_id = ${base} and number = any(array(select jsonb_array_elements_text(${JSON.stringify(numbers)}::text::jsonb)::int))`)
+  return new Map(rows.map(({ number, at }) => [number, at]))
+}
+
 /** The version that answered at this moment. When there was none yet, the first one that ever did. Null: none has. */
 export async function versionAt(tx: AreaTx, base: string, at: Date): Promise<VersionRow | null> {
   const row = one(await sqlOf(tx)<RawVersion>`

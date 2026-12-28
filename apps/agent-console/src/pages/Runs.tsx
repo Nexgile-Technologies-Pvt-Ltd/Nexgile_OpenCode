@@ -13,10 +13,10 @@ const LIST = { path: 'runs/list', load: async () => (await import('../runs/pages
 const ACTION = { path: 'runs/action', load: async () => (await import('../runs/pages/ActionPage.tsx')).ActionPage }
 /** Only for areas that have the part `runs`, so the others need not load it. */
 const FIND = { path: 'runs/find', load: async () => (await withLateTexts(import('../runs/pages/FindRuns.tsx'), 'agents.cost', 'runs.find', 'runs.views')).FindRuns }
-const COMPARE = { path: 'runs/compare', load: async () => (await withLateTexts(import('../runs/pages/ComparePage.tsx'), 'picture', 'problems.together', 'runs.find')).ComparePage }
+const COMPARE = { path: 'runs/compare', load: async () => (await withLateTexts(import('../runs/pages/ComparePage.tsx'), 'inside', 'picture', 'problems.together', 'runs.find')).ComparePage }
 
 /** Only an operator repeats a run. */
-const REPEAT = { path: 'runs/repeat', load: async () => (await withLateTexts(import('../runs/repeat/RepeatPage.tsx'), 'picture', 'problems.together', 'repeat')).RepeatPage }
+const REPEAT = { path: 'runs/repeat', load: async () => (await withLateTexts(import('../runs/repeat/RepeatPage.tsx'), 'picture', 'problems.together', 'repeat', 'sending', 'starts.refused')).RepeatPage }
 
 export function Runs(props: ConsolePageProps) {
   const { area, me, rest } = props

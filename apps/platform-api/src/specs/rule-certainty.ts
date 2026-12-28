@@ -21,11 +21,13 @@
  *
  * The callers check the kill switch `specs.rule_certainty`.
  */
-import type { OrgTx } from '@nexgile/db'
-import type { FeatureRuleCertainty, RuleCertaintyCounts } from '@nexgile/platform-client'
+import { wholeProject, type OrgTx } from '@nexgile/db'
+import { OLD_SPEC_LIMITS, type FeatureRuleCertainty, type RuleCertaintyCounts } from '@nexgile/platform-client'
+import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
 import { countRules, type RuleCertainty } from '@nexgile/spec-model/rule-certainty'
 import { uuidArray } from '../modules/storage/lifecycle.ts'
+import { cutText } from './cut-text.ts'
 
 export const RULE_CERTAINTY_FLAG = 'specs.rule_certainty'
 
@@ -239,9 +241,24 @@ export interface RekeyedRule {
   ref?: string | null
 }
 
-/** What was said of the words of these rules is said of them still: their confirmations and checks, evidence, test cases, decisions, and what they were compared with. */
+/**
+ * What was said of the words of these rules is said of them still: their confirmations and checks, evidence, test cases, decisions, and what
+ * they were compared with. For the whole project, whoever reads the document first: a person with a part of it sees few of these rows.
+ */
 export async function rekeyRules(tx: OrgTx, documentId: string, rules: readonly RekeyedRule[]): Promise<void> {
-  const of = tx.fragment`jsonb_to_recordset(${rules}::jsonb) as n(id uuid, old text, key text, text text, ref text)`
+  await wholeProject(tx, () => rekeyWhole(tx, documentId, rules))
+}
+
+async function rekeyWhole(tx: OrgTx, documentId: string, rules: readonly RekeyedRule[]): Promise<void> {
+  // the words that another rule of the project still has: what was said of them stays with it
+  const taken = new Set(
+    (
+      await tx.named('specs.rule_certainty.rekey_taken')<{ key: string }>`
+        select distinct o.text_key as key from spec_documents d join feature_rules o on o.org_id = d.org_id and o.project_id = d.project_id and o.gone_at is null
+        where d.org_id = ${tx.orgId} and d.id = ${documentId} and o.text_key = any(${`{${[...new Set(rules.map((r) => r.old))].join(',')}}`}::text[])`
+    ).map((r) => r.key),
+  )
+  const of = tx.fragment`jsonb_to_recordset(${rules.map((r) => ({ ...r, alone: !taken.has(r.old) }))}::jsonb) as n(id uuid, old text, key text, text text, ref text, alone boolean)`
   await tx.named('specs.rule_certainty.rekey_confirmed')`
     update feature_rules r set confirmed_key = n.key, confirmed_text = n.text from ${of} where r.org_id = ${tx.orgId} and r.id = n.id and r.confirmed_key = n.old`
   await tx.named('specs.rule_certainty.rekey_evidence')`
@@ -255,11 +272,27 @@ export async function rekeyRules(tx: OrgTx, documentId: string, rules: readonly 
     update rule_sightings s set rule_key = n.key from ${of} where s.org_id = ${tx.orgId} and s.rule_id = n.id and s.rule_key = n.old`
   await tx.named('specs.rule_certainty.rekey_points')`
     update open_points p set rule_key = n.key, rule_text = n.text from ${of} where p.org_id = ${tx.orgId} and p.rule_id = n.id and p.rule_key = n.old`
+  // a recovery run reads rules that are in no document yet: it knows their words and no row of theirs, and is asked by those words
   await tx.named('specs.rule_certainty.rekey_verdicts')`
     update rule_verdicts v set before_key = case when v.before_key = n.old then n.key else v.before_key end, wording_key = case when v.wording_key = n.old then n.key else v.wording_key end
-    from ${of} where v.org_id = ${tx.orgId} and v.document_id = ${documentId} and v.rule_id = n.id and (v.before_key = n.old or v.wording_key = n.old)`
+    from ${of} join spec_documents d on d.org_id = ${tx.orgId} and d.id = ${documentId}
+    where v.org_id = d.org_id and v.project_id = d.project_id and (v.before_key = n.old or v.wording_key = n.old) and (n.alone or (v.document_id = d.id and v.rule_id = n.id))`
   await tx.named('specs.rule_certainty.rekey_handbook')`
     update old_spec_rules o set text_key = n.key from ${of} where o.org_id = ${tx.orgId} and o.rule_id = n.id and o.text_key = n.old`
+  const compared = new Set(
+    (
+      await tx.named('specs.rule_certainty.rekey_compared')<{ id: string }>`
+        select distinct rule_id as id from old_spec_findings where org_id = ${tx.orgId} and rule_id = any(${uuidArray(rules.map((r) => r.id))}::uuid[])`
+    ).map((r) => r.id),
+  )
+  if (compared.size > 0) {
+    const quotes = rules.filter((r) => compared.has(r.id)).map((r) => ({ id: r.id, old: r.old, key: r.key, quote: cutText(redactSecretsInText(r.text), OLD_SPEC_LIMITS.quoteChars) }))
+    await tx.named('specs.rule_certainty.rekey_differences')`
+      update old_spec_findings x set now_keys = array_replace(x.now_keys, n.old, n.key), document_quote = n.quote
+      from jsonb_to_recordset(${quotes}::jsonb) as n(id uuid, old text, key text, quote text) where x.org_id = ${tx.orgId} and x.rule_id = n.id and n.old = any(x.now_keys)`
+  }
+  await tx.named('specs.rule_certainty.rekey_decisions')`
+    update old_spec_decisions x set now_keys = array_replace(x.now_keys, n.old, n.key) from ${of} where x.org_id = ${tx.orgId} and x.rule_id = n.id and n.old = any(x.now_keys)`
   await tx.named('specs.rule_certainty.rekey_comparisons')`
     update feature_comparison_cells c set text_key = n.key from ${of} where c.org_id = ${tx.orgId} and c.rule_id = n.id and c.text_key = n.old`
 }

@@ -2,14 +2,14 @@
  * The most that a run may use, by the limits that its package has (ORG-2, #2054). It is set aside when the run begins. A workflow with a
  * budget of its own says it in one number; without one, it is the sum of its steps, each as often as it can be done.
  */
-import type { Agent, AgentPackage, Step, Workflow } from '@nexgile/agent-spec/schema'
+import type { Agent, AgentPackage, Step, StepBudget, Workflow } from '@nexgile/agent-spec/schema'
 import { asMoney, moneyToBillionths } from '../agent-step/limits.ts'
 import type { Decimal } from '../contracts/index.ts'
 import type { MostUse } from '../store/index.ts'
 
 export interface LimitsOfPackages {
   /** What a budget of a package holds in US dollars. `blocked`: nobody wrote down what its currency is worth, and then no call may start at all. */
-  budgetOf(budget: Agent['budget']): { costUsd: Decimal | null; tokens: number | null; blocked?: unknown }
+  budgetOf(budget: StepBudget): { costUsd: Decimal | null; tokens: number | null; blocked?: unknown }
   /** The most tokens that one step of this agent can use for its money and its calls. Asked when its budget names none. */
   mostTokens(agent: Agent, usd: Decimal): number
 }
@@ -73,6 +73,12 @@ export function mostOfRun(pkg: Pick<AgentPackage, 'agents' | 'workflows'>, workf
     switch (step.kind) {
       case 'agent':
         return each((use) => times(use, step.retry?.attempts ?? 1))(ofAgent(step.agent))
+      // whatever an answer and its judges cost, the step has no more than its own budget
+      case 'improve':
+        return each((use) => within(use, limitOf(step.budget)))(add(each((use) => times(use, step.max))(ofAgent(step.agent)), { ...limitOf(step.budget), agents: new Map() }))
+      case 'classify':
+      case 'rank':
+        return { ...limitOf(step.budget), agents: new Map() }
       case 'workflow':
         return ofWorkflow(step.workflow, above)
       // only one branch is taken
@@ -86,6 +92,11 @@ export function mostOfRun(pkg: Pick<AgentPackage, 'agents' | 'workflows'>, workf
       default:
         return NOTHING
     }
+  }
+
+  function limitOf(budget: StepBudget): Use {
+    const { costUsd, tokens, blocked } = limits.budgetOf(budget)
+    return blocked ? { usd: 0, tokens: 0 } : { usd: moneyToBillionths(costUsd ?? '0'), tokens: tokens ?? MOST.tokens }
   }
 
   /** One step of an agent, together with its helpers: they work with its budget. */

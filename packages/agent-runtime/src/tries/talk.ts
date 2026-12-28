@@ -89,7 +89,7 @@ export class TryTalks {
     const caseId = before?.row.caseId ?? Bun.randomUUIDv7()
 
     const files = await this.filesOf(areaId, chat.files ?? [], fetch)
-    const checked = await checkMessage(this.options, { areaId, caseId, text: chat.text, files, agent: agent.id })
+    const checked = await checkMessage(this.options, { areaId, caseId, release: draft.digest, text: chat.text, files, agent: agent.id })
     // of a case that did not come into being, nothing stays
     const forget = async (): Promise<void> => {
       if (!before && checked.hides) await store.inArea(areaId, (tx) => forgetHiddenValues(tx, caseId), 'tries.forget')

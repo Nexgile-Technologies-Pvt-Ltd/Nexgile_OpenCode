@@ -25,7 +25,7 @@ export type TableBegin =
   | { ok: false; why: Unreadable | 'no_sheet' }
 
 /** Of a cell that a program would still have to calculate: null. */
-function shownOf(cell: SheetCell | undefined): string | null {
+export function shownOf(cell: SheetCell | undefined): string | null {
   if (cell === undefined) return ''
   switch (cell.kind) {
     case 'text': return cell.text

@@ -25,6 +25,8 @@ export interface HeldMessage {
 export interface MessageGiven {
   areaId: string
   caseId: string
+  /** The digest of the release of the agent, whose own rules hold too. */
+  release: string
   text: string
   files?: readonly SaidFile[]
   before?: readonly SaidBefore[]
@@ -47,9 +49,9 @@ const NOT_LET_IN = { by: 'The rules of this area', text: 'The messages before th
 export async function checkMessage(
   { content, harm = harmDesk() }: { content: Pick<ContentChecks, 'check'>; harm?: HarmDesk | undefined }, given: MessageGiven, isAgain = false, hasHidden = false,
 ): Promise<CheckedMessage | HeldMessage> {
-  const { areaId, caseId, text: said, files = [], before = [], agent } = given
+  const { areaId, caseId, release, text: said, files = [], before = [], agent } = given
   const whole = { text: said, files: files.map(({ name }) => name), before: before.map(({ by, at, text }) => ({ by, at, text })) }
-  const { value, ...note } = await content.check({ areaId, caseId, place: 'input', value: files.length === 0 && before.length === 0 ? said : whole, ...(agent !== undefined && { about: { agent } }) })
+  const { value, ...note } = await content.check({ areaId, caseId, release, place: 'input', value: files.length === 0 && before.length === 0 ? said : whole, ...(agent !== undefined && { about: { agent } }) })
   const hides = hasHidden || note.found.length > 0
   const harms = (note.harms ?? []).filter(({ rule }) => rule === 'refuse')
   // what others wrote there is no reason to refuse the question of this person. Then the agent hears only that something is left out

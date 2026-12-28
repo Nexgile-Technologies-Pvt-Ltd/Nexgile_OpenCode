@@ -1,10 +1,10 @@
 /**
  * The agent's work on the document (a draft, a change that was asked for) over the chats of the tab **Agent** (PGE-3). It is there
- * while somebody asks for it, while the agent works on it and while its text waits for an answer, and stays with its result until
- * the person closes it. After that, and on the next visit, one line says what the last work was and opens it again. What it shows is
+ * while somebody asks for it, then alone in the tab, while the agent works on it and while its text waits for an answer, and stays with
+ * its result until the person closes it; a form that is cancelled goes at once. After that, and on the next visit, one line says what the last work was and opens it again. What it shows is
  * the panel of the screens of before.
  */
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, X } from 'lucide-react'
 import { focusSoon } from '@nexgile/ui/focus-soon'
@@ -29,13 +29,18 @@ export function AgentJobStrip({ ctx, asked, children }: { ctx: SpecDocumentConte
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   const work = workOf(state)
   const [isShown, setShown] = useState(asked > 0)
-  useEffect(() => {
-    if (asked > 0 || work !== null) setShown(true)
-  }, [asked, work])
   const turn = (isOpen: boolean) => {
     setShown(isOpen)
     focusSoon(() => document.querySelector<HTMLElement>(isOpen ? '[data-side-section="agent"] h2' : state.job ? '[data-agent-job-last]' : '[data-frame-tab="agent"]'))
   }
+  const before = useRef(work)
+  useEffect(() => {
+    const isCancelled = before.current === 'composing' && work === null
+    before.current = work
+    if (isCancelled) turn(false)
+    else if (asked > 0 || work !== null) setShown(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `turn` reads the state of this drawing
+  }, [asked, work])
   if (!isShown)
     return state.job ? (
       <button type="button" className="frame-agent-last" onClick={() => turn(true)} data-agent-job-last="">

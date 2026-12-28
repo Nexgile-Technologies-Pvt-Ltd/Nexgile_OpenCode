@@ -6,7 +6,7 @@ import { promptReadsOf } from '../schema/agents.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { Json } from '../schema/values.ts'
-import { listsInside, stepsBefore, walkSteps, workflowsOf, type Step, type Workflow } from '../schema/workflows.ts'
+import { agentOfStep, listsInside, stepsBefore, walkSteps, workflowsOf, type Step, type Workflow } from '../schema/workflows.ts'
 import { byId, compareFields, note, pairNamed, thing, type At, type Sink } from './compare.ts'
 import { holdingSteps, reachOf, type Reach } from './reach.ts'
 import type { Weight } from './risk.ts'
@@ -71,7 +71,7 @@ function weightOf(steps: readonly Step[], { agents, holding }: Sides, except?: R
   for (const step of steps) {
     let own: Weight = 'none'
     if (!except?.has(step.id)) {
-      if (step.kind === 'action' || step.kind === 'workflow' || (step.kind === 'agent' && agents.some((side) => mayAct(side, step.agent)))) own = 'does'
+      if (step.kind === 'action' || step.kind === 'workflow' || (agentOfStep(step) !== null && agents.some((side) => mayAct(side, agentOfStep(step)!)))) own = 'does'
       else if (step.kind === 'ask' || step.kind === 'rule' || holding.has(step.id)) own = 'guards'
     }
     const inside = listsInside(step)
@@ -111,8 +111,11 @@ export function decidingParts({ agents, actions, workflows }: Pick<AgentPackage,
     const { matters } = reachOf(workflow, (step) => weightOf([step], sides), started.has(workflow.id))
     walkSteps(workflow, (step) => {
       if (!matters.has(step.id)) return
-      if (step.kind === 'agent') withAgent(step.agent)
-      else if (step.kind === 'read') found.add(`reads/${step.read}`)
+      const agent = agentOfStep(step)
+      if (agent !== null) withAgent(agent)
+      // the judges only choose between what the agent has written, and a rule that scores it stands there as a rule
+      if (step.kind === 'improve' && 'rule' in step.score) found.add(`rules/${step.score.rule}`)
+      if (step.kind === 'read') found.add(`reads/${step.read}`)
       else if (step.kind === 'rule') found.add(`rules/${step.rule}`)
     })
   }

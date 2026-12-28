@@ -8,7 +8,7 @@ export function valuesOfAgents(events: readonly RunEventView[], words: Words): V
   const found: Value[] = []
   const add = (of: string, value: unknown): void => void found.push(...valuesIn(value, (way) => [of, ...way].join(' › ')))
   for (const { event, values } of events) {
-    if (event.type === 'step.started' && event.kind === 'agent') agents.add(event.step)
+    if (event.type === 'step.started' && (event.kind === 'agent' || event.kind === 'improve')) agents.add(event.step)
     if (values !== 'shown') continue
     if (event.type === 'step.finished' && event.result === 'done' && agents.has(event.step)) add(words.stepTitle(event.step), event.output)
     if (event.type === 'action.asked') add(nameIn(words.names.tools, `${event.tool.kind}:${event.tool.id}`) ?? event.tool.id, event.input)

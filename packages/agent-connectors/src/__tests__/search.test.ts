@@ -50,6 +50,15 @@ test('finds it for tasks that nobody looked at when the words were written', () 
   expect(missed.join('\n')).toBe(found >= 18 ? missed.join('\n') : 'at most 2 misses')
 })
 
+test('of two systems that do the same, the one that is connected comes first, unless the text names the other one', () => {
+  const first = (text: string, ...connected: string[]) => search.find(text, { kinds: ['action'], connected: new Set(connected) })[0]!.app
+  for (const app of ['zendesk', 'freshdesk']) for (const text of ['open a new ticket', 'Ein neues Ticket erstellen']) expect(first(text, app)).toBe(app)
+  expect(first('open a new ticket in Zendesk', 'freshdesk')).toBe('zendesk')
+  // it brings nothing in that does not fit
+  expect(search.find('Zylinderkopfdichtung', { connected: new Set(['zendesk']) })).toEqual([])
+  expect(search.find('make a task', { most: 1_000, connected: new Set(['zendesk']) }).length).toBe(search.find('make a task', { most: 1_000 }).length)
+})
+
 test('finds a system by its name, also with a slip of the finger', () => {
   for (const text of ['Todoist', 'todoist', 'Todosit', 'todois', 'Aufgabenliste']) expect(search.find(text, { kinds: ['app'] })[0]).toMatchObject({ app: 'todoist', id: null, kind: 'app' })
 })

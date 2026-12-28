@@ -8,10 +8,10 @@ import { Switch } from '../../ui/Switch.tsx'
 import type { Draft, Held, TextField } from '../form.ts'
 
 /** Why the chat program may not reach the Runtime, and what to do then. */
-export function Reach({ held: { reach, title }, hasLine }: { held: Held; /** The Runtime can open a line to it instead. */ hasLine: boolean }) {
+export function Reach({ held: { reach, title }, hasLine, isTold }: { held: Held; /** The Runtime can open a line to it instead. */ hasLine: boolean; /** The bot has told it the address. */ isTold: boolean }) {
   const { t } = useTexts()
   if (reach === 'seen') return null
-  if (reach === 'open') return <p className="text-label text-secondary">{t('channels.reach.open', { channel: title })}</p>
+  if (reach === 'open') return isTold ? null : <p className="text-label text-secondary">{t('channels.reach.open', { channel: title })}</p>
   return (
     <Notice kind="bad" title={t(`channels.reach.${reach}`, { channel: title })}>
       <ul className="mt-1 list-disc space-y-1 ps-5">

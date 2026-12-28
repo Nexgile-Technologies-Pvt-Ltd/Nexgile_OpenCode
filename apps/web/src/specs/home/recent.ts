@@ -6,8 +6,8 @@
  *   first, each thing once (opening it again moves it to the top), at most `RECENT_KEPT` entries; the home shows the
  *   first `RECENT_SHOWN`.
  * - An entry keeps what the link needs: the kind, the thing's id, its words as they were when it was opened, and the
- *   path it was opened at (without a `?thread=` or `?chat=` that opened it). A thing whose page answers not found leaves
- *   the list (`forgetRecentHref`).
+ *   path it was opened at (without a `?thread=` or `?chat=` that opened it). A thing that is deleted, or whose page answers not
+ *   found, leaves the list (`forgetRecentHref`), a spec with all its documents.
  * - Signing out deletes the lists (`security/clear-browser-data.ts`): the next person at this computer does not read
  *   the titles. A session that ended by itself keeps them for the same person.
  * - A browser that refuses storage, or a list that is not what this module wrote, only loses the list.
@@ -118,11 +118,11 @@ export function recordRecent(scope: RecentScope, entry: Omit<RecentEntry, 'at'>,
   return next
 }
 
-/** A thing whose page answered not found leaves the list (its address, without the query). */
+/** A thing that is gone leaves the list, with what stands below its address (without the query): the documents of a spec. */
 export function forgetRecentHref(scope: RecentScope, href: string, storage: RecentStorage | null = safeStorage()): RecentEntry[] {
-  const path = href.split('?')[0]
+  const path = href.split('?')[0]!
   const before = readRecent(scope, storage)
-  const next = before.filter((e) => e.href.split('?')[0] !== path)
+  const next = before.filter((e) => !`${e.href.split('?')[0]}/`.startsWith(`${path}/`))
   if (next.length !== before.length) write(scope, next, storage)
   return next
 }

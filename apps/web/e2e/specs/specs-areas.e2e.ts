@@ -17,9 +17,9 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { goToProjectTab, projectTabs } from './support/project-tabs.ts'
+import { goToProjectTab, openNewSpec, projectTabs } from './support/project-tabs.ts'
 import { dragOnto } from './support/drag.ts'
-import { clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument } from './support/spec-editor.ts'
 import { openPanel } from './support/side-panel.ts'
 
@@ -91,7 +91,9 @@ test('the Owner gives a member the part Shipping; they find no trace of Pricing,
   const page = supplier.page
   await openShown(page, team, base, page.locator('[data-project-parts="1"]'))
   await expect(page.locator('[data-project-parts]')).toContainText('Shipping')
-  expect((await projectTabs(page)).map(tab => tab.id)).toEqual(['specs', 'items', 'knowledge', 'tests', 'features', 'ask'])
+  // the same six on both screens, in the order of the menu
+  expect((await projectTabs(page)).map(tab => tab.id)).toEqual(HAS_NEW_SCREENS ? ['specs', 'items', 'tests', 'knowledge', 'ask', 'features'] : ['specs', 'items', 'knowledge', 'tests', 'features', 'ask'])
+  await goToProjectTab(page, 'specs')
   const main = page.getByRole('main')
   await expect(main.getByText('Ship faster').first()).toBeVisible()
   await expect(main.getByText('Smaller boxes').first()).toBeVisible()
@@ -188,8 +190,8 @@ test('the Owner gives a member the part Shipping; they find no trace of Pricing,
   await page.unroute(/\/spec-projects\/[^/]+\/events/)
 
   // New spec says who will see one that changes both features, and they do
-  await openShown(owner, team, base, owner.locator('[data-new-spec]').first())
-  await owner.locator('[data-new-spec]').first().click()
+  await openShown(owner, team, `${base}/requirements`, owner.locator('[data-new-spec]').first())
+  await openNewSpec(owner)
   const fresh = dialog(owner, 'new-spec')
   await fresh.locator('[data-feature-choice="shipping"]').check()
   await fresh.locator('[data-feature-choice="pricing"]').check()

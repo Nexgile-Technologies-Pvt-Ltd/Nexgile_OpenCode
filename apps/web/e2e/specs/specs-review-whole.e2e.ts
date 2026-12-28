@@ -61,6 +61,8 @@ const finger: Way = { press: (what) => what.tap(), write: (field, text) => field
  * arrow.
  */
 async function tabTo(page: Page, what: Locator): Promise<void> {
+  // what had the focus can have gone with the press before: it goes on by itself, a moment later on a slow computer
+  await expect.poll(() => page.evaluate(() => document.activeElement !== null && document.activeElement !== document.body), 'the focus is never lost').toBe(true)
   const isThere = () => what.evaluate((element) => element === document.activeElement).catch(() => false)
   const isInMenu = ((await what.getAttribute('role')) ?? '').startsWith('menuitem')
   const isBefore = await what.evaluate((element) => document.activeElement !== null && (element.compareDocumentPosition(document.activeElement) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)

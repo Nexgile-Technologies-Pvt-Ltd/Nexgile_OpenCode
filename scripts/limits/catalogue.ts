@@ -211,6 +211,7 @@ import {
   STUDIO_TREND_LIMITS,
   STUDIO_JUDGE_LIMITS,
   STUDIO_TABLES_LIMITS,
+  STUDIO_SKILL_LIMITS,
   STUDIO_TEXT_LIMITS,
   STUDIO_TEST_RUNTIME_LIMITS,
   FIGMA_LIMITS,
@@ -292,6 +293,7 @@ import { RECOGNISE_RUN_MS } from '../../apps/platform-api/src/knowledge/recognis
 import { TRANSCRIBE_RUN_MS } from '../../apps/platform-api/src/knowledge/recordings/job.ts'
 import { RELAY_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/relay/routes.ts'
 import { LISTED_TAKEN_BACK } from '../../apps/platform-api/src/studio/releases/store.ts'
+import { LOOK_LIMITS } from '../../apps/platform-api/src/studio/skills/repository.ts'
 import { LINK_REQUESTS_PER_ADDRESS_MINUTE, LINK_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/studio/runtimes/link-routes.ts'
 import { OPEN_ORDERS, ORDER_DAYS } from '../../apps/platform-api/src/studio/runtimes/orders.ts'
 import { STUDIO_LINK_LIMITS, TRY_LIMITS } from '../../packages/agent-spec/src/studio-link/index.ts'
@@ -577,6 +579,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.progress.*', 'STU-1'],
   ['studio.store.*', '#1775'],
   ['studio.texts.*', '#1771'],
+  ['studio.skills.*', 'LIB-2'],
   ['studio.agents.*', '#1770'],
   ['studio.registry.*', 'LIB-1'],
   ['studio.tests.*', 'EVL-4'],
@@ -711,6 +714,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.impact.hold', 'IMP-2'],
   ['specs.ruleChecks.*', 'RUL-3'],
   ['specs.meetings.*', 'KNW-4'],
+  ['specs.arrivals.*', 'KNW-6'],
   ['specs.expertInterviews.*', 'RUL-5'],
   ['specs.expertQuestions.*', 'RUL-5'],
   ['specs.ruleWhy.*', 'DBR-3'],
@@ -2039,6 +2043,12 @@ function studioArea(): LimitArea {
       { what: 'Shared texts', key: 'organisation', limit: num(STUDIO_TEXT_LIMITS.texts), window: '—', over: reached('studio_texts'), owner: '#1771' },
       { what: 'Characters of a shared text, and of the words that say when to read it', key: 'text', limit: `${num(STUDIO_TEXT_LIMITS.text)} and ${num(STUDIO_TEXT_LIMITS.description)}`, window: '—', over: '400 `validation_failed`', owner: '#1771' },
       { what: 'Versions of a shared text that are kept', key: 'text', limit: num(STUDIO_TEXT_LIMITS.versions), window: '—', over: 'the oldest one goes, but none that a project has', owner: '#1771' },
+      { what: 'Skills in the library, the shared texts among them, with the switch `studio.gaps.lib`', key: 'organisation', limit: num(STUDIO_SKILL_LIMITS.skills), window: '—', over: reached('studio_texts'), owner: 'LIB-2' },
+      { what: 'Files of a skill with its text, what they have together, and one of them', key: 'version', limit: `${num(STUDIO_SKILL_LIMITS.files)}, ${bytes(STUDIO_SKILL_LIMITS.bytes)} and ${bytes(s.fileBytes)}`, window: '—', over: '400 `validation_failed`, with the file and the reason', owner: 'LIB-2' },
+      { what: 'Files of all skills in all versions that are kept', key: 'organisation', limit: bytes(STUDIO_SKILL_LIMITS.storedBytes), window: '—', over: reached('studio_skill_bytes'), owner: 'LIB-2' },
+      { what: 'Projects that a skill names, when it is not for everybody', key: 'skill', limit: num(STUDIO_SKILL_LIMITS.projects), window: '—', over: '400 `validation_failed`', owner: 'LIB-2' },
+      { what: 'Skills that a look into a repository shows, and the files and bytes that it reads', key: 'request', limit: `${num(STUDIO_SKILL_LIMITS.found)}; ${num(LOOK_LIMITS.files)} and ${bytes(LOOK_LIMITS.bytes)}`, window: '—', over: 'the page says that there are more', owner: 'LIB-2' },
+      { what: 'What a person sends as a skill, its files as Base64', key: 'request', limit: bytes(STUDIO_SKILL_LIMITS.requestBytes), window: '—', over: '413 `payload_too_large`', owner: 'LIB-2' },
       { what: 'People and groups that a project names', key: 'project', limit: num(STUDIO_ACCESS_LIMITS.entries), window: '—', over: reached('studio_access_entries'), owner: 'ORG-1' },
       { what: 'Groups that an organisation makes, and people in one of them', key: 'organisation; group', limit: `${num(STUDIO_ACCESS_LIMITS.groups)}; ${num(STUDIO_ACCESS_LIMITS.groupPeople)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `org_groups` or `org_group_people`)', owner: 'ORG-1' },
       { what: 'Characters of the name of a group, of the words about it, and of the reason to let oneself into a project', key: 'request', limit: `${num(STUDIO_ACCESS_LIMITS.groupName)}, ${num(STUDIO_ACCESS_LIMITS.groupDescription)} and ${num(STUDIO_ACCESS_LIMITS.reason)}`, window: '—', over: '400 `validation_failed`', owner: 'ORG-1' },

@@ -573,8 +573,8 @@ Each new document starts from the project's template of its kind. A project's Ow
 
 At the top of a spec's page, **Rename** changes its title in lists, links and search (editors and above); the spec's folder in
 a repository and the headings of its documents stay as they are. **Delete** (admins and owners) closes the spec and its documents
-for everyone. For 30 days it is then listed under **Deleted specs**, below the project's specs, where an admin or owner can
-**Restore** it with its documents, comments and versions. When a newer spec has the same folder name, the restore says so:
+for everyone. For 30 days it is then listed under **Deleted specs**, below the project's specs (with the new screens on the page
+**Requirements**, where you land after deleting), where an admin or owner can **Restore** it with its documents, comments and versions. When a newer spec has the same folder name, the restore says so:
 delete that one first.
 
 Product, steering and system design documents have the same two buttons at the top of their page. A deleted document cannot be

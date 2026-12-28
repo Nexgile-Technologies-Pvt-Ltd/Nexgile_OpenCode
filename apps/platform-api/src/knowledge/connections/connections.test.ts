@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnectionKind, type TrackerConnectionKind } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnectionKind, type MeetingConnectionKind, type TrackerConnectionKind } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { madeUpCertificate } from '../../../test/fakes/certificate.ts'
 import { createFakeConfluence, type FakeConfluence } from '../../../test/fakes/fake-confluence.ts'
@@ -168,8 +168,8 @@ beforeEach(() => {
   net.calls.length = 0
 })
 
-/** Jira's are in connections-jira.test.ts, Google Drive's in connections-google.test.ts, Notion's in connections-notion.test.ts, Slack's in connections-slack.test.ts, Teams' in connections-teams.test.ts, those of a system with an MCP server in ../__tests__/connected-systems.integration.ts, and nothing is called for a relay. */
-const configs: Record<Exclude<KnowledgeConnectionKind, TrackerConnectionKind | 'google_drive' | 'notion' | 'relay' | 'slack' | 'teams' | 'mcp'>, (places?: string[]) => ConnectionConfig> = {
+/** Jira's are in connections-jira.test.ts, Google Drive's in connections-google.test.ts, Notion's in connections-notion.test.ts, Slack's in connections-slack.test.ts, Teams' in connections-teams.test.ts, those of the places of meetings in ../meetings/__tests__/arriving-meetings-connect.integration.ts, those of a system with an MCP server in ../__tests__/connected-systems.integration.ts, and nothing is called for a relay. */
+const configs: Record<Exclude<KnowledgeConnectionKind, TrackerConnectionKind | MeetingConnectionKind | 'google_drive' | 'notion' | 'relay' | 'slack' | 'teams' | 'mcp'>, (places?: string[]) => ConnectionConfig> = {
   sharepoint: (places = ['https://fabrikam.sharepoint.com/sites/handbook']) => ({ tenant: 'fabrikam.onmicrosoft.test', clientId: CLIENT, credential: 'secret', places: placesOf('sharepoint', places) }),
   confluence_cloud: (places = ['SHOP']) => ({ address: 'https://fabrikam.atlassian.net/wiki', credential: 'token', places: placesOf('confluence_cloud', places) }),
   confluence_datacenter: (places = ['SHOP']) => ({ address: 'https://confluence.fabrikam.test', credential: 'token', places: placesOf('confluence_datacenter', places) }),

@@ -152,6 +152,7 @@ export function ReviewDockView(props: ReviewDockViewProps) {
   const { accept: accepted, reject: rejected } = props.decided
   const decidedWords = [accepted > 0 && t('specs.suggestions.dock.accepted', { count: accepted }), rejected > 0 && t('specs.suggestions.dock.rejected', { count: rejected })].filter(Boolean).join(', ')
   const isWaiting = busy !== null
+  const place = props.place !== null && props.place.documents > 1 ? props.place : null
   return (
     <section aria-label={t('specs.suggestions.dock.label', { keys: barKeyLabel(mac) })} aria-keyshortcuts={BAR_ARIA_KEY} aria-busy={isWaiting || props.nextBusy || props.isReading} tabIndex={-1} className="review-dock dark" data-review-dock="" data-dock-done={isDone || undefined}>
       {props.note !== null && props.note.words.length > 0 && (
@@ -206,9 +207,9 @@ export function ReviewDockView(props: ReviewDockViewProps) {
           </div>
         )}
         <div className="review-dock-end">
-          {(props.place !== null || props.next !== null) && (
+          {(place !== null || props.next !== null) && (
             <div className="review-dock-documents">
-              {props.place !== null && props.place.documents > 1 && <span className="review-dock-place" data-dock-place={`${props.place.position}/${props.place.documents}`}>{t('specs.suggestions.dock.place', props.place)}</span>}
+              {place !== null && <span className="review-dock-place" data-dock-place={`${place.position}/${place.documents}`}>{t('specs.suggestions.dock.place', place)}</span>}
               {props.next !== null && (
                 <DockButton look="next" busy={props.nextBusy} hint={t('specs.suggestions.dock.nextDocumentHint', { name: props.next.name })} onClick={props.onNext} data={{ 'data-dock-next-document': '' }}>
                   <span>{t('specs.suggestions.dock.nextDocument', { name: props.next.name })}</span>

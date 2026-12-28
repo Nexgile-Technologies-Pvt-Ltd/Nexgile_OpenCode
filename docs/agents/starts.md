@@ -1,6 +1,6 @@
 # How a run begins
 
-A person, a program, an event of another system, something that happens in a [ready connection](ready-connections.md) or the clock starts a workflow. The file of the workflow names its starts under [`triggers`](package-format.md#starting-a-workflow), and what is not there does not start it. All of them go through the same checks. The code is `packages/agent-runtime/src/triggers`.
+A person, a program, an event of another system, something that happens in a [ready connection](ready-connections.md) or the clock starts a workflow. An [agent of another platform](asked-by-others.md) comes through the start for programs, or through the one for people when it proves in whose name it asks. The file of the workflow names its starts under [`triggers`](package-format.md#starting-a-workflow), and what is not there does not start it. All of them go through the same checks. The code is `packages/agent-runtime/src/triggers`.
 
 ## What happens at every start
 

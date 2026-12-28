@@ -10,6 +10,7 @@
  *   repository, the details). It does nothing on a page of before, which has all of that beside the text.
  * - `commentsBeside(page)`: after a page was opened, as `openSpec` does.
  * - `panelsOffered(page)`: the ids of all panels that this person has. `SIDE_PANEL`: the panel itself.
+ * - `closeAgent(page)`: closes the agent where it stands: its drawer, or the panel with the four tabs.
  * - `inPanel(page, 'history', look)`: the same for a narrow window: `look` sees it, and then the panel is closed again.
  */
 import type { Page } from '@playwright/test'
@@ -106,6 +107,8 @@ export async function panelsOffered(page: Page): Promise<string[]> {
   await showTab(page, open)
   return page.locator('[data-side-section]').evaluateAll((all) => all.map((one) => one.getAttribute('data-side-section')!))
 }
+
+export const closeAgent = (page: Page): Promise<void> => page.locator('[data-agent-drawer-close], [data-frame-close-panel]').filter({ visible: true }).first().click()
 
 export async function inPanel(page: Page, tab: SideTab, look: () => Promise<void>): Promise<void> {
   const isOver = await page.locator('.frame-bar [data-frame-open]').isVisible()

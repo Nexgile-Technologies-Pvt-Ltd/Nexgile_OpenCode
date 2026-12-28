@@ -215,6 +215,14 @@ The page **Cost** (`areas/<area>/cost`), for the same people, says what the call
 - Agents that have used at least 80 % of a limit stand above everything, each with the way to its page. These are the limits of actions. A step of an agent has a budget of its own. What an area, a package, an agent or a person may use in a day, a week or a month is said by a [budget](budgets.md).
 - **Budgets** stand below the lists when the area has the part [`budgets`](budgets.md#the-page): for whom, how much, how much is used and what happens at the end. A budget at its end stands beside the page, with what waits and a way to give more. `cost/budgets` opens the page there.
 
+In an area with the part [`usage`](usage.md) the page shows **a month** instead, beside the month before, by agent, workflow, model, person or cost centre: `?month=2026-12&by=person`. Months that are over stay there for years, also when their runs are deleted.
+
+- **Save as CSV** gives finance what the page shows, with every line and every digit, in the language of the reader. It waits until the runs from before the part was switched on are counted.
+- **For programs** has the address of the same report for the program of finance, and the way to an [access key](runtime.md#access-keys) that can only read costs.
+- A person sees by whom only as an administrator or an auditor of the area. The others have no choice **Person**, and an address with it says why.
+- A list with more than 20 lines shows the 20 dearest, with a field to find another one and a button for all.
+- **The cost day by day** leads to the page with the days, `?days=30`. An address with days that somebody has kept opens it as before.
+
 ## Problems
 
 The page **Problems** (`areas/<area>/problems`), for the same people, is the one place to look at in the morning. A part is there only when something is in it, and "nothing is wrong" stands there only when the Runtime has answered for every part.
@@ -364,7 +372,11 @@ The page **Knowledge bases** (`areas/<area>/knowledge-bases`) is there where the
 
 The page **Memory** (`areas/<area>/memory`) shows operators and auditors [what agents remember](memory.md) from one case for the next one. They search by the subject, such as the number of a customer, or by words of an entry. An operator corrects an entry, deletes it, or deletes everything that an agent remembers about a subject, each with a reason. Somebody who was slower than another person or than an agent hears so, and nothing is written over.
 
-Where the area has the part [`memory`](kept-values.md), the page has a second part, **Values of workflows**: what each workflow keeps from one run for the next one, when it changed last, and its history. An operator puts a value right, deletes it, or takes one entry out of a long list.
+Where the area has the part [`memory`](kept-values.md), the page also shows [how the memory grows](memory.md#how-it-grows-and-what-nobody-uses) by month and agent, with a list of what nobody has used for a year, to delete together. An operator deletes everything about a subject with every agent at once, and says what [has to stay for a legal case](memory.md#what-has-to-stay-for-a-legal-case).
+
+**What is kept about me** (`areas/<area>/memory/me`) is for everybody who signs in, also without a role: [the entries about themselves](memory.md#what-is-kept-about-me), to correct, delete and save as a file. Whoever has no role anywhere finds the way there on the first page of the Console.
+
+There is one more part, **Values of workflows**: what each workflow keeps from one run for the next one, when it changed last, and its history. An operator puts a value right, deletes it, or takes one entry out of a long list.
 
 ## Models
 
@@ -380,13 +392,13 @@ The page **Channels** (`areas/<area>/channels`) is there when the area has the p
 
 ## Connections
 
-The page **Connections** (`areas/<area>/connections`) is there when the area has the part `connections`, `a2a` or `mcp`. With more than one, each has its list: **Ready connections**, **Agents of other platforms** and **MCP servers**.
+The page **Connections** (`areas/<area>/connections`) is there when the area has the part `connections`, `a2a` or `mcp`. With more than one, each has its list: **All**, **Ready connections**, **Agents of other platforms** and **MCP servers**.
 
-With `connections`, administrators, operators, builders and auditors find the [systems with which agents can work](ready-connections.md#the-pages-in-the-console), by their name or by a task such as "send a mail", and see for each of them what it can do, which connections of the area lead to it, whose account they have, and who works with them. Administrators connect an account and take it back, and test it, which operators do too.
+With `connections`, administrators, operators, builders and auditors see [every connection of the area](connections.md#the-page), those of the settings file included, with its kind, its state and who uses it. `connections/all/<name>` is one of them. Administrators and operators test it. Administrators also give and replace its secret, change it, copy it to another area, take it over from the settings file and remove it, with the part `settings` too. **Add a connection** (`connections/new-connection`) has a form for each kind; `connections/new-http` and `connections/new-database` lead to two of them.
 
-Below it stand the connections of this area, those of the settings file included. **Connect a service** (`connections/new-http`) is for a system with an HTTP service, with the part `settings` too: where it is, how the Runtime signs in, and the secret, which is held to the settings before anything is saved. `connections/http/<name>` is the page of such a connection ([sign-ins.md](sign-ins.md#connect-a-service-on-a-page)). **Add a database** (`connections/new-database`, and `connections/database/<name>` for one that is there) has a card for each database that the Runtime can read. It is kept only after a test found that the account can read and that a change is refused ([databases.md](databases.md#connect-a-database-on-a-page)).
+**Ready connections** (`connections?list=ready`) are the [systems with which agents can work](ready-connections.md#the-pages-in-the-console), found by their name or by a task such as "send a mail". For each of them stands what it can do, which connections of the area lead to it, whose account they have, and who works with them. Administrators connect an account and take it back.
 
-With `a2a`, the same people see the agents of other platforms that agents of the area may ask (`connections?list=agents`), how ours sign in there, and how much of it may be used. With the part `settings` too, administrators add one (`connections/new-a2a`) and change it (`connections/a2a/<name>`): the page reads the card of the other agent and shows whether its signature is right ([other-agents.md](other-agents.md#add-an-agent-on-the-page)).
+With `a2a`, the same people see the agents of other platforms that agents of the area may ask (`connections?list=agents`), how ours sign in there, and how much of it may be used. With the part `settings` too, administrators add one (`connections/new-a2a`) and change it (`connections/a2a/<name>`): the page reads the card of the other agent and shows whether its signature is right ([other-agents.md](other-agents.md#add-an-agent-on-the-page)). Beside it, **They ask ours** shows which of our workflows and agents others may ask, who may, how often that happened and what was refused. Administrators switch them on and off there, and send the address of a card to the other side ([asked-by-others.md](asked-by-others.md#switch-one-on)).
 
 With `mcp`, the same people see the MCP servers that agents of the area use (`connections?list=mcp`): the address, how the Runtime signs in, and how many tools, texts and prompts are open. With the part `settings` too, administrators add one there and change what is open ([mcp.md](mcp.md#add-a-server-on-the-page)). A connection of the settings file is shown and not changed. When a change waits for a second administrator, the list says for which connection, and the page [Changes](#changes) has it.
 
@@ -424,6 +436,8 @@ Both lists have 50 at a time. An area with more has a search above each: for peo
 | --- | --- |
 | **Action worker** ([workers.md](workers.md#let-it-in)) | The connection, and the functions that the worker may offer. The page lists those that the active packages call and those that the settings name, with the secrets that each one gets. Others are written, one in each line |
 | **Agent of another kit** ([open-door.md](open-door.md#set-it-up)) | The agent of an active package, and the workflow whose cases it works on. When some tools of the agent need a person for whom they are used, the page names them: such an agent [does not get them](open-door.md#what-this-level-does-not-give) |
+
+The role **Program of finance** is there in an area with [reports of what agents cost](usage.md#for-finance-programs). Its key reads them and nothing else.
 
 **The key is shown once**, until the administrator says that they have kept it. It is not in the list, not in the address and not in the storage of the browser. When no answer came, nobody has seen the key: the page says whether it was made, and then it is taken back.
 

@@ -44,7 +44,7 @@ beforeAll(() => {
 /** What a person must never read: a name of a key, a place of a value, a reference as the file has it, or a value that is none. */
 const RAW = /studio\.(changes|words|canvas)|\{\{|\}\}|undefined|\[object|NaN|[\uE000\uE001]/
 /** Changes of who somebody is. Elsewhere `role:a` is a value that somebody wrote. */
-const PEOPLE = /^(approval|entry\.owner|entry\.approved|manifest\.owner|rule\.|step\.(to|stand_in|kind)|agent(?!\.prompts)|action)\b/
+const PEOPLE = /^(approval|entry\.owner|entry\.approved|manifest\.owner|rule\.|step\.(to|stand_in|kind)|agent(?!\.prompts|\.write_files\.templates)|action)\b/
 
 /** Only a digest is another one, and both of them say nothing to a person. */
 const DIGESTS = ['agent_call.digest.changed', 'call.digest.changed', 'prompt.digest.changed', 'test.made_from.changed']
@@ -268,11 +268,11 @@ describe('values in the format of the person', () => {
   })
   test('a message in a test of a conversation says what its answer has to hold (#1988)', () => {
     const answer = { has: ['30 days', 'receipt'], has_not: ['never'], sources: ['read:find-rules'], judge: ['Is it polite?'] }
-    expect(said(change('test.chat', 'added', { after: [{ says: 'What are the rules?', answer }, { says: 'Thank you' }] }))).toBe(
+    expect(said(change('test.talk', 'added', { after: [{ says: 'What are the rules?', answer }, { says: 'Thank you' }] }))).toBe(
       'In the test, the person now writes: “What are the rules?” (the answer has "30 days" and "receipt", does not have "never", names as its source find-rules, and is asked about by a judge: "Is it polite?"); “Thank you”.',
     )
-    expect(said(change('test.chat', 'changed', { before: [{ says: 'Hello' }], after: [{ says: 'Hello', files: [{ name: 'note.txt', text: 'x' }] }] }))).toBe('In the test, the person now writes: “Hello” with note.txt. It was: “Hello”.')
-    expect(said(change('test.chat', 'removed', { before: [{ says: '', files: [{ name: 'photo.jpg' }] }] }))).toBe('In the test, the person no longer writes: nothing, with photo.jpg.')
+    expect(said(change('test.talk', 'changed', { before: [{ says: 'Hello' }], after: [{ says: 'Hello', files: [{ name: 'note.txt', text: 'x' }] }] }))).toBe('In the test, the person now writes: “Hello” with note.txt. It was: “Hello”.')
+    expect(said(change('test.talk', 'removed', { before: [{ says: '', files: [{ name: 'photo.jpg' }] }] }))).toBe('In the test, the person no longer writes: nothing, with photo.jpg.')
   })
 
   test('what agents remember when a test begins is all said', () => {

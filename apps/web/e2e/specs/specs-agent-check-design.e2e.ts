@@ -31,8 +31,9 @@ import { en } from '../support/session-checks.ts'
 import { documentAction, documentActions, expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
 import { connectModel } from './support/connect-model.ts'
+import { closeAgent } from './support/side-panel.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
-import { addProjectMember, clientOf, expect, HAS_NEW_SCREENS, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const ADMIN = 'admin@acme.test'
@@ -48,7 +49,6 @@ const drawer = (page: Page) => page.locator('[data-agent-drawer]')
 const box = (page: Page) => drawer(page).locator('[data-chat-question]')
 const ACTION = 'agent.check-design'
 /** With the new screens the agent is a tab of the panel beside the document, and the panel is closed. */
-const closeAgent = (page: Page) => (HAS_NEW_SCREENS ? page.locator('[data-frame-close-panel]') : drawer(page).locator('[data-agent-drawer-close]')).click()
 const automationsPath = (orgSlug: string, key: string) => `${specsPaths.project(orgSlug, key)}/automations`
 
 const ANSWER = [

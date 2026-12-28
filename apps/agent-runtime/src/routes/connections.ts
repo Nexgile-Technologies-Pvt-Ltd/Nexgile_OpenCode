@@ -45,7 +45,7 @@ const Ready = z.object({
    * How it signs in: with a key, as a program, with the account of the area to which an administrator agreed, with the account of each person, or with
    * a service account that works in the name of the people on a list.
    */
-  way: z.enum(['key', 'program', 'area', 'person', 'service_account']),
+  way: z.enum(['key', 'program', 'certificate', 'area', 'person', 'service_account']),
   /** Null: nobody agrees for the area here. `none`: nobody has yet. `over`: it has ended, and somebody has to connect it again. */
   account: z.object({ state: z.enum(['none', 'ready', 'over', 'taken_back']), agreedBy: ChangedBy.nullable(), connectedAt: Time.nullable() }).nullable(),
   /** What the system said the last time it was asked. Null: nobody has asked since the connection is as it is now. */
@@ -277,7 +277,13 @@ export const connectionRoutes = [
           /** Only for a connection of the kind `app`, and where the area has them switched on. */
           ready: Ready.optional(),
           /** The last test. Null: nobody has made one. Only where the area has its connections on pages, as the next one. */
-          lastTest: z.object({ ok: z.boolean(), code: z.string().optional(), ...LastTest }).nullable().optional(),
+          lastTest: z.object({
+            ok: z.boolean(),
+            code: z.string().optional(),
+            /** The first question with the wrong answer. Without one, nothing could be asked. */
+            question: z.enum(TEST_QUESTIONS).optional(),
+            ...LastTest,
+          }).nullable().optional(),
           /** So many runs wait until it works again. */
           waiting: z.number().optional(),
           /** Whether the settings file names it, or somebody has saved it on a page. */
@@ -304,7 +310,10 @@ export const connectionRoutes = [
       const names = await namesIn(runtime, area, [...[...unused, ...given].map(({ changedBy }) => changedBy), ...agreedBy(standing), ...testedBy([...states.values()])])
       const stateOf = (name: string) => {
         const { last = null, waiting = 0 } = states.get(name) ?? {}
-        return { lastTest: last && { ok: last.test.ok, ...(last.test.code !== undefined && { code: last.test.code }), ...lastOf(last, names) }, waiting }
+        if (!last) return { lastTest: null, waiting }
+        const { ok, code, steps } = last.test
+        const question = steps.find(({ state }) => state === 'no')?.question
+        return { lastTest: { ok, ...(code !== undefined && { code }), ...(question && { question }), ...lastOf(last, names) }, waiting }
       }
       const ready = new Map(standing.map((one) => [one.connection, readyOf(one, names)]))
       const kept = <T extends { changedBy: string }>(one: T) => ({ ...one, changedBy: { id: one.changedBy, name: names.get(one.changedBy) ?? null } })

@@ -1,4 +1,4 @@
-import { Pattern, PatternError } from '../expr/index.ts'
+import { Pattern, PatternError } from '../expr/pattern.ts'
 import { LONGEST_OWN } from './words.ts'
 
 const ANY_TEXT = 'Please send the 2 parts to our office before Friday, thank you.'

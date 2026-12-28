@@ -21,7 +21,7 @@ export const isTooEarly = ({ run, now }: { run: { attempt?: string | null }; now
 export const asHtml = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replace(/\r?\n/g, '<br>')
 export const squeezed = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
-/** The same value, however the system writes it: "100" and "100.00", a day and its midnight, choices in another order. `between`: what stands between two choices. */
+/** The same value, however the system writes it: "100" and "100.00", a day and its midnight, choices in another order, another end of a line. `between`: what stands between two choices. */
 export function isSameText(type: FieldType, asked: string, there: Json | undefined, between = ';'): boolean {
   const value = there === null || there === undefined ? '' : String(there)
   if (asked === value) return true
@@ -29,8 +29,10 @@ export function isSameText(type: FieldType, asked: string, there: Json | undefin
   if (type === 'integer' || type === 'decimal') return Number(asked) === Number(value)
   if (type === 'date' || type === 'date-time') return Date.parse(asked) === Date.parse(value)
   if (type === 'choices') return inOrder(asked.split(between)) === inOrder(value.split(between))
-  return asked.trim() === value.trim()
+  return inLines(asked) === inLines(value)
 }
+/** Windows ends a line with two signs, and a system can write either. */
+const inLines = (text: string): string => text.replace(/\r\n?/g, '\n').trim()
 const inOrder = (all: readonly string[]): string => JSON.stringify(all.filter((one) => one !== '').sort())
 
 /** Whether the system has said that there is no such record, or that it shows none. */

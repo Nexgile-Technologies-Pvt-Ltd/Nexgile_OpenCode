@@ -1047,7 +1047,8 @@ test.describe('BRN-2.2: Reverse engineering one area at a time, with runner cont
     // the Code coverage panel shows the report's numbers
     const [, covered, files, documents] = /: (\d+) of (\d+) files covered \(\d+%\) by (\d+) documents\./.exec(report)!
     // the report's address opens the Design page with the panel
-    await ana.goto(new URL(page!).pathname)
+    const { pathname, search } = new URL(page!)
+    await ana.goto(`${pathname}${search}`)
     const panel = ana.locator('[data-code-coverage] [data-coverage-repo$="/shop-demo"]')
     await expect(panel.locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', `${covered}/${files}/${documents}`, { timeout: 60_000 })
     await expect(panel.locator('[data-coverage-uncovered]')).toHaveAttribute('data-coverage-uncovered', 'scripts src/accounts src/checkout')

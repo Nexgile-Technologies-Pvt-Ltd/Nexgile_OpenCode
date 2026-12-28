@@ -535,6 +535,15 @@
   "knowledge_threads": {
     "optional": true
   },
+  "knowledge_meetings": {
+    "optional": true
+  },
+  "meeting_choices": {
+    "optional": true
+  },
+  "meeting_arrivals": {
+    "optional": true
+  },
   "knowledge_version_texts": {
     "optional": true
   },
@@ -1431,6 +1440,12 @@
   "studio_test_sets": {
     "optional": true
   },
+  "studio_text_files": {
+    "optional": true
+  },
+  "studio_text_shares": {
+    "optional": true
+  },
   "studio_text_uses": {
     "optional": true
   },
@@ -1592,6 +1607,9 @@
     "optional": false
   },
   "user_sessions": {
+    "optional": true
+  },
+  "user_tours": {
     "optional": true
   },
   "users": {

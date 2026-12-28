@@ -88,15 +88,14 @@ interface FilesProps {
   pathOf(place: Partial<Place>): string
 }
 
-function OneFile({ client, orgId, projectId, pair: { from, to }, file, wanted }: Omit<FilesProps, 'file' | 'pathOf'> & { file: FilePair }) {
+/** One file on both sides. `contentOf` (keep it with `useCallback`): its text at one side, or what `wordsOf` makes of its bytes. */
+export function OneFile({ file: { path, what }, contentOf, wanted = null }: { file: FilePair; contentOf(side: Side, path: string, signal: AbortSignal): Promise<string>; wanted?: FilesProps['wanted'] }) {
   const { t } = useTranslation()
-  const { path, what } = file
   const read = useCallback(async (signal: AbortSignal) => {
-    const contentOf = async (version: number) => (await client.call('studio.versions.file', { params: { orgId, projectId, version }, query: { path } }, { signal })).content
-    const [before, after] = await Promise.all([what === 'new' ? '' : contentOf(from!), what === 'deleted' ? '' : contentOf(to)])
+    const [before, after] = await Promise.all([what === 'new' ? '' : contentOf('before', path, signal), what === 'deleted' ? '' : contentOf('after', path, signal)])
     if (isNoText(before) || isNoText(after)) return { before: what === 'new' ? undefined : before, after: what === 'deleted' ? undefined : after }
     return hunksOf(before, after)
-  }, [client, orgId, projectId, from, to, path, what])
+  }, [contentOf, path, what])
   const { value, error, again } = useRead(read)
   if (error !== null) return <Problem error={error} onRetry={again} />
   if (!value) return <Reading text={t('studio.changes.files.reading')} />
@@ -113,13 +112,15 @@ export function InFiles({ client, orgId, projectId, pair, file, wanted, pathOf }
     const [before, after] = await Promise.all([from === null ? [] : filesOf(from), filesOf(to)])
     return filePairs(before, after)
   }, [client, orgId, projectId, from, to])
+  const contentOf = useCallback(async (side: Side, path: string, signal: AbortSignal) =>
+    (await client.call('studio.versions.file', { params: { orgId, projectId, version: side === 'before' ? from! : to }, query: { path } }, { signal })).content, [client, orgId, projectId, from, to])
   const { value: files, error, again } = useRead(read)
   if (error !== null) return <Problem error={error} onRetry={again} />
   if (!files) return <Reading text={t('studio.changes.files.reading')} />
   if (files.length === 0) return <p className="text-label" data-equal="">{t('studio.changes.note.equal')}</p>
   return (
     <FileChooser files={files} file={file} pathOf={pathOf}>
-      {(open) => <OneFile key={open.path} client={client} orgId={orgId} projectId={projectId} pair={pair} file={open} wanted={file === null ? null : wanted} />}
+      {(open) => <OneFile key={open.path} contentOf={contentOf} file={open} wanted={file === null ? null : wanted} />}
     </FileChooser>
   )
 }

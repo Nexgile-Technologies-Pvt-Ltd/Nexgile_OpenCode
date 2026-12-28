@@ -1,6 +1,6 @@
 /**
  * The protocol A2A 1.0 as somebody speaks it who is asked (OPN-4): its shapes, its errors in both of its ways, and how a request is read.
- * docs/agents/other-agents.md names the versions of its documents.
+ * docs/agents/asked-by-others.md names the versions of its documents.
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 
@@ -35,6 +35,7 @@ export interface Artifact {
   name?: string
   description?: string
   parts: Part[]
+  metadata?: JsonObject
 }
 export interface TaskStatus {
   state: TaskState
@@ -230,10 +231,10 @@ export class AskedError extends Error {
 
   private details(): JsonObject[] {
     const { violations, about } = this.more
-    // the names of the protocol are its own; for the errors of JSON-RPC and of HTTP there is none
-    const known = isOfProtocol(this.code) ? OF_PROTOCOL[this.code][0] > -32100 : true
+    // the names of the protocol are its own. It has none for the errors of JSON-RPC and of HTTP: there it is ours
+    const isTheirs = isOfProtocol(this.code) && OF_PROTOCOL[this.code][0] > -32100
     return [
-      ...(known ? [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: this.code, domain: isOfProtocol(this.code) ? 'a2a-protocol.org' : 'nexgile.agent-runtime', ...(about && { metadata: about }) }] : []),
+      ...(isTheirs || about || !isOfProtocol(this.code) ? [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: this.code, domain: isTheirs ? 'a2a-protocol.org' : 'nexgile.agent-runtime', ...(about && { metadata: about }) }] : []),
       ...(violations && violations.length > 0 ? [{ '@type': 'type.googleapis.com/google.rpc.BadRequest', fieldViolations: violations.map(({ field, description }) => ({ field, description })) }] : []),
     ]
   }
@@ -259,7 +260,7 @@ export const MEDIA_TYPE = 'application/a2a+json'
 /** Refused, with each field that does not fit. */
 export const invalid = (violations: readonly Violation[], words?: string): AskedError =>
   new AskedError('INVALID_PARAMS', words ?? `The request is wrong: ${violations.slice(0, 20).map(({ field, description }) => `${field} ${description}`).join('; ')}`, { violations: violations.slice(0, 20) })
-export const noSuchTask = (id: string): AskedError => new AskedError('TASK_NOT_FOUND', 'There is no such task.', { about: { taskId: id.slice(0, 200) } })
+export const noSuchTask = (id: string, words = 'There is no such task.'): AskedError => new AskedError('TASK_NOT_FOUND', words, { about: { taskId: id.slice(0, 200) } })
 
 /** The version that somebody speaks: in a header, or in the address (3.6.1). Who names none speaks 0.3. */
 export function assertVersion(request: Request): void {

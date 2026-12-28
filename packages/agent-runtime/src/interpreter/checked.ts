@@ -5,9 +5,10 @@
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import { orderOfResults } from '@nexgile/agent-spec/data-step'
 import type { CheckedExpression } from '@nexgile/agent-spec/expr'
+import { judgeOf } from '@nexgile/agent-spec/judges'
 import type { CheckedPlace } from '@nexgile/agent-spec/places'
 import { checkPlace, placesOfWorkflow } from '@nexgile/agent-spec/places'
-import { type AgentPackage, durationMs, listsInside, type Step, type Workflow, walkSteps, workflowsOf } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, durationMs, type ImproveStep, listsInside, type Step, type Workflow, walkSteps, workflowsOf } from '@nexgile/agent-spec/schema'
 import { type CheckedRule, checkRule } from '@nexgile/agent-spec/tables'
 import { agentProblem } from '../agent-step/index.ts'
 import { type Order, orderOf, orderProblem } from './next.ts'
@@ -192,7 +193,7 @@ export class CheckedWorkflow {
 
   /** Whether this step by itself changes something outside, or what the next run finds. An agent that may act counts. */
   acts(step: Step): boolean {
-    return step.kind === 'action' || (step.kind === 'remember' && step.look === undefined) || (step.kind === 'agent' && this.pkg.agents[step.agent]!.mode === 'act') || (step.kind === 'workflow' && this.canAct(step.workflow))
+    return step.kind === 'action' || (step.kind === 'remember' && step.look === undefined) || (agentOfStep(step) !== null && this.pkg.agents[agentOfStep(step)!]!.mode === 'act') || (step.kind === 'workflow' && this.canAct(step.workflow))
   }
 
   /** Whether a run of this workflow can change something outside, or what the next run finds. */
@@ -253,11 +254,14 @@ export class CheckedWorkflow {
     }
     if (step.kind === 'read') missing('read', this.pkg.reads, step.read)
     else if (step.kind === 'action') missing('action', this.pkg.actions, step.action)
-    else if (step.kind === 'agent') {
-      missing('agent', this.pkg.agents, step.agent)
-      const problem = agentProblem(this.pkg, step.agent)
+    else if (agentOfStep(step) !== null) {
+      const agent = agentOfStep(step)!
+      missing('agent', this.pkg.agents, agent)
+      const problem = agentProblem(this.pkg, agent)
       if (problem) throw new CannotRun(`${place}: ${problem}`)
+      if (step.kind === 'improve') this.scored(step, place)
     }
+    else if (step.kind === 'classify' || step.kind === 'rank') missing('model', this.pkg.models?.models ?? {}, step.model)
     else if (step.kind === 'workflow') missing('workflow', this.pkg.workflows, step.workflow)
     else if (step.kind === 'rule') this.rule(step.rule)
     else if (step.kind === 'script') missing('script', this.pkg[step.language], step.script)
@@ -266,6 +270,17 @@ export class CheckedWorkflow {
     else if (step.kind === 'data') {
       const { circle } = orderOfResults(step)
       if (circle) throw new CannotRun(`${place}: the results ${circle.map(name => `"${name}"`).join(' → ')} need each other.`)
+    }
+  }
+
+  /** Nothing is paid for an answer that nobody can score. */
+  private scored({ score }: ImproveStep, place: string): void {
+    if ('rule' in score) {
+      if (this.rule(score.rule).way.by === 'person') throw new CannotRun(`${place}: a person decides the rule "${score.rule}", and nobody can ask a person for each answer.`)
+      return
+    }
+    for (const id of score.judges) {
+      if (!Object.hasOwn(this.pkg.judges, id) || !judgeOf(this.pkg.judges[id]!)) throw new CannotRun(`${place}: the release has no judge "${id}" that this program knows.`)
     }
   }
 

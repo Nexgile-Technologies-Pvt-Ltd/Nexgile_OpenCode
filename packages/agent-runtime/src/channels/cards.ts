@@ -81,7 +81,7 @@ export class Cards {
     const person = (await store.inArea(areaId, (tx) => getChannelPerson(tx, row.channelPersonId), 'cards.who'))!
     const language = person.language ?? 'en'
     // another person may have shown since that this is their account
-    const now: AskNow = channel?.takesCards && person.personId === row.personId ? await asks.look(askedOf(areaId, row, language), { looksAgain: row.hasLooked }) : { kind: 'none' }
+    const now: AskNow = channel?.takesCards && person.personId === row.personId ? await asks.look(this.askedOf(areaId, row, language), { looksAgain: row.hasLooked }) : { kind: 'none' }
     const isNew = row.wanted > row.round
     const close = (closed: string, message: Message | null, shown: string | null = null) => this.put(areaId, row, { round: row.round, version: row.version, mark: row.mark, shown, hasLooked: row.hasLooked, closed }, async (tx) => {
       if (message && row.round > 0) await this.desk.rewrite(tx, areaId, cardKey(row.id, row.round), { ...message, isOnlyThere: true }, false)
@@ -144,7 +144,7 @@ export class Cards {
     if (card === null) return end('card_over', say_('card_over'))
     if (card.channelPersonId !== outside.id || card.personId !== person.id) return this.byHand(areaId, at, 'person')
 
-    const asked = askedOf(areaId, card, language)
+    const asked = this.askedOf(areaId, card, language)
     const hasLooked = card.hasLooked || button.answer === 'yes'
     const now = await asks.look(asked, { looksAgain: hasLooked })
     if (now.kind === 'none') return end('card_not_asked', [goneOf(now, language)], card)
@@ -178,6 +178,10 @@ export class Cards {
   }
 
   // ── what a card says ───────────────────────────────────────────────────────
+
+  private askedOf(areaId: string, { kind, personId, about, aboutId }: CardRow, language: Language): AskedHere {
+    return { areaId, channel: kind, personId, about, id: aboutId, language, onlyName: this.desk.channelOf(areaId, kind)?.takesCards === 'names' }
+  }
 
   private message(areaId: string, id: string, version: number, now: Extract<AskNow, { kind: 'open' }>, language: Language): Message {
     const buttons = now.answers.map(({ answer, label, isMain }) => ({ label, choice: this.buttonOf(areaId, { id, version, answer }), ...(isMain && { isMain }) }))
@@ -230,7 +234,6 @@ export class Cards {
 }
 
 const isEqual = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
-const askedOf = (areaId: string, { kind, personId, about, aboutId }: CardRow, language: Language): AskedHere => ({ areaId, channel: kind, personId, about, id: aboutId, language })
 
 /** The same in words, for the notice about it and for a chat program that does not take the card. */
 const textOf = ({ title, text, rows, notes }: AskCard): string => [title, ...(text === undefined ? [] : [text]), ...rows.map(({ name, value }) => `${name}: ${value}`), ...notes].map((line) => plain(line.replace(/\s+/g, ' '))).join('\n\n')

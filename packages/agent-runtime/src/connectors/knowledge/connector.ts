@@ -15,9 +15,10 @@ import type { Clock, DocumentPart, FoundDocument, LeftOut, ToolConnector, ToolOu
 import { approvedOn } from '../../knowledge-bases/approval.ts'
 import { askBase } from '../../knowledge-bases/ask.ts'
 import type { Drafts } from '../../knowledge-bases/drafts.ts'
+import { choose, documentsIn } from '../../knowledge-bases/for-decision.ts'
 import { isOpenTo, NO_READER, readerOf, rightsOf } from '../../knowledge-bases/rights.ts'
 import { dayOf } from '../../ledger/index.ts'
-import type { DocumentSearch, FoundPart, SearchAnswer } from '../../search/index.ts'
+import type { DocumentSearch } from '../../search/index.ts'
 import { personIn } from '../../people/testers.ts'
 import { type BaseRow, type FoundDocumentRow, getArea, getBase, getBaseDocument, readDocumentParts, startOfWork, type Store, versionAt, type VersionRow } from '../../store/index.ts'
 import { CallFailure, outcomeOf } from '../failure.ts'
@@ -104,7 +105,7 @@ export function createKnowledgeConnector({ store, clock, search, drafts, address
         if (version === null) return { kind: 'done', at, version: null, more: false, output: fitted(schema, [], system), documents: [], notes: [`There is no document in ${system} yet, so nothing was found. Say that you do not know.`] }
         const approved = approvedOf(here)
         const { settings } = version
-        const { answer, by, limit, notDrafted } = await askBase({ search, ...(drafts && { drafts }) }, { areaId: call.areaId, base: base.id, version: version.number, settings, reader, question, day, ...own, where: only, isForDecision, signal })
+        const { answer, by, limit, notDrafted } = await askBase({ search, ...(drafts && { drafts }) }, { areaId: call.areaId, base: base.id, version: version.number, settings, reader, question, day, ...own, where: only, isForDecision, ...(call.from?.release !== undefined && { forRelease: call.from.release }), signal })
         const isHeld = isForDecision && !approved
         const { chosen, left } = isHeld ? { chosen: [], left: documentsIn(answer) } : choose(answer, limit, isForDecision)
         const about = aboutOf(call.areaId, here)
@@ -149,17 +150,3 @@ export function createKnowledgeConnector({ store, clock, search, drafts, address
 }
 
 const whyNotApproved = ({ base, version }: Open): LeftOut => (base.needsApproval && version!.approvedUntil !== null ? 'not_now' : 'not_approved')
-
-const documentsIn = (answer: SearchAnswer | null): FoundDocumentRow[] => [...new Map((answer?.parts ?? []).flatMap(({ of, alsoIn }) => [of, ...alsoIn]).map((one) => [one.id, one])).values()]
-
-/** For a decision, each document gives its best part before one gives a second one, so none hides another that says something else. `left`: those that have no part in the answer. */
-function choose(answer: SearchAnswer | null, limit: number, isForDecision: boolean): { chosen: FoundPart[]; left: FoundDocumentRow[] } {
-  if (!answer) return { chosen: [], left: [] }
-  const { parts } = answer
-  if (!isForDecision) return { chosen: parts, left: [] }
-  const seen = new Set<string>()
-  const isFirst = parts.map(({ of }) => !seen.has(of.id) && seen.add(of.id) !== undefined)
-  const chosen = [...parts.filter((_, i) => isFirst[i]), ...parts.filter((_, i) => !isFirst[i])].slice(0, limit)
-  const shown = new Set(chosen.flatMap(({ of, alsoIn }) => [of.id, ...alsoIn.map(({ id }) => id)]))
-  return { chosen, left: documentsIn(answer).filter(({ id }) => !shown.has(id)) }
-}

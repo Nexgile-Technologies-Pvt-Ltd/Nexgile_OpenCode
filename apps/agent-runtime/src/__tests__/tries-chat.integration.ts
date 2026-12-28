@@ -85,7 +85,7 @@ beforeEach(() => {
 type Order = Parameters<MadeUpStudio['order']>[0] & { do: 'try' }
 /** Sends a message, and gives the number of its order. */
 const say = (text: string, chat: Partial<TryChat> = {}, more: Partial<Order> = {}, archive = DRAFT): string =>
-  studio.order({ do: 'try', id: Bun.randomUUIDv7(), link: 6, area: 'finance', start: { agent: 'refunds' }, input: {}, chat: { text, as: { roles: ['employee'] }, ...chat }, ...more } as Order, archive)
+  studio.order({ do: 'try', id: Bun.randomUUIDv7(), link: 7, area: 'finance', start: { agent: 'refunds' }, input: {}, chat: { text, as: { roles: ['employee'] }, ...chat }, ...more } as Order, archive)
 const step = (id: string, key = 'answer'): TryStep | undefined => (studio.progress.get(id) ?? []).flatMap((one) => TryProgress.parse(one).steps).findLast((one) => one.key === key)
 const words = (id: string): string => step(id)?.talk?.text ?? ''
 const told = (id: string): TryToldInput | null => {

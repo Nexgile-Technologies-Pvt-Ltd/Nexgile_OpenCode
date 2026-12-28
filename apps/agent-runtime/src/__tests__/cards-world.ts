@@ -12,7 +12,7 @@ import { type FakeBusiness, startFakeBusiness } from '../../../../infra/dev/fake
 import type { Program, ProgramOptions } from '../program.ts'
 import type { Settings } from '../settings.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
-import { type Chat, pressIn, type Shown, shownIn } from './cards-there.ts'
+import { type CardChat, pressIn, type Shown, shownIn } from './cards-there.ts'
 import { installedRelease } from './installed-release.ts'
 import { SLACK, TEAMS } from './made-up-channels.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
@@ -102,12 +102,12 @@ export class CardsWorld {
   }
 
   /** Somebody of the company who has written to the bot in this chat program and has shown who they are. */
-  async linked(program: Program, key: string, chat: Chat, ...roles: string[]): Promise<TestCaller> {
+  async linked(program: Program, key: string, chat: CardChat, ...roles: string[]): Promise<TestCaller> {
     const person = await addPerson(program, PEOPLE.find((one) => one.key === key)!.name, { finance: roles })
     await this.link(program, person, key, chat)
     return person
   }
-  async link(program: Program, person: { id: string }, key: string, chat: Chat): Promise<void> {
+  async link(program: Program, person: { id: string }, key: string, chat: CardChat): Promise<void> {
     await this.world.do(chat, 'say', { person: key, text: 'Hello' })
     let row: { id: string } | undefined
     await until(`${key} is known in ${chat}`, async () => (row = ((await this.t.owner`select id from channel_people where person_id is null and kind = ${chat}`) as Array<{ id: string }>)[0]) !== undefined)
@@ -128,10 +128,10 @@ export class CardsWorld {
   }
 
   /** What the bot says to this person, the oldest first. */
-  shown = (chat: Chat, key: string): Shown[] => shownIn(this.world, chat, key)
+  shown = (chat: CardChat, key: string): Shown[] => shownIn(this.world, chat, key)
 
   /** The newest message to them with these words. */
-  async card(chat: Chat, key: string, words: string, is: (one: Shown) => boolean = () => true, ms = 20_000): Promise<Shown> {
+  async card(chat: CardChat, key: string, words: string, is: (one: Shown) => boolean = () => true, ms = 20_000): Promise<Shown> {
     let found: Shown | undefined
     await until(`${key} has a card in ${chat} with "${words}"`, () => (found = this.shown(chat, key).findLast((one) => one.words.includes(words) && is(one))) !== undefined, ms).catch((err: Error) => {
       throw new Error(`${err.message}. There is ${JSON.stringify(this.shown(chat, key).slice(-2))}`)
@@ -139,7 +139,7 @@ export class CardsWorld {
     return found!
   }
 
-  press = (chat: Chat, key: string, card: Pick<Shown, 'id'>, button: string, fields: Record<string, string> = {}): Promise<{ sent: boolean; status?: number }> => pressIn(this.world, chat, key, card, button, fields)
+  press = (chat: CardChat, key: string, card: Pick<Shown, 'id'>, button: string, fields: Record<string, string> = {}): Promise<{ sent: boolean; status?: number }> => pressIn(this.world, chat, key, card, button, fields)
 
   /** What the made-up chat programs have refused, because the real ones would. */
   refused = (): unknown[] => [...((this.world.state('slack').problems as unknown[]) ?? []), ...((this.world.state('teams').problems as unknown[]) ?? [])]

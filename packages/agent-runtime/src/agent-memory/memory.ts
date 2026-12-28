@@ -13,7 +13,7 @@ import type { Clock, ContentChecks, RunScope } from '../contracts/index.ts'
 import { spelled } from '../ledger/key.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import {
-  addMemoryEntry, type AreaTx, findMemoryEntryOfCall, forgetHiddenValues, holdMemory, isRunMarked, isSaveable, isTryCase, listMemoryEntries, type MemoryEntryRow, type MemoryOwner, restsOnPerson, sha256, type Store,
+  addMemoryEntry, type AreaTx, findMemoryEntryOfCall, forgetHiddenValues, holdMemory, isRunMarked, isSaveable, isTryCase, listMemoryEntries, type MemoryEntryRow, type MemoryOwner, noteMemoryUse, restsOnPerson, sha256, type Store,
 } from '../store/index.ts'
 import { chosenEntries } from './choose.ts'
 
@@ -133,10 +133,14 @@ export class StoredAgentMemory implements AgentMemory {
     const subject = await this.subjectOf(place)
     const found = await store.inArea(place.scope.areaId, async (tx) => {
       const memory = await holdMemory(tx, await this.ownerOf(tx, place, subject), null)
-      return memory && { id: memory.id, rows: await listMemoryEntries(tx, memory.id, clock.now()) }
+      if (!memory) return null
+      const now = clock.now()
+      const rows = await listMemoryEntries(tx, memory.id, now)
+      const entries = chosenEntries(rows, words, MOST_RECALLED)
+      await noteMemoryUse(tx, memory.id, entries.map(({ number }) => number), now)
+      return { memory: memory.id, entries: entries.map(entryOf), all: rows.length }
     }, 'memory.recall')
-    if (!found) return { memory: null, entries: [], all: 0 }
-    return { memory: found.id, entries: chosenEntries(found.rows, words, MOST_RECALLED).map(entryOf), all: found.rows.length }
+    return found ?? { memory: null, entries: [], all: 0 }
   }
 
   async remember(place: MemoryPlace, { text, replaces, keepMs, requestKey, observationIds, personalReads }: Remember): Promise<Remembered> {

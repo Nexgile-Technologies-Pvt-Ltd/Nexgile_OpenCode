@@ -221,12 +221,12 @@
   @media (forced-colors: active) { background: Highlight; }
 }
 
-/* On a button of an icon it stands at the corner */
+/* On a button of an icon it stands at the corner of the icon, also where the button is larger for a finger */
 .frame-button { position: relative; }
 .frame-button > .frame-mark {
   position: absolute;
-  inset-block-start: -.0625rem;
-  inset-inline-end: -.0625rem;
+  inset-block-start: max(-.0625rem, calc(50% - .9375rem));
+  inset-inline-end: max(-.0625rem, calc(50% - .9375rem));
 
   & > .frame-mark-count { min-width: .9375rem; padding-inline: .1875rem; background: var(--accent-tint); color: var(--accent-text); line-height: .9375rem; }
 }
@@ -335,6 +335,9 @@
 .frame-agent-seat { min-height: 0; flex: 1; }
 .frame-agent > [data-frame-slot] { max-height: 50%; flex: none; overflow: auto; scrollbar-width: thin; }
 .frame-agent > [data-frame-slot]:empty { display: none; }
+/* Whoever fills in what the agent has to do sees the whole form with its button */
+.frame-agent > [data-frame-slot]:has(> .frame-agent-job form) { max-height: none; flex: 1; }
+.frame-agent > [data-frame-slot]:has(> .frame-agent-job form) ~ .frame-agent-seat { display: none; }
 /* What a meeting decided is what the person came for (KNW-4); a chat about it keeps its box */
 .frame-agent > [data-frame-slot]:has(> .meeting-panel) { max-height: 68%; }
 
@@ -918,7 +921,7 @@
       @media (width < 40rem) { flex-basis: 100%; }
     }
     & dd { min-width: min(100%, 14rem); flex: 1 1 14rem; margin: 0; overflow-wrap: anywhere; }
-    & dd a { display: inline-block; max-width: 100%; padding-block: .25rem; }
+    & dd a { display: inline-block; max-width: 100%; min-height: 1.5rem; }
   }
 }
 /* Nobody reads that something is read while it takes no time */

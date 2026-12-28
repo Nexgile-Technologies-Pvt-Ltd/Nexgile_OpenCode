@@ -33,7 +33,7 @@ export function withCodes(codes: ActionDescription['codes'], input: JsonObject):
 
 /** Throws `BadInput` when the input does not make a request. `app`: what the system wants in every request. `more`: names behind "?" or in the body that ask for a page. */
 export function requestOf({ headers: always }: Pick<AppDescription, 'headers'>, request: AppRequest, values: CallValues, more: PageAsk = {}): MadeRequest {
-  const { method, at = 'api', path, query = {}, body, as = 'json' } = request
+  const { method, at = 'api', path, query = {}, headers_else = {}, body, as = 'json' } = request
   const headers = { ...always, ...request.headers }
   const asked = { ...(filled(query, values) as JsonObject | undefined), ...more.query }
   const made = body === undefined && more.body === undefined ? undefined : withPage(filled(body ?? {}, values), more.body)
@@ -47,7 +47,7 @@ export function requestOf({ headers: always }: Pick<AppDescription, 'headers'>, 
       accept: 'application/json',
       ...(typeof written === 'string' && as !== 'file' && as !== 'multipart' && { 'content-type': TYPES[as] }),
       ...Object.fromEntries(Object.entries(headers).flatMap(([name, value]) => {
-        const said = filled(value, values)
+        const said = filled(value, values) ?? (Object.hasOwn(headers_else, name) ? headers_else[name] : undefined)
         return said === undefined ? [] : [[name.toLowerCase(), String(said)]]
       })),
     },

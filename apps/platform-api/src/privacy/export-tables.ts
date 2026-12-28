@@ -520,6 +520,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     notifications: ['id', 'org_id', 'user_id', 'type', 'payload', 'resource_type', 'resource_id', 'dedupe_key', 'created_at', 'read_at', 'archived_at', 'actor_id', 'actor_name'],
     // legal-acceptances.json (OPS-14)
     legal_acceptances: ['user_id', 'document', 'version', 'accepted_at'],
+    // tours.json (LIB-5)
+    user_tours: ['user_id', 'tour', 'step', 'address', 'quiet', 'changed_at'],
     // private-area.json and private-area/ (KNW-3, knowledge/private/export.ts): what the person keeps for themselves
     spec_projects: ['private_of'],
     knowledge_files: ['id', 'org_id', 'kind', 'name', 'description', 'status', 'created_at', 'updated_at'],
@@ -569,8 +571,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     studio_releases: ['org_id', 'project_id', 'package', 'version', 'for_tests', 'asked_by', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'published_by', 'published_at', 'taken_back_by', 'taken_back_at', 'taken_back_words'],
     // studio-store.json (#1775): what the person put in the app store, and about which of its versions they decided
     studio_store_versions: ['org_id', 'entry_id', 'number', 'title', 'state', 'put_in_by', 'put_in_at', 'note', 'decided_by', 'decided_at', 'reason'],
-    // studio-texts.json (#1771): the versions of shared texts that the person wrote
-    studio_text_versions: ['org_id', 'text_id', 'version', 'title', 'note', 'written_by', 'written_at'],
+    // studio-texts.json (#1771, LIB-2): the versions of shared texts and skills that the person wrote, and those about which they decided
+    studio_text_versions: ['org_id', 'text_id', 'version', 'title', 'state', 'note', 'written_by', 'written_at', 'decided_by', 'decided_at', 'reason'],
     // studio-judges.json (QUA-1): the versions of judges that the person wrote, and the answers that they marked
     studio_judge_versions: ['org_id', 'judge_id', 'version', 'title', 'note', 'written_by', 'written_at'],
     studio_judge_answers: ['org_id', 'id', 'judge_id', 'ready', 'mark', 'marked_by', 'marked_at'],
@@ -589,6 +591,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     skill_proposals: ['org_id', 'project_id', 'kind', 'name', 'state', 'reason', 'decided_by', 'decided_at'],
     // skill-proposals-recommended.json (LRN-5, the same part): the proposals that they recommended
     skill_proposal_recommendations: ['org_id', 'proposal_id', 'user_id', 'project_id', 'created_at'],
+    // arriving-meetings.json (KNW-6's part, knowledge/meetings/export.ts): which of their meetings the person chose for projects, and what became of each
+    meeting_choices: ['org_id', 'project_id', 'kind', 'name', 'is_private', 'agreed_at', 'outside_agreed_at', 'created_at'],
+    meeting_arrivals: ['org_id', 'project_id', 'name', 'series', 'started_at', 'ended_at', 'state', 'reason', 'is_private', 'agreed_at', 'outside_agreed_at'],
     // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
     work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
     // AGT-4.2: the files of the person's chats (agent-chat-files.json, and each file itself)

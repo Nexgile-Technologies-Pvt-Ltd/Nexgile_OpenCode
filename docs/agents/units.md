@@ -49,7 +49,7 @@ A project made from another one, or from an entry of the store, belongs where th
 
 | | Goes |
 | --- | --- |
-| A shared text | down: into projects of its unit and of units below it |
+| A shared text, or a [skill](skills.md) | down: into projects of its unit and of units below it |
 | An entry of the app store | to people who see its unit. A project that somebody makes from it belongs to their unit, and does not name the entry to people who do not see it |
 | A release | to the Runtimes of its unit, below it and above it. A release that was taken back is told to every Runtime |
 | A try, a run of the tests | in a Runtime of the project's unit, below it or above it. Whoever sees the project and not the Runtime does not see the try |

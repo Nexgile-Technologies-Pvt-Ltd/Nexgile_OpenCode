@@ -5,11 +5,11 @@
  * The dialogs themselves need a page: `e2e/knowledge-connections.e2e.ts` walks through them in Chromium.
  */
 import { describe, expect, test } from 'bun:test'
-import { KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionTool } from '@nexgile/platform-client'
+import { KNOWLEDGE_COMPANY_RIGHTS, isMeetingKind, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionTool } from '@nexgile/platform-client'
 import { CONNECTION_GUIDES } from '../../guides/guides'
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
 import { emptyForm, type ConnectionForm } from '../pages/connection-model'
-import { AddressFields, ConnectionCard, CopiesQuestion, CredentialFields, excessOf, ExcessQuestion, KindChoice, NameField, PlacesField, RightsExplained, SlackAppText, TeamsAppParts, type ConnectionCardProps, type FormFieldsProps } from '../pages/ConnectionParts'
+import { AddressFields, ConnectionCard, CopiesQuestion, CredentialFields, excessOf, ExcessQuestion, KindChoice, MeetingsRedirect, NameField, PlacesField, RightsExplained, SlackAppText, TeamsAppParts, type ConnectionCardProps, type FormFieldsProps } from '../pages/ConnectionParts'
 import { switched, toolsOn } from '../pages/ConnectionToolsDialog'
 import { PairingCode } from '../pages/ConnectionPairDialog'
 import { rightsOf } from '../pages/publish-model'
@@ -464,10 +464,10 @@ describe('the form', () => {
     expect(textOf(google)).toContain('Choose the file')
     // SRC-10: a relay asks for its name alone, and is offered only while relays are turned on
     expect(fields(all(props({ kind: 'relay' })))).toEqual(['name'])
-    expect(render(<KindChoice kind="sharepoint" chats systems busy={false} relays onPick={nothing} />)).toContain('data-choice="kind:relay"')
-    expect(render(<KindChoice kind="sharepoint" chats systems busy={false} relays={false} onPick={nothing} />)).not.toContain('data-choice="kind:relay"')
+    expect(render(<KindChoice kind="sharepoint" chats systems meetings busy={false} relays onPick={nothing} />)).toContain('data-choice="kind:relay"')
+    expect(render(<KindChoice kind="sharepoint" chats systems meetings busy={false} relays={false} onPick={nothing} />)).not.toContain('data-choice="kind:relay"')
     const picked = (html: string) => [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].filter(([input]) => input.includes('checked=""')).map(([input]) => /data-choice="([^"]+)"/.exec(input)![1])
-    expect(picked(render(<KindChoice kind="confluence_cloud" chats systems busy={false} relays onPick={nothing} />))).toEqual(['kind:confluence_cloud'])
+    expect(picked(render(<KindChoice kind="confluence_cloud" chats systems meetings busy={false} relays onPick={nothing} />))).toEqual(['kind:confluence_cloud'])
     expect(picked(all(props({ proof: 'certificate' })))).toEqual(['proof:certificate'])
   })
 
@@ -477,9 +477,24 @@ describe('the form', () => {
     for (const part of ['The “Bot User OAuth Token” of the app, which starts with xoxb-.', 'Your IT finds it in the settings of the app in Slack, under “Basic Information”.']) expect(textOf(slack)).toContain(part)
     // its credential is replaced as a whole
     expect(fields(render(<CredentialFields {...props({ kind: 'slack' })} keeps="token" />))).toEqual(['token', 'signingSecret', 'ends'])
-    const offered = (chats: boolean) => [...render(<KindChoice kind="sharepoint" chats={chats} systems busy={false} relays onPick={nothing} />).matchAll(/data-choice="kind:(\w+)"/g)].map(([, kind]) => kind)
+    const offered = (chats: boolean) => [...render(<KindChoice kind="sharepoint" chats={chats} systems meetings busy={false} relays onPick={nothing} />).matchAll(/data-choice="kind:(\w+)"/g)].map(([, kind]) => kind)
     expect(offered(true)).toEqual([...KNOWLEDGE_CONNECTION_KINDS])
     expect(offered(false)).toEqual(KNOWLEDGE_CONNECTION_KINDS.filter((kind) => kind !== 'slack' && kind !== 'teams'))
+  })
+
+  test('KNW-6: where people have their meetings it asks for the client of IT alone, shows the address that IT needs, and is offered only while meetings arrive', () => {
+    const labels = { teams_meetings: ['Tenant', 'Application ID', 'Secret'], zoom_meetings: ['Client ID', 'Client secret'], google_meet: ['Client ID', 'Client secret'] } as const
+    for (const kind of MEETING_CONNECTION_KINDS) {
+      expect(fields(render(<CredentialFields {...props({ kind })} />))).toEqual(['clientId', 'secret', 'ends'])
+      const whole = textOf(all(props({ kind })))
+      for (const label of labels[kind]) expect(whole).toContain(label)
+      expect(fields(all(props({ kind })))).toEqual(kind === 'teams_meetings' ? ['name', 'tenant', 'clientId', 'secret', 'ends'] : ['name', 'clientId', 'secret', 'ends'])
+    }
+    // the address stands above the form, for IT needs it before there is anything to enter
+    expect(textOf(render(<MeetingsRedirect origin="https://app.example.test" />))).toContain('https://app.example.test/api/v1/oauth/system-callback')
+    const offered = (meetings: boolean) => [...render(<KindChoice kind="sharepoint" chats systems meetings={meetings} busy={false} relays onPick={nothing} />).matchAll(/data-choice="kind:(\w+)"/g)].map(([, kind]) => kind)
+    expect(offered(true).slice(-3)).toEqual([...MEETING_CONNECTION_KINDS])
+    expect(offered(false)).toEqual(KNOWLEDGE_CONNECTION_KINDS.filter((kind) => !isMeetingKind(kind)))
   })
 
   test('another system over MCP asks for its address, and each person signs in there; Nexgile is registered by hand only where that is needed', () => {
@@ -501,7 +516,7 @@ describe('the form', () => {
     // its sign-in is replaced by either, whatever it was
     expect(fields(render(<CredentialFields {...props({ kind: 'mcp', proof: 'open' })} keeps="open" />))).toEqual([])
     expect(render(<CredentialFields {...props({ kind: 'mcp', proof: 'open' })} keeps="open" />)).toContain('data-choice="proof:token"')
-    const offered = (systems: boolean) => render(<KindChoice kind="sharepoint" chats systems={systems} busy={false} relays onPick={nothing} />).includes('data-choice="kind:mcp"')
+    const offered = (systems: boolean) => render(<KindChoice kind="sharepoint" chats systems={systems} meetings busy={false} relays onPick={nothing} />).includes('data-choice="kind:mcp"')
     expect([offered(true), offered(false)]).toEqual([true, false])
     const about = render(<RightsExplained kind="mcp" origin="https://app.example.test" />)
     expect(about.match(/<li>/g)).toHaveLength(4)

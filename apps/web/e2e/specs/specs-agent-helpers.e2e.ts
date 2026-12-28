@@ -21,6 +21,7 @@ import { SPEC_AGENT_HELPER_TOOLS, type SpecAgentChatHelper } from '@nexgile/shar
 import { offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { StartScriptedModel } from '../support/fixtures.ts'
+import { startInInterFont } from '../support/font.ts'
 import type { ConsoleGuard } from '../support/guards.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
@@ -146,6 +147,7 @@ test('LIV-4: one to four helpers: a card for each within a second, stop one with
     expect(high, 'four cards that work').toBeLessThan(220)
     // the panel beside a document is narrower: they are under it there too
     const panel = await team.people[ANA]!.context.newPage()
+    await startInInterFont(panel)
     await openShown(panel, team, `${specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug)}/requirements`, panel.locator('[data-frame-tab="agent"]'))
     if ((await panel.locator('[data-chat-item]').count()) === 0) await panel.locator('[data-frame-tab="agent"]').click()
     await panel.locator('[data-chat-item]').first().click()

@@ -18,7 +18,6 @@ import {
   addOffer,
   addWebhook,
   putCallBack,
-  setContextConversation,
   setTaskAnswers,
   beginTalk,
   addObservation,
@@ -31,7 +30,7 @@ import {
   answerTurn,
   askWorkers,
   changeKept,
-  claimContext,
+  addContext,
   changeRunTags,
   deleteRunRecords,
   endApproval,
@@ -233,8 +232,7 @@ async function fullRun(): Promise<RunScope> {
     await waitForTalk(tx, talk, { runId, requestKey: 'read/1' }, `wait-${runId}`)
     // an agent of another platform has asked for this run
     await addAskedTask(tx, { runId, address: 'refund', key: 'partner', personId: 'sam', contextId: `context of ${ADA}`, messageId: `message of ${ADA}`, conversationId: `talk-with-${runId}`, turnId: '1', begunAt: at })
-    await claimContext(tx, { address: 'refund', key: 'partner', personId: 'sam', contextId: `context of ${ADA} ${runId}` }, { at, staleBefore: at })
-    await setContextConversation(tx, { address: 'refund', key: 'partner', personId: 'sam', contextId: `context of ${ADA} ${runId}` }, `talk-with-${runId}`)
+    await addContext(tx, { address: 'refund', key: 'partner', personId: 'sam', contextId: `context of ${ADA} ${runId}` }, { conversationId: `talk-with-${runId}`, at })
     await setTaskAnswers(tx, runId, [{ message: `answer of ${ADA}`, to: `question-${runId}` }])
     await putCallBack(tx, { runId, id: ADA, webhookId: 'partner-host', url: `https://partner.test/${runId}`, secrets: { ciphertext: new TextEncoder().encode(ADA), keyId: 'k' } }, at)
     await waitForConnection(tx, { connection: 'freight', kind: 'a2a', isMissing: true }, { runId, requestKey: 'read/1' }, `connection-${runId}`, new Date())
@@ -523,8 +521,8 @@ describe('the personal data of a case', () => {
     const columns = (await w.sql`
       select table_name as "table", column_name as "column", data_type as type, is_nullable = 'YES' as "isNullable" from information_schema.columns
       where table_schema = 'public' and data_type in ('text', 'jsonb', 'json', 'bytea', 'ARRAY') order by 1, 2`) as Array<{ table: string; column: string; type: string; isNullable: boolean }>
-    // a new table that points to a run or a case belongs into TABLES
-    const linked = new Set((await w.sql`select distinct table_name as name from information_schema.columns where table_schema = 'public' and column_name in ('run_id', 'case_id', 'approval_id', 'question_id', 'attempt_id')`).map((row: { name: string }) => row.name))
+    // a new table that points to a run or a case belongs into TABLES. The question of a knowledge base is one that people ask again and again, and none of a run
+    const linked = new Set((await w.sql`select distinct table_name as name from information_schema.columns where table_schema = 'public' and column_name in ('run_id', 'case_id', 'approval_id', 'question_id', 'attempt_id') and not (column_name = 'question_id' and table_name in ('knowledge_marks', 'knowledge_measured'))`).map((row: { name: string }) => row.name))
     expect([...linked].filter((name) => !(name as string in TABLES))).toEqual([])
 
     /** What a search for a person looks for (../find.ts): a word that only this column has. */

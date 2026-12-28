@@ -5388,6 +5388,21 @@ export const AUDIT_ACTIONS = {
     description: 'SRC-13: a message that named the workspace or tenant of a connection was refused with 401, because it was not signed with the signing secret of the Slack app, or its token was not one of Microsoft (at most one row per connection a minute).',
     sample: { kind: 'slack', reason: 'invalid' },
   },
+  // KNW-6: meetings that arrive by themselves (never a name of a meeting, a series or a person, nor the words somebody looks for).
+  'specs.knowledge.meetings_chosen': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ project_id: Uuid, kind: Code, what: z.enum(['chosen', 'changed', 'stopped']), by: z.enum(['series', 'words', 'ask']), private: z.boolean(), everyone_knows: z.boolean(), outside_know: z.boolean() }),
+    description:
+      'KNW-6: a person chose which of their own meetings at a place (`kind`) come to a project, changed that or stopped it. `by`: a series, words in the name, or a question after each. `private`: for themselves alone. `everyone_knows`: they said that everybody in these meetings knows it; `outside_know`: people from outside the organisation too.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'teams_meetings', what: 'chosen', by: 'series', private: false, everyone_knows: true, outside_know: false },
+  },
+  'specs.knowledge.meeting_arrived': {
+    targetType: null,
+    details: z.strictObject({ project_id: Uuid, kind: Code, agreed_at: z.iso.datetime(), outside: Count.nullable(), private: z.boolean() }),
+    description:
+      'KNW-6: a meeting of the person came by itself. `agreed_at`: when they said that everybody in it knows. `outside`: how many people from outside the organisation were in it or invited; null: the place does not say. The target is the source of the project for that place, or with `private` the file that only they have.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'zoom_meetings', agreed_at: '2027-01-02T10:00:00.000Z', outside: 0, private: false },
+  },
   // SRC-13: the address of a project for forwarded emails (never the address).
   'specs.knowledge.mail_address_made': {
     targetType: 'spec_project',
@@ -7147,13 +7162,13 @@ export const AUDIT_ACTIONS = {
   },
   'studio.runtime.ordered': {
     targetType: 'studio_runtime',
-    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables']), orderId: Uuid, projectId: Uuid, version: Count }),
+    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables', 'text']), orderId: Uuid, projectId: Uuid, version: Count }),
     description: 'A person let a Runtime run a version of a project in a test area: one try of it, its tests, a judge that looks at marked answers, or a look into a test database (`tables`).',
     sample: { kind: 'try', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01', projectId: '01934f5e-7a1b-7c3d-8e9f-000000000f02', version: 7 },
   },
   'studio.runtime.order_stopped': {
     targetType: 'studio_runtime',
-    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables']), orderId: Uuid }),
+    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables', 'text']), orderId: Uuid }),
     description: 'A person stopped a try, a test run, the measuring of a judge or a look into a test database that a Runtime had not ended.',
     sample: { kind: 'tests', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01' },
   },
@@ -7254,9 +7269,22 @@ export const AUDIT_ACTIONS = {
   // #1771: the shared texts (ids and numbers; never a title or a text).
   'studio.text.written': {
     targetType: 'studio_text',
-    details: z.strictObject({ version: Count, characters: Count }),
-    description: 'A person wrote a shared text of the organisation, or a new version of it. No project has it before somebody takes it there.',
-    sample: { version: 2, characters: 1_840 },
+    // LIB-2: with the library of skills also how many files and programs it has, how it came, and that it waits for its approval
+    details: z.strictObject({ version: Count, characters: Count, files: Count.optional(), programs: Count.optional(), from: z.enum(['hand', 'zip', 'git']).optional(), waits: z.boolean().optional() }),
+    description: 'A person wrote a shared text of the organisation or a skill with files, or a new version of it, or took one in from a zip or a repository (`from`). No project has it before somebody takes it there, and while it `waits` for its approval none can.',
+    sample: { version: 2, characters: 1_840, files: 4, programs: 1, from: 'zip', waits: true },
+  },
+  'studio.skill.decided': {
+    targetType: 'studio_text',
+    details: z.strictObject({ number: Count, decision: z.enum(['approve', 'refuse']), own: z.boolean(), marked: Count }),
+    description: 'A person approved a version of a skill (LIB-2), so that projects can take it, or refused it. `own`: they wrote it themselves, which only somebody who is alone in the organisation can approve. `marked`: how many kinds of things the look had marked, such as a key or a hidden order; the person said to have seen each.',
+    sample: { number: 2, decision: 'approve', own: false, marked: 1 },
+  },
+  'studio.skill.shared': {
+    targetType: 'studio_text',
+    details: z.strictObject({ owner: z.enum(['person', 'role', 'nobody']).optional(), audience: z.enum(['everybody', 'projects']).optional(), projects: Count.optional() }),
+    description: 'A person said who answers for a skill (`owner`), or which projects may take it: everybody, or the named ones (`projects`: how many).',
+    sample: { owner: 'person', audience: 'projects', projects: 2 },
   },
   'studio.text.deleted': {
     targetType: 'studio_text',

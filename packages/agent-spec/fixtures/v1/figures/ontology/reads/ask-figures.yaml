@@ -1,0 +1,29 @@
+id: ask-figures
+title: Ask about sales, deliveries, invoices and complaints
+description: Works out figures of the company from its tables, and lists single orders, invoices and complaints.
+connection: warehouse
+call:
+  question: [order, order-line, customer, product, invoice, complaint]
+  limit: 1000
+input:
+  type: object
+  properties:
+    query: { type: string, minLength: 1, maxLength: 10000 }
+  required: [query]
+output:
+  type: object
+  properties:
+    columns:
+      type: array
+      items:
+        type: object
+        properties: { title: { type: string }, kind: { type: string }, unit: { type: string }, number: { type: string }, how: { type: string } }
+        required: [title, kind]
+    rows: { type: array, items: { type: array, items: { type: string, nullable: true } } }
+    more: { type: boolean }
+    facts: { type: array, items: { type: string } }
+  required: [columns, rows]
+state: approved
+source: { kind: person, ref: finance-head, place: What agents are asked about }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

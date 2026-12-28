@@ -23,6 +23,7 @@ import { en } from '../support/session-checks.ts'
 import { connectModel } from './support/connect-model.ts'
 import { box, first as mapLine, map, sheet } from './support/design-map.ts'
 import { designShop, JOB, JOB_CODE } from './support/design-shop.ts'
+import { openFacts } from './support/facts.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -274,7 +275,7 @@ test('IMP-7: whoever changes the file is warned: on top of the impact of a spec,
       await openShown(editor, team, listUrl(team), list(editor).getByRole('alert'))
       await expect(list(editor)).toContainText(en('specs.oddities.errors.off'))
       await expect(editor.locator('[data-point-add], [data-points-find]')).toHaveCount(0)
-      await openShown(editor, team, itemUrl, editor.locator('[data-item-context]'))
+      await openShown(editor, team, itemUrl, editor.locator(`[data-work-item="${item.key}"]`))
       await expect(editor.locator('[data-item-oddities]')).toHaveCount(0)
       await openShown(editor, team, impact, editor.locator('[data-impact-tab]'))
       await expect(editor.locator('[data-impact-group="oddities"]')).toHaveCount(0)
@@ -311,7 +312,8 @@ test.describe('with runner containers', () => {
     const briefOf = async (key: string) => (await client.call('specs.workItems.get', { params: { orgId, key }, query: { include: 'brief' } })).brief
 
     // the design is open at another person's before anything is marked
-    await openShown(olivia, team, design, block(olivia))
+    await openShown(olivia, team, design, olivia.locator('[data-editor-ready="true"]'))
+    await openFacts(olivia)
     await expect(block(olivia)).not.toContainText(KEEPS)
 
     await test.step('marked at the file of a box of the map', async () => {

@@ -7,8 +7,10 @@ import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import type { OpenPackage } from '@nexgile/agent-spec/files'
+import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
 import { type Agent, type AgentPackage, modelLabelsOf, needsApproval, type Read, walkSteps } from '@nexgile/agent-spec/schema'
+import { rolesOfSteps } from '@nexgile/agent-spec/scores'
 import { agentProblem } from '../agent-step/index.ts'
 import { CannotRun, checkedWorkflow } from '../interpreter/index.ts'
 import { addressOf } from '../people/outside/address.ts'
@@ -53,9 +55,10 @@ export function basesOf(pkg: AgentPackage): Array<{ base: string; connections: s
 /** For its answers, and for the summary of a long conversation. */
 const modelsOfAgent = ({ model, chat }: Agent): string[] => [...new Set([model, ...(chat?.history?.model ? [chat.history.model] : [])])]
 
-/** The models that the agents ask for, by their role, and those that only stand in for one. */
+/** The models that the agents, the steps with scores and the content rules ask for, by their role, and those that only stand in for one. */
 export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: string[] } {
-  const needed = new Set(Object.values(pkg.agents).flatMap(modelsOfAgent))
+  // one looks for the topics that the package does not want
+  const needed = new Set([...Object.values(pkg.agents).flatMap(modelsOfAgent), ...rolesOfSteps(pkg), ...((pkg.manifest.content_rules?.topics ?? []).length > 0 ? [JUDGE_ROLE] : [])])
   const reserves = [...needed].flatMap((role) => pkg.models?.models[role]?.reserve ?? []).filter((role) => !needed.has(role))
   return { needed: [...needed].sort(), reserves: [...new Set(reserves)].sort() }
 }
@@ -92,6 +95,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   memory: ({ workflows }) => Object.values(workflows).some(({ kept }) => kept !== undefined),
   // without it nobody has said which connection has a label, or how far an agent may go
   models: ({ agents }) => Object.values(agents).some((agent) => agent.model_labels !== undefined || agent.temperature !== undefined || agent.top_p !== undefined),
+  // its agents ask about tables in plain language (docs/agents/questions.md)
+  questions: ({ reads }) => Object.values(reads).some(({ call }) => 'question' in call),
   sealed_box: (pkg) => codeOf(pkg) !== null,
 }
 export const featuresOf = (pkg: AgentPackage): string[] => Object.entries(NEEDS_FEATURE).flatMap(([name, needs]) => (needs(pkg) ? [name] : []))

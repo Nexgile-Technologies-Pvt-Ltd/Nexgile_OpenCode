@@ -21,8 +21,8 @@ import { AppVersionSchema } from './calls.ts'
 import { FormSchema, type FormField } from './forms.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { STEP_KINDS, type StepKind } from './step-kinds.ts'
-import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
-import { AnswerTimeSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, TemplateSchema, TimeZoneSchema, durationMs, type Json, type Money } from './values.ts'
+import { DescriptionSchema, FieldNameSchema, IdSchema, noneTwice, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
+import { AnswerTimeSchema, DecimalSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, Sha256Schema, TemplateSchema, TimeZoneSchema, durationMs, type Json, type Money } from './values.ts'
 import { kindOfTemplate, KINDS_OF_WAY, TemplateNameSchema, WRITTEN_KINDS, type WrittenKind } from './written-files.ts'
 
 export interface Retry {
@@ -177,6 +177,51 @@ export function kindsToWrite(step: Pick<WriteFileStep, WritingWay>): readonly Wr
 /** The kind of file that a step makes. */
 export const kindToWrite = (step: Pick<WriteFileStep, WritingWay | 'as'>): WrittenKind => step.as ?? kindsToWrite(step)[0] ?? 'docx'
 export interface CodeStep extends Working { kind: 'code'; connection: string; function: string; version: string; with?: StepInput; output: DataSchema }
+/** What the calls of models of one step may cost together. */
+export interface StepBudget { money: Money; tokens?: number }
+/** One of the classes between which a step `classify` decides. */
+export interface ScoredClass { id: string; title: string; description: string; examples?: string[] }
+/** Made with cases that people have marked: an answer with `said` percent was right in `right` percent of them. */
+export interface SetRight { cases: number; of: string; points: { said: number; right: number }[] }
+/** Decides between classes, with a score for each of them: how sure it is, from 0 to 1. It reads and changes nothing. */
+export interface ClassifyStep extends Working {
+  kind: 'classify'
+  /** What is looked at: a text or data. */
+  of: Json
+  question?: string
+  classes: ScoredClass[]
+  /** A role of `models.yaml`. */
+  model: string
+  /** How often a model is asked that says no probabilities. `USUAL_VOTES` when nothing is written. */
+  votes?: number
+  set_right?: SetRight
+  budget: StepBudget
+}
+export const USUAL_VOTES = 3
+/** Puts the entries of a list in order by what counts, with a score for each one. It reads and changes nothing. */
+export interface RankStep extends Working { kind: 'rank'; items: string; by: string; max: number; model: string; at_once?: number; budget: StepBudget }
+/** How many groups of a long list are looked at side by side, when the step says nothing. */
+export const USUAL_GROUPS_AT_ONCE = 4
+/** Who scores the answers of a step `improve`: judges of the package, or a rule that gives a number. */
+export type ScoredBy = { judges: string[] } | { rule: string; with?: StepInput; field: string }
+/** Lets an agent answer several times, scores each answer and hands on the best one. */
+export interface ImproveStep extends Failing {
+  kind: 'improve'
+  agent: string
+  with?: StepInput
+  score: ScoredBy
+  /** From this score on an answer is good enough, on the scale of the judges or of the rule. */
+  good_from: string
+  /** How many answers are made side by side. Each time is one round. */
+  at_once: number
+  /** The most answers of all rounds. */
+  max: number
+  /** After so many rounds without a better answer it stops. `USUAL_WITHOUT_GAIN` when nothing is written. */
+  without_gain?: number
+  budget: StepBudget
+  timeout?: string
+}
+export const USUAL_WITHOUT_GAIN = 2
 /** The ways in which a step `remember` works with a value that the workflow keeps. */
 export const REMEMBER_WAYS = ['set', 'add', 'put', 'look', 'forget'] as const
 export type RememberWay = (typeof REMEMBER_WAYS)[number]
@@ -204,7 +249,8 @@ export interface WorkflowStep extends Failing { kind: 'workflow'; workflow: stri
 export interface EndStep extends StepBase { kind: 'end'; result: string; state?: 'done' | 'failed'; message?: string }
 
 export type Step =
-  | AgentStep | ReadStep | RuleStep | ActionStep | AskStep | ChooseStep | ParallelStep | EachStep | RepeatStep | WaitStep | DataStep | ScriptStep | WriteFileStep | CodeStep | RememberStep | WorkflowStep | EndStep
+  | AgentStep | ReadStep | RuleStep | ActionStep | AskStep | ChooseStep | ParallelStep | EachStep | RepeatStep | WaitStep | DataStep | ScriptStep | WriteFileStep | CodeStep
+  | ClassifyStep | RankStep | ImproveStep | RememberStep | WorkflowStep | EndStep
 
 const withSchema = z.record(FieldNameSchema, JsonSchema).describe('The input: for each field a fixed value or a reference, { invoiceId: "${input.invoiceId}" }.').optional()
 const outputMap = z.record(FieldNameSchema, JsonSchema)
@@ -310,6 +356,57 @@ const wordsOfTheForm = ({ form, mail }: { form: readonly FormField[]; mail?: Ask
     }
   }
 }
+
+/** Of a list whose entries have an id: none is there twice. */
+const eachOnce = (what: string) => (list: readonly { id: string }[], ctx: z.core.$RefinementCtx<unknown>) => {
+  const seen = new Set<string>()
+  list.forEach(({ id }, index) => {
+    if (seen.has(id)) ctx.addIssue({ code: 'custom', message: `The id "${id}" is there twice in these ${what}.`, path: [index, 'id'] })
+    seen.add(id)
+  })
+}
+
+const stepBudget = (words: string) =>
+  z
+    .strictObject({
+      money: MoneySchema.describe('What the calls of models may cost in this step.'),
+      tokens: z.int().min(1).max(PACKAGE_LIMITS.tokens).describe('Tokens of this step, read and written.').optional(),
+    })
+    .describe(words)
+
+const percent = z.int().min(0).max(100)
+const SetRightSchema = z
+  .strictObject({
+    cases: z.int().min(1).max(1_000_000).describe('How many marked cases it was made from.'),
+    of: Sha256Schema.describe('The digest of the question, the classes and the model that were measured. When they are others now, the check says that the scores have to be measured again.'),
+    points: z
+      .array(z.strictObject({ said: percent.describe('The score that the model said, in percent.'), right: percent.describe('How many percent of these answers were right.') }))
+      .min(1)
+      .max(PACKAGE_LIMITS.scorePoints)
+      .superRefine((points, ctx) => {
+        points.forEach(({ said, right }, index) => {
+          const before = points[index - 1]
+          if (before && said <= before.said) ctx.addIssue({ code: 'custom', message: `These points go from the lowest score to the highest. ${said} stands behind ${before.said}.`, path: [index, 'said'] })
+          if (before && right < before.right) ctx.addIssue({ code: 'custom', message: `A higher score never stands for a lower share. ${right} stands behind ${before.right}.`, path: [index, 'right'] })
+        })
+      })
+      .describe('What a score stands for. Between two points it goes in a straight line, and outside of them it stays.'),
+  })
+  .describe('What a score of the model is worth, as it was measured with cases that people have marked. Studio writes it. Without it, a score is what the model says, and most models are too sure of themselves.')
+
+const ScoredBySchema: z.ZodType<ScoredBy> = z
+  .union(
+    [
+      z.strictObject({ judges: z.array(IdSchema).min(1).max(PACKAGE_LIMITS.judgesOfStep).superRefine(noneTwice).describe('Files in judges/. Of several, the mean counts.') }),
+      z.strictObject({
+        rule: IdSchema.describe('A file in ontology/rules/ that gives a number.'),
+        with: z.record(FieldNameSchema, JsonSchema).describe('The input of the rule. "${output.letter}" is a field of the answer that is scored.').optional(),
+        field: FieldNameSchema.describe('The field of its output with the number. More is better.'),
+      }),
+    ],
+    { error: 'Say who scores an answer: { judges: [...] } with files in judges/, or { rule, with, field } with a rule that gives a number.' },
+  )
+  .meta({ id: 'ScoredBy' })
 
 const STEP_SCHEMAS = [
   z.strictObject({ ...head('agent'), agent: IdSchema.describe('A file in agents/.'), ...working }),
@@ -463,6 +560,60 @@ const STEP_SCHEMAS = [
     output: DataSchemaSchema.describe('The shape of what the function gives.'),
     ...working,
   }),
+  z.strictObject({
+    ...head('classify'),
+    of: JsonSchema.describe('What is looked at: a text or data, "${input.letter}" or { subject: "${input.subject}", text: "${input.text}" }.'),
+    question: text({ max: PACKAGE_LIMITS.judgeQuestion }).describe('What the classes answer: "What does the customer want?" Without it, the title of the step is the question.').optional(),
+    classes: z
+      .array(
+        z.strictObject({
+          id: IdSchema.describe('What the step gives as "class": order.'),
+          title: TitleSchema,
+          description: text({ max: PACKAGE_LIMITS.description }).describe('What belongs to it, and what does not: "The customer wants to buy something. A question about a price is no order."'),
+          examples: z.array(text({ max: PACKAGE_LIMITS.quote })).min(1).max(PACKAGE_LIMITS.classExamples).describe('Made-up texts that belong to it.').optional(),
+        }),
+      )
+      .min(2, 'With one class there is nothing to decide. Write at least two: the other one can be "Something else".')
+      .max(PACKAGE_LIMITS.classes, `At most ${PACKAGE_LIMITS.classes} classes are possible. Decide in two steps: first between groups, then within one.`)
+      .superRefine(eachOnce('classes'))
+      .describe('The classes. One of them is the result, so one is for what fits nowhere else.'),
+    model: IdSchema.describe('The role of the model in models.yaml, such as "small".'),
+    votes: z.int().min(1).max(PACKAGE_LIMITS.votes).describe(`How often the model is asked, each time with the classes in another order. The mean is the score. When nothing is written: ${USUAL_VOTES} times, and twice when the vendor of the model says how likely its words are.`).optional(),
+    set_right: SetRightSchema.optional(),
+    budget: stepBudget('What this step may cost. It ends before the call that would pass it.'),
+    retry: working.retry,
+    timeout,
+    on_failure,
+  }),
+  z.strictObject({
+    ...head('rank'),
+    items: ExpressionSchema.describe('The list: "${steps.find.output.claims}".'),
+    by: text({ max: PACKAGE_LIMITS.rankBy }).describe('What counts: "First the claims where somebody cannot work. Then the ones with the most money."'),
+    max: z.int().min(1).max(PACKAGE_LIMITS.ranked).describe('The most entries. A longer list is an error, never a part of the work.'),
+    model: IdSchema.describe('The role of the model in models.yaml, such as "small".'),
+    at_once: z.int().min(1).max(PACKAGE_LIMITS.atOnce).describe(`How many groups of a long list are looked at side by side. ${USUAL_GROUPS_AT_ONCE} when nothing is written.`).optional(),
+    budget: stepBudget('What this step may cost. It ends before the call that would pass it.'),
+    retry: working.retry,
+    timeout,
+    on_failure,
+  }),
+  z
+    .strictObject({
+      ...head('improve'),
+      agent: IdSchema.describe('A file in agents/. It is asked several times, so it only reads ("mode: read").'),
+      with: withSchema,
+      score: ScoredBySchema.describe('Who scores each answer.'),
+      good_from: DecimalSchema.describe('From this score on an answer is good enough, as text: "4.5". It is on the scale of the judges or of the rule. Judges with different scales are counted in percent.'),
+      at_once: z.int().min(1).max(PACKAGE_LIMITS.candidates).describe('How many answers are made side by side, which is one round. The next round gets the best answer so far, with what was missing in it.'),
+      max: z.int().min(1).max(PACKAGE_LIMITS.candidates).describe('The most answers of all rounds.'),
+      without_gain: z.int().min(1).max(PACKAGE_LIMITS.candidates).describe(`It stops after so many rounds without a better answer. ${USUAL_WITHOUT_GAIN} when nothing is written.`).optional(),
+      budget: stepBudget('What all answers and their scores may cost together. When it is used up, the best answer so far goes on.'),
+      timeout: DurationSchema.describe('The longest time of one answer, without the time it waits for a person.').optional(),
+      on_failure,
+    })
+    .superRefine((value, ctx) => {
+      if (value.at_once > value.max) ctx.addIssue({ code: 'custom', message: `A round has ${value.at_once} answers, and at most ${value.max} are made. Write ${value.max} or less.`, path: ['at_once'] })
+    }),
   z
     .strictObject({
       ...head('remember'),
@@ -743,6 +894,9 @@ export function listsInside(step: Step): { steps: Step[]; path: StepPath }[] {
   if (step.kind !== 'end' && typeof step.on_failure === 'object') lists.push({ steps: step.on_failure.steps, path: ['on_failure', 'steps'] })
   return lists
 }
+
+/** The agent that works in this step, or null. */
+export const agentOfStep = (step: Step): string | null => (step.kind === 'agent' || step.kind === 'improve' ? step.agent : null)
 
 /** Goes through every step of a workflow, those inside others too, in the order of the file. `list` is the list in which the step stands. */
 export function walkSteps(workflow: Pick<Workflow, 'steps' | 'on_failure'>, visit: (step: Step, path: StepPath, list: Step[]) => void): void {

@@ -516,8 +516,14 @@ export class StoredReleases implements Releases {
 
   /** What new runs of this package take. Null when it has no active release, or that one cannot be read any more. */
   async active(areaId: string, packageName: string): Promise<AgentPackage | null> {
+    return (await this.activeRelease(areaId, packageName))?.pkg ?? null
+  }
+
+  /** The same with the digest of the release. */
+  async activeRelease(areaId: string, packageName: string): Promise<{ digest: string; pkg: AgentPackage } | null> {
     const digest = await this.options.store.inArea(areaId, (tx) => findActiveDigest(tx, packageName), 'releases.active')
-    return digest === null ? null : this.load(areaId, digest)
+    const pkg = digest === null ? null : await this.load(areaId, digest)
+    return pkg && { digest: digest!, pkg }
   }
 
   /** The packages that runs use now: the active ones first, then those of runs that are still open. One that cannot be read is left out. */

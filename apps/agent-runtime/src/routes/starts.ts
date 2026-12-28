@@ -6,7 +6,7 @@ import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type FileBeside, type FileRefused, MOST_AS_BASE64, MOST_OF_A_FILE, MOST_WITH_A_START, USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { CALLED_FOR } from '@nexgile/agent-runtime/programs'
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
-import { type AreaTx, listConnections, listRunWebhooks, sha256 } from '@nexgile/agent-runtime/store'
+import { type AreaTx, listConnections, listRunWebhooks, listSecrets, sha256 } from '@nexgile/agent-runtime/store'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
 import { MAX_BODY } from '../http/body.ts'
@@ -253,13 +253,14 @@ const Form = z.object({
 
 /** What a start waits for, in words for people and with the address for its events. */
 async function appsToSee(runtime: Runtime, area: string, starts: readonly StartToSee[]) {
-  const rows = starts.some(({ app }) => app) ? await runtime.store.inArea(area, (tx) => listConnections(tx), 'starts.connections') : []
+  const [rows, secrets] = starts.some(({ app }) => app) ? await runtime.store.inArea(area, async (tx) => [await listConnections(tx), await listSecrets(tx)] as const, 'starts.connections') : [[], []]
+  const kept = new Set(secrets.map(({ name }) => name))
   const { origin, path } = runtime.settings.address
   return ({ everyMs, ...app }: NonNullable<StartToSee['app']>) => {
     const system = Object.hasOwn(APPS, app.app) ? APPS[app.app]! : null
     const row = rows.find(({ name, kind }) => name === app.connection && kind === 'app')
     const start = system && startIn(system, app, row ? openApp(row.settings)?.fields : undefined)
-    const hasSecret = row ? runtime.appEvents.hasSecret(area, row) : null
+    const hasSecret = row ? runtime.appEvents.hasSecret(area, row, kept) : null
     const events = start?.event && hasSecret !== null ? { address: `${origin}${path}/api/v1/connection-events/${area}.${app.connection}`, page: start.event.page, hasSecret } : null
     return { ...app, system: system?.name ?? app.app, what: start?.title ?? null, everySeconds: Math.round(everyMs / 1000), events }
   }

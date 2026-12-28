@@ -4,8 +4,8 @@
  */
 import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
 import {
-  STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, StudioLinkCaseTaken, studioLinkSignedText, StudioLinkNews, StudioLinkPaired, StudioLinkTold,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkPair, type TryProgress,
+  STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, StudioLinkCaseTaken, studioLinkSignedText, StudioLinkNews, StudioLinkPaired, StudioLinkTold, textKeysOf,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkPair, type TextKeys, type TryProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { RULES_FILE_MOST_BYTES } from '@nexgile/agent-spec/content-rules'
 import type { Clock } from '../contracts/index.ts'
@@ -145,6 +145,11 @@ export class StudioClient {
   constructor(private readonly options: StudioClientOptions) {
     this.key = createPrivateKey({ key: { kty: 'OKP', crv: 'Ed25519', x: options.key.publicKey, d: options.key.privateKey }, format: 'jwk' })
     this.behind = options.clockBehindMs ?? 0
+  }
+
+  /** For the texts that Studio locks for this Runtime. */
+  textKeys(): Promise<TextKeys> {
+    return textKeysOf(this.options.key.privateKey)
   }
 
   /** How far the clock of this server is behind Studio's, as Studio's answers say; 0 when it is right. */

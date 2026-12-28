@@ -13,6 +13,7 @@ import { PIN_LIMITS, type PinProblem, problemOfPin, type StudioLinkFile, type St
 import { whyInputHeld } from '../agent-step/index.ts'
 import { type BudgetDesk, OverBudget } from '../budgets/index.ts'
 import { saysSomething } from '../content-checks/note.ts'
+import type { StoredPolicies } from '../content-checks/stored-policies.ts'
 import { pause } from '../clock/index.ts'
 import type { Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, Problem, Questions } from '../contracts/index.ts'
 import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, inputOf, lookAtEvent, type Pins, PROGRAM, type RunStart } from '../interpreter/index.ts'
@@ -52,6 +53,8 @@ export interface TriesOptions extends StepsOptions {
   keys: DeletionOptions['keys']
   engine: Pick<DurableEngine, 'start' | 'signal'>
   content: Pick<ContentChecks, 'check'>
+  /** Whoever says which rules hold for a text learns those of the draft, before it is installed. Left out: only the rules of the area hold for what a try begins with. */
+  rules?: Pick<StoredPolicies, 'knows'>
   approvals: StepsOptions['approvals'] & Pick<Approvals, 'decide'>
   questions: StepsOptions['questions'] & Pick<Questions, 'answer'> & Pick<PostgresQuestions, 'addFile'>
   files: TryFiles
@@ -171,7 +174,7 @@ export class Tries {
 
   /** The run of this order: the one that is there, or a new one. */
   private async begin(order: TryOrder, archive: Uint8Array, fetch: FetchKept): Promise<Begun> {
-    const { store, engine, clock, areas, content } = this.options
+    const { store, engine, clock, areas, content, rules } = this.options
     const { id: runId, area: areaId, start, model, chat } = order
     const area = areas.find(({ id }) => id === areaId)
     // `studio-link/orders.ts` has asked the same. A draft that nobody signed is worth a second look
@@ -199,6 +202,7 @@ export class Tries {
 
     const at = there?.createdAt ?? clock.now()
     const draft: Draft = { pkg, archive, digest: draftDigest(opened.digest), version: opened.model.manifest.version, format: opened.model.manifest.format }
+    await rules?.knows(areaId, draft.digest, pkg)
     const trial = { ...(model !== undefined && { model }) }
     if (chat) {
       if (!area.chat) throw new OrderFailed('input_refused', `Nobody can talk with an agent in the area "${areaId}" yet: the settings of the Runtime do not switch on "chat" there.`)
@@ -222,7 +226,7 @@ export class Tries {
       const value = withPlaces(form, given, files)
       const wrong = checkData(form, value)
       if (wrong.length > 0) throw refuse(`does not fit: ${placesOf(wrong)}`)
-      const { value: input, ...note } = await content.check({ areaId, caseId, place: 'input', value })
+      const { value: input, ...note } = await content.check({ areaId, caseId, release: draft.digest, place: 'input', value })
       if (note.verdict === 'refuse') throw refuse(whyInputHeld(note))
       const left = checkData(form, input)
       if (left.length > 0) throw refuse(`has values that the area hides, and what is left does not fit: ${placesOf(left)}`)

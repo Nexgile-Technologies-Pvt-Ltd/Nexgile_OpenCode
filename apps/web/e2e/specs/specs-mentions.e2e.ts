@@ -25,7 +25,8 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
 import { expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
-import { clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { unfoldInItem } from './support/item-screen.ts'
+import { clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
 const VIEWER = 'mention-viewer@acme.test'
@@ -198,7 +199,10 @@ test('@ mentions a work item, a theme and a heading: chips with the title and st
     await chip(page, 'work_item', 'MEN-1').first().click()
     await expect(page).toHaveURL(new RegExp(`${specsPaths.item(team.orgSlug, KEY, 'MEN-1')}$`))
     const section = page.locator('[data-mentioned-in-section="work_item"]')
-    await expect(section.locator(`[data-mentioned-in="${docs.requirements}"]`)).toHaveText('Requirements (Checkout)')
+    const mention = section.locator(`[data-mentioned-in="${docs.requirements}"]`)
+    await expect(mention).toHaveText('Requirements (Checkout)')
+    await unfoldInItem(page, 'mentions')
+    await expect(mention).toBeVisible()
     await expectNoSeriousViolations(page, { include: '[data-mentioned-in-section]' })
     // back: the document with its chips again
     await page.goBack()
@@ -211,12 +215,16 @@ test('@ mentions a work item, a theme and a heading: chips with the title and st
     await expect(chip(page, 'work_item', 'MEN-1').first()).toContainText(`Store the card token safely · ${en('specs.workItems.status.inProgress')}`, { timeout: 30_000 })
     // Mentioned in leads back to the document
     await page.goto(specsPaths.item(team.orgSlug, KEY, 'MEN-1'))
-    await section.locator(`[data-mentioned-in="${docs.requirements}"] a`).click()
+    await expect(mention).toHaveText('Requirements (Checkout)')
+    await unfoldInItem(page, 'mentions')
+    await mention.locator('a').click()
     await expect(page).toHaveURL(new RegExp(`${specsPaths.spec(team.orgSlug, KEY, specSlug, 'requirements')}$`))
     await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
     // the theme and the feedback item list it too
     for (const [kind, path] of [['theme', `feedback/themes/THM-1`], ['feedback', `feedback/FB-1`]] as const) {
       await page.goto(`${specsPaths.project(team.orgSlug, KEY)}/${path}`)
+      // the new page of a theme has it under "More"
+      if (HAS_NEW_SCREENS && kind === 'theme') await page.locator('[data-desk-more="closed"]').getByRole('button').click()
       await expect(page.locator(`[data-mentioned-in-section="${kind}"] [data-mentioned-in="${docs.requirements}"]`)).toBeVisible()
     }
   })
@@ -242,7 +250,10 @@ test('@ mentions a work item, a theme and a heading: chips with the title and st
     await holds(() => picker(viewer).count(), 0, 500, "no picker in a viewer's document")
     expect(await storedMarkdown(team, docs.requirements!)).not.toContain(' @ @')
     await viewer.goto(specsPaths.item(team.orgSlug, KEY, 'MEN-1'))
-    await expect(viewer.locator(`[data-mentioned-in="${docs.requirements}"]`)).toBeVisible()
+    const theirs = viewer.locator(`[data-mentioned-in="${docs.requirements}"]`)
+    await expect(theirs).toBeAttached()
+    await unfoldInItem(viewer, 'mentions')
+    await expect(theirs).toBeVisible()
   })
 
   await test.step('signed out: the routes answer 401', async () => {

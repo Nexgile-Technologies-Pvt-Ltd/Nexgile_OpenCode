@@ -6,6 +6,7 @@ import type { ConsolePageProps } from './index.ts'
 import type { Content, Kind, Place } from './kinds.ts'
 import { fromOf, OfOrganization, OrganizationNote } from './organization.tsx'
 import { OwnChecks } from './OwnChecks.tsx'
+import { PackageRules } from './PackageRules.tsx'
 import { keysOf, PersonalData, StaysReadable } from './PersonalData.tsx'
 
 type Mark = keyof Content['marks']
@@ -102,6 +103,7 @@ export function ContentRules({ area, me, content, refresh }: Props) {
           </dl>
         </>
       )}
+      <PackageRules packages={content.packages} places={places} />
       <h3 className="mt-4 mb-2 font-medium">{t('content.limits')}</h3>
       <ul className="list-disc space-y-1 pl-5 text-secondary">
         {limits.map((limit) => (

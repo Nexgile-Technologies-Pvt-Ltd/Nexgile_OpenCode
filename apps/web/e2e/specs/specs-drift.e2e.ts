@@ -41,7 +41,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { caretAtEndOf, editorSpec, seedDocument, storedMarkdown, type EditorSpec } from './support/spec-editor.ts'
 import { BASKET_JOB, basketJob, basketShop, DESIGN as DESIGN_OF_BASKET, QUESTION, REQUIREMENT } from './support/differences.ts'
-import { clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -296,12 +296,14 @@ test.describe('drift checks with runner containers', () => {
     await expect.poll(said, { timeout: 30_000 }).toContain(question)
     expect(await said()).toContain(QUESTION)
     const page = team.owner.page
-    await openShown(page, team, specsPaths.project(team.orgSlug, shop.project.key), page.locator('[data-waits-none]'))
+    // the home may have other things that wait, such as criteria without a test, and not this one
+    await openShown(page, team, specsPaths.project(team.orgSlug, shop.project.key), page.locator('[data-waits]'))
+    const line = page.getByRole('listitem').filter({ hasText: QUESTION })
+    await expect(line).toHaveCount(0)
 
     // merged: the open home has the line, without anybody asking for it
     const merged = Date.now()
     await fakeGithub.mergePullRequest(repo, number)
-    const line = page.getByRole('listitem').filter({ hasText: QUESTION })
     await expect(line).toContainText('The requirement says 90 days, the design says 90 days, the code says 60 days', { timeout: 120_000 })
     console.log(`[dft] the line stood on the open home ${Date.now() - merged} ms after the merge`)
     await line.locator('[data-wait-go]').click()
@@ -668,6 +670,8 @@ async function driftProject(team: SpecsTeam, todo: PushRepository, key: string, 
 test('SYNC-1.2: Add Detect code drift asks before its first check (what it reads, the cost, where a run stops; keyboard, 320 px, axe), then starts it and links its run; a repository with nothing to read adds it without asking; a Viewer reads it', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  // the card under Recommended; on the new screens it is the line "Compare code and documents", which asks in its own words (specs-automation-lines)
+  if (HAS_NEW_SCREENS) await setNewScreens(team, false)
   const todo = await githubTodo(team, fakeGithub)
   const { hello } = todo
   const { project, demo } = await driftProject(team, todo, 'DA', hello)

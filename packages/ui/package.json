@@ -38,6 +38,8 @@
     "./artifacts/renderers/doc-and-code": "./src/components/artifacts/renderers/doc-and-code.ts",
     "./artifacts/renderers/svg-and-mermaid": "./src/components/artifacts/renderers/svg-and-mermaid.ts",
     "./annotations/follow-up-state": "./src/components/annotations/follow-up-state.ts",
+    "./tour": "./src/components/tour/index.ts",
+    "./styles/tour.css": "./src/styles/tour.css",
     "./ui/drawer": "./src/components/ui/drawer.tsx",
     "./ui/styled-dropdown": "./src/components/ui/StyledDropdown.tsx",
     "./context": "./src/context/index.ts",

@@ -6,14 +6,16 @@
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { FileBeside } from '@nexgile/agent-runtime/files'
 import {
-  addAskedTask, type AreaTx, type AskedTaskRow, countAskedTasks, getAskedTask, holdAskedTask, listAskedTasks, setTaskAnswers,
+  addAskedTask, addContext, type AreaTx, type AskedTaskRow, countAskedTasks, findContext, getAskedTask, holdAskedTask, listAskedTasks, listDecisionsOfRun, setTaskAnswers,
 } from '@nexgile/agent-runtime/store'
+import type { TalkRefusal, TalkRefused } from '@nexgile/agent-runtime/conversations'
 import type { StartRefusal, StartRefused } from '@nexgile/agent-runtime/triggers'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { overBudget } from '../http/errors.ts'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
-import { type Meant, meantBy, type SentFile } from './input.ts'
+import { rolesOf } from '../runs/may-see.ts'
+import { type Meant, meantBy, saidIn, type SentFile } from './input.ts'
 import { type OpenOffer, signedCardOf, triggerFor } from './offers.ts'
 import { AskedError, type AskedCode, invalid, isOver, type Message, noSuchTask, type Requests, type Task } from './protocol.ts'
 import { type HowMuch, type Open, ownerOf, RUNS_OF, type SeenTask, seenTasks } from './tasks.ts'
@@ -108,7 +110,7 @@ export type AlsoWrite = (tx: AreaTx, runId: string) => Promise<void>
 export async function takeMessage(asking: Asking, message: Message, alsoWrite?: AlsoWrite): Promise<{ row: AskedTaskRow; isNew: boolean }> {
   assertId(message.messageId, 'message.messageId')
   assertId(message.contextId, 'message.contextId')
-  if (message.taskId === undefined) return await begin(asking, message, alsoWrite)
+  if (message.taskId === undefined) return await (asking.offer.offered.kind === 'agent' ? say(asking, message, alsoWrite) : begin(asking, message, alsoWrite))
   const row = await taskRow(asking, message.taskId)
   if (message.contextId !== undefined && message.contextId !== row.contextId) throw invalid([{ field: 'message.contextId', description: 'is not the one of this task' }])
   await answer(asking, row, message)
@@ -180,13 +182,68 @@ async function* once(bytes: Uint8Array): AsyncIterable<Uint8Array> {
   yield bytes
 }
 
+// ── a message to somebody who talks ───────────────────────────────────────
+
+const TALK_CODES: Record<TalkRefusal, AskedCode> = {
+  no_such_agent: 'NOT_ALLOWED', no_such_conversation: 'UNSUPPORTED_OPERATION', release_revoked: 'AWAY', release_unusable: 'AWAY', ended: 'UNSUPPORTED_OPERATION', too_many_messages: 'UNSUPPORTED_OPERATION', empty: 'INVALID_PARAMS', too_long: 'INVALID_PARAMS',
+  content_refused: 'INVALID_PARAMS', header_wrong: 'INVALID_PARAMS', files_wrong: 'INVALID_PARAMS', files_wait: 'AWAY', other_message: 'INVALID_PARAMS', not_failed: 'UNSUPPORTED_OPERATION', no_such_summary: 'UNSUPPORTED_OPERATION',
+  summary_changed: 'UNSUPPORTED_OPERATION', result_unknown: 'UNSUPPORTED_OPERATION', busy: 'AWAY', budget_over: 'TOO_MANY',
+}
+function refusedTalk({ reason, message, fields, stop }: TalkRefused, files: readonly SentFile[]): AskedError {
+  if (reason === 'other_message') return invalid([{ field: 'message.messageId', description: 'came before with another content. Give each message a number of its own' }])
+  if (reason === 'no_such_agent') return new AskedError('NOT_ALLOWED', 'This person may not talk with this agent.', { about: { reason } })
+  const headers = stop ? overBudget(stop).headers : reason === 'busy' || reason === 'files_wait' ? { 'retry-after': '10' } : undefined
+  const violations = TALK_CODES[reason] !== 'INVALID_PARAMS' ? [] : (fields ?? [{ field: '', message }]).map((one) => ({ field: files[Number(/^files\.(\d+)/.exec(one.field)?.[1] ?? -1)]?.at ?? 'message.parts', description: one.message }))
+  return new AskedError(TALK_CODES[reason], message, { ...(violations.length > 0 && { violations }), about: { reason }, ...(headers && { headers }) })
+}
+
+/** Another message began a conversation for the same context a moment ago. */
+class ContextTaken extends Error {
+  override readonly name = 'ContextTaken'
+}
+
+/** What belongs together for the caller is one conversation here, and each message in it is a task. */
+async function say(asking: Asking, message: Message, alsoWrite?: AlsoWrite): Promise<{ row: AskedTaskRow; isNew: boolean }> {
+  const { runtime, offer: { area, row: { address }, offered }, asker, request } = asking
+  const { store, clock, conversations } = runtime
+  // `triggerFor` is for workflows: with an agent of a chat only people talk, or whoever proves that one of them has sent it
+  if (!asker.person) throw new AskedError('NOT_ALLOWED', 'Only people talk with this agent. Come with a token of the sign-in service that was made for a person.')
+  const { person } = asker
+  const { text, files } = saidIn(message, { takesFiles: runtime.files.isOn(area) })
+  const owner = ownerOf(asker, address)
+  const contextId = message.contextId ?? Bun.randomUUIDv7()
+  const context = { address, key: asker.key.id, personId: person.id, contextId }
+  const roles = rolesOf(person, area)
+  return await withFiles(asking, files, { kind: 'person', id: person.id }, async (filesBeside) => {
+    const common = { areaId: area, person: { id: person.id, roles }, text, ...(filesBeside.length > 0 && { files: filesBeside.map(({ id }) => id) }), headers: request.headers, key: JSON.stringify(['a2a', address, asker.key.id, message.messageId]) }
+    const send = async (): Promise<Awaited<ReturnType<typeof conversations.send>>> => {
+      const conversation = await store.inArea(area, (tx) => findContext(tx, context), 'a2a.context')
+      const write = async (tx: AreaTx, { conversation: id, turn, runId }: { conversation: string; turn: number; runId: string }): Promise<void> => {
+        if (conversation === null && !(await addContext(tx, context, { conversationId: id, at: clock.now() }))) throw new ContextTaken()
+        await addAskedTask(tx, { ...owner, runId, contextId, messageId: message.messageId, conversationId: id, turnId: String(turn), begunAt: clock.now() })
+        await alsoWrite?.(tx, runId)
+      }
+      return await (conversation === null ? conversations.begin({ ...common, package: offered.pkg.manifest.name, agent: offered.id, alsoWrite: write }) : conversations.send({ ...common, conversation, alsoWrite: write }))
+    }
+    const taken = await send().catch((error: unknown) => {
+      if (error instanceof ContextTaken) return send()
+      throw error
+    })
+    if (taken.kind === 'refused') throw refusedTalk(taken, files)
+    const row = await store.inArea(area, (tx) => getAskedTask(tx, taken.runId, owner), 'a2a.task')
+    if (!row) throw new AskedError('UNSUPPORTED_OPERATION', 'This message was sent before, and not over this address.', { about: { reason: 'case_taken' } })
+    return { value: { row, isNew: taken.isNew }, areUsed: taken.isNew }
+  })
+}
+
 // ── an answer ─────────────────────────────────────────────────────────────
 
 /** Gives what a task asks: the answer to a question, or a yes or no to an approval. Only the person who may do that in the inbox can do it here. */
 async function answer(asking: Asking, row: AskedTaskRow, message: Message): Promise<void> {
   const { runtime, offer: { area }, asker } = asking
   const { state, open } = await seenTask(asking, row, { artifacts: false })
-  const before = row.answers.find((one) => one.message === message.messageId)
+  // read after the state: when the same message comes twice at once, one of them has answered by now
+  const before = (await taskRow(asking, row.runId)).answers.find((one) => one.message === message.messageId)
   // it came already, or it began the task. When the program died in the middle, what it is for is still open, and it is given once more
   if (row.messageId === message.messageId || (before && before.to !== open?.id)) return
   if (isOver(state)) throw new AskedError('UNSUPPORTED_OPERATION', 'This task is over, and takes no message any more. Send one without a taskId to begin another task.', { about: { taskId: row.runId, state } })
@@ -209,12 +266,17 @@ async function answer(asking: Asking, row: AskedTaskRow, message: Message): Prom
     result = await runtime.questions.answer({ areaId: area, questionId: open.id, person, answer: input as JsonObject })
   }
   if (result.kind === 'taken') return
+  if (result.kind === 'late' && (await saidBy(asking, open.runId, { person, about: open.id, answer: give.kind === 'decision' ? give.answer : 'answered' }))) return
   // the message has done nothing, so it can come again
   await forget(asking, row.runId, message.messageId)
   if (result.kind === 'late') throw overtaken(row.runId)
   const problems = (result.problem.details as { problems?: Array<{ field: string; message: string }> } | undefined)?.problems ?? []
   throw invalid(problems.length > 0 ? problems.map(({ field, message: words }) => ({ field: give.kind === 'fields' ? give.meant.placeOf(field) : `message.parts[0].data.${field}`, description: words })) : [{ field: 'message.parts', description: result.problem.message }], result.problem.message)
 }
+
+/** Whether this person has said just that: the same message can come twice at once, and then the second one is late. */
+const saidBy = async ({ runtime, offer: { area } }: Asking, runId: string, said: { person: string; about: string; answer: string }): Promise<boolean> =>
+  (await runtime.store.inArea(area, (tx) => listDecisionsOfRun(tx, runId), 'a2a.said')).some(({ person, about, answer: one }) => person === said.person && about === said.about && one === said.answer)
 
 const overtaken = (taskId: string): AskedError => new AskedError('UNSUPPORTED_OPERATION', 'Somebody was faster: this was answered already, or its time is over.', { about: { taskId } })
 
@@ -247,10 +309,14 @@ export async function cancelTask(asking: Asking, id: string): Promise<AskedTaskR
   const notNow = () => new AskedError('TASK_NOT_CANCELABLE', 'This task is over: there is nothing to cancel.', { about: { taskId: row.runId } })
   const who = asker.person ? ({ kind: 'person', id: asker.person.id } as const) : ({ kind: 'access_key', id: asker.key.id } as const)
   if (row.endedAt !== null) throw notNow()
+  if (row.conversationId !== null && asker.person) {
+    if (!(await runtime.conversations.stop(area, asker.person.id, row.conversationId, Number(row.turnId)))?.length) throw notNow()
+    return row
+  }
   const result = await runtime.switches.set(area, { covers: 'run', id: row.runId, form: 'end', allowsReserve: false, reason: 'Whoever asked for this over A2A has canceled it.' }, who)
   if (result.kind === 'refused') throw notNow()
   return row
 }
 
 /** The longer card, for whoever may ask. */
-export const longCard = ({ runtime, offer: { area, row, offered } }: Asking): JsonObject => signedCardOf(runtime, area, row.address, offered, { isLong: true }).card
+export const longCard = async ({ runtime, offer: { area, row, offered } }: Asking): Promise<JsonObject> => (await signedCardOf(runtime, area, row.address, offered, { isLong: true })).card

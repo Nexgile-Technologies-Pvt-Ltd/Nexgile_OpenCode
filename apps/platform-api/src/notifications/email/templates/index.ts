@@ -5,7 +5,7 @@
  * payload and the organisation's slug, never a URL from the payload (the invitation's `acceptUrl` is PLT-04's and is
  * checked to be on `PLATFORM_PUBLIC_URL` like every link).
  */
-import { WORKSPACE_FAILURE_REASONS, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
+import { ARRIVING_MEETING_LIMITS, WORKSPACE_FAILURE_REASONS, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
 import { plainDate } from '@nexgile/spec-model/urgent-fix'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
 import { inSpaceWording, renderBody, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
@@ -35,6 +35,9 @@ const CONNECTED_SYSTEM: Readonly<Record<NotificationPayload<'knowledge.connectio
   slack: 'web.settings.connections.kind.slack',
   teams: 'web.settings.connections.kind.teams',
   mcp: 'web.settings.connections.kind.mcp',
+  teams_meetings: 'web.settings.connections.kind.teamsMeetings',
+  zoom_meetings: 'web.settings.connections.kind.zoomMeetings',
+  google_meet: 'web.settings.connections.kind.googleMeet',
 }
 
 const enc = encodeURIComponent
@@ -665,6 +668,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.knowledge_source.withdrawal': (data, ctx) => knowledgeSourceEmail('withdrawal', data, ctx),
   'specs.knowledge_source.asked': knowledgeSourceAskedEmail,
   'specs.meeting.asked': meetingAskedEmail,
+  'specs.meeting.waits': meetingWaitsEmail,
+  'specs.meeting.sign_in': meetingSignInEmail,
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
   'specs.work_item.unassigned': (data, ctx) => workItemEmail('unassigned', data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
@@ -1200,6 +1205,25 @@ function meetingAskedEmail(data: NotificationPayload<'specs.meeting.asked'>, ctx
     action: { label: { key: `${P}.specs.meeting.asked.action` }, href: meetingPath(ctx, data) },
     reason: reason(ctx),
   }
+}
+
+/** The recipient's own meetings (KNW-6): `/o/:orgSlug/specs/:projectKey/knowledge?meetings=arriving`. */
+const arrivingMeetingsPath = (ctx: RenderContext, projectKey: string): string => `${orgPath(ctx)}/specs/${enc(projectKey)}/knowledge?meetings=arriving`
+
+/** KNW-6: which meeting is said by its day and time alone. */
+function meetingWaitsEmail(data: NotificationPayload<'specs.meeting.waits'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.specs.meeting.waits`
+  const params = { projectKey: data.projectKey, date: longDate(data.on), time: `${data.on.slice(11, 16)} UTC` }
+  const subject: Msg = { key: `${base}.${data.kind}.subject`, params }
+  return { subject, heading: subject, paragraphs: [{ key: `${base}.${data.kind}.body`, params }], action: { label: { key: `${base}.action` }, href: arrivingMeetingsPath(ctx, data.projectKey) }, reason: reason(ctx) }
+}
+
+/** KNW-6: where the recipient signs in again, and until when nothing is lost. */
+function meetingSignInEmail(data: NotificationPayload<'specs.meeting.sign_in'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.specs.meeting.sign_in`
+  const params = { projectKey: data.projectKey, system: String(ctx.t(CONNECTED_SYSTEM[data.system])), days: ARRIVING_MEETING_LIMITS.lookBackDays }
+  const subject: Msg = { key: `${base}.subject`, params }
+  return { subject, heading: subject, paragraphs: [{ key: `${base}.body`, params }], action: { label: { key: `${base}.action` }, href: arrivingMeetingsPath(ctx, data.projectKey) }, reason: reason(ctx) }
 }
 
 /** The page of a test case (TST-1): `/o/:orgSlug/specs/:projectKey/tests/cases/:number`. */

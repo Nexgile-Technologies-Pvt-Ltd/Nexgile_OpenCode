@@ -63,6 +63,7 @@ const WITHOUT: Record<string, string> = {
   studio_store_entries: 'something in the app store of the organisation, which is no project of Specs (studio/store/service.ts)',
   studio_project_origins: 'the same as a project of Studio',
   studio_text_uses: 'the same',
+  studio_text_shares: 'the same',
   studio_registry_notes: 'the same',
   spec_work_item_statuses: 'the names of the project\'s statuses, which every item of theirs has',
 }

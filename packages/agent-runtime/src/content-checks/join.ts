@@ -15,6 +15,7 @@ const TOPIC_ORDER = ['note', 'approval', 'refuse'] as const satisfies ReadonlyAr
 const MOST_NAME = 80
 
 const stricter = <Rule>(order: readonly Rule[], a: Rule, b: Rule): Rule => (order.indexOf(a) >= order.indexOf(b) ? a : b)
+export const stricterRule = (a: ContentRule, b: ContentRule): ContentRule => stricter(CONTENT_RULES, a, b)
 const isLooser = <Rule>(order: readonly Rule[], from: Rule, to: Rule): boolean => order.indexOf(to) < order.indexOf(from)
 const eachPlace = (rule: (place: ContentPlace) => ContentRule) => Object.fromEntries(CONTENT_PLACES.map((place) => [place, rule(place)])) as Record<ContentPlace, ContentRule>
 

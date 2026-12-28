@@ -83,9 +83,9 @@ const LIKE_A_BORDER = /<(?=[\s/]{0,20}data-[0-9a-f]{4,64}\b)/gi
 /**
  * A text from outside without anything that looks like a sign or like the border around a text from outside: the brackets
  * go, and with them the meaning. `[address 2]` without the five letters is a footnote in most texts: it counts only where the area hides
- * addresses (`kinds`).
+ * addresses (`kinds`). `found` gets them as they were written.
  */
-export function withoutForeignSigns(text: string, kinds: ReadonlySet<ContentKind> = NO_KINDS): { text: string; count: number } {
+export function withoutForeignSigns(text: string, kinds: ReadonlySet<ContentKind> = NO_KINDS, found?: string[]): { text: string; count: number } {
   let count = 0
   let out = text
   if (out.includes('[')) {
@@ -93,12 +93,14 @@ export function withoutForeignSigns(text: string, kinds: ReadonlySet<ContentKind
       const label = /^[a-z]+/i.exec(words)![0].toLowerCase()
       if (tag === undefined && !FIRST_LABELS.includes(label) && ![...kinds].some((kind) => LABELS[kind] === label)) return written
       count++
+      found?.push(written)
       return `(${words.replace(/\s+/g, ' ')})`
     })
   }
   if (out.includes('<')) {
-    out = out.replace(LIKE_A_BORDER, () => {
+    out = out.replace(LIKE_A_BORDER, (written) => {
       count++
+      found?.push(written)
       return '('
     })
   }

@@ -45,7 +45,7 @@ export function Keys({ area, asked, go }: { area: AreaOfMe; asked: AskedKeys; go
         {taken && <Notice kind="good">{t('keys.takenBack', { name: visible(taken.name) })}</Notice>}
       </Said>
       {/* a new key is the first of all, and nobody shall look for it among others */}
-      {isAdministrator && <MakeKey area={area.id} list={known} onOpen={() => isAsked && go(EVERY_KEY)} />}
+      {isAdministrator && <MakeKey area={area} list={known} onOpen={() => isAsked && go(EVERY_KEY)} />}
       {isLong && (
         <ListForm
           values={{ key: asked.key, only: asked.only }}

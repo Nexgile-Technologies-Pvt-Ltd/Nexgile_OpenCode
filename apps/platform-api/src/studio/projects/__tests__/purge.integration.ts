@@ -31,7 +31,7 @@ const many = Object.fromEntries(PARTS.map(({ table, rows }) => [table, rows * 2 
 const most = (table: string): number => Math.max(100, ...PARTS.filter((part) => part.table === table).map((part) => part.rows))
 /** What hangs on a project and has no part, because a project has few of them. */
 const FEW: Record<string, string> = {
-  studio_git_links: 'one for each project', studio_maps: 'one for each project', studio_test_sets: 'at most 100 for each project', studio_project_origins: 'one for each project', studio_text_uses: 'at most 100 for each project',
+  studio_git_links: 'one for each project', studio_maps: 'one for each project', studio_test_sets: 'at most 100 for each project', studio_project_origins: 'one for each project', studio_text_uses: 'at most 100 for each project', studio_text_shares: 'one for each skill that is for some projects only',
   studio_project_people: 'at most 500 for each project',
   studio_project_locks: 'at most 50 that hold and 200 that ended, for each project', studio_unlock_asks: 'one of each person for a lock that holds, and they go with its end',
   // what is in the app store stays there, and forgets the project
@@ -75,6 +75,8 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_texts (id, org_id, name, version) values (${text}, ${org}, ${`text-${id.slice(-12)}`}, 1)`
   await s`insert into studio_text_versions (org_id, text_id, version, title, description, file, sha256, characters, written_at) values (${org}, ${text}, 1, 'x', 'x', 'x', ${sum}, 1, ${at})`
   await s`insert into studio_text_uses (org_id, project_id, text_id, version) values (${org}, ${id}, ${text}, 1)`
+  await s`insert into studio_text_files (id, org_id, text_id, path, from_version, content, sha256, size_bytes) values (${Bun.randomUUIDv7()}, ${org}, ${text}, 'x', 1, 'x', ${sum}, 1)`
+  await s`insert into studio_text_shares (org_id, text_id, project_id) values (${org}, ${text}, ${id})`
   const judge = Bun.randomUUIDv7()
   await s`insert into studio_judges (id, org_id, name, version, created_at) values (${judge}, ${org}, ${`judge-${id.slice(-12)}`}, 1, ${at})`
   await s`insert into studio_judge_versions (org_id, judge_id, version, title, about, file, counts_as, least, most, good_from, note, written_at) values (${org}, ${judge}, 1, 'x', '', 'x', 'yes_no', 0, 1, 1, '', ${at})`

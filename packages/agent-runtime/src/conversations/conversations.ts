@@ -132,7 +132,7 @@ export class Conversations {
 
     const at = clock.now()
     const [conversation, caseId, runId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
-    const checked = await this.check(areaId, caseId, text, { files: saidFiles(handed), before, by: { person: person.id, agent }, passOn })
+    const checked = await this.check(areaId, caseId, text, { release: answering.digest, files: saidFiles(handed), before, by: { person: person.id, agent }, passOn })
     // of a conversation that did not come into being, nothing stays
     const forget = async (...parts: Uint8Array[]): Promise<void> => {
       if (checked.hides) await store.inArea(areaId, (tx) => forgetHiddenValues(tx, caseId), 'conversations.forget')
@@ -160,6 +160,7 @@ export class Conversations {
       if (!(await giveFilesToRun(tx, placesOf(handed), { runId, caseId }))) throw new Again()
       if (!(await addConversation(tx, { id: conversation, personId: person.id, package: name, agent, caseId, firstRunId: runId, releaseId: answering.releaseId, title, beginKey: names[0]!, keepMs: answering.keepMs, at }))) throw new Again()
       await addTurn(tx, { conversationId: conversation, number: 1, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer: false })
+      await request.alsoWrite?.(tx, { conversation, turn: 1, runId })
       return this.mayBegin(tx, { runId, answering, workflow, person: person.id, at }, false)
     }, 'conversations.begin').catch(async (error: unknown) => {
       await forget(said, title)
@@ -200,7 +201,7 @@ export class Conversations {
     if (row.turns >= most) return tooMany(most)
 
     const { caseId } = row
-    const checked = await this.check(areaId, caseId, text, { files: saidFiles(handed), before, by: { person: person.id, agent: row.agent }, passOn })
+    const checked = await this.check(areaId, caseId, text, { release: answering.digest, files: saidFiles(handed), before, by: { person: person.id, agent: row.agent }, passOn })
     if ('refusal' in checked) return checked.refusal
     const runId = Bun.randomUUIDv7()
     const said = await this.texts.closeSaid({ areaId, runId }, caseKey, saidOf(checked))
@@ -220,6 +221,7 @@ export class Conversations {
       await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: await store.keep(areaId, `runs/${runId}`, input), passOn, note: checked.note, at, isInLine })
       if (!(await giveFilesToRun(tx, placesOf(handed), { runId, caseId }))) throw new Again()
       await addTurn(tx, { conversationId: conversation, number: turn, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer }, isNewer ? { id: answering.releaseId, keepMs: answering.keepMs } : undefined)
+      await request.alsoWrite?.(tx, { conversation, turn, runId })
       return { turn, input, begins: await this.mayBegin(tx, { runId, answering, workflow, person: person.id, at }, isInLine) }
     }, 'conversations.send').catch(async (error: unknown) => {
       if (isElsewhere(said)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
@@ -270,15 +272,15 @@ export class Conversations {
   }
 
   /** `by`: it is a message, and not the name that somebody gives to a conversation. */
-  private async check(areaId: string, caseId: string, said: string, { files, before, by, passOn = {} }: { files?: readonly SaidFile[]; before?: readonly SaidBefore[] | undefined; by?: { person: string; agent: string }; passOn?: PassedOn | undefined } = {}): Promise<CheckedMessage | HeldMessage> {
+  private async check(areaId: string, caseId: string, said: string, { release, files, before, by, passOn = {} }: { release: string; files?: readonly SaidFile[]; before?: readonly SaidBefore[] | undefined; by?: { person: string; agent: string }; passOn?: PassedOn | undefined }): Promise<CheckedMessage | HeldMessage> {
     const { store, clock, content, harm = harmDesk() } = this.options
-    const checked = await checkMessage({ content, harm }, { areaId, caseId, text: said, ...(files && { files }), ...(before && { before }), ...(by && { agent: by.agent }) })
+    const checked = await checkMessage({ content, harm }, { areaId, caseId, release, text: said, ...(files && { files }), ...(before && { before }), ...(by && { agent: by.agent }) })
     if ('refusal' in checked) {
       const { harms } = checked
       if (by && harms.length > 0) await store.inArea(areaId, (tx) => tellOfRefused(tx, { from: { agent: by.agent }, by: by.person, harms, tells: harm.tells(areaId), at: clock.now() }), 'conversations.harm')
       return checked
     }
-    const hidden = await hiddenHeader(content, { areaId, caseId }, passOn)
+    const hidden = await hiddenHeader(content, { areaId, caseId, release }, passOn)
     return hidden ? { hides: true, harms: [], refusal: refused('header_wrong', hidden.message) } : checked
   }
 
@@ -498,7 +500,7 @@ export class Conversations {
     if (!row || !isOf(row, personId)) return NO_SUCH_CONVERSATION
     if (row.state === 'ended') return ENDED
     if (text.length > MOST_CHARACTERS) return TOO_LONG
-    const checked = await this.check(areaId, row.caseId, text)
+    const checked = await this.check(areaId, row.caseId, text, { release: row.releaseDigest })
     return 'refusal' in checked ? checked.refusal : this.summaries.correct(areaId, row, checked.text, instead)
   }
 
@@ -638,7 +640,7 @@ export class Conversations {
     }, 'conversations.look')
     if (!found?.key) return false
     const { row, key } = found
-    const checked = await this.check(areaId, row.caseId, words)
+    const checked = await this.check(areaId, row.caseId, words, { release: row.releaseDigest })
     if ('refusal' in checked) return checked.refusal
     const closed = await this.texts.closeTitle({ areaId, runId: row.firstRunId }, key, checked.text)
     return store.inArea(areaId, async (tx) => {

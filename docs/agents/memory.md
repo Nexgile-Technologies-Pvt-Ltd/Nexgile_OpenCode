@@ -67,11 +67,55 @@ Operators and auditors find the page **Memory** in the [Console](console.md). Th
 
 An operator can **correct** an entry, **delete** it, or **delete everything** about this customer. Each asks for a reason. The record of the area then says who did it, to which entry and why, but never what stood there. An agent that had the old version before it hears that the entry has changed, and does not write over it.
 
+When other agents remember something about the same subject, the page names them, and an operator can **delete everything about it with every agent** at once.
+
 The same is there [as an API](http.md): `GET /api/v1/areas/{area}/memory` and what is below it.
+
+### How it grows, and what nobody uses
+
+In an area with `features: [memory]`, the page shows more:
+
+- **How it grows**: the entries at the end of each month, those that were used within a year and those that were not, for one agent or for all. The numbers are in a table too.
+- **Not used for a year**: every entry that no agent has read and nobody has written for a year. An operator takes out what shall stay and deletes the rest together, up to 10,000 entries at once. What an agent reads in the meantime stays.
+
+An entry is used when an agent gets it from `recall`. The Runtime counts this from the update on that brought the page. For what was there before, the year begins with that update.
+
+What people delete together is gone for everybody at once. The rows go after that, part by part, also when a program was stopped in the middle.
+
+### What is kept about me
+
+Everybody who signs in can see what agents remember about them, also without a role in the area: with the agent, the case and the day. They put an entry right, delete it, delete all of it, and save it as a file to read (Markdown) or for another program (JSON). The file holds what the page shows.
+
+The Runtime never guesses who is meant. The settings of the area say which field of an input names a person, and by what in the sign-in:
+
+```yaml
+areas:
+  finance:
+    features: [memory]
+    memory:
+      people:
+        employeeEmail: email                    # the address of the sign-in
+        employeeId: { group: "staff-*" }        # the group staff-4711 of the sign-in means employeeId 4711
+        managerId: [{ group: "staff-*" }, { group: "lead-*" }]   # each of these ways
+```
+
+- An address is compared without a difference between large and small letters. The value of a group is compared exactly.
+- Only an address that the company's sign-in gives counts. Somebody with two addresses sees what is kept under the one with which they have signed in, and the page says by what it has looked.
+- A field that is not named here is about nobody who signs in, such as the number of a customer. Its entries are on the page for operators only.
+- **Take only fields that a system or the person themselves fills in.** When a model reads the number out of a letter, whoever writes the letter decides on whose page the entry stands.
+- Whoever has no role in the area and nothing that is kept about them gets the same answer as for an area that does not exist.
+- The person sees who has corrected an entry and when, but not the reason, which is written for the record.
+
+### What has to stay for a legal case
+
+An operator can say, with a reason, that a memory has to stay for a legal case. From then on nothing deletes it: not a person by hand, not the night after its `keep`, and not the deletion of the personal data of a case. The database itself refuses it, so an older program beside this one cannot do it either. Agents read an entry no longer than before: when its time is over, it only stays for people.
+
+The page says who wanted it, when and why. Whoever the entries are about reads that they have to stay. An operator ends it with a reason. What is past its time goes in the next night.
 
 ## Personal data
 
-- **A customer asks what you know about them, or wants it deleted**: search for their number on the page Memory, once in each area. This is beside the record of their cases, which has [its own way](record.md).
+- **An employee asks what you know about them**: they find it themselves, under [What is kept about me](#what-is-kept-about-me).
+- **A customer asks what you know about them, or wants it deleted**: search for their number on the page Memory, once in each area, and delete it with every agent. This is beside the record of their cases, which has [its own way](record.md).
 - When the personal data of a case is deleted, what agents have kept out of this case goes with it. An entry that a later case has written anew stays, without the version from this case.
 - When a run is deleted because its time is over, the entry stays until its own `keep` is over. Choose a `keep` that is not longer than you need.
 - The entries are in the database as they are written, like the rows of a run. They are in its backups too.
@@ -97,6 +141,8 @@ A [try](try-a-draft.md) has a memory of its own too. It is empty at the start an
 
 Each look and each entry is the event `memory.used` of the [record](record.md): which memory, which entries, and why something was not kept. Who may not see personal data sees that it happened, without the texts. The page of a run says the same in a sentence.
 
+What people do is in the record of the area: `memory.corrected`, `memory.entry_deleted`, `memory.deleted` for one memory, `memory.deleted_together` for many entries (`what` is `unused`, `subject` or `own`, with their number), `hold.put` and `hold.ended`. Each names the person and the reason, and none has a text of an entry. What somebody does with the entries about themselves needs no reason.
+
 ## For developers
 
-`packages/agent-runtime/src/agent-memory` holds the rules, `src/agent-step/memory-step.ts` the two tools, and `migrations/0069_agent_memory.sql` the tables. An entry is never written over: the program has no right to change a row. `src/agent-memory/__tests__/memory.integration.ts` shows what happens when two runs write at the same time, when a step is done again, and with subjects that look like something else.
+`packages/agent-runtime/src/agent-memory` holds the rules, `src/agent-step/memory-step.ts` the two tools, and `migrations/0069_agent_memory.sql` the tables. An entry is never written over: the program has no right to change a row. What changes, such as the day of the last use, is in `agent_memory_state`, which triggers of the database keep. `src/agent-memory/__tests__/memory.integration.ts` shows what happens when two runs write at the same time, when a step is done again, and with subjects that look like something else.

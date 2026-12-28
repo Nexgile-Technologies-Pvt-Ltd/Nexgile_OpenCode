@@ -43,7 +43,9 @@ import { syncProjectRules } from '../../feature-rules.ts'
 import { writeRules as writeOldSpecRules } from '../../old-specs/rules.ts'
 import { createPlan } from '../../old-specs/service.ts'
 import { insertRun } from '../../recovery/store.ts'
-import { insertVerdicts } from '../../rule-verdicts/store.ts'
+import { wordingKey } from '../../rule-certainty.ts'
+import { codeKey, decidingLines, rulesWithCode } from '../../rule-verdicts/evidence.ts'
+import { insertVerdicts, type NewVerdict } from '../../rule-verdicts/store.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
 import { registerWordChangesJobs, startWordChanges } from '../env.ts'
@@ -1045,6 +1047,9 @@ describe('rules that are written again', () => {
     // the first two that write, and then those that read what they wrote, before the last ones are written
     expect([steps().slice(0, 3), steps().indexOf('check') < steps().lastIndexOf('write')]).toEqual([['write', 'write', 'check'], true])
     expect(whileSlow).toEqual(['write'])
+    // no agent is paid to read the few that are left while more of them are being written
+    const jobs = (await w.t.admin`select step, cardinality(text_ids) as n from word_change_jobs where change_id = ${id} order by created_at, id`) as Array<{ step: string; n: number }>
+    expect(jobs.slice(-2)).toEqual([{ step: 'write', n: 2 }, { step: 'check', n: 5 }])
   })
 
   test('a name in braces that went is no answer; a rule that nobody can read is left to a person', async () => {
@@ -1137,6 +1142,82 @@ describe('what people and agents said of a rule', () => {
     expect(await markdownOf(f.id)).toBe(f.markdown)
     expect(await saidOf(s, f)).toEqual(before)
     expect((await rulesOf(s, f.id)).map((r) => r.id)).toEqual(ids)
+  })
+
+  test('what a run read beside the code holds for the new words too: of rules that were in no document yet, that moved, and that stand twice', async () => {
+    const s = await scene()
+    await withCode(s)
+    const rules = ['The policy starts at once.', 'The policy lapses.', 'The policy ends.'] as const
+    const f = await feature(s, rules)
+    for (const i of [1, 2, 3]) await evidence(f.id, f.ref(i), i * 3)
+    // the same rule in two other documents, whose words a person confirmed
+    const twin = await feature(s, [rules[2]], { title: 'Twin' })
+    const late = await feature(s, [rules[2]], { title: 'Late' })
+    for (const one of [twin, late]) await evidence(one.id, one.ref(1), 9)
+    // this one had a rule that somebody has put into the first document since
+    const before = await feature(s, [rules[1], 'The clerk signs.'])
+    const [gone] = await rulesOf(s, before.id)
+    const [same] = await rulesOf(s, twin.id)
+    await write(before.id, before.markdown.replace(`- ${before.ref(1)}: ${rules[1]}\n`, ''))
+    await rulesOf(s, before.id)
+
+    const at = new Date(w.clock.now)
+    const run = { id: Bun.randomUUIDv7(), projectId: s.projectId }
+    const [area, proposed] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const code = new Map((await inOrg((tx) => rulesWithCode(tx, s.projectId, [f.id]))).map((r) => [r.text, codeKey(decidingLines(r.evidence))]))
+    const read: Pick<NewVerdict, 'under' | 'position' | 'anchor' | 'code' | 'state' | 'reason'> = { under: 'Requirements', position: 0, anchor: null, code: [], state: 'agrees', reason: null }
+    await inOrg(async (tx) => {
+      await insertRun(tx, { ...run, kind: 'write', state: 'planned', filesPerArea: 60, withCovered: false, withTests: false, withUnused: false, repositoryIds: null, budgetUsd: 5, createdBy: P.owner.userId, createdAt: at })
+      await tx.named('test.recovery')`insert into recovery_areas (id, org_id, project_id, run_id, position, repository_name, name, paths, files) values (${area}, ${A}, ${s.projectId}, ${run.id}, 1, ${REPO}, 'Fees', '["cobol"]', 1)`
+      await tx.named('test.recovery')`insert into recovery_documents (id, org_id, run_id, area_id, kind, name, title, title_key, message_id, proposal_id) values (${proposed}, ${A}, ${run.id}, ${area}, 'feature', 'fees', 'Fees', 'fees', ${Bun.randomUUIDv7()}, 'D1')`
+      await insertVerdicts(
+        tx,
+        run,
+        [
+          { ...read, id: Bun.randomUUIDv7(), recoveryDocumentId: proposed, documentId: null, ruleId: null, text: rules[0], beforeKey: wordingKey(rules[0]), codeKey: code.get(rules[0])! },
+          { ...read, id: Bun.randomUUIDv7(), recoveryDocumentId: null, documentId: before.id, ruleId: gone!.id, text: rules[1], beforeKey: wordingKey(rules[1]), codeKey: code.get(rules[1])! },
+          { ...read, id: Bun.randomUUIDv7(), recoveryDocumentId: null, documentId: twin.id, ruleId: same!.id, text: rules[2], beforeKey: wordingKey(rules[2]), codeKey: code.get(rules[2])! },
+        ],
+        at,
+      )
+    })
+    // the first was wrong when an agent wrote it, and written again: the page shows what was read of the words that stand there
+    const first = 'The policy starts after a year.'
+    const said = (text: string, verdict: string, says: string) => ({ text, verdict, says, why: '', needs: null, at: at.toISOString() })
+    await w.t.admin`
+      update rule_verdicts set verdict = 'agrees', checked_at = ${at}, before_key = case when recovery_document_id is null then before_key else ${wordingKey(first)} end,
+        versions = case when recovery_document_id is null then jsonb_build_array(${said('', 'agrees', 'So it is.')}::jsonb || jsonb_build_object('text', rule_text)) else ${[said(first, 'wrong', 'At once.'), said(rules[0], 'agrees', 'It starts at once.')]}::jsonb end
+      where run_id = ${run.id}`
+    const checks = async (documentId: string) => ok(await app.call(P.viewer, 'GET', `${org()}/documents/${documentId}/rules`), FeatureRuleList).items.map((r) => [r.text, r.codeCheck ? [r.codeCheck.verdict, r.codeCheck.says, r.codeCheck.codeChanged] : null])
+    const agree = (text: string, says = 'So it is.') => [text, ['agrees', says, false]]
+    const all = [agree(rules[0], 'It starts at once.'), agree(rules[1]), agree(rules[2])]
+    expect(await checks(f.id)).toEqual(all)
+    for (const one of [twin, late]) expect(await checks(one.id)).toEqual([agree(rules[2])])
+
+    await confirm(twin)
+    await confirm(late)
+    const id = await madeAll(s, exchange())
+    expect((await put(s, id)).rules).toEqual(count({ all: 5, proposed: 2, changed: 3 }))
+    const other = (text: string) => text.replace('policy', 'contract')
+    // the third stands in the other documents with its old words, and what was said of those stays there
+    for (const one of [twin, late]) expect(await checks(one.id)).toEqual([agree(rules[2])])
+    expect(await checks(f.id)).toEqual([agree(other(rules[0]), 'It starts at once.'), agree(other(rules[1])), [other(rules[2]), null]])
+    const waiting = await texts(s, id, '?show=proposed')
+    const accept = async (one: Feature, title: string) => {
+      expect((await app.call(P.second, 'POST', `${org()}/suggestions/${waiting.find((t) => t.title === title)!.suggestionId}/accept`, {})).status).toBe(200)
+      await until(async () => (await markdownOf(one.id)).includes('contract'))
+    }
+    // it was read for this one, and goes along with it; all have it again once the last one has the new words
+    await accept(twin, 'Twin')
+    expect(await checks(twin.id)).toEqual([agree(other(rules[2]))])
+    expect(await checks(late.id)).toEqual([[rules[2], null]])
+    await accept(late, 'Late')
+    for (const one of [twin, late]) expect(await checks(one.id)).toEqual([agree(other(rules[2]))])
+    expect(await checks(f.id)).toEqual([agree(other(rules[0]), 'It starts at once.'), agree(other(rules[1])), agree(other(rules[2]))])
+
+    await back(s, id)
+    expect(await checks(f.id)).toEqual(all)
+    for (const one of [twin, late]) expect(await checks(one.id)).toEqual([agree(rules[2])])
   })
 
   test('back while a suggestion still waits: it is taken away, and only rules that had the new words count as back', async () => {

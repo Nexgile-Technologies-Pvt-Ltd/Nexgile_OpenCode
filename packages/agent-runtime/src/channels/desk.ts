@@ -16,7 +16,7 @@ import { pause } from '../clock/index.ts'
 import { openSecret, sealSecret, SecretUnreadable, type SealedSecret } from '../secrets/index.ts'
 import {
   addChannelMessage, addTrouble, askedChannelEvent, changeIsSeenTo, completeChannelEvent, countRefusedEvents, delayChannelEvent, deleteOldChannelRows, endChannelEvent, findHeldEvent, getArea, getAsked, getChannelMessage, getChannelPerson, getChannelTalk, getPersonInArea, holdChannelEvent,
-  holdQuestion, hurryChannelMessages, keepChannelEvent, keepPrivatePlace, knownOfPlace, listAskedOf, listWhoIsWho, moveChannelMessage, noteChannelState, noteTold, putChannelTalk, releaseHeldEvents, rewriteChannelMessage, rewriteHeldEvent, seeChannelPerson, sha256, takeChannelEvent,
+  holdNewEvent, holdQuestion, hurryChannelMessages, keepChannelEvent, keepPrivatePlace, knownOfPlace, listAskedOf, listWhoIsWho, moveChannelMessage, noteChannelState, noteTold, putChannelTalk, releaseHeldEvents, rewriteChannelMessage, rewriteHeldEvent, rewriteNewEvent, seeChannelPerson, sha256, takeChannelEvent,
   type AreaTx, type ChannelEventRow, type ChannelPersonRow, type PersonInArea,
 } from '../store/index.ts'
 import type { Asks } from './asks.ts'
@@ -56,6 +56,10 @@ const AT_ONCE = 8
 const GIVE_UP_MS = HOUR
 /** An answer that nobody has looked at for so long is written on by another program, or by nobody. */
 const FORGET_MS = 2 * MINUTE
+/** What was written longer ago than this is not answered any more: the chat program brings it late when nobody could be reached. */
+const TOO_OLD_MS = HOUR
+/** So long after the last one, more photos of the same moment are waited for. */
+const TOGETHER_MS = 1500
 /** On the page that a bot has for each person. */
 const MOST_ON_PAGE = 10
 const LONGEST_TEXT = 100_000
@@ -155,12 +159,29 @@ export class ChannelDesk {
     const { kind } = of.channel
     if (read.kind === 'signs_in') return { kind: 'answer', ...(await this.signIn(areaId, of, read)) }
     if (read.kind !== 'event') return read
-    const { event } = read
-    const id = Bun.randomUUIDv7()
-    const sealed = this.sealEvent(areaId, id, event)
-    const isNew = await this.deps.store.inArea(areaId, (tx) => keepChannelEvent(tx, { id, kind, key: keyOf(event.key), ...(event.about !== undefined && { about: keyOf(event.about) }), place: event.place.id, sealed, at: this.deps.clock.now() }), 'channels.keep')
+    const { event, atOnce } = read
+    const isNew = await this.deps.store.inArea(areaId, (tx) => (event.together === undefined ? this.keepOne(tx, areaId, kind, event) : this.keepTogether(tx, areaId, kind, event)), 'channels.keep')
     if (isNew) this.wake()
-    return { kind: isNew ? 'kept' : 'repeated' }
+    return atOnce ? { kind: 'answer', ...atOnce } : { kind: isNew ? 'kept' : 'repeated' }
+  }
+
+  private keepOne(tx: AreaTx, areaId: string, kind: string, event: ChannelEvent, key = event.key, from?: Date): Promise<boolean> {
+    const id = Bun.randomUUIDv7()
+    return keepChannelEvent(tx, { id, kind, key: keyOf(key), ...(event.about !== undefined && { about: keyOf(event.about) }), place: event.place.id, sealed: this.sealEvent(areaId, id, event), at: this.deps.clock.now(), ...(from && { from }) })
+  }
+
+  /** Photos that somebody has sent as one are one question. The first waits a moment for the others, and one that comes later is a question of its own. */
+  private async keepTogether(tx: AreaTx, areaId: string, kind: string, event: ChannelEvent): Promise<boolean> {
+    const from = new Date(this.deps.clock.now().getTime() + TOGETHER_MS)
+    const key = `together:${event.place.id}:${event.together}`
+    if (await this.keepOne(tx, areaId, kind, event, key, from)) return true
+    const there = await holdNewEvent(tx, { kind, key: keyOf(key) })
+    if (!there) return this.keepOne(tx, areaId, kind, event)
+    const { text, files, ...first } = this.eventOf(areaId, there)
+    const more = event.files.filter(({ ref }) => !files.some((one) => one.ref === ref))
+    if (more.length === 0) return false
+    await rewriteNewEvent(tx, there.id, this.sealEvent(areaId, there.id, { ...first, text: [text, event.text].filter((part) => part !== '').join('\n'), files: [...files, ...more] }), from)
+    return true
   }
 
   /** The chat program shows who this is, with a word of the company's own sign-in service. Then nobody needs a link and a number. */
@@ -183,7 +204,9 @@ export class ChannelDesk {
   /** What they asked before they were known is answered now. */
   private async saysLinked(tx: AreaTx, channelPersonId: string, name: string, language: Language): Promise<string> {
     const held = await releaseHeldEvents(tx, channelPersonId, this.deps.clock.now())
-    return say(language, held.some((one) => this.eventOf(tx.area, one).choice === undefined) ? 'linked_and_answers' : 'linked', { person: name })
+    // whoever only pressed the button that begins a chat has asked nothing yet
+    const isQuestion = ({ choice, text, files, rest }: ChannelEvent): boolean => choice === undefined && (text.trim() !== '' || files.length > 0 || rest !== undefined)
+    return say(language, held.some((one) => isQuestion(this.eventOf(tx.area, one))) ? 'linked_and_answers' : 'linked', { person: name })
   }
 
   private async refuse(areaId: string, kind: string, proof: 'wrong' | 'old'): Promise<void> {
@@ -383,6 +406,7 @@ export class ChannelDesk {
     const event = await this.whole(areaId, of, row)
     if (event === null) return
     if ('nobody' in event) return void (await end(event.nobody))
+    if (event.kind === 'added' && of.channel.isForOne && !event.place.isPrivate) return this.tellForOne(areaId, of, row, event)
     if (event.kind === 'added' || event.kind === 'removed' || event.person === null) return void (await end(event.kind))
     const { person: outside, place } = event
     const known = row.channelPersonId
@@ -393,6 +417,7 @@ export class ChannelDesk {
     if (place.isShared) return this.tellShared(areaId, at)
     if (place.isChannel && !of.inChannels) return void (event.kind === 'message' ? await this.write(areaId, (tx) => this.end(tx, areaId, at, 'only_chats', [this.words(at, 'only_chats', {}, true)]), 'channels.only_chats') : await end('only_chats'))
     if ((event.kind === 'changed' || event.kind === 'deleted') && !row.isInstead && !(await this.seeToChange(areaId, at))) return
+    if (event.writtenAt !== undefined && row.receivedAt.getTime() - Date.parse(event.writtenAt) > TOO_OLD_MS) return this.tellTooOld(areaId, at)
     if (person.personId === null) return this.askWhoItIs(areaId, at)
     const account = await store.inArea(areaId, (tx) => getPersonInArea(tx, person.personId!), 'channels.who')
     if (!hasRole(account)) return this.tellNoRole(areaId, at)
@@ -423,6 +448,24 @@ export class ChannelDesk {
       const isMine = await endChannelEvent(tx, row.id, { result: 'shared_channel', channelPersonId: person.id, at: this.deps.clock.now() })
       if (isMine && privately !== null) await this.out(tx, areaId, { kind: row.kind, channelPersonId: person.id }, `shared:${person.id}:${sha256(event.place.id.split('/')[0]!).slice(0, 16)}:${hour}`, privately, { text: say(event.language, 'shared_channel') })
     }, 'channels.shared')
+  }
+
+  /** Somebody has added the bot to a group, in which it never answers. The group hears that once. */
+  private async tellForOne(areaId: string, of: ChannelOfArea, row: ChannelEventRow, event: ChannelEvent): Promise<void> {
+    const at = { event, of }
+    await this.write(areaId, async (tx) => {
+      const { place, message } = this.words(at, 'only_alone', {}, true)
+      if (await endChannelEvent(tx, row.id, { result: 'added', at: this.deps.clock.now() })) await this.out(tx, areaId, { kind: row.kind, channelPersonId: null }, `added:${sha256(place).slice(0, 32)}`, place, message)
+    }, 'channels.added')
+  }
+
+  /** It has come late, and nobody wants an answer to it any more. Whoever wrote hears that once for all of it. */
+  private async tellTooOld(areaId: string, { row, event, person }: AtWork): Promise<void> {
+    const hour = Math.floor(row.receivedAt.getTime() / HOUR)
+    await this.write(areaId, async (tx) => {
+      const isMine = await endChannelEvent(tx, row.id, { result: 'too_old', channelPersonId: person.id, at: this.deps.clock.now() })
+      if (isMine && event.kind === 'message' && event.place.isPrivate) await this.out(tx, areaId, { kind: row.kind, channelPersonId: person.id }, `old:${person.id}:${hour}`, event.place.id, { text: say(event.language, 'too_old') })
+    }, 'channels.too_old')
   }
 
   /** Who answers here and what waits for this person, on the page that the bot has for them. */
@@ -496,6 +539,7 @@ export class ChannelDesk {
       }, 'channels.code')
       if (isDone) return
     }
+    if (await store.inArea(areaId, (tx) => this.links.hasGuessed(tx, person.id), 'channels.guessed')) return void (await store.inArea(areaId, (tx) => endChannelEvent(tx, row.id, { result: 'has_guessed', channelPersonId: person.id, at: clock.now() }), 'channels.end'))
     const now = clock.now()
     const isTold = person.toldAt !== null && now.getTime() - person.toldAt.getTime() < TELL_LINK_AGAIN_MS && (!event.place.isPrivate || (await store.inArea(areaId, (tx) => this.links.isOffered(tx, person.id), 'channels.offered')))
     const privately = isTold ? null : await this.privatePlace(areaId, at)
@@ -533,11 +577,12 @@ export class ChannelDesk {
 
     // the button of a page that they have not opened again since
     if (event.choice === SIGN_IN) return this.showHome(areaId, at)
-    if (isEmpty(event) && (await this.before(areaId, at, null)).length === 0) return void (await answerHere('help', [this.words(at, 'help', { agents: agents.map(({ title }) => title).join(', ') })]))
+    if (event.cannotTake !== undefined) return void (await answerHere('cannot_take', [this.words(at, event.cannotTake)]))
+    if (isEmpty(event) && (await this.before(areaId, at, null)).length === 0) return void (await answerHere('help', [this.words(at, of.channel.isForOne ? 'help_alone' : 'help', { agents: agents.map(({ title }) => title).join(', ') })]))
     if ((event.choice === undefined ? isStop(event.text) && event.files.length === 0 : event.choice.startsWith(STOP)) && (await this.stop(areaId, at, person))) return
     // a word about who should answer the question before it
     const held = await store.inArea(areaId, (tx) => findHeldEvent(tx, here), 'channels.held')
-    const chosen = event.choice === undefined ? (held && chosenByWords(event.text, agents)) : agents.find(({ id }) => event.choice === `agent:${id}`) ?? null
+    const chosen = event.choice === undefined ? (held && chosenByWords(event.text, agents)) : agents.find(({ id }) => event.choice === choiceOf(id) || event.choice === `agent:${id}`) ?? null
     if (event.choice !== undefined && !chosen) return void (await answerHere('no_choice', []))
     if (chosen) {
       if (!held) return void (await answerHere('no_choice', []))
@@ -546,7 +591,7 @@ export class ChannelDesk {
     const talk = await store.inArea(areaId, (tx) => getChannelTalk(tx, here), 'channels.talk')
     const before = talk && agents.find(({ id }) => id === talk.agent)
     if (!before && agents.length > 1) {
-      const which: Message = { text: `${say(event.language, 'which_agent')}\n\n${agents.map(({ title }, i) => `${i + 1}. ${title}`).join('\n')}`, buttons: agents.map(({ id, title }) => ({ label: title, choice: `agent:${id}` })) }
+      const which: Message = { text: `${say(event.language, 'which_agent')}\n\n${agents.map(({ title }, i) => `${i + 1}. ${title}`).join('\n')}`, buttons: agents.map(({ id, title }) => ({ label: title, choice: choiceOf(id) })) }
       return this.write(areaId, async (tx) => {
         await this.put(tx, areaId, at, [{ place: event.place.id, message: which }], 'which')
         await holdChannelEvent(tx, row.id, { channelPersonId: outside.id, until: new Date(clock.now().getTime() + CHOICE_MS) })
@@ -805,6 +850,8 @@ export class ChannelDesk {
 const STOP = 'stop:'
 /** What the button on the page of a bot says to whom it does not know. */
 const SIGN_IN = 'sign_in'
+/** What the button with the name of an agent says. Some chat programs take no more than 64 letters. */
+const choiceOf = (agent: string): string => (agent.length <= 50 ? `agent:${agent}` : `agent:${sha256(agent).slice(0, 50)}`)
 /** A name of the bot, and nothing behind it. */
 const isEmpty = ({ kind, choice, text, files }: ChannelEvent): boolean => kind === 'message' && choice === undefined && files.length === 0 && !/[^\s\p{Cf}\p{Cc}]/u.test(text)
 /** It will not be better the next time, or this was the last one. */

@@ -54,7 +54,7 @@ const whoWords = (who: Who): string => {
   if (who.kind === 'outside_agent') return 'Only for the access key of an agent of another kit, of the role agent.'
   if (who.kind === 'own') return 'For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key.'
   const needs = who.kind === 'any_role' ? 'a role in the area, also one that only a package names' : `the role ${who.roles.join(' or ')} in the area`
-  return `Needs ${needs}.${who.people ? ' Not with an access key.' : ''}`
+  return `Needs ${needs}.${who.people ? ' Not with an access key.' : ''}${who.kind === 'roles' && who.costsKey ? ' Also with the access key of the role costs, which can do nothing else.' : ''}`
 }
 
 /** What a route takes as bytes, in one piece or as they come. */
@@ -112,7 +112,7 @@ export function openApi(routes: readonly Route[]): JsonSchema {
       schemas: { Error: schemaOf(ErrorBody, 'output'), RpcError: schemaOf(RpcErrorBody, 'output') },
       securitySchemes: {
         session: { type: 'apiKey', in: 'cookie', name: 'nexgile-agents', description: 'The session of a person, from /sign-in' },
-        accessKey: { type: 'http', scheme: 'bearer', description: 'An access key of an area, beginning with nxr_. The key of an agent of another kit begins with nxd_' },
+        accessKey: { type: 'http', scheme: 'bearer', description: 'An access key of an area, beginning with nxr_. The key of an agent of another kit begins with nxd_, and one that can only read what agents cost with nxc_' },
       },
     },
   }

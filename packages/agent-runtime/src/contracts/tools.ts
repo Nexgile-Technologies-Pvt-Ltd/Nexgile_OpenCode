@@ -40,9 +40,10 @@ export interface ToolCall {
   expectVersion: string | null
   /**
    * The run that asks, and its request, for a system that takes calls over a restart of this program, such as an action worker. Every call of
-   * the gateway has it. `agentId`: for a system that writes beside each question who asked it.
+   * the gateway has it. `agentId`: for a system that writes beside each question who asked it. `release`: the digest of the release of the run,
+   * for a system of our own that asks a model: what the package keeps from its models is kept from that one, too.
    */
-  from?: { runId: string; requestKey: string; agentId?: string; /** How often an operator has let this step go again. */ retries?: number }
+  from?: { runId: string; requestKey: string; release?: string; agentId?: string; /** How often an operator has let this step go again. */ retries?: number }
   /** What the system asked about this same work in calls before, with the answers, the first one first. */
   answers?: readonly AnsweredBack[]
   /** The answers belong to another call that is over, such as the same read a while ago. The system asks once more, and hears the same. */

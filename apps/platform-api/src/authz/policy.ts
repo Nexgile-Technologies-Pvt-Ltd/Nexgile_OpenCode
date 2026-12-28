@@ -65,6 +65,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'studio.release.approve': ADMINS,
   'studio.runtime.manage': ADMINS,
   'studio.store.approve': ADMINS,
+  // LIB-2: never of a version of a skill that they wrote something in (studio/skills/service.ts)
+  'studio.skill.approve': ADMINS,
   'studio.git.manage': ADMINS,
   // ORG-1: on a project that they manage (authz/studio-project.ts)
   'studio.project.share': WRITERS,

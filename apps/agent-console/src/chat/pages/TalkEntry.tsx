@@ -25,7 +25,7 @@ import { ToolLines } from './ToolLines.tsx'
 /** Loaded with the first file that an agent has made. */
 const MADE = { path: 'files/made', load: async () => (await withLateTexts(import('../../files/MadeFile.tsx'), 'made')).MadeFile }
 /** Loaded with the first thing that somebody is asked: most answers ask nothing. */
-const CARD = { path: 'chat/card', load: async () => (await withLateTexts(import('./AskedCard.tsx'), 'chat', 'documents', 'inbox.now')).AskedCard }
+const CARD = { path: 'chat/card', load: async () => (await withLateTexts(import('./AskedCard.tsx'), 'chat', 'documents', 'inbox.data', 'inbox.now')).AskedCard }
 
 export interface TalkEntryProps {
   entry: Entry
@@ -147,7 +147,7 @@ function HowItStands({ place, answer, conversation, talk, times }: Pick<TalkEntr
       return (
         <Quiet>
           <span aria-hidden className="size-4 shrink-0 rounded-full border-2 border-accent border-t-transparent motion-safe:animate-spin" />
-          {tool?.tool.kind === 'code' ? t('chat.state.calculates') : tool ? t('chat.state.uses', { tool: visible(tool.title) }) : t('chat.state.works')}
+          {tool?.tool.kind === 'code' ? t('chat.state.calculates') : tool?.tool.kind === 'file' ? t('chat.state.opens') : tool?.tool.kind === 'write' ? t('chat.state.writes') : tool ? t('chat.state.uses', { tool: visible(tool.title) }) : t('chat.state.works')}
         </Quiet>
       )
     }

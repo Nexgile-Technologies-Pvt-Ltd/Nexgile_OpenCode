@@ -18,7 +18,7 @@ const Seen = z.string().max(200).regex(/^(?:[^\p{Cc}\p{Cf}\p{Cs}]|[\u200c\u200d]
 type Context = Pick<RouteContext<unknown>, 'runtime' | 'area' | 'caller'>
 const nothing = (): HttpError => new HttpError('not_found', 'This does not exist here, or it is not for you.')
 
-async function fileOf({ runtime, area, caller }: Context, id: string): Promise<Found> {
+export async function fileOf({ runtime, area, caller }: Context, id: string): Promise<Found> {
   const found = await givenFile(runtime, area, caller, id)
   if (!found) throw nothing()
   return found
@@ -58,11 +58,13 @@ export const filePageRoutes = [
       count: z.int().nullable(),
       /** The photos, scans and PDFs in an archive or on an email, in their order. Their pages have one row of numbers together. Empty for every other file. */
       papers: z.array(PaperInFile),
+      /** The program that prints a file of Word or PowerPoint, so that its pages can be shown, gives no answer now. Ask again in a moment. */
+      isAway: z.boolean(),
     }),
     async handle(ctx) {
       const found = await fileOf(ctx, ctx.params.file)
-      const [pages, count, papers] = await Promise.all([pagesOf(ctx.runtime, ctx.area, found), countOfPages(ctx.runtime, ctx.area, found, ctx.request.signal), papersOf(ctx.runtime, ctx.area, found, ctx.request.signal)])
-      return { pages: pages.map(summaryOf), count: papers.length > 0 ? papers.reduce((sum, paper) => sum + paper.count, 0) : count, papers }
+      const [pages, { count, isAway }, papers] = await Promise.all([pagesOf(ctx.runtime, ctx.area, found), countOfPages(ctx.runtime, ctx.area, found, ctx.request.signal), papersOf(ctx.runtime, ctx.area, found, ctx.request.signal)])
+      return { pages: pages.map(summaryOf), count: papers.length > 0 ? papers.reduce((sum, paper) => sum + paper.count, 0) : count, papers, isAway }
     },
   }),
   route({

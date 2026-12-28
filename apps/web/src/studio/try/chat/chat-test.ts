@@ -166,12 +166,12 @@ export function chatTestOf({ model, files }: { model: PackageModel; files: Packa
     id, title, agent: chat.agent, at: turns[0]!.seen.try.startedAt.replace(/\.\d+Z$/, 'Z'),
     ...(!isUsual && { person: { account: 'somebody', roles: chat.roles.map((role) => `role:${role}`) } }),
     ...(Object.keys(start).length > 0 && { start }),
-    chat: turns.map(({ group, text, files: given }): SaidInTest => {
+    input: {}, talk: turns.map(({ group, text, files: given }): SaidInTest => {
       const taken = given.flatMap((file) => fileOf(file, kept) ?? [])
       const answer = asExpected(wanted.get(group) ?? { has: '', hasNot: '', sources: [] })
       return { says: text, ...(taken.length > 0 && { files: taken }), ...(answer && { answer }) }
     }),
-    input: {}, ...(answers.length > 0 && { answers }), ...(recorded.length > 0 && { recorded }),
+    ...(answers.length > 0 && { answers }), ...(recorded.length > 0 && { recorded }),
     expect: { state: 'done', ...(expected.length > 0 && { actions: expected }) },
   }
   const made = writeFile('tests', id, test)

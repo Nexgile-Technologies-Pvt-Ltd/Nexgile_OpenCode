@@ -25,11 +25,12 @@ import { mayFindNothing } from '../schema/reads.ts'
 import type { Read } from '../schema/reads.ts'
 import type { Rule } from '../schema/rules.ts'
 import { withFilesAs } from '../schema/test-files.ts'
-import { testedBy } from '../schema/tests.ts'
+import { saidInTest, testedBy } from '../schema/tests.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { PackageJudge } from '../schema/judges.ts'
 import { finishedBefore, itemsOfKept, kindToWrite, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
 import type { AppTrigger, DataStep, KeptValue, RememberStep, Step, StepPath, TableColumn, Workflow, WriteFileStep } from '../schema/workflows.ts'
+import { outputOfClassify, outputOfImprove, outputOfRank } from '../scores/output.ts'
 import { checkRule } from '../tables/index.ts'
 import { checkAddress } from './address.ts'
 import { checkHttpCall } from './http.ts'
@@ -277,6 +278,27 @@ class WorkflowPlaces {
         input(step.with, undefined)
         this.outputs.set(step.id, fieldOfData(step.output, true))
         return
+      case 'classify':
+        this.places.push({ form: 'value', path: [...path, 'of'], value: step.of, types })
+        this.outputs.set(step.id, surely(typeOfData(outputOfClassify(step))))
+        return
+      case 'rank': {
+        this.places.push({ form: 'expression', path: [...path, 'items'], text: step.items, types, result: ['list'], most: step.max })
+        const { type } = checkExpression(step.items, types)
+        this.outputs.set(step.id, surely(outputOfRank(type?.kind === 'list' ? type.of : UNKNOWN, step.max)))
+        return
+      }
+      case 'improve': {
+        const agent = own(this.known.agents, step.agent)
+        input(step.with, agent && (agent.input ?? { type: 'object', properties: {} }))
+        // the rule looks at one answer, with everything that the agent knew too
+        if ('rule' in step.score) {
+          const { input: into } = own(this.known.rules, step.score.rule) ?? {}
+          this.places.push({ form: 'value', path: [...path, 'score', 'with'], value: step.score.with ?? {}, types: { ...types, output: agent ? typeOfData(agent.output) : UNKNOWN }, ...(into && { into }) })
+        }
+        this.outputs.set(step.id, surely(agent ? typeOfData(outputOfImprove(step, agent)) : UNKNOWN))
+        return
+      }
       case 'workflow': {
         const workflow = own(this.known.workflows, step.workflow)
         input(step.with, workflow?.input)
@@ -590,11 +612,20 @@ const placesOfSkill = ({ message, data }: Extract<Action['call'] | Read['call'],
 const textsIn = (values: Readonly<Record<string, string>>, path: PlacePath, types: ExprTypes): Place[] =>
   Object.entries(values).map(([name, text]) => ({ form: 'template', path: [...path, name], text, types, result: ONE_VALUE, mayLack: true }))
 
-/** What an agent gives to the prompts in its instructions. */
-export function placesOfAgent({ prompts = [], input }: Pick<Agent, 'prompts' | 'input'>): Place[] {
-  const types: ExprTypes = { input: input ? typeOfData(input) : { kind: 'object', fields: {} }, hasNoRun: true }
-  return prompts.flatMap(({ with: given = {} }, index) => textsIn(given, ['prompts', index, 'with'], types))
+/** What an agent gives to the prompts in its instructions, and to the templates that it fills. */
+export function placesOfAgent({ prompts = [], write_files, input }: Pick<Agent, 'prompts' | 'write_files' | 'input'>): Place[] {
+  const types = typesForFilesOf({ input })
+  return [
+    // a server is asked with these, and it is told nothing of the run
+    ...prompts.flatMap(({ with: given = {} }, index) => textsIn(given, ['prompts', index, 'with'], { ...types, hasNoRun: true })),
+    ...(write_files?.templates ?? []).flatMap(({ name, with: given = {} }, index): Place[] => [
+      { form: 'template', path: ['write_files', 'templates', index, 'name'], text: name, types, result: ONE_VALUE },
+      { form: 'value', path: ['write_files', 'templates', index, 'with'], value: given as Json, types },
+    ]),
+  ]
 }
+/** What the name of a file and the places of a template can be filled with when an agent writes it: its input and the run, such as the day on which it began. */
+export const typesForFilesOf = ({ input }: Pick<Agent, 'input'>): ExprTypes => ({ input: input ? typeOfData(input) : { kind: 'object', fields: {} } })
 
 export function placesOfRead(read: Read): Place[] {
   const { call } = read
@@ -620,7 +651,7 @@ const SAID_IN_TEST: ObjectData = { type: 'object', properties: { answers: { type
 function sidesOfTest(test: PackageTest, known: Known): { schema: ObjectData | undefined; output: ExprField } {
   const { kind, id } = testedBy(test)
   const typeOf = (schema: DataSchema | undefined) => (schema ? fieldOfData(schema, true) : surely(UNKNOWN))
-  if (test.chat) return { schema: NOTHING_GIVEN, output: typeOf(SAID_IN_TEST) }
+  if (test.talk) return { schema: NOTHING_GIVEN, output: typeOf(SAID_IN_TEST) }
   switch (kind) {
     case 'workflow': {
       const workflow = own(known.workflows, id)
@@ -669,7 +700,7 @@ const filledIn = ({ schema }: { schema: ObjectData | undefined }, test: PackageT
 
 /** The files that people give in a test: what stands where the one who receives it takes a file. */
 export function filesOfTest(test: PackageTest, known: Known): Array<{ path: PlacePath; file: Json }> {
-  const files = (test.chat ?? []).flatMap(({ files: sent }, index) => (sent ?? []).map((file, at): { path: PlacePath; file: Json } => ({ path: ['chat', index, 'files', at], file })))
+  const files = saidInTest(test).flatMap(({ files: sent }, index) => (sent ?? []).map((file, at): { path: PlacePath; file: Json } => ({ path: ['talk', index, 'files', at], file })))
   for (const { path, value, into } of filledIn(sidesOfTest(test, known), test, known)) withFilesAs(into, value, (file, at) => (files.push({ path: at, file }), file), path)
   return files
 }

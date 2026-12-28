@@ -15,6 +15,7 @@ import { STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signedInRequestContext, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { budgetCounts, percentile } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -33,7 +34,7 @@ test.afterEach(async ({ page, org }) => {
 })
 
 const CHAT_AREA = [REAL_AREA, tryArea({ chat: true })]
-const connect = (page: Page, org: StudioOrg, areas: object[] = CHAT_AREA) => TryRuntime.connect(page.request, org, 'Berlin', { areas, link: 6 })
+const connect = (page: Page, org: StudioOrg, areas: object[] = CHAT_AREA) => TryRuntime.connect(page.request, org, 'Berlin', { areas, link: 7 })
 const helpdesk = (page: Page, org: StudioOrg, files: TextFile[] = example('helpdesk')) => makeProject(page.request, org, 'Help desk', files)
 
 const box = (page: Page) => page.locator('[data-chat-text]')
@@ -487,10 +488,21 @@ test('the conversations so far: the newest first, found by their first message, 
     await route.fulfill({ json: { chats: many.slice(from, from + PAGE), more: from + PAGE < many.length } })
   })
   await page.route('**/tries/chats', (route) => route.fulfill({ json: { chats: many.slice(0, PAGE), more: true } }))
-  const began = Date.now()
-  await page.goto(triesPath(org, project, { chat: 'new' }))
-  await expect(lines).toHaveCount(PAGE)
-  test.info().annotations.push({ type: 'opened with 30 of 1,000 lines, ms', description: String(Date.now() - began) })
+  const took: number[] = []
+  for (let time = 0; time < 12; time++) {
+    await page.goto(triesPath(org, project))
+    const chat = page.locator('[data-try-way="chat"]')
+    await chat.waitFor()
+    took.push(await chat.evaluate((element: HTMLElement, count) => new Promise<number>((done) => {
+      const start = performance.now()
+      const look = () => (document.querySelectorAll('[data-chat-line]').length === count ? done(performance.now() - start) : requestAnimationFrame(look))
+      element.click()
+      look()
+    }), PAGE))
+  }
+  const p95 = percentile(took, 0.95)
+  console.log(`1,000 conversations: from the press to the list p95 ${p95} ms, half of them ${percentile(took, 0.5)} ms`)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   for (let count = 2 * PAGE; count < 1_000 + PAGE; count += PAGE) {
     await page.locator('[data-more-chats]').click()
     await expect(lines).toHaveCount(Math.min(count, 1_000))
@@ -501,6 +513,68 @@ test('the conversations so far: the newest first, found by their first message, 
   await expect(box(page)).toHaveValue('Still quick?')
   expect(Date.now() - typed).toBeLessThan(1_000)
   await expectNoSidewaysScroll(page, '1,000 conversations')
+})
+
+test('what fails on the way loses nothing: five seconds, a server that fails, an answer that never arrives, and a sign-in that ends', async ({ page, org, browser, consoleGuard }) => {
+  test.slow()
+  consoleGuard.allow(/Failed to load resource/)
+  const project = await helpdesk(page, org)
+  const runtime = await connect(page, org)
+  const [starts, looks] = ['**/api/v1/orgs/*/studio/projects/*/tries', '**/tries/chats/*']
+  const turns = column(page).locator('[data-chat-turn]')
+  await page.goto(triesPath(org, project, { chat: 'new' }))
+  await page.route(starts, (route) => route.request().method() === 'POST' ? route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something broke.', requestId: 'r-1' } } }) : route.fallback())
+  await send(page, 'Is INV-7 paid?')
+  await expect(page.locator('.web-request-error')).toHaveCount(1)
+  await expect(box(page)).toHaveValue('Is INV-7 paid?')
+  await page.unroute(starts)
+
+  // the message arrives, and the word that it did does not: sent again, it is still one message
+  await page.route(starts, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await route.fetch()
+    await route.abort()
+  })
+  await page.keyboard.press('Enter')
+  await expect(sendButton(page)).not.toHaveAttribute('aria-disabled')
+  await expect(box(page)).toHaveValue('Is INV-7 paid?')
+  await page.unroute(starts)
+  await page.keyboard.press('Enter')
+  await expect(turns).toHaveCount(1)
+  const [order] = await runtime.take()
+  await answers(runtime, order!, 'Yes, it is.')
+  await expect(lastAnswer(page)).toContainText('Yes, it is.')
+  expect((await runtime.ask()).status).toBe(200)
+
+  // reading it takes long, and then fails
+  await page.route(looks, async (route) => {
+    await new Promise((over) => setTimeout(over, 5_000))
+    await route.fallback()
+  })
+  await page.reload()
+  await expect(page.getByText(en('studio.try.chat.opening'))).toBeVisible()
+  await expect(lastAnswer(page)).toContainText('Yes, it is.', { timeout: 15_000 })
+  await page.unroute(looks)
+  await page.route(looks, (route) => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Away.', requestId: 'r-2' } } }))
+  await page.reload()
+  const problem = page.locator('[data-studio-problem]')
+  await expect(problem).toBeVisible()
+  await page.unroute(looks)
+  await problem.getByRole('button', { name: en('common.retry') }).click()
+  await expect(lastAnswer(page)).toContainText('Yes, it is.')
+
+  // A sign-in of its own, so that its end is not the end of the one that the other tests use
+  const place = new URL(page.url())
+  const theirs = await (await browser.newContext()).newPage()
+  await signInAs(theirs, org.owner.email, `${place.pathname}${place.search}`, { fresh: true })
+  await box(theirs).fill('And INV-8?')
+  await theirs.context().clearCookies()
+  await theirs.keyboard.press('Enter')
+  await expect(theirs).toHaveURL(/\/sign-in/)
+  await signInAs(theirs, org.owner.email, `${place.pathname}${place.search}`, { fresh: true })
+  await theirs.goto(`${place.pathname}${place.search}`)
+  await expect(box(theirs)).toHaveValue('And INV-8?')
+  await theirs.context().close()
 })
 
 test('on a phone one model shows at a time, the keyboard reaches everything, and a reload keeps what was written', async ({ page, org }) => {

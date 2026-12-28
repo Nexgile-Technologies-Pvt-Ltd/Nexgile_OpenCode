@@ -25,6 +25,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
 import { shareConnection } from './support/chat-turns.ts'
+import { closeAgent } from './support/side-panel.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -147,7 +148,7 @@ test('RPO-8: a push of new files is on the list within a minute, with its commit
   await section(editor).locator('[data-new-code-start]').click()
   await expect(drawer(editor).locator('[data-chat-question]')).toHaveValue(en('specs.newCode.startRequest'))
   await expect(drawer(editor).locator('[data-chat-skill="reverse-engineering"]')).toBeVisible()
-  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  await closeAgent(editor)
 
   const billing = await designOf(team, project.id, 'billing', 'Billing service', ['#[[file:src/todo.ts]]', '#[[folder:src/billing]]'])
   await designOf(team, project.id, 'orders', 'Order service', ['#[[file:package.json]]'])

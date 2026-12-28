@@ -28,11 +28,11 @@ let n = 0
 const tries = (rest = '', project = projectId, orgId = A) => `/api/v1/orgs/${orgId}/studio/projects/${project}/tries${rest}`
 const refusal = (sent: { status: number; body: any }) => [sent.status, sent.body?.error?.code, sent.body?.error?.details?.reason ?? sent.body?.error?.details?.limit ?? sent.body?.error?.details?.flag ?? sent.body?.error?.details?.[0]?.path ?? null]
 
-async function connected(link = 6, orgId = A, who: Person = c.members.A.admin): Promise<MadeUpRuntime> {
+async function connected(link = 7, orgId = A, who: Person = c.members.A.admin): Promise<MadeUpRuntime> {
   const { pairing } = StudioRuntimeMade.parse((await w.call(who, 'POST', `/api/v1/orgs/${orgId}/studio/runtimes`, { name: `Plant ${++n}` })).body)
   const made = new MadeUpRuntime(w, w.clock)
   made.link = link
-  made.areas = link < 6 ? [REAL_AREA, TEST_AREA] : [REAL_AREA, CHAT_AREA, { ...CHAT_AREA, id: 'without', chat: false }, { ...CHAT_AREA, id: 'second' }]
+  made.areas = link < 7 ? [REAL_AREA, TEST_AREA] : [REAL_AREA, CHAT_AREA, { ...CHAT_AREA, id: 'without', chat: false }, { ...CHAT_AREA, id: 'second' }]
   expect((await made.pair(pairing.code, {}, `10.9.0.${n}`)).status).toBe(200)
   await made.news()
   return made
@@ -97,7 +97,7 @@ afterAll(async () => {
 }, 60_000)
 
 test('its limits are not above those of the Runtime and of a test in a package', () => {
-  expect([L.chatText, L.chatFiles, L.chatTurns, L.chatRoles]).toEqual([PACKAGE_LIMITS.chatMessage, PACKAGE_LIMITS.chatFiles, PACKAGE_LIMITS.chatTestTurns, TRY_LIMITS.roles])
+  expect([L.chatText, L.chatFiles, L.chatTurns, L.chatRoles]).toEqual([PACKAGE_LIMITS.chatMessage, PACKAGE_LIMITS.chatFiles, PACKAGE_LIMITS.talk, TRY_LIMITS.roles])
 })
 
 describe('who may do what', () => {
@@ -150,7 +150,7 @@ describe('a message', () => {
     const first = await said({ text: 'Can I send it back?', as: AS }, { models: ['main', 'small'] })
     expect(first.map(({ model, group, chat }) => [model, group === first[0]!.id, chat])).toEqual([['main', true, { id: first[0]!.id, turn: 1 }], ['small', true, { id: first[0]!.id, turn: 1 }]])
     const [toMain, toSmall] = await orders()
-    expect(toMain).toMatchObject({ id: first[0]!.id, link: 6, start: { agent: 'desk' }, input: {}, model: 'main' })
+    expect(toMain).toMatchObject({ id: first[0]!.id, link: 7, start: { agent: 'desk' }, input: {}, model: 'main' })
     expect(toMain!.chat).toEqual({ text: 'Can I send it back?', as: AS })
     expect(toSmall!.chat).toEqual(toMain!.chat)
     await answered(...first)
@@ -250,7 +250,7 @@ describe('a message', () => {
     await answered(...first)
     const count = async () => (await w.t.admin`select count(*)::int as n from studio_runtime_orders`)[0]!.n
     const before = await count()
-    const old = await connected(4)
+    const old = await connected(6)
     const wrong: Array<[string, Promise<{ status: number; body: any }>, unknown[]]> = [
       ['an area without the part', send({ text: 'x', as: AS }, { area: 'without' }), [409, 'conflict', 'chat_not_taken']],
       ['an area with real work', send({ text: 'x', as: AS }, { area: REAL_AREA.id }), [409, 'conflict', 'area_not_for_tests']],
@@ -264,6 +264,8 @@ describe('a message', () => {
       ['a workflow', send({ text: 'x', as: AS }, { start: { kind: 'workflow', id: 'claim' } }), [400, 'validation_failed', 'start.kind']],
       ['four models', send({ text: 'x', as: AS }, { models: ['main', 'small', 'large', 'other'] }), [400, 'validation_failed', 'models']],
       ['with an input', send({ text: 'x', as: AS }, { input: {} }), [400, 'validation_failed', 'input']],
+      ['with files of a case', send({ text: 'x', as: AS }, { files: [{ path: ['letter'], name: 'a.txt', text: 'x' }] }), [400, 'validation_failed', 'files']],
+      ['with pins', send({ text: 'x', as: AS }, { pins: [Bun.randomUUIDv7()] }), [400, 'validation_failed', 'pins']],
       ['with a try before it', send({ text: 'x', as: AS }, { from: { tryId: first[0]!.id, step: 'read' } }), [400, 'validation_failed', 'from']],
       ['without a person', send({ text: 'x' }), [400, 'validation_failed', 'body.chat']],
       ['with a person in the middle', send({ ...go, as: AS }), [400, 'validation_failed', 'body.chat']],

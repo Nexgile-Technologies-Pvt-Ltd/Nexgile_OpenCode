@@ -6,8 +6,10 @@
  * - Keep private: until somebody else opens it; then a private copy. Two tabs, two people, a press that comes too late.
  * - Publish: a name that is taken, a folder, a page of the requirements, open suggestions, personal data, a server that is slow or refuses.
  * - Pages below private pages: made, copied, deleted and brought back together, and published one by one.
+ * - Links from and to a private page, comments on it, another project of the same person, a project that is deleted, who leaves and comes back.
  * - Files: added and dropped where only the person sees them, moved among themselves, and never by accident to the others.
  * - Who reads only, who sees a part, another organisation, a space of one person.
+ * - A recording of a meeting: what an agent found in it goes with it.
  * - The agent's answer and the search say which page nobody else sees.
  * - axe, dark, 390 and 320 px, 200 %, the keyboard.
  */
@@ -20,8 +22,9 @@ import { finishCiting, literal, systemSql } from './support/chat-turns.ts'
 import { connectModel } from './support/connect-model.ts'
 import { GONE_FILE } from './support/knowledge-page.ts'
 import { addFiles, aboutOf, barAction, barTitle, DESK, dialogOf, expectLines, fileOf, folderPageOf, giveName, homeOf, knowledgeShop, linesOf, md, menuOf, noWiderThanScreen, openRowMenu, READ_MS, rowAction, rowOf, stripOf, type KnowledgeShop, type PickedFile } from './support/knowledge-shop.ts'
+import { cards, keepRecording, meetingShop, panelOf, putFound, uploadMeeting, WEEKLY_MEETING } from './support/meeting.ts'
 import { showTab } from './support/side-panel.ts'
-import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsPerson } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, guardOf, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsPerson } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -168,6 +171,8 @@ test('a note only for its person: nobody else sees anything of it until it is pu
     await expect(publishing(page)).toHaveCount(0)
     await expect(said(page)).toContainText(words('said.published', { name: 'Ideas for payment' }))
     await expect(publishButton(page)).toHaveCount(0)
+    // the button that led here is gone: the name of the page has the focus
+    await expect(page.locator('h1:focus')).toHaveText('Ideas for payment')
     await expect(state(page)).not.toHaveText(words('name'))
     expect(page.url().split('/').at(-1), 'the address is the same').toBe(note)
     await expect(editorOf(page)).toContainText('blue invoice')
@@ -220,6 +225,7 @@ test('keep private: until somebody else opens it, and a private copy after that'
     await page.unroute('**/keep-private')
     await expect(said(page)).toContainText(words('said.kept', { name: 'Weekly.md' }))
     await expect(publishButton(page)).toBeVisible()
+    await expect(page.locator('h1:focus')).toHaveText('Weekly.md')
     await expectLines(page, ['Ours', '  Prices.md', words('name'), '  Weekly.md'])
     expect((await shop.files()).map((file) => file.name)).toEqual(['Prices.md'])
     await expect(fileOf(page)).toContainText('red scooters')
@@ -599,6 +605,63 @@ test('private pages have pages below them: made, copied, deleted and brought bac
   })
 })
 
+test('a recording that nobody opened is kept private, with what an agent found in it, and plays for the others once it is published', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { page: editors, consoleGuard } = team.people[EDITOR]!
+  consoleGuard.allow(GONE_FILE)
+  const shop = await meetingShop(team, { [EDITOR]: 'editor' })
+  const { folder } = await clientOf(team).call('specs.knowledge.project.folders.create', { params: shop.params, body: { name: 'Meetings', parentId: null } })
+  const file = await uploadMeeting(shop, WEEKLY_MEETING)
+  await clientOf(team).call('specs.knowledge.tree.move', { params: { orgId: team.orgId, placeId: shop.project.id }, body: { item: { fileId: file }, under: { folderId: folder.id } } })
+  await keepRecording(shop, file, 310)
+  await putFound(shop, file, WEEKLY_MEETING)
+  for (const one of [page, editors]) await one.setViewportSize(DESK)
+  const spoken = (at: Page) => fileOf(at).locator('[data-spoken-line="92"]')
+  const plays = async (at: Page) => {
+    await at.locator('[data-player-button]').click()
+    await expect(at.locator('[data-knowledge-player="playing"]')).toBeVisible()
+    await at.locator('[data-player-button]').click()
+    await expect(at.locator('[data-knowledge-player="still"]')).toBeVisible()
+  }
+
+  await test.step('kept private from the bar, beside what was decided: that goes at once, and the recording plays', async () => {
+    await openShown(page, team, shop.filePath(file), fileOf(page))
+    await showTab(page, 'agent')
+    await expect(cards(page)).toHaveCount(4)
+    await keepButton(page).click()
+    await expect(state(page)).toHaveText(words('name'))
+    await expectLines(page, ['Ours', '  Meetings', words('name'), `  ${WEEKLY_MEETING.file}`])
+    await expect(cards(page)).toHaveCount(0)
+    await expect(panelOf(page)).toContainText(en('specs.knowledge.meeting.not.private'))
+    await expect(spoken(page)).toContainText('Take the higher number.')
+    await plays(page)
+    await expectNoSeriousViolations(page)
+  })
+
+  await test.step('nothing of it is left in the project', async () => {
+    await openShown(editors, team, `${specsPaths.project(team.orgSlug, shop.project.key)}/knowledge`, homeOf(editors))
+    await expectLines(editors, ['Ours', '  Meetings'])
+    expect(await found({ team, params: shop.params } as KnowledgeShop, 'higher number', team.people[EDITOR])).toEqual([])
+    await editors.goto(`${new URL(editors.url()).origin}${shop.filePath(file)}`)
+    await expect(editors.locator(NOTHING_HERE)).toBeVisible()
+  })
+
+  await test.step('published, everybody hears it, and an agent can look for decisions again', async () => {
+    await publishButton(page).click()
+    await publishing(page).getByRole('radio', { name: 'Meetings' }).check()
+    await publishNow(page).click()
+    await expect(said(page)).toContainText(words('said.published', { name: WEEKLY_MEETING.file }))
+    await expect(panelOf(page)).not.toContainText(en('specs.knowledge.meeting.not.private'))
+    await expect(cards(page)).toHaveCount(0)
+    await editors.reload()
+    await expect(spoken(editors)).toContainText('Take the higher number.', { timeout: READ_MS })
+    await plays(editors)
+    await expect(editors.locator('[data-meeting-hint="none"]')).toBeVisible()
+    await expectLines(editors, ['Ours', '  Meetings', `    ${WEEKLY_MEETING.file}`])
+  })
+})
+
 test('who may: a Viewer keeps notes and publishes nothing, others see no such place', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'editor' }, { email: 'member@acme.test', orgRole: 'viewer' }])
@@ -698,6 +761,129 @@ test('the agent says which page nobody else sees', async ({ browser, specsTeam }
   await item.click()
   await expect(chips).toHaveText(['Budget', 'Rules'])
   await expect(answer.locator('[data-answer-private-files]')).toHaveCount(0)
+})
+
+test('links to and from it, another project of the same person, the project deleted and brought back, and who left and came back', async ({ page: owners, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const shop = await knowledgeShop(team, { [EDITOR]: 'editor' })
+  const editor = team.people[EDITOR]!
+  const { page } = editor
+  for (const one of [owners, page]) await one.setViewportSize(DESK)
+  // what is not there for somebody answers so
+  for (const guard of [consoleGuard, guardOf(team, page)!]) guard.allow(/status of 404/)
+  const mine = clientOf(team, editor)
+  const { area } = await mine.call('specs.knowledge.private.open', { params: shop.params })
+  const write = async (placeId: string, name: string, text: string) => (await mine.call('specs.knowledge.project.createNote', { params: { orgId: team.orgId, projectId: placeId }, body: { name, markdown: `# ${name}\n\n${text}\n` } })).file.id
+  const at = (id: string) => `${shop.path}/${id}`
+  const rules = await write(shop.project.id, 'Rules', 'Everybody pays at once.')
+  const ideas = await write(area.id, 'Ideas for payment', `First come [the rules](${at(rules)}). Customers could pay by blue invoice.`)
+  // its person can write its address into a page of the project, as they can that of nothing at all
+  const plan = await write(shop.project.id, 'Plan', `See [the idea](${at(ideas)}) and [an old page](${at(randomUUID())}).`)
+  const textOf = (one: Page) => fileOf(one).locator('.spec-editor-content')
+  /** Presses a link in the text as somebody does who writes: it opens in a tab of its own. */
+  const follow = async (one: Page, words: string): Promise<Page> => {
+    const opened = one.context().waitForEvent('page')
+    await textOf(one).getByText(words, { exact: true }).click({ modifiers: ['ControlOrMeta'] })
+    return await opened
+  }
+
+  await test.step('a private page leads to one of the project', async () => {
+    await openShown(page, team, at(ideas), textOf(page))
+    await expect(textOf(page)).toContainText('blue invoice', { timeout: READ_MS })
+    const tab = await follow(page, 'the rules')
+    await expect(textOf(tab)).toContainText('Everybody pays at once.', { timeout: READ_MS })
+    await tab.close()
+  })
+
+  await test.step('a page of the project leads its person there, and everybody else to the same words as an address of nothing', async () => {
+    await openShown(page, team, at(plan), textOf(page))
+    const own = await follow(page, 'the idea')
+    await expect(textOf(own)).toContainText('blue invoice', { timeout: READ_MS })
+    await expect(state(own)).toHaveText(words('name'))
+    await own.close()
+    await openShown(owners, team, at(plan), textOf(owners))
+    const told: string[] = []
+    for (const link of ['the idea', 'an old page']) {
+      const tab = await follow(owners, link)
+      await expect(tab.locator(NOTHING_HERE)).toBeVisible({ timeout: READ_MS })
+      told.push(await tab.locator(NOTHING_HERE).innerText())
+      await tab.close()
+    }
+    expect(told[0]).toBe(told[1]!)
+    expect(told[0]).not.toContain('Ideas')
+  })
+
+  await test.step('nobody can be mentioned in a comment there, or named as the one who keeps it', async () => {
+    await openShown(page, team, at(ideas), textOf(page))
+    await showTab(page, 'connections')
+    await expect(aboutOf(page).locator('[data-knowledge-fact="sees"]')).toContainText(words('name'))
+    await expect(aboutOf(page).locator('[data-knowledge-file-owner]')).toHaveCount(0)
+    const file = { orgId: team.orgId, fileId: ideas }
+    await expect(mine.call('specs.knowledge.owner.set', { params: file, body: { owner: { userId: userIdOf(team, 'owner@acme.test') } } })).rejects.toMatchObject({ code: 'validation_failed' })
+    await showTab(page, 'comments')
+    await textOf(page).getByText('blue invoice').click({ clickCount: 3 })
+    await page.keyboard.press('ControlOrMeta+Alt+m')
+    await expect(page.getByRole('textbox', { name: 'Comment', exact: true })).toBeFocused()
+    await page.keyboard.type('Ask @Ol')
+    await expect(page.locator('[data-mention-picker="empty"]')).toBeVisible()
+    await page.keyboard.press('Escape')
+  })
+
+  await test.step('another project of theirs has nothing of it', async () => {
+    const other = await createProject(team, { name: 'Returns', key: 'RET' })
+    await addProjectMember(team, other.id, EDITOR, 'editor')
+    const returns = `${specsPaths.project(team.orgSlug, 'RET')}/knowledge`
+    await openShown(page, team, returns, homeOf(page))
+    await expectLines(page, [])
+    expect((await mine.call('specs.knowledge.private.get', { params: { orgId: team.orgId, projectId: other.id } })).area).toBeNull()
+    expect(await found({ ...shop, params: { orgId: team.orgId, projectId: other.id } }, 'blue invoice', editor)).toEqual([])
+    // at an address that somebody put together by hand it is read, and not published into the wrong project
+    await openShown(page, team, `${returns}/${ideas}`, textOf(page))
+    await expect(state(page)).toHaveText(words('name'))
+    await expect(publishButton(page)).toHaveCount(0)
+  })
+
+  const all = ['Ours', '  Plan', '  Rules', words('name'), '  Ideas for payment']
+  await test.step('the project is deleted: it is gone with it, and comes back with it', async () => {
+    await clientOf(team).call('specs.projects.delete', { params: shop.params })
+    await openShown(page, team, at(ideas), page.getByRole('heading', { name: 'Page not found' }))
+    await expect(mine.call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: ideas } })).rejects.toMatchObject({ code: 'not_found' })
+    await clientOf(team).call('specs.projects.restore', { params: shop.params })
+    await openShown(page, team, at(ideas), textOf(page))
+    await expect(textOf(page)).toContainText('blue invoice')
+    await expectLines(page, all)
+  })
+
+  await test.step('who left the project reads nothing there, their own neither; as a Viewer they have all of it again and publish nothing', async () => {
+    const members = owners.locator('[data-settings-table="project-members"]')
+    await openShown(owners, team, specsPaths.settings(team.orgSlug, 'SHOP', 'members'), members)
+    await members.locator(`tr[data-row-key="${userIdOf(team, EDITOR)}"]`).getByRole('button', { name: /^Remove / }).click()
+    // it is said of everybody, and not that there is something
+    await expect(dialogOf(owners, 'remove-project-member')).toContainText(words('leaving.they'))
+    await expectNoSeriousViolations(owners)
+    await dialogOf(owners, 'remove-project-member').getByRole('button', { name: en('specs.members.remove'), exact: true }).click()
+    await expect(dialogOf(owners, 'remove-project-member')).toHaveCount(0)
+    await openShown(page, team, at(ideas), page.getByRole('heading', { name: 'Page not found' }))
+    await expect(page.getByRole('main')).not.toContainText('Ideas')
+    await expect(mine.call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: ideas } })).rejects.toMatchObject({ code: 'not_found' })
+    // and nobody has got it meanwhile
+    await openShown(owners, team, at(ideas), owners.locator(NOTHING_HERE))
+    await expectLines(owners, ['Ours', '  Plan', '  Rules'])
+    await addProjectMember(team, shop.project.id, EDITOR, 'viewer')
+    await openShown(page, team, at(ideas), textOf(page))
+    await expect(textOf(page)).toContainText('blue invoice')
+    await expectLines(page, all)
+    await expect(publishButton(page)).toHaveCount(0)
+  })
+
+  await test.step('who leaves the organisation reads what becomes of their own', async () => {
+    await openShown(page, team, `/o/${team.orgSlug}/settings/members`, page.getByRole('button', { name: en('web.settings.members.leave') }))
+    await page.getByRole('button', { name: en('web.settings.members.leave') }).click()
+    await expect(dialogOf(page, 'leave')).toContainText(words('leaving.you'))
+    await page.keyboard.press('Escape')
+    await expect(dialogOf(page, 'leave')).toHaveCount(0)
+  })
 })
 
 test('on a phone, in the dark, at 200 % and by keyboard', async ({ page, browser, specsTeam }) => {

@@ -32,12 +32,18 @@ export const RequestSchema = z
     path: PathSchema,
     query: z.record(text({ max: 200, lines: 'one' }), JsonSchema).describe('What stands behind "?" in the address.').optional(),
     headers: z.record(z.string(), text({ max: 2_000, lines: 'one' })).describe('Headers. Only ${run.…} and ${settings.…} can stand in one, never something of the input.').optional(),
+    headers_else: z.record(z.string(), text({ max: 2_000, lines: 'one' })).describe('What a header says when there is no value for it. A change without a version can say "If-Match: *": only what is there is changed, and nothing new is made.').optional(),
     body: JsonSchema.describe('What is sent.').optional(),
     as: z.enum(BODY_FORMS).describe('How the body is written. Without it, as JSON.').optional(),
   })
-  .superRefine(({ method, headers, body, as }, ctx) => {
+  .superRefine(({ method, headers = {}, headers_else = {}, body, as }, ctx) => {
     // a wrong key of a record is only "Invalid key" to zod, so the names are read here, where their author sees why
-    for (const name of Object.keys(headers ?? {})) for (const { message } of HeaderNameSchema.safeParse(name).error?.issues ?? []) ctx.addIssue({ code: 'custom', path: ['headers', name], message })
+    for (const name of Object.keys(headers)) for (const { message } of HeaderNameSchema.safeParse(name).error?.issues ?? []) ctx.addIssue({ code: 'custom', path: ['headers', name], message })
+    for (const [name, value] of Object.entries(headers_else)) {
+      const say = (message: string) => ctx.addIssue({ code: 'custom', path: ['headers_else', name], message })
+      if (!Object.hasOwn(headers, name)) say(`"headers" has no "${name}".`)
+      if (referencesIn(value).length > 0) say('Write a fixed value.')
+    }
     if (body !== undefined && (method === 'GET' || method === 'HEAD')) ctx.addIssue({ code: 'custom', path: ['body'], message: `A "${method}" sends no body. Use "query".` })
     if (body === undefined && as !== undefined) ctx.addIssue({ code: 'custom', path: ['as'], message: 'There is no body to write.' })
     if (as?.startsWith('form') && (typeof body !== 'object' || body === null || Array.isArray(body))) ctx.addIssue({ code: 'custom', path: ['body'], message: 'A form has fields: write an object.' })

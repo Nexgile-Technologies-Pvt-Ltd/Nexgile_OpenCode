@@ -58,6 +58,8 @@ export interface AssistantEnv extends StudioEnv {
   hasSystems: (orgId: string, userId: string) => boolean
   /** Whether it may write steps with code of their own (`studio.gaps.sbx`). */
   hasScripts: (orgId: string, userId: string) => boolean
+  /** Whether it may write the steps with a score (`studio.gaps.flw`). */
+  hasScores: (orgId: string, userId: string) => boolean
   /** Hands a stored answer to the runner, after the commit. */
   startTurn: (turn: AssistantTurn) => void
   /** Tells the runner to stop an answer that has ended. Never throws. */

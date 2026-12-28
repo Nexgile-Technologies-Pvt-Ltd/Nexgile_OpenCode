@@ -32,7 +32,7 @@ import { createRun, RECOVERY_FLAG, runJson, type DayLimit } from '../recovery/se
 import { readActiveRun, type RunRow } from '../recovery/store.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { said } from './events.ts'
-import { factsOf, stepsOf, type FactsEnv, type SystemFacts } from './facts.ts'
+import { factsOf, personOf, stepsOf, type FactsEnv, type SystemFacts } from './facts.ts'
 import { queueGoOn } from './queue.ts'
 import { connectedAmong, deleteSystemRow, freeRepositories, insertSystem, listSystems, lockSystems, newestRunId, readSystem, setRepositories, sortsWith, spentOn, spentSince, systemWithRepository, writeSystem, repositoriesOf, type SystemRow } from './store.ts'
 
@@ -167,10 +167,7 @@ async function systemJson(env: OldSystemEnv, tx: OrgTx, system: SystemRow, viewe
   const facts = await factsOf(env, tx, system)
   const { repositories, steps, next } = facts
   const people = await peopleOf(tx, [system.createdBy, system.autoBy])
-  const person = (id: string | null) => {
-    const p = people(id)
-    return p ? { id: p.id, name: p.name?.slice(0, 200) ?? null } : null
-  }
+  const person = (id: string | null) => personOf(people, id)
   const ids = repositories.map((r) => r.id)
   const usd = (n: number) => Math.round(n * 1e6) / 1e6
   return {

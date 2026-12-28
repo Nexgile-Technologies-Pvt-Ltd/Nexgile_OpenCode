@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_NOTE_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_NOTE_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -110,7 +110,7 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   },
   flw: { about: 'Flows: new steps, new starts and new ways to repair a flow, a project as a file, and notes on the picture.', routes: ['studio.versions.download', ...Object.keys(STUDIO_NOTE_ROUTES), ...Object.keys(STUDIO_TRY_PIN_ROUTES)], enforcedIn: 'studio/tries/routes.ts (the pinned answers of a try)' },
   sbx: { about: 'Sealed box: code and a computer in a closed place.', routes: [] },
-  lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms.', routes: Object.keys(STUDIO_REGISTRY_ROUTES) },
+  lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms. The library of skills holds folders with files and small programs, taken in from a zip or from Git, whose versions a second person approves. Short tours show the first project and the larger new parts.', routes: [...Object.keys(STUDIO_REGISTRY_ROUTES), ...Object.keys(STUDIO_SKILL_ROUTES), ...Object.keys(STUDIO_TOUR_ROUTES)], enforcedIn: 'studio/texts (a new version of a shared text waits for its approval only while it is on)' },
   mem: { about: 'Memory: what agents remember, and the pages that show it.', routes: [] },
   hst: { about: 'Hosted Runtime: a first try on a Runtime that nobody has to install.', routes: [] },
 }
@@ -758,6 +758,17 @@ export const FLAGS = [
     created: '2026-12-23',
     expires: '2027-06-20',
     enforcedIn: 'knowledge/threads/routes.ts (threadsOn: the messages from both chats, and connecting one in knowledge/connections/routes.ts), per organisation',
+  },
+  {
+    key: 'specs.arriving_meetings',
+    description:
+      'Meetings that arrive by themselves from Microsoft Teams, Zoom and Google Meet (KNW-6): while on for an organisation, an Owner or Admin can connect such a place, and an Editor or above signs in there with their own account and chooses which of their meetings come to a project. Off by default until it was tried with a real account of each. While off nothing is looked for and nothing arrives; what came stays, and everybody can still stop what they chose and sign out.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-28',
+    expires: '2027-06-25',
+    enforcedIn: 'http/deps.ts (`meetings` of the connections: connecting, signing in, choosing and the look every 5 minutes ask it), per organisation',
   },
   {
     key: 'specs.restricted_sources',

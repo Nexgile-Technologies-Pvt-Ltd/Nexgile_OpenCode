@@ -22,13 +22,13 @@ The code is in `packages/agent-runtime/src/connectors/http/sign-ins`.
 
 ## Connect a service on a page
 
-With `features: [connections, settings]` in the area, administrators connect a service over HTTP themselves, without a change of the settings file and without a restart: **Connections**, then **Connect a service** (`areas/<area>/connections/new-http`).
+With `features: [connections, settings]` in the area, administrators connect a service over HTTP themselves, without a change of the settings file and without a restart: **Connections**, **Add a connection**, then **Service over HTTP** (`areas/<area>/connections/new-http`).
 
 1. Give it a name. Agents and workflows know the connection by it, and it stays. Then the address, and what stands behind "Its own authority, a description and limits" when the system needs it.
 2. Choose how it signs in: each way of the table above, and the [simple ones](http.md#connect-a-system). The page shows the fields of this way and the parts of its secret. A certificate and a key can be pasted or chosen as files. **Microsoft Entra** asks for the tenant and writes the addresses of OAuth from it.
 3. Press **Connect it** and write a reason. The Runtime first holds the secret to the settings: a key that does not fit its algorithm, a certificate that has ended and a key of another certificate are refused with a sentence at their field, and nothing is saved. Then the connection and its secret hold together, in every running program within five seconds.
 
-The page of a connection (`…/connections/http/<name>`) shows the same fields, which packages work with it, and who has changed it. The secret is never shown again. **Replace** gives another one. With a certificate it says from whom it is and until when it holds, and in red from 14 days before the end.
+The [page of the connection](connections.md#the-page) (`…/connections/all/<name>`) shows the same fields, which packages work with it, and who has changed it. The secret is never shown again. **Replace** gives another one. With a certificate it says from whom it is and until when it holds, and in red from 14 days before the end.
 
 - **Its address and its way to sign in need a second administrator** once the connection exists, and so does **Tests of packages and drafts may use it too**. When they agree, the old secret is deleted, because it was given for the other place, and somebody gives the new one. A name, a limit or a description needs nobody else.
 - **It leads outside.** Only addresses with `https:` are taken, for the service, for the one that gives the tokens and for the description. An address inside of your network is refused until whoever runs the Runtime names its host in `connectionHosts` of the area ([runtime.md](runtime.md#settings)).

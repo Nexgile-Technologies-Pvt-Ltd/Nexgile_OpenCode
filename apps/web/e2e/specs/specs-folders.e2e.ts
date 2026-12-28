@@ -11,13 +11,17 @@
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { addProjectMember, createProject, createSpec, expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { en } from '../support/session-checks.ts'
+import { closeDocumentMenu, inDocumentMenu } from './support/document-actions.ts'
+import { addProjectMember, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@folders.test'
 const VIEWER = 'viewer@folders.test'
 const REQUIREMENTS = '# Refunds\n\n## Introduction\n\nMoney goes back.\n\n## Requirements\n\n### Requirement 1: Refund an order\n\n**User Story:** As a customer, I want my money back.\n'
 
+/** The specs of a project: a page of its own on the new screens; the same address shows the project's home on those of before. */
+const listOf = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/requirements`
 const row = (page: Page, title: string) => page.locator('[data-part]').filter({ hasText: title }).first()
 
 test('a folder is made, a spec moves into it, and the index and the page of the spec say where it stands; a Viewer only reads', async ({ browser, specsTeam }) => {
@@ -29,7 +33,7 @@ test('a folder is made, a spec moves into it, and the index and the page of the 
   await createSpec(team, project.id, { name: 'search', type: 'feature' })
   await seedDocument(team, refunds.documents.find((d) => d.kind === 'requirements')!.id, REQUIREMENTS)
   const [editor, viewer] = [team.people[EDITOR]!.page, team.people[VIEWER]!.page]
-  const specs = specsPaths.project(team.orgSlug, 'FOL')
+  const specs = listOf(team, 'FOL')
 
   await test.step('a folder, and a spec moved into it', async () => {
     await editor.goto(specs)
@@ -61,8 +65,13 @@ test('a folder is made, a spec moves into it, and the index and the page of the 
   })
 
   await test.step('the page of the spec says its place', async () => {
-    await editor.goto(`${specs}/s/refunds`)
-    await expect(editor.locator('[data-part-place="1.1"]')).toContainText('Money')
+    await editor.goto(specsPaths.spec(team.orgSlug, 'FOL', 'refunds'))
+    // on the new screens the tree beside the text shows it, and the page's menu says it in words
+    if (HAS_NEW_SCREENS) {
+      await expect(editor.locator('.document-tree [role="treeitem"][aria-level="2"]')).toContainText('refunds')
+      await expect(await inDocumentMenu(editor, '[data-part-place]')).toHaveText(en('specs.frame.menu.belongsTo', { folder: 'Money' }))
+      await closeDocumentMenu(editor)
+    } else await expect(editor.locator('[data-part-place="1.1"]')).toContainText('Money')
   })
 
   await test.step('a Viewer reads the same and changes nothing', async () => {
@@ -77,7 +86,7 @@ test('Set up folders makes a whole structure at once, and what is there stays', 
   const project = await createProject(team, { name: 'New shop', key: 'NEW' })
   await createSpec(team, project.id, { name: 'refunds', type: 'feature' })
   const page = team.owner.page
-  await page.goto(specsPaths.project(team.orgSlug, 'NEW'))
+  await page.goto(listOf(team, 'NEW'))
   await page.locator('[data-set-up-folders]').first().click()
   await page.getByRole('dialog').locator('[data-structure-choice]').first().click()
   await page.locator('[data-set-up-create]').click()
@@ -90,11 +99,11 @@ test('the chat stands open beside the Specs tab on a wide screen until the perso
   await createProject(team, { name: 'Wide shop', key: 'WID' })
   const page = team.owner.page
   const drawer = page.locator('[data-agent-drawer]')
-  const specs = specsPaths.project(team.orgSlug, 'WID')
+  const specs = listOf(team, 'WID')
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(specs)
   await expect(drawer).toBeVisible()
-  await page.goto(`${specs}/items`)
+  await page.goto(`${specsPaths.project(team.orgSlug, 'WID')}/items`)
   await expect(page.locator('[data-agent-drawer-toggle]')).toHaveAttribute('aria-expanded', 'false')
   await page.goto(specs)
   await drawer.locator('[data-agent-drawer-close]').click()

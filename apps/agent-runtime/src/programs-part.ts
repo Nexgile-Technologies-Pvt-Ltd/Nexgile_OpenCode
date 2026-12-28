@@ -5,6 +5,7 @@ import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { AreaSecrets } from '@nexgile/agent-runtime/secrets'
 import { setRunNews, type Store } from '@nexgile/agent-runtime/store'
+import { taskCallOf } from './asked/call-backs.ts'
 import { type AreaFeature, hasFeature } from './features.ts'
 import type { KeyCaller } from './http/caller.ts'
 import type { Log } from './log.ts'
@@ -56,6 +57,7 @@ export function createPrograms({ settings, store, record, secrets, network, cloc
       const { events: [told] } = await toldOf(runtime(), { area: areaId, runId }, [kept], readerIn(areaId))
       return told?.values === 'shown' && kept.event.type === 'run.finished' ? { output: kept.event.output } : null
     },
+    taskCallOf: async (areaId, of) => await taskCallOf(runtime(), areaId, of),
   })
   const news = new RunNews({ store, clock, log, areas: followed, calling: areas, onCalls: () => calls.wake() })
   const [stopped, closing] = [new AbortController(), new AbortController()]

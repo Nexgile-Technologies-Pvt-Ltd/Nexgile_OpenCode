@@ -18,6 +18,8 @@ import type { WorkItemStatusList } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { holds } from '../support/waits.ts'
+import { itemHistory, itemTitle } from './support/item-screen.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const VIEWER = 'viewer@acme.test'
@@ -134,7 +136,8 @@ test('criteria 1 and 2: In review renamed QA shows everywhere; Ready for release
 
   // the history names the statuses
   await page.goto(specsPaths.item(team.orgSlug, 'STS', review.key))
-  await expect(page.getByText(en('specs.workItems.history.changed', { field: en('specs.workItems.field.status'), from: 'QA', to: 'Ready for release' }))).toBeVisible()
+  await expect(itemTitle(page)).toBeVisible()
+  await expect((await itemHistory(page)).getByText(en('specs.workItems.history.changed', { field: en('specs.workItems.field.status'), from: 'QA', to: 'Ready for release' }))).toBeVisible()
 })
 
 test('a project Viewer reads the statuses and cannot change them', async ({ page, browser, specsTeam }) => {
@@ -162,6 +165,34 @@ test('a project Viewer reads the statuses and cannot change them', async ({ page
   const reset = await viewer.request.delete(`${stack.web}/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/work-item-statuses`)
   expect(reset.status()).toBe(403)
   await expectNoSeriousViolations(viewer)
+})
+
+test('what is typed stays when the rest of the texts of the app arrive', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  await createProject(team, { name: 'Keeps', key: 'KEP' })
+  // The built app fetches the texts of Cowork ahead of time; here they come after the person has begun
+  const late = /\/locale-en-app-[^/]*\.js$/
+  let letThrough = (): void => undefined
+  const held = new Promise<void>((done) => (letThrough = done))
+  let asked = 0
+  await page.route(late, async (route) => {
+    asked++
+    await held
+    await route.continue()
+  })
+  await openStatuses(page, team, 'KEP')
+  await nameField(page, 'in_review', 0).fill('QA')
+  await expect(save(page)).toBeEnabled()
+  // The development server has all texts from the start, so there is nothing to wait for
+  if ((await page.locator('script[src*="/@vite/client"]').count()) === 0) {
+    await expect.poll(() => asked, { timeout: 30_000 }).toBe(1)
+    const arrives = page.waitForEvent('requestfinished', (r) => late.test(r.url()))
+    letThrough()
+    await arrives
+  }
+  // the list was read again within a moment, and the change was gone
+  await holds(() => nameField(page, 'in_review', 0).inputValue(), 'QA', 1_500, 'the name that was typed')
+  await expect(save(page)).toBeEnabled()
 })
 
 test('corner cases: emoji and other scripts, a repeated name, a double click, two tabs, a removed status, the keyboard, Reset to built-in, 320 px', async ({ page, browser, specsTeam, consoleGuard }) => {

@@ -1,0 +1,65 @@
+/** What an area allows of a ready system, as its page writes it into the settings. The whole form is held beside the real schema in `scripts/__tests__/connection-forms-page.test.ts`. */
+import { expect, test } from 'bun:test'
+import { loadApp } from '@nexgile/agent-connectors/catalogue'
+import type { Draft, Form } from '../../http-services/form.ts'
+import { boundsOf, formOfApp, listOf, rulesIn, withList, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
+
+const todoist = (await loadApp('todoist'))!
+const draft = (more: Draft['more'] = {}): Draft => ({ way: 'key', values: {}, pairs: {}, test: false, more: { app: 'todoist', ...more } })
+const set = (...names: string[]) => new Set(names)
+
+test('without lists everything of the catalogue is allowed, and beside a list of actions nothing may start work', () => {
+  expect(rulesIn(draft())).toEqual({ actions: null, starts: null })
+  expect(rulesIn(draft({ actions: ['find-tasks'] }))).toEqual({ actions: set('find-tasks'), starts: set() })
+  expect(rulesIn(draft({ starts: ['task-finished'] }))).toEqual({ actions: null, starts: set('task-finished') })
+})
+
+test('the lists stand in the settings in the order of the alphabet, and "everything" has none', () => {
+  const some = withRules(draft(), { actions: set('find-tasks', 'add-task'), starts: set() })
+  expect(some.more).toEqual({ app: 'todoist', actions: ['add-task', 'find-tasks'], starts: [] })
+  expect(withRules(some, { actions: null, starts: null }).more).toEqual({ app: 'todoist' })
+})
+
+test('a field that can be held to a list stands there while its action is allowed, and loses the list with it', () => {
+  const [adds] = boundsOf(todoist, { actions: null, starts: set() }).filter(({ field }) => field === 'project')
+  expect(adds).toMatchObject({ field: 'project', isNeeded: false, isMailDomain: false })
+  const held = withList(draft(), adds!, ['7', '9'])
+  expect([listOf(held, adds!), held.more]).toEqual([['7', '9'], { app: 'todoist', only: { [adds!.id]: { project: ['7', '9'] } } }])
+  expect(boundsOf(todoist, { actions: set('find-tasks'), starts: set() }).map(({ id }) => id)).not.toContain(adds!.id)
+  expect(withRules(held, { actions: set('find-tasks'), starts: set() }).more).toEqual({ app: 'todoist', actions: ['find-tasks'], starts: [] })
+  // an empty list is none: it would allow nothing
+  expect(withList(held, adds!, []).more).toEqual({ app: 'todoist' })
+  // and the one of another field stays
+  const both = withList(held, { id: 'task-finished', field: 'project' }, ['7'])
+  expect(withList(both, adds!, []).more?.only).toEqual({ 'task-finished': { project: ['7'] } })
+})
+
+test('the words of the system come in the language of the person', () => {
+  for (const language of ['en', 'de'] as const) expect(wordsOfApp(todoist, language).part({ name: 'token', isLong: false }).said?.label).toBe(todoist.sign_in.key!.title[language])
+  expect(wordsOfApp(todoist, 'en').part({ name: 'secret', isLong: false }).label).toBe('connect.part.secret')
+  expect([wordsOfApp(todoist, 'en').way('constructor').label, wordsOfApp(todoist, 'en').field('fields.later').label]).toEqual([null, null])
+})
+
+test('a program with a certificate names its account only where the system has one, and its key is a private key', async () => {
+  const salesforce = (await loadApp('salesforce'))!
+  const fields = [{ name: 'client_id', type: 'text', isRequired: true }, { name: 'user', type: 'text', isRequired: false }]
+  const form = { fields: [], account: [], signIn: ['key', 'program', 'certificate', 'service_account'].map((way) => ({ way, isOne: false, isUsual: false, fields: way === 'certificate' ? fields : [] })) } as unknown as Form
+  const certificateOf = (app: typeof salesforce) => formOfApp(form, app).signIn.find(({ way }) => way === 'certificate')?.fields.map(({ name, isRequired }) => [name, isRequired])
+  expect(certificateOf(salesforce)).toEqual([['client_id', true], ['user', true]])
+  const { account: _, ...asItself } = salesforce.sign_in.certificate!
+  expect(certificateOf({ ...salesforce, sign_in: { ...salesforce.sign_in, certificate: asItself } })).toEqual([['client_id', true]])
+  expect(formOfApp(form, todoist).signIn.map(({ way }) => way)).not.toContain('certificate')
+  expect(formOfApp(form, salesforce).secretsOf!('certificate').map(({ name }) => name)).toEqual(['key', 'key_password'])
+  const words = wordsOfApp(salesforce, 'en')
+  expect(words.field('certificate.user').said).toEqual({ label: salesforce.sign_in.certificate!.account!.title.en, hint: salesforce.sign_in.certificate!.account!.example })
+  expect(words.part({ name: 'key', isLong: true }).label).toBe('connect.part.private_key')
+})
+
+test('another name on the list of a service account is more than before, and one less is not', () => {
+  const of = (people: string, way = 'service_account'): Draft => ({ way, values: { 'service_account.acts_for': people }, pairs: {}, test: false })
+  const before = of('desk@acme.test\nmia@acme.test')
+  expect(worksForMore(before, of('desk@acme.test\nmia@acme.test\nben@acme.test'))).toBe(true)
+  expect([of('mia@acme.test'), of('Mia@acme.test\n\ndesk@acme.test\n'), of('', 'key')].map((after) => worksForMore(before, after))).toEqual([false, false, false])
+  // of another way, everything is another one: that needs a second administrator anyway
+  expect(worksForMore(of('', 'key'), before)).toBe(false)
+})

@@ -134,6 +134,11 @@ export const SaidInTestSchema = z
     if (value.says.trim() === '' && !value.files) ctx.addIssue({ code: 'custom', message: 'Write what the person says, or give a file that comes without a word.', path: ['says'] })
   })
 export type SaidInTest = z.infer<typeof SaidInTestSchema>
+const MessageInTestSchema = z.union([text({ max: PACKAGE_LIMITS.documentText }), SaidInTestSchema], {
+  error: 'Write what the person says as a text, or "says" with it, and beside it "files" that come along or what the "answer" has to hold.',
+})
+/** All messages of a test of a conversation. Most of them are nothing but a text. */
+export const saidInTest = ({ talk = [] }: { talk?: ReadonlyArray<string | SaidInTest> | undefined }): SaidInTest[] => talk.map((one) => (typeof one === 'string' ? { says: one } : one))
 
 /** What one test can test, by the name of the field that says it. */
 export const TESTED = ['workflow', 'agent', 'rule', 'action'] as const
@@ -184,13 +189,13 @@ export const TestSchema = z
     )
       .describe('What the workflow has kept from earlier runs when the test begins. Without it, this is the first run.')
       .optional(),
-    chat: z
-      .array(SaidInTestSchema)
-      .min(1)
-      .max(PACKAGE_LIMITS.chatTestTurns)
-      .describe('A person talks with the agent: their messages, one after the other. The next one is sent when the answer to the one before is there. Only with "agent", and "input" is then empty. Without "person", somebody with the first role of "open_to" writes.')
-      .optional(),
     input: z.record(FieldNameSchema, BroughtJsonSchema).describe('The input of what is tested. For a file that a person gave, its name and its text, as in an answer.'),
+    talk: z
+      .array(MessageInTestSchema)
+      .min(1)
+      .max(PACKAGE_LIMITS.talk)
+      .describe('What a person writes to the agent, one message after the other: each goes out when the answer to the one before is there. The agent has "chat", and "input" is empty. Without "person", somebody with the first role of "open_to" writes.')
+      .optional(),
     answers: list(AnswerSchema).describe('What people answer.').optional(),
     faults: list(
       z.strictObject({
@@ -213,10 +218,10 @@ export const TestSchema = z
   })
   .superRefine((value, ctx) => {
     if (TESTED.filter((field) => value[field] !== undefined).length !== 1) ctx.addIssue({ code: 'custom', message: 'Say what is tested: exactly one of "workflow", "agent", "rule" and "action".' })
-    if (value.chat && value.agent === undefined && TESTED.some((field) => value[field] !== undefined)) ctx.addIssue({ code: 'custom', message: 'People talk with an agent, so a test with "chat" names one in "agent".', path: ['chat'] })
-    if (value.chat && Object.keys(value.input).length > 0) ctx.addIssue({ code: 'custom', message: 'In a conversation the agent gets no input, only the messages of "chat". Write "input: {}".', path: ['input'] })
     const { made_from: madeFrom } = value
     if (madeFrom && /^(?:rule|action):/.test(madeFrom.entry) && madeFrom.entry !== `rule:${value.rule}` && madeFrom.entry !== `action:${value.action}`) ctx.addIssue({ code: 'custom', message: 'A test is made from the rule or the action that it tests.', path: ['made_from', 'entry'] })
+    if (value.talk && value.agent === undefined) ctx.addIssue({ code: 'custom', message: 'Only with an agent alone somebody talks: name it in "agent".', path: ['talk'] })
+    if (value.talk && Object.keys(value.input).length > 0) ctx.addIssue({ code: 'custom', message: 'A conversation has no other input than its messages. Write "input: {}".', path: ['input'] })
     if (value.recorded && value.faults) ctx.addIssue({ code: 'custom', message: 'A test with recorded answers reaches no system, so nothing can go wrong there on purpose. Take "faults" out, or write what went wrong into "recorded" with "refused".', path: ['faults'] })
   })
   .meta({ id: 'Test', title: 'Test' })

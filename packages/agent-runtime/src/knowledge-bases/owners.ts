@@ -2,7 +2,7 @@
 import { randomUUIDv7 } from 'bun'
 import { dayAfter, dayOf, END_NOTICE_DAYS } from '../ledger/index.ts'
 import { peopleNamed } from '../people/index.ts'
-import { addNotices, type AreaTx, type BaseNeed, type BaseRow, getArea, getVersion, listBases, noteBaseTold, settleTroubles, type VersionRow } from '../store/index.ts'
+import { addNotices, type AreaTx, type BaseNeed, type BaseRow, getArea, getVersion, listBases, listWorse, noteBaseTold, settleTroubles, type VersionRow } from '../store/index.ts'
 
 /** `inUse`: the version that answers. `day`: in the time zone of the area. Pure. */
 export function needOfBase({ needsApproval, latest, inUse }: Pick<BaseRow, 'needsApproval' | 'latest' | 'inUse'>, version: Pick<VersionRow, 'approvedUntil' | 'decidedAt'> | null, day: string, timeZone: string): BaseNeed | null {
@@ -23,7 +23,8 @@ export async function tellBaseOwners(tx: AreaTx, at: Date): Promise<void> {
   const { timeZone } = (await getArea(tx))!
   const day = dayOf(at, timeZone)
   const alone: Array<{ about: { base: string; owner: string }; message: string }> = []
-  for (const base of (await listBases(tx)).filter(({ needsApproval, told }) => needsApproval || told !== null)) {
+  const bases = await listBases(tx)
+  for (const base of bases.filter(({ needsApproval, told }) => needsApproval || told !== null)) {
     const need = needOfBase(base, await getVersion(tx, base.id, base.inUse), day, timeZone)
     if (need === null) {
       if (base.told !== null) await noteBaseTold(tx, base.id, null, null)
@@ -38,6 +39,12 @@ export async function tellBaseOwners(tx: AreaTx, at: Date): Promise<void> {
       await noteBaseTold(tx, base.id, need, id)
       await addNotices(tx, { about: 'base', id }, 'changed', people.map((one) => one.id), at)
     }
+  }
+  // of a search that got worse the owner hears from whoever has measured it (`measurer.ts`)
+  const worse = await listWorse(tx, bases.map(({ id }) => id))
+  for (const { id, owner } of bases) {
+    if (!worse.has(id) || alone.some(({ about }) => about.base === id) || (await peopleNamed(tx, [owner])).length > 0) continue
+    alone.push({ about: { base: id, owner }, message: `The knowledge base "${id}" needs its owner: since its version ${worse.get(id)!.version}, fewer of its known questions find the right part. There is nobody here who is "${owner}". Give somebody this role, or give the base another owner.` })
   }
   await settleTroubles(tx, NOBODY, alone, at)
 }

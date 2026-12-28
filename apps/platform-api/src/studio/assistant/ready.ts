@@ -100,7 +100,7 @@ export async function readReadyConnections(env: ToolsEnv, turn: StudioTurnRef, {
     }
   }
   // who looks for a system by its name wants to know what it does
-  const hits = search.find(find!, { most: FOUND * 2 })
+  const hits = search.find(find!, { most: FOUND * 2, connected: connections.to })
   const names = [...new Set(hits.flatMap(({ app, id }, at) => (id !== null ? [`${app}/${id}`] : at === 0 ? namesOf(SUMMARIES.find((one) => one.id === app)!) : [])))]
   const shown = names.slice(0, FOUND)
   const text = [

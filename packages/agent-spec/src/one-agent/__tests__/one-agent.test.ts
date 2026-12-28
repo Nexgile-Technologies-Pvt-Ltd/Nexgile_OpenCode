@@ -210,6 +210,18 @@ test('one of the agents calculates with code, so the one agent does too, with th
   expect(calculates({})).not.toHaveProperty('calculate')
 })
 
+test('one of the agents writes files, so the one agent does too, but not from the input of another agent', () => {
+  const [first, second] = Object.keys(handover.agents) as [string, string]
+  const writes = (files: Record<string, AgentPackage['agents'][string]['write_files']>) =>
+    ({ ...handover, agents: Object.fromEntries(Object.entries(handover.agents).map(([id, agent]) => [id, { ...agent, ...(files[id] && { write_files: files[id] }) }])) })
+  const written = (files: Parameters<typeof writes>[0]) => Object.values(made(writes(files)).package.agents).at(-1)!.write_files
+  const letter = { template: 'claim.docx', name: 'Letter' }
+  expect(written({ [first]: { kinds: ['docx'] }, [second]: { kinds: ['docx', 'csv'], templates: [letter], language: 'de' } })).toEqual({ kinds: ['docx', 'csv'], templates: [letter], language: 'de' })
+  expect(written({})).toBeUndefined()
+  expect(oneAgentOf(writes({ [second]: { templates: [{ ...letter, with: { order: '${input.order}' } }] } }))).toMatchObject({ ok: false, leftOut: [{ code: 'own_code' }], message: expect.stringContaining(`The agent "${second}" fills the template "claim.docx" from its own input`) })
+  expect(oneAgentOf(writes({ [first]: { templates: [letter] }, [second]: { templates: [letter] } }))).toMatchObject({ ok: false, message: 'Several agents fill the template "claim.docx", each in its own way.' })
+})
+
 describe('a question to a person', () => {
   const ask: Step = {
     id: 'ask-desk', title: 'Ask the service team', kind: 'ask', to: 'role:service-lead', question: 'Who takes care of ${input.letterId}?', deadline: '24h', stand_in: 'role:service-head',

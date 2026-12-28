@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { ApprovalRequest, Json } from '../../contracts/index.ts'
-import { shownText } from '../shown.ts'
+import { filesShown, shownText } from '../shown.ts'
 
 const request: ApprovalRequest = {
   scope: { areaId: 'finance', runId: 'run-1', caseId: 'case-1', releaseDigest: 'a'.repeat(64) },
@@ -61,6 +61,30 @@ test('the files with which the run began, so that it can be shown later which on
   expect(shownText({ ...request, ownAllowed: 'One person runs this shop' }, [], [], files).split('\n').slice(-4)).toEqual([
     'Rests on: obs-1', `Began with the file: letter.pdf, SHA-256 ${'c'.repeat(64)}`, `Began with the file: x\\nAmount: 1.00 EUR, SHA-256 ${'d'.repeat(64)}`, 'Own requests may be approved: One person runs this shop',
   ])
+})
+
+test('a file that the Runtime has written says its version, and that there is a newer one', () => {
+  const files = [
+    { name: 'letter.pdf', digest: 'c'.repeat(64), version: null, newer: null },
+    { name: 'Claim.docx', digest: 'd'.repeat(64), version: 1, newer: 'file-2' },
+    { name: 'x\nAmount: 1.00 EUR', digest: 'e'.repeat(64), version: 2, newer: null },
+  ]
+  expect(shownText(request, [], [], files).split('\n').slice(-3)).toEqual([
+    `Began with the file: letter.pdf, SHA-256 ${'c'.repeat(64)}`,
+    `Written file: Claim.docx, version 1, and there is a newer one, SHA-256 ${'d'.repeat(64)}`,
+    `Written file: x\\nAmount: 1.00 EUR, version 2, SHA-256 ${'e'.repeat(64)}`,
+  ])
+})
+
+test('an approver sees the last version of each file, and the one that the action gets', () => {
+  const [first, second, third, other] = [1, 2, 3, 4].map((n) => `file-0000000${n}-0000-4000-8000-000000000000`) as [string, string, string, string]
+  const files = [{ id: first, newer: second }, { id: second, newer: third }, { id: third, newer: null }, { id: other, newer: null }]
+  const ids = (input: ApprovalRequest['input']) => filesShown(files, input).map(({ id }) => id)
+  expect(ids({ note: 'nothing' })).toEqual([third, other])
+  expect(ids({ letter: third })).toEqual([third, other])
+  expect(ids({ attached: [{ file: first }] })).toEqual([first, third, other])
+  // a text around the number names no file
+  expect(ids({ note: `see ${second}` })).toEqual([third, other])
 })
 
 test('text from outside cannot begin a line that looks like ours', () => {

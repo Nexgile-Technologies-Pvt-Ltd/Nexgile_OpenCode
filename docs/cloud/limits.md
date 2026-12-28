@@ -369,6 +369,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.areas.readers` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/area-readers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-7 |
 | `specs.areas.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/area-members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-7 |
 | `specs.areas.sees` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/people/:userId/sees) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-7 |
+| `specs.arrivals.answer` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/arriving-meetings/meetings/:meetingId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.change` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/arriving-meetings/choices/:choiceId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.choose` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/arriving-meetings/choices) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.disconnect` (DELETE /api/v1/orgs/:orgId/meeting-accounts/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/arriving-meetings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.series` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/arriving-meetings/series/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.signIn` (POST /api/v1/orgs/:orgId/meeting-accounts/:connectionId/sign-in) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.stop` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/arriving-meetings/choices/:choiceId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
 | `specs.attachments.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/attachments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.attachments.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/attachments) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.attachments.delete` (DELETE /api/v1/orgs/:orgId/attachments/:attachmentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1797,6 +1805,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.signing.get` (GET /api/v1/orgs/:orgId/studio/signing) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.signing.setKey` (POST /api/v1/orgs/:orgId/studio/signing/key) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.signing.update` (PATCH /api/v1/orgs/:orgId/studio/signing) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.skills.change` (PATCH /api/v1/orgs/:orgId/studio/skills/:textId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
+| `studio.skills.create` (POST /api/v1/orgs/:orgId/studio/skills) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
+| `studio.skills.decide` (POST /api/v1/orgs/:orgId/studio/skills/:textId/versions/:version/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
+| `studio.skills.file` (GET /api/v1/orgs/:orgId/studio/skills/:textId/versions/:version/file) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
+| `studio.skills.get` (GET /api/v1/orgs/:orgId/studio/skills/:textId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
+| `studio.skills.list` (GET /api/v1/orgs/:orgId/studio/skills) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
+| `studio.skills.look` (POST /api/v1/orgs/:orgId/studio/skills/look) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
+| `studio.skills.write` (POST /api/v1/orgs/:orgId/studio/skills/:textId/versions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
 | `studio.store.bringBack` (POST /api/v1/orgs/:orgId/studio/store/:entryId/bring-back) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
 | `studio.store.compare` (GET /api/v1/orgs/:orgId/studio/store/:entryId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
 | `studio.store.decide` (POST /api/v1/orgs/:orgId/studio/store/:entryId/versions/:number/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
@@ -2155,6 +2171,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.registry.note` | request | 512 KiB | — | 413 `payload_too_large` | LIB-1 |
 | A request body of `studio.registry.readCard` | request | 512 KiB | — | 413 `payload_too_large` | LIB-1 |
 | A request body of `studio.releases.addReport` | request | 15 MiB | — | 413 `payload_too_large` | STU-8 |
+| A request body of `studio.skills.create` | request | 16 MiB | — | 413 `payload_too_large` | LIB-2 |
+| A request body of `studio.skills.write` | request | 16 MiB | — | 413 `payload_too_large` | LIB-2 |
 | A request body of `studio.tests.keepPast` | request | 15 MiB | — | 413 `payload_too_large` | EVL-4 |
 | A request body of `studio.tests.lookPast` | request | 15 MiB | — | 413 `payload_too_large` | EVL-4 |
 | A request body of `studio.tries.say` | request | 1 MiB | — | 413 `payload_too_large` | STU-10 |
@@ -2343,7 +2361,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Decisions of a meeting that are suggested at once | request | 100 | — | 400 `validation_failed` | KNW-4 |
 | Words changed at once; what a person says about how rules are written | request | 20; 2,000 characters | — | 400 `validation_failed` | OLD-6 |
 | Changes of words under way; changes of a project that are kept | project | 1; 50 | — | 409 `conflict` (`details.reason`: `other_change`); the oldest that are over go | OLD-6 |
-| Rules in one publishing of an old system; areas that it names | request | 100,000; 5,000 | — | 422 `limit_reached` (`details.limit`: `old_system_file_rules`); 400 `validation_failed` | OLD-7 |
+| Rules in one publishing of an old system; areas that it names | request | 30,000; 5,000 | — | 422 `limit_reached` (`details.limit`: `old_system_file_rules`); 400 `validation_failed` | OLD-7 |
 | Publishings of an old system that are kept; their files | system | 100; 30 days | — | the oldest goes; the files are deleted (`specs.old_system_files.sweep`) | OLD-7 |
 | Making the files of an old system | publishing | 5 min and 1,536 MB of memory, and for each 4,000 rules of its PDF as for any PDF, in processes of their own, one publishing at a time | — | it fails with `too_large` | OLD-7 |
 | The trial of a change of words, before anybody names an amount | change | 10 texts, US$1 | — | the change makes a break (`budget`) | OLD-6 |
@@ -3119,6 +3137,12 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Shared texts | organisation | 100 | — | 422 `limit_reached` (`details.limit`: `studio_texts`) | #1771 |
 | Characters of a shared text, and of the words that say when to read it | text | 50,000 and 2,000 | — | 400 `validation_failed` | #1771 |
 | Versions of a shared text that are kept | text | 30 | — | the oldest one goes, but none that a project has | #1771 |
+| Skills in the library, the shared texts among them, with the switch `studio.gaps.lib` | organisation | 1,000 | — | 422 `limit_reached` (`details.limit`: `studio_texts`) | LIB-2 |
+| Files of a skill with its text, what they have together, and one of them | version | 201, 10 MiB and 1 MiB | — | 400 `validation_failed`, with the file and the reason | LIB-2 |
+| Files of all skills in all versions that are kept | organisation | 1 GiB | — | 422 `limit_reached` (`details.limit`: `studio_skill_bytes`) | LIB-2 |
+| Projects that a skill names, when it is not for everybody | skill | 500 | — | 400 `validation_failed` | LIB-2 |
+| Skills that a look into a repository shows, and the files and bytes that it reads | request | 100; 600 and 40 MiB | — | the page says that there are more | LIB-2 |
+| What a person sends as a skill, its files as Base64 | request | 16 MiB | — | 413 `payload_too_large` | LIB-2 |
 | People and groups that a project names | project | 1,000 | — | 422 `limit_reached` (`details.limit`: `studio_access_entries`) | ORG-1 |
 | Groups that an organisation makes, and people in one of them | organisation; group | 500; 5,000 | — | 422 `limit_reached` (`details.limit`: `org_groups` or `org_group_people`) | ORG-1 |
 | Characters of the name of a group, of the words about it, and of the reason to let oneself into a project | request | 100, 500 and 200 | — | 400 `validation_failed` | ORG-1 |

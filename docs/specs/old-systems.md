@@ -70,7 +70,7 @@ such as Java there are no programs in that sense, only files and lines.
 ## Starting the steps
 
 When one step ends, the page offers the next one, with what it will cost. **No step that costs money starts by itself**, unless somebody
-who manages the project says **Go on by yourself up to $…** Then:
+who manages the project presses **Go on by itself…** and says what all steps together may cost. Then:
 
 - The steps start one after the other: the sorting, the recovery run and, once people have created the proposed documents and accepted or declined
   their text, the check of the rules that no run checked yet, and the comparison with the handbook.

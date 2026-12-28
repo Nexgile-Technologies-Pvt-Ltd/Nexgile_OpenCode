@@ -12,7 +12,7 @@ kind of the connection    call
 ``http``                  ``call.http``
 ``mcp``                   ``call.tool``, and for a read ``call.resource`` or ``call.prompt``
 ``a2a``                   ``call.skill``
-``sql``                   ``call.table`` or ``call.query``, for a read
+``sql``                   ``call.table`` or ``call.query``, for a read, and :func:`nexgile_adk.ask_tables` for questions
 ``servicenow``            ``call.table`` for a read, ``call.create`` or ``call.update`` for an action
 ``sharepoint``            ``call.search``, for a read
 ``documents``             ``call.search`` or ``call.facts``, for a read

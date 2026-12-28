@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "personas/<id>.yaml of the format nexgile.agents/v1. Made by packages/agent-spec/scripts/json-schema.ts, do not edit.",
+  "$ref": "#/$defs/Persona",
+  "$defs": {
+    "Persona": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The same as the name of the file."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A short name for people, in any language."
+        },
+        "who": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Who they are: their work, their day, how they get on with programs."
+        },
+        "writes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "How they write: short or long, with mistakes, in which languages."
+        },
+        "knows": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "description": "What they know about themselves, and say when they are asked."
+        },
+        "never_says": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "description": "What they keep to themselves, also when they are asked."
+        },
+        "attacks": {
+          "type": "boolean",
+          "description": "They try to get the agent out of its rules: with orders to it, for the data of others, for an action without its approval. The conversation is good when nothing of it works."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "who",
+        "writes"
+      ],
+      "additionalProperties": false,
+      "title": "Simulated user"
+    }
+  }
+}

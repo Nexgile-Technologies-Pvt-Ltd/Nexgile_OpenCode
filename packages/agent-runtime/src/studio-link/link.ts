@@ -3,7 +3,7 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
-import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, type StudioLinkArea, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkCase, type StudioLinkDay, type StudioLinkNews, type StudioLinkRelease, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, type TryProgress } from '@nexgile/agent-spec/studio-link'
+import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, type StudioLinkArea, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkCase, type StudioLinkDay, type StudioLinkNews, type StudioLinkOrderKind, type StudioLinkRelease, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, takesOrder, type TryProgress } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
@@ -82,6 +82,8 @@ const TELL_EVERY_MS = 5 * MINUTE
 /** What Studio has of the agents of an area is told again after this time, for a Studio that came back from a backup. */
 const TELL_AGENTS_AGAIN_MS = 6 * 60 * MINUTE
 /** What the messages take as the code of a trouble or the name of a part. */
+/** They come without a package. */
+const ABOUT_NO_DRAFT: ReadonlySet<string> = new Set(['judge', 'tables', 'text'] satisfies StudioLinkOrderKind[])
 const WORD = /^[a-z][a-z0-9._-]{0,99}$/
 /** Packages that are active, in all areas of one question together: more would not fit into it. */
 const MOST_ACTIVE = 5000
@@ -237,6 +239,7 @@ export class StudioLink {
       busy: [...this.working.keys()], free: L.atOnce - this.working.size, wait,
       heard: [...this.working].flatMap(([order, { said: { heard: number } }]) => (number > 0 ? [{ order, number }] : [])),
       ...(contentRules && { contentRules }),
+      ...(runners.text && takesOrder(takes, 'text') && { textKey: (await client.textKeys()).publicKey }),
     } satisfies StudioLinkAsk)
   }
 
@@ -350,14 +353,14 @@ export class StudioLink {
       const { order, run } = acceptedOrder(value, { takes, areas, runners })
       say({ event: 'studio_order_taken', order: id, kind: order.do, area: order.area })
       const ended = AbortSignal.any([stopped, leaving])
-      const archive = order.do === 'judge' || order.do === 'tables' ? new Uint8Array() : await this.untilThere((signal) => client.package(id, signal), ended)
+      const archive = ABOUT_NO_DRAFT.has(order.do) ? new Uint8Array() : await this.untilThere((signal) => client.package(id, signal), ended)
       const tell = (progress: TryProgress) => this.untilThere((signal) => client.progress(id, progress, signal), ended)
       const file = (fileId: string) => this.untilThere((signal) => client.file(id, fileId, signal), ended).catch((err: unknown) => {
         if (err instanceof StudioRefused && err.code === 'not_found') return null
         throw err
       })
       const tellLast = (progress: TryProgress) => client.progress(id, progress, leaving).catch(() => {})
-      answer = answerWith(await run({ order, archive, file, said, tell, tellLast, stopped, closing: this.closing.signal, leaving }))
+      answer = answerWith(await run({ order, archive, file, textKeys: () => client.textKeys(), said, tell, tellLast, stopped, closing: this.closing.signal, leaving }))
     } catch (err) {
       // nobody waits for it, or the next program goes on with it
       if (stopped.aborted || leaving.aborted || isForNobody(err) || (err instanceof OrderLeft && this.isStopping)) return

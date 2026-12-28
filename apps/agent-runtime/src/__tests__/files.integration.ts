@@ -72,7 +72,7 @@ describe('a file comes in', () => {
     const { status, body } = await handIn(shop, bytes, 'Rechnung „Müller“.exe')
     expect([status, body]).toEqual([201, {
       id: expect.stringMatching(/^file-[0-9a-f-]{36}$/), name: 'Rechnung „Müller“.exe', type: 'application/pdf', size: bytes.length, received: bytes.length, state: 'ready', digest: sha256(bytes), problem: null, hasPassword: false,
-      lookedBy: 'ClamAV', givenBy: 'builder of finance', addedAt: expect.any(String), until: expect.any(String), question: null, run: null, read: null, recognised: null, madeBy: null, hasPictures: true,
+      lookedBy: 'ClamAV', givenBy: 'builder of finance', addedAt: expect.any(String), until: expect.any(String), question: null, run: null, read: null, recognised: null, madeBy: null, hasPictures: true, written: null,
     }])
     expect(Buffer.from(scanner.seen.at(-1)!).equals(Buffer.from(bytes))).toBe(true)
     // a day later it is gone
@@ -205,7 +205,7 @@ describe('a run begins with files', () => {
     const id = await askApproval(program, { run: inner, role, standIn: `${role}-head` })
     const approval = async (caller: TestCaller) => (await call(program, caller, 'GET', `${AREA}/approvals/${id}`)).body
     expect([await seen(lena), await seen(head), await seen(other)]).toEqual([[200, 200], [404, 404], [404, 404]])
-    expect((await approval(lena)).files).toEqual([{ id: file.id, name: 'invoice.pdf', type: 'application/pdf', size: file.size, givenBy: 'Clara', lookedBy: 'ClamAV', read: null, recognised: null, madeBy: null, hasPictures: true }])
+    expect((await approval(lena)).files).toEqual([{ id: file.id, name: 'invoice.pdf', type: 'application/pdf', size: file.size, givenBy: 'Clara', lookedBy: 'ClamAV', read: null, recognised: null, madeBy: null, version: null, newer: null, holds: null, hasPictures: true }])
     expect([(await approval(head)).values, (await approval(head)).files]).toEqual(['not_yet', []])
     const nora = await addPerson(program, 'Nora', { finance: [`${role}-self`] })
     const ofItself = await askApproval(program, { run: body.runId, role: `${role}-self` })

@@ -132,6 +132,28 @@ test('two keys of one user: the new one that Snowflake does not know yet, both, 
   }
 }, 60_000)
 
+test('an answer whose list of parts is shorter than its number of rows is none', async () => {
+  const shop = await openSnowflakeShop(fake)
+  let isShort = false
+  const connector = createSqlConnector({
+    connectionOf: () => Promise.resolve(shop.connections.warehouse!),
+    fetch: async (input, init) => {
+      const response = await fetch(input, init)
+      const text = await response.text()
+      const cut = isShort ? text.replace(/"numRows":(\d+)/, (_, count) => `"numRows":${Number(count) + 1}`) : text
+      return new Response(cut, { status: response.status, headers: response.headers })
+    },
+  })
+  try {
+    expect(await connector.read(callOf(BY_ID, { id: 'r-1' }))).toMatchObject({ kind: 'done' })
+    isShort = true
+    expect(await connector.read(callOf(BY_ID, { id: 'r-1' }))).toMatchObject({ kind: 'not_known', code: 'connection_lost', message: expect.stringContaining('is missing') })
+  } finally {
+    connector.close()
+    await shop.close()
+  }
+}, 60_000)
+
 /** https://docs.snowflake.com/en/user-guide/oauth-ext-overview: a service of the company gives the token, and the scope of it names the role. */
 describe('a token of the sign-in service of the company', () => {
   let own: Awaited<ReturnType<typeof startWarehouse.snowflake>>

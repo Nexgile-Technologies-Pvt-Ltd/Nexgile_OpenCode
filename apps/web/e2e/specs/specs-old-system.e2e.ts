@@ -84,7 +84,7 @@ test('OLD-1: from the first visit to the question what sorting costs, by keyboar
   // nothing to read yet: who may connect a repository has one way on, a reader has none
   await openShown(owner, team, url, owner.locator('[data-empty-ways]'))
   await expect(owner.locator('[data-empty-ways]')).toContainText(w('first.text'))
-  await expect(owner.locator('[data-empty-ways]').getByRole('link', { name: w('first.connect') })).toHaveAttribute('href', new RegExp(`${KEY}/settings/repositories$`))
+  await expect(owner.locator('[data-empty-ways]').getByRole('link', { name: w('first.connect') })).toHaveAttribute('href', new RegExp(`${KEY}/settings/repositories\\?for=old-system$`))
   // code that is in no repository has a way of its own, to the button that takes its files
   await owner.locator('[data-empty-ways]').getByRole('button', { name: w('first.upload') }).focus()
   await owner.keyboard.press('Enter')

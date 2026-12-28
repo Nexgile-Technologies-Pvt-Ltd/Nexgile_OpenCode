@@ -1,7 +1,7 @@
 /**
  * WEB-07 step 6's Secrets on the local stack, in Chromium, Firefox and WebKit:
  *
- * - Owners and admins see Secrets after Git. Adding `DEPLOY_TOKEN` answers 201 and the table shows its kind and the
+ * - Owners and admins see Secrets among the pages about security. Adding `DEPLOY_TOKEN` answers 201 and the table shows its kind and the
  *   last four characters. Afterwards the value is nowhere: not in the page, its storage, IndexedDB or the Cache API,
  *   not in a request URL or response body (only the one `PUT` body carries it), not in a crash report, not in the
  *   platform-api log written during the test.
@@ -109,7 +109,7 @@ async function secretAudit(org: TestOrg, extra: { targetId?: string } = {}): Pro
   return asOwner(org, async client => [...(await client.call('audit.list', { params: { orgId: org.id }, query: { action: 'secret.*', limit: 100, ...extra } })).items])
 }
 
-test('owner: Secrets after Git; DEPLOY_TOKEN added with its hint; the value is nowhere afterwards, not even in a crash report', async ({ page, org, consoleGuard }) => {
+test('owner: Secrets among the pages about security; DEPLOY_TOKEN added with its hint; the value is nowhere afterwards, not even in a crash report', async ({ page, org, consoleGuard }) => {
   // The browser reports the 500 the test answers for the crash report
   consoleGuard.allow(/status of 500/)
   const value = secretValue()
@@ -120,22 +120,15 @@ test('owner: Secrets after Git; DEPLOY_TOKEN added with its hint; the value is n
 
   await page.goto(`/o/${org.slug}/settings/general`)
   const nav = page.getByRole('navigation', { name: en('web.settings.navLabel') })
-  // Secrets comes after Git; WEB-17's AI, WEB-16's Network access, PLT-18's Single sign-on, WEB-18's pages and SAG-02's
-  // and SAG-04's pages follow it with SRC-2's Connections and DRD-14's Files nobody can read between them (OPS-07's Data
-  // comes after General, SGN-10's Guests after Members, and Setup before all of them)
+  // The pages stand in groups (settings/registry.ts): the organisation, its people, workspaces and agents, documents, security with Secrets first, usage
+  const settings = (...ids: string[]) => ids.map(id => en(`web.settings.${id}.title`))
   await expect(nav.getByRole('link')).toHaveText([
-    en('web.setup.title'),
-    en('web.settings.general.title'),
-    en('web.privacy.org.title'),
-    en('web.settings.members.title'),
-    en('web.settings.guests.title'),
-    ...['workspaces', 'git', 'secrets', 'ai', 'network'].map(id => en(`web.settings.${id}.title`)),
-    en('web.sso.title'),
-    ...['apiTokens', 'usage', 'billing', 'audit', 'activity'].map(id => en(`web.settings.${id}.title`)),
-    en('specs.knowledge.org.title'),
-    en('web.settings.connections.title'),
-    en('web.settings.unreadFiles.title'),
-    en('specs.automations.org.title'),
+    en('web.setup.title'), ...settings('general'), en('web.privacy.org.title'),
+    ...settings('members', 'guests'), en('web.sso.title'),
+    ...settings('workspaces', 'git', 'ai'), en('specs.automations.org.title'),
+    en('specs.knowledge.org.title'), ...settings('connections', 'unreadFiles'),
+    ...settings('secrets', 'network', 'apiTokens', 'audit'),
+    ...settings('usage', 'billing', 'activity'),
   ])
   await nav.getByRole('link', { name: en('web.settings.secrets.title') }).click()
   await expect(page).toHaveURL(`${stack.web}${secretsPage(org)}`)

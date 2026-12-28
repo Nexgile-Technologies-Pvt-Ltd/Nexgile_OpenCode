@@ -65,7 +65,7 @@ export class LiveAnswer implements ModelWatch {
     private readonly parts: {
       reader: AnswerReader
       content: ContentChecks
-      scope: Pick<RunScope, 'areaId' | 'caseId'>
+      scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>
       sources: Sources
       /** What the agent has said before in this answer, before it used its tools. */
       before: string
@@ -142,16 +142,16 @@ export class LiveAnswer implements ModelWatch {
   }
 
   private async look(): Promise<void> {
-    const { reader, content, scope: { areaId, caseId }, sources, before } = this.parts
+    const { reader, content, scope: { areaId, caseId, runId }, sources, before } = this.parts
     const { text: read, sources: named } = sources.readBeginning(before + this.raw.trimStart())
-    const to = content.settledTo ? await content.settledTo(areaId, read) : null
+    const to = content.settledTo ? await content.settledTo({ areaId, caseId, about: { run: runId } }, read) : null
     if (to === null) {
       this.isHeld = true
       return
     }
     // what is settled stays so
     if (to <= Math.max(this.settled, this.earlier)) return
-    const { value, verdict } = await content.check({ areaId, caseId, place: 'to_system', value: read.slice(0, to), forPerson: true, isBeginning: true })
+    const { value, verdict } = await content.check({ areaId, caseId, place: 'to_system', value: read.slice(0, to), forPerson: true, isBeginning: true, about: { run: runId } })
     if (verdict !== 'pass') {
       // the model hears of it at the end, and writes another answer
       this.isHeld = true

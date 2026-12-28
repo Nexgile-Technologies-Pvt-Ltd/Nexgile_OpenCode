@@ -1,0 +1,13 @@
+id: average-order
+title: Average order
+description: What an order is worth on average. An order that was cancelled does not count.
+object: order
+formula: average(net_amount)
+unit: EUR
+day: order_day
+where: state != "cancelled"
+known: { from: 2026-01-01, to: 2026-12-31, is: "1486.38" }
+state: approved
+source: { kind: person, ref: The head of finance }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

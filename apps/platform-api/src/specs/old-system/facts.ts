@@ -4,7 +4,7 @@
  * stand all the same (a savepoint for each).
  */
 import type { OrgTx } from '@nexgile/db'
-import { OLD_SYSTEM_LIMITS, type FlagKey, type OldSystemStep, type OldSystemStepName, type OldSystemStepOf } from '@nexgile/platform-client'
+import { OLD_SYSTEM_LIMITS, type FlagKey, type OldSystem, type OldSystemStep, type OldSystemStepName, type OldSystemStepOf } from '@nexgile/platform-client'
 import type { Logger } from '../../observability/logger.ts'
 import { CODE_SORTS_FLAG } from '../code-sorts/events.ts'
 import { numbersOf } from '../code-sorts/service.ts'
@@ -16,6 +16,7 @@ import { comparisonNumbers } from '../old-specs/service.ts'
 import { readPlan, type PlanRow } from '../old-specs/store.ts'
 import { OLD_SYSTEM_FILES_FLAG } from '../old-system-files/events.ts'
 import { publishedOf } from '../old-system-files/store.ts'
+import { peopleOf } from '../parity/reads.ts'
 import { RECOVERY_FLAG, runList } from '../recovery/service.ts'
 import { readActiveRun, readRepositories, readRun, type RunRow } from '../recovery/store.ts'
 import { sumDocuments } from '../recovery/work-store.ts'
@@ -52,6 +53,12 @@ export interface SystemFacts {
   /** What the steps that cost money by themselves cost until now, and the second looks. */
   paidUsd: number
   looksUsd: number
+}
+
+/** A person as the page of the old system names them; null for one whose account is gone. */
+export function personOf(people: Awaited<ReturnType<typeof peopleOf>>, id: string | null): OldSystem['createdBy'] {
+  const p = people(id)
+  return p ? { id: p.id, name: p.name?.slice(0, 200) ?? null } : null
 }
 
 export const stepsOf = (s: Steps): OldSystemStep[] => [s.read, s.sort, s.write, s.check, s.compare, s.experts, s.publish]
@@ -131,7 +138,7 @@ export async function factsOf(env: FactsEnv, tx: OrgTx, system: SystemRow): Prom
       isOn: isOn(RECOVERY_FLAG),
       rules,
       features: withRules.length,
-      run: run && { id: run.id, state: run.state, pause: run.pause, areas: { all: areas!.waiting + areas!.running + areas!.done + areas!.failed, done: areas!.done, failed: areas!.failed }, toReview: (await sumDocuments(tx, run.id, isOver)).toReview.documents },
+      run: run && { id: run.id, state: run.state, pause: run.pause, areas: { all: areas!.waiting + areas!.running + areas!.done + areas!.failed, done: areas!.done, failed: areas!.failed }, toReview: (await sumDocuments(tx, run.id, isOver)).toReview.documents, startedBy: personOf(await peopleOf(tx, [run.startedBy]), run.startedBy) },
       toAccept: await textsToAccept(tx, run?.id ?? null),
     })
   })

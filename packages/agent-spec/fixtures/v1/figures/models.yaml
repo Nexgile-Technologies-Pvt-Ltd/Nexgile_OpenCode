@@ -1,0 +1,3 @@
+models:
+  main:
+    description: Puts questions of people into queries, and says what came out.

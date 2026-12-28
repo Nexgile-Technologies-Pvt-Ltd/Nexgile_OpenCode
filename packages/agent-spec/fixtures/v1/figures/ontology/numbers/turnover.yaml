@@ -1,0 +1,14 @@
+id: turnover
+title: Turnover
+description: What customers pay for their orders, without tax. An order that was cancelled does not count.
+object: order
+formula: sum(net_amount)
+unit: EUR
+day: order_day
+where: state != "cancelled"
+also: [sales, revenue]
+known: { from: 2026-01-01, to: 2026-12-31, is: "683736.19" }
+state: approved
+source: { kind: person, ref: The head of finance }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

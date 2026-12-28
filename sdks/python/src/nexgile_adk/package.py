@@ -11,6 +11,7 @@ from pathlib import Path
 from nexgile_adk import _yaml
 from nexgile_adk._yaml import Json
 from nexgile_adk.checking import Finding, check_files
+from nexgile_adk.content import ContentRules
 from nexgile_adk.errors import WrongPackage
 from nexgile_adk.part import Owner, Part, Place, checked_id, place_of_caller, title_from, written
 from nexgile_adk.resources import SKILL_TEXT, Connection, Document, Model, Policy, Skill, Template, is_of_a_system
@@ -20,7 +21,7 @@ __all__ = ["AgentPackage", "Built", "agent_package", "build"]
 
 FORMAT = "nexgile.agents/v1"
 HEAD = "agent-package.yaml"
-_KINDS = ("agents/", "workflows/", "ontology/objects/", "ontology/links/", "ontology/numbers/", "ontology/reads/", "ontology/rules/", "ontology/actions/", "policies/", "skills/", "templates/", "documents/", "facts/", "tests/", "judges/", "scripts/")  # fmt: skip
+_KINDS = ("agents/", "workflows/", "ontology/objects/", "ontology/links/", "ontology/numbers/", "ontology/reads/", "ontology/rules/", "ontology/actions/", "policies/", "skills/", "templates/", "documents/", "facts/", "tests/", "judges/", "personas/", "wishes/", "scripts/")  # fmt: skip
 # those that are no YAML
 _FILES = {"skills/": "*/**/*", "templates/": "*.*", "policies/": "*.cedar", "documents/": "*.md", "scripts/": "*.*"}
 
@@ -35,7 +36,14 @@ class AgentPackage:
 
 
 def agent_package(
-    name: str, *, version: str, title: str | None = None, description: str, owner: Owner, parts: Iterable[Part]
+    name: str,
+    *,
+    version: str,
+    title: str | None = None,
+    description: str,
+    owner: Owner,
+    parts: Iterable[Part],
+    content_rules: ContentRules | None = None,
 ) -> AgentPackage:
     """A package of agents.
 
@@ -48,6 +56,8 @@ def agent_package(
 
     What a part uses comes with it: the agents and actions of a workflow, their reads, objects, connections and models. So ``parts`` needs only
     what nothing else names: the workflows, the policies and the tests. A part that is named by its id is not found this way.
+
+    ``content_rules``: what the content checks do more for the runs of this package, see `nexgile_adk.content`.
     """
     head = written(
         format=FORMAT,
@@ -56,6 +66,7 @@ def agent_package(
         title=title_from(name, title),
         description=description,
         owner=owner,
+        content_rules=content_rules and content_rules.value,
     )
     return AgentPackage(head, tuple(parts), place_of_caller())
 

@@ -7,7 +7,7 @@ import { characterCount, rangeOfScale, type JudgeScale } from '@nexgile/agent-sp
 import type { JsonSchema, Validator } from '@earendil-works/pi-schema'
 import { compileSchema, readAnswer } from '../agent-step/answer.ts'
 import { markAsData } from '../agent-step/data-text.ts'
-import type { ModelClient, ModelMessage } from '../contracts/index.ts'
+import type { Json, ModelClient, ModelMessage, ModelName } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
 import type { Rated, ToRate } from './types.ts'
 
@@ -21,7 +21,7 @@ export const INSTRUCTIONS = `You judge what another program wrote. You get a que
 - Answer with one JSON value and no other text.`
 
 /** Long enough for a model that thinks before it answers. */
-const MOST_TOKENS = 2_000
+export const MOST_TOKENS = 2_000
 /** A result outside the scale is asked for once more. */
 const TRIES = 2
 /** What a model that judges gets at most, in characters. More of it, and nobody could say what was left out of the judgement. */
@@ -110,51 +110,68 @@ const ownModel = (role: string, model: string): Extract<Rated, { kind: 'none' }>
   message: `The model that judges ("${role}") is ${model}, and it wrote this answer too. Give the role another model in the settings, or write "own_model: allowed" into the judge.`,
 })
 
-/** One judgement. The same request twice asks a model twice: whoever keeps results keeps this one. */
-export async function rate(input: ToRate, { models, areaId, modelOf }: RateOptions, signal: AbortSignal): Promise<Rated> {
+/** What a judge asks its model, or the result that needs none. `chosen`: the exact name of the model, or null when nobody knows it before the call. */
+export type Question = { kind: 'ask'; text: string; schema: JsonSchema; validator: Validator; /** Of an answer that fits. */ resultIn(value: Json): { result: number; reason: string } }
+export function questionOf(input: ToRate, chosen: string | null): Question | Rated {
   const { judge, answer, writers } = input
-  const { scale, role, goodFrom, mayBeWriter } = judge
+  const { scale, role, mayBeWriter } = judge
   const { least, most } = rangeOfScale(scale)
   if (textOf(answer).trim() === '') return { kind: 'rated', result: judge.empty === 'best' ? most : least, reason: 'There is no text.', asked: 0, costUsd: '0' }
-  const chosen = modelOf?.(role) ?? null
   if (!mayBeWriter && chosen !== null && sameModel(writers, chosen)) return ownModel(role, chosen)
   const text = textFor(input)
   const size = characterCount(text)
   if (size > MOST_TO_JUDGE) return { kind: 'none', code: 'judge_too_long', message: `There are ${size} characters to look at, and a judge gets at most ${MOST_TO_JUDGE}. Let it look at one field with "of", or at less with "sees".`, asked: 0, costUsd: '0' }
-
-  const form = formFor(scale)
-  const once = async (): Promise<Rated> => {
-    const messages: ModelMessage[] = [{ role: 'user', text }]
-    const costs: string[] = []
-    for (let asked = 1; ; asked++) {
-      const said = await models.call({ areaId, releaseDigest: '', role, instructions: INSTRUCTIONS, messages, tools: [], maxOutputTokens: MOST_TOKENS, ...(input.labels?.length && { labels: input.labels }) }, signal)
-      costs.push(said.costUsd ?? '0')
-      const none = (code: string, message: string): Rated => ({ kind: 'none', code, message, asked, costUsd: sum(costs) })
-      if (said.kind === 'failed') return none(said.code === 'not_set_up' ? 'no_judge' : said.code === 'too_long' ? 'judge_too_long' : 'judge_away', `The model that judges ("${role}") did not answer. ${said.message}`)
-      // a reserve can have answered in its place
-      if (!mayBeWriter && sameModel(writers, said.model.model, said.model.version)) return { ...ownModel(role, said.model.model), asked, costUsd: sum(costs) }
-      const found = readAnswer(said.message.text, form.validator)
-      if (found.ok) {
-        const { reason } = found.value as { reason: string }
-        const { result, more } = form.read(found.value as never)
-        return { kind: 'rated', result, reason: cut([sentence(reason), ...(more === undefined ? [] : [more])].join(' ')), asked, costUsd: sum(costs) }
-      }
-      if (asked === TRIES) return none('judge_unclear', `The model that judges ("${role}") gave no result on the scale, also not when it was asked once more. ${found.message}`)
-      messages.push(said.message, { role: 'user', text: found.message })
-    }
+  const { schema, validator, read } = formFor(scale)
+  const resultIn = (value: Json) => {
+    const { result, more } = read(value as never)
+    return { result, reason: shortReason([sentence((value as { reason: string }).reason), ...(more === undefined ? [] : [more])].join(' ')) }
   }
+  return { kind: 'ask', text, schema, validator, resultIn }
+}
 
-  const all = await Promise.all(Array.from({ length: judge.judges }, once))
+/** A reserve can have answered in the place of the model that judges. Null: another model than the writers. */
+export const whyOwnModel = ({ judge: { role, mayBeWriter }, writers }: ToRate, { model, version }: ModelName): Extract<Rated, { kind: 'none' }> | null =>
+  !mayBeWriter && sameModel(writers, model, version) ? ownModel(role, model) : null
+
+/** One result out of as many as the judge wants, and a third one when two differ. `sideBySide`: how several are asked at once. */
+export async function rateTogether({ scale, goodFrom, judges }: ModelJudge, once: (nth: number) => Promise<Rated>, sideBySide: (all: ReadonlyArray<() => Promise<Rated>>) => Promise<Rated[]>): Promise<Rated> {
+  const all = await sideBySide(Array.from({ length: judges }, (_, index) => () => once(index + 1)))
   const agree = all.length < 2 || all.some(({ kind }) => kind === 'none') || judgedAlike(scale, goodFrom, resultOf(all[0]!), resultOf(all[1]!))
-  if (!agree) all.push(await once())
+  if (!agree) all.push(await once(all.length + 1))
   const spent = { asked: all.reduce((count, one) => count + one.asked, 0), costUsd: sum(all.map(({ costUsd }) => costUsd)) }
   const none = all.find((one) => one.kind === 'none')
   if (none) return { ...none, ...spent }
   const result = middleOf(all.map(resultOf))
   const { reason } = all.find((one) => resultOf(one) === result) as Extract<Rated, { kind: 'rated' }>
-  return { kind: 'rated', result, reason: agree ? reason : cut(`${reason} Three judged it: ${all.map((one) => sayResult(scale, resultOf(one))).join(', ')}.`), ...spent }
+  return { kind: 'rated', result, reason: agree ? reason : shortReason(`${reason} Three judged it: ${all.map((one) => sayResult(scale, resultOf(one))).join(', ')}.`), ...spent }
+}
+
+/** One judgement. The same request twice asks a model twice: whoever keeps results keeps this one. */
+export async function rate(input: ToRate, { models, areaId, modelOf }: RateOptions, signal: AbortSignal): Promise<Rated> {
+  const { judge, labels } = input
+  const { role } = judge
+  const question = questionOf(input, modelOf?.(role) ?? null)
+  if (question.kind !== 'ask') return question
+  const once = async (): Promise<Rated> => {
+    const messages: ModelMessage[] = [{ role: 'user', text: question.text }]
+    const costs: string[] = []
+    for (let asked = 1; ; asked++) {
+      const said = await models.call({ areaId, releaseDigest: '', role, instructions: INSTRUCTIONS, messages, tools: [], maxOutputTokens: MOST_TOKENS, ...(labels?.length && { labels }) }, signal)
+      costs.push(said.costUsd ?? '0')
+      const none = (code: string, message: string): Rated => ({ kind: 'none', code, message, asked, costUsd: sum(costs) })
+      if (said.kind === 'failed') return none(said.code === 'not_set_up' ? 'no_judge' : said.code === 'too_long' ? 'judge_too_long' : 'judge_away', `The model that judges ("${role}") did not answer. ${said.message}`)
+      const own = whyOwnModel(input, said.model)
+      if (own) return { ...own, asked, costUsd: sum(costs) }
+      const found = readAnswer(said.message.text, question.validator)
+      if (found.ok) return { kind: 'rated', ...question.resultIn(found.value), asked, costUsd: sum(costs) }
+      if (asked === TRIES) return none('judge_unclear', `The model that judges ("${role}") gave no result on the scale, also not when it was asked once more. ${found.message}`)
+      messages.push(said.message, { role: 'user', text: found.message })
+    }
+  }
+  return rateTogether(judge, once, (all) => Promise.all(all.map((one) => one())))
 }
 
 const resultOf = (one: Rated): number => (one as Extract<Rated, { kind: 'rated' }>).result
 const sentence = (text: string): string => (/[.!?…]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`)
-const cut = (text: string): string => (text.length <= LONGEST_REASON ? text : `${text.slice(0, LONGEST_REASON - 1).toWellFormed()}…`)
+/** A reason as the record and the pages keep it. */
+export const shortReason = (text: string): string => (text.length <= LONGEST_REASON ? text : `${text.slice(0, LONGEST_REASON - 1).toWellFormed()}…`)

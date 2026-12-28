@@ -320,9 +320,9 @@
     .agent-drawer-seated [data-chat-dock] { position: static; }
   }
 
-  /* what gets the focus is not left under the box */
-  [data-chat-column]:has(.chat-dock) > :not([data-chat-dock]) :is(a, button, summary, input, textarea, select, [tabindex]) {
-    scroll-margin-block-end: 18rem;
+  /* what gets the focus is not left under the box, in the chat and in the list of the chats (useDockSpace) */
+  [data-agent-drawer-body]:has(.chat-dock) :is(a, button, summary, input, textarea, select, [tabindex]):not([data-chat-dock] *) {
+    scroll-margin-block-end: var(--chat-dock-space, 18rem);
   }
 }
 
@@ -369,7 +369,7 @@
   grid-column: 2 / -1;
 }
 
-[data-agent-drawer] [data-chat-actions]:has(input[data-chat-plan-first-switch]):not(:has(select[data-chat-model])) [data-chat-send] {
+[data-agent-drawer] [data-chat-actions]:has(input[data-chat-plan-first-switch]):not(:has(select[data-chat-model], select[data-chat-model-wait])) [data-chat-send] {
   grid-row: 2;
 }
 

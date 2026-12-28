@@ -6,8 +6,10 @@
 
 import type { Json } from '../contracts/index.ts'
 import { calculateRules } from './calculate-step.ts'
+import { type WritingTools, writingRules } from './write-step.ts'
 import { markAsData } from './data-text.ts'
 import type { RuleStanding } from './own-tools.ts'
+import type { Draft } from './types.ts'
 
 /** An approved entry of the business map that the agent needs, as text for the model. */
 export interface KnowledgeEntry {
@@ -60,11 +62,15 @@ export interface PromptParts {
   skills: ReadonlyArray<{ name: string; description: string }>
   /** The name of the tool that reads the text of a skill. */
   skillTool: string
+  /** The name of the tool that starts a program of a skill, or null when none has one. */
+  programTool?: string | null
   writtenNames: readonly WrittenName[]
   /** The names of the tools of its memory, whose memory it is, and what it keeps. */
   remembers?: { recall: string; remember: string; about: string | null; what: string }
   /** The name of the tool that runs its programs. */
   calculates?: string
+  /** The names of the tools that write files. */
+  writing?: WritingTools
   /** Some of its tools are other agents. */
   hasHelpers?: boolean
   /** It answers a person in a conversation, in words. */
@@ -74,6 +80,7 @@ export interface PromptParts {
   documents: readonly SourceText[]
   /** What lies in the folder of its programs, marked as data. */
   folder?: string | null
+  draft?: Draft
 }
 
 const DATA_RULE =
@@ -109,6 +116,15 @@ const SOURCE_RULE =
   'What a tool has read has a sign, such as "[source 3]". Write the sign behind each fact that you take from there, ' +
   'exactly as you read it. Never make up a sign. What nothing says that you have read, you do not know: then say so.'
 
+/** The names of what an answer gets of those before it. */
+const BEST = 'the best answer so far'
+const SAID = 'what was said about it'
+const DRAFT_RULE =
+  'Your answer is one of several to the same input. Each one is scored, and only the best one is used. When the data ' +
+  `"${BEST}" is there, it was written before to the same input, and "${SAID}" says its score and what was missing. Write a ` +
+  'better one: keep what is good, repair what is missing, and answer with the whole answer. Never speak of the scores, or ' +
+  'of another answer. Who reads yours knows of none.'
+
 const ANSWER_RULE =
   'When your work is finished, answer with one JSON value that fits this JSON Schema, and with no other text:'
 
@@ -119,14 +135,16 @@ export function buildInstructions(parts: PromptParts): string {
   if (objects.length > 0) sections.push(entries('Business objects', objects))
   if (rules.length > 0) sections.push(entries('Business rules that hold', rules))
   if (parts.withheld.length > 0) sections.push(withheldEntries(parts.withheld))
-  if (parts.skills.length > 0) sections.push(knowHow(parts.skills, parts.skillTool))
+  if (parts.skills.length > 0) sections.push(knowHow(parts.skills, parts.skillTool, parts.programTool ?? null))
   if (parts.remembers) sections.push(memoryRules(parts.remembers))
   if (parts.calculates !== undefined) sections.push(calculateRules(parts.calculates, parts.isChat ?? false))
+  if (parts.writing) sections.push(writingRules(parts.writing, parts.isChat ?? false))
   if (parts.writtenNames.length > 0) {
     const names = parts.writtenNames.map(({ written, name }) => `- ${written} is the tool "${name}".`)
     sections.push(`# Names of your tools\n\n${names.join('\n')}`)
   }
   sections.push(`# How you work\n\n- ${DATA_RULE}\n- ${ACTION_RULE}\n- ${SIGN_RULE}${parts.hasHelpers ? `\n- ${HELPER_RULE}` : ''}${parts.isChat ? `\n- ${CHAT_RULE}` : ''}`)
+  if (parts.draft) sections.push(`# Several answers\n\n${DRAFT_RULE}`)
   if (parts.isChat) sections.push(`# Your answer\n\n${CHAT_ANSWER}\n\n${SOURCE_RULE}`)
   else sections.push(`# Your answer\n\n${ANSWER_RULE}\n\n${JSON.stringify(parts.outputSchema, null, 2)}`)
   return sections.filter((section) => section !== '').join('\n\n')
@@ -137,7 +155,14 @@ export function buildFirstMessage(parts: PromptParts): string {
   for (const { id, values } of parts.serverPrompts ?? []) if (hasValues(values)) blocks.push(dataOf(id, values))
   for (const document of parts.documents) blocks.push(markAsData(document.source, document.text))
   if (parts.folder) blocks.push(parts.folder)
+  if (parts.draft) blocks.push(draftWords(parts.draft))
   return blocks.join('\n\n')
+}
+
+/** Comes last: what stands before it is the same for every answer of a round, and a vendor reads that for a part of the price. */
+function draftWords({ number, most, best }: Draft): string {
+  const before = best ? [markAsData(BEST, JSON.stringify(best.answer, null, 2)), markAsData(SAID, `${best.score}. ${best.said}`)] : []
+  return [...before, `This is answer ${number} of at most ${most}. Others are written at the same time: go your own way.`].join('\n\n')
 }
 
 /** What a person writes in a conversation, with the text of the files that came with it. The time is not in the instructions, which stay the same: a vendor reads what is the same as before for a part of the price. */
@@ -169,9 +194,10 @@ function withheldEntries(list: readonly WithheldEntry[]): string {
   return `# Not in use\n\nYour instructions may speak of these. Do not guess what they say, and do not follow them:\n\n${lines.join('\n')}`
 }
 
-function knowHow(skills: PromptParts['skills'], tool: string): string {
+function knowHow(skills: PromptParts['skills'], tool: string, programs: string | null): string {
   const lines = skills.map(({ name, description }) => `- ${name}: ${description}`)
-  return `# Know-how\n\nThe tool "${tool}" gives you the whole text. Read it before you do what it is about:\n\n${lines.join('\n')}`
+  const run = programs === null ? '' : `\n\nWhere a text tells you to run a program of its know-how, use the tool "${programs}", and never guess what the program would give.`
+  return `# Know-how\n\nThe tool "${tool}" gives you the whole text. Read it before you do what it is about:\n\n${lines.join('\n')}${run}`
 }
 
 function memoryRules({ recall, remember, about, what }: NonNullable<PromptParts['remembers']>): string {

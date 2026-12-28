@@ -13,6 +13,7 @@ import { useFocusAfterDrawing } from '../ui/use-focus.ts'
 import { Said, useHeard } from '../ui/Voice.tsx'
 import { Paper, PartOfPaper } from './Paper.tsx'
 import { lineOf, type PageView, type Placed, placesOf, textOfLine, type Value, wordsOf, type WordView } from './recognised.ts'
+import { MOST_WAITED_MS } from './waits.ts'
 import { WordForm } from './WordForm.tsx'
 
 /** So many at first, and all with a click. */
@@ -36,7 +37,7 @@ export interface PageViewerProps {
 
 export function PageViewer({ area, file, page, goTo, ...rest }: PageViewerProps) {
   const { t } = useTexts()
-  const pages = useAnswer('files.pages', { params: { area, file: file.id } })
+  const pages = useAnswer('files.pages', { params: { area, file: file.id } }, { timeoutMs: MOST_WAITED_MS })
   const read = pages.data?.pages ?? []
   const count = pages.data?.count ?? null
   const papers = pages.data?.papers ?? []
@@ -59,7 +60,13 @@ export function PageViewer({ area, file, page, goTo, ...rest }: PageViewerProps)
             ))}
           </div>
         )}
-        {known ? <ReadPage key={page} area={area} file={file} page={page} refreshPages={pages.refresh} {...rest} /> : <PlainPage key={page} area={area} file={file} page={page} />}
+        {known ? (
+          <ReadPage key={page} area={area} file={file} page={page} refreshPages={pages.refresh} {...rest} />
+        ) : pages.data?.isAway ? (
+          <p className="text-label text-secondary">{t('paper.page.away')}</p>
+        ) : (
+          <PlainPage key={page} area={area} file={file} page={page} />
+        )}
       </div>
     </KnownPart>
   )
@@ -85,7 +92,7 @@ function PaperChooser({ papers, chosen, goTo }: { papers: readonly PaperOfArchiv
   )
 }
 
-function Pager({ page, count, goTo }: { page: number; count: number | null; goTo(page: number): void }) {
+export function Pager({ page, count, goTo }: { page: number; count: number | null; goTo(page: number): void }) {
   const { t } = useTexts()
   const [written, setWritten] = useState('')
   if (count === 1) return null

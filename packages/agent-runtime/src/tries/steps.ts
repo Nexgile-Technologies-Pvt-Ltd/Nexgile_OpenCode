@@ -5,7 +5,7 @@
 import type { AgentPackage, ObjectData, ScriptLanguage, Step } from '@nexgile/agent-spec/schema'
 import { walkSteps } from '@nexgile/agent-spec/schema'
 import { CHAT_STEP } from '@nexgile/agent-spec/chats'
-import { placeOfKey, TRY_LIMITS as L, TRY_TOLD, type TryAsk, type TryCode, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
+import { placeOfKey, TRY_LIMITS as L, TRY_TOLD, type TryAnswer, type TryAsk, type TryCode, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
 import { errorIn } from '../code/index.ts'
 import { fileIdsIn } from '../files/index.ts'
 import type { Approval, ApprovalState, Decimal, Json, KeptEvent, Question } from '../contracts/index.ts'
@@ -38,6 +38,7 @@ export interface StepPlace {
 interface Told {
   rules: TryStep['rules']
   memory: NonNullable<TryStep['memory']>
+  answers: TryAnswer[]
   models: TryStep['models']
   tools: Map<string, TryTool>
   asks: Map<string, TryAsk>
@@ -46,7 +47,7 @@ interface Told {
   /** Whether it has begun here, or only stands in the record as done. */
   hasBegun: boolean
 }
-const nothingTold = (): Told => ({ rules: [], memory: [], models: [], tools: new Map(), asks: new Map(), code: new Map(), leftOut: 0, hasBegun: false })
+const nothingTold = (): Told => ({ rules: [], memory: [], answers: [], models: [], tools: new Map(), asks: new Map(), code: new Map(), leftOut: 0, hasBegun: false })
 
 /** An agent that another one asked. */
 type Helper = Pick<TryStep, 'id' | 'input' | 'startedAt' | 'costUsd'> & { end: Pick<TryStep, 'state' | 'endedAt' | 'output' | 'problem'> | null }
@@ -204,6 +205,8 @@ export class TrySteps {
       }
       case 'rule.decided':
         return add(about(event.step), 'rules', { rule: event.rule, by: event.by, row: event.row?.slice(0, 300) ?? null, output: shown(event.output, L.toolValueBytes) })
+      case 'answer.scored':
+        return add(about(event.step), 'answers', { number: event.number, round: event.round, score: event.score, most: event.most, reason: event.reason.slice(0, L.text), output: shown(event.answer, L.toolValueBytes) })
       case 'memory.used':
         return add(about(event.step), 'memory', { does: event.does, entries: event.entries.slice(0, L.perStep), refused: event.refused, input: shown(event.input, L.toolValueBytes), output: shown(event.output, L.toolValueBytes) })
       case 'model.called': {
@@ -333,8 +336,8 @@ export class TrySteps {
 
 const NOTHING: ObjectData = { type: 'object', properties: {} }
 
-const toldOf = ({ rules, memory, models, tools, asks, code, leftOut }: Told = nothingTold()): Pick<TryStep, 'rules' | 'memory' | 'models' | 'tools' | 'asks' | 'code' | 'leftOut'> =>
-  ({ rules: [...rules], memory: [...memory], models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], code: [...code.values()].map((one) => ({ ...one })), leftOut })
+const toldOf = ({ rules, memory, answers, models, tools, asks, code, leftOut }: Told = nothingTold()): Pick<TryStep, 'rules' | 'memory' | 'answers' | 'models' | 'tools' | 'asks' | 'code' | 'leftOut'> =>
+  ({ rules: [...rules], memory: [...memory], ...(answers.length > 0 && { answers: [...answers] }), models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], code: [...code.values()].map((one) => ({ ...one })), leftOut })
 
 /** A value to look at: whole, or its beginning. */
 export function shown(value: Json, most: number): TryValue {
@@ -355,7 +358,7 @@ export function printed(text: string, which: 'beginning' | 'end'): TryCode['outp
 
 const said = ({ code, message }: { code: string; message: string }) => ({ code: code.slice(0, 100), message: message.slice(0, L.text) })
 
-function add<K extends 'rules' | 'memory' | 'models'>(told: Told, what: K, entry: Told[K][number]): void {
+function add<K extends 'rules' | 'memory' | 'answers' | 'models'>(told: Told, what: K, entry: Told[K][number]): void {
   const all = told[what] as Array<Told[K][number]>
   all.push(entry)
   if (all.length > L.perStep) {

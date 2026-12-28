@@ -16,15 +16,15 @@ export interface TestCaller {
 const DAY = 86_400_000
 
 /** A person with roles by hand, `{ finance: ['auditor'] }`, and a session. */
-export async function addPerson(program: Program, name: string, roles: Record<string, string[]> = {}, session: { endsAt?: Date; ended?: boolean; deactivated?: boolean } = {}): Promise<TestCaller> {
+export async function addPerson(program: Program, name: string, roles: Record<string, string[]> = {}, session: { endsAt?: Date; ended?: boolean; deactivated?: boolean; /** Of the sign-in service. */ groups?: string[]; email?: string } = {}): Promise<TestCaller> {
   const { store, clock, settings } = program.runtime
   const at = clock.now()
   const id = `person-${name.slice(0, 100)}-${crypto.randomUUID().slice(0, 8)}`
   const token = newSessionToken()
   await store.asAdministrator(async (tx) => {
-    await putPerson(tx, { id, issuer: settings.signIn?.issuer ?? 'development', subject: id, email: `${id}@acme.test`, name, at })
+    await putPerson(tx, { id, issuer: settings.signIn?.issuer ?? 'development', subject: id, email: session.email ?? `${id}@acme.test`, name, at })
     const startedAt = session.endsAt && session.endsAt <= at ? new Date(session.endsAt.getTime() - DAY) : at
-    await addSignIn(tx, { id: `sign-in-${id}`, personId: id, tokenHash: sha256(token), groups: [], refreshToken: null, at: startedAt, endsAt: session.endsAt ?? new Date(at.getTime() + DAY) })
+    await addSignIn(tx, { id: `sign-in-${id}`, personId: id, tokenHash: sha256(token), groups: session.groups ?? [], refreshToken: null, at: startedAt, endsAt: session.endsAt ?? new Date(at.getTime() + DAY) })
     if (session.ended) await endSignIn(tx, `sign-in-${id}`, at)
   })
   for (const [area, names] of Object.entries(roles)) await store.inArea(area, async (tx) => {
@@ -34,15 +34,15 @@ export async function addPerson(program: Program, name: string, roles: Record<st
   return { id, headers: { cookie: `${cookieName(settings.address)}=${token}`, origin: settings.address.origin } }
 }
 
-/** `worker`: what the key of an action worker may offer. `agent`: the agent of another kit that the key is for. */
-export async function addKey(program: Program, area: string, role: KeyRole, more: { endsAt?: Date; revoked?: boolean; worker?: WorkerGrant; agent?: DoorGrant } = {}): Promise<TestCaller> {
+/** `worker`: what the key of an action worker may offer. `agent`: the agent of another kit that the key is for. `clientId`: it is no key, and the program comes from the sign-in service. */
+export async function addKey(program: Program, area: string, role: KeyRole, more: { endsAt?: Date; revoked?: boolean; worker?: WorkerGrant; agent?: DoorGrant; name?: string; clientId?: string } = {}): Promise<TestCaller> {
   const { store, clock } = program.runtime
   const at = clock.now()
   const id = `key-${crypto.randomUUID()}`
   const key = `${keyStartOf(role)}${newSessionToken()}`
   const madeAt = more.endsAt && more.endsAt <= at ? new Date(more.endsAt.getTime() - DAY) : at
   await store.inArea(area, async (tx) => {
-    await addAccessKey(tx, { id, name: `${role} of ${area}`, hash: sha256(key), start: key.slice(0, 10), role, worker: more.worker ?? null, agent: more.agent ?? null, by: 'test', at: madeAt, endsAt: more.endsAt ?? new Date(at.getTime() + DAY) })
+    await addAccessKey(tx, { id, name: more.name ?? `${role} of ${area}`, hash: sha256(key), start: more.clientId === undefined ? key.slice(0, 10) : '', role, clientId: more.clientId ?? null, worker: more.worker ?? null, agent: more.agent ?? null, by: 'test', at: madeAt, endsAt: more.endsAt ?? new Date(at.getTime() + DAY) })
     if (more.revoked) await revokeAccessKey(tx, id, { by: 'test', at })
   })
   return { id, headers: { authorization: `Bearer ${key}` } }

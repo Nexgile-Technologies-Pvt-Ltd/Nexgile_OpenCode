@@ -23,7 +23,7 @@ export async function throwawayKey(): Promise<TestKey> {
  */
 function withoutStarts(pkg: AgentPackage): AgentPackage {
   const workflows = Object.entries(pkg.workflows).map(([id, one]): [string, Workflow] => [id, { ...one, triggers: [] }])
-  return { ...pkg, workflows: Object.fromEntries(workflows), tests: {}, judges: {}, notes: {} }
+  return { ...pkg, workflows: Object.fromEntries(workflows), tests: {}, judges: {}, personas: {}, wishes: {}, notes: {} }
 }
 
 const BY_HAND = { id: 'test', kind: 'manual' as const }
@@ -58,12 +58,12 @@ export class TestReleases {
     this.started.set(installed, all)
     // a rule and an action can have the same id
     const { kind, id } = testedBy(test)
-    const name = `${kind}:${id}${test.recorded ? ' recorded' : ''}${test.chat ? ' chat' : ''}`
+    const name = `${kind}:${id}${test.recorded ? ' recorded' : ''}${test.talk ? ' talk' : ''}`
     let started = all.get(name)
     if (!started) {
       const { pkg, workflow } = runnableOf(test.recorded ? withRecordedSystems(installed) : installed, test)
       // a person begins a conversation with a message, as they do outside of a test
-      started = test.chat ? pkg : { ...pkg, workflows: { ...pkg.workflows, [workflow]: { ...pkg.workflows[workflow]!, triggers: [BY_HAND] } } }
+      started = test.talk ? pkg : { ...pkg, workflows: { ...pkg.workflows, [workflow]: { ...pkg.workflows[workflow]!, triggers: [BY_HAND] } } }
       all.set(name, started)
     }
     return started

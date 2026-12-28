@@ -11,7 +11,7 @@ export const TRY_LIMITS = {
   valueBytes: 100 * 1024,
   /** The input and the output of one read or action. */
   toolValueBytes: 16 * 1024,
-  /** Reads, actions, models, rules, programs and questions of one step: the newest are told, with the number of those that are left out. */
+  /** Reads, actions, models, rules, programs, answers and questions of one step: the newest are told, with the number of those that are left out. */
   perStep: 100,
   /** Steps of one request. */
   steps: 200,
@@ -40,6 +40,8 @@ const At = z.iso.datetime()
 /** The key of a step in its run: its id, with the item of an `each`, the round of a `repeat`, and `>` before a step of a run that it started. */
 const StepKey = z.string().min(1).max(2_000)
 const Usd = z.string().regex(/^\d{1,12}(?:\.\d{1,20})?$/)
+
+const Score = z.string().max(40).regex(/^-?\d+(?:\.\d+)?$/)
 
 /**
  * A file in the input of a try or in an answer to it, at the place `path`. Either it is made up, and only its text is said, as in a test (#1691): without
@@ -202,11 +204,22 @@ export const TryStep = z.object({
     /** The files that the program of an agent wrote. A script gives its result in another way. A Runtime from before #2074 does not say it. */
     files: list(z.object({ name: z.string().max(300), bytes: z.int().min(0) })).optional(),
   })).optional(),
+  /** The answers of a step that tries until one is good enough, with their scores, in the order in which they were scored. A Runtime from before #2067 does not say it. */
+  answers: list(z.object({
+    number: z.int().min(1),
+    round: z.int().min(1),
+    /** As a text: `4.6`. */
+    score: Score,
+    /** Null: the rule that scored it names no highest one. */
+    most: Score.nullable(),
+    reason: Text,
+    output: TryValue,
+  })).optional(),
   /** The names of the files whose numbers stand in the input or the output, by their number. A Runtime from before #2022 does not say it. */
   files: z.record(z.string().max(100), Name).optional(),
   /** Of the step that answers in a chat. */
   talk: talk.optional(),
-  /** How many of `rules`, `memory`, `models`, `tools`, `asks` and `code` are left out. */
+  /** How many of `rules`, `memory`, `models`, `tools`, `asks`, `code` and `answers` are left out. */
   leftOut: z.int().min(0),
   /** What it waits for beside people. Somebody who tries a draft can say "go on now". */
   waits: z.discriminatedUnion('for', [
@@ -239,6 +252,7 @@ export type TryAsk = TryStep['asks'][number]
 export type TryMemory = NonNullable<TryStep['memory']>[number]
 export type TryTool = TryStep['tools'][number]
 export type TryCode = NonNullable<TryStep['code']>[number]
+export type TryAnswer = NonNullable<TryStep['answers']>[number]
 
 export const TRY_ENDS = ['done', 'failed', 'overdue', 'canceled'] as const
 

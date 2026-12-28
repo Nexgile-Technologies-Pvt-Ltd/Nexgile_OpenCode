@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { daysFor, emptyDraft, endOf, fieldsNamed, functionsOf, KEY_ROLES, mayMakeKeys, newKeyOf, type KeyChoices, type KeyDraft } from '../draft.ts'
+import { daysFor, emptyDraft, endOf, fieldsNamed, functionsOf, KEY_ROLES, keyRolesOf, mayMakeKeys, newKeyOf, type KeyChoices, type KeyDraft } from '../draft.ts'
 
 const NOW = new Date(2026, 11, 25, 15, 30)
 const CHOICES: KeyChoices = {
@@ -9,6 +9,7 @@ const CHOICES: KeyChoices = {
     // the same id in another package is another agent
     { package: 'claims', packageTitle: 'Claims', agent: 'clerk', title: 'Clerk', workflows: [{ id: 'claims', title: 'Claims' }], forPerson: [] },
   ],
+  clients: true,
 }
 const draft = (more: Partial<KeyDraft> = {}): KeyDraft => ({ ...emptyDraft(NOW), name: 'Build server', role: 'operator', ...more })
 const of = (more: Partial<KeyDraft> = {}) => newKeyOf(draft(more), CHOICES, NOW)
@@ -51,12 +52,26 @@ describe('what goes to the Runtime', () => {
     expect(of({ role: 'agent', agent: 'claims/clerk', workflow: 'claims' })).toMatchObject({ body: { role: 'agent', agent: { package: 'claims', agent: 'clerk', workflow: 'claims' } } })
   })
 
+  test('a program that comes with a token names what the sign-in service calls it, and only where the settings let one come', () => {
+    expect(of({ role: 'caller' })).toEqual({ body: { name: 'Build server', role: 'caller', endsAt: endOf(emptyDraft(NOW).lastDay).toISOString() } })
+    const program = { role: 'caller', comesWith: 'token', clientId: ' shop@acme ' } as const
+    expect(of(program)).toMatchObject({ body: { role: 'caller', client: { id: 'shop@acme' } } })
+    for (const clientId of ['', '  ', 'the shop', 'x'.repeat(301), 'müller']) expect(of({ ...program, clientId })).toEqual({ missing: ['clientId'] })
+    expect(newKeyOf(draft(program), { ...CHOICES, clients: false }, NOW)).toEqual(of({ role: 'caller' }))
+    expect(fieldsNamed([{ field: 'client.id' }, { field: 'client' }])).toEqual(['clientId'])
+  })
+
+  test('a key that can only read costs is offered where there are reports of them, and nowhere else', () => {
+    expect(keyRolesOf({ features: ['chat', 'usage'] })).toEqual(KEY_ROLES)
+    for (const area of [{}, { features: ['budgets' as const] }]) expect(keyRolesOf(area)).toEqual(KEY_ROLES.filter((role) => role !== 'costs'))
+  })
+
   test('nothing of a role that was chosen before goes with another one', () => {
-    const all = { connection: 'prices', functions: ['computeTax'], others: 'book', agent: 'refunds/clerk', workflow: 'by-clerk' }
+    const all = { comesWith: 'token' as const, clientId: 'shop', connection: 'prices', functions: ['computeTax'], others: 'book', agent: 'refunds/clerk', workflow: 'by-clerk' }
     for (const role of KEY_ROLES) {
       const wanted = of({ role, ...all })
       if ('missing' in wanted) throw new Error(wanted.missing.join())
-      expect(Object.keys(wanted.body).sort()).toEqual(['endsAt', 'name', 'role', ...(role === 'worker' || role === 'agent' ? [role] : [])].sort())
+      expect(Object.keys(wanted.body).sort()).toEqual(['endsAt', 'name', 'role', ...(role === 'worker' || role === 'agent' ? [role] : role === 'caller' ? ['client'] : [])].sort())
     }
   })
 })

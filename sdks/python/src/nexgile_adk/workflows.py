@@ -23,6 +23,7 @@ from nexgile_adk.keeping import Kept, kept_by
 from nexgile_adk.mail import Mail
 from nexgile_adk.outside import Outside
 from nexgile_adk.part import (
+    Amount,
     Condition,
     Duration,
     Given,
@@ -36,6 +37,7 @@ from nexgile_adk.part import (
     duration_text,
     expression_text,
     json_of,
+    maybe_amount,
     maybe_duration,
     maybe_expression,
     money_fields,
@@ -43,7 +45,8 @@ from nexgile_adk.part import (
     title_from,
     written,
 )  # fmt: skip
-from nexgile_adk.resources import Connection, Template
+from nexgile_adk.resources import Connection, Model, Template
+from nexgile_adk.scoring import OneClass, Score, SetRight
 from nexgile_adk.scripts import Script
 from nexgile_adk.start import Trigger
 
@@ -627,6 +630,134 @@ class Steps:
                 id, "code", title, description, after, when, connection=self._used.id(connection), function=function, version=version,
                 output=shape_of(output), with_=input, retry=None if retry is None else retry.value, timeout=maybe_duration(timeout),
                 on_failure=on_failure,
+            ),
+        )  # fmt: skip
+
+    def classify(
+        self,
+        id: str,
+        of: Value,
+        *,
+        classes: Mapping[str, OneClass],
+        model: Model | str,
+        budget: Money,
+        budget_tokens: int | None = None,
+        question: str | None = None,
+        votes: int | None = None,
+        set_right: SetRight | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        retry: Retry | None = None,
+        timeout: Duration | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Says which class something belongs to, and how sure that is.
+
+        ::
+
+            about = w.classify("about", w.input.letter, classes={"order": scoring.one_class("Order", "Wants to buy."), ...}, model=small, ...)
+            w.end("not-sure", when=about.output.score < Decimal("0.8"))
+
+        ``of`` is what is looked at: a text or data. A model is asked several times, ``votes``, each time with the classes in another order, and
+        the mean is the score. The step gives ``class``, ``score`` from 0 to 1, ``scores`` with every class, and ``reason``; with ``set_right``
+        also ``said``, the score before it was set right. ``class`` is a word of Python, so it is written ``about.output["class"]``.
+        """
+        if not isinstance(classes, Mapping) or not all(isinstance(one, OneClass) for one in classes.values()):
+            raise WrongPackage(
+                f'`classes` of the step "{id}" are the classes by their ids: {{"order": scoring.one_class("Order", "The customer wants to buy something."), ...}}.'
+            )
+        return Step(
+            self,
+            self._add(
+                id, "classify", title, description, after, when, of=json_of(of), question=question,
+                classes=[{"id": checked_id(name, "a class"), **one.value} for name, one in classes.items()], model=self._used.id(model), votes=votes,
+                set_right=None if set_right is None else set_right.value, budget=written(money=money_fields(budget), tokens=budget_tokens),
+                retry=None if retry is None else retry.value, timeout=maybe_duration(timeout), on_failure=on_failure,
+            ),
+        )  # fmt: skip
+
+    def rank(
+        self,
+        id: str,
+        items: Expr | str,
+        *,
+        by: str,
+        max: int,
+        model: Model | str,
+        budget: Money,
+        budget_tokens: int | None = None,
+        at_once: int | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        retry: Retry | None = None,
+        timeout: Duration | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Puts a list in the order of what counts, with a score and a reason for each entry.
+
+        ::
+
+            urgent = w.rank("urgent", claims.output, by="First the claims where somebody cannot work.", max=100, model=small, ...)
+
+        The step gives ``best``, the first one, and ``entries``: each with its ``place``, the ``entry``, its ``score`` and ``reason``, and
+        ``before``, its place in the list that came. The order in which the list came does not matter. A list longer than ``max`` is an error.
+        """
+        return Step(
+            self,
+            self._add(
+                id, "rank", title, description, after, when, items=expression_text(items, Given()), by=by, max=max, model=self._used.id(model), at_once=at_once,
+                budget=written(money=money_fields(budget), tokens=budget_tokens), retry=None if retry is None else retry.value, timeout=maybe_duration(timeout),
+                on_failure=on_failure,
+            ),
+        )  # fmt: skip
+
+    def improve(
+        self,
+        id: str,
+        agent: Agent | str,
+        input: Input | None = None,
+        *,
+        score: Score,
+        good_from: Amount,
+        at_once: int,
+        max: int,
+        budget: Money,
+        budget_tokens: int | None = None,
+        without_gain: int | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        timeout: Duration | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Lets an agent answer several times until one answer is good enough, and hands on the best one.
+
+        ::
+
+            reply = w.improve("reply", writer, {"letter": w.input.letter}, score=scoring.by_judges(good_letter), good_from="4.5", at_once=2, max=6, ...)
+            w.end("needs-a-person", when=reply.output.score < Decimal("4.5"))
+
+        ``at_once`` answers side by side are one round. The next round gets the best one so far and what was missing in it. It stops when an
+        answer reaches ``good_from``, after ``max`` answers, after ``without_gain`` rounds without a better one, or before the ``budget`` for all of
+        it would be passed. The step gives ``best``, its ``score``, ``most``, ``stopped`` and ``answers``. The agent must be one that only reads.
+        """
+        if not isinstance(score, Score):
+            raise WrongPackage(
+                f'`score` of the step "{id}" says who scores the answers: scoring.by_judges(good_letter), or scoring.by_rule(...).'
+            )
+        for part in score.uses:
+            self._used.id(part)
+        return Step(
+            self,
+            self._add(
+                id, "improve", title, description, after, when, agent=self._used.id(agent), with_=input, score=score.value, good_from=maybe_amount(good_from),
+                at_once=at_once, max=max, without_gain=without_gain, budget=written(money=money_fields(budget), tokens=budget_tokens),
+                timeout=maybe_duration(timeout), on_failure=on_failure,
             ),
         )  # fmt: skip
 

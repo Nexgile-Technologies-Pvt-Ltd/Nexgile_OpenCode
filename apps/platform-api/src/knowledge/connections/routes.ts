@@ -155,7 +155,7 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
         await quota('checks', params.orgId)
         const caller = callerOf(ctx, params.orgId)
         const checked = await checkNow(connections, caller, params.connectionId)
-        return answer(ctx, params.orgId, checked.signIn ? await lookAgainAs(connections, caller, checked) : checked)
+        return answer(ctx, params.orgId, checked.signIn && checked.kind === 'mcp' ? await lookAgainAs(connections, caller, checked) : checked)
       },
     },
 

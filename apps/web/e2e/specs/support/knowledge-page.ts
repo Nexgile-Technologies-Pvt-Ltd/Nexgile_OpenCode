@@ -93,7 +93,11 @@ export async function openStart(page: Page): Promise<void> {
 export async function showMiddle(page: Page): Promise<void> {
   if (!hasTree(page)) return
   const close = page.locator('[data-frame-close-tree]')
-  if (await close.isVisible()) await close.click()
+  // a tree that turns out to be empty goes by itself, perhaps just before the press
+  await expect(async () => {
+    if (await close.isVisible()) await close.click({ timeout: 2_000 })
+    await expect(close).toBeHidden({ timeout: 2_000 })
+  }).toPass({ timeout: 20_000 })
 }
 
 /** What is known of a file stands in the tab Connections beside it, which in a narrow window lies folded away: opens it. */
@@ -220,6 +224,8 @@ export async function pressAction(page: Page, name: string, action: FileAction):
   if (!hasTree(page)) return file.locator(ACTIONS[action].row).click()
   await file.locator('[data-bar-part="menu"]').click()
   await page.getByRole('menuitem', { name: ACTIONS[action].menu }).click()
+  // a menu that is still closing takes the next Escape for itself
+  await expect(page.locator('[data-page-bar-entries]')).toHaveCount(0)
 }
 
 /** Shows the versions of the file: behind a button of its row, or in the tab History beside its page. */

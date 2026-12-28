@@ -139,6 +139,28 @@ exports[`every event has a sentence in every language en 1`] = `
     Template: claim.docx"
 ,
   
+"answer.scored: Answer 1 of the step “Read the letter” has a score of 3.85 of 5.
+    (plain)
+    Answer: letter Dear Ada Example
+    Why this score: It greets Ada Example.
+    Round: 1"
+,
+  
+"answer.scored: Answer 2 of the step “Read the letter” has a score of 3.85 of 5.
+    (plain)
+    Answer: letter Dear Ada Example
+    Why this score: It greets Ada Example.
+    What the judges said: judge-1 4 of 5: Judge 1 on Ada Example. · judge-2 3 of 5: Judge 2 on Ada Example.
+    Round: 1"
+,
+  
+"answer.scored: Answer 3 of the step “Read the letter” has a score of 3.85.
+    (plain)
+    Answer: letter Dear Ada Example
+    Why this score: It greets Ada Example.
+    Round: 1"
+,
+  
 "code.kept: What this program of the agent “Letter reader” gave is kept, so that a decision can rest on it.
     (plain)"
 ,
@@ -1470,6 +1492,28 @@ exports[`every event has a sentence in every language de 1`] = `
     (good)
     Datei: Letter to Ada Example.docx
     Vorlage: claim.docx"
+,
+  
+"answer.scored: Antwort 1 des Schritts „Read the letter“ hat die Punktzahl 3,85 von 5.
+    (plain)
+    Antwort: letter Dear Ada Example
+    Warum diese Punktzahl: It greets Ada Example.
+    Runde: 1"
+,
+  
+"answer.scored: Antwort 2 des Schritts „Read the letter“ hat die Punktzahl 3,85 von 5.
+    (plain)
+    Antwort: letter Dear Ada Example
+    Warum diese Punktzahl: It greets Ada Example.
+    Was die Bewerter sagen: judge-1 4 von 5: Judge 1 on Ada Example. · judge-2 3 von 5: Judge 2 on Ada Example.
+    Runde: 1"
+,
+  
+"answer.scored: Antwort 3 des Schritts „Read the letter“ hat die Punktzahl 3,85.
+    (plain)
+    Antwort: letter Dear Ada Example
+    Warum diese Punktzahl: It greets Ada Example.
+    Runde: 1"
 ,
   
 "code.kept: Was dieses Programm des Agenten „Letter reader“ ergeben hat, wird aufbewahrt, damit eine Entscheidung darauf beruhen kann.

@@ -25,6 +25,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
+import { pickWithArrow } from '../support/select.ts'
 import { en } from '../support/session-checks.ts'
 import { bar, codePath, colleagueSaves, cursorBehind, filesOf, REFUND, saved, text } from './support/code.ts'
 import { Hands } from './support/hands.ts'
@@ -497,12 +498,8 @@ test('the whole way with the keyboard, and the focus is always seen', async ({ p
     }
     throw new Error(`the focus never came to ${selector}`)
   }
-  /** The list opens at what is chosen now. */
-  const choose = async (key: 'ArrowDown' | 'ArrowUp') => {
-    for (const press of ['ArrowDown', key, 'Enter']) await page.keyboard.press(press)
-  }
   await tabTo('[data-access-who]')
-  await choose('ArrowDown')
+  await pickWithArrow(page.locator('[data-access-who]'), 'ArrowDown')
   await expect(said(page)).toHaveText(en('studio.access.said.shut'))
   await tabTo('[data-who]')
   await page.keyboard.type('eddie')
@@ -510,7 +507,7 @@ test('the whole way with the keyboard, and the focus is always seen', async ({ p
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-who]')).toHaveValue('Eddie Editor')
   await tabTo('[data-access-may]')
-  await choose('ArrowDown')
+  await pickWithArrow(page.locator('[data-access-may]'), 'ArrowDown')
   await expect(page.locator('[data-access-may]')).toHaveValue('release')
   await tabTo('[data-access-send]')
   await page.keyboard.press('Enter')
@@ -519,7 +516,7 @@ test('the whole way with the keyboard, and the focus is always seen', async ({ p
 
   // Open to everybody asks first. Escape closes the question, and the focus is where it was
   await tabTo('[data-access-who]', true)
-  await choose('ArrowUp')
+  await pickWithArrow(page.locator('[data-access-who]'), 'ArrowUp')
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)

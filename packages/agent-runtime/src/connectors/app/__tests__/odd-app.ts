@@ -50,7 +50,7 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
   },
   rights_page: 'https://admin.odd.example.test/rights',
   account: { request: { method: 'GET', path: '/me' }, name: 'user.name', id: 'user.id' },
-  refusals: { code: [0, 'code'], codes: { SPENT: 'day_used_up', LOCKED: 'not_allowed', HURRY: 'too_many_calls', STALE: 'version_changed' } },
+  refusals: { code: [0, 'code'], codes: { SPENT: 'day_used_up', LOCKED: 'not_allowed', HURRY: 'too_many_calls', STALE: 'version_changed' }, unless: [{ code: 'SPENT', says: 'at once', means: 'too_many_calls' }], statuses: { 423: 'still_running' }, details: [{ at: [0, 'wrong', '*', '*'], says: '{field}: {words}' }] },
   fields_of: { docs, right: 'records.read' },
   actions: allWithTitles({
     'pages-by-link': { ...reads('Find by a link'), input: search, output: list, codes, request: { method: 'GET', path: '/by-link', query: { q: '${input.text}' } }, answer: { list: 'value', next: { link: ['@odd.next'] }, size: { as: '$top', most: 50 }, fields: { note: 'inner.note' } } },

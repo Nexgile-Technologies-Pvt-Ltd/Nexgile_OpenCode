@@ -3,7 +3,8 @@
  * project (#1277), on the local stack:
  *
  * - An Editor renames a spec (the address stays) and sees no Delete; an empty title is refused in the dialog.
- * - An Owner deletes it with a double click on the confirmation (one request), and lands on the project's specs, where
+ * - An Owner deletes it with a double click on the confirmation (one request), and lands on the project's specs (with the new
+ *   screens the page Requirements), where
  *   Deleted specs lists it with its date; an Editor sees no such list; Restore brings it back with its text.
  * - A restore whose folder name a newer spec took says so, and the spec stays in the list.
  * - A product document gets another title and name: the page follows the new name, a taken name is said under the
@@ -14,7 +15,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const dialog = (page: Page, name: 'rename-item' | 'delete-item') => page.locator(`[data-settings-dialog="${name}"]`)
@@ -28,6 +29,7 @@ test('a spec is renamed by an Editor, deleted by an Owner, and restored from the
   const editor = team.people[EDITOR]!
   const spec = await createSpec(team, project.id, { name: 'Refnud reasons', type: 'feature', description: 'Kept text.' })
   const home = specsPaths.project(team.orgSlug, 'REN')
+  const list = HAS_NEW_SCREENS ? `${home}/requirements` : home
 
   // the Editor: Rename, no Delete
   const as = editor.page
@@ -56,12 +58,17 @@ test('a spec is renamed by an Editor, deleted by an Owner, and restored from the
   // the open pages ask for the spec again when the news of its deletion arrives before they have left it
   for (const guard of [consoleGuard, editor.consoleGuard]) guard.allow(/status of 404/)
   await dialog(page, 'delete-item').locator('[data-item-delete-confirm]').dblclick()
-  await expect(page).toHaveURL(`${stack.web}${home}`)
+  await expect(page).toHaveURL(`${stack.web}${list}`)
   await expect(deletedRow(page, spec.slug)).toContainText('Refund <b>reasons</b> 💳')
   expect(deletes).toHaveLength(1)
   await expectNoSeriousViolations(page)
-  await as.goto(home)
-  await expect(as.locator('[data-specs-empty="specs"], [data-activity-list]').first()).toBeVisible()
+  // what is gone is no way to go on
+  await page.goto(home)
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
+  await expect(page.locator(`a[href*="/s/${spec.slug}"]`)).toHaveCount(0)
+  await page.goto(list)
+  await as.goto(list)
+  await expect(as.locator('[data-specs-empty="specs"], [data-place-empty], [data-activity-list]').first()).toBeVisible()
   await expect(as.locator('[data-deleted-specs]')).toHaveCount(0)
   await expect(clientOf(team, editor).call('specs.specs.listDeleted', { params: { orgId: team.orgId, projectId: project.id }, query: {} })).rejects.toMatchObject({ status: 403 })
 
@@ -91,6 +98,8 @@ test('a product document and a design document get another title and name, and a
   await client.call('specs.projectDocs.create', { params, body: { kind: 'steering', name: 'payemnts', title: 'Payemnts' } })
   await client.call('specs.projectDocs.create', { params, body: { kind: 'system_design', name: 'overveiw', title: 'Overveiw', scope: 'overview' } as never })
 
+  // the open page may ask once more for its comments or its checks when the text is deleted and the page has not left it yet
+  consoleGuard.allow(/\/documents\/[\w-]+\/(checks|comment-threads)(\?|$)/)
   for (const [tab, old, name] of [['product', 'payemnts', 'payments'], ['design', 'overveiw', 'overview']] as const) {
     await page.goto(`${specsPaths.project(team.orgSlug, 'RED')}/${tab}/${old}`)
     await (await inDocumentMenu(page, '[data-item-rename="document"]')).click()

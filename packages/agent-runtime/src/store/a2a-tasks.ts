@@ -57,10 +57,9 @@ export async function getAskedTask(tx: AreaTx, runId: string, owner: TaskOwner):
   return row && read(row)
 }
 
-/** The task that began with this message, or that it answered. */
-export async function findAskedTask(tx: AreaTx, owner: TaskOwner, messageId: string): Promise<AskedTaskRow | null> {
-  const row = one(await sqlOf(tx)<Raw>`
-    select ${columns(tx)} from a2a_tasks t join runs r on r.area_id = t.area_id and r.id = t.run_id where t.area_id = ${tx.area} and ${ownedBy(tx, owner)} and t.message_id = ${messageId} order by t.begun_at desc limit 1`)
+/** For a call to its caller, who is not here to say who they are: whether they may still hear of it is looked at after this. */
+export async function getTaskForCall(tx: AreaTx, runId: string): Promise<AskedTaskRow | null> {
+  const row = one(await sqlOf(tx)<Raw>`select ${columns(tx)} from a2a_tasks t join runs r on r.area_id = t.area_id and r.id = t.run_id where t.area_id = ${tx.area} and t.run_id = ${runId}`)
   return row && read(row)
 }
 
@@ -130,37 +129,42 @@ export async function isBelowTaskOf(tx: AreaTx, runId: string, owner: TaskOwner)
     ) select 1 from up join a2a_tasks t on t.area_id = ${tx.area} and t.run_id = up.id where ${ownedBy(tx, owner)} limit 1`).length > 0
 }
 
-/** Which event of each of these runs is its end. */
-export async function listEndsOfRuns(tx: AreaTx, runIds: readonly string[]): Promise<Map<string, number>> {
+export interface EndOfRun {
+  /** The event that holds what the workflow gives. */
+  number: number
+  /** That of the step "end" that has ended it, which holds the word and the sentence of the workflow for this end. Null: none did, or it is not over by itself. */
+  said: number | null
+}
+/** Which events of each of these runs tell its end. */
+export async function listEndsOfRuns(tx: AreaTx, runIds: readonly string[]): Promise<Map<string, EndOfRun>> {
   if (runIds.length === 0) return new Map()
-  const rows = await sqlOf(tx)<{ runId: string; number: number }>`
-    select run_id as "runId", max(number) as number from run_events
-    where area_id = ${tx.area} and type = 'run.finished' and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) group by run_id`
-  return new Map(rows.map(({ runId, number }) => [runId, number]))
+  const rows = await sqlOf(tx)<EndOfRun & { runId: string }>`
+    select e.run_id as "runId", max(e.number) filter (where e.type = 'run.finished') as number,
+      max(e.number) filter (where e.type = 'step.finished' and exists (
+        select 1 from run_steps s where s.area_id = e.area_id and s.run_id = e.run_id and s.key = e.details->>'step' and s.kind = 'end' and s.state = 'done'
+      )) as said
+    from run_events e
+    where e.area_id = ${tx.area} and e.type in ('run.finished', 'step.finished') and e.run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))
+    group by e.run_id having bool_or(e.type = 'run.finished')`
+  return new Map(rows.map(({ runId, number, said }) => [runId, { number, said }]))
 }
 
 // ── contexts of conversations ─────────────────────────────────────────────
 
 type ContextOf = Omit<TaskOwner, 'personId'> & { personId: string; contextId: string }
 
-/** `mine`: this caller begins the conversation now. After `staleBefore` a claim that led to nothing counts no more. */
-export async function claimContext(tx: AreaTx, of: ContextOf, { at, staleBefore }: { at: Date; staleBefore: Date }): Promise<{ kind: 'mine' } | { kind: 'there'; conversationId: string } | { kind: 'begins' }> {
-  const sql = sqlOf(tx)
-  const mine = await sql`
-    insert into a2a_contexts as c (area_id, address, access_key, person_id, context_id, claimed_at) values (${tx.area}, ${of.address}, ${of.key}, ${of.personId}, ${of.contextId}, ${at})
-    on conflict (area_id, address, access_key, person_id, context_id) do update set claimed_at = excluded.claimed_at where c.conversation_id is null and c.claimed_at < ${staleBefore} returning context_id`
-  if (mine.length > 0) return { kind: 'mine' }
-  const row = one(await sql<{ conversationId: string | null }>`
+/** The conversation that belongs to a context of this caller. Null: none has begun. */
+export async function findContext(tx: AreaTx, of: ContextOf): Promise<string | null> {
+  return one(await sqlOf(tx)<{ conversationId: string }>`
     select conversation_id as "conversationId" from a2a_contexts
-    where area_id = ${tx.area} and address = ${of.address} and access_key = ${of.key} and person_id = ${of.personId} and context_id = ${of.contextId}`)
-  return row?.conversationId ? { kind: 'there', conversationId: row.conversationId } : { kind: 'begins' }
+    where area_id = ${tx.area} and address = ${of.address} and access_key = ${of.key} and person_id = ${of.personId} and context_id = ${of.contextId} and conversation_id is not null`)?.conversationId ?? null
 }
 
-/** Null: nothing has begun, and the next message may claim it at once. */
-export async function setContextConversation(tx: AreaTx, of: ContextOf, conversationId: string | null): Promise<void> {
-  const sql = sqlOf(tx)
-  if (conversationId === null) await sql`delete from a2a_contexts where area_id = ${tx.area} and address = ${of.address} and access_key = ${of.key} and person_id = ${of.personId} and context_id = ${of.contextId} and conversation_id is null`
-  else await sql`update a2a_contexts set conversation_id = ${conversationId} where area_id = ${tx.area} and address = ${of.address} and access_key = ${of.key} and person_id = ${of.personId} and context_id = ${of.contextId}`
+/** False: another message has begun a conversation for this context a moment ago. */
+export async function addContext(tx: AreaTx, of: ContextOf, { conversationId, at }: { conversationId: string; at: Date }): Promise<boolean> {
+  return (await sqlOf(tx)`
+    insert into a2a_contexts (area_id, address, access_key, person_id, context_id, conversation_id, claimed_at) values (${tx.area}, ${of.address}, ${of.key}, ${of.personId}, ${of.contextId}, ${conversationId}, ${at})
+    on conflict do nothing returning context_id`).length > 0
 }
 
 // ── where a caller wants to hear of a task ────────────────────────────────
@@ -179,6 +183,21 @@ export interface CallBackRow {
 type RawCallBack = Omit<CallBackRow, 'secrets'> & { secrets: Uint8Array | null; keyId: string | null }
 const readCallBack = ({ secrets, keyId, ...row }: RawCallBack): CallBackRow => ({ ...row, secrets: secrets && keyId !== null ? { ciphertext: new Uint8Array(secrets), keyId } : null })
 const callBackColumns = (tx: AreaTx) => partOf(tx)`b.run_id as "runId", b.id, b.webhook_id as "webhookId", b.address as url, b.secrets, b.key_id as "keyId", b.is_off as "isOff"`
+
+/** The same again with the key that holds now. */
+export type EncryptedCallBack = { runId: string; id: string; ciphertext: Uint8Array; keyId: string }
+
+export async function takeCallBackSecrets(tx: AreaTx, { keys, after, limit }: { keys: readonly string[]; after: Pick<EncryptedCallBack, 'runId' | 'id'> | null; limit: number }): Promise<EncryptedCallBack[]> {
+  const rows = await sqlOf(tx)<EncryptedCallBack>`
+    select run_id as "runId", id, secrets as ciphertext, key_id as "keyId" from a2a_call_backs
+    where area_id = ${tx.area} and key_id in (select jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb)) and (run_id, id) > (${after?.runId ?? ''}, ${after?.id ?? ''})
+    order by run_id, id limit ${limit} for no key update skip locked`
+  return rows.map((row) => ({ ...row, ciphertext: new Uint8Array(row.ciphertext) }))
+}
+
+export async function putCallBackKey(tx: AreaTx, { runId, id, ciphertext, keyId }: EncryptedCallBack): Promise<void> {
+  await sqlOf(tx)`update a2a_call_backs set secrets = ${ciphertext}, key_id = ${keyId} where area_id = ${tx.area} and run_id = ${runId} and id = ${id}`
+}
 
 /** One with the same id is replaced. */
 export async function putCallBack(tx: AreaTx, { runId, id, webhookId, url, secrets }: Omit<CallBackRow, 'isOff'>, at: Date): Promise<void> {
@@ -209,9 +228,16 @@ export async function endCallBack(tx: AreaTx, { runId, id }: Pick<CallBackRow, '
 }
 
 /** Which tasks somebody wants to hear of, of the runs with news and those above them. */
-export async function listCallBacksOfNews(tx: AreaTx, runIds: readonly string[]): Promise<Array<{ of: string; taskRunId: string; id: string; webhookId: string }>> {
+export interface CallBackOfNews {
+  /** The run that has news: the task itself, or one that a step of it has started. */
+  of: string
+  taskRunId: string
+  id: string
+  webhookId: string
+}
+export async function listCallBacksOfNews(tx: AreaTx, runIds: readonly string[]): Promise<CallBackOfNews[]> {
   if (runIds.length === 0) return []
-  return all(await sqlOf(tx)<{ of: string; taskRunId: string; id: string; webhookId: string }>`
+  return all(await sqlOf(tx)<CallBackOfNews>`
     with recursive up as (
       select id as of, id, parent_run_id from runs where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))
       union all select up.of, r.id, r.parent_run_id from up join runs r on r.area_id = ${tx.area} and r.id = up.parent_run_id

@@ -1,0 +1,30 @@
+id: by-question
+title: By a question in plain language
+connection: warehouse
+call:
+  question: [order]
+  person: row_rules
+  limit: 100
+  behind: 10m
+input:
+  type: object
+  properties:
+    query: { type: string, minLength: 1, maxLength: 10000 }
+  required: [query]
+output:
+  type: object
+  properties:
+    columns:
+      type: array
+      items:
+        type: object
+        properties: { title: { type: string }, kind: { type: string }, unit: { type: string }, number: { type: string }, how: { type: string } }
+        required: [title, kind]
+    rows: { type: array, items: { type: array, items: { type: string, nullable: true } } }
+    more: { type: boolean }
+    facts: { type: array, items: { type: string } }
+  required: [columns, rows]
+state: tested
+source: { kind: code, ref: shop }
+owner: role:shop-lead
+valid: { from: 2027-01-01, until: 2027-12-31 }

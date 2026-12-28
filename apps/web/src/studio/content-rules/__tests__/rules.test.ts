@@ -93,6 +93,8 @@ describe('checks outside', () => {
       isRight(rules)
       expect(Object.keys(rules.checks![id]!), id).toEqual([...(id === 'opa' ? [] : ['places']), 'away', ...((CLOUDS as readonly string[]).includes(id) ? ['found'] : [])])
       if (id !== 'opa') expect(checkOf(rules, id), id).toEqual(checkAtFirst(id))
+      // a model reads the same text many times, so nobody asks a service of a cloud there unless somebody chose it
+      expect(checkAtFirst(id).places, id).toEqual((CLOUDS as readonly string[]).includes(id) ? ['input', 'from_outside', 'to_system'] : ['to_system'])
     }
   })
   test('one is changed in its place, and gone when it is switched off', () => {

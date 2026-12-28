@@ -1,5 +1,5 @@
 /**
- * The one-page summary for people who decide (PGE-7, docs/specs/one-page-summary.md): a product document of its own that the agent of a
+ * The one-page summary for people who decide, PGE-7 (docs/specs/one-page-summary.md): a product document of its own that the agent of a
  * chat writes from the pages of the product, of a folder or of one spec.
  *
  * - Create makes the page (`createSummaryPage`) with its text, beside what it is about. It is a draft until an editor says "This is right",
@@ -175,9 +175,7 @@ export async function behindSources(tx: OrgTx, reader: SourcesReader, documentId
       const state = stateOf(s, now)
       return state === 'changed' && isNow(source) ? [{ key: keyOf(s), mark: source.mark, title: source.title, at: source.changedAt }] : state === 'gone' ? [{ key: keyOf(s), mark: 'gone', title: null, at: row.comparedAt }] : []
     })
-    // one can have changed once more since: not before the summary was compared with it
-    const since = new Date(Math.max(row.comparedAt.getTime(), Math.min(...sources.map((s) => s.at.getTime()))))
-    if (sources.length > 0) out.push({ documentId: row.documentId, since, sources: sources.map(({ at: _at, ...s }) => s) })
+    if (sources.length > 0) out.push({ documentId: row.documentId, since: new Date(Math.min(...sources.map((s) => s.at.getTime()))), sources: sources.map(({ at: _at, ...s }) => s) })
   }
   return out
 }

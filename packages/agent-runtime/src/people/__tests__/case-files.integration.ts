@@ -151,6 +151,21 @@ describe('pictures, where the area has them read (FIL-2)', () => {
     expect(asked).toEqual([{ form: 'picture', pages: [1] }, { form: 'picture', pages: [1, 2] }])
   })
 
+  test('whether a model may see it depends on the rules of the run that reads: the file names its release, also one of another run of the case', async () => {
+    const heard: unknown[] = []
+    const files = new StoredCaseFiles({
+      store: w.t.store, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) },
+      pictures: {
+        isOn: () => true, pages: { read: async (_owner, _file, pages) => pages.map((number) => answer(number)) },
+        shownToModels: async (of) => (heard.push(of), { read: false, unread: false }),
+      },
+    })
+    const { id, scope: { areaId, caseId } } = await given('IMG 3.jpg', new Uint8Array([0xff, 0xd8, 0xff]), 'image/jpeg')
+    await files.read({ areaId, caseId, releaseDigest: 'the-next-release' }, id)
+    await files.read({ areaId, caseId }, id)
+    expect(heard).toEqual([{ areaId, caseId, release: 'the-next-release' }, { areaId, caseId }])
+  })
+
   test('a PDF of both kinds keeps its order, and a stamp on a scanned page is not told twice', async () => {
     const scan = pdfFile([{ isScan: true, lines: ['Received 4 May'] }, { lines: ['A written page'] }, { isScan: true }])
     expect(await readPicture('both.pdf', scan)).toMatchObject({ parts: [{ place: 'Page 1', text: 'Words of page 1' }, { place: 'Page 2', text: 'A written page' }, { place: 'Page 3', text: 'Words of page 3' }], notes: ['The pages 1, 3 are pictures, and a program has read the text in them: 8 words, all of them sure.'] })
@@ -223,7 +238,7 @@ describe('pictures, where the area has them read (FIL-2)', () => {
     test('a model that can see hears the name of each picture, and not its number', async () => {
       const shown = new StoredCaseFiles({
         store: w.t.store, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) },
-        pictures: { isOn: () => true, shownToModels: () => ({ read: true, unread: true }), pages: { read: async (_owner, _file, pages) => pages.map((number) => page(number, 'Pump 3 pieces')) } },
+        pictures: { isOn: () => true, shownToModels: async () => ({ read: true, unread: true }), pages: { read: async (_owner, _file, pages) => pages.map((number) => page(number, 'Pump 3 pieces')) } },
       })
       const { id, scope } = await given('claim.zip', await claim(), 'application/zip')
       expect(await shown.read(scope, id)).toMatchObject({ pictures: { pages: [1, 2, 4, 5], unread: [], names: ['photos/1.heic', 'scan.pdf, page 1', 'scan.pdf, page 3', 'photos/2.heic'] } })

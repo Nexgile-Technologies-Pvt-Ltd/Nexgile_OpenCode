@@ -494,10 +494,19 @@ describe('what is never kept as it is', () => {
     expect(refusedOf(await does(scope, 'set', 'Write to them: <threats high>', deed))).toBe('kept_harmful')
     expect(await look(scope, deed)).toBeNull()
     expect(refusedOf(await does(scope, 'set', 'They wrote: <hate low>', deed))).toBeNull()
-    const desk = new KeptDesk({ ...partsWith({ policy: { harm }, meanings: new MadeUpHarms() }), shapeOf: async () => TEXT })
+    const desk = new KeptDesk({ ...partsWith({ policy: { harm }, meanings: new MadeUpHarms() }), shapeOf: async () => ({ shape: TEXT, release: 'none' }) })
     const { id, version } = await only(desk, name)
     expect(await desk.correct('finance', id, version, { value: '<threats high>', reason: 'x' }, ANN)).toBe('harmful')
     expect(await look(scope, deed)).toBe('They wrote: <hate low>')
+  })
+
+  test('what the package of the run hides, and the same words of another package stay', async () => {
+    const scope = await w.newRun()
+    const content = createContentChecks({ values: storedHiddenValues({ store: w.t.store, keys: w.keys }), policyOf: (_area, { release }) => parseContentPolicy(release === scope.releaseDigest ? { own: [{ name: 'Projects', words: ['Falkenhorst'], then: 'hide' }] } : {}) })
+    const by = new StoredKeptValues({ ...partsWith(), content })
+    const deed: Deed = { name: nextName(), is: TEXT, by }
+    expect(refusedOf(await does(scope, 'set', 'Falkenhorst', deed))).toBe('kept_hidden')
+    expect(refusedOf(await does({ ...scope, releaseDigest: 'another' }, 'set', 'Falkenhorst', deed))).toBeNull()
   })
 
   test('an order to an agent, and what was read with the own access of a person', async () => {
@@ -519,7 +528,7 @@ describe('what is never kept as it is', () => {
 const ANN = { kind: 'person', id: 'ann' } as const
 /** What the release in use says, by the name of the value. */
 const shapes = new Map<string, KeptValue>()
-const deskWith = (policy?: Json) => new KeptDesk({ ...partsWith({ ...(policy !== undefined && { policy }) }), shapeOf: async (_areaId, { name }) => shapes.get(name) ?? null })
+const deskWith = (policy?: Json) => new KeptDesk({ ...partsWith({ ...(policy !== undefined && { policy }) }), shapeOf: async (_areaId, { name }) => (shapes.has(name) ? { shape: shapes.get(name)!, release: 'none' } : null) })
 const ask = (change: Partial<KeptQuestion> = {}): KeptQuestion => ({ text: null, package: null, workflow: null, after: null, limit: 50, ...change })
 const areaEvents = async () => (await w.t.store.inArea('finance', (tx) => listAreaEvents(tx))).map(({ type, actor, details }) => ({ type, actor, details }))
 const hiddenLeft = async () => (await w.sql`select count(*)::int as count from hidden_values where case_id like 'memory-%' or case_id like 'kept-%'`)[0].count

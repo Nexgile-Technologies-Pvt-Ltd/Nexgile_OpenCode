@@ -18,7 +18,8 @@ With the [new screens](screen-pieces.md#the-switch) (`specs.new_screens`, KNW-1)
 the one that is open. The rest of this guide holds there too; only the places of the buttons are others, and a note is called a page there.
 
 - **The tree** has the group **Ours** with the folders, the files and the pages of the project, and the group **Connected** with the places
-  that files are copied from, those that the organisation shares among them. A project with up to 10 folders and 80 rows opens with its
+  that files are copied from, those that the organisation shares among them. [Meetings that arrive by themselves](meetings-arrive.md) stand under
+  **Ours**. A project with up to 10 folders and 80 rows opens with its
   folders open. What you open and close is kept in your browser.
 - **One sign on a row** says that somebody has to do something, and what: **Holds a secret**, **Could not be read**, **Personal data to decide
   about** or **May be out of date**. A file on its way is pale and says **Being read**. Everything else about a file is said on its page.
@@ -38,6 +39,7 @@ the one that is open. The rest of this guide holds there too; only the places of
   [What that means](#pages-inside-pages) for links, readers and the order stands below.
 - **Make a copy** and **Delete** in the same menus take everything below along. Before a deletion you read how many pages, files and folders
   go; **Bring back** stands in the box above the middle afterwards, and for 30 days under **…**, **Deleted** on the start page.
+- **Only you** (KNW-3) is the last group of the tree. It holds what you keep for yourself until you [publish it](private-area.md#in-the-app).
 - **About this file**, beside it (on a small page in the menu **…**), has everything that is said about the file: its folder, label, owner, language,
   how much it counts, when it holds, who can read it, its versions, similar files and what is based on it.
 - **What somebody else changes** shows at once, without loading the page again: a file that is added, renamed, moved or deleted, and what
@@ -649,7 +651,8 @@ text.
   `details.reason`: `cycle`, `too_deep`, `connected`, `not_a_page`, `neighbour_moved`, `too_many`, or `would_open` for a move out of a page
   that only some people may open, which is done with `openToAll: true`. The routes for files, notes and folders go on as before.
 - **What a level says** (KNW-1). `?of=ours` reads what the people of the place keep, `?of=<source id>` what one connected source brought;
-  a folder in which both have files is in both, each time with its own files. `needs` of a page or file says why it needs somebody:
+  a folder in which both have files is in both, each time with its own files. What a script sent and the meetings of Teams, Zoom and Google Meet
+  count as what people keep, and no folder is `connected` because of them; each such file of a meeting is. `needs` of a page or file says why it needs somebody:
   `secret` (a secret was found, so it was refused), `unread` (it could not be read, or never arrived), `personal_data` (it holds some that
   nobody has decided about, or that the organisation does not take) or `old` (withdrawn, replaced, or past its last day). The first page
   of the top also counts them, with the files that are being read, in `place`; `GET …/knowledge?needs=<reason>` lists them. All of it
@@ -1066,6 +1069,8 @@ address that the form shows, the app that you download there, and [the guide](co
 and when: `Marta Lindqvist (00:12:31): How long may a customer keep a hired scaffold?` A search result names the time, so
 that you find the place in the recording. Short turns stand together, up to two minutes, so that an answer is found with its
 question.
+
+The transcripts of Teams, Zoom and Google Meet can also [come by themselves](meetings-arrive.md) (KNW-6), of the meetings that you choose.
 
 **A recording** (MP3, M4A, WAV or MP4, up to 480 MB and 3 hours) can be added where your operator turned that on for your
 organisation. Use the transcript when there is one: it knows the names, and nobody's voice is uploaded.

@@ -67,7 +67,7 @@ export function meantBy({ parts }: Pick<Message, 'parts'>, form: ObjectData, { t
       const named = part.metadata?.field
       const field = typeof named === 'string' ? named : fileFields.length === 1 ? fileFields[0]! : null
       if (field === null || !fileFields.includes(field)) wrong.push({ field: placeIn(index, '.metadata.field'), description: `names the field for this file: ${fileFields.join(', ')}` })
-      else files.push({ field, name: part.filename || 'file', type: type ?? 'application/octet-stream', bytes: Buffer.from(part.raw, part.raw.includes('-') || part.raw.includes('_') ? 'base64url' : 'base64'), at: placeIn(index) })
+      else files.push(fileOf(part.raw, part, field, index))
     } else throw notTaken('This agent reads no address. Send the bytes of a file in "raw".')
   })
 
@@ -94,6 +94,21 @@ export function meantBy({ parts }: Pick<Message, 'parts'>, form: ObjectData, { t
     },
   }
 }
+
+/** What somebody says to an agent with which people talk: words, and files beside them. */
+export function saidIn({ parts }: Pick<Message, 'parts'>, { takesFiles }: { takesFiles: boolean }): { text: string; files: SentFile[] } {
+  const files: SentFile[] = []
+  const texts: string[] = []
+  parts.forEach((part, index) => {
+    if (part.text !== undefined) texts.push(part.text)
+    else if (part.raw !== undefined && takesFiles) files.push(fileOf(part.raw, part, 'files', index))
+    else throw new AskedError('CONTENT_TYPE_NOT_SUPPORTED', `${placeIn(index)}: This agent reads texts${takesFiles ? ', and files whose bytes stand in "raw"' : ' and nothing else'}.`, { about: { part: String(index) } })
+  })
+  return { text: texts.join('\n'), files }
+}
+
+const fileOf = (raw: string, part: Part, field: string, index: number): SentFile =>
+  ({ field, name: part.filename || 'file', type: mediaTypeOf(part) ?? 'application/octet-stream', bytes: Buffer.from(raw, raw.includes('-') || raw.includes('_') ? 'base64url' : 'base64'), at: placeIn(index) })
 
 /** A text that is a JSON object. Many callers have no other way than texts. */
 function objectIn(text: string): Record<string, unknown> | null {

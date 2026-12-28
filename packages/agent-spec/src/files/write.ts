@@ -1,5 +1,5 @@
 /** From a package back to files. A file whose value did not change is given back byte for byte, in another one only the changed lines differ. */
-import { PACKAGE_LIMITS, PACKAGE_PARTS, PART_NAMES, filePath, idProblemOf, readPart, type PartName } from '../schema/index.ts'
+import { PACKAGE_LIMITS, PACKAGE_PARTS, PART_NAMES, filePath, idProblemOf, ofNoSkill, readPart, skillOfFile, type PartName } from '../schema/index.ts'
 import { areNoBytes, bytesOfWords, NOT_A_TEXT, wordsOf } from './bytes.ts'
 import { editYaml, same } from './edit.ts'
 import { freshBlock } from './fresh.ts'
@@ -158,6 +158,10 @@ export function writePackage(model: PackageModel, before?: OpenPackage): WriteRe
     files.set(path, bytes)
     written.set(path, bytes)
   }
+  // a skill that is taken out takes its folder with it: nobody could read the package again
+  const isAlone = (id: string) => idProblemOf('skillFiles', id) === null && !files.has(filePath('skills', skillOfFile(id).skill)) && !next.has(filePath('skills', skillOfFile(id).skill))
+  const orphans = Object.keys(model.skillFiles ?? {}).filter(isAlone)
+  for (const [, [first]] of Map.groupBy(orphans, (id) => skillOfFile(id).skill)) problems.push(ofNoSkill(first!))
   if (problems.length > 0) return { ok: false, problems }
   return { ok: true, files: inOrder(files, before?.files), changed: [...written.keys()], removed }
 }

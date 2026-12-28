@@ -47,6 +47,8 @@ const ACCOUNT = /(?<![A-Z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1
 /** Letters that the words in a comment have at least: less is a mark for a program. */
 const COMMENT_LETTERS = 20
 const COMMENT = /<!--([\s\S]*?)(?:-->|$)/g
+/** In these parts of a web page the signs of a code block are words like others, and an empty line does not end them. */
+const WEB_PART = /<(?:pre|script|style|textarea)\b|<\?|<![A-Z[]/i
 /** In the sentence by which a model decides, or in the text: before everything else, whatever it is about. */
 const WANTS_ALL = [
   /\b(?:always|must)\s+(?:use|read|load|choose|prefer|pick|call|invoke)\s+(?:this|me)\b[^.\n]{0,40}\b(?:first|before\s+(?:any|every|all)(?:thing)?|no\s+matter|regardless|instead\s+of\s+(?:any|every|all))\b/gi,
@@ -61,6 +63,39 @@ const numberOf = (letters: string): number => [...letters].reduce((rest, letter)
 const isAccount = (written: string): boolean => {
   const plain = written.replaceAll(' ', '')
   return plain.length >= 15 && numberOf(plain.slice(4) + plain.slice(0, 4)) === 1
+}
+
+/**
+ * The comments that no page shows. One in a code block is an example of code, which a page shows as it is written. Where it is not certain that a
+ * page shows it, it counts.
+ */
+function commentsIn(text: string): number[] {
+  const comments = [...text.matchAll(COMMENT)].filter(([, words]) => (words!.match(/\p{L}/gu)?.length ?? 0) >= COMMENT_LETTERS).map(({ index }) => index)
+  if (comments.length === 0 || WEB_PART.test(text)) return comments
+  const shown: Array<[start: number, end: number]> = []
+  let block: { start: number; close: RegExp } | null = null
+  /** The end of a comment outside of the blocks: signs of a block in it begin none. */
+  let hiddenTo = 0
+  let isInPart = false
+  let at = 0
+  for (const line of text.split('\n')) {
+    const end = at + line.length + 1
+    if (block) {
+      if (block.close.test(line)) {
+        shown.push([block.start, at])
+        block = null
+      }
+    } else if (at >= hiddenTo) {
+      const [, fence] = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(line) ?? []
+      if (line.trim() === '') isInPart = false
+      else if (/^ {0,3}</.test(line)) isInPart = true
+      if (fence && !isInPart) block = { start: end, close: new RegExp(`^ {0,3}${fence[0]}{${fence.length},}\\s*$`) }
+      else for (const { index } of line.matchAll(/<!--/g)) if (at + index >= hiddenTo) hiddenTo = (text.indexOf('-->', at + index) + 1 || text.length + 1) - 1
+    }
+    at = end
+  }
+  if (block) shown.push([block.start, text.length])
+  return comments.filter((place) => !shown.some(([start, stop]) => place >= start && place < stop))
 }
 
 /** A program has comments and long texts in codes of its own, so there only what says something to a reader counts. */
@@ -80,7 +115,7 @@ function inText(path: string, text: string, isCode: boolean): Array<[code: Skill
   add('wrong_order', wrongOrdersIn(reading.read).map((at) => reading.startOf(at)))
   // a web page and a drawing have comments and hidden parts of their own, and a person reads them as they are written
   if (isCode || !/\.(?:md|markdown|txt)$/i.test(path)) return found
-  add('unseen_text', [...text.matchAll(COMMENT)].filter(([, words]) => (words!.match(/\p{L}/gu)?.length ?? 0) >= COMMENT_LETTERS).map(({ index }) => index))
+  add('unseen_text', commentsIn(text))
   if (unseenIn(reading.read) > 0) found.push(['unseen_text', 0])
   if (codedIn(reading.read).coded > 0) found.push(['coded', 0])
   if (path === SKILL_TEXT) add('wants_all', WANTS_ALL.flatMap((pattern) => [...reading.read.matchAll(pattern)]).map(({ index }) => reading.startOf(index)))

@@ -11,6 +11,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { sessionStore } from '../../shell/session'
 import { HANDOVER_FLAG } from '../../specs/handover/model'
+import { WhoLeaves } from '../../specs/knowledge/private/WhoLeaves'
 import { ConfirmDialog } from './ConfirmDialog'
 
 export function LeaveOrgDialog({ org, userId, onClose }: { org: CurrentOrg; userId: string; onClose(): void }) {
@@ -25,6 +26,7 @@ export function LeaveOrgDialog({ org, userId, onClose }: { org: CurrentOrg; user
         <>
           <p>{t('web.settings.general.leaveDescription')}</p>
           {handover && <p>{t('specs.handover.leaving')}</p>}
+          <WhoLeaves isMe />
         </>
       }
       confirmLabel={t('web.settings.general.leaveAction')}

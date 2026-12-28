@@ -2,21 +2,26 @@
 import type { ReactNode } from 'react'
 import { mayConnect } from '../../http-services/address.ts'
 import type { ConsolePageProps } from '../../pages/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { agentsPath } from '../address.ts'
-import { AddAgent } from './AddAgent.tsx'
+import type { CopiedAgent } from './AddAgent.tsx'
 import { AgentList } from './AgentList.tsx'
-import { ReadAgent, SavedAgent } from './AgentPage.tsx'
 
-/** `lists`: the way to the other lists of this page. */
-export function OtherAgents({ area, me, rest: [part, name], lists }: ConsolePageProps & { lists?: ReactNode }) {
+/** Whoever reads the list needs no form. */
+const ADD = { path: 'connections/a2a/new', load: async () => (await import('./AddAgent.tsx')).AddAgent }
+const SAVED = { path: 'connections/a2a/one', load: async () => (await import('./AgentPage.tsx')).SavedAgent }
+const READ = { path: 'connections/a2a/read', load: async () => (await import('./AgentPage.tsx')).ReadAgent }
+
+/** `lists`: the way to the other lists of this page. `copied`: what a new one begins with. */
+export function OtherAgents({ area, me, rest: [part, name], lists, copied }: ConsolePageProps & { lists?: ReactNode; copied?: CopiedAgent }) {
   const known = useAnswer('other_agents.list', { params: { area: area.id } })
   if (part === undefined) return <AgentList area={area} known={known} above={lists} />
   const back = <Back area={area.id} />
-  if (part === 'new-a2a' || name === undefined) return <AddAgent area={area} me={me} known={known} above={back} />
+  if (part === 'new-a2a' || name === undefined) return <OpenPage page={ADD} area={area} me={me} known={known} above={back} {...(copied && { copied })} />
   const one = { area, me, name, all: known, above: back }
-  return mayConnect(area, 'other_agents.save') ? <SavedAgent key={name} {...one} /> : <ReadAgent key={name} {...one} />
+  return mayConnect(area, 'other_agents.save') ? <OpenPage key={name} page={SAVED} {...one} /> : <OpenPage key={name} page={READ} {...one} />
 }
 
 function Back({ area }: { area: string }) {

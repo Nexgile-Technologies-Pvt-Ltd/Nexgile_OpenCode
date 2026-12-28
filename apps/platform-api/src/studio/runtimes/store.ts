@@ -13,7 +13,7 @@ const CLOCK_SHOWN_MS = 60_000
 /** The number of the messages from which on a try takes pinned answers. */
 export const LINK_OF_PINS = 5
 /** The number from which on somebody can talk with an agent in a try. */
-export const LINK_OF_CHAT = 6
+export const LINK_OF_CHAT = 7
 
 /** What a Runtime said of itself, as it stands in `said`. */
 export type Said = Pick<StudioLinkAsk, 'takes' | 'health' | 'areas' | 'releases' | 'contentRules'>

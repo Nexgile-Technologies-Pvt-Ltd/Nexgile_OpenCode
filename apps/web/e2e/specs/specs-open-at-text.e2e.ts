@@ -5,10 +5,11 @@
  * stays where a person puts it, and an address with a place of its own is left alone.
  */
 import type { Page } from '@playwright/test'
+import { startInInterFont } from '../support/font.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { editorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, openShown, openSpec, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, HAS_NEW_SCREENS, openShown, openSpec, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
 
 const firstLine = (page: Page) => page.locator('.ProseMirror > *').first()
 /** Whether the first 24 px of the text, one line, are in the window with nothing over them. */
@@ -27,6 +28,8 @@ test('a spec and a design open at their first line: under the title on a desktop
   const team = await specsTeam(browser, [])
   const spec = await editorSpec(team, {})
   const page = team.owner.page
+  // What fits the window of a phone is counted in pixels here
+  await startInInterFont(page)
   await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: spec.project.id }, body: { kind: 'system_design', name: 'billing', title: 'Billing', scope: 'service' } })
 
   for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
@@ -77,6 +80,8 @@ test('a spec and a design open at their first line: under the title on a desktop
 test('on a phone every link below the steps can be reached, and the steps keep their names in the window', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
   const spec = await editorSpec(team, {})
+  // the steps and the line below them are of the screens of before; what a phone has instead is in specs-document-bar
+  if (HAS_NEW_SCREENS) await setNewScreens(team, false)
   const page = team.owner.page
   await page.setViewportSize({ width: 320, height: 720 })
   await openSpec(page, team, spec.project.key, spec.spec.slug, 'requirements')

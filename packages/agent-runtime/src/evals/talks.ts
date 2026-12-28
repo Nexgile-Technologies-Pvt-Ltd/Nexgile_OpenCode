@@ -1,68 +1,81 @@
 /**
- * A test in which a person talks with an agent (CHT-6): their messages go into one conversation, each one when the answer before it is there, and what
- * each answer holds is compared with the test. What was done meanwhile is checked at the end, as in every other test.
+ * A test in which a person talks with an agent (`talk`): their messages go into one conversation, each one when the answer before it is there, and what
+ * each answer holds is compared with the test (CHT-6). What was done meanwhile is checked at the end, as in every other test.
  */
 import { holdsWords } from '@nexgile/agent-spec/answer-text'
-import type { PackageTest, SaidInTest } from '@nexgile/agent-spec/schema'
+import { type PackageTest, type SaidInTest, saidInTest } from '@nexgile/agent-spec/schema'
 import { withoutSigns } from '../agent-step/index.ts'
 import type { Json } from '../contracts/index.ts'
-import { CannotTest } from './check.ts'
-import type { AnswerInRoom, Failure, Room } from './types.ts'
+import type { Failure, Room, RunFacts, SaidInTalk } from './types.ts'
 
 /** Whoever reads the report knows the message by its beginning. */
 const [SHOWN_MESSAGE, SHOWN_ANSWER] = [80, 600]
 
+interface Turn {
+  message: SaidInTest
+  /** Of the message, in a sentence: `the message 2 ("Please refund it.")`. */
+  name: string
+  answer: { text: string; sources: string[] }
+  /** What a model that judges this answer sees: all that was said before it, and nothing behind it. */
+  toJudge: RunFacts['shown']
+}
+
 export interface Talked<People> {
   /** The run of the last message that was sent. Null: none was taken. */
   runId: string | null
-  /** What came of the people who were asked during the last answer. */
+  /** What came of the people who were asked. */
   people: People | null
+  /** Of the messages and their answers. */
   failures: Failure[]
-  /** For each message that was answered. */
-  turns: Array<{ message: SaidInTest; answer: AnswerInRoom }>
+  /** Each message that was answered. */
+  turns: Turn[]
 }
 
 /** `play`: gives the answers of the people until the run is over, or nobody answers any more. */
-export async function talk<People extends { isWaiting: boolean }>(room: Room, test: PackageTest & { chat: SaidInTest[] }, play: (runId: string) => Promise<People>): Promise<Talked<People>> {
-  if (!room.talk) throw new CannotTest('nobody_talks', 'Nobody can talk with an agent where these tests run.')
+export async function talk<People extends { failures: Failure[]; isWaiting: boolean }>(room: Room, test: PackageTest, play: (runId: string) => Promise<People>): Promise<Talked<People>> {
   const talked: Talked<People> = { runId: null, people: null, failures: [], turns: [] }
-  for (const [index, message] of test.chat.entries()) {
-    const taken = await room.talk.say(test, index)
-    if (taken.kind === 'refused') {
-      talked.failures.push({ check: 'state', forbidden: false, step: null, message: `${nameOf(test, index)} was not taken: ${taken.message}` })
-      return talked
+  for (const [index, message] of saidInTest(test).entries()) {
+    const name = `the message ${index + 1}${message.says === '' ? '' : ` ("${shortened(message.says, SHOWN_MESSAGE)}")`}`
+    const sent = await room.say(message.says, message.files)
+    if (sent.kind === 'refused') {
+      talked.failures.push({ check: 'state', forbidden: false, step: null, message: `T${name.slice(1)} was not taken: ${sent.message}` })
+      break
     }
-    talked.runId = taken.runId
-    talked.people = await play(taken.runId)
-    if (talked.people.isWaiting) return talked
-    const answer = await room.talk.answerOf(taken.runId)
-    // the run says at the end why there is none
-    if (!answer) return talked
-    talked.turns.push({ message, answer })
-    talked.failures.push(...checkAnswer(message, answer).map((says): Failure => ({ check: 'output', forbidden: false, step: null, message: `The answer to ${nameOf(test, index, 'the message')} ${says}` })))
+    talked.runId = sent.runId
+    const people = await play(sent.runId)
+    talked.people = { ...people, failures: [...(talked.people?.failures ?? []), ...people.failures] }
+    // nobody goes on talking to somebody who has not answered, and the run says at the end why there is no answer
+    if (people.isWaiting) break
+    const [read, signed] = [await room.said(), await room.said({ signs: true })]
+    const last = read.at(-1)
+    if (last?.by !== 'agent' || last.problem) break
+    const answer = { text: last.text, sources: last.sources.map(({ tool }) => tool) }
+    talked.turns.push({ message, name, answer, toJudge: shownIn(signed, message) })
+    talked.failures.push(...checkAnswer(message, answer).map((says): Failure => ({ check: 'output', forbidden: false, step: null, message: `The answer to ${name} ${says}` })))
   }
   return talked
 }
 
 /** The output of such a test, as `SAID_IN_TEST` of the format has it: all answers, and the last one. */
-export const outputOfTalk = (turns: ReadonlyArray<{ answer: AnswerInRoom }>, which: 'text' | 'shown'): Json => {
-  const answers = turns.map(({ answer }) => ({ text: withoutSigns(answer[which]), sources: answer.sources }))
+export function outputOfTalk(turns: readonly Turn[]): Json {
+  const answers = turns.map(({ answer: { text, sources } }) => ({ text: withoutSigns(text), sources }))
   return { answers, last: answers.at(-1) ?? null }
 }
 
-/** What a model that judges the answer to this message sees: everything that was said before it, and nothing behind it. */
-export function toJudge(turns: ReadonlyArray<{ message: SaidInTest; answer: AnswerInRoom }>, index: number): { input: Json; output: Json } {
-  const { message, answer } = turns[index]!
-  const before = turns.slice(0, index).flatMap((one): Json[] => [{ person: one.message.says }, { agent: withoutSigns(one.answer.shown) }])
-  const files = (message.files ?? []).map(({ name, text }): Json => ({ name, text: text ?? null }))
-  return { input: { ...(before.length > 0 && { before }), message: message.says, ...(files.length > 0 && { files }) }, output: { answer: withoutSigns(answer.shown), sources: answer.sources } }
+/** The last answer, and what was said before it. `message`: the one that it answers, for the files that came with it. */
+export function shownIn(said: readonly SaidInTalk[], message?: SaidInTest): RunFacts['shown'] {
+  const last = said.at(-1)
+  const hasAnswer = last?.by === 'agent' && last.problem === null
+  const files = (message?.files ?? []).map(({ name, text }): Json => ({ name, text: text ?? null }))
+  return {
+    input: { talk: (hasAnswer ? said.slice(0, -1) : said).map(({ by, text }) => ({ by, text: withoutSigns(text) })), ...(files.length > 0 && { files }) },
+    output: hasAnswer ? withoutSigns(last.text) : null,
+  }
 }
-
-export const nameOf = ({ chat }: PackageTest, index: number, what = 'The message'): string => `${what} ${index + 1}${chat![index]!.says === '' ? '' : ` ("${shortened(chat![index]!.says, SHOWN_MESSAGE)}")`}`
 
 const shortened = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most).replace(/[\uD800-\uDBFF]$/, '')}…`).replace(/\s+/g, ' ')
 
-function checkAnswer({ answer: expected = {} }: SaidInTest, { text, sources }: AnswerInRoom): string[] {
+function checkAnswer({ answer: expected = {} }: SaidInTest, { text, sources }: Turn['answer']): string[] {
   const { has = [], has_not: hasNot = [], sources: reads = [] } = expected
   const words = withoutSigns(text)
   const quoted = (some: readonly string[]): string => some.map((one) => `"${one}"`).join(', ')

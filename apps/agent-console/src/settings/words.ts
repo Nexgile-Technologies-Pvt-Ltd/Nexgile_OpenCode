@@ -24,6 +24,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   pageOwners: 'setting.pageOwners',
   quality: 'setting.quality',
   testsFromCases: 'setting.testsFromCases',
+  usage: 'setting.usage',
   work: 'setting.work',
 }
 const isNamed = (name: string): boolean => Object.hasOwn(NAMES, name.split('.')[0]!)

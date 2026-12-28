@@ -12,19 +12,22 @@ const asking = (id: string, change: (text: string) => string = (text) => text, k
   Object.fromEntries(Object.entries(workflow({ id, key, triggers: '- { id: by-hand, kind: manual, open_to: [role:shop-floor] }\n  - { id: from-shop, kind: api }' })).map(([path, text]) => [path, change(text)]))
 const SURE = '  - { id: sure, title: Is it sure?, kind: ask, to: role:finance-lead, question: "Take back ${input.order}?", form: [{ id: note, label: Why?, kind: text, required: true, max_length: 1000 }], deadline: 48h }\n'
 
-/** `returns`: one case for each order. `tells`: over at once, with its note as the result. `asks`: somebody answers first. `inner`: the question comes in a run that its step has started. */
+/** `thanks` and `refuses`: over at once, with a sentence. `returns`: one case for each order. `tells`: over at once, with its note as the result. `asks`: somebody answers first. `inner`: the question comes in a run that its step has started. */
 export const ASKED: Record<string, string> = {
   ...asking('returns', undefined, '${input.order}'),
   ...asking('tells', (text) => text.replace('deadline: 1d', 'output: { told: "${input.note}", order: "${input.order}" }\ndeadline: 1d')),
   ...asking('asks', (text) => text.replace('steps:\n', `steps:\n${SURE}`).replace('deadline: 1d', 'output: { why: "${steps.sure.output.note}" }\ndeadline: 1d')),
   ...asking('waits', (text) => text.replace('steps:\n', 'steps:\n  - { id: rest, title: A rest, kind: wait, for: 1h }\n')),
+  ...asking('thanks', (text) => text.replace('result: taken }', 'result: taken, message: "We took back ${input.order}." }')),
+  ...asking('refuses', (text) => text.replace('result: taken }', 'result: refused, state: failed, message: "We do not take back ${input.order}." }')),
+  ...asking('inner', (text) => text.replace('steps:\n', 'steps:\n  - { id: ask, title: Ask somebody, kind: workflow, workflow: asks, with: { order: "${input.order}" } }\n')),
 }
 
 export interface AskedWorld {
   t: TestInstallation
   program: Program
-  /** Another one with the same database and the same address, for whatever has to come through the database. */
-  start(options?: ProgramOptions): Promise<Program>
+  /** Another one with the same database and the same address, for whatever has to come through the database. It works on no run: a process has one engine. */
+  start(options?: ProgramOptions, change?: (text: string) => string): Promise<Program>
   apps: FakeApps
   /** `…/a2a/finance/tells` */
   at(address: string): string
@@ -43,7 +46,7 @@ export async function askedWorld(change: (text: string) => string = (text) => te
   const at = (address: string): string => `http://127.0.0.1:${port}/agents/a2a/finance/${address}`
   return {
     t, program, apps, at,
-    start: (options = {}) => t.start({ fetch: undefined, ...options }, t.settings((text) => text.replace(/^listen: .*\n/m, 'listen: 127.0.0.1:0\n'))),
+    start: (options = {}, other = (text) => text) => t.start({ fetch: undefined, parts: () => [], ...options }, t.settings((text) => other(text.replace(/^listen: .*\n/m, 'listen: 127.0.0.1:0\n')))),
     cardAt: (address) => `${at(address)}/.well-known/agent-card.json`,
     other: (command, input) => apps.do('a2a', command, input),
     async drop() {

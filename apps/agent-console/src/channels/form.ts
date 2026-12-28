@@ -49,6 +49,10 @@ export interface ProgramForm {
   bot?: string
   /** People mostly ask there where others read too, so a new one answers there from the beginning. */
   isInChannels?: true
+  /** The bot answers in chats with one person alone, and nobody answers an approval or a question there. */
+  isForOne?: true
+  /** The bot tells the chat program its address itself. */
+  tellsAddress?: true
   fields: readonly TextField[]
   /** Behind these words. */
   moreLabel: TextKey
@@ -61,6 +65,8 @@ export interface ProgramForm {
 
 /** The Runtime opens a line to the chat program, which then needs no address. */
 export const OVER_SOCKET = 'overSocket'
+/** The bot says that something waits, and people answer it in the Console. */
+const TELLS = 'tellsWhatWaits'
 
 const COLOUR = { name: 'colour', label: 'channels.teams.colour', longest: 7, isColour: true, fits: { form: /^#[0-9a-f]{6}$/i, wrong: 'channels.teams.colour.wrong' } } as const
 const GUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -106,6 +112,16 @@ const FORMS: Readonly<Record<string, ProgramForm>> = {
       'app_mentions:read': 'channels.slack.right.mentions', 'channels:history': 'channels.slack.right.threads', 'chat:write': 'channels.slack.right.write', commands: 'channels.slack.right.commands', 'files:read': 'channels.slack.right.filesRead',
       'files:write': 'channels.slack.right.filesWrite', 'groups:history': 'channels.slack.right.privateThreads', 'im:history': 'channels.slack.right.chats', 'im:write': 'channels.slack.right.openChats', 'users:read': 'channels.slack.right.people',
     },
+  },
+  telegram: {
+    steps: ['channels.telegram.step.bot', 'channels.telegram.step.groups', 'channels.telegram.step.here'],
+    isForOne: true,
+    tellsAddress: true,
+    fields: [],
+    moreLabel: 'channels.more',
+    more: [],
+    yes: [{ name: TELLS, label: 'channels.telegram.tells', hint: 'channels.telegram.tells.hint' }],
+    secrets: [{ name: 'botToken', label: 'channels.telegram.botToken', hint: 'channels.telegram.botToken.hint', isNeeded: true }],
   },
 }
 export const formOf = (channel: string): ProgramForm | null => (Object.hasOwn(FORMS, channel) ? FORMS[channel]! : null)
@@ -176,7 +192,7 @@ export function problemsOf(form: ProgramForm, { texts, yes, agents, approvals: {
     } else if (fits && !fits.form.test(text)) problems.set(name, fits.wrong)
   }
   // a bot that only asks people has none
-  if (agents.length === 0 && may === 'none' && !yes[QUESTIONS]) problems.set('agents', 'channels.agents.missing')
+  if (agents.length === 0 && may === 'none' && !yes[QUESTIONS] && !yes[TELLS]) problems.set('agents', form.isForOne ? 'channels.telegram.agents.missing' : 'channels.agents.missing')
   else if (agents.length > MOST_AGENTS) problems.set('agents', 'channels.agents.tooMany')
   if (may === 'upTo') {
     if (most.trim() === '') problems.set('most', 'connect.problem.missing')

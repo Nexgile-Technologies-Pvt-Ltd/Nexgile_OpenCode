@@ -1,0 +1,186 @@
+/**
+ * What agents remember about whoever is signed in: they see it with the agent, the case and the day, put it right, delete it, and take it along as a
+ * file. Everybody with a sign-in has this page, also without a role in the area. Whom the entries are about comes from the sign-in, never from the page.
+ */
+import { type ReactNode, useRef, useState } from 'react'
+import { addressOf, type Answer } from '../../api/client.ts'
+import { type AreaOfMe, seesAllRuns } from '../../pages/index.ts'
+import { areaPath } from '../../state/address.ts'
+import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { FileMenu } from '../../ui/FileMenu.tsx'
+import { Link } from '../../ui/Link.tsx'
+import { ListPages } from '../../ui/ListPages.tsx'
+import { Notice } from '../../ui/Notice.tsx'
+import { visible } from '../../ui/outside.ts'
+import { Page } from '../../ui/Page.tsx'
+import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
+import { aboutText, begunText, foundByText } from '../words.ts'
+import { EntryCard, NotDone } from './entry.tsx'
+
+type Mine = Answer<'my_memory.list'>
+
+export interface MyMemoryProps {
+  area: Pick<AreaOfMe, 'id' | 'roles'>
+  me: { name: string }
+  /** The page without a question behind it. */
+  path: string
+  /** Above it, such as the other parts of the page. */
+  children?: ReactNode
+}
+
+export function MyMemory({ area: { id: area, roles }, me, path, children }: MyMemoryProps) {
+  const texts = useTexts()
+  const { t } = texts
+  const { client, address } = useConsole()
+  usePlace()
+  const after = address.query().get('after') ?? ''
+  const known = useAnswer('my_memory.list', { params: { area }, query: { ...(after && { after }) } })
+  const { data } = known
+  const [hadSome, setHadSome] = useState(false)
+  if (data && !hadSome) setHadSome(true)
+  const refresh = (): void => void known.refresh()
+  const mayLook = seesAllRuns(roles)
+  // Without a role and with nothing about them any more, the area is not there for them. That is what they wanted, and no failure
+  if (hadSome && !data && known.error?.status === 404) {
+    return (
+      <Page title={t('memories.title')} above={children}>
+        <Notice>{t('memories.mine.gone')}</Notice>
+      </Page>
+    )
+  }
+  return (
+    <Page
+      title={t('memories.title')}
+      known={known}
+      above={children}
+      actions={
+        data && data.count > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            <SaveMine area={area} />
+            {data.count > data.held && <DeleteMine area={area} mine={data} at={known.at} refresh={refresh} goesAway />}
+          </div>
+        ) : undefined
+      }
+    >
+      {data && (
+        <div className="max-w-3xl space-y-4">
+          <p className="max-w-prose text-secondary">{t('memories.mine.explained')}</p>
+          <FoundBy mine={data} />
+          {data.count > 0 && <p className="text-label font-medium break-words">{`${t('memories.mine.count', { count: data.count, name: visible(me.name) })} ${t('memories.mine.agents', { count: data.agents })}`}</p>}
+          {data.count === 0 && data.isSetUp && <Notice>{t('memories.mine.none')}</Notice>}
+          <ul className="space-y-4">
+            {data.entries.map((entry) => {
+              const params = { area, memory: entry.memory, number: String(entry.number) }
+              return (
+                <EntryCard
+                  key={`${entry.memory} ${entry.number}`} area={area} timeZone={data.timeZone} number={entry.number} until={entry.until} isHeld={entry.isHeld} at={known.at} refresh={refresh} onDeleted={refresh}
+                  versions={[{ ...entry, run: mayLook ? entry.run : null }, ...entry.older.map((older) => ({ ...older, run: null }))]}
+                  change={{
+                    reasonLabel: null,
+                    correct: (body) => client('my_memory.correct', { params, body }),
+                    delete: (body) => client('my_memory.delete_entry', { params, body }),
+                  }}
+                >
+                  <p className="mb-2 text-label break-words text-secondary">
+                    {t('memory.of', { agent: entry.agent, package: entry.package })} · <bdi>{aboutText(texts, entry.about)}</bdi>
+                  </p>
+                </EntryCard>
+              )
+            })}
+          </ul>
+          <ListPages
+            label={t('memories.mine.pages')}
+            back={after ? { text: t('memory.newest'), go: () => address.go(path) } : null}
+            on={data.next === null ? null : { text: t('agents.list.more'), go: () => address.go(`${path}?${new URLSearchParams({ after: data.next! }).toString()}`) }}
+          />
+          <Elsewhere area={area} />
+        </div>
+      )}
+    </Page>
+  )
+}
+
+/** So everybody sees for whom the Runtime took them: whoever has two addresses knows then that the other one is not in it. */
+function FoundBy({ mine: { foundBy, isSetUp } }: { mine: Mine }) {
+  const texts = useTexts()
+  const { t } = texts
+  if (!isSetUp) return <Notice title={t('memories.mine.notSetUp')}>{t('memories.mine.notSetUp.more')}</Notice>
+  if (foundBy.length === 0) return <Notice>{t('memories.mine.unknown')}</Notice>
+  return (
+    <div className="text-label text-secondary">
+      <p>{t('memories.mine.foundBy')}</p>
+      <ul className="list-disc ps-5">
+        {foundBy.map((one) => (
+          <li key={`${one.field} ${one.by} ${one.value}`} className="wrap-anywhere">
+            {foundByText(texts, one)}
+          </li>
+        ))}
+      </ul>
+      <p>{t('memories.mine.others')}</p>
+    </div>
+  )
+}
+
+/** Other areas in which something is kept about them, also those in which they have no role. */
+function Elsewhere({ area }: { area: string }) {
+  const { t } = useTexts()
+  const { address } = useConsole()
+  const { data } = useAnswer('my_memory.areas')
+  const others = data?.areas.filter(({ id }) => id !== area) ?? []
+  if (others.length === 0) return null
+  return (
+    <section aria-labelledby="mine-elsewhere">
+      <h2 id="mine-elsewhere" className="mb-2 text-label-lg font-semibold">
+        {t('memories.mine.elsewhere')}
+      </h2>
+      <ul className="divide-y divide-subtle rounded-lg border bg-paper">
+        {others.map(({ id, name, entries }) => (
+          <li key={id} className="px-4 py-3 text-label">
+            {address.leadsTo(areaPath(id, 'memory', 'me')) === null ? (
+              <a href={`${address.base}${areaPath(id, 'memory', 'me')}`} className="font-medium break-words underline underline-offset-2">{visible(name)}</a>
+            ) : (
+              <Link to={areaPath(id, 'memory', 'me')} className="font-medium break-words underline underline-offset-2">
+                {visible(name)}
+              </Link>
+            )}{' '}
+            · {t('memory.count', { count: entries })}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** Everything that the pages of the list show, in one file. */
+export function SaveMine({ area }: { area: string }) {
+  const { t, language } = useTexts()
+  const { address } = useConsole()
+  const href = (format: 'markdown' | 'json'): string => address.base + addressOf('my_memory.export', { area }, { format, language })
+  return <FileMenu label={t('memories.mine.save')} files={[{ href: href('markdown'), name: t('memories.mine.save.text') }, { href: href('json'), name: t('memories.mine.save.json') }]} />
+}
+
+export function DeleteMine({ area, mine, at, refresh, goesAway }: { area: string; mine: Pick<Mine, 'count' | 'held'>; at: number | null; refresh(): void; goesAway: true | (() => HTMLElement | null) }) {
+  const texts = useTexts()
+  const { t } = texts
+  const { client } = useConsole()
+  const begun = useRef<Answer<'my_memory.delete'> | null>(null)
+  return (
+    <ReasonDialog
+      label={t('memories.mine.delete')}
+      confirmLook="danger"
+      title={t('memories.mine.delete.title')}
+      confirm={t('memories.mine.delete.now')}
+      reasonLabel={null}
+      send={() => client('my_memory.delete', { params: { area } }).then((answer) => (begun.current = answer))}
+      failed={(failure: Failure) => <NotDone failure={failure} />}
+      refresh={refresh}
+      at={at}
+      said={() => (begun.current ? begunText(texts, begun.current) : t('memories.mine.gone'))}
+      onDone={refresh}
+      goesAway={goesAway}
+    >
+      <p className="text-label">{t('memories.mine.delete.more', { count: mine.count - mine.held })}</p>
+      {mine.held > 0 && <p className="text-label">{t('memories.held.stays')}</p>}
+    </ReasonDialog>
+  )
+}

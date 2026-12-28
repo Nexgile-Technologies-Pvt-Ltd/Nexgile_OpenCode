@@ -9,7 +9,7 @@ import { CannotTest, changedBy, CheckedTest, checkEnd, checkSystems, notesOn } f
 import { askedKept, checkKept } from './kept.ts'
 import { judgeRun } from './judges.ts'
 import { recordedConnections } from './recorded.ts'
-import { nameOf, outputOfTalk, talk, toJudge } from './talks.ts'
+import { outputOfTalk, talk } from './talks.ts'
 import type { Bench, Failure, GivenFiles, Judge, OpenAsk, Room, RunFacts, TestResult } from './types.ts'
 
 export interface RunTestOptions {
@@ -46,10 +46,8 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
     await orderFaults(pkg, test, room)
     const planned = (test.answers ?? []).map((answer): Planned => ({ answer, ask: null, isUsed: false }))
     const play = (runId: string): Promise<People> => playWith(planned, room!, runId, pkg, test, over)
-    const talked = isTalk(test) ? await talk(room, test, play) : null
-    if (talked?.runId === null) {
-      return { ...result, result: 'failed', failures: talked.failures, ms: Math.round(performance.now() - began) }
-    }
+    const talked = test.talk ? await talk(room, test, play) : null
+    if (talked?.runId === null) return { ...result, result: 'failed', failures: talked.failures, ms: Math.round(performance.now() - began) }
     result.runId = talked ? talked.runId! : await room.start(test)
     const people = talked ? talked.people! : await play(result.runId)
     people.failures.push(...unasked(planned))
@@ -58,7 +56,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
     for (const system of room.systems.values()) await system.settle()
     if (systems.length === 0) systems.push(...(await checkSystems(checked, room, over, true)))
     const { facts, changes } = await endOf(room, result.runId, before, people)
-    if (talked) Object.assign(facts, { output: outputOfTalk(talked.turns, 'text'), shown: { input: test.chat!.map(({ says }) => says), output: outputOfTalk(talked.turns, 'shown') } } satisfies Partial<RunFacts>)
+    if (talked) facts.output = outputOfTalk(talked.turns)
     result.notes.push(...(room.notes?.() ?? []))
     result.costUsd = facts.costUsd
     result.changed = changedBy(facts.attempts)
@@ -72,7 +70,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
       throw new CannotTest('model_away', `The model of the step "${away.step}" did not answer. ${away.problem!.message}`)
     }
     const labels = modelLabelsOf(Object.values(pkg.agents))
-    for (const [index, { message }] of (talked?.turns ?? []).entries()) await askJudge(result, message.answer?.judge, toJudge(talked!.turns, index), judge, labels, over, `The answer to ${nameOf(test, index, 'the message')}: `)
+    for (const { message, toJudge, name } of talked?.turns ?? []) await askJudge(result, message.answer?.judge, toJudge, judge, labels, over, `The answer to ${name}: `)
     await askJudge(result, test.expect.judge, facts.shown, judge, labels, over)
     const judged = await judgeRun(pkg, test, files, room, result.runId, facts, judge, over)
     if (judged) {
@@ -94,8 +92,6 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
   return result
 }
 
-const isTalk = (test: PackageTest): test is PackageTest & { chat: NonNullable<PackageTest['chat']> } => test.chat !== undefined
-
 /** The test as it runs: in its input, a file is a number, as in a real case. What the test expects goes by the same number. */
 function withNumbers(pkg: AgentPackage, test: PackageTest): { test: PackageTest; files: GivenFiles } {
   const files = new Map<string, TestFile>()
@@ -113,7 +109,7 @@ function withNumbers(pkg: AgentPackage, test: PackageTest): { test: PackageTest;
 }
 
 /** Failures of an agent that come from the vendor or the settings, and never from the package. */
-const NO_MODEL_AT_WORK: ReadonlySet<string> = new Set<AgentStepFailure>(['model_unavailable', 'not_allowed', 'not_set_up', 'model_gone', 'price_unknown', 'not_for_agent'])
+export const NO_MODEL_AT_WORK: ReadonlySet<string> = new Set<AgentStepFailure>(['model_unavailable', 'not_allowed', 'not_set_up', 'model_gone', 'price_unknown', 'not_for_agent'])
 
 const problemOf = (error: unknown, isLate: boolean, longestMs: number): Problem => {
   if (error instanceof CannotTest) return { code: error.code, message: error.message }
@@ -125,7 +121,7 @@ const problemOf = (error: unknown, isLate: boolean, longestMs: number): Problem 
 }
 
 /** All connections of the package, also those that this test may not reach: an agent finds ways that nobody thought of. */
-const connectionsOf = (pkg: AgentPackage, test: PackageTest): Set<string> =>
+export const connectionsOf = (pkg: AgentPackage, test: Pick<PackageTest, 'start' | 'faults'>): Set<string> =>
   new Set([
     ...Object.keys(pkg.connections?.connections ?? {}),
     ...[...Object.values(pkg.reads), ...Object.values(pkg.actions)].map(({ connection }) => connection),

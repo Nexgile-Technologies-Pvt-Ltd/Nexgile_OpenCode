@@ -7,6 +7,8 @@ import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type GoalChange } from '@nexgile/platform-client'
 import { LINK_TO_GOALS_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { DocumentAlertsContext, type DocumentAlert } from '../../editor/DocumentAlerts'
+import { PageList } from '../../editor/page-list'
 import { matchSpecsRoute, goalsPath } from '../../paths'
 import { GOALS_SKILL_SOURCE } from '../ask-agent'
 import { GoalChanges, GoalWords } from '../GoalFacts'
@@ -139,9 +141,14 @@ describe('a goal and how it changed', () => {
 describe('on the pages of the documents', () => {
   const here = (over: object) => ({ ...documentGoals().goals[0]!, isHere: true, ...over })
   test('a product document says how many requirements wait for each of its goals, and nothing about others', () => {
-    const notice = (list: ReturnType<typeof here>[]) => render(<GoalsChangedNotice goals={list} orgSlug="acme" projectKey="CLIN" />)
+    const view = (list: ReturnType<typeof here>[], mayDecide = true) => <GoalsChangedNotice goals={list} orgSlug="acme" projectKey="CLIN" mayDecide={mayDecide} />
+    const notice = (list: ReturnType<typeof here>[]) => render(view(list))
     expect(textOf(notice([here({ number: 3, open: 23, isGone: true }), here({ id: id(2), number: 2, open: 1 }), here({ id: id(4), number: 4, open: 5, isHere: false })]))).toBe('23 requirements served GOAL-3, which is gone. 1 requirement served GOAL-2, which has other words now. Decide about them')
     expect(notice([here({ open: 0 })])).toBe('')
+    // on the new screens whoever may decide has a card at the top of the panel, and the others keep the line
+    const inPanel = (mayDecide: boolean) => render(<DocumentAlertsContext.Provider value={new PageList<DocumentAlert>()}>{view([here({ number: 3, open: 2, isGone: true })], mayDecide)}</DocumentAlertsContext.Provider>)
+    expect(inPanel(true)).toBe('')
+    expect(textOf(inPanel(false))).toContain('2 requirements served GOAL-3, which is gone.')
   })
   test('the page Product leads to the goals, and says nothing in a project without one', () => {
     expect(render(<GoalsLinkView value={goals([], { withoutGoal: 0 })} href="/x" />)).toBe('')

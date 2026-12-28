@@ -19,7 +19,7 @@ export interface FilesToSendOptions {
   keys: RuntimeKeys
   /** Reads them for the checks of the content, as for an agent. */
   texts: Pick<CaseFiles, 'read'>
-  mustBeRead(areaId: string): boolean
+  mustBeRead(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>): Promise<boolean>
 }
 
 export class StoredFilesToSend {
@@ -29,8 +29,8 @@ export class StoredFilesToSend {
     this.parts = new FileParts({ objects: options.store.objects, keys: options.keys })
   }
 
-  mustBeRead(areaId: string): boolean {
-    return this.options.mustBeRead(areaId)
+  mustBeRead(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>): Promise<boolean> {
+    return this.options.mustBeRead(scope)
   }
 
   async of({ areaId, caseId }: RunScope, ids: readonly string[]): Promise<Map<string, SentFile>> {

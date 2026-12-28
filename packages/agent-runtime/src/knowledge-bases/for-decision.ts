@@ -1,0 +1,17 @@
+/** Which parts a read gives that somebody decides with (KBS-2): the same for an agent and for a person who looks at what it found. */
+import type { FoundPart, SearchAnswer } from '../search/index.ts'
+import type { FoundDocumentRow } from '../store/index.ts'
+
+export const documentsIn = (answer: SearchAnswer | null): FoundDocumentRow[] => [...new Map((answer?.parts ?? []).flatMap(({ of, alsoIn }) => [of, ...alsoIn]).map((one) => [one.id, one])).values()]
+
+/** For a decision, each document gives its best part before one gives a second one, so none hides another that says something else. `left`: those that have no part in the answer. */
+export function choose(answer: SearchAnswer | null, limit: number, isForDecision: boolean): { chosen: FoundPart[]; left: FoundDocumentRow[] } {
+  if (!answer) return { chosen: [], left: [] }
+  const { parts } = answer
+  if (!isForDecision) return { chosen: parts, left: [] }
+  const seen = new Set<string>()
+  const isFirst = parts.map(({ of }) => !seen.has(of.id) && seen.add(of.id) !== undefined)
+  const chosen = [...parts.filter((_, i) => isFirst[i]), ...parts.filter((_, i) => !isFirst[i])].slice(0, limit)
+  const shown = new Set(chosen.flatMap(({ of, alsoIn }) => [of.id, ...alsoIn.map(({ id }) => id)]))
+  return { chosen, left: documentsIn(answer).filter(({ id }) => !shown.has(id)) }
+}

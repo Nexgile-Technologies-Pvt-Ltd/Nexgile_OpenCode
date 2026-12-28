@@ -16,14 +16,16 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { lastMessageRole, lastUserText, offeredToolName, toolResultTexts, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { runnerContainers } from '../support/runners.ts'
+import { gate } from '../support/scripted.ts'
 import { browserStorageText, en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { shareConnection } from './support/chat-turns.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { stepOf } from './support/run-thread.ts'
+import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -220,9 +222,23 @@ test.describe('with runner containers', () => {
     await connected(team, mine.token)
     const answers: string[] = []
     let prompt = ''
+    // on the new screens the agent proposes the page in its chat, and writes on it once the person agreed
+    const isMade = gate()
+    let isAgreed = false
+    let written = ''
+    const proposes = (body: unknown): FakeTurn => {
+      const calls = (...tools: Array<[string, Record<string, unknown>]>) => ({ toolCalls: tools.map(([tool, args]) => ({ name: offeredToolName(body, new RegExp(`__${tool}$`)) ?? tool, arguments: args })) })
+      if (!isAgreed) return stepOf(body) === 4 ? calls(['propose_document', { type: 'spec', specType: 'feature', title: 'Payment approvals', markdown: '', summary: 'Who approves a payment', change: { why: 'No page says it yet.' } }]) : { content: 'I would make this page.' }
+      if (stepOf(body) === 0) return { ...calls(['list_spec_documents', {}]), holdUntil: isMade.promise }
+      if (stepOf(body) === 1) return calls(['read_skill', { project: projectKey(), skill: 'requirements-writing-rules' }], ['suggest_spec_change', { document: written, kind: 'insert', at: 'end', text: DRAFTED, note: 'As the library says.' }])
+      return { content: 'The first draft is on the page.' }
+    }
+    const projectKey = () => /\/specs\/([^/]+)\//.exec(page.url())![1]!
     const model = await scriptedModel((body) => {
       const text = lastUserText(body)
-      if (!text.includes('# Specs agent job')) return undefined
+      const isChat = HAS_NEW_SCREENS && offeredToolName(body, /__propose_document$/) !== undefined
+      if (!isChat && !text.includes('# Specs agent job')) return undefined
+      if (isAgreed) return proposes(body)
       prompt = text
       const name = offeredToolName(body, /read_connected_system$/)
       if (!name) return { content: 'The tool is not here.' }
@@ -233,6 +249,7 @@ test.describe('with runner containers', () => {
       if (results.length === 1) return ask({ system: 'Policy library', tool: 'search', arguments: { query: 'payment' } })
       if (results.length === 2) return ask({ system: 'Policy library', tool: 'read_document', arguments: { id: 'POL-20' } })
       if (results.length === 3) return ask({ system: 'Policy library', tool: 'change_document', arguments: { id: 'POL-20', text: 'Nobody needs two people.' } })
+      if (isChat) return proposes(body)
       return { content: `Here is the document.\n\n\`\`\`\`markdown\n${DRAFTED}\`\`\`\`\n` }
     }, { reply: 'ok' })
     await shareConnection(team, model)
@@ -246,11 +263,24 @@ test.describe('with runner containers', () => {
     await expectNoSeriousViolations(page)
     await expectNoOverflow(page)
     await page.locator('[data-spec-start-go]').click()
-    await expect(page).toHaveURL((url) => /\/s\/payments-are-approved/.test(url.pathname), { timeout: 60_000 })
+    if (HAS_NEW_SCREENS) {
+      const card = page.locator('[data-change-card]')
+      await expect(card).toContainText('Payment approvals', { timeout: 180_000 })
+      isAgreed = true
+      await card.getByRole('button', { name: en('specs.newChange.card.agree') }).click()
+      await expect(page).toHaveURL(/\/s\/payment-approvals/, { timeout: 60_000 })
+      const client = clientOf(team)
+      const [made] = (await client.call('specs.projects.list', { params: { orgId: team.orgId }, query: {} })).items
+      const [spec] = (await client.call('specs.specs.list', { params: { orgId: team.orgId, projectId: made!.id }, query: {} })).items
+      written = (await client.call('specs.specs.get', { params: { orgId: team.orgId, specId: spec!.id } })).documents[0]!.id
+      isMade.open()
+    } else {
+      await expect(page).toHaveURL((url) => /\/s\/payments-are-approved/.test(url.pathname), { timeout: 60_000 })
 
-    const panel = page.locator('[data-agent-panel]')
-    await expect(panel.locator('[data-agent-job-status="succeeded"]')).toBeVisible({ timeout: 180_000 })
-    await expect(page.locator('[data-spec-editor]')).toContainText('more than 10,000 euros')
+      const panel = page.locator('[data-agent-panel]')
+      await expect(panel.locator('[data-agent-job-status="succeeded"]')).toBeVisible({ timeout: 180_000 })
+    }
+    await expect(page.locator('[data-spec-editor]')).toContainText('more than 10,000 euros', { timeout: 180_000 })
     expect(prompt).toContain('Policy library')
     expect(answers[0]).toContain('Policy library')
     expect(answers[1]).toContain('POL-20 Payment approvals')

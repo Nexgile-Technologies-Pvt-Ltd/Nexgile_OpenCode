@@ -1,6 +1,7 @@
 /** The files that a package has once, and those that are no entry of the map: the head, the connections, the models, skills and policies. */
 import { z } from 'zod'
 import { FIELD_LIMITS, isFieldName } from '../documents/fields.ts'
+import { PackageContentRulesSchema } from './content-rules.ts'
 import { PACKAGE_FORMAT } from './format.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, IdSchema, OwnerSchema, TitleSchema, noneTwice, text, textProblem, characterCount } from './text.ts'
@@ -22,6 +23,7 @@ export const ManifestSchema = z
     title: TitleSchema,
     description: DescriptionSchema,
     owner: OwnerSchema,
+    content_rules: PackageContentRulesSchema.describe('What the content checks do more for the runs of this package. The rules of the organization and of the area hold beside them, and the stricter one wins. An older Runtime does not know this field, and refuses the package.').optional(),
   })
   .meta({ id: 'Manifest', title: 'Head of the package' })
 export type Manifest = z.infer<typeof ManifestSchema>
@@ -104,6 +106,9 @@ const fileText = (max: number) =>
     })
     .meta({ minLength: 1, maxLength: max })
 
+/** The text below the head of a file in Markdown. Between the two, empty lines say nothing: whoever reads the file leaves them out. */
+const bodyText = (max: number) => fileText(max).refine((value) => !/^[ \t]*\r?\n/.test(value), { error: 'This text begins with an empty line, and the file cannot keep that. Begin with its first words.' })
+
 /** `policies/<id>.cedar`: who may do what, in the language Cedar (GTW-2 checks what is in it). */
 export const PolicySchema = fileText(PACKAGE_LIMITS.policyText)
   // whoever reads the file takes this mark for the sign of how it is written, and leaves it out
@@ -128,7 +133,7 @@ export const SkillSchema = z
     compatibility: text({ max: PACKAGE_LIMITS.skillNote, lines: 'many' }).describe('What it needs where it is used, in the words of its author. For people.').optional(),
     metadata: z.record(z.string().min(1).max(PACKAGE_LIMITS.title), z.string().max(PACKAGE_LIMITS.value)).refine((all) => Object.keys(all).length <= PACKAGE_LIMITS.skillMetadata, `At most ${PACKAGE_LIMITS.skillMetadata} entries are possible.`).describe('What its author keeps beside it, such as an own version. For people.').optional(),
     'allowed-tools': text({ max: PACKAGE_LIMITS.value, lines: 'many' }).describe('What other programs may let a model use without a question. It gives no right here: an agent has the tools of its own file.').optional(),
-    body: fileText(PACKAGE_LIMITS.skillText).describe('The text below the head, in Markdown.'),
+    body: bodyText(PACKAGE_LIMITS.skillText).describe('The text below the head, in Markdown.'),
   })
   .meta({ id: 'Skill', title: 'Skill' })
 export type Skill = z.infer<typeof SkillSchema>
@@ -149,7 +154,7 @@ export const DocumentSchema = z
     source: text({ max: PACKAGE_LIMITS.value, lines: 'one' }).describe('Where it comes from: the name of the file, or an address.').optional(),
     date: DateSchema.describe('From which day the text is. An agent hears it with each part.').optional(),
     fields: DocumentFieldsSchema.optional(),
-    body: fileText(PACKAGE_LIMITS.documentBody).describe('The text below the head, in Markdown. A line with "#" is a heading: an answer names it as the place.'),
+    body: bodyText(PACKAGE_LIMITS.documentBody).describe('The text below the head, in Markdown. A line with "#" is a heading: an answer names it as the place.'),
   })
   .meta({ id: 'Document', title: 'Document' })
 export type PackageDocument = z.infer<typeof DocumentSchema>

@@ -118,7 +118,8 @@ describe('sort', () => {
   })
 })
 
-const run = (state: RecoveryRunState, more: Partial<NonNullable<WriteFacts['run']>> = {}): NonNullable<WriteFacts['run']> => ({ id: ID, state, pause: null, areas: { all: 40, done: 0, failed: 0 }, toReview: 0, ...more })
+const STARTER = { id: ID, name: 'Olivia Owner' }
+const run = (state: RecoveryRunState, more: Partial<NonNullable<WriteFacts['run']>> = {}): NonNullable<WriteFacts['run']> => ({ id: ID, state, pause: null, areas: { all: 40, done: 0, failed: 0 }, toReview: 0, startedBy: STARTER, ...more })
 const NONE = { toAccept: 0, firstToAccept: null }
 const write = (r: WriteFacts['run'], more: Partial<Omit<WriteFacts, 'run'>> = {}) => writeStep({ isOn: true, rules: 0, features: 0, toAccept: NONE, ...more, run: r })
 
@@ -147,7 +148,9 @@ describe('write', () => {
     const areas = { all: 40, done: 37, failed: 3 }
     const step = write(run('done', { areas, toReview: 74 }), { rules: 210, features: 30 })
     expect(says(step)).toBe('needs_you: documents_to_review')
-    expect(step.numbers).toEqual({ rules: 210, features: 30, runId: ID, areas, toReview: 74, ...NONE })
+    expect(step.numbers).toEqual({ rules: 210, features: 30, runId: ID, areas, toReview: 74, toReviewBy: STARTER, ...NONE })
+    // named only while there is something that they alone can create
+    expect(write(run('done', { areas })).numbers?.toReviewBy).toBeNull()
     expect(says(write(run('done', { areas })))).toBe('needs_you: areas_failed')
     expect(says(write(run('stopped', { areas, toReview: 2 })))).toBe('needs_you: documents_to_review')
   })

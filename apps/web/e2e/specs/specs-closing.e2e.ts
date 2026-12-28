@@ -15,6 +15,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { BEGIN_NEW } from './support/new-spec.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
@@ -181,7 +182,7 @@ test('RPL-9: an old shop is closed with its proofs, its project is only read fro
   for (const page of [ana, cal]) {
     await openShown(page, team, specsPaths.project(team.orgSlug, OLD), page.locator('[data-switched-off="2026-12-01"]'))
     await expect(page.locator('[data-switched-off]')).toContainText('replaced by Neuer Laden')
-    await expect(page.locator('[data-new-spec]')).toHaveCount(0)
+    await expect(page.locator(BEGIN_NEW)).toHaveCount(0)
   }
   await expectNoSeriousViolations(ana, { include: 'main' })
   await fits(ana, 'the note on the closed project')
@@ -244,6 +245,6 @@ test('RPL-9: an old shop is closed with its proofs, its project is only read fro
   // the planned dates went, those of people stay; the old project is written in again
   await openShown(ana, team, url, ana.locator('[data-closing="open"]'))
   await expect(ana.locator('[data-closing-date]')).toHaveCount(2)
-  await openShown(ana, team, specsPaths.project(team.orgSlug, OLD), ana.locator('[data-new-spec]'))
+  await openShown(ana, team, specsPaths.project(team.orgSlug, OLD), ana.locator(BEGIN_NEW).first())
   await expect(ana.locator('[data-switched-off]')).toHaveCount(0)
 })

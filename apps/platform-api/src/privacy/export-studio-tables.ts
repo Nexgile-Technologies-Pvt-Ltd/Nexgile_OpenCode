@@ -2,7 +2,7 @@
  * Studio's tables in an organisation's export: every project with all its versions and files (STU-2), its business map with every
  * decision about it (ONT-6), its sets of settled cases (EVL-4), the tests that Runtimes proposed for it (QUA-3), the connected Runtimes with their numbers (STU-12), and a project's folder
  * in a repository with the commits of its versions (STU-11), its releases with the reports of their tests and the public keys (STU-8), and the
- * app store of the organisation with what each project was made from (#1775), its shared texts (#1771), its judges (QUA-1), and what it noted about its agents
+ * app store of the organisation with what each project was made from (#1775), its shared texts and skills (#1771, LIB-2), its judges (QUA-1), and what it noted about its agents
  * (LIB-1), as `tables/studio_*.jsonl`. A private key is in none of them, and a signed file is what the files, the report and the statement make.
  *
  * They are read for the person who asked: a project that only some people see (ORG-1) and what hangs on it is left out when they are none of
@@ -335,20 +335,39 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or project_id > ${id(after, 'project_id')}::uuid) order by project_id limit ${limit}`,
   },
   studio_texts: {
-    columns: ['id', 'org_id', 'name', 'version', 'created_by', 'created_at', 'unit_id'],
+    columns: ['id', 'org_id', 'name', 'version', 'created_by', 'created_at', 'unit_id', 'owner_id', 'owner_role', 'audience'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_texts')<Row>`
-      select id, org_id, name, version, created_by, created_at, unit_id from studio_texts
+      select id, org_id, name, version, created_by, created_at, unit_id, owner_id, owner_role, audience from studio_texts
       where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   studio_text_versions: {
-    columns: ['org_id', 'text_id', 'version', 'title', 'description', 'file', 'sha256', 'characters', 'note', 'written_by', 'written_at'],
+    columns: ['org_id', 'text_id', 'version', 'title', 'description', 'file', 'sha256', 'characters', 'note', 'written_by', 'written_at', 'state', 'folder_sha256', 'files', 'size_bytes', 'programs', 'notices', 'source', 'decided_by', 'decided_at', 'reason'],
     // the sum beside it is about these very bytes. A text with a password or a key is refused, and every member reads all of them
     exact: ['file'],
     pageRows: 50,
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_text_versions')<Row>`
-      select org_id, text_id, version, title, description, file, sha256, characters, note, written_by, written_at from studio_text_versions
+      select org_id, text_id, version, title, description, file, sha256, characters, note, written_by, written_at, state, folder_sha256, files, size_bytes, programs, notices, source, decided_by, decided_at, reason
+      from studio_text_versions
       where org_id = ${tx.orgId} and (${id(after, 'text_id')}::uuid is null or (text_id, version) > (${id(after, 'text_id')}::uuid, ${number(after, 'version')}::int))
       order by text_id, version limit ${limit}`,
+  },
+  // LIB-2: the other files of a skill, each with the versions it stood in
+  studio_text_files: {
+    columns: ['id', 'org_id', 'text_id', 'path', 'from_version', 'to_version', 'content', 'sha256', 'size_bytes'],
+    // the sum beside it is about these very bytes, and somebody has looked at what the search for keys marked
+    exact: ['content'],
+    // each has up to a megabyte
+    pageRows: 10,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_text_files')<Row>`
+      select id, org_id, text_id, path, from_version, to_version, content, sha256, size_bytes from studio_text_files
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_text_shares: {
+    columns: ['org_id', 'text_id', 'project_id', 'shared_by', 'shared_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_text_shares')<Row>`
+      select org_id, text_id, project_id, shared_by, shared_at from studio_text_shares
+      where org_id = ${tx.orgId} and (${id(after, 'text_id')}::uuid is null or (text_id, project_id) > (${id(after, 'text_id')}::uuid, ${id(after, 'project_id')}::uuid))
+      order by text_id, project_id limit ${limit}`,
   },
   studio_judges: {
     columns: ['id', 'org_id', 'name', 'version', 'created_by', 'created_at'],

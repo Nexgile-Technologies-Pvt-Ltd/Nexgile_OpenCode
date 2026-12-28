@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import { appOf, newestOf, type AppFacts, type KnownSystems } from '@nexgile/agent-spec/apps'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
-import { filePath, type Json, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
+import { filePath, QUESTION_INPUT, QUESTION_OUTPUT, type Json, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import { useApps } from '../project/apps'
 
 const ALL: NonNullable<KnownSystems['all']> = SUMMARIES.map(({ id, name, short }) => ({ name: id, title: name, about: short.en }))
@@ -19,10 +19,12 @@ const isFields = (value: unknown): value is Record<string, unknown> => typeof va
 const inside = (value: unknown, name: string | number): unknown => (Array.isArray(value) ? value[Number(name)] : isFields(value) && Object.hasOwn(value, name) ? value[name] : undefined)
 
 /**
- * What is set together with a field, because nobody has to decide it: the newest version of what the person chose, and how the key of an
- * action is sent.
+ * What is set together with a field, because nobody has to decide it: the newest version of what the person chose, how the key of an action is sent,
+ * and what a question about tables gets and gives.
  */
 export function followsOf(files: PackageFiles, systems: KnownSystems | undefined, { part, file }: { part: PartName; file: string }, path: StepPath, value: Json | undefined): { path: StepPath; value: Json }[] {
+  // what a question gets and gives is the same in every package
+  if (part === 'reads' && path.join('.') === 'call' && isFields(value) && 'question' in value) return [{ path: ['input'], value: QUESTION_INPUT }, { path: ['output'], value: QUESTION_OUTPUT }]
   if (!systems || typeof value !== 'string' || value === '') return []
   const now = lookAt(files, file)?.value
   const connections = inside(lookAt(files, filePath('connections'))?.value, 'connections')

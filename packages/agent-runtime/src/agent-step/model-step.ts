@@ -81,7 +81,7 @@ export interface ModelStepInput {
   stops: Stops
   key: string
   scope: RunScope
-  /** `agentIds`: the agent, and the one that asked it as its helper. A stop of either holds the call. */
+  /** `agentIds`: the agent, and the one that asked it as its helper. A stop of either holds the call. Empty: a step of the workflow asks by itself. */
   who: { agentIds: readonly string[]; workflowId: string }
   request: ModelRequest
   /** The request as the model may get it, by the rules of the area. Only this one leaves the step. */
@@ -228,8 +228,9 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
       }
       const watch = await input.watch?.()
       if (watch?.enough.aborted) return { kind: 'not_wanted', ms: 0, lost, taken }
-      for (const agentId of who.agentIds) {
-        const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, agentId, workflowId: who.workflowId, ...stopped }, { scope, step: input.key, again })
+      // a step that asks by itself has no agent: a stop of the area, of its workflow or of the model holds it all the same
+      for (const agentId of who.agentIds.length === 0 ? [undefined] : who.agentIds) {
+        const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, ...(agentId !== undefined && { agentId }), workflowId: who.workflowId, ...stopped }, { scope, step: input.key, again })
         if (stop) return { kind: 'stopped', stopId: stop.stopId, ms: 0, lost, taken }
       }
       const checked = await input.check(input.request, stepSignal)

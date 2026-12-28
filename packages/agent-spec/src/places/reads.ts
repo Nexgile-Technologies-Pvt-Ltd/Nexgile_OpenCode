@@ -42,19 +42,26 @@ function withoutColumn(columns: Readonly<Record<string, string>>, output: DataSc
   return Object.keys(row.properties).flatMap((name) => (Object.hasOwn(columns, name) ? [] : [{ name, isRequired: row.required?.includes(name) ?? false }]))
 }
 
+const WITHOUT_PERSON = (connection: string): string => `The connection "${connection}" works with an account of the agent, so there is no person. Take "person" out, or write "access: person" in connections.yaml.`
+
 function errorsOf(read: Read, all: AgentPackage['connections']): Problem[] {
   const connections = all?.connections ?? {}
   const { call, input, output } = read
   const problems: Problem[] = []
   const add = (code: ExprProblem['code'], path: PlacePath, message: string, { from, to } = { from: 0, to: 0 }) => problems.push({ code, message, from, to, path: ['call', ...path] })
+  const connection = Object.hasOwn(connections, read.connection) ? connections[read.connection] : undefined
+  if ('question' in call) {
+    // the map says which rows a person sees, so nothing is missing with the rights of the person
+    if (connection?.kind === 'sql' && connection.access === 'itself' && call.person !== undefined) add('wrong_value', ['person'], WITHOUT_PERSON(read.connection))
+    return problems
+  }
   if (!('query' in call && 'limit' in call) && !('columns' in call)) return []
 
-  const connection = Object.hasOwn(connections, read.connection) ? connections[read.connection] : undefined
   if (connection?.kind === 'sql') {
     if (connection.access === 'person' && call.person === undefined) {
       add('missing', ['person'], `The connection "${read.connection}" works with the rights of the person. Say what gives them only their own rows: "row_rules" when the database has rules about rows, ${'query' in call ? `or "in_query" when the query compares with ":${PERSON_PARAMETER}"` : 'or { column: "..." } with the column that holds the person'}.`)
     }
-    if (connection.access === 'itself' && call.person !== undefined) add('wrong_value', ['person'], `The connection "${read.connection}" works with an account of the agent, so there is no person. Take "person" out, or write "access: person" in connections.yaml.`)
+    if (connection.access === 'itself' && call.person !== undefined) add('wrong_value', ['person'], WITHOUT_PERSON(read.connection))
   }
 
   if ('query' in call) {

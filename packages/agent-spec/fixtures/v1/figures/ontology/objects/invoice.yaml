@@ -1,0 +1,21 @@
+id: invoice
+title: Invoices
+description: What we have asked a customer to pay, in the currency of the customer.
+table: trade.invoices
+key: [invoice_no]
+fields:
+  invoice_no: { type: string, title: Invoice number, column: inv_no, agents_may: [show, join] }
+  customer: { type: string, title: Customer, description: The number of the customer who pays., column: cust_id, agents_may: [show, join] }
+  amount: { type: string, format: decimal, currency_field: currency, title: Invoice amount, column: tot, agents_may: [show, add_up] }
+  currency: { type: string, enum: [EUR, CHF], title: Currency, column: waers, agents_may: [show, group] }
+  due_day: { type: string, format: date, title: Due day, column: due_dt, agents_may: [show, group] }
+  paid_day: { type: string, format: date, nullable: true, title: Paid day, description: Empty while nobody has paid., column: paid_dt, agents_may: [show, group] }
+questions:
+  connection: warehouse
+  also: [bills]
+  rows:
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: database, ref: warehouse, place: trade.invoices }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

@@ -124,7 +124,7 @@ test('the approval of an action has the same, and says that somebody outside may
   await step(page, 'publish').click()
   const approval = form(page, 'publish').locator('[data-question="approval"]')
   await expect(approval).toContainText('Two people always have to say yes. One may be outside the company, the other has the role finance-lead.')
-  await expect(approval).toContainText('Asked outside the company: Audit Office (audit@auditor.test).')
+  await expect(approval).toContainText('Asked outside the company: Audit Office (audit@auditor.test), in German.')
   await approval.locator('[data-change-answer]').click()
   await preview(approval).locator('[data-mail-language="de"]').click()
   await expect(preview(approval)).toContainText('Guten Tag Audit Office,')

@@ -41,7 +41,7 @@ import { literal, systemSql } from './support/chat-turns.ts'
 import { editorContent, storedMarkdown } from './support/spec-editor.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
 import { folder } from './support/knowledge-page.ts'
-import { showTab } from './support/side-panel.ts'
+import { closeAgent, showTab } from './support/side-panel.ts'
 import { addProjectMember, clientOf, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -292,7 +292,7 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
   await chip.click()
   await expect(chip).toHaveAttribute('aria-pressed', 'true')
   await expectNoSeriousViolations(editor, { include: '[data-agent-drawer]' })
-  await (HAS_NEW_SCREENS ? editor.locator('[data-frame-close-panel]') : drawer(editor).locator('[data-agent-drawer-close]')).click()
+  await closeAgent(editor)
 
   // the project's copy deleted: the request alone, no skill chosen
   await client.call('specs.skills.delete', { params: { ...params, documentId: built.skills[ENTRY]!.id } })

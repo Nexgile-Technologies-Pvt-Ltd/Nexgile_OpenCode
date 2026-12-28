@@ -98,7 +98,7 @@ import type { CodeReads } from '../../code/CodeReadState'
 import { useReads } from '../../code/use-code-reads'
 import { codeReadKey, isGettingCode, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
 import { AnswerCode, CodeRepositoriesLine } from './CodeRepositories'
-import { useKeepPlace } from './keep-place'
+import { useDockSpace, useKeepPlace } from './keep-place'
 import { KnowledgeRead } from './KnowledgeRead'
 import { PersonMessage } from './PersonMessage'
 import { QuotedCode } from './QuotedCode'
@@ -1192,6 +1192,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   // Beside a document (PGE-3) that of a new chat stands there too
   const isUnderWay = state.messages.length > 0
   const isDocked = !props.setup && !isFull && (props.layout === 'dock' || (props.progress !== undefined && props.layout !== 'split' && isUnderWay))
+  const dockSpace = useDockSpace(isDocked)
   // there it says what is wrong and how much room is left, and what everybody read before the first question is for screen readers
   const isQuiet = isDocked && isUnderWay && !tooLong && !waiting && !failed && !gone && chars < AGENT_CHAT_LIMITS.messageChars * 0.8
   const working = streaming && (
@@ -1317,7 +1318,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
       {isDocked && <div data-chat-end="" />}
       {isUnderWay && !streaming && suggestions}
       {/* one element for both places: the box keeps its focus and its caret when the first question is asked */}
-      <div className={isDocked ? 'chat-dock' : 'contents'} {...(isDocked ? { 'data-chat-dock': '' } : {})}>
+      <div ref={dockSpace} className={isDocked ? 'chat-dock' : 'contents'} {...(isDocked ? { 'data-chat-dock': '' } : {})}>
       {isDocked && working}
       {!isUnderWay && suggestions}
       {!props.setup && props.chip}

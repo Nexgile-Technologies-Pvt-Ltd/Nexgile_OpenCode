@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
+import type { MemoryPeople } from '@nexgile/agent-runtime/agent-memory'
 import { BUDGET_ID, budgetSchema, type OwnBudgets } from '@nexgile/agent-runtime/budgets'
 import { parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
@@ -20,6 +21,7 @@ import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record
 import { azureAccess, azureSignIn, secretServicesSettings, type AzureAccess, type SecretServicesSettings } from '@nexgile/agent-runtime/secrets'
 import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
+import { type UsageRules, usageSchema, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { WELL_KNOWN_SERVERS } from '@nexgile/agent-connectors/servers'
 import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
 import { ContentSchema, OwnName } from '@nexgile/agent-spec/content-rules'
@@ -36,6 +38,7 @@ import { hashKeysSchema, type HashKeySetting } from './hash-keys.ts'
 import { isFeature, notAFeature, type AreaFeature } from './features.ts'
 import { filesSchema, type FilesSettings, fromProblems } from './files-settings.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
+import { memorySchema } from './memory-part.ts'
 
 export const DEFAULT_PORT = 4150
 /** Two weeks: longer than most holidays of an owner, and short enough that a wrong limit is not used for a quarter. */
@@ -111,6 +114,10 @@ export interface AreaSettings {
   conversations: { textsFor: Role[]; releaseDays: number; messageDays: number | null; summaryDays: number | null }
   /** How the pages for employees look. They are there where the feature `chat` is on. */
   work: WorkLook
+  /** Which fields of an input name a person who signs in here, and by what. It counts where the feature `memory` is on. */
+  memory: { people: MemoryPeople }
+  /** How long the sums of what agents cost stay, whether they name people, and the cost centres. It counts where the feature `usage` is on. */
+  usage: UsageRules
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
   forTests: boolean
   /** The new parts that are on here. */
@@ -137,6 +144,8 @@ export interface SignInSettings {
   sessionHours: number
   /** More parameters for the page of the sign-in service, such as `prompt`. */
   parameters: Record<string, string>
+  /** Programs that ask our agents (OPN-4) can come with a token of this service, made for `audience`. Null: only with an access key. */
+  programs: { audience: string; scopes: string[] } | null
 }
 
 /** For one person on their own machine: `nexgile-agents dev` writes them. The Runtime then has no sign-in service, and everything is a test. */
@@ -388,6 +397,7 @@ export const AREA_VALUES = {
   confirmWithinDays: z.int().min(1).max(365),
   doorRequestsPerMinute: z.int().min(1).max(100_000),
   testsFromCases: z.boolean(),
+  usage: usageSchema,
   budgets: z.record(z.string().regex(BUDGET_ID, 'is not a name: small letters, digits and "-", at most 64'), budgetSchema),
   quality: z.record(z.string().regex(QUALITY_ID, 'is not a name: small letters, digits and "-", at most 64'), qualitySchema).superRefine((all, ctx) => {
     for (const { key, other } of twiceIn(all)) ctx.addIssue({ code: 'custom', message: `is about the same agent as "${other}"`, path: [key] })
@@ -582,6 +592,8 @@ function schemas({ folder, env }: SettingsSource) {
     quality: AREA_VALUES.quality.nullish().transform((v) => v ?? {}),
     testsFromCases: AREA_VALUES.testsFromCases.nullish().transform((v) => v ?? true),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
+    memory: memorySchema,
+    usage: AREA_VALUES.usage.nullish().transform((v): UsageRules => v ?? USUAL_USAGE),
     conversations: z
       .strictObject({
         textsFor: z.array(z.enum(ROLES, { error: `is not one of ${ROLES.join(', ')}` })).nullish().transform((v): Role[] => ROLES.filter((role) => v?.includes(role))),
@@ -659,8 +671,15 @@ function schemas({ folder, env }: SettingsSource) {
         trustAddresses: z.boolean().default(false),
         sessionHours: z.int().min(1).max(168).default(12),
         parameters: z.record(z.string().regex(/^(?!(?:response_type|client_id|redirect_uri|scope|state|nonce|code_challenge|code_challenge_method)$)[a-z_]{1,100}$/), z.string().max(500)).default({}),
+        programs: z
+          .strictObject({
+            audience: text(500),
+            /** What the card of an agent tells a program to ask the service for. */
+            scopes: z.array(z.string().max(500).regex(/^[\x21\x23-\x5b\x5d-\x7e]+$/, 'is not a scope')).max(30).default([]),
+          })
+          .nullish(),
       })
-      .transform((v): SignInSettings => ({ ...v, clientSecret: v.clientSecret ?? null })),
+      .transform((v): SignInSettings => ({ ...v, clientSecret: v.clientSecret ?? null, programs: v.programs ?? null })),
     mail: z
       .strictObject({
         smtp: z.strictObject({ url: mailUrl, from: text().regex(SENDER, 'is not a sender such as agents@example.com or "Agents <agents@example.com>"'), requireTls: z.boolean().default(true) }).optional(),
@@ -845,6 +864,11 @@ function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: 
   }
 }
 
+/** Whoever names the people waits for their page. */
+function checkMemory({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
+  for (const { id, features, memory } of areas) if (Object.keys(memory.people).length > 0 && !features.includes('memory')) problem(['areas', id, 'memory', 'people'], `is a new part of the memory of agents, which is off in this area. Write "features: [memory]" in "areas.${id}" to switch it on`)
+}
+
 /** An agent answers in a chat program with a conversation, so both parts have to be there. */
 function checkChannels({ areas = [], signIn, development }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
   for (const { id, features, forTests, channels } of areas) {
@@ -927,6 +951,7 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   checkDevelopment(given, settings, problem)
   checkStudio(settings, problem)
   checkModels(settings, problem)
+  checkMemory(settings, problem)
   checkChannels(settings, problem)
   if (problems.length === 0 && settings.record.copies && placeOf(settings.record.copies) === placeOf(settings.objects)) {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')

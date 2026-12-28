@@ -57,7 +57,7 @@ export async function runTests(bench: Bench, pkg: AgentPackage, { only, runs = 1
 }
 
 /** One after the other. */
-class Turns {
+export class Turns {
   private last: Promise<unknown> = Promise.resolve()
   take<T>(work: () => Promise<T>): Promise<T> {
     const mine = this.last.then(work)

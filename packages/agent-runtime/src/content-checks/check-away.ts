@@ -5,7 +5,7 @@ export const awayWords = (checks: readonly string[]): string => `The company wan
 
 /** A server of the company that has to look first does not answer, so the text did not go on. It passes: the operators have heard of it, and whoever runs the server repairs it. */
 export class CheckAway extends NotNow {
-  constructor(checks: readonly string[]) {
+  constructor(readonly checks: readonly string[]) {
     super(awayWords(checks))
   }
 }

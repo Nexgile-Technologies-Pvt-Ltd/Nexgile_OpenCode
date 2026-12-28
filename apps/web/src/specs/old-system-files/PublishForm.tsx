@@ -34,7 +34,7 @@ export function Holds({ holds, isOld }: { holds: OldSystemHolds; isOld: boolean 
   )
 }
 
-function Now({ id, counted, idle }: { /** Of what it says. */ id: string; counted: Counted; /** Nothing is chosen that could be counted. */ idle: boolean }) {
+export function Now({ id, counted, idle }: { /** Of what it says. */ id: string; counted: Counted; /** Nothing is chosen that could be counted. */ idle: boolean }) {
   const { t } = useTranslation()
   const { holds, isOld, problem, again } = counted
   return (
@@ -43,7 +43,8 @@ function Now({ id, counted, idle }: { /** Of what it says. */ id: string; counte
       <div role="status" id={id} className="min-w-0">
         {idle ? <p className="text-label-sm text-foreground/70">{t('specs.oldSystemFiles.form.areasEmpty')}</p> : problem ? null : holds ? <Holds holds={holds} isOld={isOld} /> : <SkeletonRows rows={3} label={t('specs.oldSystemFiles.now.loading')} />}
       </div>
-      {!idle && problem && <SpecsProblemNotice problem={problem} onRetry={again} />}
+      {/* too many rules are as many the next time */}
+      {!idle && problem && <SpecsProblemNotice problem={problem} onRetry={problem.key === 'specs.oldSystemFiles.error.tooMany' ? undefined : again} />}
     </section>
   )
 }

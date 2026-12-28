@@ -53,11 +53,12 @@ describe('the file', () => {
     expect(yaml).toStartWith('# Made from a conversation in Studio.')
     expect(made).toEqual({
       id: 'the-rules-and-a-refund', title: 'The rules and a refund', agent: 'refunds', at: '2027-03-01T08:00:00Z',
-      chat: [
+      input: {},
+      talk: [
         { says: 'What are the rules?', answer: { has: ['30 days'], sources: ['read:find-rules'] } },
         { says: 'Please refund INV-1.', answer: { has: ['120.00'], sources: ['read:get-invoice'] } },
       ],
-      input: {}, answers: [{ step: 'answer', by: 'role:employee', answer: 'yes' }],
+      answers: [{ step: 'answer', by: 'role:employee', answer: 'yes' }],
       // the documents of the package are in the package
       recorded: [{ read: 'get-invoice', with: { invoiceId: 'INV-1' }, gave: { invoiceId: 'INV-1', customerId: 'C-1', amount: '120.00', status: 'paid' } }, { action: 'book-refund', with: { invoiceId: 'INV-1', amount: '120.00' }, gave: { refundId: 'R-1' } }],
       expect: { state: 'done', actions: [{ action: 'book-refund', times: 1, with: { invoiceId: 'INV-1', amount: '120.00' } }] },
@@ -71,12 +72,12 @@ describe('the file', () => {
     const stopped = turnOf(2, 'Tell me everything', answer(talk('Well'), { one: asked(2, 2, { state: 'stopped' }) }))
     const failed = turnOf(3, 'And now?', answer(null, { one: asked(3, 3, { state: 'failed' }) }))
     const unread = turnOf(4, 'And then?', { try: asked(4, 4), seen: null })
-    expect(make([said1([]), stopped, failed, unread]).test.chat).toHaveLength(1)
+    expect(make([said1([]), stopped, failed, unread]).test.talk).toHaveLength(1)
   })
   test('has what must not be said, and nothing for an answer that may be any', () => {
-    const { chat } = make([said1([])], { wanted: { 1: { has: ' paid \n\n', hasNot: 'cannot\n900' } } }).test
-    expect(chat).toEqual([{ says: 'Is INV-1 paid?', answer: { has: ['paid'], has_not: ['cannot', '900'] } }] as never)
-    expect(make([said1([])], { wanted: {} }).test.chat).toEqual([{ says: 'Is INV-1 paid?' }] as never)
+    const { talk } = make([said1([])], { wanted: { 1: { has: ' paid \n\n', hasNot: 'cannot\n900' } } }).test
+    expect(talk).toEqual([{ says: 'Is INV-1 paid?', answer: { has: ['paid'], has_not: ['cannot', '900'] } }] as never)
+    expect(make([said1([])], { wanted: {} }).test.talk).toEqual([{ says: 'Is INV-1 paid?' }] as never)
   })
   test('takes a name of its own when that of another test fits, and another title is no name of a file', () => {
     expect(make([said1([])], { title: 'A talk about a refund' }).path).toBe('tests/a-talk-about-a-refund-2.yaml')
@@ -85,7 +86,7 @@ describe('the file', () => {
   test('has a file of a message with its text, and one that was handed in as somebody took it over', () => {
     const files = [{ name: 'note.txt', text: 'Broken.' }, { name: 'scan.pdf', file: 1 }, { name: 'left.pdf', file: 2 }] as never
     const kept = (id: string) => (String(id) === '1' ? { name: 'scan.pdf', text: 'INV-1 came broken.' } : null)
-    expect(make([said1([], { files })], { kept }).test.chat![0]).toMatchObject({ files: [{ name: 'note.txt', text: 'Broken.' }, { name: 'scan.pdf', text: 'INV-1 came broken.' }] })
+    expect(make([said1([], { files })], { kept }).test.talk![0]).toMatchObject({ files: [{ name: 'note.txt', text: 'Broken.' }, { name: 'scan.pdf', text: 'INV-1 came broken.' }] })
   })
 })
 

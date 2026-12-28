@@ -6,19 +6,23 @@
  * where the owner approves new versions, they see new settings too.
  */
 import { createHash } from 'node:crypto'
+import { Finder, type FixedCondition, searchWords, tellingWords, wordsOf } from '@nexgile/agent-spec/documents'
 import type { SearchWay } from '@nexgile/agent-spec/schema'
 import type { Clock, Decimal } from '../contracts/index.ts'
 import { dayOf } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { EARLIER_SETTINGS, type FoundPart, MOST_PARTS_ASKED, type NotSorted, settingsProblem, type WithoutMeaning } from '../search/index.ts'
 import {
-  type AreaTx, type BaseDocumentRow, type BaseRow, draftCostOf, dropRebuild, getArea, getRebuild, getVersion, type MadeBy, makeSettingsVersion, needsRebuild, type RebuildProgress, rebuildProgress, type RebuildRow, type SearchSettings, setFirstSettings, setRebuild, type Store,
+  type AreaTx, type BaseDocumentRow, type BaseRow, draftCostOf, dropRebuild, findKnownQuestion, getArea, getPersonInArea, getRebuild, getVersion, listAreaPeople, type MadeBy, makeSettingsVersion, type Mark, needsRebuild, type RebuildProgress, rebuildProgress, type RebuildRow, type SearchSettings, setFirstSettings, setRebuild, type Store, versionTimes,
 } from '../store/index.ts'
 import { baseFor, BaseRefused, editionFor } from './allowed.ts'
+import { approvedOn } from './approval.ts'
 import { askBase, type AskParts } from './ask.ts'
 import type { NotDrafted } from './drafts.ts'
+import { choose } from './for-decision.ts'
 import { actorOf, madeByOf } from './of-version.ts'
-import { type Asker, readerOf } from './rights.ts'
+import { saidOfPart } from './known.ts'
+import { type Asker, NO_READER, readerOf, rightsOf } from './rights.ts'
 import { settingsAnswer, settingsChanged } from './settings-version.ts'
 
 export interface HowItSearches {
@@ -39,17 +43,32 @@ export interface HowItSearches {
 }
 
 export interface FoundInBase extends Pick<FoundPart, 'place' | 'text' | 'by' | 'inWords' | 'inMeaning' | 'likeness' | 'score'> {
-  document: Pick<BaseDocumentRow, 'id' | 'name' | 'title'> & { address: string | null; version: string }
+  document: Pick<BaseDocumentRow, 'id' | 'name' | 'title'> & { address: string | null; version: string; /** When this version came. Null: the base does not keep it any more. */ at: Date | null }
+  /** The number of the part in its document. */
+  number: number
   /** The names of others with the same text. */
   alsoIn: string[]
+  /** The words of the question that stand in it, in some form. */
+  words: string[]
+  /** What somebody has said of it for this question. Null: nothing, or this one does not look after the known questions. */
+  is: 'right' | 'wrong' | null
 }
+
+/** As whom somebody searches. `nobody`: what an agent finds that works for no person, so only what everybody in the base may read. */
+export type SearchAs = { person: string } | 'nobody'
 
 export interface SearchedBase {
   version: number
+  /** Whoever it is that was searched for may not search in this base at all, so there is nothing. */
+  mayNot: boolean
+  /** This question is a known one. Null: it is none, or this one does not look after them. */
+  known: string | null
   /** What an agent would get, the best part first. */
   parts: FoundInBase[]
   /** Whether others fit, too. */
   more: boolean
+  /** For a decision, no agent gets a text of this version: its owner has not approved it, or not for this day. */
+  isHeld: boolean
   /** The best of those that lie under the lowest score, and how many there are. No agent gets them. */
   under: FoundInBase[]
   underCount: number
@@ -73,6 +92,12 @@ export interface AskedOfBase {
   version?: number
   /** Other settings for this one search. Nothing is kept. */
   tries?: Partial<SearchSettings>
+  /** What another one finds. Only the owner of the base and an administrator may ask that of a person, and the record says that they did. */
+  as?: SearchAs
+  /** As somebody searches who decides with it: each document gives its best part first, and no model writes a draft. */
+  isForDecision?: boolean
+  /** Beside those of the settings: as the read of an agent has them. */
+  where?: readonly FixedCondition[]
   signal?: AbortSignal
 }
 
@@ -86,7 +111,7 @@ export interface BaseSearchingParts extends AskParts {
   wakeSorting?(areaId: string): void
 }
 
-const NOTHING_FOUND = { parts: [], more: false, under: [], underCount: 0, alike: [], without: null, sortedBy: null, notSorted: null, ms: 0 }
+const NOTHING_FOUND = { mayNot: false, parts: [], more: false, isHeld: false, under: [], underCount: 0, alike: [], without: null, sortedBy: null, notSorted: null, ms: 0 }
 
 export class BaseSearching {
   constructor(private readonly parts: BaseSearchingParts) {}
@@ -145,23 +170,48 @@ export class BaseSearching {
   }
 
   /** What somebody finds in it, with their own rights. Only whoever may change the settings tries others. */
-  async search(areaId: string, asker: Asker, id: string, { question, version, tries, signal, ...own }: AskedOfBase): Promise<SearchedBase> {
+  async search(areaId: string, asker: Asker, id: string, { question, version, tries, signal, as, where, isForDecision = false, ...own }: AskedOfBase): Promise<SearchedBase> {
     const { store, clock } = this.parts
-    const { edition, settings, day } = await store.inArea(areaId, async (tx) => {
-      const { base, may } = await baseFor(tx, asker, id, 'search')
+    const { edition, settings, day, reader, known, isHeld } = await store.inArea(areaId, async (tx) => {
+      const { base, may } = await baseFor(tx, asker, id, as === undefined || as === 'nobody' ? 'search' : 'set', { ...(as === 'nobody' && { orElse: 'set' }) })
       if (tries && !may.change) throw new BaseRefused('not_allowed', 'Only whoever may change this knowledge base tries other settings.')
       const edition = await editionFor(tx, base, may, version)
-      const of = edition === base.startsAfter ? base.settings : (await getVersion(tx, id, edition))!.settings
-      return { edition: edition === base.startsAfter ? 0 : edition, settings: tried(of, tries), day: await today(tx, clock) }
+      const row = edition === base.startsAfter ? null : (await getVersion(tx, id, edition))!
+      const day = await today(tx, clock)
+      const reader = as === undefined ? readerOf(asker) : as === 'nobody' ? NO_READER : await this.readerAs(tx, base, asker, as.person, edition)
+      return { edition: edition === base.startsAfter ? 0 : edition, settings: tried(row ? row.settings : base.settings, tries), day, isHeld: isForDecision && row !== null && approvedOn(base, row, day) === null, reader, known: may.change ? await findKnownQuestion(tx, id, question.trim()) : null }
     }, 'bases.may_search')
-    if (edition === 0) return { version: 0, draft: null, notDrafted: null, ...NOTHING_FOUND }
+    const nothing = { known: known?.id ?? null, draft: null, notDrafted: null, ...NOTHING_FOUND }
+    if (edition === 0) return { ...nothing, version: 0 }
+    if (reader === null) return { ...nothing, version: edition, mayNot: true }
     const limit = own.limit === undefined ? undefined : Math.min(own.limit, MOST_PARTS_ASKED)
     // before a base had settings, a person who did not say how got both ways
     const by = own.by ?? (settings === null ? 'both' : undefined)
-    const { answer, draft, notDrafted } = await askBase(this.parts, { areaId, base: id, version: edition, settings, reader: readerOf(asker), question, day, isTry: tries !== undefined, ...(by !== undefined && { by }), ...(limit !== undefined && { limit }), ...(signal && { signal }) })
-    if (!answer) return { version: edition, draft, notDrafted, ...NOTHING_FOUND }
-    const { more, underCount, without, sortedBy, notSorted, ms } = answer
-    return { version: edition, parts: answer.parts.map(shown), more, under: answer.under.map(shown), underCount, alike: answer.alike.map(shown), without, sortedBy, notSorted, draft, notDrafted, ms: Math.round(ms) }
+    const { answer, draft, notDrafted, limit: given } = await askBase(this.parts, { areaId, base: id, version: edition, settings, reader, question, day, isForDecision, isTry: tries !== undefined, ...(where && { where }), ...(by !== undefined && { by }), ...(limit !== undefined && { limit }), ...(signal && { signal }) })
+    if (!answer) return { ...nothing, version: edition, draft, notDrafted }
+    const numbers = [...answer.parts, ...answer.under, ...answer.alike].map(({ of }) => Number(of.about.version))
+    const shown = shownFor(question, known?.marks ?? [], await store.inArea(areaId, (tx) => versionTimes(tx, id, [...new Set(numbers)]), 'bases.found'))
+    const { underCount, without, sortedBy, notSorted, ms } = answer
+    const { chosen } = choose(answer, given, isForDecision)
+    return { version: edition, mayNot: false, known: known?.id ?? null, parts: chosen.map(shown), more: answer.more || answer.parts.length > chosen.length, isHeld, under: answer.under.map(shown), underCount, alike: answer.alike.map(shown), without, sortedBy, notSorted, draft, notDrafted, ms: Math.round(ms) }
+  }
+
+  /** For whom somebody can search: everybody with a role in the area, by name. Only for whoever may search as somebody else. */
+  people(areaId: string, asker: Asker, id: string, { search, after, limit }: { search?: string; after?: string; limit: number }): Promise<Array<{ id: string; name: string; maySearch: boolean }>> {
+    return this.parts.store.inArea(areaId, async (tx) => {
+      const { base } = await baseFor(tx, asker, id, 'set')
+      const people = await listAreaPeople(tx, { limit, ...(search !== undefined && { search }), ...(after !== undefined && { after }) })
+      return people.map((person) => ({ id: person.id, name: person.name, maySearch: rightsOf(base, { kind: 'person', roles: new Set(person.roles.map(({ role }) => role)) }).search }))
+    }, 'bases.people')
+  }
+
+  /** What this person may read here. Null: they may not search in this base. The record says who has looked, and never what they asked. */
+  private async readerAs(tx: AreaTx, base: BaseRow, asker: Asker, id: string, version: number): Promise<readonly string[] | null> {
+    const person = await getPersonInArea(tx, id)
+    if (!person?.active) throw new BaseRefused('not_there', 'There is nobody with this id in this area.')
+    const as: Asker = { kind: 'person', id: person.id, roles: new Set(person.roles) }
+    if (!(asker.kind === 'person' && asker.id === id)) await addAreaEvent(tx, this.parts.clock, { type: 'base.searched_as', v: 1, actor: actorOf(madeByOf(asker)), details: { base: base.id, person: id, version } })
+    return rightsOf(base, as).search ? readerOf(as) : null
   }
 
   private async viewOf(tx: AreaTx, areaId: string, base: BaseRow): Promise<HowItSearches> {
@@ -201,7 +251,14 @@ function tried(settings: SearchSettings | null, tries: Partial<SearchSettings> |
 const tokenOf = ({ settings }: Pick<BaseRow, 'settings'>, rebuild: RebuildRow | null): string =>
   createHash('sha256').update(JSON.stringify([settings, rebuild?.settings ?? null, rebuild?.madeAt.toISOString() ?? null])).digest('hex').slice(0, 24)
 
-const shown = ({ of, alsoIn, place, text, by, inWords, inMeaning, likeness, score }: FoundPart): FoundInBase => ({
-  place, text, by, inWords, inMeaning, likeness, score, alsoIn: alsoIn.map(({ name }) => name),
-  document: { id: of.id, name: of.name, title: of.title, address: (of.about.address ?? null) as string | null, version: String(of.about.version) },
-})
+/** Each part with the words of the question that stand in it, and with what somebody has said of it. */
+function shownFor(question: string, marks: readonly Mark[], times: ReadonlyMap<number, Date>): (part: FoundPart) => FoundInBase {
+  const words = [...new Set(tellingWords(searchWords(question)))]
+  const finder = new Finder(words)
+  return ({ of, alsoIn, number, place, text, by, inWords, inMeaning, likeness, score }) => ({
+    number, place, text, by, inWords, inMeaning, likeness, score, alsoIn: alsoIn.map(({ name }) => name),
+    words: [...finder.countIn(wordsOf(`${of.title} ${place} ${text}`)).keys()].sort((a, b) => a - b).map((at) => words[at]!),
+    is: saidOfPart(marks, { names: [of.name, ...alsoIn.map(({ name }) => name)], text }),
+    document: { id: of.id, name: of.name, title: of.title, address: (of.about.address ?? null) as string | null, version: String(of.about.version), at: times.get(Number(of.about.version)) ?? null },
+  })
+}

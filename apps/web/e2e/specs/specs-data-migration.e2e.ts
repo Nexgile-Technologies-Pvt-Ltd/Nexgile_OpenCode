@@ -19,8 +19,9 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { setFlag } from '../support/admin.ts'
 import { en } from '../support/session-checks.ts'
 import { inDocumentMenu, pressStep } from './support/document-actions.ts'
+import { openNewSpec } from './support/new-spec.ts'
 import { showTab } from './support/side-panel.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, openSpec, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openSpec, reloadShown, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -76,9 +77,7 @@ test('an Editor creates a spec from the template and enters a rehearsal; a sum 0
   await addProjectMember(team, project.id, EDITOR, 'editor')
   const page = team.people[EDITOR]!.page
 
-  await openShown(page, team, specsPaths.project(team.orgSlug, KEY), page.getByRole('button', { name: en('specs.project.specs.newSpec') }))
-  await page.getByRole('button', { name: en('specs.project.specs.newSpec') }).click()
-  const create = page.locator('[data-settings-dialog="new-spec"]')
+  const create = await openNewSpec(page, team, KEY)
   await create.getByLabel(en('specs.project.newSpec.name'), { exact: true }).fill('Move the customers')
   // a bug spec has no choice of template
   await expect(create.locator('[data-spec-template="usual"]')).toBeChecked()
@@ -310,9 +309,7 @@ test('a usual spec has no rehearsals; with the switch off the template is not of
     await openRehearsals(page, team, spec)
     await expect(summary(page)).toHaveAttribute('data-rehearsals-summary', 'held')
     await expect(page.locator('[data-rehearsal-enter], [data-rehearsal-delete]')).toHaveCount(0)
-    await openShown(page, team, specsPaths.project(team.orgSlug, KEY), page.getByRole('button', { name: en('specs.project.specs.newSpec') }))
-    await page.getByRole('button', { name: en('specs.project.specs.newSpec') }).click()
-    await expect(page.locator('[data-settings-dialog="new-spec"]')).toBeVisible()
+    await openNewSpec(page, team, KEY)
     // the other templates have switches of their own and stay
     await expect(page.locator('[data-spec-template="ai_feature"]')).toBeVisible()
     await expect(page.locator('[data-spec-template="data_migration"]')).toHaveCount(0)

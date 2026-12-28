@@ -24,13 +24,14 @@ function broughtBy(file: string, found = new Set<string>()): Set<string> {
   for (const [, name] of names) broughtBy(join(dirname(file), name!), found)
   return found
 }
-/** `budgets.new` or `budgets.for.${…}`: what of the late texts a file names. A route that has the name of a text, such as `quality.mark`, is none when it is asked. */
-const NAMED = new RegExp(`(?<!\\b(?:client|useAnswer)\\()['"\`]((?:${LATE.join('|').replaceAll('.', '\\.')})\\.[\\w.]+)`, 'g')
+const BEGINNING = `(?:${LATE.join('|').replaceAll('.', '\\.')})\\.`
+/** `budgets.new`, `budgets.for.${…}` or ``t(`content.limit.${…}`)``: what of the late texts a file names. A route that has the name of a text, such as `quality.mark`, is none when it is asked, and `keys.${…}` alone can be the name of a field. */
+const NAMED = new RegExp(`(?<!\\b(?:client|useAnswer)\\()['"\`](${BEGINNING}[\\w.]+)|\\bt\\(\`(${BEGINNING})\\$\\{`, 'g')
 /** Not the name of a route such as `models.list`. */
 const isLateText = (name: string): boolean => (name.endsWith('.') ? LATE_KEYS.some((key) => key.startsWith(name)) : ALL_LATE.has(name) || ALL_LATE.has(`${name}_other`))
 const LATE_KEYS = Object.keys(LOCALES.en).filter((key) => lateOf(key) !== null)
 const ALL_LATE = new Set(LATE_KEYS)
-const lateIn = (files: Iterable<string>): string[] => [...files].flatMap((file) => [...codeOf(file).matchAll(NAMED)].filter(([, key]) => isLateText(key!)).map(([, key]) => `${relative(SRC, file)}: ${key}`))
+const lateIn = (files: Iterable<string>): string[] => [...files].flatMap((file) => [...codeOf(file).matchAll(NAMED)].map(([, key, beginning]) => (key ?? beginning)!).filter(isLateText).map((key) => `${relative(SRC, file)}: ${key}`))
 
 const start = broughtBy(join(SRC, 'main.tsx'))
 /** `'budgets', 'keys'`, as they stand behind the import. */

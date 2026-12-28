@@ -65,6 +65,10 @@ export function fits(budget: SharedBudget, { cost, tokens, open }: BudgetState, 
   return null
 }
 
+/** Whether one of these budgets has no room for the next call. Whoever asks can have a limit of its own too, and that one says nothing about them. */
+export const isUsedUp = ({ code, message }: { code: string; message: string }, budgets: readonly SharedBudget[]): boolean =>
+  (code === 'budget_reached' || code === 'too_many_tokens') && budgets.some(({ owner }) => message.startsWith(`${owner} may `))
+
 /** What becomes of a call that asks several budgets. One that is used up counts more than one that may have room later. */
 export function together(answers: ReadonlyArray<Exclude<Taken, { kind: 'taken' }> | null>): Exclude<Taken, { kind: 'taken' }> | null {
   return answers.find((answer) => answer?.kind === 'reached') ?? answers.find((answer) => answer !== null) ?? null

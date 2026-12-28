@@ -50,6 +50,17 @@ export class CompanyFields {
     }
   }
 
+  /**
+   * Forgets what is older than a minute, and says whether there was something. For a call that was refused: since then, an administrator over there may
+   * have hidden a field, or added a choice.
+   */
+  forgetOld({ areaId, connection, forPerson }: Asker): boolean {
+    const [whose, old] = [`${JSON.stringify([areaId, connection, forPerson]).slice(0, -1)},`, this.now().getTime() - AGAIN_MS]
+    const found = [...this.kept].filter(([key, { at }]) => key.startsWith(whose) && at <= old)
+    for (const [key] of found) this.kept.delete(key)
+    return found.length > 0
+  }
+
   async kinds(app: AppDescription, ask: PrepareParts['ask']): Promise<KindName[]> {
     const listed = app.fields_of?.kinds
     if (listed) return Object.entries(listed).map(([kind, { en }]) => ({ kind, title: en }))

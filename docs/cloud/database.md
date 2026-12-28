@@ -1990,10 +1990,20 @@ The base tables:
   convention, with `project_access`: what every test report of a project comes down to, and which tests began to fail or to pass with it. The rows
   stay when `studio_test_reports` lets go of the report, so nothing refers to it. Studio fills in the reports of before when somebody looks at the
   trend. Expand only.
-- `0511_studio_try_chats.sql` (CHT-6, [try a draft](../agents/try-a-draft.md#talk-with-an-agent)) adds to `studio_tries` which conversation a message
+- `0511_arriving_meetings.sql` (KNW-6, [../specs/meetings-arrive.md](../specs/meetings-arrive.md)) adds three tables on the tenant convention.
+  `meeting_choices`: which meetings of a person come to a project, and when they said that everybody in them knows it. `meeting_arrivals`: what
+  became of each meeting that a choice was for. Both show the app only the rows of the person who asks (`own_rows`, with the setting of the private
+  areas). `knowledge_meetings`: the meetings of a source, with `area_limit`, as `knowledge_threads` has the threads. New columns of
+  `connected_system_people` say when somebody's meetings are looked for. Expand only.
+- `0512_studio_skills.sql` (LIB-2, [../agents/skills.md](../agents/skills.md)) makes the library of skills out of the shared texts of 0393: a version can
+  have files beside its text (`studio_text_files`) and waits until a second person approved it, a skill has somebody who answers for it, and can be for some
+  projects only (`studio_text_shares`). Expand only.
+- `0513_studio_try_chats.sql` (CHT-6, [try a draft](../agents/try-a-draft.md#talk-with-an-agent)) adds to `studio_tries` which conversation a message
   to an agent belongs to (`chat_id`, the id of the first try of its first message), the number of the message in it (`chat_turn`) and the first
   words for the list (`chat_title_encrypted`, with the organisation's key). Empty for every other try. Expand only.
-- `0512_studio_try_chats_index.sql` adds the index `studio_tries_chat_idx` for them, built while the table is in use.
+- `0514_studio_try_chats_index.sql` adds the index `studio_tries_chat_idx` for them, built while the table is in use.
+- `0515_user_tours.sql` (LIB-5, [../agents/tours.md](../agents/tours.md)) adds `user_tours`, a person's table: which short tours of Studio they were
+  offered, and where they left one. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

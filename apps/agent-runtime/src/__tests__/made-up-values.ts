@@ -6,7 +6,7 @@
  */
 import { boolean, list, optional, text } from '@nexgile/adk'
 import { defineFunction, FunctionFailure, type WorkerFunction } from '@nexgile/adk/worker'
-import { randomFrom, type Random } from '@nexgile/agent-runtime/testing'
+import { randomFrom, type Random, scoreReply } from '@nexgile/agent-runtime/testing'
 import type { BoxCall, BoxEnd } from '@nexgile/agent-runtime/contracts'
 import type { MadeUpMicrosoft } from './made-up-microsoft.ts'
 
@@ -32,6 +32,7 @@ valid: { from: 2026-01-01, until: null }
 const LONGEST = 200_000
 const TEXT = `{ type: string, maxLength: ${LONGEST} }`
 const GIVES = { type: 'object', properties: { text: { type: 'string', maxLength: LONGEST }, yes: { type: 'boolean' }, list: { type: 'array', maxItems: 10, items: { type: 'object', properties: { text: { type: 'string', maxLength: LONGEST } }, required: ['text'] } } }, required: ['text', 'yes', 'list'] }
+const SPENT = { money: { amount: '1.00', currency: 'EUR' } }
 const READS = ['read-mine', 'read-ours', 'read-far']
 const FAILS = ['fail-mine', 'fail-ours', 'fail-far']
 /**
@@ -60,7 +61,7 @@ const SAYS = /own-[a-z.]*-\d+z gives \d+ days/g
 export const FUNCTIONS = ['things', 'looks', 'fails', 'did']
 
 interface Step { [field: string]: unknown; id: string }
-interface ModelRequest { messages: Array<{ role: string }>; tools?: Array<{ function: { name: string } }> }
+interface ModelRequest { messages: Array<{ role: string; content?: unknown }>; tools?: Array<{ function: { name: string } }> }
 
 /** Steps that can hand on a text, and where it stands. */
 class Maker {
@@ -88,7 +89,7 @@ class Maker {
     const id = `s${++this.count}`
     const gives = (field = 'text') => seen.push(`\${steps.${id}.output.${field}}`)
     const text = this.text(seen)
-    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'write', 'write', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'keep', 'keep', 'find', 'find', 'decide', 'decide', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
+    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'write', 'write', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'keep', 'keep', 'find', 'find', 'decide', 'decide', 'sort', 'order', 'better', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
     const step: Step = { id, title: id }
     switch (random.pick(kinds)) {
       case 'read':
@@ -159,6 +160,25 @@ class Maker {
         Object.assign(step, { kind: 'agent', agent: 'decider', with: { text }, on_failure: 'continue' })
         gives()
         break
+      case 'sort':
+        Object.assign(step, { kind: 'classify', of: text, classes: ['One', 'Other'].map((title) => ({ id: title.toLowerCase(), title, description: `It is ${title}.` })), model: 'main', votes: random.pick([1, 3]), budget: SPENT, on_failure: 'continue' })
+        gives('reason')
+        break
+      case 'order': {
+        // the reasons of the model for all entries as one text
+        const from = { id: `${id}r`, title: 'List', kind: 'read', read: random.pick(READS), with: { text } }
+        const rank = { id: `${id}o`, title: 'Order', kind: 'rank', items: `\${steps.${id}r.output.list}`, by: 'The best one first.', max: 10, model: 'main', budget: SPENT }
+        const join = { id: `${id}d`, title: 'Join', kind: 'data', results: { text: `join(pick(\${steps.${id}o.output.entries}, "reason"), " ")` } }
+        seen.push(`\${steps.${id}d.output.text}`)
+        return { id, title: id, kind: 'parallel', branches: [{ id: `b${id}`, title: 'List', steps: [from, rank, join] }] }
+      }
+      case 'better':
+        Object.assign(step, {
+          kind: 'improve', agent: 'looker', with: { text }, ...random.pick([{ score: { judges: ['good'] }, good_from: '1' }, { score: { rule: 'points', with: { text: '${output.text}' }, field: 'points' }, good_from: random.pick(['1', '9999']) }]),
+          at_once: 2, max: 3, budget: { money: { amount: '5.00', currency: 'EUR' } }, on_failure: 'continue',
+        })
+        gives('best.text')
+        break
       case 'wait':
         Object.assign(step, { kind: 'wait', event: 'something-came', key: "'all'", deadline: '5d', output: { type: 'object', properties: { text: { type: 'string', maxLength: 200_000 } }, required: ['text'] } })
         gives()
@@ -227,6 +247,9 @@ class Maker {
     return JSON.stringify(file, null, 1)
   }
 }
+
+/** The text of a message, which can come in parts. */
+const wordsOf = (content: unknown): string => (Array.isArray(content) ? content.map((part: { text?: string }) => part.text ?? '').join('') : String(content ?? ''))
 
 /** One answer of a model, as a stream. */
 function answerOf(delta: Record<string, unknown>, finish: 'stop' | 'tool_calls'): Response {
@@ -369,6 +392,11 @@ export class MadeUpValues {
     }
     const known = [...new Set(this.marksIn(said))]
     const text = known.length === 0 ? 'nothing' : Array.from({ length: 1 + random.below(2) }, () => random.pick(random.below(3) === 0 ? known : known.slice(-3))).join(' and ')
+    // a step with a score, or a judge: its reason says what it has read
+    const scored = scoreReply({ messages: messages.filter(({ role }) => role === 'user').map(({ content }) => ({ role: 'user', text: wordsOf(content) })) as never }, {
+      classOf: (_, titles) => ({ [random.pick(titles)]: 100 }), pointsOf: () => random.below(100), judge: () => random.below(3) === 0, why: () => `It says ${text}.`,
+    })
+    if (scored !== null) return answerOf({ content: scored }, 'stop')
     const asked = messages.filter(({ role }) => role === 'tool').length
     const names = tools.map(({ function: { name } }) => name)
     const isDecider = said.includes('You decide.')
@@ -392,6 +420,8 @@ export class MadeUpValues {
       'scripts/hands-on.js': 'export const run = (input) => input\n',
       'policies/all.cedar': 'permit (principal is Person, action, resource);\npermit (principal is Workflow, action, resource);\npermit (principal is Agent, action, resource);\n',
       'ontology/objects/thing.yaml': `id: thing\ntitle: Thing\ndescription: Something.\nkey: [text]\nfields: { text: { type: string } }\n${HEAD}`,
+      'judges/good.yaml': 'id: good\ntitle: Good\nmodel: main\nown_model: allowed\nquestion: Is it good?\nscale: yes_no\n',
+      'ontology/rules/points.yaml': `id: points\ntitle: Points\ninput: { type: object, properties: { text: ${TEXT} }, required: [text] }\noutput: { type: object, properties: { points: { type: integer } }, required: [points] }\nexpressions: { points: "len(\${input.text})" }\n${HEAD}`,
       'ontology/rules/hands-on.yaml': `id: hands-on\ntitle: Hands it on\ninput: { type: object, properties: { text: ${TEXT} }, required: [text] }\noutput: { type: object, properties: { text: ${TEXT} }, required: [text] }\nexpressions: { text: "\${input.text}" }\n${HEAD}`,
     }
     const reads = [...[...READS, ...FAILS, 'find-all'].map((id) => `read:${id}`), 'rule:hands-on'].join(', ')

@@ -149,7 +149,7 @@ export class SignsOfLife {
     if (known !== undefined) return known
     const { instructions, messages: [message] } = one.request
     const question = message!.role === 'user' ? message!.text : ''
-    const { verdict, value } = await this.deps.content.check({ areaId, caseId: `sign-of-life:${one.package}:${one.agent}`, place: 'to_model', value: { instructions, question }, notForHarm: ['instructions'] }, signal)
+    const { verdict, value } = await this.deps.content.check({ areaId, caseId: `sign-of-life:${one.package}:${one.agent}`, release: one.digest, place: 'to_model', value: { instructions, question }, notForHarm: ['instructions'] }, signal)
     const checked = value as { instructions: string; question: string }
     const request: ModelRequest | null = verdict === 'pass' ? { ...one.request, instructions: checked.instructions, messages: [{ role: 'user', text: checked.question }] } : null
     this.checked.set(key, request)

@@ -27,6 +27,7 @@ import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsC
 import { createPhase } from '../../work-items/views.ts'
 import { secondOf } from '../passages.ts'
 import { MEETINGS_FINISHED_SUBSCRIBER, meetingsEnv, startMeetings } from '../env.ts'
+import { readArrived } from '../service.ts'
 import { MEETING_POINTS_KIND } from '../store.ts'
 
 setDefaultTimeout(180_000)
@@ -663,6 +664,28 @@ describe('how a reading goes', () => {
     expect(all.map((r) => r.status)).toEqual([200, 200, 200, 200])
     expect(decisions(await seen(P.eddie, shop, file)).map((p) => [p.state, p.problem])).toEqual(cards.map(() => ['done', null]))
     expect(await written(shop)).toEqual({ suggestions: 3, comments: 0, specs: SHOP_PAGES.length + 1, items: 0, notes: 1 })
+  })
+
+  test('KNW-6: one that came by itself is read once, also when two people brought it, and never against what its person may', async () => {
+    const shop = await newShop()
+    const file = await addMeeting(shop, WEEKLY_MEETING)
+    agent.script = answers(WEEKLY_MEETING)
+    const env = meetingsEnv(agent.deps)
+    const arrived = (who: Person, fileId = file) => readArrived(env, { orgId: A, projectId: shop.id, fileId, userId: who.userId })
+    // who only reads, who is not in the project, and somebody of another organisation start nothing
+    expect([await arrived(P.victor), await arrived(P.sam), await arrived(P.outsider), await arrived(P.eddie, crypto.randomUUID())]).toEqual(['refused', 'refused', 'refused', 'refused'])
+    expect(await jobsOf(file)).toEqual([])
+    agent.isOn = false
+    expect(await arrived(P.eddie)).toBe('refused')
+    agent.isOn = true
+
+    expect(await Promise.all([arrived(P.eddie), arrived(P.owner)])).toEqual(['started', 'started'])
+    await agent.settle()
+    expect(await arrived(P.eddie)).toBe('started')
+    await agent.settle()
+    expect(await jobsOf(file)).toHaveLength(1)
+    expect((await seen(P.eddie, shop, file)).reading).toMatchObject({ state: 'done' })
+    expect(decisions(await seen(P.owner, shop, file))).toHaveLength(4)
   })
 
   test('a new version of the text: the cards say that they are of the old one, and the next reading keeps what became something; a voice that gets a name changes nothing else', async () => {

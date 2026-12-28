@@ -1,0 +1,10 @@
+id: complaint-order
+title: is about the order
+from: { object: complaint, fields: [about_no] }
+to: { object: order, fields: [order_no] }
+many: from
+when: { field: about, equals: order }
+state: approved
+source: { kind: database, ref: warehouse }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

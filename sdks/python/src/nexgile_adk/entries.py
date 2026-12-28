@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import ClassVar, Literal, TypeAlias
 
+from nexgile_adk import data
 from nexgile_adk._yaml import Json
 from nexgile_adk.approval import Approval
 from nexgile_adk.asking import Formula, Questions, Rows
@@ -44,7 +45,7 @@ from nexgile_adk.part import (
 from nexgile_adk.resources import Connection
 
 __all__ = [
-    "Action", "Approved", "BusinessObject", "Check", "KnownAnswer", "Link", "Number", "Read", "Rule", "SentAs", "Source", "action", "approved", "business_object", "check", "found_by",
+    "Action", "Approved", "BusinessObject", "Check", "KnownAnswer", "Link", "Number", "Read", "Rule", "SentAs", "Source", "action", "approved", "ask_tables", "business_object", "check", "found_by",
     "known", "link", "number", "read", "rule", "sent_in_field", "sent_in_header", "source",
 ]  # fmt: skip
 
@@ -322,6 +323,67 @@ def read(
         **_rest(state, source, owner, valid_from, valid_until, approved),
     }
     return Read(id, value, place_of_caller(), tuple(used.parts))
+
+
+def ask_tables(
+    id: str,
+    *,
+    title: str | None = None,
+    description: str | None = None,
+    connection: Connection | str,
+    about: Sequence[BusinessObject | str],
+    limit: int,
+    person: Literal["row_rules"] | None = None,
+    behind: Duration | None = None,
+    state: State = "draft",
+    source: Source | Sequence[Source],
+    owner: Owner,
+    valid_from: Day,
+    valid_until: Day | None = None,
+    approved: Approved | None = None,
+) -> Read:
+    """Questions about tables in plain language.
+
+    ::
+
+        ask_sales = ask_tables(
+            "ask-sales", title="Ask about sales", description="Works out figures about orders and customers.",
+            connection=warehouse, about=[order, customer], limit=1000,
+            source=source("person", "sales-head"), owner=role("sales-head"), valid_from="2027-01-01",
+        )
+
+    The model writes a query over the names of the business map. A program checks it, puts the rows of the person and the limit in, and writes the
+    SQL of the database. Each object of ``about`` says in ``questions`` which rows a role sees, and at its columns what agents may do with them.
+    ``limit`` is the most lines of an answer.
+    """
+    used = Used()
+    asked: Json = written(question=[used.id(one) for one in about], person=person, limit=limit, behind=maybe_duration(behind))
+    value = {
+        **_head(id, "questions about tables", title, description),
+        **written(connection=used.id(connection), call=asked, input=shape_of(_QUERY), output=shape_of(_ANSWER)),
+        **_rest(state, source, owner, valid_from, valid_until, approved),
+    }
+    return Read(id, value, place_of_caller(), tuple(used.parts))
+
+
+# What a question about tables gets and gives. It is the same in every package.
+_QUERY = {"query": data.text(min=1, max=10_000)}
+_ANSWER = {
+    "columns": data.list(
+        data.object(
+            {
+                "title": data.text(),
+                "kind": data.text(),
+                "unit": data.text(optional=True),
+                "number": data.text(optional=True),
+                "how": data.text(optional=True),
+            }
+        )
+    ),
+    "rows": data.list(data.list(data.text(nullable=True))),
+    "more": data.boolean(optional=True),
+    "facts": data.list(data.text(), optional=True),
+}
 
 
 class Rule(Part):

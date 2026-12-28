@@ -147,10 +147,21 @@ export interface ContentAbout {
   tool?: ToolRef
 }
 
-export interface ContentRequest<T extends Json = Json> {
+/** Whose rules hold for a text: those of the area, and those of the package that works on the case. */
+export interface ContentOf {
   areaId: string
   /** The signs belong to a case. */
   caseId: string
+  /**
+   * The digest of the release whose run begins with this text, while no run of the case is there that would say it. Whoever lets something in before
+   * there is a run names it: without it only the rules of the area hold, and not those of the package.
+   */
+  release?: string
+  /** With the run, its own release counts. Without it, those of the runs of the case that are open, or of the last one. */
+  about?: ContentAbout
+}
+
+export interface ContentRequest<T extends Json = Json> extends ContentOf {
   place: ContentPlace
   /** A text, or a whole input or answer: the names of its fields are looked at too. */
   value: T
@@ -176,7 +187,6 @@ export interface ContentRequest<T extends Json = Json> {
   marks?: ReadonlyArray<{ kind: ContentMarkKind; by: string }>
   /** What a model that looks at this value must have: the labels of the models of the agent that works with it. */
   modelLabels?: readonly string[]
-  about?: ContentAbout
   /** No server of the company is asked: it is a part of what it was asked about already, or a header of a call, which it must not see. */
   onlyHere?: boolean
 }
@@ -225,14 +235,14 @@ export interface ContentChecks {
   check<T extends Json>(request: ContentRequest<T>, signal?: AbortSignal): Promise<ContentAnswer<T>>
 
   /**
-   * Whether the area has words, patterns or topics of its own for what leaves. Then the answer of an agent is looked at too. Without this
+   * Whether the area or the package has words, patterns or topics of its own for what leaves. Then the answer of an agent is looked at too. Without this
    * method: no.
    *
    * - Repeat: the same answer, until an administrator changes the settings of the area.
    * - Restart: nothing is kept here.
    * - Cancel: there is nothing to end. It reads settings.
    */
-  looksAtAnswers?(areaId: string): Promise<boolean>
+  looksAtAnswers?(of: ContentOf): Promise<boolean>
 
   /**
    * How many characters of a text for a person nothing can change any more, while a model is still writing it (`forPerson`, `isBeginning`). A
@@ -244,7 +254,7 @@ export interface ContentChecks {
    * - Restart: nothing is kept here.
    * - Cancel: there is nothing to end. It reads settings and the text.
    */
-  settledTo?(areaId: string, text: string): Promise<number | null>
+  settledTo?(of: ContentOf, text: string): Promise<number | null>
 
   /**
    * Puts the true values back in the place of their signs, for an action that needs them, or for a condition or rule of a workflow, which

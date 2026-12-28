@@ -25,6 +25,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   'other-agents': () => import('./other-agents.integration.ts'),
   'own-documents': () => import('./own-documents.integration.ts'),
   'person-access': () => import('./person-access.integration.ts'),
+  pinned: () => import('./pinned.integration.ts'),
   'rows-read': () => import('./rows-read.integration.ts'),
   shared: () => import('./shared.integration.ts'),
   'sign-ins': () => import('./sign-ins.integration.ts'),

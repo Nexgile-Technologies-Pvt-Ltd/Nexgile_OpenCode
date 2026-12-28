@@ -5,7 +5,7 @@
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { deleteOldObservations } from '@nexgile/agent-runtime/observations'
-import { deleteOldAgentDays, deleteOldGroupRoles, deleteOldKept, deleteOldMemory, deleteOldRefusals, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
+import { deleteOldAgentDays, deleteOldGroupRoles, deleteOldKept, deleteOldMemory, deleteOldMemoryDeletions, deleteOldRefusals, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -46,6 +46,7 @@ export function cleaning({ settings, store, clock, log }: { settings: Settings; 
     for (const { id } of settings.areas) {
       troubles += await store.inArea(id, (tx) => deleteOldTroubles(tx, before(KEEP_TROUBLES_MS)), 'cleaning')
       memories += await store.inArea(id, (tx) => deleteOldMemory(tx, clock.now()), 'cleaning')
+      await store.inArea(id, (tx) => deleteOldMemoryDeletions(tx, before(KEEP_TROUBLES_MS)), 'cleaning')
       // a run that is still going on holds on to what it found when it began
       kept += await store.inArea(id, (tx) => deleteOldKept(tx, before(KEEP_KEPT_MS)), 'cleaning')
       refusals += await store.inArea(id, (tx) => deleteOldRefusals(tx, before(KEEP_REFUSALS_MS)), 'cleaning')

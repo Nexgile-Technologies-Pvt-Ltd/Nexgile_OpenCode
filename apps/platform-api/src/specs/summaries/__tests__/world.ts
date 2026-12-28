@@ -137,7 +137,7 @@ export async function write(documentId: string, markdown: string, who: Person = 
   w.clock.now = Math.max(w.clock.now, Date.now()) + 1_000
 }
 
-export async function aPage(projectId: string, name: string, title: string, markdown: string, kind: 'product' | 'feature' = 'product'): Promise<string> {
+export async function aPage(projectId: string, name: string, title: string, markdown: string, kind: 'product' | 'feature' | 'skill' = 'product'): Promise<string> {
   const { id } = await inA((tx) => createProjectDoc(tx, ctx, by(), projectId, { kind, name, title, markdown } as never))
   return id
 }

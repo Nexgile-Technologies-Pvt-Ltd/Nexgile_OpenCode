@@ -14,9 +14,9 @@ export function runnableOf(pkg: AgentPackage, test: PackageTest): { pkg: AgentPa
   const { kind, id: tested } = testedBy(test)
   const files = { workflow: pkg.workflows, agent: pkg.agents, rule: pkg.rules, action: pkg.actions }[kind]
   if (!Object.hasOwn(files, tested)) throw new CannotTest('bad_test', `The package has no ${kind} "${tested}".`)
+  // people talk with it as they do in an area: the Runtime has the workflow of a conversation itself
+  if (test.talk) return { pkg, workflow: chatWorkflowId(tested), outputOf: (output) => output }
   if (kind === 'workflow') return { pkg, workflow: tested, outputOf: (output) => output }
-  // the Runtime adds this workflow to each release, and a conversation begins it
-  if (test.chat) return { pkg, workflow: chatWorkflowId(tested), outputOf: (output) => output }
 
   const { title, input, hasOutput } = partOf(pkg, kind, tested)
   // the step has the name of its kind, so that a test can answer for it

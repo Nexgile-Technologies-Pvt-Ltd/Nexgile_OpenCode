@@ -1,0 +1,99 @@
+/** What somebody does in the system before anything can be filled in here: they make a key, or register the Runtime as a program. */
+import { type Chosen, rightsNeeded } from '@nexgile/agent-connectors/rights'
+import type { AppDescription } from '@nexgile/agent-connectors/schema'
+import { type PageThere, pageThere, setUpPage, type SignInWay } from '@nexgile/agent-connectors/settings'
+import type { ReactNode } from 'react'
+import { useConsole, useTexts } from '../../state/console.tsx'
+import { CopyText } from '../../ui/CopyText.tsx'
+import { Notice } from '../../ui/Notice.tsx'
+
+interface OverThereProps {
+  /** Each step is a line of a list of steps, or stands by itself. */
+  as: 'li' | 'div'
+  app: AppDescription
+  way: SignInWay
+  /** What is known already of the fields of the system, such as the name of the site: it stands in the address of its page. */
+  own?: Readonly<Record<string, string>>
+  /** What the area allows, for which rights are needed. Without it, everything of the catalogue. */
+  chosen?: Chosen
+}
+type PropsOfWay = Omit<OverThereProps, 'way'>
+
+export function OverThere({ way, ...props }: OverThereProps) {
+  return way === 'service_account' ? <ServiceAccount {...props} /> : way === 'certificate' ? <Certificate {...props} /> : <InSystem way={way} {...props} />
+}
+
+function Step({ as: As, children }: Pick<OverThereProps, 'as'> & { children: ReactNode }) {
+  return <As className="space-y-2 text-label break-words">{children}</As>
+}
+
+function InSystem({ as, app, way, own }: PropsOfWay & { way: Exclude<SignInWay, 'service_account' | 'certificate'> }) {
+  const { t, language } = useTexts()
+  const { address } = useConsole()
+  return (
+    <Step as={as}>
+      <p>
+        {way === 'key' ? t('connections.setUp.makeKey', { system: app.name, key: app.sign_in.key!.title[language] }) : t('connections.setUp.program.register', { system: app.name })} <PageOf app={app} page={setUpPage(app, way, own)} />
+      </p>
+      {(way === 'area' || way === 'person') && (
+        <>
+          <p>{t('connections.setUp.back')}</p>
+          <code className="block rounded-md border px-3 py-2 font-mono text-mono-ui break-all select-all">{`${location.origin}${address.base}connect/callback`}</code>
+        </>
+      )}
+    </Step>
+  )
+}
+
+/** Each system that takes a certificate takes an RSA key of this size. */
+const MAKES_BOTH = 'openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 365 -subj "/CN=agents" -keyout key.pem -out certificate.pem'
+
+/** The key stays with whoever looks after the Runtime, and the system gets only its certificate. */
+function Certificate({ as, app, own }: PropsOfWay) {
+  const { t, language } = useTexts()
+  const { account, certificate_as: names } = app.sign_in.certificate!
+  return (
+    <>
+      <Step as={as}>
+        <p>{t('connections.setUp.certificate.make', { system: app.name })}</p>
+        <CopyText text={MAKES_BOTH} name={t('connections.setUp.certificate.make', { system: app.name })} label={t('connections.setUp.certificate.copy')} copied="connections.setUp.certificate.copied" notCopied="connections.setUp.copied.not" />
+        {names && <p>{t('connections.setUp.certificate.both')}</p>}
+      </Step>
+      <Step as={as}>
+        {t('connections.setUp.certificate.register', { system: app.name })} <PageOf app={app} page={setUpPage(app, 'certificate', own)} />
+      </Step>
+      {account && <Step as={as}>{t('connections.setUp.certificate.account', { account: account.title[language] })}</Step>}
+    </>
+  )
+}
+
+/** Its key can reach everybody over there, so the page says it before somebody makes one. */
+function ServiceAccount({ as, app, own, chosen }: PropsOfWay) {
+  const { t, language } = useTexts()
+  const { title, from } = app.sign_in.service_account!
+  return (
+    <>
+      <Step as={as}>
+        {t('connections.setUp.service_account.make', { system: app.name, key: title[language] })} <PageOf app={app} page={pageThere(app, from, own)} />
+      </Step>
+      <Step as={as}>
+        <p>
+          {t('connections.setUp.service_account.allow', { system: app.name })} <PageOf app={app} page={setUpPage(app, 'service_account', own)} />
+        </p>
+        <CopyText text={rightsNeeded(app, chosen).join(',\n')} name={t('connections.setUp.service_account.allow', { system: app.name })} label={t('connections.setUp.service_account.copy')} copied="connections.setUp.service_account.copied" notCopied="connections.setUp.copied.not" />
+        <Notice title={t('connections.setUp.service_account.far.title')}>{t('connections.setUp.service_account.far', { system: app.name })}</Notice>
+      </Step>
+    </>
+  )
+}
+
+/** At some systems the page is one of the company's own: before anybody has said the name of the site, its address can only be shown with an example. */
+function PageOf({ app, page: { address, isExample } }: { app: AppDescription; page: PageThere }) {
+  const { t } = useTexts()
+  if (isExample || !address.startsWith('https://') || !URL.canParse(address)) return <>{t('connections.setUp.ownPage', { system: app.name, address })}</>
+  return (
+    <a href={address} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+      {t('connections.setUp.page', { system: app.name })}
+    </a>
+  )
+}

@@ -48,6 +48,7 @@ const ConsentSchema = z.strictObject({
   client_in: z.enum(['header', 'body']).describe('Where the client and its secret stand when a token is asked for. Without it, in the header.').optional(),
   between_rights: z.enum([' ', ',']).describe('What stands between two rights. Without it, a space.').optional(),
   always: z.array(line(500)).max(20).describe('What is asked for beside the rights of the actions, such as "offline_access".').optional(),
+  scope: line(500).describe('What is asked for in place of "always" and the rights of the actions, for a system with one right for all: "https://${settings.site}.example.com/use offline_access".').optional(),
   extra: z.record(line(100), line(500)).describe('More for the address of the page, such as "access_type: offline".').optional(),
   told_in: z.enum(['scope', 'nowhere']).describe('Where the answer with the token says which rights it has. Without it, in "scope".').optional(),
 })
@@ -68,19 +69,44 @@ const ServiceAccountSchema = z.strictObject({
   from: link.describe('How an administrator makes one.'),
   page: link.describe('Where an administrator enters what it may do in the name of people.'),
 })
+/** A program shows who it is with a token that its own key has signed, so no secret goes over the line (RFC 7523). The system knows the certificate of this key. */
+const CertificateSignInSchema = z
+  .strictObject({
+    token_url: address,
+    as: z.enum(['client', 'grant']).describe('"client": the token stands for the secret of the program. "grant": the token is the permission itself, for one account that an administrator has allowed over there.'),
+    algorithm: z.enum(['RS256', 'PS256', 'ES256']),
+    certificate_as: z.enum(['x5t', 'x5t#S256', 'x5c']).describe('How the token names the certificate, for a system that finds the key by it.').optional(),
+    audience: address.describe('For whom the token is. Without it, for the address that gives the access.').optional(),
+    seconds: z.int().min(30).max(3600).describe('How long the token holds, for a system that takes no longer ones.').optional(),
+    account: z.strictObject({ title: WordsSchema, example: line(200) }).describe('Only for "grant": what the settings call the account, as "user".').optional(),
+    scope: line(500).optional(),
+    told_in: z.enum(['scope', 'nowhere']).optional(),
+    page: link.describe('Where an administrator gives the certificate to the program, when this is another page than "rights_page".').optional(),
+  })
+  .refine(({ as, account }) => (as === 'grant') === (account !== undefined), { error: 'A "grant" is for an account, so say with "account" what it is called. A "client" has none.', path: ['account'] })
 
 const RightSchema = z.strictObject({
   title: WordsSchema,
   includes: z.array(line(500)).max(20).describe('Smaller rights that this one has in it.').optional(),
 })
 
-/** What a code of a system can mean. `day_used_up`: it takes no more calls until its next day begins. */
-export const MEANINGS = ['not_allowed', 'not_found', 'sign_in_needed', 'too_many_calls', 'day_used_up', 'version_changed'] as const
+/**
+ * What a code of a system can mean. `day_used_up`: it takes no more calls until its next day begins. `still_running`: the same call came before with
+ * the same key, and is not done yet, so nobody knows how it ends.
+ */
+export const MEANINGS = ['not_allowed', 'not_found', 'sign_in_needed', 'too_many_calls', 'day_used_up', 'version_changed', 'still_running'] as const
 export type Meaning = (typeof MEANINGS)[number]
 const MeaningsSchema = z.record(line(200), z.enum(MEANINGS)).describe('What its codes mean here.')
 
 /** A bad status with a code that says more than the status: 403 for a day whose calls are used up. */
-const RefusalsSchema = z.strictObject({ code: PlaceSchema.describe('Where the code stands in the answer.'), codes: MeaningsSchema.refine((value) => Object.keys(value).length > 0, { error: 'Name at least one code.' }) })
+const RefusalsSchema = z.strictObject({
+  code: PlaceSchema.describe('Where the code stands in the answer.'),
+  codes: MeaningsSchema.refine((value) => Object.keys(value).length > 0, { error: 'Name at least one code.' }),
+  unless: z.array(z.strictObject({ code: line(200), says: line(200).describe('Words in the answer. Capitals do not count.'), means: z.enum(MEANINGS) })).max(10).describe('When one code means two things: the words that tell them apart.').optional(),
+  statuses: z.record(z.string().regex(/^4\d\d$/, 'A status is a number such as "409".'), z.enum(MEANINGS)).describe('What a status means here when its code says nothing.').optional(),
+  details: z.array(z.strictObject({ at: PlaceSchema.describe('Where they stand. "*" is each entry of a list, and each field of an object.'), says: line(500).describe('What a person reads of each one: "{fieldLabel}: {message}".') })).max(5).describe('Where the answer says more than in its first sentence, such as which field is wrong.').optional(),
+})
+export type Refusals = z.infer<typeof RefusalsSchema>
 
 /** A good status with a refusal in the answer. */
 const SaysNoSchema = z.strictObject({
@@ -126,7 +152,7 @@ const AnswerSchema = z.strictObject({
   next: NextSchema.optional(),
   size: SizeSchema.optional(),
   says_no: SaysNoSchema.optional(),
-  version: PlaceSchema.describe('Where the version of the record stands. Without it, in the header "ETag".').optional(),
+  version: z.union([PlaceSchema, z.strictObject({ http_date: PlaceSchema })]).describe('Where the version of the record stands. Without it, in the header "ETag". "http_date": it is the time of the last change, and the system takes it in "If-Unmodified-Since".').optional(),
 })
 export type AppAnswer = z.infer<typeof AnswerSchema>
 
@@ -267,7 +293,7 @@ export const AppDescriptionSchema = z
       .describe('What stands in every request, such as the version of the API: { Example-Version: "2" }. A request that says the same header itself counts.')
       .optional(),
     pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
-    sign_in: z.strictObject({ key: KeySignInSchema.optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program" or "service_account".' }),
+    sign_in: z.strictObject({ key: KeySignInSchema.optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), certificate: CertificateSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program", "certificate" or "service_account".' }),
     rights: z.record(line(500), RightSchema),
     /** Where an administrator of that system gives a right. `{client}` is the id of the program. */
     rights_page: link,
@@ -383,6 +409,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   const startIsRight = (path: Array<string | number>, start: StartDescription) => {
     rights(path, start.right)
     requests(path, [start.ask, start.fields])
+    if (referencesIn([start.fields, start.ask.answer]).some(([root]) => root === 'made') && (start.ask.prepare === undefined || start.event)) say([...path, 'fields'], 'Only a start that asks can name ${made.…} in a place, and "prepare" has to make it.')
     const { at } = start.ask.request
     if (at !== undefined && !Object.hasOwn(app.addresses, at)) say([...path, 'ask', 'request', 'at'], `"addresses" has no "${at}".`)
     if (start.event?.signature.secret === 'client_secret' && !app.sign_in.consent && !app.sign_in.program) say([...path, 'event', 'signature', 'secret'], 'Nobody signs in as a program here, so there is no such secret. Write "own".')

@@ -1,7 +1,7 @@
 /** Starts with the real store, releases and content checks on a PostgreSQL of this machine. The engine only notes what it gets, and the test moves the clock. */
 import { SQL } from 'bun'
 import { BudgetDesk, type Budgets } from '../../budgets/index.ts'
-import { createContentChecks, DEFAULT_CONTENT_POLICY, hidesInNames, storedHiddenValues, type ContentPolicy } from '../../content-checks/index.ts'
+import { createContentChecks, DEFAULT_CONTENT_POLICY, hidesInNames, StoredPolicies, storedHiddenValues, type ContentPolicy } from '../../content-checks/index.ts'
 import type { AskedForStart, AskForStart, DurableEngine, EventFound } from '../../contracts/index.ts'
 import { BroughtFiles, type FetchFile, Files, type FileRules, USUAL_FILE_RULES } from '../../files/index.ts'
 import type { RunStart } from '../../interpreter/index.ts'
@@ -147,8 +147,10 @@ export class TestArea {
       startSchedules: (areaId) => schedules.startDue(areaId),
       openAnswers: () => program.openAnswers,
     })
-    const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: () => this.policy })
-    const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(() => this.policy), keys, clock, passesOn: () => this.passesOn, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), budgets, isTest, onNew })
+    const policies = new StoredPolicies({ store, ofArea: () => this.policy, load: (...args) => releases.load(...args) })
+    const policyOf = (...args: Parameters<StoredPolicies['of']>) => policies.of(...args)
+    const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf })
+    const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(policyOf), keys, clock, passesOn: () => this.passesOn, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), budgets, isTest, onNew })
     const stops = new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } })
     const schedules = new Schedules({ store, clock, starts, stops, log })
     const asker = new AppAsker({ store, clock, starts, stops, // a program looks after all areas, also after those of the tests before
@@ -158,9 +160,9 @@ export class TestArea {
     return Object.assign(program, { keeper, starts, eventDoor, asker, appDoor, budgets })
   }
 
-  /** Installs and activates a package of these files. Without a workflow of its own, it has `returns`. */
-  async activate(files: Record<string, string> = workflow(), { name = 'orders' } = {}): Promise<string> {
-    const archive = await testRelease(this.key, { files: packageOf(files, name), version: `1.0.${this.versions++}` })
+  /** Installs and activates a package of these files. Without a workflow of its own, it has `returns`. `head`: more of `agent-package.yaml`. */
+  async activate(files: Record<string, string> = workflow(), { name = 'orders', head = '' } = {}): Promise<string> {
+    const archive = await testRelease(this.key, { files: packageOf(files, name, head), version: `1.0.${this.versions++}` })
     const installed = await this.releases.install({ areaId: this.id, archive, actor: { kind: 'person', id: 'olga' }, from: 'test' })
     if (installed.kind === 'refused') throw new Error(`${installed.message} ${JSON.stringify(installed.problems)}`)
     const active = await this.releases.activate({ areaId: this.id, releaseId: installed.release.id, actor: { kind: 'person', id: 'olga' }, reason: 'New' })

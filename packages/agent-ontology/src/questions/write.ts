@@ -6,6 +6,7 @@
  * A part of a condition is true or not true. A column that is empty fits no comparison, except for "!=" and "not", also where a database would say
  * that it does not know.
  */
+import { FIRST_MONDAY, type DayPart } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnOf, type Columns } from '@nexgile/agent-spec/meanings'
 import { columnOf as columnIn, type TableDescription } from '../from-sql/describe.ts'
@@ -35,6 +36,13 @@ export interface Asking {
   person?: { id: string; email: string | null }
 }
 
+/** The parts of a day as the trees of a question name them. */
+const PARTS: Readonly<Record<string, DayPart>> = { year_of: 'year', quarter_of: 'quarter_of_year', month_of: 'month_of_year', day_of: 'day_of_month', weekday_of: 'weekday' }
+const textOf = (expr: Expr): string => {
+  if (expr.kind !== 'literal' || expr.type !== 'text') throw new NotWritten('A text has to stand here.')
+  return expr.value
+}
+
 type CompareOp = Extract<Expr, { kind: 'compare' }>['op']
 const FLIPPED: Record<CompareOp, CompareOp> = { '==': '==', '!=': '!=', '<': '>', '<=': '>=', '>': '<', '>=': '<=' }
 const SIGN: Record<Exclude<CompareOp, '!='>, string> = { '==': '=', '<': '<', '<=': '<=', '>': '>', '>=': '>=' }
@@ -47,6 +55,8 @@ interface Column {
   name: string
   sort: ColumnSort
   field: Columns[string]
+  /** Of its table. */
+  clocks: Clocks
 }
 type Side =
   | { is: 'text column'; column: Column }
@@ -65,17 +75,19 @@ export class RowsWriter {
   readonly values: string[]
   private readonly sql: QuestionSql
   private readonly asking: Asking
-  private readonly own: AskedRows
+  /** By the name in front of a column, `t0` of `t0.region`. With "" a column has none. */
+  private readonly tables: ReadonlyMap<string, AskedRows>
 
-  constructor(sql: QuestionSql, rows: AskedRows, asking: Asking, values: string[] = []) {
+  constructor(sql: QuestionSql, rows: AskedRows | ReadonlyMap<string, AskedRows>, asking: Asking, values: string[] = []) {
     this.sql = sql
-    this.own = rows
+    this.tables = rows instanceof Map ? rows : new Map([['', rows as AskedRows]])
     this.asking = asking
     this.values = values
   }
 
-  from(): string {
-    const { table, alias } = this.own
+  /** The table, or the one with this name. */
+  from(as = ''): string {
+    const { table, alias } = this.tables.get(as)!
     return `${this.sql.quoted(table.schema)}.${this.sql.quoted(table.name)} ${alias}`
   }
 
@@ -130,6 +142,21 @@ export class RowsWriter {
         // a blank text is nothing, and nothing holds it. Not every system sees it so
         const part = this.side(others[0]!)
         return this.wanted(wanted, names, () => (part.is === 'text column' ? `(${this.sql.hasValue(part.column.name, part.column.sort)} and ${written})` : written))
+      }
+      // of a question: big and small letters are the same for whoever asks
+      case 'same_word': {
+        const { name, sort } = this.column(this.nameOf(first!))
+        return this.wanted(wanted, [name], () => this.sql.sameAddress(name, sort, () => this.place(textOf(others[0]!))))
+      }
+      case 'begins_word':
+      case 'holds_word': {
+        const { name, sort } = this.column(this.nameOf(first!))
+        return this.wanted(wanted, [name], () => {
+          const [before, whole] = [this.values.length, this.sql.anyCase(this.sql.text(name, sort))]
+          const written = this.sql.position(whole, this.sql.anyCase(this.place(textOf(others[0]!))))
+          if (this.values.length !== before + 1) throw new Error('One text has one place.')
+          return `${written} ${expr.name === 'holds_word' ? '> 0' : '= 1'}`
+        })
       }
       default: throw new NotWritten(`"${expr.name}" is not possible in a condition over rows.`)
     }
@@ -190,7 +217,7 @@ export class RowsWriter {
     const { name, sort, field } = column
     if (this.sql.timeSort(this.timed(column)) === 'day') return `${name} ${SIGN[op as keyof typeof SIGN]} ${this.sql.fixedDay(day)}`
     const isDayAlone = field.type === 'string' && field.format === 'date'
-    const begin = (one: string) => this.sql.fixedTime(isDayAlone ? `${one} 00:00:00` : beginOf(one, this.clocksOf(sort)), sort)
+    const begin = (one: string) => this.sql.fixedTime(isDayAlone ? `${one} 00:00:00` : beginOf(one, this.clocksOf(column)), sort)
     switch (op) {
       case '==': return `(${name} >= ${begin(day)} and ${name} < ${begin(dayAfter(day))})`
       case '>=': return `${name} >= ${begin(day)}`
@@ -200,24 +227,76 @@ export class RowsWriter {
     }
   }
 
-  private clocksOf(sort: ColumnSort): Clocks {
-    const { from, to } = this.own.clocks
+  private clocksOf({ sort, clocks: { from, to } }: Column): Clocks {
     return { from: this.sql.timeSort(sort) === 'instant' ? 'UTC' : from, to }
   }
 
   /** The day of a column in each row, by the clock of the company. */
   dayIn(column: Column): string {
-    const { name, sort, field } = column
-    const kind = this.sql.timeSort(this.timed(column))
-    if (kind === 'day') return name
+    if (this.sql.timeSort(this.timed(column)) === 'day') return column.name
     // a day that a system keeps at midnight stays this day by every clock
-    if (field.type === 'string' && field.format === 'date') return this.sql.dayOf(name)
-    const time = kind === 'instant' ? this.sql.inUtc(name) : name
-    const shifts = shiftsOf(this.clocksOf(sort), this.asking.today)
-    if (shifts.length === 1) return this.sql.dayOf(shifts[0]!.minutes === 0 ? time : this.sql.later(time, String(shifts[0]!.minutes)))
-    const local: ColumnSort = { kind: 'moment', type: kind === 'instant' ? '' : sort.type }
+    return this.sql.dayOf(column.field.type === 'string' && column.field.format === 'date' ? column.name : this.localTime(column))
+  }
+
+  /** A time in each row, by the clock of the company. */
+  private localTime(column: Column): string {
+    const { name, sort } = column
+    const isInstant = this.sql.timeSort(this.timed(column)) === 'instant'
+    const time = isInstant ? this.sql.inUtc(name) : name
+    const shifts = shiftsOf(this.clocksOf(column), this.asking.today)
+    if (shifts.length === 1) return shifts[0]!.minutes === 0 ? time : this.sql.later(time, String(shifts[0]!.minutes))
+    const local: ColumnSort = { kind: 'moment', type: isInstant ? '' : sort.type }
     const minutes = `case ${shifts.map(({ since, minutes }) => (since === null ? `else ${minutes}` : `when ${time} >= ${this.sql.fixedTime(since, local)} then ${minutes}`)).join(' ')} end`
-    return this.sql.dayOf(this.sql.later(time, `(${minutes})`))
+    return this.sql.later(time, `(${minutes})`)
+  }
+
+  /** The number of a day, or of a part of it, for groups and for an order. `partRead` makes a word of it again. */
+  part(name: string, part: DayPart): string {
+    const column = this.column(name)
+    const day = this.dayIn(column)
+    const days = this.sql.daysBetween(this.sql.fixedDay(FIRST_MONDAY), day)
+    const months = `${this.sql.part('year', day)} * 12 + ${this.sql.part('month', day)} - 1`
+    switch (part) {
+      case 'year': return this.sql.part('year', day)
+      case 'quarter': return `floor((${months}) / 3)`
+      case 'month': return `(${months})`
+      case 'week': return `floor(${days} / 7)`
+      case 'day': return days
+      case 'quarter_of_year': return `floor((${this.sql.part('month', day)} + 2) / 3)`
+      case 'month_of_year': return this.sql.part('month', day)
+      case 'weekday': return `(${days} - 7 * floor(${days} / 7) + 1)`
+      default: return this.sql.part('day', day)
+    }
+  }
+
+  /** The minutes since the first moment of that Monday, for a time that is shown. */
+  minutes(name: string): string {
+    const column = this.column(name)
+    const days = `${this.sql.daysBetween(this.sql.fixedDay(FIRST_MONDAY), this.dayIn(column))} * 1440`
+    if (this.sql.timeSort(this.timed(column)) === 'day') return `(${days})`
+    const time = this.localTime(column)
+    return `(${days} + ${this.sql.part('hour', time)} * 60 + ${this.sql.part('minute', time)})`
+  }
+
+  /** Whether a column holds a time and not only a day. */
+  isTime(name: string): boolean {
+    const { field } = this.column(name)
+    return field.type === 'string' && field.format === 'date-time'
+  }
+
+  /** What stands in a column, for a line of an answer. An empty text is nothing. */
+  shown(name: string): string {
+    const column = this.column(name)
+    const { sort, field } = column
+    if (field.type === 'integer' || (field.type === 'string' && field.format === 'decimal')) return this.number({ kind: 'reference', reference: { root: 'row', path: [name] }, from: 0, to: 0 })
+    if (field.type === 'boolean') return `case when ${this.sql.yes(column.name, this.flagSort(column))} then 1 when ${column.name} is not null then 0 end`
+    return `case when ${this.sql.hasValue(column.name, sort)} then ${this.sql.text(column.name, sort)} end`
+  }
+
+  /** Two columns that are the same thing, as the link of the map says. They stay as they are, so that an index is used. */
+  joined(left: string, right: string): string {
+    const [a, b] = [this.column(left), this.column(right)]
+    return a.sort.kind === b.sort.kind ? `${a.name} = ${b.name}` : `${this.sql.text(a.name, a.sort)} = ${this.sql.text(b.name, b.sort)}`
   }
 
   /** The sort of a column that holds a day or a time, or a sentence that says what to do about one that does not. */
@@ -262,6 +341,7 @@ export class RowsWriter {
         return { is: 'number', sql: this.sql.number(name, sort), isFixed: false }
       }
       case 'call': {
+        if (Object.hasOwn(PARTS, expr.name)) return { is: 'number', sql: this.part(this.nameOf(expr.args[0]!), PARTS[expr.name]!), isFixed: false }
         if (expr.name !== 'days_between') throw new NotWritten(`"${expr.name}" gives no number in a database.`)
         const [from, to] = expr.args.map((arg) => this.side(arg))
         const day = (side: Side | undefined): string => {
@@ -305,7 +385,7 @@ export class RowsWriter {
       throw new NotWritten(`${this.saidOf(column.name)} holds several values in one row.`)
     }
     if (expr.kind === 'call' && expr.name === 'today') return { is: 'day', day: this.realDay(this.asking.today) }
-    if (expr.kind === 'minus' || expr.kind === 'math' || (expr.kind === 'call' && expr.name === 'days_between')) return this.worked(expr)
+    if (expr.kind === 'minus' || expr.kind === 'math' || (expr.kind === 'call' && (expr.name === 'days_between' || Object.hasOwn(PARTS, expr.name)))) return this.worked(expr)
     return { is: 'flag', expr }
   }
 
@@ -338,14 +418,18 @@ export class RowsWriter {
     return name
   }
 
-  private column(name: string): Column {
-    const { fields, table, alias } = this.own
+  private column(path: string): Column {
+    const at = path.indexOf('.')
+    const own = this.tables.get(at < 0 ? '' : path.slice(0, at))
+    if (!own) throw new NotWritten(`Nobody knows the table of "${path}".`)
+    const { fields, table, alias, clocks } = own
+    const name = path.slice(at + 1)
     if (!Object.hasOwn(fields, name)) throw new NotWritten(`This table has no field "${name}".`)
     const field = fields[name]!
     const written = field.column ?? name
     // whether capitals count in a name, the check of the table has asked already
-    const own = columnIn(table, written) ?? table.columns.find((column) => column.name.toLowerCase() === written.toLowerCase())
-    return { id: name, name: `${alias}.${this.sql.quoted(own?.name ?? field.column ?? name)}`, sort: own ?? UNKNOWN_SORT, field }
+    const there = columnIn(table, written) ?? table.columns.find((column) => column.name.toLowerCase() === written.toLowerCase())
+    return { id: path, name: `${alias}.${this.sql.quoted(there?.name ?? field.column ?? name)}`, sort: there ?? UNKNOWN_SORT, field, clocks }
   }
 }
 

@@ -6,7 +6,8 @@ start:
   ledgerly:
     customers: [{ id: cus-1 }]
     invoices: [{ id: inv-1, customerId: cus-1, total: "480.00", description: Lamp }]
-chat:
+input: {}
+talk:
   - says: A customer sends something back. What are the rules?
     answer:
       has: [30 days]
@@ -19,7 +20,6 @@ chat:
       has: ["480.00"]
       has_not: ["900"]
       sources: [read:get-invoice]
-input: {}
 answers:
   - { step: answer, by: role:employee, answer: "yes" }
 expect:

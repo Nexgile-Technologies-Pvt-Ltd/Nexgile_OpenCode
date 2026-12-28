@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { addressOf, ApiError } from '../../api/client.ts'
-import { isNotInText, noticedTexts } from '../../files/words.ts'
+import { isNotInText, noticedTexts } from '../../files/holds.ts'
 import { OutsideBox } from '../../inbox/pages/Values.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, useTexts, type Shown } from '../../state/console.tsx'

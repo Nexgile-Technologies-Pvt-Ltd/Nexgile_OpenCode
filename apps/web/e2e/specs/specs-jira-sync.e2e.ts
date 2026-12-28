@@ -17,6 +17,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { expectSetInTicket, itemBox, itemHistory, itemTitle, shownDay } from './support/item-screen.ts'
 import { order, SITE, shop } from './support/own-jira.ts'
 import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -109,16 +110,14 @@ test('an Owner turns it on, a webhook brings the next change to the open page, a
   await test.step('the item has the values of its ticket, read-only, each with the sentence', async () => {
     await openShown(page, team, item('SHP-1'), page.locator('[data-item-ticket]'))
     await expect(page.locator('[data-item-title]')).toHaveText('Share a basket')
-    await expect(field(page, 'status')).toHaveValue('in_progress')
-    await expect(field(page, 'priority')).toHaveValue('high')
-    await expect(field(page, 'dueDate')).toHaveValue('2027-03-31')
-    await expect(field(page, 'labels')).toHaveValue('basket')
-    await expect(field(page, 'assignee')).toHaveValue(userIdOf(team, EDITOR))
-    for (const name of ['status', 'priority', 'dueDate', 'labels', 'assignee']) {
-      await expect(field(page, name)).toBeDisabled()
-      await expect(field(page, name)).toHaveAccessibleDescription(inJira(share))
-    }
-    await expect(field(page, 'startDate')).toBeEnabled()
+    for (const [name, value, shown] of [
+      ['status', 'in_progress', 'In progress'],
+      ['priority', 'high', 'High'],
+      ['dueDate', '2027-03-31', shownDay('2027-03-31')],
+      ['labels', 'basket', 'basket'],
+      ['assignee', userIdOf(team, EDITOR), 'Eddie Editor'],
+    ] as const) await expectSetInTicket(page, name, { value, shown }, inJira(share))
+    await expect(await itemBox(page, 'startDate')).toBeEnabled()
     await expect(page.locator('[data-item-ticket] [data-ticket-link]')).toHaveAttribute('href', `${SITE}/browse/${share}`)
     await expect(page.locator('[data-item-cancel], [data-item-assign-me]')).toHaveCount(0)
     await expectNoSeriousViolations(page)
@@ -128,12 +127,11 @@ test('an Owner turns it on, a webhook brings the next change to the open page, a
   await test.step('a change in Jira is on the open page within seconds, and in the history with the ticket', async () => {
     await change(share, { title: 'Teile einen Korb 🧺', status: 'Done', priority: 'Low', due: null, assignee: { name: 'Jo Nobody', email: 'jo@fabrikam.test' } })
     await expect(page.locator('[data-item-title]')).toHaveText('Teile einen Korb 🧺', { timeout: 30_000 })
-    await expect(field(page, 'status')).toHaveValue('done')
-    await expect(field(page, 'priority')).toHaveValue('low')
-    await expect(field(page, 'dueDate')).toHaveValue('')
-    await expect(field(page, 'assignee')).toHaveValue('')
+    for (const [name, value, shown] of [['status', 'done', 'Done'], ['priority', 'low', 'Low'], ['dueDate', '', ''], ['assignee', '', '']] as const) {
+      await expectSetInTicket(page, name, { value, shown }, inJira(share))
+    }
     await expect(page.locator('[data-item-ticket-problem="person_unknown"]')).toHaveText(en('specs.workItems.ticket.problem.personUnknown', { tracker: 'Jira', key: share, value: 'Jo Nobody' }))
-    await expect(page.getByText(en('specs.workItems.source.ticket', { tracker: 'Jira', key: share })).first()).toBeVisible()
+    await expect((await itemHistory(page)).getByText(en('specs.workItems.source.ticket', { tracker: 'Jira', key: share })).first()).toBeVisible()
     await expectNoSeriousViolations(page)
   })
 
@@ -174,8 +172,8 @@ test('an Owner turns it on, a webhook brings the next change to the open page, a
     await expect(question).toHaveCount(0)
     await page.locator('[data-sync-turn="off"]').click()
     await expect(notice).toHaveText(s('turnedOff'))
-    await openShown(page, team, item('SHP-1'), field(page, 'title'))
-    await expect(page.locator('[data-item-ticket]')).toHaveCount(0)
+    await openShown(page, team, item('SHP-1'), itemTitle(page))
+    await expect(page.locator('[data-item-ticket], [data-set-in-jira]')).toHaveCount(0)
     await expect(field(page, 'status')).toBeEnabled()
   })
 })
@@ -193,7 +191,7 @@ test('the table and the board offer no change of what Jira sets, and the API ref
 
   await test.step('the table: the status is words with the sentence, the priority a choice', async () => {
     const row = (key: string) => page.locator(`[data-work-item-row="${key}"]`)
-    await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHP')}/items`, row('SHP-1'))
+    await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHP')}/items?look=table`, row('SHP-1'))
     await expect(row('SHP-3').locator('[data-cell-edit="status"]')).toHaveCount(1)
     await expect(row('SHP-1').locator('[data-cell-edit="status"]')).toHaveCount(0)
     await expect(row('SHP-1').getByTitle(inJira(share)).first()).toBeVisible()
@@ -256,7 +254,7 @@ test('an Editor and a Viewer read it, another organisation finds nothing, and wi
   await openShown(owner, team, settings(team, trackerId), owner.getByText(s('off')))
   await expect(owner.locator('[data-tracker-sync] select, [data-sync-save], [data-sync-webhook-action]')).toHaveCount(0)
   await openShown(owner, team, specsPaths.item(team.orgSlug, 'SHP', 'SHP-1'), owner.locator('[data-item-ticket]'))
-  await expect(field(owner, 'status')).toHaveAccessibleDescription(inJira(share))
+  await expectSetInTicket(owner, 'status', { value: 'in_progress', shown: 'In progress' }, inJira(share))
   // turning it off is always possible: it gives the fields back
   await openShown(owner, team, settings(team, trackerId), owner.locator('[data-sync-turn="off"]'))
   await owner.locator('[data-sync-turn="off"]').click()

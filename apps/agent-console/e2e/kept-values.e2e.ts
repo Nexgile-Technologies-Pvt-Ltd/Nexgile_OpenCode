@@ -28,7 +28,7 @@ test('an operator finds the number of a customer, corrects it with a reason, rea
   const page = await open(bench, context, { path: 'memory' })
   // the page of the agents has a second part here
   const parts = main(page).getByRole('navigation', { name: 'Parts of the memory' })
-  await expect(parts.getByRole('link', { name: 'What agents remember' })).toHaveAttribute('aria-current', 'page')
+  await expect(parts.getByRole('link', { name: 'All entries' })).toHaveAttribute('aria-current', 'page')
   await parts.getByRole('link', { name: 'Values of workflows' }).click()
   await expect(parts.getByRole('link', { name: 'Values of workflows' })).toHaveAttribute('aria-current', 'page')
   await search(page, who)
@@ -181,7 +181,7 @@ test('somebody who was slower hears it and keeps what they wrote, and a hidden n
   await expect(main(page).getByRole('figure')).toContainText('C-2, C-3, C-4')
 })
 
-test('an auditor looks and has no buttons, a builder has no such page, and an area without the part has no second part', async ({ context, bench, browser }) => {
+test('an auditor looks and has no buttons, a builder finds there only what is about themselves, and an area without the part has no second part', async ({ context, bench, browser }) => {
   const who = `<img src=x onerror=alert(1)>${'W'.repeat(200)}`
   const { id } = await bench.tell('kept', { name: 'letters-of-customer', value: 3, key: who })
   const page = await open(bench, context, { path: `memory/values/${id}`, roles: ['auditor'] })
@@ -199,7 +199,9 @@ test('an auditor looks and has no buttons, a builder has no such page, and an ar
   const builder = await open(bench, builders, { path: 'overview', roles: ['builder'] })
   await expect(builder.getByRole('heading', { name: 'New parts' })).toBeVisible()
   await expect(main(builder)).toContainText('Values of workflows')
-  await expect(builder.getByRole('link', { name: 'Memory' })).toHaveCount(0)
+  await builder.getByRole('link', { name: 'Memory' }).click()
+  await expect(builder.getByRole('heading', { level: 1, name: 'What is kept about me' })).toBeVisible()
+  await expect(main(builder).getByRole('link', { name: /All entries|Values of workflows/ })).toHaveCount(0)
   await builders.close()
 
   const others = await browser.newContext()

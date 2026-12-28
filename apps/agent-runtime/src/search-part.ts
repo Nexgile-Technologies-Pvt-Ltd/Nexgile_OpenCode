@@ -3,7 +3,7 @@
  * search that the gateway asks for the documents of a release. An area that has the part `knowledge` switched off has nothing of it: no model
  * runs for it, nothing is read, and its agents compare words as before. docs/agents/search.md is the page.
  */
-import { asksPerson, CheckAway, type ContentPolicy, createContentChecks, forgottenValues, heldHarms, type MeaningFinder, MeaningsAway, type OutsideCheck } from '@nexgile/agent-runtime/content-checks'
+import { asksPerson, CheckAway, type ContentChecksOptions, createContentChecks, forgottenValues, heldHarms, type MeaningFinder, MeaningsAway, type OutsideCheck } from '@nexgile/agent-runtime/content-checks'
 import { shelvedDocuments } from '@nexgile/agent-runtime/connectors'
 import type { Clock, Json, Stops } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
@@ -30,7 +30,7 @@ interface Base {
   store: Store
   releases: Pick<StoredReleases, 'load'>
   stops: Stops
-  policyOf(area: string): ContentPolicy
+  policyOf: ContentChecksOptions['policyOf']
   /** The rules of the organisation about models (SAF-1). */
   whyNot: NonNullable<VectorModelsParts['whyNot']>
   /** Finds the names and addresses that an area hides. */
@@ -64,7 +64,7 @@ export interface SearchInProgram {
   indexer: SearchIndexer
   models: VectorModels
   /** What of a text may go to a model over the network, by the rules of the area. Null: nothing. Rejects when nobody can look at it now. */
-  forModel(areaId: string, text: string): Promise<string | null>
+  forModel(areaId: string, text: string, release?: string): Promise<string | null>
   /** There is another release: look now, and not only at the next round. */
   ring(): void
   /** Null: no area has it switched on, and then nothing works in the background. */
@@ -80,17 +80,17 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
   })
   const checks = createContentChecks({ values: forgottenValues, policyOf, meanings, outside })
 
-  /** A text of the index belongs to no case. What the rules of the area hide from a model is hidden from this one too, and nothing of it is kept. */
-  const forVendor = async <T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'labels' | 'called'>): Promise<T | null> => {
+  /** A text of the index belongs to no case, and a question to the release whose run asks. What the rules of the area hide from a model is hidden from this one too, and nothing of it is kept. */
+  const forVendor = async <T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'labels' | 'called'>, release?: string): Promise<T | null> => {
     const no = rules?.whyNotModelIn(areaId, model.called) ?? null
     if (no !== null) throw new VectorProblem('not_allowed', `The model for the search is "${model.called[0]}". ${no} So nothing is sent to it, and the documents are found without it.`)
     const lacks = (await labelsOf(areaId)).filter((label) => !model.labels.includes(label))
     if (lacks.length > 0) throw new VectorProblem('not_allowed', `The connection of the model for the search lacks ${labelsInWords(lacks)}, which an agent of this area asks for. So nothing is sent to it, and the documents are found without it.`)
-    return forModel(areaId, what)
+    return forModel(areaId, what, release)
   }
-  const forModel = async <T extends Json>(areaId: string, what: T): Promise<T | null> => {
+  const forModel = async <T extends Json>(areaId: string, what: T, release?: string): Promise<T | null> => {
     try {
-      const { verdict, value, ...note } = await checks.check({ areaId, caseId: 'search', place: 'to_model', value: what })
+      const { verdict, value, ...note } = await checks.check({ areaId, caseId: 'search', ...(release !== undefined && { release }), place: 'to_model', value: what })
       const away = note.checks?.find(({ isAway }) => isAway)
       if (away) throw new VectorProblem('away', `The check "${away.check}" does not answer.`)
       // nobody is asked about a search. A value that a person would have to allow is hidden in it, and a whole sentence cannot be

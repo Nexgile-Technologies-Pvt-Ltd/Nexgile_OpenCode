@@ -1,0 +1,18 @@
+id: second-question
+title: The second question is about the same invoice
+agent: refunds
+person: { account: mia, roles: [role:employee] }
+start:
+  ledgerly:
+    invoices:
+      - { invoiceId: INV-1, customerId: C-1, amount: "480.00", status: paid }
+input: {}
+talk:
+  - Has INV-1 been paid?
+  - And how much was it?
+expect:
+  state: done
+  actions:
+    - { action: book-refund, times: 0 }
+  judge:
+    - Does the last answer say 480 euros?

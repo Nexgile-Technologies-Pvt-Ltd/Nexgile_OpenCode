@@ -18,7 +18,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, Plus } from 'lucide-react'
-import { KNOWLEDGE_CHOOSABLE_KINDS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { isMeetingKind, KNOWLEDGE_CHOOSABLE_KINDS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../format'
 import { LOCKED, Notice, PrimaryButton } from '../../pages/page-parts'
@@ -72,6 +72,9 @@ export default function ConnectionsPage() {
   const daysOn = useFlag(KNOWLEDGE_VALIDITY_FLAG, org.orgId)
   const ownersOn = useFlag(KNOWLEDGE_OWNERS_FLAG, org.orgId)
   const systemsOn = useFlag('specs.connected_systems', org.orgId)
+  useFlag('specs.arriving_meetings', org.orgId)
+  // off until someone turns it on (KNW-6): what is connected can still be paused and removed
+  const meetingsOn = enabled && flagsStore.isSetOn(org.orgId, 'specs.arriving_meetings')
   const careOn = useFlag('specs.knowledge_connection_care', org.orgId)
   const { session } = useSession()
   const [snapshot, list] = usePagedList<KnowledgeConnection>(`connections:${org.orgId}`, async () => ({
@@ -192,6 +195,7 @@ export default function ConnectionsPage() {
       {!enabled && <Notice tone="info">{t('web.settings.connections.off')}</Notice>}
       {enabled && !relaysOn && snapshot.items.some(c => c.kind === 'relay') && <Notice tone="info"><span data-relays-off="">{t('web.settings.connections.relay.off')}</span></Notice>}
       {enabled && !systemsOn && snapshot.items.some(c => c.kind === 'mcp') && <Notice tone="info"><span data-systems-off="">{t('web.settings.connections.mcp.switchedOff')}</span></Notice>}
+      {enabled && !meetingsOn && snapshot.items.some(c => isMeetingKind(c.kind)) && <Notice tone="info"><span data-meetings-off="">{t('web.settings.connections.meetings.switchedOff')}</span></Notice>}
       {notice && <div ref={told} tabIndex={-1} className="outline-none"><Notice tone="info">{notice}</Notice></div>}
       {orphan && <ProblemNotice problem={problem.problem} />}
       {snapshot.status === 'loading' && snapshot.items.length === 0 && <SettingsLoading />}
@@ -219,7 +223,7 @@ export default function ConnectionsPage() {
             now={serverNow()}
             running={running?.id === connection.id ? running.action : null}
             signing={signing.of(connection.id)}
-            enabled={connection.kind === 'relay' ? relaysOn : connection.kind === 'mcp' ? enabled && systemsOn : enabled}
+            enabled={connection.kind === 'relay' ? relaysOn : connection.kind === 'mcp' ? enabled && systemsOn : isMeetingKind(connection.kind) ? meetingsOn : enabled}
             states={statesOn && hasStates(connection.kind)}
             days={daysOn && hasColumns(connection.kind)}
             owner={ownersOn && hasColumns(connection.kind)}

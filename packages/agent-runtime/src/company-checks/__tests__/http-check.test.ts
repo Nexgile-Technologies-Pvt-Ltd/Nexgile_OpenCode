@@ -52,10 +52,10 @@ describe('what the server gets', () => {
     const chosen = await setUp(() => ({ decision: 'stop' }), { check: { places: ['to_system'] } })
     for (const place of ['input', 'from_outside', 'to_model'] as const) expect(await chosen.look('Hello', place)).toMatchObject({ verdict: 'pass' })
     expect(await chosen.look('A-1', 'to_system', { onlyHere: true })).toMatchObject({ verdict: 'pass' })
-    expect(await chosen.checks.looksAtAnswers!('sales')).toBe(true)
+    expect(await chosen.checks.looksAtAnswers!({ areaId: 'sales', caseId: 'c' })).toBe(true)
     const none = await setUp(() => ({ decision: 'stop' }), { check: null })
     expect(await none.look(INPUT)).toMatchObject({ verdict: 'pass', gaps: [] })
-    expect(await none.checks.looksAtAnswers!('sales')).toBe(false)
+    expect(await none.checks.looksAtAnswers!({ areaId: 'sales', caseId: 'c' })).toBe(false)
     expect([...chosen.theirs.asked, ...none.theirs.asked]).toEqual([])
   })
 
@@ -66,7 +66,7 @@ describe('what the server gets', () => {
   })
 
   test('the whole answer to a person: nothing of it is shown while it is written, when the area asks the server about answers', async () => {
-    const settled = async (places: AreaCheck['places'] | null) => (await setUp(() => ({ decision: 'go_on' }), { check: places && { places } })).checks.settledTo!('sales', 'Hello all. How are you? ')
+    const settled = async (places: AreaCheck['places'] | null) => (await setUp(() => ({ decision: 'go_on' }), { check: places && { places } })).checks.settledTo!({ areaId: 'sales', caseId: 'c' }, 'Hello all. How are you? ')
     const free = await settled(null)
     expect(free).toBeGreaterThan(5)
     expect([await settled(['to_system']), await settled(['input', 'to_model'])]).toEqual([null, free])

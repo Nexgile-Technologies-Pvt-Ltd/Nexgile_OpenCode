@@ -130,6 +130,34 @@ export function warehouseTests(special: WarehouseSpecial, theShop: () => AnyWare
       expect(idsOf(await read(orders({ limit: 5 }), {}, { connection: name }))).toEqual(ALL)
     })
 
+    test('a read that counts on the rules of the database about rows is refused, because the warehouse does not know for whom it is', async () => {
+      const { from, asked } = asRun()
+      const inWords = query(`select * from ${theShop().t('shop.orders')}`, { person: 'row_rules' })
+      for (const [operation, more] of [[orders({ person: 'row_rules' }), {}], [inWords, NATURAL]] as const) expect(codeOf(await read(operation, {}, { ...more, from, forPerson: 'mia@acme.test' }))).toBe('refused no_row_rules')
+      expect(asked()).toEqual([])
+    })
+
+    test('the columns of a table are asked for once and kept, and one that has changed since is looked at again', async () => {
+      const shop = theShop()
+      const { q, t, types, fake } = shop
+      await shop.run(`create table ${t('shop.parts')} (${q('id')} ${types.int}, ${q('name')} ${types.text})`)
+      await shop.run(`insert into ${t('shop.parts')} (${q('id')}, ${q('name')}) values (1, 'bolt')`)
+      await shop.grant('shop.parts')
+      const names = async (column: string, isInWords = false) => {
+        const before = fake.called()
+        const outcome = await read(isInWords ? query(`select ${q(column)} as ${q('name')} from ${t('shop.parts')}`) : { table: 'shop.parts', columns: { name: column }, limit: 5 }, {}, NATURAL)
+        return { said: outcome.kind === 'done' ? outcome.output : codeOf(outcome), calls: fake.called() - before }
+      }
+      const [first, second] = [await names('name'), await names('name')]
+      expect([first.said, second.said]).toEqual([[{ name: 'bolt' }], [{ name: 'bolt' }]])
+      expect(second.calls).toBeLessThan(first.calls)
+      // as many as for a query that somebody wrote, for which no columns are needed
+      expect(await names('name', true)).toEqual(second)
+      await shop.run(`alter table ${t('shop.parts')} rename column ${q('name')} to ${q('title')}`)
+      expect((await names('title')).said).toEqual([{ name: 'bolt' }])
+      expect((await names('name')).said).toBe('refused no_column')
+    })
+
     test('the warehouse itself ends one that works longer than the connection allows', async () => {
       const { from, asked } = asRun()
       const seconds = Number((theShop().settings as { most_seconds?: number }).most_seconds)
@@ -139,6 +167,17 @@ export function warehouseTests(special: WarehouseSpecial, theShop: () => AnyWare
       expect(one!.state).toMatch(/^(timeout|canceled)$/)
       expect(one!.endedAt! - one!.beganAt).toBeWithin(seconds * 1000 - 600, seconds * 1000 + 1_500)
     }, 20_000)
+
+    test('a question has only its own time while the warehouse is awake, however long somebody would wait for one that sleeps', async () => {
+      const name = connection('long_questions', { most_seconds: 50 })
+      const { from, asked } = asRun()
+      const begin = performance.now()
+      // Databricks takes no shorter time than 5 seconds
+      expect(codeOf(await read(query(slow('own-time')), {}, { ...NATURAL, from, connection: name, timeoutMs: 5_000, wakeMs: 60_000 }))).toBe('not_known timeout')
+      expect(performance.now() - begin).toBeLessThan(9_000)
+      await allEnded()
+      expect(asked().map(({ state }) => state === 'running')).toEqual([false])
+    }, 30_000)
   })
 
   describe('what comes back', () => {
@@ -227,15 +266,22 @@ export function warehouseTests(special: WarehouseSpecial, theShop: () => AnyWare
     }, 60_000)
 
     test('somebody puts it to sleep right after a question: one read is over at the most, and the next one waits', async () => {
-      const connector = theShopAnew(theShop())
+      const shop = theShop()
+      // one that remembers its last question, and that nobody else has asked anything
+      const connector = createSqlConnector({ connectionOf: (_, name) => Promise.resolve(shop.connections[name] ?? null) })
       const read = () => connector.read(callOf(orders(), {}, { timeoutMs: 1_500, wakeMs: 20_000 }))
-      expect(await read()).toMatchObject({ kind: 'done' })
-      sleep(4_000)
-      const first = await read()
-      if (first.kind !== 'done') expect(first).toMatchObject({ code: 'timeout' })
-      sleep(2_000)
-      expect(await read()).toMatchObject({ kind: 'done' })
-      sleep(0)
+      try {
+        expect(await read()).toMatchObject({ kind: 'done' })
+        sleep(4_000)
+        const first = await read()
+        if (first.kind !== 'done') expect(first).toMatchObject({ code: 'timeout' })
+        // longer than the time of the read, also when a database counts it in whole seconds
+        sleep(4_000)
+        expect(await read()).toMatchObject({ kind: 'done' })
+      } finally {
+        connector.close()
+        sleep(0)
+      }
     }, 40_000)
 
     test('whoever cannot wait so long is told that nothing was asked', async () => {
@@ -285,6 +331,22 @@ export function warehouseTests(special: WarehouseSpecial, theShop: () => AnyWare
       fake.settle()
       await allEnded()
       expect(asked().filter(({ state }) => state === 'running')).toEqual([])
+    }, 20_000)
+
+    if (!special.hasLine) test('one whose line was cut while it worked is found again, goes on once, and is ended at once when nobody waits for it any more', async () => {
+      const { fake, connector } = theShop()
+      const { from, asked } = asRun()
+      const controller = new AbortController()
+      const working = () => asked().filter(({ state }) => state === 'running').length
+      fake.order({ fault: 'cut_off', times: 1, path: special.askPath })
+      const outcome = connector.read(callOf(query(slow('found-again')), {}, { ...NATURAL, from, timeoutMs: 20_000 }), controller.signal)
+      await Bun.sleep(1_200)
+      expect(asked().map(({ state }) => state)).toEqual(['running'])
+      controller.abort()
+      expect(codeOf(await outcome)).toBe('not_known canceled')
+      for (const end = Date.now() + 1_500; working() > 0 && Date.now() < end; ) await Bun.sleep(20)
+      expect(working()).toBe(0)
+      fake.settle()
     }, 20_000)
 
     test('a program that is killed in the middle leaves nothing that works for longer than the connection allows', async () => {
@@ -519,7 +581,7 @@ export function warehouseTests(special: WarehouseSpecial, theShop: () => AnyWare
   })
 }
 
-/** A connector that knows nothing yet, as after a start of the program. It is closed when its one read is over. */
+/** A connector that knows nothing yet, as after a start of the program, for each read. */
 function theShopAnew(shop: AnyWarehouse): { read(call: ToolCall): Promise<ToolOutcome> } {
   const connector = createSqlConnector({ connectionOf: (_, name) => Promise.resolve(shop.connections[name] ?? null) })
   return { read: (call) => connector.read(call).finally(() => connector.close()) }

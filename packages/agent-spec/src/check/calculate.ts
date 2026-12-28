@@ -1,5 +1,5 @@
 /** Agents that calculate with code (docs/agents/calculate.md): an amount of money for an action comes from a rule or a system, said before the release. */
-import { type Action, type Agent, type DataSchema, filePath } from '../schema/index.ts'
+import { type Action, type Agent, agentOfStep, type DataSchema, filePath } from '../schema/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known, PlacedStep } from './known.ts'
 
@@ -32,7 +32,8 @@ function checkAgent(known: Known, agent: Agent, add: Add): void {
 /** An action that takes its amount from the answer of such an agent, word for word. */
 function checkSteps(known: Known, file: string, steps: readonly PlacedStep[], add: Add): void {
   const from = new Map(steps.flatMap(({ step }) => {
-    const agent = step.kind === 'agent' ? known.agent(step.agent) : undefined
+    const at = agentOfStep(step)
+    const agent = at === null ? undefined : known.agent(at)
     return agent && calculates(known, agent) ? [[step.id, agent] as const] : []
   }))
   if (from.size === 0) return

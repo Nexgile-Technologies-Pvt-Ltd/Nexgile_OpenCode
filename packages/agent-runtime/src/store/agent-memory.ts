@@ -1,6 +1,8 @@
 /**
  * What agents remember from one case for the next one (#1773). An entry has a number in its memory and a version, and nothing is written over:
- * what is new is the next version. An entry whose newest version is past its time is not read any more, also before it is deleted.
+ * what is new is the next version. An entry whose newest version is past its time is not read any more, also before it is deleted, and neither is
+ * one that people are deleting together with others. Triggers keep the row of an entry in `agent_memory_state`, and they pass over an entry that
+ * has to stay for a legal case, whoever deletes (migration `memory_seen`). `memory-seen.ts` has what people see of all this.
  */
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 
@@ -36,7 +38,8 @@ export interface MemoryEntryRow {
 
 export interface NewMemoryEntry {
   text: string
-  by: { person: string; reason: string } | { runId: string; requestKey: string }
+  /** `reason` is null when it is about the person themselves. */
+  by: { person: string; reason: string | null } | { runId: string; requestKey: string }
   at: Date
   until: Date
 }
@@ -71,7 +74,9 @@ export async function listMemoryEntries(tx: AreaTx, memoryId: string, now: Date)
     select number, version, text, person, reason, "runId", at, until from (
       select distinct on (number) number, version, text, person, reason, run_id as "runId", written_at as at, until from agent_memory_entries
       where area_id = ${tx.area} and memory_id = ${memoryId} order by number, version desc
-    ) newest where until > ${now} order by at desc, number desc`)
+    ) newest where until > ${now} and not exists (
+      select from agent_memory_state s where s.area_id = ${tx.area} and s.memory_id = ${memoryId} and s.number = newest.number and s.deletion_id is not null
+    ) order by at desc, number desc`)
 }
 
 /** Every version of these entries, or of one, the newest first. */
@@ -124,21 +129,21 @@ export interface MemorySearch {
 
 const pattern = (text: string): string => `%${text.replace(/[\\%_]/g, (sign) => `\\${sign}`)}%`
 
-/** The memories with something in them, without those of tries, the one that changed last first. */
+/** The memories with something in them, without those of tries, the one that changed last first. Only those of the page are counted. */
 export async function listMemories(tx: AreaTx, now: Date, { text = null, subjects = [], package: name = null, agent = null, after = null, limit }: MemorySearch = {}): Promise<MemoryListed[]> {
   const like = text === null || text === '' ? null : pattern(text)
+  const asked = JSON.stringify(subjects)
   return all(await sqlOf(tx)<MemoryListed>`
-    select id, package, agent, field, subject, entries, "changedAt" from (
-      select m.id, m.package, m.agent, nullif(m.field, '') as field, m.subject, count(*)::int as entries, max(e.written_at) as "changedAt"
-      from agent_memories m join lateral (
-        select distinct on (number) number, text, written_at, until from agent_memory_entries where area_id = m.area_id and memory_id = m.id order by number, version desc
-      ) e on e.until > ${now}
-      where m.area_id = ${tx.area} and m.try_case = '' and (${name}::text is null or m.package = ${name}) and (${agent}::text is null or m.agent = ${agent})
-      group by m.id, m.package, m.agent, m.field, m.subject
-      having ${like}::text is null or (m.subject ilike ${like} and m.subject !~ '^(hidden|sha256):') or m.subject in (select jsonb_array_elements_text(${JSON.stringify(subjects)}::text::jsonb)) or bool_or(e.text ilike ${like})
-    ) found
-    where ${after?.id ?? null}::text is null or ("changedAt", id) < (${after?.changedAt ?? null}::timestamptz, ${after?.id ?? null}::text)
-    order by "changedAt" desc, id desc limit ${pageSize(limit)}`)
+    select m.id, m.package, m.agent, nullif(m.field, '') as field, m.subject, e.entries, m.changed_at as "changedAt"
+    from agent_memories m join lateral (
+      select count(*)::int as entries from agent_memory_state s where s.area_id = m.area_id and s.memory_id = m.id and (s.until > ${now} or memory_is_held(s.area_id, s.memory_id, s.number)) and s.deletion_id is null
+    ) e on e.entries > 0
+    where m.area_id = ${tx.area} and m.changed_at is not null and (${name}::text is null or m.package = ${name}) and (${agent}::text is null or m.agent = ${agent})
+      and (${like}::text is null or (m.subject ilike ${like} and m.subject !~ '^(hidden|sha256):') or m.subject in (select jsonb_array_elements_text(${asked}::text::jsonb))
+        or exists (select from agent_memory_state s join agent_memory_entries v on v.area_id = s.area_id and v.memory_id = s.memory_id and v.number = s.number and v.version = s.version
+          where s.area_id = m.area_id and s.memory_id = m.id and s.until > ${now} and s.deletion_id is null and v.text ilike ${like}))
+      and (${after?.id ?? null}::text is null or (m.changed_at, m.id) < (${after?.changedAt ?? null}::timestamptz, ${after?.id ?? null}::text))
+    order by m.changed_at desc, m.id desc limit ${pageSize(limit)}`)
 }
 
 /** The fields of inputs that a memory of this area is about. */
@@ -151,26 +156,35 @@ export async function listAgentsWithMemory(tx: AreaTx): Promise<Array<{ package:
   return all(await sqlOf(tx)<{ package: string; agent: string }>`select distinct package, agent from agent_memories where area_id = ${tx.area} and try_case = '' order by 1, 2`)
 }
 
-/** An entry with its history. False: it was not there. */
+/** An entry with its history. False: it was not there, or it has to stay (`listHeldMemory`). */
 export async function deleteMemoryEntry(tx: AreaTx, memoryId: string, number: number): Promise<boolean> {
   return (await sqlOf(tx)`delete from agent_memory_entries where area_id = ${tx.area} and memory_id = ${memoryId} and number = ${number} returning version`).length > 0
 }
 
-/** The whole memory. Gives how many entries it had. */
-export async function deleteMemory(tx: AreaTx, memoryId: string): Promise<number> {
+/** The whole memory. Gives how many entries went, and how many have to stay for a legal case. */
+export async function deleteMemory(tx: AreaTx, memoryId: string): Promise<{ entries: number; held: number }> {
   const sql = sqlOf(tx)
-  const row = one(await sql<{ count: number }>`select count(distinct number)::int as count from agent_memory_entries where area_id = ${tx.area} and memory_id = ${memoryId}`)
-  await sql`delete from agent_memories where area_id = ${tx.area} and id = ${memoryId}`
-  return row!.count
+  const gone = all(await sql<{ number: number }>`delete from agent_memory_entries where area_id = ${tx.area} and memory_id = ${memoryId} returning number`)
+  const row = one(await sql<{ held: number }>`select count(distinct number)::int as held from agent_memory_entries where area_id = ${tx.area} and memory_id = ${memoryId}`)
+  await sql`delete from agent_memories where area_id = ${tx.area} and id = ${memoryId} and ${row!.held} = 0`
+  return { entries: new Set(gone.map(({ number }) => number)).size, held: row!.held }
 }
 
 /** Entries that are past their time, with their history, and memories without an entry. Gives how many entries. */
 export async function deleteOldMemory(tx: AreaTx, now: Date): Promise<number> {
   const sql = sqlOf(tx)
+  const old = JSON.stringify(all(await sql<{ id: string; number: number }>`
+    select memory_id as id, number from agent_memory_state where area_id = ${tx.area} and until <= ${now}
+    union all
+    select id, number from (
+      select distinct on (e.memory_id, e.number) e.memory_id as id, e.number, e.until from agent_memories m join agent_memory_entries e on e.area_id = m.area_id and e.memory_id = m.id
+      where m.area_id = ${tx.area} and m.try_case <> '' order by e.memory_id, e.number, e.version desc
+    ) newest where until <= ${now}`))
+  // in one order, as everybody who deletes in several memories
+  await sql`select id from agent_memories where area_id = ${tx.area} and id in (select id from jsonb_to_recordset(${old}::text::jsonb) as o(id text)) order by id for update`
   const gone = await sql<{ isFirst: boolean }>`
-    delete from agent_memory_entries e using (
-      select distinct on (memory_id, number) memory_id, number, until from agent_memory_entries where area_id = ${tx.area} order by memory_id, number, version desc
-    ) newest where e.area_id = ${tx.area} and e.memory_id = newest.memory_id and e.number = newest.number and newest.until <= ${now} returning (e.version = 1) as "isFirst"`
+    delete from agent_memory_entries e using jsonb_to_recordset(${old}::text::jsonb) as o(id text, number int)
+    where e.area_id = ${tx.area} and e.memory_id = o.id and e.number = o.number returning (e.version = 1) as "isFirst"`
   await sql`delete from agent_memories m where m.area_id = ${tx.area} and not exists (select from agent_memory_entries e where e.area_id = m.area_id and e.memory_id = m.id)`
   return all(gone).filter(({ isFirst }) => isFirst).length
 }

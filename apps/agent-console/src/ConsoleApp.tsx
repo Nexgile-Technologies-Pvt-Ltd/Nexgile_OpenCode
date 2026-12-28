@@ -2,7 +2,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { Answer } from './api/client.ts'
 import { withLateTexts } from './i18n/index.ts'
-import { beginsAtWork, hasWork, isHere, maySee, PAGES, type AreaOfMe } from './pages/index.ts'
+import { beginsAtWork, hasWork, mayOpen, PAGES, type AreaOfMe } from './pages/index.ts'
 import { NoSuchPage } from './shell/NoSuchPage.tsx'
 import { Frame, LanguageChoice } from './shell/Frame.tsx'
 import { Notices, SignedOutDialog } from './shell/Notices.tsx'
@@ -23,6 +23,9 @@ const ANSWER = { path: 'answer', load: async () => (await withLateTexts(import('
 
 /** The pages for employees: they have a frame of their own, with nothing in it for whoever looks after an area. */
 const WORK = { path: 'work', load: async () => (await withLateTexts(import('./work/WorkApp.tsx'), 'work')).WorkApp }
+/** What is kept about somebody, in an area in which they have no role. */
+const MINE = { path: 'memory/me', load: async () => (await withLateTexts(import('./memory/pages/MyMemory.tsx'), 'documents', 'memories', 'memory')).MyMemory }
+const NO_ROLE = { path: 'no-role', load: async () => (await withLateTexts(import('./memory/pages/NoRole.tsx'), 'memories')).NoRole }
 /** Where somebody begins in an area. */
 const homeOf = (area: AreaOfMe): string => (beginsAtWork(area) ? workPath(area.id) : areaPath(area.id))
 
@@ -127,7 +130,7 @@ function ForPerson({ me }: { me: Me }) {
   const place = usePlace()
   const areas: readonly AreaOfMe[] = me.areas
   const area = place.kind === 'area' ? (areas.find((one) => one.id === place.area) ?? null) : null
-  const pages = area ? PAGES.filter((page) => maySee(page, area.roles) && isHere(page, area)) : []
+  const pages = area ? PAGES.filter((page) => mayOpen(page, area)) : []
   const wanted = place.kind === 'area' ? place.page : ''
   const page = pages.find((one) => one.path === wanted)
 
@@ -145,8 +148,11 @@ function ForPerson({ me }: { me: Me }) {
     if (area) memory.set('area', area.id)
   }, [area, memory])
 
+  // what is kept about somebody they see also in an area in which they have no role any more. The Runtime says whether there is something
+  const mine = place.kind === 'area' && area === null && place.page === 'memory' && place.rest[0] === 'me' ? place.area : null
   let content: ReactNode = null
-  if (areas.length === 0) content = <NoRole me={me} />
+  if (mine !== null) content = <OpenPage key={`${mine} mine`} page={MINE} area={{ id: mine, roles: [] }} me={me} path={areaPath(mine, 'memory', 'me')} />
+  else if (areas.length === 0) content = <OpenPage page={NO_ROLE} me={me} />
   else if (goTo !== null) content = null
   else if (area && page && place.kind === 'area') content = <OpenPage key={`${area.id} ${page.path}`} page={page} area={area} me={me} rest={place.rest} />
   else if (place.kind === 'start') content = <Areas title={t('shell.chooseArea')} areas={areas} />
@@ -156,16 +162,6 @@ function ForPerson({ me }: { me: Me }) {
     <Frame me={me} area={area} page={page?.path ?? ''}>
       <PageGuard fallback={null}>{content}</PageGuard>
     </Frame>
-  )
-}
-
-function NoRole({ me }: { me: Me }) {
-  const { t } = useTexts()
-  return (
-    <Page title={t('shell.noRole')}>
-      <p className="mb-4 max-w-prose">{t('shell.noRole.more')}</p>
-      <p className="break-all">{me.email ?? me.id}</p>
-    </Page>
   )
 }
 

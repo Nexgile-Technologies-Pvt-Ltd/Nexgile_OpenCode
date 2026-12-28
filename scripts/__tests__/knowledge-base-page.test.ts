@@ -3,7 +3,7 @@
  * The rules of the Runtime are asked themselves, so both mean the same. The Console imports only types of the Runtime, so this test stands here.
  */
 import { describe, expect, test } from 'bun:test'
-import { isNotInText, NOT_IN_TEXT } from '../../apps/agent-console/src/files/words.ts'
+import { isNotInText, NOT_IN_TEXT } from '../../apps/agent-console/src/files/holds.ts'
 import {
   changedIn, isBare, KINDS, mayBeToday, NEW_CONDITION, type Settings, type WrittenCondition, type WrittenSettings, writtenOf, wrongSettings,
 } from '../../apps/agent-console/src/knowledge/searching.ts'

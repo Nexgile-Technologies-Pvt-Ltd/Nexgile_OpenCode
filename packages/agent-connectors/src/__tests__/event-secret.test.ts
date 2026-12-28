@@ -6,6 +6,8 @@ const needs = (settings: Record<string, unknown>) => needsEventSecret(settings)
 
 test('one that signs in with a key, and none whose program signs the events with its own secret', () => {
   expect(needs({ app: 'todoist', sign_in: 'key' })).toBe(true)
+  // a certificate or the key of a service account is no secret that the program knows too
+  for (const signIn of [{ certificate: { client_id: 'agents' } }, { service_account: { acts_for: ['mia@acme.test'] } }]) expect(needs({ app: 'todoist', sign_in: signIn })).toBe(true)
   for (const way of ['program', 'area', 'person']) expect(needs({ app: 'todoist', sign_in: { [way]: { client_id: 'agents' } } })).toBe(false)
 })
 

@@ -28,7 +28,7 @@ describe('ROLE_ACTIONS (client) and POLICY (server)', () => {
 })
 
 const EXTRA_RIGHTS: { right: 'studioApprover' | 'auditor'; actions: readonly string[]; are: Action[] }[] = [
-  { right: 'studioApprover', actions: STUDIO_APPROVER_ACTIONS, are: ['studio.entry.approve', 'studio.project.lock', 'studio.release.approve', 'studio.store.approve'] },
+  { right: 'studioApprover', actions: STUDIO_APPROVER_ACTIONS, are: ['studio.entry.approve', 'studio.project.lock', 'studio.release.approve', 'studio.skill.approve', 'studio.store.approve'] },
   { right: 'auditor', actions: AUDITOR_ACTIONS, are: ['audit.read'] },
 ]
 

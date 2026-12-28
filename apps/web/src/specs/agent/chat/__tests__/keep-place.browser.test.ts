@@ -130,6 +130,27 @@ describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it'
     })
   }, 60_000)
 
+  test('a new chat begins at its top, however much comes into it; its first question is followed', async () => {
+    await fixture.open(async (page) => {
+      await page.locator('#box').waitFor()
+      await drawn(page)
+      // the names of the chats and the ready starts come one after the other
+      for (let i = 0; i < 3; i++) {
+        await page.evaluate(() => {
+          const more = Object.assign(document.createElement('div'), { className: 'came-later', textContent: 'A ready start' })
+          more.style.height = '300px'
+          document.querySelector('[data-chat-messages]')!.before(more)
+        })
+        await drawn(page)
+      }
+      expect(await page.evaluate(() => [document.getElementById('box')!.scrollTop, document.getElementById('box')!.scrollHeight > 900])).toEqual([0, true])
+      await page.evaluate(() => document.querySelectorAll('.came-later').forEach((el) => el.remove()))
+      await put(page, answer({ text: paragraphs('New', 20) }))
+      await drawn(page)
+      expect(await endUnder(page)).toBeLessThanOrEqual(0)
+    })
+  }, 60_000)
+
   test('a question that is sent from the middle of the chat: its answer is followed from there on', async () => {
     await fixture.open(async (page) => {
       await put(page, answer({ status: 'done', finishedAt: at(5), text: 'A short answer' }))
@@ -272,6 +293,33 @@ describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it'
       })
     }, 60_000)
 
+    test('the box grows, and a list of chats stands above: what gets the focus there is not behind it either', async () => {
+      await fixture.open(async (page) => {
+        await inDrawer(page)
+        await put(page, answer({ status: 'done', finishedAt: at(5), text: paragraphs('New', 30) }))
+        // beside a document; a list as long as the panel, so that some of its buttons begin behind the box
+        await page.evaluate(() => {
+          document.getElementById('box')!.parentElement!.classList.add('agent-drawer-seated')
+          const list = document.createElement('nav')
+          for (let i = 1; i <= 20; i++) list.append(Object.assign(document.createElement('button'), { textContent: `Chat ${i}`, style: 'display: block; height: 24px' }))
+          document.querySelector('[data-agent-chat]')!.prepend(list)
+        })
+        for (const height of [90, 200]) {
+          await page.evaluate((px) => (document.querySelector('textarea')!.style.height = `${px}px`), height)
+          await drawn(page)
+          for (const chat of await page.locator('nav button').filter({ hasText: /^Chat/ }).all()) {
+            await scroll(page, 0)
+            await chat.focus()
+            expect(await chat.evaluate((el) => el.getBoundingClientRect().bottom - document.querySelector('[data-chat-dock]')!.getBoundingClientRect().top), `${height}`).toBeLessThanOrEqual(0)
+          }
+          // the question itself takes the focus without moving what is read
+          await scroll(page, 200)
+          await page.locator('textarea').focus()
+          expect(await page.evaluate(() => document.getElementById('box')!.scrollTop)).toBe(200)
+        }
+      })
+    }, 60_000)
+
     test('in a low window it follows the text, as it would leave no room for it', async () => {
       await fixture.open(async (page) => {
         await inDrawer(page, 500)
@@ -283,6 +331,8 @@ describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it'
         await scroll(page, 'end')
         await drawn(page)
         expect((await placeOf(page)).end).toBeGreaterThanOrEqual(0)
+        // and covers nothing
+        expect(await page.evaluate(() => document.getElementById('box')!.style.getPropertyValue('--chat-dock-space'))).toBe('0px')
       })
     }, 60_000)
   })

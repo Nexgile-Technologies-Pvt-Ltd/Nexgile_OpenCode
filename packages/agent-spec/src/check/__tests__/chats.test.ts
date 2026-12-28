@@ -99,17 +99,17 @@ describe('a test that talks with an agent', () => {
     const all = found('helpdesk', swap(TEST, 'agent: refunds', 'agent: writer'), copy(AGENT, 'agents/writer.yaml', ['id: refunds', 'id: writer'], [TALKS_OF_REFUNDS, '']))
     const [finding, ...others] = all.filter(({ file }) => file === TEST)
     expect(others).toEqual([])
-    expect(finding).toMatchObject({ code: 'TEST_WITHOUT_CHAT', file: TEST, path: ['chat'] })
+    expect(finding).toMatchObject({ code: 'CANNOT_TALK', file: TEST, path: ['agent'] })
   })
   test('its person has to be one who may talk, by one role of several', () => {
-    expect(talks(swap(TEST, 'roles: [role:employee]', 'roles: [role:driver]'))).toEqual([`TEST_WITHOUT_CHAT ${TEST} person.roles`])
-    expect(talks(swap(TEST, ', roles: [role:employee]', ''))).toEqual([`TEST_WITHOUT_CHAT ${TEST} person`])
+    expect(talks(swap(TEST, 'roles: [role:employee]', 'roles: [role:driver]'))).toEqual([`TALK_NOT_POSSIBLE ${TEST} person.roles`])
+    expect(talks(swap(TEST, ', roles: [role:employee]', ''))).toEqual([`TALK_NOT_POSSIBLE ${TEST} person`])
     expect(talks(swap(TEST, 'roles: [role:employee]', 'roles: [role:driver, role:employee]'))).toEqual([])
   })
   test('a source that the agent cannot use, one of a helper, and one that is not there', () => {
-    expect(talks(swap(TEST, 'sources: [read:find-rules]', 'sources: [read:find-rules, read:get-refund]'))).toEqual([`TEST_WITHOUT_CHAT ${TEST} chat[0].answer.sources[1]`])
-    expect(talks(swap(TEST, 'sources: [read:find-rules]', 'sources: [read:find-rulez]'))).toEqual([`UNKNOWN_NAME ${TEST} chat[0].answer.sources[0]`])
-    const asks = write('tests/asks.yaml', 'id: asks\ntitle: Somebody asks\nagent: lead\nchat:\n  - { says: What did cus-1 order?, answer: { sources: [read:find-orders] } }\ninput: {}\nexpect: { state: done }\n')
+    expect(talks(swap(TEST, 'sources: [read:find-rules]', 'sources: [read:find-rules, read:get-refund]'))).toEqual([`TALK_NOT_POSSIBLE ${TEST} talk[0].answer.sources[1]`])
+    expect(talks(swap(TEST, 'sources: [read:find-rules]', 'sources: [read:find-rulez]'))).toEqual([`UNKNOWN_NAME ${TEST} talk[0].answer.sources[0]`])
+    const asks = write('tests/asks.yaml', 'id: asks\ntitle: Somebody asks\nagent: lead\ninput: {}\ntalk:\n  - { says: What did cus-1 order?, answer: { sources: [read:find-orders] } }\nexpect: { state: done }\n')
     // the lead itself has no tool
     expect(codes('credit', swap(LEAD, 'team:\n', `${TALKS}team:\n`), asks).filter((one) => one.includes('tests/asks.yaml'))).toEqual([])
   })

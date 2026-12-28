@@ -42,6 +42,8 @@ const withValues = (files: readonly BoxFile[], before: readonly Json[], now: Rea
 export interface KnownFiles {
   /** With the true values of what the area hides. */
   files: readonly BoxFile[]
+  /** The lines of the program with them, when values stand in it: what a model wrote behind the name of a program of a skill. */
+  program?: string
   /** The files of the answer as the step can use them, before the content checks look at them. */
   taken(files: readonly BoxFile[]): readonly BoxFile[]
   /** The errors as a person can use them, before the content checks look at them. */

@@ -12,10 +12,9 @@ import { useConsole, useTexts } from '../../state/console.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
-import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page, Waiting } from '../../ui/Page.tsx'
 import { mayRepeat } from '../may-repeat.ts'
-import { nameOfRun } from '../name.ts'
+import { namesBeside } from '../name.ts'
 import { BothPictures } from '../picture/BothPictures.tsx'
 import { BothSides } from '../picture/BothSides.tsx'
 import { BothSteps } from '../picture/BothSteps.tsx'
@@ -36,12 +35,13 @@ export function ComparePage({ area, rest: [, first = '', second = ''] }: Pick<Co
   const runs = one.run.data && other.run.data ? ([one.run.data, other.run.data] as const) : null
   const began = runs?.map(({ createdAt }) => createdAt).sort()
   const times = useTimes(began?.[0], began?.[1])
+  const names = runs && namesBeside(runs, times)
   const isList = address.query().get('show') === 'list'
   const same = runs && (runs[0].package !== runs[1].package || runs[0].workflow !== runs[1].workflow ? 'workflows' : runs[0].release.version === runs[1].release.version ? 'same' : 'releases')
   const hasPicture = runs !== null && runs.every(({ door }) => door === null)
   return (
     <Page
-      title={runs ? t('picture.compare.title', { one: visible(nameOfRun(runs[0])), other: visible(nameOfRun(runs[1])) }) : t('runs.compare.title')}
+      title={names ? t('picture.compare.title', { one: names[0], other: names[1] }) : t('runs.compare.title')}
       above={
         <p className="mb-2 text-label">
           <Link to={areaPath(area.id, 'runs')} className="underline underline-offset-2">
@@ -117,7 +117,8 @@ function Alone({ area, runs, times, text }: Pick<ToldProps, 'runs' | 'times'> & 
 function Compared({ area, sides: [one, other], runs, workflows, times, isList }: Omit<ToldProps, 'hasPicture'> & { workflows: readonly [Answer<'runs.picture'>, Answer<'runs.picture'>] }) {
   const { t } = useTexts()
   const { address } = useConsole()
-  const [a, b] = [useComparedSide(runs[0], one.followed, workflows[0], times), useComparedSide(runs[1], other.followed, workflows[1], times)]
+  const names = namesBeside(runs, times)
+  const [a, b] = [useComparedSide(runs[0], names[0], one.followed, workflows[0], times), useComparedSide(runs[1], names[1], other.followed, workflows[1], times)]
   const comparison = useMemo(() => compareRuns({ on: a.on, run: a.soFar }, { on: b.on, run: b.soFar }), [a.on, b.on, a.soFar, b.soFar])
   const compared = useMemo(() => ({ names: [a.name, b.name], releases: [a.release, b.release], words: [a.words, b.words] }) as const, [a.name, b.name, a.release, b.release, a.words, b.words])
   const { steps, first, parts, time } = comparison

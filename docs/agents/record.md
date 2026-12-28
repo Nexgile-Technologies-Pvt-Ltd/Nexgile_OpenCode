@@ -133,7 +133,7 @@ It destroys the key of the case and empties every value of its runs: inputs, out
 
 A case can also lose the values of some of its runs and go on: the oldest messages of a [conversation](conversations.md#how-long-it-is-kept) go after the `messageDays` of the area. The key of the case stays for the others, so in each event of such a run the personal part itself is deleted, and the digest that it had stands in its place. It is a digest of encrypted bytes, from which nobody can guess anything. With it, the check of the run finds what it found before.
 
-What agents have [remembered out of this case](memory.md#personal-data) goes too. What they remember about the same customer out of other cases stays: an operator deletes it on the page **Memory** of the Console.
+What agents have [remembered out of this case](memory.md#personal-data) goes too, except for what [has to stay for a legal case](memory.md#what-has-to-stay-for-a-legal-case). What they remember about the same customer out of other cases stays: an operator deletes it on the page **Memory** of the Console.
 
 What a workflow [keeps for its next runs](kept-values.md#personal-data) stays, because it belongs to all of them: only what its history says about this case goes. An operator puts the value right or deletes it.
 

@@ -9,7 +9,7 @@ import { HERE, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 import { usedBy } from './names.ts'
 
-type Receiver = NonNullable<ReturnType<typeof usedBy>>
+type Receiver = Pick<NonNullable<ReturnType<typeof usedBy>>, 'part' | 'id'>
 
 /** A place that gets the number of a file. */
 interface Lost {

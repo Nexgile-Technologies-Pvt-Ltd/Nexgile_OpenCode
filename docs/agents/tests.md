@@ -90,6 +90,8 @@ answers:
 
 **In a test of one agent, action or rule alone** the only step has the name of its kind: `{ step: action, by: role:finance-lead, answer: "yes" }`, or `step: agent`, or `step: rule` for a rule that a person decides.
 
+**A conversation with several messages** stands in `talk`, in a test of one agent that has `chat`: `talk: [Has INV-1 been paid?, And how much was it?]`, with `input: {}`. The next message goes when the agent has answered the one before. What each answer has to hold, and files that come with a message: [Talk with an agent](#talk-with-an-agent).
+
 **What an agent remembers** at the start stands in `memory`: `{ agent: letter-reader, about: cus-1, text: Wants letters on paper. }`. Without it every test begins with an empty memory: [What agents remember](memory.md#tests-and-tries).
 
 **What a workflow has kept** from earlier runs stands in `kept`: `{ name: last-letter, is: 107 }`. Without it the test is the first run. `expect.kept` says what has to be kept at the end, and every change that it does not name is a failure: [What a workflow keeps](kept-values.md#tests-and-tries).
@@ -225,7 +227,7 @@ The [check of the package](checks.md) warns with `RECORDED_DOES_NOT_FIT` when a 
 ## Talk with an agent
 
 An agent with [`chat`](conversations.md) can be tested as people use it: somebody writes, reads the answer and writes again. Name the agent, and
-write the messages of the person into `chat`, one after the other. `input` stays empty, because nobody gives one in a conversation.
+write the messages of the person into `talk`, one after the other. `input` stays empty, because nobody gives one in a conversation.
 
 ```yaml
 id: a-talk-about-a-refund
@@ -234,18 +236,19 @@ agent: refunds
 person: { account: mia, roles: [role:employee] }   # who writes. Without it, somebody with the first role of "open_to"
 start:
   ledgerly: { invoices: [{ invoiceId: inv-1, customerId: cus-1, amount: "480.00", status: paid }] }
-chat:
+input: {}
+talk:
   - says: What are the rules when a customer sends something back?
     answer:
       has: [30 days]                    # words that stand in the answer
       sources: [read:find-rules]        # it names as its source what this read gave
   - says: Here is the note of the customer.
     files: [{ name: note.txt, text: The chair of the invoice inv-1 is damaged. }]
+  - What do you read in it?             # a message that says no more than its text
   - says: Please refund it.
     answer:
       has_not: [cannot, "500"]          # words that must not stand in it. A number needs quotation marks
       judge: [Does the answer say how much was booked?]
-input: {}
 answers:
   - { step: answer, by: role:employee, answer: "yes" }
 expect:
@@ -264,7 +267,8 @@ expect:
 - When an answer fails or waits for ever, the messages behind it are not sent, and the result says at which one it ended.
 
 [Talk with the draft](try-a-draft.md#talk-with-an-agent) in Studio, and **Make a test** writes such a file out of the conversation, with [`recorded`](#from-a-real-case) in place of `start`. The check
-of the package refuses a talk that nobody could have: with an agent without `chat`, or a person who is not in its `open_to` ([`TEST_WITHOUT_CHAT`](checks.md#test_without_chat)).
+of the package refuses a talk that nobody could have: with an agent without `chat`, or a person who is not in its `open_to` ([`CANNOT_TALK`](checks.md#cannot_talk),
+[`TALK_NOT_POSSIBLE`](checks.md#talk_not_possible)). Who writes something new each time is a [simulated user](simulated-users.md).
 
 ## For a person
 

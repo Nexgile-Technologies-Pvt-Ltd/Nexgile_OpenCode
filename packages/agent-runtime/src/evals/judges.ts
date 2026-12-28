@@ -5,7 +5,8 @@
 import { type Judgement, judgementsOf, judgeOf, type JudgeResult, needsAnswer, runCheck, titleOfCheck } from '@nexgile/agent-spec/judges'
 import { evaluate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { checkPlace, judgedPlace } from '@nexgile/agent-spec/places'
-import { type AgentPackage, modelLabelsOf, type PackageTest, rangeOfScale } from '@nexgile/agent-spec/schema'
+import { isNoText } from '@nexgile/agent-spec/files'
+import { type AgentPackage, isProgram, modelLabelsOf, type PackageTest, rangeOfScale, skillOfFile } from '@nexgile/agent-spec/schema'
 import { shorten } from '../agent-step/data-text.ts'
 import type { Json, Problem } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
@@ -33,7 +34,7 @@ export async function judgeRun(pkg: AgentPackage, test: PackageTest, files: Give
   const wanted = judgementsOf(test, pkg)
   if (wanted.length === 0) return null
   const evidence = await room.evidence(runId)
-  const one = new RunToJudge(pkg, test, files, room, runId, facts, evidence)
+  const one = new RunToJudge(pkg, test, new Map([...(evidence.files ?? []), ...files]), room, runId, facts, evidence)
   const done = await Promise.all(wanted.map((judgement) => one.judge(judgement, judge, signal)))
   const results = done.flatMap(({ result }) => (result ? [result] : []))
   return {
@@ -158,11 +159,26 @@ class RunToJudge {
   }
 }
 
+/** Characters of the files of one skill that a judge reads beside its text. */
+const MOST_OF_FILES = 40_000
+
+/** What else an agent can read in a skill (LIB-2): its notes, examples and tables. A program and a picture say nothing about how it is to answer. */
+function textsOfSkill({ skillFiles }: AgentPackage, skill: string): string[] {
+  let room = MOST_OF_FILES
+  return Object.entries(skillFiles).sort(([a], [b]) => (a < b ? -1 : 1)).flatMap(([id, content]) => {
+    const { skill: of, path } = skillOfFile(id)
+    if (of !== skill || isNoText(content) || isProgram(path)) return []
+    if (content.length > room) return [`### ${path}\n(This file is left out here, because it is long.)`]
+    room -= content.length
+    return [`### ${path}\n${content}`]
+  })
+}
+
 /** What these agents are told, in the words of the package. */
 export function toldTo(pkg: AgentPackage, agents: readonly string[]): string {
   const parts = [...new Set(agents)].filter((id) => Object.hasOwn(pkg.agents, id)).map((id) => {
     const { title, role, instructions, skills = [] } = pkg.agents[id]!
-    return [`# ${title}`, role, instructions, ...skills.map((skill) => `## ${skill}\n${pkg.skills[skill]?.body ?? ''}`)].map((part) => part.trim()).join('\n\n')
+    return [`# ${title}`, role, instructions, ...skills.flatMap((skill) => [`## ${skill}\n${pkg.skills[skill]?.body ?? ''}`, ...textsOfSkill(pkg, skill)])].map((part) => part.trim()).join('\n\n')
   })
   return parts.join('\n\n')
 }

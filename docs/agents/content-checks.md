@@ -7,6 +7,10 @@ The Runtime looks at texts in four places before they go on (SHP-3, #1439). The 
 Texts that hurt people, and texts of people who may hurt themselves, are looked for by the same checks in the same places:
 [harmful-content.md](harmful-content.md).
 
+What follows for each find is chosen by three: the area, the [whole organization](content-rules.md), and the
+[package](content-rules.md#what-a-package-adds) whose run the text belongs to. The strictest of them holds, and "the rules of the area" here
+means all three together.
+
 **This does not stop an attack by itself.** It catches much and tells people what is going on. The rules, limits and
 approvals of the gateway hold also when nothing is found here.
 

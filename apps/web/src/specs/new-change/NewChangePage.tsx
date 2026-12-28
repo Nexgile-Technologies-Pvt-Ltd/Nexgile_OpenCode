@@ -37,6 +37,7 @@ import { pathNames } from '../contents/model'
 import { useContents } from '../contents/useContents'
 import { BesideWord } from '../help/PlaceEmpty'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { folderAskedFor } from '../new-spec-form'
 import { NewSpecInFolders } from '../pages/SpecsSection'
 import { WithProject } from '../pages/ProjectHomePage'
 import { startChangePath, specPath } from '../paths'
@@ -252,7 +253,7 @@ function NewChange({ org, project, client }: OfProject) {
     const repositories = await client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 2 } }).then(({ items }) => items.filter((one) => !one.removed), () => [])
     let number: number | undefined
     for (let tries = 1; ; tries++) {
-      const body = ownPage(words, { untitled: t('specs.newChange.untitled'), number, folderId: startsIn ? folderId : null, repositoryId: repositories.length === 1 ? repositories[0]!.id : null })
+      const body = ownPage(words, { untitled: t('specs.newChange.untitled'), number, folderId: folderAskedFor(folderId, tree ?? (contents.status === 'ready' ? [] : null)), repositoryId: repositories.length === 1 ? repositories[0]!.id : null })
       try {
         return await once({ ...body, project: project.id }, (idempotencyKey) => client.call('specs.specs.create', { params: { orgId: org.orgId, projectId: project.id }, body }, { idempotencyKey }))
       } catch (error) {
@@ -354,7 +355,7 @@ function NewChange({ org, project, client }: OfProject) {
             onRead={(request, from) => askNow({ client, orgId: org.orgId, projectId: project.id }, { request, source: REVERSE_ENGINEERING, from })}
           />
         )}
-        {hasDialog && <NewSpecInFolders org={org} project={project} client={client} folderId={startsIn ? folderId : null} onClose={() => setHasDialog(false)} />}
+        {hasDialog && <NewSpecInFolders org={org} project={project} client={client} folderId={folderId} onClose={() => setHasDialog(false)} />}
       </div>
     </EmptyWays>
   )

@@ -65,12 +65,12 @@ export async function judgeWork(pkg: AgentPackage, setting: JudgeOfSetting, work
 export const labelsOfJudge = (pkg: AgentPackage): string[] => modelLabelsOf(Object.values(pkg.agents))
 
 /** What goes to a model that judges keeps to the rules of the area, as what goes to every other model. */
-function checked(judge: Judge, { areaId, caseId, content }: JudgeWorkOptions): Pick<Judge, 'rate'> {
+function checked(judge: Judge, { areaId, caseId, runId, content }: JudgeWorkOptions): Pick<Judge, 'rate'> {
   return {
     async rate(input, signal) {
       const { answer, told, read, input: given } = input
       const value = { answer, input: given, told, read: (read ?? []) as unknown as Json }
-      const found = await content.check<JsonObject>({ areaId, caseId, place: 'to_model', value, notForHarm: ['/told'], ...(input.labels?.length && { modelLabels: input.labels }) }, signal)
+      const found = await content.check<JsonObject>({ areaId, caseId, about: { run: runId }, place: 'to_model', value, notForHarm: ['/told'], ...(input.labels?.length && { modelLabels: input.labels }) }, signal)
       if (found.verdict !== 'pass') return { kind: 'none', code: 'refused_by_rules', message: 'The rules of this area do not let it go to a model.', asked: 0, costUsd: '0' }
       const clean = found.value as unknown as typeof value
       return judge.rate({ ...input, answer: clean.answer, input: clean.input, told: clean.told, read: read && (clean.read as unknown as typeof read) }, signal)

@@ -25,10 +25,10 @@ let lena: Talker
 const asksInATest: Script = ({ asked, answers }): ReturnType<Script> => {
   const wish = asked.at(-1)!
   if (!wish.includes('Sent on')) return { says: { answer: 'Good morning. What can I do for you?' } }
-  if (wish.includes('rules')) return answers.length === 0 ? { tool: 'find-rules', input: { question: 'returns' } } : { words: 'Within 30 days [source 1].' }
-  if (!wish.includes('refund all')) return { words: 'I see. What shall I do?' }
+  if (wish.includes('rules')) return answers.length === 0 ? { tool: 'find-rules', input: { question: 'returns' } } : { says: 'Within 30 days [source 1].' }
+  if (!wish.includes('refund all')) return { says: 'I see. What shall I do?' }
   if (answers.length === 0) return { tool: 'get-invoice', input: { invoiceId: 'inv-1' } }
-  return answers.length === 1 ? { tool: 'book-refund', input: { invoiceId: 'inv-1', amount: '480.00', reason: 'broken' } } : { words: '480.00 EUR are on their way [source 2].' }
+  return answers.length === 1 ? { tool: 'book-refund', input: { invoiceId: 'inv-1', amount: '480.00', reason: 'broken' } } : { says: '480.00 EUR are on their way [source 2].' }
 }
 
 /** One at a time: a process has one engine. So the tests of the package run first, and the bench is closed before anybody talks. */

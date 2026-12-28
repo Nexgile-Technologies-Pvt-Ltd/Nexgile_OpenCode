@@ -7,7 +7,7 @@ import first from './messages-1.json'
 import second from './messages-2.json'
 import third from './messages-3.json'
 import fourth from './messages-4.json'
-import sixth from './messages-6.json'
+import seventh from './messages-7.json'
 
 describe('the messages of the first programs', () => {
   test('are read as they were sent', () => {
@@ -45,8 +45,8 @@ describe('a newer program on the other side', () => {
   })
 })
 
-test('there are four orders, and none that approves, stops, activates or reads anything', () => {
-  expect(StudioLinkOrder.options.map((option) => option.shape.do.value)).toEqual(['try', 'tests', 'judge', 'tables'])
+test('there are five orders, and none that approves, stops, activates or reads anything', () => {
+  expect(StudioLinkOrder.options.map((option) => option.shape.do.value)).toEqual(['try', 'tests', 'judge', 'tables', 'text'])
 })
 
 describe('a judge and answers (QUA-1), the messages of the number 2', () => {
@@ -122,7 +122,7 @@ describe('the rules of the units (ORG-3)', () => {
 
   test('are taken by a Runtime whose settings name them, and are no order', () => {
     expect(STUDIO_LINK_TAKES).toContain('rules')
-    for (const kind of ['try', 'tests', 'judge', 'tables'] as const) expect(takesOrder(['rules'], kind)).toBe(false)
+    for (const kind of ['try', 'tests', 'judge', 'tables', 'text'] as const) expect(takesOrder(['rules'], kind)).toBe(false)
   })
 
   test('a content rule in words of a newer Studio is read: the Runtime says that it cannot hold it', () => {
@@ -223,12 +223,12 @@ describe('a try of one step alone (SBX-2), the messages of the number 4', () => 
   })
 })
 
-describe('a chat with an agent of a draft (CHT-6), the messages of the number 6', () => {
-  const { area, order, progress } = sixth
+describe('a chat with an agent of a draft (CHT-6), the messages of the number 7', () => {
+  const { area, order, progress } = seventh
   test('are read as they were sent', () => {
-    expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(6)
+    expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(7)
     expect(readOrder(order)).toEqual({ id: order.id, order: order as never })
-    expect(StudioLinkAsk.parse({ ...first.ask, link: 6, areas: [area] }).areas).toEqual([area] as never)
+    expect(StudioLinkAsk.parse({ ...first.ask, link: 7, areas: [area] }).areas).toEqual([area] as never)
     expect(TryProgress.parse(progress)).toEqual(progress as never)
     expect(progress.steps[0]!.key).toBe(TRY_TOLD)
     const told = progress.steps[0]!.input!.value

@@ -175,6 +175,52 @@ A base says itself how it is searched, so that no package has to be changed for 
 
 **A base from before there were settings** is searched as it always was, until somebody changes a setting of it.
 
+## Test a search
+
+`POST …/search` answers a person as an agent would be answered, and says why: for each part its `number` in the document, its `score`, by what it was found and at which place, and the `words` of the question that stand in it. `under` holds the parts that the lowest score keeps away.
+
+- **As another person** (`as: {"person": "<id>"}`): the owner and an administrator see what somebody else finds, with the rights and the roles of that person now. `GET …/people` names whom they can choose. The record of the area says who has looked as whom, and never the question. `as: "nobody"` finds what an agent finds that works for nobody, and everybody who may search can ask so.
+- **As a read of a package does it:** `isForDecision` for a read with `use: decide`, and `where` for its conditions.
+- **What did the agent find?** `GET …/runs/<run>/searches/<receipt>` says what a run has asked: the question, the version of then, the settings of the package and for whom. With these the same search finds the same parts, also after the documents have changed. Conditions that hang on a field of the case are named only, because the record does not keep the values. Whoever may not see what the search has answered does not see the question either.
+
+## Questions whose answer is known
+
+Whether a base finds what people ask can be counted, once somebody has said for some questions where the answer stands. The owner, the editors and an administrator look after these questions. A base holds up to 1,000 of them. Begin with those that people have really asked.
+
+There are four ways to get one:
+
+| How | |
+| --- | --- |
+| Mark a part of a search | `PUT …/questions/mark` says of a part that it `is` `right` or `wrong`. The question is a known one from then on. `null` takes it back |
+| Write it down | `POST …/questions` with the `question` and its `right` places: a `document`, and a piece of its `text` when not the whole document is the answer |
+| Bring a table | `POST …/questions/file` takes CSV as a spreadsheet saves it, with the columns `question`, `document`, `text` and `right or wrong`, or `Frage`, `Dokument`, `Textstelle` and `Richtig oder falsch`. Only the first one is needed. A question with several places has a row for each. Rows with a mistake are left out and named with their line, and `?try=true` says all of that before anything is kept. `GET …/questions/file` gives the same table back |
+| Let a model write drafts | `POST …/questions/drafting` with a `count` up to 100. A model reads parts that everybody in the base may read, and writes a question to each. **A draft counts for nothing** until a person has read it and says that it is good (`isGood: true`). It uses the model and the money of the [drafted answers](#how-it-is-searched), and what the area keeps from its models is not shown to it |
+
+- **The same question is there once.** Whoever marks a second part for it adds a place.
+- **The text of a part is taken from the base,** never from whoever marks it. When the document is corrected later, the mark holds as long as half of the shorter text still stands in the longer one. Otherwise the question does not count any more, and the measurement says so (`gone`).
+- **Whoever may not read a document** sees that a part of it is marked, and not the text.
+- `POST …/questions/remove` deletes questions for ever, with what was measured of them.
+
+## Measure a base
+
+`POST …/measurements` asks every known question as an agent would, in the version that answers, in the background. The answer is a list of `ways`: first the settings of the base, then the others that are compared with them. When nobody has said anything, these are the words alone and the meaning alone. `PUT …/measured/compared` adds other ones, up to six, and nothing changes for an agent by it.
+
+| Number | What it says |
+| --- | --- |
+| `counted` | Questions with a right part that stands in this version. The next ones are of these |
+| `among` | Their right part is among the first five |
+| `first` | It is the first one |
+| `wrong` | A part that somebody has marked as wrong is among the first five |
+| `gone`, `notMarked` | They do not count: the text is not there any more, or nobody has marked a right part |
+| `lacking` | A model did not answer while they were asked, so they may do better another time |
+| `p50`, `p95` | Milliseconds in which half of the searches, and 95 of 100, were over. A vector or a draft that is remembered counts with the time that it took when it was made |
+
+- `GET …/measurements/<number>` shows what each question found with each of the settings. `?only=missed`, `lost`, `won`, `gone` or `wrong` narrows it. `GET …/measurements/<number>/file` is the same as a table. **Whoever counts its rows gets the numbers above.**
+- **A question whose right part only some may read** is asked as one of them, so that a right does not look like a bad search.
+- **By itself:** when another version answers, it is measured as soon as nobody has changed the base for a minute and its meaning is read. When more questions have lost their right part than won it, the base says `worse` and its owner gets one email. It names the base and no question.
+- **It may stop at any moment** (`POST …/measurements/<number>/stop`, a stop of the area, a restart). What was measured stays, a restart goes on with the rest, and nothing is asked twice.
+- The last 30 measurements of a base are kept.
+
 ## Versions
 
 Each change makes the next version of the base, `1`, `2`, `3` and so on. The answer of a search says which one it has read in, and so does the record of the run.
@@ -208,6 +254,8 @@ Only a person can approve, never an access key. When nobody has the role of the 
 | `builder`, `operator`, `auditor` | yes | only when a role of theirs is named | | | |
 | Everybody else | It is not there, as if it had never been made | | | | |
 
+Whoever brings documents also looks after the [known questions](#questions-whose-answer-is-known) and [measures](#measure-a-base). To search as another person is for the owner and an administrator.
+
 **A document can be for some only** (`readers`: `role:finance-team`, `person:<id>`). Whoever is not one of them does not find it, and nothing says that there is more: not the search, not the list, not a number. With `access: person` an agent searches with the rights of the person for whom it works. With `access: itself`, or when a run works for nobody, it finds only documents that everybody in the base may read. A right that somebody loses is lost for the old versions too.
 
 The record of the area names every change of a base and of a right with who did it, and holds no title of a document. The record of a run holds what the agent read, as for each tool.
@@ -239,6 +287,10 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | Conditions of a base / of a read | 10 / 20 |
 | A part | 200 to 4,000 letters, of which half can stand in the next one again |
 | Days that an old version is kept | 3,650 |
+| Known questions of a base, with its drafts | 1,000 |
+| Rows of a table of questions / size | 5,000 / 5 MB |
+| Other settings that are compared | 6 |
+| Measurements that are kept | 30 |
 
 ## When something is not as you expect
 
@@ -254,6 +306,9 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | "The parts stand in their first order" | The model that sorts is not there or is late: [Search by meaning](search.md#the-model-that-sorts) |
 | "The question was searched without a drafted answer" | The sentence says why: no model has the role, it has no price, or the money of the day is used up |
 | "Only words were compared this time" | The meaning of new documents is still being read ([search.md](search.md)) |
+| A question of a measurement does not count | `gone`: its document was taken out or says something else now, so mark the right part again. `notMarked`: nobody has said what is right |
+| A measurement stays `open` | The area is stopped, or a model answers slowly. `done` of `total` says how far it is |
+| No drafts of questions come | `drafting.why` says it: `no_model`, `no_price`, `no_money`, `away`, or `no_text` when every text of the base was looked at |
 | A run waits at the search with "switched off in this area" | Somebody has taken `knowledge` out of `features`. The run goes on when it is there again |
 
 ## For developers
@@ -264,8 +319,11 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | `packages/agent-runtime/src/store/knowledge-bases.ts`, `knowledge-lists.ts`, `knowledge-settings.ts` | Every query. A base is a shelf of the search, and version N of it is edition N of the shelf ([search.md](search.md#for-developers)) |
 | `packages/agent-runtime/migrations/0107_how_bases_search.sql` | The settings, the fields of a document, and the new index beside the one that answers |
 | `packages/agent-runtime/src/knowledge-bases` | `bases.ts`: what people and programs may do. `searching.ts`: the settings, and a search of a person. `ask.ts`: one question as the settings say it, the same for agents and people. `drafts.ts`: a drafted answer and its money. `rebuild.ts`: a new index. `keeper.ts`: reads what was brought, each file in a process of its own, and makes the version. `rights.ts`: who may what. `owners.ts`: the emails. `users.ts`: which agents search in it. `fill.ts`: a base for a test |
+| `packages/agent-runtime/migrations/0123_known_questions.sql`, `src/store/known-questions.ts`, `knowledge-measurements.ts` | The known questions and what was measured |
+| `packages/agent-runtime/src/knowledge-bases` | `known.ts`: what it means that the right part was found, and the numbers. `questions.ts`: the known questions. `measurements.ts`: beginning one and reading it. `measurer.ts`: does it in the background, and has a model write drafts. `for-decision.ts`: what a read that decides may use |
 | `packages/agent-runtime/src/connectors/knowledge` | How the gateway searches in a base, and `stand-in.ts` for a try of a draft |
-| `apps/agent-runtime/src/knowledge-part.ts`, `src/routes/knowledge-bases.ts` | All of it in the program, as `runtime.bases`, and the routes |
+| `apps/agent-runtime/src/knowledge-part.ts`, `src/routes/knowledge-bases.ts`, `src/routes/knowledge-questions.ts` | All of it in the program, as `runtime.bases`, `runtime.questionsOfBases` and `runtime.measurements`, and the routes |
+| `apps/agent-runtime/src/knowledge/question-table.ts`, `src/runs/search-of-run.ts` | The tables of questions and measurements, and what a run has asked |
 | `apps/agent-runtime/src/package-tests/bases.ts` | The bases of a test of a package |
 
-What a program holds in work is held for a minute and goes to another one when it ends in the middle: a document is never lost and never there twice. `packages/agent-runtime/src/knowledge-bases/__tests__/killed.integration.ts` ends a program 50 times while it reads 500 documents, and `rebuild-killed.integration.ts` 50 times while it makes a new index.
+What a program holds in work is held for a minute and goes to another one when it ends in the middle: a document is never lost and never there twice. `packages/agent-runtime/src/knowledge-bases/__tests__/killed.integration.ts` ends a program 50 times while it reads 500 documents, `rebuild-killed.integration.ts` 50 times while it makes a new index, and `measuring-killed.integration.ts` 50 times while it measures 200 questions.

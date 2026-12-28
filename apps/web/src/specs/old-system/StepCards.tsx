@@ -5,7 +5,7 @@
 import { Check, CircleAlert, LoaderCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { OLD_SYSTEM_STEPS, type OldSystemStep, type OldSystemStepName } from '@nexgile/platform-client'
-import { cardOf, STEP_KEYS, stateKey } from './model'
+import { cardOf, STEP_KEYS, stateKey, whoseTurn } from './model'
 import './old-system.css'
 
 function Mark({ step }: { step: OldSystemStep }) {
@@ -15,7 +15,7 @@ function Mark({ step }: { step: OldSystemStep }) {
   return <>{OLD_SYSTEM_STEPS.indexOf(step.step) + 1}</>
 }
 
-export function StepCards({ steps, open, panelId, mayAct, onOpen }: { steps: readonly OldSystemStep[]; open: OldSystemStepName; /** What a card shows. */ panelId: string; mayAct: boolean; onOpen(step: OldSystemStepName): void }) {
+export function StepCards({ steps, open, panelId, mayAct, userId, onOpen }: { steps: readonly OldSystemStep[]; open: OldSystemStepName; /** What a card shows. */ panelId: string; mayAct: boolean; /** Who looks. */ userId?: string; onOpen(step: OldSystemStepName): void }) {
   const { t } = useTranslation()
   return (
     <div className="old-steps">
@@ -27,7 +27,7 @@ export function StepCards({ steps, open, panelId, mayAct, onOpen }: { steps: rea
               <button type="button" aria-expanded={step.step === open} aria-controls={panelId} onClick={() => onOpen(step.step)} data-old-step={step.step} data-state={step.state}>
                 <span className="old-step-mark" aria-hidden="true"><Mark step={step} /></span>
                 <span className="old-step-name">{t(STEP_KEYS[step.step])}</span>
-                <span className="old-step-state"><span className="sr-only">: </span>{t(stateKey(step.state, mayAct))}<span className="sr-only">. </span></span>
+                <span className="old-step-state"><span className="sr-only">: </span>{t(stateKey(step.state, mayAct && !whoseTurn(step, userId)))}<span className="sr-only">. </span></span>
                 <span className="old-step-main" data-old-step-main="">{main}</span>
                 <span className="old-step-line"><span className="sr-only"> </span>{line}</span>
               </button>

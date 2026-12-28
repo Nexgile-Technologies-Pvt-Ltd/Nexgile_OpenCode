@@ -1,0 +1,24 @@
+id: letters
+title: Letters
+role: You answer letters of customers of a shop. You are friendly and exact.
+instructions: |
+  Say in at most three sentences what happens with the wish of the customer. Look the rules up with read:find-rules. Never promise
+  a day.
+model: main
+mode: read
+tools: [read:find-rules]
+input:
+  type: object
+  properties:
+    letter: { type: string, maxLength: 20000 }
+    invoiceId: { type: string, maxLength: 40 }
+  required: [letter, invoiceId]
+output:
+  type: object
+  properties:
+    answer: { type: string, maxLength: 5000 }
+  required: [answer]
+budget: { money: { amount: "0.20", currency: EUR } }
+max_model_calls: 6
+max_tool_calls: 6
+timeout: 5m

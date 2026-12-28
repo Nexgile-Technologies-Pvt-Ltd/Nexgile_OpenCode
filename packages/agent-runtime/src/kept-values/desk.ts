@@ -43,8 +43,8 @@ export interface KeptQuestion {
 }
 
 export interface KeptDeskOptions extends KeptValuesOptions {
-  /** What the release in use says about this value. Null: no workflow in use keeps it any more. */
-  shapeOf(areaId: string, place: { package: string; workflow: string; name: string }): Promise<KeptValue | null>
+  /** What the release in use says about this value, and its digest. Null: no workflow in use keeps it any more. */
+  shapeOf(areaId: string, place: { package: string; workflow: string; name: string }): Promise<{ shape: KeptValue; release: string } | null>
 }
 
 /**
@@ -97,7 +97,7 @@ export class KeptDesk {
       const row = await this.there(tx, id)
       return row && { kept: shown(row), changes: await listKeptChanges(tx, id) }
     }, 'kept.get')
-    return found && { ...found, shape: await this.options.shapeOf(areaId, found.kept) }
+    return found && { ...found, shape: (await this.options.shapeOf(areaId, found.kept))?.shape ?? null }
   }
 
   /** Whether this entry stands in a long list. */
@@ -117,14 +117,15 @@ export class KeptDesk {
     const seen = await store.inArea(areaId, (tx) => this.there(tx, id), 'kept.read')
     if (!seen) return 'gone'
     if (seen.value === null) return { wrong: [{ path: [], message: 'cannot be written: this is a long list, of which only digests are kept. Take an entry out of it instead', code: 'long_list' }] }
-    const shape = await this.options.shapeOf(areaId, seen)
-    if (!shape || shape.entries) return 'unused'
+    const inUse = await this.options.shapeOf(areaId, seen)
+    if (!inUse || inUse.shape.entries) return 'unused'
+    const { shape, release } = inUse
     const faults = faultsOf(shape, value)
     if (faults.length > 0) return { wrong: faults }
     const caseId = `kept-${Bun.randomUUIDv7()}`
     let shown: Awaited<ReturnType<typeof shownValue>>
     try {
-      shown = await shownValue(content, { areaId, caseId }, seen.name, value)
+      shown = await shownValue(content, { areaId, caseId, release }, seen.name, value)
     } finally {
       // the check has kept what it hides for a case that is none
       await store.inArea(areaId, (tx) => forgetHiddenValues(tx, caseId), 'kept.forget')

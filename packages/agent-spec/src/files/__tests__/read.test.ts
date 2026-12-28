@@ -206,7 +206,7 @@ describe('what is refused', () => {
   })
 
   test('files that no package has, with what is possible', () => {
-    expect(onlyMessage(smallest({ 'README.md': 'Hello' }))).toMatch(/^A package has no file here\. Possible are: agent-package\.yaml, agents\/<id>\.yaml, .*tests\/<id>\.yaml, judges\/<id>\.yaml, notes\/<id>\.yaml\.$/)
+    expect(onlyMessage(smallest({ 'README.md': 'Hello' }))).toMatch(/^A package has no file here\. Possible are: agent-package\.yaml, agents\/<id>\.yaml, .*tests\/<id>\.yaml, judges\/<id>\.yaml, personas\/<id>\.yaml, wishes\/<id>\.yaml, notes\/<id>\.yaml\.$/)
     expect(onlyMessage(smallest({ 'agents/other.yml': reader }))).toBe('Files in agents/ are called "agents/<id>.yaml".')
     expect(onlyMessage(smallest({ 'templates/letters/claim.docx': 'x' }))).toBe('Files in templates/ are called "templates/<id>.docx" or "templates/<id>.xlsx" or "templates/<id>.pptx".')
     expect(onlyMessage(smallest({ 'skills/a/picture.png': 'x' }))).toBe('This file belongs to no skill: there is no "skills/a/SKILL.md". Write it, or take the folder out.')

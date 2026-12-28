@@ -3,7 +3,7 @@
  * allows. The addresses and the way to sign in come from the description of the system, so nobody writes them down here.
  *
  *     app: todoist
- *     sign_in: key                       # or { program: { client_id } }, { area: { client_id } }, { person: { client_id } } or { service_account: { acts_for } }
+ *     sign_in: key                       # or { program: { client_id } }, { certificate: { client_id, user } }, { area: { client_id } }, { person: { client_id } } or { service_account: { acts_for } }
  *     actions: [find-tasks, make-task]   # nothing else is possible, and no right for anything else is asked for
  *     starts: [task-finished]            # the same for what may start work. Without it, nothing does beside a list of actions
  *     only: { make-task: { project: [6XGgm6PHrGgMpCFX] }, task-finished: { project: [6XGgm6PHrGgMpCFX] } }
@@ -21,6 +21,8 @@ import { addressSchema, type AppConsentSignIn, encryptionProblem, line, problemI
 export type Apps = Readonly<Record<string, AppDescription>>
 
 const client = z.strictObject({ client_id: line.describe('The id of the program that you have registered over there.') })
+/** `user`: only where the program works as an account that an administrator has allowed over there. */
+const certified = client.extend({ user: line.describe('The account over there that the program works as.').optional() })
 const list = z.array(line).min(1).max(1_000)
 
 /** The key of a service account can reach everybody in the company, so only who stands here can be meant. */
@@ -32,8 +34,8 @@ const PeopleSchema = z
 
 const OwnSchema = z.strictObject({
   app: line.describe('The system, by its id in the catalogue: "todoist".'),
-  sign_in: z.union([z.literal('key'), z.strictObject({ program: client }), z.strictObject({ area: client }), z.strictObject({ person: client }), z.strictObject({ service_account: z.strictObject({ acts_for: PeopleSchema }) })], {
-    error: 'Say how the Runtime signs in: key, { program: { client_id: ... } }, { area: { client_id: ... } } when an administrator agrees once for the whole area, { person: { client_id: ... } } when each person uses their own account, or { service_account: { acts_for: [...] } } with the people in whose name it may work.',
+  sign_in: z.union([z.literal('key'), z.strictObject({ program: client }), z.strictObject({ certificate: certified }), z.strictObject({ area: client }), z.strictObject({ person: client }), z.strictObject({ service_account: z.strictObject({ acts_for: PeopleSchema }) })], {
+    error: 'Say how the Runtime signs in: key, { program: { client_id: ... } } with a secret, { certificate: { client_id: ... } } with a key whose certificate the system knows, { area: { client_id: ... } } when an administrator agrees once for the whole area, { person: { client_id: ... } } when each person uses their own account, or { service_account: { acts_for: [...] } } with the people in whose name it may work.',
   }),
   fields: z.record(z.string(), line).describe('What this system needs to know beside the sign-in, such as the name of the site.').optional(),
   actions: z.array(line).max(1_000).describe('The only actions that this area allows. Without it, all of the catalogue.').optional(),
@@ -55,8 +57,13 @@ export const appSettingsSchema = (apps: Apps = APPS) =>
     const say = (path: PropertyKey[], message: string) => ctx.addIssue({ code: 'custom', path, message })
     const app = own(apps, id)
     if (!app) return say(['app'], `The catalogue here has no system "${id}". There is ${named(Object.keys(apps))}.`)
-    const ways = [...(app.sign_in.key ? ['key'] : []), ...(app.sign_in.program ? ['{ program: { client_id: ... } }'] : []), ...(app.sign_in.consent ? ['{ area: { client_id: ... } }', '{ person: { client_id: ... } }'] : []), ...(app.sign_in.service_account ? ['{ service_account: { acts_for: [...] } }'] : [])]
+    const ways = [...(app.sign_in.key ? ['key'] : []), ...(app.sign_in.program ? ['{ program: { client_id: ... } }'] : []), ...(app.sign_in.certificate ? [`{ certificate: { client_id: ...${app.sign_in.certificate.account ? ', user: ...' : ''} } }`] : []), ...(app.sign_in.consent ? ['{ area: { client_id: ... } }', '{ person: { client_id: ... } }'] : []), ...(app.sign_in.service_account ? ['{ service_account: { acts_for: [...] } }'] : [])]
     if (waysOf(app, sign_in) === undefined) say(['sign_in'], `${app.name} does not sign in like this. It takes ${ways.join(' or ')}.`)
+    else if (typeof sign_in === 'object' && 'certificate' in sign_in) {
+      const { account } = app.sign_in.certificate!
+      if (account && sign_in.certificate.user === undefined) say(['sign_in', 'certificate', 'user'], `is missing: ${account.title.en}, such as "${account.example}".`)
+      if (!account && sign_in.certificate.user !== undefined) say(['sign_in', 'certificate', 'user'], `The program works as itself at ${app.name}, so there is no user to name.`)
+    }
     for (const { field, message } of fieldProblems(app, fields)) say(['fields', field], message)
     for (const [index, action] of actions.entries()) if (!own(app.actions, action)) say(['actions', index], `${app.name} has no action "${action}". There is ${named(Object.keys(app.actions))}.`)
     for (const [index, start] of starts.entries()) if (!own(app.starts ?? {}, start)) say(['starts', index], app.starts ? `${app.name} has no start "${start}". There is ${named(Object.keys(app.starts))}.` : `Nothing of ${app.name} can start work.`)
@@ -70,7 +77,7 @@ export const appSettingsSchema = (apps: Apps = APPS) =>
     if (problem !== null) say(['made_up'], problem)
   })
 
-const waysOf = (app: AppDescription, signIn: AppSettings['sign_in']) => (signIn === 'key' ? app.sign_in.key : 'program' in signIn ? app.sign_in.program : 'service_account' in signIn ? app.sign_in.service_account : app.sign_in.consent)
+const waysOf = (app: AppDescription, signIn: AppSettings['sign_in']) => (signIn === 'key' ? app.sign_in.key : 'program' in signIn ? app.sign_in.program : 'certificate' in signIn ? app.sign_in.certificate : 'service_account' in signIn ? app.sign_in.service_account : app.sign_in.consent)
 
 /** A connection with everything that the description says: the settings of the way over HTTP, and what the area allows. */
 export interface OpenApp extends Pick<HttpSettings, 'url' | 'at_once' | 'per_second'> {
@@ -114,13 +121,20 @@ function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: 
   }
   if ('program' in signIn) {
     const { token_url, client_in, scope: given, asks_rights, audience } = app.sign_in.program!
-    const scope = [...new Set([...(given === undefined ? [] : [given]), ...(asks_rights ? rightsNeeded(app, allowed) : [])])].join(' ')
+    const scope = [...new Set([...(given === undefined ? [] : [filledLine(given, { settings: fields })]), ...(asks_rights ? rightsNeeded(app, allowed) : [])])].join(' ')
     return { oauth: { token_url: at(token_url), client_id: signIn.program.client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(audience !== undefined && { audience }) } }
+  }
+  if ('certificate' in signIn) {
+    const { token_url, as, algorithm, certificate_as, audience = token_url, seconds, scope } = app.sign_in.certificate!
+    const { client_id, user } = signIn.certificate
+    // the system reads its own address in the token, also when a made-up copy of it answers
+    const signed = { as, algorithm, audience: filledLine(audience, { settings: fields }), ...(certificate_as && { certificate_as }), ...(seconds && { seconds }), ...(user !== undefined && { subject: user }) }
+    return { oauth: { token_url: at(token_url), client_id, ...(scope !== undefined && { scope: filledLine(scope, { settings: fields }) }), signed } }
   }
   // the file with the key says which account it is
   if ('service_account' in signIn) return { oauth: { token_url: at(app.sign_in.service_account!.token_url), client_id: NO_OWNER, signed: { as: 'grant', algorithm: 'RS256' } } }
-  const { authorize_url, token_url, client_in, between_rights = ' ', always = [], extra, told_in } = app.sign_in.consent!
-  const scope = [...new Set([...always, ...rightsNeeded(app, allowed)])].join(between_rights)
+  const { authorize_url, token_url, client_in, between_rights = ' ', always = [], extra, scope: given, told_in } = app.sign_in.consent!
+  const scope = given === undefined ? [...new Set([...always, ...rightsNeeded(app, allowed)])].join(between_rights) : filledLine(given, { settings: fields })
   const { client_id } = 'area' in signIn ? signIn.area : signIn.person
   const consent = { authorize_url: at(authorize_url), token_url: at(token_url), client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(extra && { extra }), ...(told_in === 'nowhere' && { saysNoRights: true as const }) }
   return 'area' in signIn ? { area: consent } : { person: consent }

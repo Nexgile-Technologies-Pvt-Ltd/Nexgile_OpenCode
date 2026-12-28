@@ -64,6 +64,15 @@ const drawList = ({ picture, context }: { picture: Picture; context: Context }, 
 const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map(([, value]) => value!)
 const plain = (text: string) => text.replaceAll('\u00a0', ' ')
 
+test('a step with an agent that writes files says which ones (FIL-4)', () => {
+  const at = 'agents/letter-reader.yaml'
+  const files = fixture('refund')
+  const said = (agent: string) => plain(details(look(new Map(files).set(at, new TextEncoder().encode(agent)), 'refund'), 'read-letter').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '))
+  const text = new TextDecoder().decode(files.get(at))
+  expect(said(text)).not.toContain('Writes files')
+  expect(said(`${text}write_files: { kinds: [pdf], templates: [{ template: claim.docx, name: "Claim \${input.letter}" }] }\n`)).toMatch(/Writes files a PDF and claim\.docx, called “Claim .+”/)
+})
+
 describe('notes in the list of steps (FLW-8)', () => {
   const note = (id: string, at: object) => ({ id, text: `About ${id}`, at: { workflow: 'refund', ...at }, by: 'Mia', on: '2026-12-28' }) as PackageNote
   const draw = (notes: PackageNote[] | undefined) =>
@@ -148,6 +157,20 @@ describe('the words about a step', () => {
       expect(new Set(words).size).toBe(STEP_KINDS.length)
       for (const word of words) expect(word).not.toContain('studio.')
     }
+  })
+  test('a step with a score says between what it decides, what counts, how good is good enough, and what it may cost', () => {
+    const said = (id: string) => ({ what: factsInWords(everything.context, everything.step(id))[0]!.text, rows: Object.fromEntries(rowsOf(everything.context, everything.step(id)).map(({ label, text }) => [label, text])) })
+    const [sort, best, better] = [said('sort'), said('best'), said('better')]
+    expect(sort.what).toBe('Near or Far, each with a score')
+    expect(sort.rows).toMatchObject({
+      'What it looks at': '“orderId” from the start', 'The classes': ['Near (near): The first one. For example: "One"', 'Far (far): The second one.'], Model: 'small', 'How often it is asked': '3 times', 'Its scores are set right': 'with 200 marked cases: 60% of the model count as 50% and 95% of the model count as 90%', 'What it may cost': expect.stringMatching(/^EUR\s0\.05 and 10,000 tokens$/),
+    })
+    expect(best.what).toEndWith(', in this order: The shortest one first.')
+    expect(best.rows).toMatchObject({ 'Entries at most': '9', 'Groups at the same time': '2', 'What it may cost': expect.stringMatching(/^EUR\s0\.05 and 10,000 tokens$/) })
+    expect(better.what).toBe('Helper, 2 answers at once, good from 4.5, at most 6')
+    expect(better.rows).toMatchObject({ 'Who scores the answers': 'the rule may-close (the number in who) with country: “text” of the result', 'It stops without a better answer after': '2 rounds', 'Its task': expect.any(String), 'What it may cost': expect.stringMatching(/^EUR\s1\.00 and 200,000 tokens$/) })
+    // no field stands there with its name in the file
+    for (const { rows } of [sort, best, better]) expect(Object.keys(rows).filter((label) => /^[a-z_]+$/.test(label))).toEqual([])
   })
   test('every field of every step is on the side page, and no key of a text', () => {
     for (const { picture, context } of [refund, everything, orders, bulk, deliveries, letters]) {

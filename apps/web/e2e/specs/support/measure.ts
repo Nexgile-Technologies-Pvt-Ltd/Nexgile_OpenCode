@@ -75,7 +75,9 @@ export async function openStill(page: Page, address: string, { inApp = false, ti
       // The answers are there, and on a busy machine the page may still be working on them; or it says that it is, or that its
       // live connection is being made again
       const busy = await page.evaluate(() => new Promise<string | null>(resolve => {
-        requestIdleCallback(() => resolve([...document.querySelectorAll('[aria-busy="true"], [data-live-paused]')].find(part => part.checkVisibility())?.outerHTML.slice(0, 120) ?? null), { timeout: 2_000 })
+        // Safari has no requestIdleCallback
+        const whenIdle = window.requestIdleCallback ?? ((then: () => void) => setTimeout(then, 100))
+        whenIdle(() => resolve([...document.querySelectorAll('[aria-busy="true"], [data-live-paused]')].find(part => part.checkVisibility())?.outerHTML.slice(0, 120) ?? null), { timeout: 2_000 })
       }))
       if (busy) return `busy: ${busy}`
       return Date.now() - last < QUIET_MS ? 'the page asked for more' : 'still'

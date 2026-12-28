@@ -1,0 +1,231 @@
+/**
+ * What a question comes to, worked out without a database and without SQL (DAT-5): the rows of the tables one by one, and exact numbers. The program that
+ * writes the SQL is held against it, so nothing of that program is used here except the arithmetic of fractions, which has tests of its own.
+ */
+import { by, exactOf, minus, plus, times, written, writtenWith, type Exact } from '@nexgile/agent-ontology/questions'
+import type { CheckedColumn, CheckedKey, CheckedQuestion } from '@nexgile/agent-spec/asked'
+import { clockAt, parseDay, parseMoment, writeDay, type Expr } from '@nexgile/agent-spec/expr'
+import type { Columns } from '@nexgile/agent-spec/meanings'
+
+export type AnswerValue = string | number | boolean | null
+export interface AnswerTable {
+  fields: Columns
+  rows: ReadonlyArray<Readonly<Record<string, AnswerValue>>>
+  /** By which clock a day begins. */
+  zone: string
+  /** Which rows the person sees. Null: every row. */
+  seen: Expr | null
+}
+export interface AnswerAsker { today: string; person?: { id: string; email: string | null } }
+
+type Line = Readonly<Record<string, Readonly<Record<string, AnswerValue>> | null>>
+type Side = { is: 'text' | 'day' | 'flag'; value: string | null } | { is: 'number'; value: Exact | null }
+const ZERO: Exact = { over: 0n, under: 1n }
+const isBlank = (value: string | null): boolean => value === null || value.trim() === ''
+const small = (value: string): string => value.toUpperCase().toLowerCase()
+const order = (a: Exact, b: Exact): number => { const { over } = minus(a, b); return over === 0n ? 0 : over < 0n ? -1 : 1 }
+
+/** The lines of the answer in the order that the question asks for, at most one more than its limit. */
+export function answerOf(question: CheckedQuestion, tables: (id: string) => AnswerTable, asker: AnswerAsker): Array<Array<string | null>> {
+  const ids = new Map(question.tables.map(({ as, id }) => [as, id]))
+  const place = (path: string): [as: string, name: string] => { const at = path.indexOf('.'); return at < 0 ? ['', path] : [path.slice(0, at), path.slice(at + 1)] }
+  const shape = (path: string) => { const [as, name] = place(path); const table = tables(ids.get(as)!); return { ...(table.fields[name] as { type: string; format?: string }), zone: table.zone } }
+
+  const local = (value: AnswerValue, zone: string): { day: string; minutes: number } => {
+    const { day, time } = clockAt(parseMoment(String(value))!, zone)
+    return { day: writeDay(day), minutes: Number(time / 60_000_000_000n) }
+  }
+  const side = (expr: Expr, line: Line): Side => {
+    switch (expr.kind) {
+      case 'literal': return expr.type === 'text' ? { is: 'text', value: expr.value } : expr.type === 'date' ? { is: 'day', value: expr.value } : expr.type === 'boolean' ? { is: 'flag', value: String(expr.value) } : { is: 'number', value: exactOf(String(expr.value)) }
+      case 'reference': {
+        const { reference } = expr
+        if (reference.root === 'person') return { is: 'text', value: reference.field === 'email' ? asker.person!.email : asker.person!.id }
+        const path = (reference as { path: string[] }).path[0]!
+        const [as, name] = place(path)
+        const { type, format, zone } = shape(path)
+        const value = line[as]?.[name] ?? null
+        if (type === 'boolean') return { is: 'flag', value: value === null ? null : String(value) }
+        if (type === 'integer' || format === 'decimal') return { is: 'number', value: value === null ? null : exactOf(String(value)) }
+        if (format === 'date-time') return { is: 'day', value: value === null ? null : local(value, zone).day }
+        return { is: format === 'date' ? 'day' : 'text', value: value as string | null }
+      }
+      case 'minus': { const of = numberOf(expr.of, line); return { is: 'number', value: of && { ...of, over: -of.over } } }
+      case 'math': {
+        const [a, b] = [numberOf(expr.left, line), numberOf(expr.right, line)]
+        return { is: 'number', value: a && b && { '+': plus, '-': minus, '*': times, '/': by }[expr.op](a, b) }
+      }
+      case 'call': {
+        if (expr.name === 'today') return { is: 'day', value: asker.today }
+        if (expr.name === 'days_between') {
+          const [from, to] = expr.args.map((arg) => side(arg, line).value as string | null)
+          return { is: 'number', value: from && to ? exactOf(String(parseDay(to)! - parseDay(from)!)) : null }
+        }
+        if (/^(year|quarter|month|day|weekday)_of$/.test(expr.name)) {
+          const day = side(expr.args[0]!, line).value as string | null
+          return { is: 'number', value: day === null ? null : exactOf(partOfDay({ year_of: 'year', quarter_of: 'quarter_of_year', month_of: 'month_of_year', day_of: 'day_of_month', weekday_of: 'weekday' }[expr.name]!, day)) }
+        }
+        return { is: 'flag', value: String(holds(expr, line)) }
+      }
+      default: return { is: 'flag', value: String(holds(expr, line)) }
+    }
+  }
+  const numberOf = (expr: Expr, line: Line): Exact | null => side(expr, line).value as Exact | null
+
+  const compared = (op: string, a: Side, b: Side, isAddress: boolean): boolean => {
+    if (op === '!=') return !compared('==', a, b, isAddress)
+    if (a.is === 'flag') return (a.value === 'true') === (b.value === 'true')
+    if (a.value === null || b.value === null) return false
+    const way = a.is === 'number' ? order(a.value, b.value as Exact) : a.is === 'day' ? (a.value < (b.value as string) ? -1 : a.value > (b.value as string) ? 1 : 0) : null
+    if (way !== null) return op === '==' ? way === 0 : op === '<' ? way < 0 : op === '<=' ? way <= 0 : op === '>' ? way > 0 : way >= 0
+    const [left, right] = [a.value as string, b.value as string]
+    return !isBlank(left) && !isBlank(right) && (isAddress ? small(left) === small(right) : left === right)
+  }
+  const isAddress = (expr: Expr): boolean => expr.kind === 'reference' && expr.reference.root === 'person' && expr.reference.field === 'email'
+  const holds = (expr: Expr, line: Line): boolean => {
+    switch (expr.kind) {
+      case 'not': return !holds(expr.of, line)
+      case 'logic': return expr.op === 'and' ? holds(expr.left, line) && holds(expr.right, line) : holds(expr.left, line) || holds(expr.right, line)
+      case 'compare': return compared(expr.op, side(expr.left, line), side(expr.right, line), isAddress(expr.left) || isAddress(expr.right))
+      case 'call': {
+        const [first, ...others] = expr.args.map((arg) => side(arg, line))
+        const text = first!.value as string | null
+        switch (expr.name) {
+          case 'is_missing': return first!.value === null || (first!.is === 'text' && isBlank(text))
+          case 'one_of': return others.some((other) => compared('==', first!, other, false))
+          case 'same_word': return text !== null && small(text) === small(others[0]!.value as string)
+          case 'begins_word': return text !== null && small(text).startsWith(small(others[0]!.value as string))
+          case 'holds_word': return text !== null && small(text).includes(small(others[0]!.value as string))
+          case 'contains': return text !== null && !isBlank(others[0]!.value as string) && text.includes(others[0]!.value as string)
+          case 'starts_with': return text !== null && !isBlank(others[0]!.value as string) && text.startsWith(others[0]!.value as string)
+          default: throw new Error(`"${expr.name}" is no condition.`)
+        }
+      }
+      default: return side(expr, line).value === 'true'
+    }
+  }
+  /** A condition of one table names its columns without the table. */
+  const sees = (as: string, row: Readonly<Record<string, AnswerValue>>): boolean => { const { seen } = tables(ids.get(as)!); return seen === null || holds(namedFor(seen, as), { [as]: row }) }
+
+  // the rows of the first table, and beside them those of each other one
+  let lines: Line[] = tables(question.tables[0]!.id).rows.filter((row) => sees('t0', row)).map((row) => ({ t0: row }))
+  for (const { as, id, isOptional, on } of question.tables.slice(1)) {
+    const { pairs, only } = on!
+    const own = pairs.map(([a, b]) => (place(a)[0] === as ? [a, b] : [b, a]) as [string, string])
+    const byKey = new Map<string, Array<Readonly<Record<string, AnswerValue>>>>()
+    for (const row of tables(id).rows) {
+      const values = own.map(([name]) => row[place(name)[1]] ?? null)
+      if (values.includes(null) || !sees(as, row)) continue
+      const key = JSON.stringify(values)
+      byKey.set(key, [...(byKey.get(key) ?? []), row])
+    }
+    lines = lines.flatMap((line) => {
+      const values = own.map(([, name]) => line[place(name)[0]]?.[place(name)[1]] ?? null)
+      const found = (values.includes(null) ? [] : (byKey.get(JSON.stringify(values)) ?? [])).map((row): Line => ({ ...line, [as]: row })).filter((both) => only === null || holds(only, both))
+      return found.length > 0 ? found : isOptional ? [{ ...line, [as]: null }] : []
+    })
+  }
+  if (question.where) lines = lines.filter((line) => holds(question.where!, line))
+
+  type Cell = { text: string | null; rank: Exact | string | null }
+  const keyOf = (key: CheckedKey, column: CheckedColumn | undefined, line: Line): Cell => {
+    if (key.kind === 'choice') {
+      const at = key.cases.findIndex(({ when }) => holds(when, line))
+      return { text: at < 0 ? key.otherwise : key.cases[at]!.then, rank: exactOf(String(at < 0 ? key.cases.length : at)) }
+    }
+    if (key.kind === 'number') { const number = numberOf(key.expr, line); return { text: number && shown(number, column, true), rank: number } }
+    const [as, name] = place(key.field)
+    const value = line[as]?.[name] ?? null
+    if (value === null || (typeof value === 'string' && isBlank(value))) return { text: null, rank: null }
+    const { type, format, zone } = shape(key.field)
+    if (key.kind === 'part') { const day = format === 'date-time' ? local(value, zone).day : String(value); const text = partOfDay(key.part, day); return { text, rank: /^\d+$/.test(text) ? exactOf(text) : text } }
+    if (type === 'boolean') return { text: String(value), rank: exactOf(value === true ? '1' : '0') }
+    if (format === 'date-time') { const { day, minutes } = local(value, zone); const text = `${day} ${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`; return { text, rank: text } }
+    if (type === 'integer' || format === 'decimal') { const number = exactOf(String(value))!; return { text: written(number, 10), rank: number } }
+    return { text: String(value), rank: String(value) }
+  }
+  const shown = (number: Exact, column: CheckedColumn | undefined, isDivided: boolean): string => {
+    if (column?.kind === 'day') return writeDay(parseDay('1900-01-01')! + Number(number.over / number.under))
+    if (column && column.digits !== null) return writtenWith(number, column.digits)
+    return isDivided ? written(number, /^[A-Z]{3}$/.test(column?.unit ?? '') ? 2 : 4) : written(number, 10)
+  }
+  /** What a formula comes to over these rows, and whether something was divided in it. */
+  const worked = (expr: Expr, group: readonly Line[]): Exact | null => {
+    switch (expr.kind) {
+      case 'literal': return exactOf(String(expr.value))
+      case 'minus': { const of = worked(expr.of, group); return of && { ...of, over: -of.over } }
+      case 'math': { const [a, b] = [worked(expr.left, group), worked(expr.right, group)]; return a && b && { '+': plus, '-': minus, '*': times, '/': by }[expr.op](a, b) }
+      case 'call': {
+        const [value, when] = expr.name === 'count' ? [undefined, expr.args[0]] : expr.args
+        const some = when ? group.filter((line) => holds(when, line)) : group
+        if (expr.name === 'count') return exactOf(String(some.length))
+        const values = some.map((line) => side(value!, line)).filter((one) => (one.is === 'text' ? !isBlank(one.value) : one.value !== null))
+        if (expr.name === 'count_different') return exactOf(String(new Set(values.map((one) => (one.is === 'number' ? written(one.value!, 20) : one.value))).size))
+        const numbers = values.map((one) => one.value as Exact)
+        const sum = numbers.reduce(plus, ZERO)
+        if (expr.name === 'sum') return sum
+        if (numbers.length === 0) return null
+        return expr.name === 'average' ? by(sum, { over: BigInt(numbers.length), under: 1n }) : numbers.reduce((best, one) => (order(one, best) < 0 === (expr.name === 'min') && order(one, best) !== 0 ? one : best))
+      }
+      default: throw new Error('A formula has functions and numbers.')
+    }
+  }
+  const compares = (expr: Expr, group: readonly Line[]): boolean => {
+    if (expr.kind === 'not') return !compares(expr.of, group)
+    if (expr.kind === 'logic') return expr.op === 'and' ? compares(expr.left, group) && compares(expr.right, group) : compares(expr.left, group) || compares(expr.right, group)
+    if (expr.kind !== 'compare') throw new Error('HAVING compares.')
+    return compared(expr.op, { is: 'number', value: worked(expr.left, group) }, { is: 'number', value: worked(expr.right, group) }, false)
+  }
+
+  const columnOf = (at: number) => question.columns.find(({ from }) => 'key' in from && from.key === at)
+  const groups = new Map<string, { keys: Cell[]; lines: Line[] }>()
+  lines.forEach((line, at) => {
+    const keys = question.keys.map((key, nth) => keyOf(key, columnOf(nth), line))
+    const own = question.isGrouped ? JSON.stringify(keys.map(({ text, rank }) => [text, rank === null])) : String(at)
+    const group = groups.get(own)
+    if (group) group.lines.push(line)
+    else groups.set(own, { keys, lines: [line] })
+  })
+  if (question.isGrouped && question.keys.length === 0 && groups.size === 0) groups.set('', { keys: [], lines: [] })
+  const wanted = [...groups.values()].filter((group) => question.having === null || compares(question.having, group.lines))
+  const ranks = (group: { keys: Cell[]; lines: Line[] }) => [...question.order.map(({ by: what, isDescending }) => ({ rank: 'key' in what ? group.keys[what.key]!.rank : worked(what.formula, group.lines), isDescending })), ...(question.isGrouped ? group.keys.map(({ rank }) => ({ rank, isDescending: false })) : [])]
+  const sorted = wanted.map((group) => ({ group, ranks: ranks(group) })).sort((a, b) => {
+    for (const [at, { rank, isDescending }] of a.ranks.entries()) {
+      const other = b.ranks[at]!.rank
+      if (rank === null || other === null) { if ((rank === null) !== (other === null)) return rank === null ? 1 : -1; continue }
+      const way = typeof rank === 'string' ? (rank < (other as string) ? -1 : rank > (other as string) ? 1 : 0) : order(rank, other as Exact)
+      if (way !== 0) return isDescending ? -way : way
+    }
+    return 0
+  })
+  return sorted.slice(0, question.limit + 1).map(({ group }) => question.columns.map((column) => {
+    if ('key' in column.from) return group.keys[column.from.key]!.text
+    const number = worked(column.from.formula, group.lines)
+    return number && shown(number, column, isDivision(column.from.formula))
+  }))
+}
+
+const isDivision = (expr: Expr): boolean => (expr.kind === 'math' ? expr.op === '/' || isDivision(expr.left) || isDivision(expr.right) : expr.kind === 'minus' ? isDivision(expr.of) : expr.kind === 'call' && expr.name === 'average')
+const namedFor = (expr: Expr, as: string): Expr => JSON.parse(JSON.stringify(expr), (key, value: unknown) => (key === 'path' && Array.isArray(value) ? value.map((name) => `${as}.${String(name)}`) : value)) as Expr
+
+/** `2026-03`, `2026-Q1`, `2026-W05`, and `3` for a Wednesday. */
+function partOfDay(part: string, day: string): string {
+  const [year, month, date] = day.split('-') as [string, string, string]
+  const at = parseDay(day)!
+  // 1970-01-01 was a Thursday
+  const weekday = ((((at + 3) % 7) + 7) % 7) + 1
+  switch (part) {
+    case 'year': return year
+    case 'quarter': return `${year}-Q${Math.ceil(Number(month) / 3)}`
+    case 'month': return `${year}-${month}`
+    case 'week': {
+      const ofYear = writeDay(at - weekday + 4).slice(0, 4)
+      return `${ofYear}-W${String(Math.floor((at - weekday + 4 - parseDay(`${ofYear}-01-01`)!) / 7) + 1).padStart(2, '0')}`
+    }
+    case 'day': return day
+    case 'quarter_of_year': return String(Math.ceil(Number(month) / 3))
+    case 'month_of_year': return String(Number(month))
+    case 'weekday': return String(weekday)
+    default: return String(Number(date))
+  }
+}

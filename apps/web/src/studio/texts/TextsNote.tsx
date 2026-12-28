@@ -7,6 +7,7 @@ import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useRead } from '../changes/use-read'
+import { useLibraryWords } from './library-words'
 import type { ProjectTextsProps } from './ProjectTextsDialog'
 
 const ProjectTextsDialog = lazy(() => import('./ProjectTextsDialog').then(({ ProjectTextsDialog: dialog }) => ({ default: dialog })))
@@ -16,6 +17,7 @@ const NAMED = 3
 export function TextsNote({ version, ...props }: Omit<ProjectTextsProps, 'onClose'> & { version: number }) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
+  const library = useLibraryWords(orgId)
   const { client, project } = props
   const read = useCallback((signal: AbortSignal) => client.call('studio.texts.ofProject', { params: { orgId, projectId: project.id } }, { signal }), [client, orgId, project.id, version]) // eslint-disable-line react-hooks/exhaustive-deps -- another version of the project can have other texts
   const { value } = useRead(read)
@@ -27,10 +29,10 @@ export function TextsNote({ version, ...props }: Omit<ProjectTextsProps, 'onClos
   return (
     <>
       {isShown && (
-        <section aria-label={t('studio.texts.newer.label')} className="flex min-w-0 shrink-0 flex-wrap items-start gap-x-4 gap-y-2 border-b border-border bg-accent-tint px-4 py-3 text-label-sm sm:px-8" data-texts-newer={older.length}>
+        <section aria-label={t(library.newerLabel)} className="flex min-w-0 shrink-0 flex-wrap items-start gap-x-4 gap-y-2 border-b border-border bg-accent-tint px-4 py-3 text-label-sm sm:px-8" data-texts-newer={older.length}>
           <ScrollText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
           <div className="min-w-0 flex-1 basis-72">
-            <p className="font-medium">{t('studio.texts.newer.title', { count: older.length, number: formatNumber(older.length) })}</p>
+            <p className="font-medium">{t(library.newer, { count: older.length, number: formatNumber(older.length) })}</p>
             <p dir="auto" className="text-secondary wrap-anywhere">{older.slice(0, NAMED).map(({ text }) => written(text.title)).join(' · ')}{older.length > NAMED && ' …'}</p>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-2">

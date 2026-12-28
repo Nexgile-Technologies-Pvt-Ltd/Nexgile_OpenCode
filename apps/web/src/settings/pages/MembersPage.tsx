@@ -41,6 +41,7 @@ import { LeftBehindBlock, useLeftBehind } from '../../specs/handover/LeftBehind'
 import { HANDOVER_FLAG, resultLines } from '../../specs/handover/model'
 import { PassOnDialog } from '../../specs/handover/PassOnDialog'
 import { PROJECT_GUESTS_FLAG } from '../../specs/guests/model'
+import { WhoLeaves } from '../../specs/knowledge/private/WhoLeaves'
 import { allMembers } from '../all-members'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { LeaveOrgDialog } from '../components/LeaveOrgDialog'
@@ -544,7 +545,12 @@ export default function MembersPage() {
           name="remove-member"
           danger
           title={removeTitle(dialog.member)}
-          description={<p>{t('web.settings.members.removeDescription')}</p>}
+          description={
+            <>
+              <p>{t('web.settings.members.removeDescription')}</p>
+              <WhoLeaves isMe={false} />
+            </>
+          }
           confirmLabel={t('web.settings.members.remove')}
           busyLabel={t('web.settings.members.removing')}
           describe={membersProblem}

@@ -14,19 +14,23 @@ from nexgile_adk import (
     action,
     agent,
     agent_package,
+    all_rows,
     approval,
     approved,
+    ask_tables,
     business_object,
     calculate,
     call,
     check,
     connection,
+    content,
     data,
     decide,
     decides_about,
     document,
     fact,
     facts,
+    fill_template,
     form,
     found_by,
     limit,
@@ -36,10 +40,12 @@ from nexgile_adk import (
     money,
     person,
     policy,
+    questions,
     read,
     retry,
     role,
     rule,
+    scoring,
     script,
     sent_in_field,
     sent_in_header,
@@ -50,6 +56,7 @@ from nexgile_adk import (
     testing,
     thing,
     workflow,
+    write_files,
 )  # fmt: skip
 from nexgile_adk.expr import decimal, is_missing, length, none_of
 
@@ -105,6 +112,7 @@ order = business_object(
             data.object({"name": data.text()}, title="Buyer", description="Who ordered.", nullable=True), column="BUYER", personal=True, ignore_changes=False
         ),
     },
+    questions=questions(warehouse, [all_rows(LEAD)]),
     state="approved",
     source=[
         source(
@@ -164,6 +172,10 @@ by_query = read(
     connection=warehouse,
     call=call.query(QUERY, person="in_query", limit=10, behind="10m"),
     input=ORDER_ID, output=data.list(data.object(ORDER_ID)), title="By a query",
+    state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
+)  # fmt: skip
+by_question = ask_tables(
+    "by-question", title="By a question in plain language", connection=warehouse, about=[order], person="row_rules", limit=100, behind="10m",
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
 by_own_documents = read(
@@ -291,6 +303,8 @@ by_function = action(
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
 
+letter = template("everything.docx", Path("../../../../packages/agent-spec/fixtures/v1/everything/templates/everything.docx"))
+
 helper = agent(
     "helper",
     description="Looks and acts.",
@@ -303,6 +317,18 @@ helper = agent(
     skills=[skill("tidy-desk", "How to keep a desk tidy.", "Put things back.\n")],
     memory=memory("How the order is packed.", about="orderId", keep="90d"),
     calculate=calculate(seconds=60, memory_mb=512),
+    write_files=write_files(
+        kinds=["docx", "csv"],
+        templates=[
+            fill_template(
+                letter,
+                lambda c: f"Order {c.input.orderId} in {c.run.case_id}",
+                lambda c: {"orderId": c.input.orderId, "lines": ["a", "b"]},
+                as_="pdf",
+            )
+        ],
+        language="de",
+    ),
     input=data.object(
         {
             "orderId": data.text(title="Number", description="The number of the order.", min=1, max=20),
@@ -346,7 +372,6 @@ helper = agent(
 count = script(
     "count", 'def run(input):\n    return input.get("a", 0) + 1\n', input={"a": data.integer(optional=True)}, output=data.integer(), seconds=5, memory_mb=128
 )  # fmt: skip
-letter = template("everything.docx", Path("../../../../packages/agent-spec/fixtures/v1/everything/templates/everything.docx"))
 count_again = script(
     "count-again", "export const run = ({ a = 0 }) => a + 1\n", language="javascript", input={"a": data.integer(optional=True)}, output=data.integer()
 )  # fmt: skip
@@ -464,7 +489,22 @@ def everything(w: Steps) -> Mapping[str, Value]:
     )
     w.write_file("words", "Words", content="Order {{orderId}}", input={"orderId": "a"}, as_="txt")
     table = w.write_file("table", "Table", rows=every.output, columns={"status": "Status"}, as_="csv")
-    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[table], when=True, on_failure="stop")
+    sort = w.classify(
+        "sort", w.input.orderId, description="Then.", after=[table], when=True, question="Which one is it?",
+        classes={"near": scoring.one_class("Near", "The first one.", examples=["One"]), "far": scoring.one_class("Far", "The second one.")},
+        model=small, votes=3, set_right=scoring.set_right(200, "sha256:" + "0123456789abcdef" * 4, {60: 50, 95: 90}),
+        budget=money("0.05", "EUR"), budget_tokens=10_000, retry=retry(2, "1s"), timeout="1m", on_failure="stop",
+    )  # fmt: skip
+    best = w.rank(
+        "best", look.output.lines, description="Then.", after=[sort], when=True, by="The shortest one first.", max=9, model=small, at_once=2,
+        budget=money("0.05", "EUR"), budget_tokens=10_000, retry=retry(2, "1s"), timeout="1m", on_failure="stop",
+    )  # fmt: skip
+    better = w.improve(
+        "better", helper, {"orderId": "a"}, description="Then.", after=[best], when=True,
+        score=scoring.by_rule(may_close, lambda c: {"country": c.output.text}, field="who"), good_from="4.5", at_once=2, max=6, without_gain=2,
+        budget=money("1.00", "EUR"), budget_tokens=200_000, timeout="10m", on_failure="stop",
+    )  # fmt: skip
+    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[better], when=True, on_failure="stop")
     w.end("closed", id="over", description="Last.", after=[more], when=True, state="done", message=f"Closed {w.input.orderId}.")
     with w.on_failure():
         w.end("failed", state="failed")
@@ -509,8 +549,20 @@ package = agent_package(
     title="كل شيء · 一切 · Everything 🧰",
     description="Every field of the format at least once.\nIt is no sensible process.\n",
     owner=MIA,
+    content_rules=content.rules(
+        data=[content.data("name", "birth_date", places=["from_outside", "to_model"], then="hide"), content.data("iban", then="refuse")],
+        own=[content.own("Price list", words=["Preisliste 2027", "price list 2027"], pattern="K-[0-9]{6}", places=["to_system"], then="ask")],
+        topics=[
+            content.topic(
+                "Legal advice", about="Whether somebody has a right, how a lawsuit would end, or what to write to a court.",
+                places=["input", "to_system"], then="approval",
+            ),
+        ],
+        harm=[content.harm("threats", "hate", level="medium", places=["input"], then="note")],
+        orders_wait=True,
+    ),
     parts=[
-        everything, count_again, about_a_person, order_buyer, by_table, by_query, by_search, by_own_documents, by_knowledge, by_facts, closing_facts, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
+        everything, count_again, about_a_person, order_buyer, by_table, by_query, by_question, by_search, by_own_documents, by_knowledge, by_facts, closing_facts, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
         policy("all", 'permit (principal == Agent::"helper", action, resource);\n'),
         testing.package_test(
             "all", everything, title="Everything that a test can say", description="It would not pass.", must=False, at="2027-03-28T01:59:00+01:00",

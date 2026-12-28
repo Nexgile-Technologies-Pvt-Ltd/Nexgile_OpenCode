@@ -16,7 +16,7 @@ import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
 import { ATTACKS } from '../../src/specs/design-docs/__tests__/fixtures/attacks.ts'
 import { finishWith, shareConnection } from './support/chat-turns.ts'
-import { addProjectMember, clientOf, createProject, expect, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument } from './support/spec-editor.ts'
 
 const EDITOR = 'eddie@specs.test'
@@ -403,6 +403,7 @@ test('light and dark, wide and narrow, with a finger and for a Viewer; without t
   const made = await item('Pay by card', `The way:\n\n${fence(FLOW)}\n\nBroken:\n\n${fence('flowchart XX\n  A --> B')}`)
   const page = team.people[EDITOR]!.page
   // Without the new screens: code, no list, and nothing loaded
+  if (HAS_NEW_SCREENS) await setNewScreens(team, false)
   const addresses = asked(page)
   await open(page, made)
   await expect(purpose(page).locator('pre')).toHaveText([FLOW, 'flowchart XX\n  A --> B'])

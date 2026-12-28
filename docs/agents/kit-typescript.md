@@ -321,6 +321,33 @@ For the same reason an `if` or a loop of JavaScript decides while the package is
 
 `template('claim.docx', bytes)` puts a file of Word, Excel or PowerPoint into the package, and `w.writeFile('letter', { name, template, with })` fills its places from the data of the run. Without a template, `content` is a text in Markdown and `rows` a list that becomes a table. The step gives `output.file`, which an action or an agent takes like every other file. [Files that a workflow writes](written-files.md) has the marks and an example.
 
+## Rules for texts
+
+`contentRules` in `agentPackage({ … })` is what the content checks do more for the runs of this package: `{ data: [{ kinds: ['name'], places: ['to_model'], then: 'hide' }], ordersWait: true }`. [Content rules](content-rules.md#what-a-package-adds) says what each part does. The rules of the area hold beside them, and the stricter one wins.
+
+## Decide and rank with a score, and try until it is good enough
+
+[The guide of the scores](scores.md) says what each of these steps is for and how far a score can be trusted. In TypeScript they are three methods, and what each one gives has its type. Here nobody goes on by themselves below 0.8, and a person looks at an answer that is not good enough:
+
+```ts
+const about = w.classify('about', w.input.letter, {
+  classes: {
+    refund: { title: 'Money back', description: 'The customer wants money back.', examples: ['The lamp came broken.'] },
+    other: { title: 'Something else', description: 'Everything else.' },
+  },
+  model: 'small',
+  budget: { money: money('0.02', 'EUR') },
+})
+w.end('not-sure', { when: about.output.score.below('0.8') })
+
+const reply = w.improve('reply', writer, { letter: w.input.letter }, {
+  score: { judges: [goodReply] }, goodFrom: '4.5', atOnce: 2, max: 6, budget: { money: money('0.60', 'EUR') },
+})
+w.end('needs-a-person', { when: reply.output.score.below('4.5') })
+```
+
+`about.output.class` knows only the ids of your classes, so a branch for a class that is not there does not compile. A score is an amount: write it as a text, `'0.8'`. `w.rank('urgent', list, { by, max, model, budget })` gives `output.best` and `output.entries`, with the fields of the entries of your list.
+
 ## What the kit does not do
 
 - It does not run a package. [`nexgile-agents dev`](dev.md) does that on your machine.

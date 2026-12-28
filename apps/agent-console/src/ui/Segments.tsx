@@ -9,7 +9,8 @@ export interface SegmentsProps<T extends string> {
   /** By it the form finds the field that gets the focus. */
   field: string
   options: readonly { id: T; name: string }[]
-  chosen: T
+  /** Null: none of them yet. */
+  chosen: T | null
   onChoose(id: T): void
   isWrong?: boolean
   /** What stands below it. */

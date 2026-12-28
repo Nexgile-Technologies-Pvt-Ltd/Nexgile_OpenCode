@@ -72,7 +72,8 @@ export async function treeJson(tx: OrgTx, l: Loaded): Promise<ProductMergeTree> 
   }
 }
 
-const HEADING = /^(\ufeff?(?:---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n)?(?:[ \t]*\r?\n)*)#[ \t]+[^\r\n]*/
+/** The first heading of a text, behind its front matter (the first group). */
+export const HEADING = /^(\ufeff?(?:---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n)?(?:[ \t]*\r?\n)*)#[ \t]+[^\r\n]*/
 /** The old text under the name it has in the target. */
 export function copyOf(markdown: string, title: string): string {
   const heading = `# ${title.replace(/\s+/g, ' ').trim()}`

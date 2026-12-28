@@ -4,6 +4,9 @@ import { useId, useState } from 'react'
 import { addressOf } from '../api/client.ts'
 import { FileLink } from '../inbox/pages/GivenFiles.tsx'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
+import { withLateTexts } from '../i18n/index.ts'
+import { OpenPage } from '../shell/OpenPage.tsx'
+import { Button } from '../ui/Button.tsx'
 import { FIELD } from '../ui/field.ts'
 import { sizeOf } from '../ui/FormField.tsx'
 import { visible } from '../ui/outside.ts'
@@ -18,15 +21,31 @@ export interface MadeFileProps {
 /** What a file is does not change. */
 const EVERY_MS = 600_000
 
+/** Whoever wants to read one opens it: an answer stays short. */
+const WITH_PAGES: readonly string[] = ['word', 'powerpoint', 'pdf', 'text']
+const WRITTEN = { path: 'files/written', load: async () => (await withLateTexts(import('./WrittenLook.tsx'), 'written', 'made', 'paper')).WrittenLook }
+
 /** With its name below it, as it stands under an answer. */
 export function MadeFile({ area, file }: MadeFileProps) {
   const { t, language } = useTexts()
+  const id = useId()
+  const [isOpen, setOpen] = useState(false)
   return (
     <figure className="min-w-0 rounded-lg border bg-paper p-3">
       <MadeLook area={area} file={file} />
       <figcaption className="text-label not-first:mt-2">
         <FileLink area={area} file={file} /> <span className="text-secondary">{t('made.picture.size', { kind: kindName(t, file.type), size: sizeOf(language, file.size) })}</span>
       </figcaption>
+      {WITH_PAGES.includes(wordOfType(file.type)) && (
+        <div className="mt-2">
+          <Button aria-expanded={isOpen} aria-controls={id} aria-label={t(isOpen ? 'files.pages.hide.of' : 'files.pages.show.of', { name: visible(file.name) })} onClick={() => setOpen(!isOpen)}>
+            {t(isOpen ? 'files.pages.hide' : 'files.pages.show')}
+          </Button>
+          <div id={id} className="mt-3 empty:hidden">
+            {isOpen && <OpenPage page={WRITTEN} area={area} file={file} />}
+          </div>
+        </div>
+      )}
     </figure>
   )
 }

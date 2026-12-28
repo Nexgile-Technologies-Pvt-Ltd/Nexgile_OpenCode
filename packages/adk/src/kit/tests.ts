@@ -8,7 +8,7 @@ import { isKept, type Kept } from './kept.ts'
 import type { ActionEntry, ReadEntry, RuleEntry } from './map.ts'
 import type { Step, WorkflowEntry } from './workflow.ts'
 
-export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'kept', 'chat', 'input', 'answers', 'faults', 'recorded', 'expect'] as const
+export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'kept', 'input', 'talk', 'answers', 'faults', 'recorded', 'expect'] as const
 export const TEST_PARTS = {
   person: ['account', 'roles'],
   memory: ['agent', 'about', 'text'],
@@ -176,14 +176,15 @@ interface TestBase<I extends Shape> {
 interface WithInput<I extends Shape> {
   /** The input of what is tested. For a file, its name and its text: `{ name: 'letter.pdf', text: 'I send the lamp back.' }`. */
   input: FixedInput<I>
-  chat?: undefined
+  talk?: undefined
 }
-interface WithChat {
+interface WithTalk {
   /**
-   * A person talks with the agent: their messages, one after the other. The next one is sent when the answer to the one before is there. In a
-   * conversation the agent gets no input. Without `person`, somebody with the first role of `openTo` writes.
+   * A person talks with the agent, which has `chat`: their messages, one after the other. The next one goes when the agent has answered. One that
+   * says more than its text has files, or what its answer has to hold. In a conversation the agent gets no input. What is expected at the end is
+   * about the whole conversation. Without `person`, somebody with the first role of `openTo` writes.
    */
-  chat: readonly SaidSpec[]
+  talk: readonly (string | SaidSpec)[]
   input?: Readonly<Record<string, never>>
 }
 
@@ -191,7 +192,7 @@ interface WithChat {
 export type TestSpec<I extends Shape> = TestBase<I> &
   (
     | ({ workflow: Ref<WorkflowEntry<I>>; agent?: undefined; rule?: undefined; action?: undefined } & WithInput<I>)
-    | ({ agent: Ref<AgentEntry<I, Shape>>; workflow?: undefined; rule?: undefined; action?: undefined } & (WithInput<I> | WithChat))
+    | ({ agent: Ref<AgentEntry<I, Shape>>; workflow?: undefined; rule?: undefined; action?: undefined } & (WithInput<I> | WithTalk))
     | ({ rule: Ref<RuleEntry<I, Shape>>; workflow?: undefined; agent?: undefined; action?: undefined } & WithInput<I>)
     | ({ action: Ref<ActionEntry<I, Shape>>; workflow?: undefined; agent?: undefined; rule?: undefined } & WithInput<I>)
   )
@@ -210,7 +211,7 @@ export type TestSpec<I extends Shape> = TestBase<I> &
  */
 export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): Entry<'tests'> {
   return makeEntry('tests', id, {}, (compiler: Compiler) => {
-    if ((spec as { chat?: unknown }).chat === undefined) needs(spec, 'input', 'expect')
+    if ((spec as { talk?: unknown }).talk === undefined) needs(spec, 'input', 'expect')
     else needs(spec, 'expect')
     only(spec, 'A test', TEST_FIELDS)
     const given = spec as unknown as Record<keyof typeof TESTED, Ref<Entry> | undefined>
@@ -244,8 +245,8 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
         return said({ agent: compiler.use(one.agent, `memory[${index}].agent`, 'agents').id, about: one.about, text: one.text })
       }),
       kept: spec.kept?.map((one, index) => keptIn(compiler, one, `kept[${index}]`, TEST_PARTS.kept)),
-      chat: spec.chat?.map((one, index) => saidIn(compiler, one, `chat[${index}]`)),
       input: passedOn(spec.input ?? {}, 'input'),
+      talk: spec.talk?.map((one, index) => (typeof one === 'string' ? one : saidIn(compiler, one, `talk[${index}]`))),
       answers: spec.answers?.map((answer, index) => {
         only(answer, `answers[${index}]`, TEST_PARTS.answer)
         return said({ step: typeof answer.step === 'string' ? answer.step : answer.step?.id, by: answer.by, answer: answer.answer, value: answer.value === undefined ? undefined : passedOn(answer.value, `answers[${index}].value`), reason: answer.reason, after: answer.after })

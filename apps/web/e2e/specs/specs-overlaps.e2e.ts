@@ -10,7 +10,8 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { pressStep } from './support/document-actions.ts'
-import { editorArea, seedDocument, selectText, untilStored } from './support/spec-editor.ts'
+import { showTab } from './support/side-panel.ts'
+import { editorArea, editorContent, seedDocument, selectText, untilStored } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -25,6 +26,12 @@ const design = (path: string) => ['# Design Document', '', '## Modules and Files
 const specUrl = (team: SpecsTeam, key: string, slug: string) => `${specsPaths.project(team.orgSlug, key)}/s/${slug}`
 const line = (page: Page) => page.locator('[data-spec-overlaps]')
 const pair = (page: Page) => page.locator('[data-overlap]')
+/** The page of a spec, with what is above its text on the screens of before and under **Connections** on the new ones. */
+async function openLine(page: Page, team: SpecsTeam, key: string, slug: string): Promise<void> {
+  await openShown(page, team, specUrl(team, key, slug), editorContent(page))
+  await showTab(page, 'connections')
+  await expect(line(page)).toBeVisible({ timeout: 30_000 })
+}
 
 test('IMP-6: the line on both specs within 10 seconds; the notice; We have agreed by keyboard; a new wording; the Approve dialog; finished; a Viewer; axe; 320 px', async ({ browser, specsTeam }) => {
   test.setTimeout(300_000)
@@ -53,9 +60,9 @@ test('IMP-6: the line on both specs within 10 seconds; the notice; We have agree
   const link = (client: typeof owners, specId: string) => client.call('specs.ruleChanges.create', { params: { orgId, specId }, body: { criterionId: '1.1', ruleId: rule!.id, action: 'change' } })
 
   // both name the feature: a shared area, which is no conflict
-  await openShown(team.owner.page, team, specUrl(team, KEY, fast.slug), line(team.owner.page))
-  await openShown(editor, team, specUrl(team, KEY, slow.slug), line(editor))
-  await openShown(viewer, team, specUrl(team, KEY, fast.slug), line(viewer))
+  await openLine(team.owner.page, team, KEY, fast.slug)
+  await openLine(editor, team, KEY, slow.slug)
+  await openLine(viewer, team, KEY, fast.slug)
   await expect(pair(team.owner.page)).toHaveAttribute('data-overlap', 'area')
   await link(owners, fast.id)
   await link(editors, slow.id)
@@ -115,6 +122,7 @@ test('IMP-6: the line on both specs within 10 seconds; the notice; We have agree
 
   // 320 px: the line fits
   await viewer.setViewportSize({ width: 320, height: 700 })
+  await showTab(viewer, 'connections')
   await viewer.locator('[data-overlap] summary').click()
   expect(await viewer.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await expectNoSeriousViolations(viewer, { include: '[data-spec-overlaps]' })
@@ -145,11 +153,11 @@ test('IMP-6: a spec of a project the person may not see is not named, and nobody
     // connecting the repository reads the designs that are there
     await owners.call('specs.repositories.connect', { params: { orgId, projectId: project.id }, body: { gitRepositoryId: repositories[0]!.id } })
   }
-  await openShown(editor, team, specUrl(team, 'SHOP', made[0]!), line(editor))
+  await openLine(editor, team, 'SHOP', made[0]!)
   await expect(line(editor)).toContainText(en('specs.overlaps.byHidden'))
   await expect(line(editor)).toContainText(en('specs.overlaps.hiddenHint'))
   await expect(editor.locator('[data-overlap-agree]')).toHaveCount(0)
   await expect(editor.locator('body')).not.toContainText('Buy the rival')
-  await openShown(team.owner.page, team, specUrl(team, 'SHOP', made[0]!), line(team.owner.page))
+  await openLine(team.owner.page, team, 'SHOP', made[0]!)
   await expect(line(team.owner.page)).toContainText('Also changed by Buy the rival of Takeover')
 })

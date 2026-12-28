@@ -209,7 +209,7 @@ export interface FilePair {
 }
 
 /** The files with another content, by their names. */
-export function filePairs(before: readonly StudioFileInfo[], after: readonly StudioFileInfo[]): FilePair[] {
+export function filePairs(before: ReadonlyArray<Pick<StudioFileInfo, 'path' | 'sha256'>>, after: ReadonlyArray<Pick<StudioFileInfo, 'path' | 'sha256'>>): FilePair[] {
   const [old, now] = [new Map(before.map(({ path, sha256 }) => [path, sha256])), new Map(after.map(({ path, sha256 }) => [path, sha256]))]
   return [...new Set([...old.keys(), ...now.keys()])].sort().flatMap((path): FilePair[] => {
     if (old.get(path) === now.get(path)) return []

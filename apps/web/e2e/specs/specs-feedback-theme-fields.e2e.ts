@@ -22,7 +22,8 @@ import type { ThemeDetail } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
-import { expectPanelOpen, openPanel } from './support/side-panel.ts'
+import { openThemeMore } from './support/feedback-page.ts'
+import { expectPanelOpen, isNewPage, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const SECOND = 'member@acme.test'
@@ -66,7 +67,7 @@ async function themeOf(team: SpecsTeam, themeId: string): Promise<ThemeDetail> {
  */
 async function showConnected(page: Page): Promise<void> {
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  await expect(page.locator('[data-outline]')).toBeVisible()
+  if (!(await isNewPage(page))) await expect(page.locator('[data-outline]')).toBeVisible()
   await openPanel(page, 'feature-connected')
   await expectPanelOpen(page, 'feature-connected')
 }
@@ -99,7 +100,7 @@ for (const isNew of [false, true]) {
     await editor.goto(themePath(team, project.key, slow.key))
     await expect(editor.locator(`[data-theme-page="${slow.key}"]`)).toBeVisible()
     // nothing stands in them yet
-    if (isNew) await editor.locator('[data-desk-more="closed"] [data-desk-more-toggle]').click()
+    await openThemeMore(editor)
     await expect(details(editor)).toBeVisible()
     // each field is saved as soon as it is picked
     await set(editor, 'type').selectOption('bug')

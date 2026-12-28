@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState, type ClipboardEvent, type FormEvent
 import { ApiError, Unreachable } from '../../api/client.ts'
 import { FileRow, type FileRules, useEnds, useFileDesk } from '../../files/FileField.tsx'
 import { type FileLimits, isOnItsWay } from '../../files/sending.ts'
-import { problemOfCode } from '../../files/words.ts'
+import { problemOfCode } from '../../files/sending.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
@@ -138,7 +138,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
     if (!desk || isSending) return
     const room = MOST_FILES - own.filter(({ state }) => state !== 'refused').length
     const fitting = chosen.slice(0, Math.max(0, room))
-    setNote(hasFolder ? t('files.note.folder') : fitting.length < chosen.length ? t('files.note.tooMany', { count: MOST_FILES }) : null)
+    setNote(hasFolder ? t('sending.note.folder') : fitting.length < chosen.length ? t('sending.note.tooMany', { count: MOST_FILES }) : null)
     setKeys([...keys, ...fitting.map((file) => desk.files.add(file, limits))])
   }
   const remove = (key: string): void => {

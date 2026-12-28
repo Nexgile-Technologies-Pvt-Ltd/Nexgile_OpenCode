@@ -1,5 +1,6 @@
 /** The way to a system of the catalogue: the tests that every connector passes, and what only a ready connection has. */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import type { Json, JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 import { connectorTests, type ConnectorRig } from '../../../testing/index.ts'
 import { closedPort } from '../../http/__tests__/world.ts'
@@ -244,13 +245,34 @@ test('without a made-up copy, every address is the one of the vendor', () => {
   const asks = (scope?: string) => openApp({ app: 'odd', sign_in: { program: { client_id: 'c' } }, actions: ['read-record', 'delete-record'], fields: { site: 'acme', mail: 'mia@acme.test' } }, { odd: { ...ODD, sign_in: { program: { ...program!, scope, asks_rights: true } } } })!.sign_in
   expect(asks()).toMatchObject({ oauth: { scope: 'records.write' } })
   expect(asks('records.read')).toMatchObject({ oauth: { scope: 'records.read records.write' } })
+  // one right for all, that is named after the site of the company
+  const scope = 'https://${settings.site}.odd.example.test/use offline_access'
+  const signedIn = (sign_in: object) => openApp({ app: 'odd', sign_in, fields: { site: 'acme', mail: 'mia@acme.test' } }, { odd: { ...ODD, sign_in: { program: { ...program!, scope }, consent: { ...ODD.sign_in.consent!, scope } } } })!.sign_in
+  for (const way of ['program', 'person']) expect(JSON.stringify(signedIn({ [way]: { client_id: 'c' } }))).toContain('"scope":"https://acme.odd.example.test/use offline_access"')
   expect(hosts.files).toEqual({ url: 'https://files.odd.example.test', real: 'https://files.odd.example.test' })
   expect(at_once).toBe(50)
 })
 
 test('a code of a refusal means what the description says, and any other nothing', () => {
   const refusals = { code: ['error', 'errors', 0, 'reason'], codes: { tooFast: 'too_many_calls' as const, 7: 'not_found' as const } }
-  const of = (reason: Json) => meantBy({ error: { errors: [{ reason }] } }, refusals)
+  const of = (reason: Json) => meantBy({ error: { errors: [{ reason }] } }, 403, refusals).as
   expect([of('tooFast'), of(7), of('7'), of('other'), of('constructor'), of(null), of(['tooFast'])]).toEqual([429, 404, 404, null, null, null, null])
-  expect([meantBy(undefined, refusals), meantBy('tooFast', refusals), meantBy({ code: 'tooFast' }, undefined)]).toEqual([null, null, null])
+  const nothing = { as: null, words: null }
+  expect([meantBy(undefined, 403, refusals), meantBy('tooFast', 403, refusals), meantBy({ code: 'tooFast' }, 403, undefined)]).toEqual([nothing, nothing, nothing])
+})
+
+test('the words beside a code, a status and the fields that are wrong say more than the code', () => {
+  const refusals: AppDescription['refusals'] = {
+    code: [0, 'errorCode'], codes: { LIMIT: 'day_used_up' }, unless: [{ code: 'LIMIT', says: 'Concurrent', means: 'too_many_calls' }], statuses: { 409: 'still_running' },
+    details: [{ at: [0, 'output', 'fieldErrors', '*', '*'], says: '{fieldLabel}: {message}' }, { at: [0, 'output', 'errors', '*'], says: '{message}' }],
+  }
+  const of = (answer: Json | undefined, status = 400) => meantBy(answer, status, refusals)
+  expect(of([{ errorCode: 'LIMIT', message: 'TotalRequests Limit exceeded.' }]).as).toBe('day_used_up')
+  expect(of([{ errorCode: 'LIMIT', message: 'too many concurrent requests' }]).as).toBe(429)
+  // the words count only beside their code, and a code counts before a status
+  expect([of([{ errorCode: 'OTHER', message: 'concurrent' }]).as, of([{ errorCode: 'LIMIT' }], 409).as, of('x', 409).as, of(undefined, 409).as, of(undefined, 400).as]).toEqual([null, 'day_used_up', 425, 425, null])
+  const wrong = (output: Json) => of([{ message: 'An error occurred.', output }]).words
+  expect(wrong({ errors: [{ message: 'A return needs its number.' }], fieldErrors: { Name: [{ fieldLabel: 'Name', message: 'Too long.' }, { fieldLabel: 'Name', message: 'Too long.' }], City: [{ fieldLabel: 'City', message: 'Missing.' }] } })).toBe('Name: Too long. City: Missing. A return needs its number.')
+  // what has another form says nothing, and then the first sentence stands
+  for (const output of [null, 'x', {}, { errors: {}, fieldErrors: [] }, { fieldErrors: { Name: 'Too long.' } }, { errors: [{ words: 'x' }, null, 7] }] as Json[]) expect(wrong(output)).toBeNull()
 })

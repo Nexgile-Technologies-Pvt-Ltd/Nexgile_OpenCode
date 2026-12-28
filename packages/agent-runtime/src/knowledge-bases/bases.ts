@@ -13,7 +13,7 @@ import { addAreaEvent } from '../record/index.ts'
 import { USUAL_SETTINGS } from '../search/index.ts'
 import {
   addBase, addChange, addRemovalOf, type AreaTx, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
-  forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, type MadeBy, makeVersionLike, type NewItem, readDocumentParts, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval,
+  forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, forgetMarksOf, type MadeBy, makeVersionLike, type NewItem, readDocumentParts, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval,
 } from '../store/index.ts'
 import { splitHead } from './head.ts'
 import { baseFor, BaseRefused, editionFor, versionFor } from './allowed.ts'
@@ -45,6 +45,8 @@ export interface BaseView extends BaseNow {
   may: BaseRights
   /** The agents and workflows that search in it: of the releases for new runs, and of those with open runs. */
   users: BaseUser[]
+  /** The last change has made the search worse: fewer known questions find the right part than before it. Null: it did not, or this one does not change the base. */
+  worse: { number: number; version: number; lost: number; won: number } | null
   /** Names what somebody can say with `set`. Whoever sends it along changes nothing that they have not seen. */
   seen: string
 }
@@ -101,10 +103,13 @@ export class KnowledgeBases {
   /** Those that this one may see, by their names. */
   async list(areaId: string, asker: Asker): Promise<BaseView[]> {
     const users = await this.parts.usersOf(areaId)
-    const rows = await this.parts.store.inArea(areaId, (tx) => listBases(tx), 'bases.list')
+    const { rows, worse } = await this.parts.store.inArea(areaId, async (tx) => {
+      const rows = await listBases(tx)
+      return { rows, worse: await listWorse(tx, rows.map(({ id }) => id)) }
+    }, 'bases.list')
     return rows.flatMap((row) => {
       const may = rightsOf(row, asker)
-      return may.see ? [viewOf(row, may, users)] : []
+      return may.see ? [viewOf(row, may, users, worse)] : []
     })
   }
 
@@ -117,7 +122,7 @@ export class KnowledgeBases {
     const users = await this.parts.usersOf(areaId)
     return this.parts.store.inArea(areaId, async (tx) => {
       const { may } = await baseFor(tx, asker, id, 'see')
-      return viewOf((await listBases(tx, [id]))[0]!, may, users)
+      return viewOf((await listBases(tx, [id]))[0]!, may, users, await listWorse(tx, [id]))
     }, 'bases.get')
   }
 
@@ -408,6 +413,8 @@ export class KnowledgeBases {
     await store.inArea(areaId, async (tx) => {
       const { base } = await baseFor(tx, asker, id, 'set', { holds: true })
       const texts = await eraseDocument(tx, base, name)
+      // the marks have its text
+      await forgetMarksOf(tx, id, name, clock.now())
       if (texts === 0) throw new BaseRefused('not_there', 'There is no such document in this knowledge base.')
       await addAreaEvent(tx, clock, { type: 'base.document_erased', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, texts } })
     }, 'bases.erase')
@@ -511,11 +518,11 @@ export class KnowledgeBases {
   }
 }
 
-function viewOf(row: BaseNow, may: BaseRights, users: ReadonlyMap<string, BaseUser[]>): BaseView {
+function viewOf(row: BaseNow, may: BaseRights, users: ReadonlyMap<string, BaseUser[]>, worse: ReadonlyMap<string, NonNullable<BaseView['worse']>>): BaseView {
   const state: BaseState = row.waiting > 0 || row.openChanges > 0 ? 'reads' : row.latest > row.inUse ? 'waits' : row.unreadable > 0 ? 'unreadable' : row.inUse === row.startsAfter ? 'empty' : 'ready'
   // the numbers of a base go on after those of a deleted one with the same name, and without a version of its own it has none
   const own = (number: number): number => (number === row.startsAfter ? 0 : number)
-  return { ...row, inUse: own(row.inUse), latest: own(row.latest), state, may, users: users.get(row.id) ?? [], seen: tokenOf(row) }
+  return { ...row, inUse: own(row.inUse), latest: own(row.latest), state, may, users: users.get(row.id) ?? [], worse: may.change ? (worse.get(row.id) ?? null) : null, seen: tokenOf(row) }
 }
 
 /** Whose the files are that this one hands in for a base. */

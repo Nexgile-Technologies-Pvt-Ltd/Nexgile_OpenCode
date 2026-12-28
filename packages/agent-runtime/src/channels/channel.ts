@@ -54,6 +54,12 @@ export interface ChannelEvent {
   place: Place
   text: string
   files: ReceivedFile[]
+  /** When it was written, where the chat program brings also what is older. ISO 8601 */
+  writtenAt?: string
+  /** What no agent can take: a spoken message, or something else that is neither a text nor a file. */
+  cannotTake?: 'voice' | 'other'
+  /** Several messages that somebody has sent as one, such as three photos, have the same word here. */
+  together?: string
   /** What the button says that was pressed, as `Button.choice` had it. */
   choice?: string
   /** What stood in the fields of the card when it was pressed, by their names. Also what the card never had: whoever changed it by hand is told so. */
@@ -106,7 +112,7 @@ export interface SignsIn {
 }
 
 /** `event`: something to work on. `answer`: the chat program wants this at once, such as when its address is set up. `nothing`: not for us. */
-export type Read = { kind: 'event'; event: ChannelEvent } | ({ kind: 'answer' } & AtOnce) | ({ kind: 'signs_in' } & SignsIn) | { kind: 'nothing' }
+export type Read = { kind: 'event'; event: ChannelEvent; /** What the chat program wants to hear for it at once. */ atOnce?: AtOnce } | ({ kind: 'answer' } & AtOnce) | ({ kind: 'signs_in' } & SignsIn) | { kind: 'nothing' }
 
 export type Button = { label: string; /** The one that most people press. */ isMain?: boolean } & ({ link: string } | { choice: string })
 
@@ -226,8 +232,13 @@ export interface Channel {
    * message with this key. `without`: numbers of messages of the bot that the conversation has already.
    */
   before?(place: string, key: string, known: { since: string | null; without: ReadonlySet<string> }): Promise<SaidBefore[]>
-  /** People can answer approvals and questions there: it shows an `AskCard` with its fields, and `ChannelEvent.fields` has what they typed. */
-  readonly takesCards?: boolean
+  /**
+   * People can answer approvals and questions there: it shows an `AskCard` with its fields, and `ChannelEvent.fields` has what they typed. `names`:
+   * it says only what waits for somebody, with a way to the Console.
+   */
+  readonly takesCards?: boolean | 'names'
+  /** The bot answers only in a chat with one person alone. A group that has added it is told so once. */
+  readonly isForOne?: boolean
   /** Shows the page that the bot has for this person. */
   showHome?(personId: string, page: HomePage): Promise<void>
   /**
@@ -235,6 +246,8 @@ export interface Channel {
    * program hears that it has arrived. `changed`: the line stands again, or is gone, and `about` says it.
    */
   listen?(hears: { take(read: Read): Promise<AtOnce | null>; changed(): void }, signal: AbortSignal): Promise<void>
+  /** Nobody wants the bot here any more: the chat program is to send no events of it, where it has heard from this program where they go. */
+  leave?(): Promise<void>
   /** Bytes of a file that somebody has sent. */
   file?(ref: string): Promise<Uint8Array>
   /** The name of the bot and of its tenant or workspace. Whoever asks learns whether the login still holds. */

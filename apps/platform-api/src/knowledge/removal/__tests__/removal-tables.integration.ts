@@ -50,6 +50,8 @@ const GOES = [
   'knowledge_sync_items',
   // that it is a thread somebody saved from a chat: where it is there (SRC-13)
   'knowledge_threads',
+  // which meeting it is, and who said that everybody in it knows (KNW-6)
+  'knowledge_meetings',
   // its paragraph under a quote, before and after a change
   'requirement_source_files',
   // a file marked as Standards: its rules, and what the checks said of each
@@ -69,7 +71,7 @@ const GOES = [
 ]
 
 /** What others quote of it: the row stays, its words go. */
-const CLEARED = ['requirement_sources', 'open_point_sides', 'spec_past_versions', 'demand_sections', 'knowledge_source_nodes', 'vendor_upgrade_findings', 'spec_held_texts']
+const CLEARED = ['requirement_sources', 'meeting_arrivals', 'open_point_sides', 'spec_past_versions', 'demand_sections', 'knowledge_source_nodes', 'vendor_upgrade_findings', 'spec_held_texts']
 
 /** Made from texts that the report reads: they change when a person changes those. */
 const FROM_REPORTED = [
@@ -94,7 +96,7 @@ const HOLDS_NONE: Record<string, string> = {
     join_requests role_requests org_directory_people org_directory_groups oauth_requests oauth_tokens org_domains org_guest_grants org_guest_settings org_guests org_identity_providers setup_handovers sign_in_attempts signing_keys source_sign_ins sso_break_glass_uses sso_saml_assertions
     user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
     spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups org_unit_people org_unit_rules studio_project_people studio_access_settings`,
-  'settings and names that people choose': `knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
+  'settings and names that people choose': `meeting_choices user_tours knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates old_spec_plans code_sorts old_systems organizations plans platform_settings design_standard_settings feedback_forms feedback_senders feedback_alarm_addresses repository_templates spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links plan_tickets plan_ticket_runs code_imports demand_lists workspaces spec_document_files old_system_publications old_system_publication_files
     spec_folders spec_folder_items spec_put_offs spec_alert_answers document_summaries spec_review_walks spec_review_passes project_places feature_place_states project_topic_checks knowledge_connection_tools publish_targets publish_projects spec_publications spec_code_owner_people`,
@@ -216,6 +218,11 @@ async function fileEverywhere(mark: string) {
   await sql`insert into knowledge_sync_items (org_id, source_id, external_id, run_id, action, state, item) values (${org}, ${source}, ${`original-${n}`}, ${run}, 'copy', 'skipped', ${{ name: `${mark} closure.md` }}::jsonb)`
   await sql`insert into knowledge_source_nodes (org_id, source_id, node_id, kind, name, url, listing) values (${org}, ${source}, ${`original-${n}`}, 'page', ${`${mark} closure`}, ${`https://docs.example.test/${mark}`}, ${run})`
 
+  await sql`insert into knowledge_meetings (id, org_id, source_id, external_id, ref, url, name, series, started_at, ended_at, agreed_at, outside_knew, brought_at)
+    values (gen_random_uuid(), ${org}, ${source}, ${`original-${n}`}, 'made-up', ${`https://meet.example.test/${mark}`}, ${`${mark} closure`}, ${`${mark} weekly`}, now(), now(), now(), false, now())`
+  // the list of the person whose copy it is
+  await sql`insert into meeting_arrivals (id, org_id, project_id, connection_id, user_id, external_id, ref, url, name, series, started_at, ended_at, state, is_private, file_id, found_at, changed_at)
+    select gen_random_uuid(), org_id, ${project}, connection_id, ${P.editor.userId}, ${`original-${n}`}, 'made-up', ${`https://meet.example.test/${mark}`}, ${`${mark} closure`}, ${`${mark} weekly`}, now(), now(), 'taken', true, ${file}, now(), now() from knowledge_sources where id = ${source}`
   await sql`insert into knowledge_threads (id, org_id, source_id, external_id, url, saved_at) values (gen_random_uuid(), ${org}, ${source}, ${`original-${n}`}, ${`https://chat.example.test/${mark}`}, now())`
   const doc = Bun.randomUUIDv7()
   const other = Bun.randomUUIDv7()
@@ -324,8 +331,8 @@ describe('a file whose words stand everywhere', () => {
     // the document of a person quotes it, as after a removal
     expect(await tablesWith(sentenceOf(mark).slice(0, 60))).toEqual(['spec_documents'])
     expect(await tablesWith(`${mark} deal`)).toEqual([])
-    // (of a thread that somebody saved, `knowledge_threads` has the link only: the next sync looks at it again)
-    expect((await tablesWith(mark)).filter((t) => !['knowledge_files', 'knowledge_versions', 'knowledge_sync_items', 'knowledge_source_nodes', 'knowledge_threads', 'spec_documents'].includes(t))).toEqual([])
+    // (of a thread that somebody saved, `knowledge_threads` has the link only: the next sync looks at it again; of a meeting its name, as here)
+    expect((await tablesWith(mark)).filter((t) => !['knowledge_files', 'knowledge_versions', 'knowledge_sync_items', 'knowledge_source_nodes', 'knowledge_threads', 'knowledge_meetings', 'meeting_arrivals', 'spec_documents'].includes(t))).toEqual([])
     for (const k of keys) expect(await w.deps.objectStore.head(k.bucket, k.key)).toBeNull()
     expect((await files(source)).map((f) => f.id)).toEqual([file])
     const [row] = (await w.t.admin`select status, refused_reason as reason, (select count(*)::int from knowledge_versions v where v.file_id = f.id) as versions from knowledge_files f where id = ${file}`) as Array<{ status: string; reason: string; versions: number }>
@@ -495,8 +502,9 @@ describe('what the report reads', () => {
     studio_map_decisions: 'kind entry_id decision digest digest_after',
     studio_store_versions: 'state area digest',
     // the name is made out of the first title, and is that of a folder
-    studio_texts: 'name',
-    studio_text_versions: 'sha256',
+    studio_texts: 'name owner_role audience',
+    studio_text_versions: 'sha256 state folder_sha256 notices source',
+    studio_text_files: 'path sha256',
     studio_registry_outside: 'address does card_address problem owner_role tags',
     studio_judges: 'name',
     studio_judge_versions: 'counts_as',

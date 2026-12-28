@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import i18next, { type i18n as I18n } from 'i18next'
-import { appStringsOptions, loadAppStrings, loadSpecsStrings, loadStudioStrings, resetAppStrings, type AppStringsSource } from '../app-strings'
+import { appStringsOptions, loadAppStrings, loadSpecsStrings, loadStudioStrings, resetAppStrings, withSpecsStrings, type AppStringsSource } from '../app-strings'
 
 const SHELL = { 'web.title': 'The shell' }
 const SPECS = { 'specs.home.title': 'Specs' }
@@ -64,11 +64,42 @@ describe('loadAppStrings', () => {
     expect(i18n.t('chat.send')).toBe('Send')
   })
 
+  test('a page of the area at another address waits for the strings, and is not there without them or without its code', async () => {
+    const i18n = await shellI18n()
+    let answer = () => {}
+    const slow: AppStringsSource = () => new Promise(resolve => { answer = () => resolve({ default: SPECS }) })
+    const strings = loadSpecsStrings(i18n, slow)
+    const seen: string[] = []
+    const page = withSpecsStrings(i18n, () => Promise.resolve({ default: 'the page' }))().then((module) => {
+      seen.push(module.default, i18n.t('specs.home.title'))
+    })
+    await Promise.resolve()
+    expect(seen).toEqual([])
+    answer()
+    await Promise.all([strings, page])
+    expect(seen).toEqual(['the page', 'Specs'])
+    expect(await withSpecsStrings(i18n, () => Promise.reject(new Error('no code')))().catch((error: Error) => error.message)).toBe('no code')
+    resetAppStrings()
+    const failing = loadSpecsStrings(i18n, () => Promise.reject(new Error('offline'))).catch(() => undefined)
+    expect(await withSpecsStrings(i18n, () => Promise.resolve('page'))().catch((error: Error) => error.message)).toBe('offline')
+    await failing
+  })
+
   test('the Studio area\'s strings are a set of their own too (STU-1)', async () => {
     const i18n = await shellI18n()
     const studio = counted(STUDIO)
     await Promise.all([loadStudioStrings(i18n, studio.source), loadStudioStrings(i18n, studio.source)])
     expect([studio.calls(), i18n.t('studio.home.title'), i18n.t('specs.home.title')]).toEqual([1, 'Studio', 'specs.home.title'])
+  })
+
+  test('strings that nobody waits for come in silence: a page that is being written in is not drawn anew', async () => {
+    const i18n = await shellI18n()
+    let added = 0
+    i18n.store.on('added', () => added++)
+    await loadSpecsStrings(i18n, counted(SPECS).source)
+    await loadAppStrings(i18n, counted(APP).source)
+    expect(added).toBe(0)
+    expect([i18n.t('specs.home.title'), i18n.t('chat.send')]).toEqual(['Specs', 'Send'])
   })
 
   test('the development server\'s empty set adds nothing', async () => {
@@ -99,6 +130,21 @@ describe('appStringsOptions', () => {
     expect([calls(), specs.calls(), studio.calls()]).toEqual([1, 1, 1])
     expect(added).toBe(3)
     expect([i18n.t('chat.send'), i18n.t('specs.home.title'), i18n.t('studio.home.title')]).toEqual(['Send', 'Specs', 'Studio'])
+  })
+
+  test('strings on their way when a key is missed draw the page again when they arrive', async () => {
+    let bring = (): void => undefined
+    const source: AppStringsSource = () => new Promise(done => { bring = () => done({ default: APP }) })
+    let instance: I18n | undefined
+    const i18n = await shellI18n(appStringsOptions(() => instance!, () => undefined, source, counted({}).source, counted({}).source))
+    instance = i18n
+    let added = 0
+    i18n.store.on('added', () => added++)
+    const ahead = loadAppStrings(i18n, source)
+    expect(i18n.t('chat.send')).toBe('chat.send')
+    bring()
+    await ahead
+    expect([added, i18n.t('chat.send')]).toEqual([1, 'Send'])
   })
 
   test('a key the shell has asks for nothing, and the page is drawn again when strings are added', async () => {

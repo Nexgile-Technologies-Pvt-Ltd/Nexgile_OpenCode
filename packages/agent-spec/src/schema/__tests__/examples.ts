@@ -140,6 +140,18 @@ export const everyStep: Step[] = [
   { kind: 'write-file', id: 'note', title: 'Write the note', name: 'Note', content: '# {{number}}\n\n{{free text}}', with: { number: '${steps.invoice.output.id}', text: '${steps.find.output.text}' }, as: 'md' },
   { kind: 'write-file', id: 'list', title: 'Write the list', name: 'Lines', rows: '${steps.invoice.output.lines}', columns: [{ field: 'article', heading: 'Article' }, { field: 'amount' }], as: 'csv' },
   { kind: 'code', id: 'tax', title: 'Compute the tax', connection: 'my-worker', function: 'computeTax', version: '1.2', with: { amount: '${steps.invoice.output.amount}' }, output: { type: 'string', format: 'decimal' }, retry: { attempts: 2, wait: '1s' }, timeout: '10s', on_failure: 'stop' },
+  {
+    kind: 'classify', id: 'about', title: 'What is it about?', of: { text: '${steps.find.output.text}' }, question: 'What does the customer want?',
+    classes: [{ id: 'order', title: 'Order', description: 'Wants to buy something.', examples: ['Please send 200 pieces.'] }, { id: 'other', title: 'Something else', description: 'Everything else.' }],
+    model: 'small', votes: 5, set_right: { cases: 200, of: digest, points: [{ said: 60, right: 41 }, { said: 95, right: 88 }] },
+    budget: { money: { amount: '0.02', currency: 'EUR' }, tokens: 20_000 }, retry: { attempts: 2, wait: '10s' }, timeout: '1m', on_failure: 'stop',
+  },
+  { kind: 'rank', id: 'first', title: 'What comes first?', items: '${steps.invoice.output.lines}', by: 'The dearest one first.', max: 100, model: 'small', at_once: 2, budget: { money: { amount: '0.10', currency: 'EUR' } } },
+  {
+    kind: 'improve', id: 'write', title: 'Write the letter', agent: 'writer', with: { letter: '${steps.find.output.text}' }, score: { judges: ['good-letter', 'polite'] }, good_from: '4.5', at_once: 2, max: 6, without_gain: 2,
+    budget: { money: { amount: '0.60', currency: 'EUR' } }, timeout: '5m', on_failure: 'continue',
+  },
+  { kind: 'improve', id: 'shorten', title: 'Make it short', agent: 'writer', score: { rule: 'letter-points', with: { text: '${output.text}' }, field: 'points' }, good_from: '100', at_once: 1, max: 3, budget: { money: { amount: '0.20', currency: 'EUR' } } },
   { kind: 'remember', id: 'keep-last', title: 'Keep how far this run came', name: 'last-letter', key: '${input.orderId}', set: { number: '${steps.invoice.output.amount}' }, only_if: '${kept.last-letter}', on_failure: 'stop' },
   { kind: 'remember', id: 'count', title: 'Count', name: 'count', add: 1 },
   { kind: 'remember', id: 'known', title: 'Was it here before?', name: 'seen', put: '${input.invoiceId}' },

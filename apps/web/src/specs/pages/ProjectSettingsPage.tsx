@@ -228,9 +228,9 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
     if (link.top < viewport.top || link.bottom > bottom) list.scrollBy({ top: (link.top + link.bottom - viewport.top - bottom) / 2 })
   }, [tab, testsOn, urgentOn, requestsOn, ticketsOn, programmesOn, figmaOn, publishingOn, areasOn, variantsOn])
 
-  if (tab === null) return first ? <ProjectLoading orgSlug={org.slug} /> : <NotFoundPage />
+  if (tab === null) return first ? <ProjectLoading orgSlug={org.slug} projectKey={project.key} /> : <NotFoundPage />
   if (!allowed.includes(tab)) return <NotFoundPage />
-  if (isAtConnect) return <ProjectLoading orgSlug={org.slug} />
+  if (isAtConnect) return <ProjectLoading orgSlug={org.slug} projectKey={project.key} />
   // the address of a part that is switched off for now: it is there, and nobody has to ask for access
   if (off[tab]) return <FeatureDisabledPage flag={off[tab]} />
 

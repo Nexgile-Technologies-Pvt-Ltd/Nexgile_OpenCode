@@ -3,7 +3,7 @@
  * What the settings give, only the settings and the sign-in service take away, or an administrator who says that the person has left.
  */
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
-import { findPeople, getPerson, getPersonInArea, giveRole, listAreaPeople, rolesOf, takeEveryRole, takeRole } from '@nexgile/agent-runtime/store'
+import { findPeople, forgetUsagePerson, getPerson, getPersonInArea, giveRole, listAreaPeople, rolesOf, takeEveryRole, takeRole } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller, PersonCaller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
@@ -135,6 +135,8 @@ export const peopleRoutes = [
         if (roles === 'last') throw new HttpError('conflict', 'This is the last administrator of the area. Give somebody else the role first.')
         if (roles.length === 0) throw new HttpError('not_found', 'This person has no role in the area.')
         for (const role of roles) await addAreaEvent(tx, runtime.clock, { type: 'role.taken', v: 1, actor, details: { person: params.person, role, hasLeft: true } })
+        // the reports of the use name them no more from this moment on
+        await forgetUsagePerson(tx, params.person, runtime.clock.now())
       })
       // the operators hear now for which agents nobody answers any more
       await runtime.identities.round(area)

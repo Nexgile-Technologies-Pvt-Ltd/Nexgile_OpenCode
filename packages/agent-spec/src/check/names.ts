@@ -1,13 +1,13 @@
 /** Names that one file uses and another one has to have, and calls that fit the kind of their connection. */
 import { CHAT_STEP } from '../chats/index.ts'
 import { closest } from '../expr/problem.ts'
-import { PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, type PackageTest, type PartName, type ProblemPath, type ReadCall, type ScriptLanguage, type Step, testedBy, workflowsOf } from '../schema/index.ts'
+import { agentOfStep, PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, type PackageTest, type PartName, type ProblemPath, type ReadCall, saidInTest, type ScriptLanguage, type Step, testedBy, workflowsOf } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
-type FilePart = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'skills' | 'templates' | ScriptLanguage
+type FilePart = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'skills' | 'templates' | 'judges' | ScriptLanguage
 
-const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill', templates: 'template', python: 'Python script', javascript: 'JavaScript script' }
+const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill', templates: 'template', judges: 'judge', python: 'Python script', javascript: 'JavaScript script' }
 const OF_TOOL = { read: 'reads', action: 'actions', rule: 'rules', object: 'objects' } as const
 
 const a = (word: string) => `${/^[aeio]/.test(word) ? 'an' : 'a'} ${word}`
@@ -91,6 +91,7 @@ export function checkNames(known: Known, add: Add): void {
     }
     agent.skills?.forEach((name, index) => file(from, ['skills', index], 'skills', name))
     agent.prompts?.forEach(({ read }, index) => file(from, ['prompts', index, 'read'], 'reads', read))
+    agent.write_files?.templates?.forEach(({ template }, index) => file(from, ['write_files', 'templates', index, 'template'], 'templates', template))
     agent.team?.helpers.forEach(({ agent: helper, hands_over }, index) => {
       file(from, ['team', 'helpers', index, 'agent'], 'agents', helper)
       hands_over?.forEach((name, at) => file(from, ['team', 'helpers', index, 'hands_over', at], 'objects', name))
@@ -111,7 +112,12 @@ export function checkNames(known: Known, add: Add): void {
     }
     for (const { step, path } of known.stepsOf(workflow)) {
       const used = usedBy(step)
-      if (used) file(from, [...path, step.kind], used.part, used.id)
+      if (used) file(from, [...path, used.field], used.part, used.id)
+      if (step.kind === 'classify' || step.kind === 'rank') inside(from, [...path, 'model'], 'models', step.model)
+      if (step.kind === 'improve') {
+        if ('rule' in step.score) file(from, [...path, 'score', 'rule'], 'rules', step.score.rule)
+        else step.score.judges.forEach((name, index) => file(from, [...path, 'score', 'judges', index], 'judges', name))
+      }
       if (step.kind === 'script') file(from, [...path, 'script'], step.language, step.script)
       if (step.kind === 'write-file' && step.template !== undefined) file(from, [...path, 'template'], 'templates', step.template)
       if (step.kind !== 'code') continue
@@ -125,6 +131,7 @@ export function checkNames(known: Known, add: Add): void {
   for (const [id, read] of Object.entries(pkg.reads)) {
     const from = filePath('reads', id)
     if (read.object !== undefined) file(from, ['object'], 'objects', read.object)
+    if ('question' in read.call) read.call.question.forEach((object, index) => file(from, ['call', 'question', index], 'objects', object))
     call(from, read.connection, read.call)
   }
 
@@ -187,7 +194,7 @@ export function checkNames(known: Known, add: Add): void {
     test.kept?.forEach(({ workflow }, index) => { if (workflow !== undefined) file(from, ['kept', index, 'workflow'], 'workflows', workflow) })
     test.expect.kept?.forEach(({ workflow }, index) => { if (workflow !== undefined) file(from, ['expect', 'kept', index, 'workflow'], 'workflows', workflow) })
     if (test.action !== undefined) file(from, ['action'], 'actions', test.action)
-    test.chat?.forEach(({ answer }, index) => answer?.sources?.forEach((source, at) => file(from, ['chat', index, 'answer', 'sources', at], 'reads', source.slice('read:'.length), 'read:')))
+    saidInTest(test).forEach(({ answer }, index) => answer?.sources?.forEach((source, at) => file(from, ['talk', index, 'answer', 'sources', at], 'reads', source.slice('read:'.length), 'read:')))
     const { systems, actions, output, kept, judge, judges, result, state } = test.expect
     systems?.forEach(({ read }, index) => file(from, ['expect', 'systems', index, 'read'], 'reads', read))
     actions?.forEach(({ action }, index) => file(from, ['expect', 'actions', index, 'action'], 'actions', action))
@@ -213,10 +220,17 @@ export function checkNames(known: Known, add: Add): void {
     }
     // a program among the judges says the same every time
     const isModel = judge !== undefined || judges?.every(({ check, judge: name }) => check === undefined && pkg.judges[name ?? '']?.check === undefined)
-    const isRead = test.chat?.some(({ answer }) => answer?.has || answer?.has_not || answer?.sources)
+    const isRead = saidInTest(test).some(({ answer }) => answer?.has || answer?.has_not || answer?.sources)
     if (isModel && !isRead && !systems && !actions && !output && !kept && result === undefined && state === undefined) {
       add({ code: 'TEST_ONLY_JUDGED', file: from, path: ['expect'], message: 'Only a model decides whether this test has passed.', fix: `Add to "expect" in ${from} what a business system shows at the end ("systems"), or which actions happened ("actions").` })
     }
+  }
+  for (const [id, wish] of Object.entries(pkg.wishes)) {
+    const from = filePath('wishes', id)
+    if ('agent' in wish.with) file(from, ['with', 'agent'], 'agents', wish.with.agent)
+    else file(from, ['with', 'workflow'], 'workflows', wish.with.workflow)
+    wish.must_not?.do?.forEach((action, index) => file(from, ['must_not', 'do', index], 'actions', action))
+    for (const name of Object.keys(wish.start ?? {})) inside(from, ['start', name], 'connections', name)
   }
 }
 
@@ -228,10 +242,10 @@ function checkAnswers(known: Known, from: string, test: PackageTest, add: Add): 
     const { kind, id: part } = testedBy(test)
     if (known.is(PARTS_ALONE[kind], part) === 'absent') return
     const asks = kind !== 'rule' || canDecide(known, part)
-    const only = test.chat ? CHAT_STEP : kind
+    const only = test.talk ? CHAT_STEP : kind
     test.answers.forEach(({ step }, index) => {
       if (!asks) say(index, `The rule "${part}" decides by itself and asks nobody.`, 'Take "answers" out.')
-      else if (step !== only) say(index, test.chat ? `Each answer of a conversation is one step, with the name "${only}", and there is no step "${step}".` : `The test is about the ${kind} "${part}" alone. It has one step, with the name "${only}", and no step "${step}".`, `Write "${only}" ${HERE}.`)
+      else if (step !== only) say(index, test.talk ? `Each answer of a conversation is one step, with the name "${only}", and there is no step "${step}".` : `The test is about the ${kind} "${part}" alone. It has one step, with the name "${only}", and no step "${step}".`, `Write "${only}" ${HERE}.`)
     })
     return
   }
@@ -257,16 +271,17 @@ const canDecide = (known: Known, id: string): boolean => known.rule(id)?.decided
 /** Whether a run can wait for a person at this step. An agent waits when one of its tools has to be approved, or for a rule that a person decides. An MCP server and an agent of another platform can ask something before they answer a read. */
 const canAsk = (known: Known, step: Step): boolean =>
   (step.kind === 'read' && ['mcp', 'a2a'].includes(known.connection(known.pkg.reads[step.read]?.connection ?? '')?.kind ?? '')) ||
-  step.kind === 'ask' || step.kind === 'action' || step.kind === 'agent' || (step.kind === 'rule' && (canDecide(known, step.rule) || known.is('rules', step.rule) === 'absent'))
+  step.kind === 'ask' || step.kind === 'action' || agentOfStep(step) !== null || (step.kind === 'rule' && (canDecide(known, step.rule) || known.is('rules', step.rule) === 'absent'))
 
-/** What a step uses by its name. Its field is called like its kind. */
-export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'actions' | 'workflows'; id: string } | null {
+/** What does the work of a step, by its name. */
+export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'actions' | 'workflows'; id: string; field: string } | null {
   switch (step.kind) {
-    case 'agent': return { part: 'agents', id: step.agent }
-    case 'read': return { part: 'reads', id: step.read }
-    case 'rule': return { part: 'rules', id: step.rule }
-    case 'action': return { part: 'actions', id: step.action }
-    case 'workflow': return { part: 'workflows', id: step.workflow }
+    case 'agent':
+    case 'improve': return { part: 'agents', id: step.agent, field: 'agent' }
+    case 'read': return { part: 'reads', id: step.read, field: 'read' }
+    case 'rule': return { part: 'rules', id: step.rule, field: 'rule' }
+    case 'action': return { part: 'actions', id: step.action, field: 'action' }
+    case 'workflow': return { part: 'workflows', id: step.workflow, field: 'workflow' }
     default: return null
   }
 }
@@ -281,7 +296,7 @@ function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if ('facts' in call) return ['documents']
   if ('action' in call) return ['app']
   if ('change' in call) return ['servicenow']
-  if ('query' in call) return ['sql']
+  if ('query' in call || 'question' in call) return ['sql']
   return ['sql', 'servicenow']
 }
 
@@ -289,7 +304,7 @@ const CALL_OF: Record<ConnectionKind, string> = {
   http: '"method" and "path"',
   mcp: '"tool" and "digest", or for a read also "resource", or "prompt" and "digest"',
   a2a: '"skill" and "digest", with "message" or "data",',
-  sql: '"table" with "columns", or "query"',
+  sql: '"table" with "columns", "query" or "question"',
   sharepoint: '"search"',
   servicenow: '"table" with "columns" for a read, or with "change" and "values" for an action,',
   worker: '"function" and "version"',

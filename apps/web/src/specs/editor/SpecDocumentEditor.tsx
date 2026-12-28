@@ -48,7 +48,7 @@ import { DocumentToolbar, SelectionMenu, type MenuPlace } from './DocumentAction
 import { useClosedAlert } from './closed-alerts'
 import { useDocumentAlerts } from './DocumentAlerts'
 import { DocumentPageBar, type DocumentBar } from './DocumentPageBar'
-import { SelectionBar } from './SelectionBar'
+import { placeOfSelection, SelectionBar } from './SelectionBar'
 import { SlashMenu } from './SlashMenu'
 import { TextMenu } from './TextMenu'
 import { useNewScreens } from '../hooks/useNewScreens'
@@ -450,7 +450,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const besideText = (
     <>
       {isProjectDocKind(documentInfo.kind) && <SteeringPromptNotice editor={editor} />}
-      {isProjectDocKind(documentInfo.kind) && !outside && orgSlug && projectKey && <GoalsChangedNotice goals={goals} orgSlug={orgSlug} projectKey={projectKey} />}
+      {isProjectDocKind(documentInfo.kind) && !outside && orgSlug && projectKey && <GoalsChangedNotice goals={goals} orgSlug={orgSlug} projectKey={projectKey} mayDecide={allowed.includes('document.edit')} />}
       {orgSlug && !shared && documentInfo.kind === 'tasks' && specId && <WorkItemsInDocument ctx={ctx} editor={editor} orgSlug={orgSlug} />}
     </>
   )
@@ -933,16 +933,9 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
     if (!editor) return
     let had = false
     let shown = false
-    const putMenu = (to: number) => {
+    const putMenu = () => {
       shown = true
-      const box = area.current?.getBoundingClientRect()
-      try {
-        const end = editor.view.coordsAtPos(to)
-        const firstLine = editor.view.coordsAtPos(editor.state.selection.from)
-        if (box) setPlace({ top: end.bottom - box.top + 6, left: Math.max(0, Math.min(end.left - box.left, box.width - 200)), firstLine: firstLine.top - box.top })
-      } catch {
-        setPlace({ top: 0, left: 0 })
-      }
+      if (area.current) setPlace(placeOfSelection(editor, area.current) ?? { top: 0, left: 0 })
     }
     const hideMenu = () => {
       shown = false
@@ -960,7 +953,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
       }
       had = true
       onSelection({ from, to, text: editor.state.doc.textBetween(from, to, '\n', ' ').slice(0, SELECTION_TEXT_MAX) })
-      putMenu(to)
+      putMenu()
     }
     // the menu lies on the text: it goes while the person writes elsewhere, such as the comment on these words, and comes back with the caret
     const elsewhere = (event: FocusEvent) => {
@@ -971,7 +964,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
     // what loads later (the marks behind the rules, a picture) moves the selected text, such as the suggestion that a
     // link opens: the menu goes with it, below the words and not on them
     const moved = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
-      if (shown && !editor.isDestroyed) putMenu(editor.state.selection.to)
+      if (shown && !editor.isDestroyed) putMenu()
     })
     if (area.current) moved?.observe(area.current)
     editor.on('selectionUpdate', read)

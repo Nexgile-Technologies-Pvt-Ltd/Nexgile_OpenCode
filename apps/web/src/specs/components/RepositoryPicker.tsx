@@ -26,6 +26,7 @@ import { SettingsTable, type SettingsColumn } from '../../settings/components/Se
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useShellSearch } from '../../shell/router'
 import { relayProblem } from '../../shell/relay-state'
 import { placeOf, repositoryChoices } from '../../shell/repository-choices'
 import { formatList } from '../../format'
@@ -39,7 +40,7 @@ import { useCodeReads } from '../code/use-code-reads'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { useStaysInSight } from '../hooks/useStaysInSight'
-import { orgGitSettingsPath } from '../paths'
+import { isForOldSystem, oldSystemPath, orgGitSettingsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { NewRepository } from '../new-repository/NewRepository'
@@ -52,6 +53,7 @@ import { RepositoryFolders } from './ConnectedRepositories'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
 import { ProjectEmpty } from './ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from './ProjectSettingsParts'
+import { SPECS_LINK_WRAP } from './specs-styles'
 
 /** 100 a page. */
 export const REPOSITORY_PAGES_MAX = 10
@@ -259,6 +261,8 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   const withCodePage = useMemo(() => connected.items.filter(r => r.provider !== 'import' || isUploadedCode(r)), [connected.items])
   const connectedIds = useMemo(() => new Set(connected.items.map(r => r.gitRepositoryId)), [connected.items])
   const noInstallation = choices.status === 'ready' && choices.installations === 0
+  // who came from "What the old system does" for its code finds the way back beside what was connected
+  const goOn = isForOldSystem(useShellSearch()) && <ShellLink href={oldSystemPath(org.slug, project.key)} className={`w-fit ${SPECS_LINK_WRAP}`} data-old-system-go-on="">{t('specs.oldSystem.first.goOn')}</ShellLink>
 
   return (
     <div ref={pageRef} className="flex min-w-0 flex-col gap-5" data-repositories-settings="">
@@ -327,7 +331,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
       {connectedName && (
         // the sections of a connected repository come in above it, one after the other
         <div ref={connectedRef}>
-          <Notice tone="info">{t('specs.project.repositories.connected', { name: connectedName })}</Notice>
+          <Notice tone="info">{t('specs.project.repositories.connected', { name: connectedName })} {goOn}</Notice>
         </div>
       )}
       {/* DFT-6: whether somebody should be told when it and the documents say different things */}
@@ -345,6 +349,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
         />
       )}
       <UploadedCode orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} onChanged={() => void connectedList.refresh()} />
+      {connected.items.some(isUploadedCode) && goOn}
       <DatabaseImports orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} onChanged={() => void connectedList.refresh()} />
       {disconnecting && (
         <ConfirmDialog

@@ -1,0 +1,7 @@
+models:
+  main:
+    description: Writes the answers.
+  small:
+    description: Decides and ranks. A small and fast one is enough.
+  judge:
+    description: Scores the answers. Another model than the one that writes them.

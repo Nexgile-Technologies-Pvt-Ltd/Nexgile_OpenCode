@@ -4,7 +4,8 @@
  */
 import { MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { type Asker, BASE_ID, type BaseRefusal, BaseRefused, type BaseView, EVERY_AGENT, type FoundInBase, type GivenDocument, giverOf, type HowItSearches, type Looked as LookedFor, mayMake, MOST_IN_A_CHANGE, whyNotRead } from '@nexgile/agent-runtime/knowledge-bases'
-import { baseCondition, changedSettings } from '@nexgile/agent-runtime/search'
+import { dayOf } from '@nexgile/agent-runtime/ledger'
+import { baseCondition, changedSettings, fixedConditions } from '@nexgile/agent-runtime/search'
 import type { BaseDocumentRow, ChangeRow, FileRow, MadeBy, SearchSettings, VersionRow } from '@nexgile/agent-runtime/store'
 import { valuesOf } from '@nexgile/agent-spec/documents'
 import { KIND_WORDS, typesOfWord } from '@nexgile/agent-spec/file-kinds'
@@ -12,7 +13,7 @@ import { DocumentFieldsSchema, SEARCH_WAYS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
-import { Day, Id, Name, reason, RoleName, Search, Time } from '../http/fields.ts'
+import { Day, Id, Name, Question, reason, RoleName, Search, Time } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { GivenFile, savedAs, viewOfFile } from '../inbox/given-file.ts'
 import { rolesOf, seesAllRuns } from '../runs/may-see.ts'
@@ -22,10 +23,10 @@ import { namesIn, personOf } from './people.ts'
 
 const CODES: Record<BaseRefusal, HttpErrorCode> = {
   not_there: 'not_found', not_allowed: 'forbidden', exists: 'conflict', too_many: 'too_many', too_many_files: 'too_many', in_use: 'conflict', bad_file: 'bad_request', file_too_large: 'too_large', twice: 'bad_request',
-  not_waiting: 'conflict', is_gone: 'conflict', no_difference: 'conflict', bad_day: 'bad_request', bad_settings: 'bad_request', changed: 'conflict',
+  not_waiting: 'conflict', is_gone: 'conflict', no_difference: 'conflict', bad_day: 'bad_request', bad_settings: 'bad_request', changed: 'conflict', bad_question: 'bad_request', too_many_questions: 'too_many', nothing_to_measure: 'conflict',
 }
 /** What the desk refuses, as an answer of this program. `reason` says to programs what it was. */
-async function asked<T>(work: Promise<T>): Promise<T> {
+export async function asked<T>(work: Promise<T>): Promise<T> {
   try {
     return await work
   } catch (error) {
@@ -41,10 +42,10 @@ export function askerOf(caller: Caller, area: string): Asker {
 }
 
 const BASES = '/api/v1/areas/:area/knowledge-bases'
-const ONE = `${BASES}/:base`
-const who = { kind: 'any_role' } as const
-const feature = 'knowledge' as const
-const BasePath = z.object({ area: z.string(), base: z.string() })
+export const ONE = `${BASES}/:base`
+export const who = { kind: 'any_role' } as const
+export const feature = 'knowledge' as const
+export const BasePath = z.object({ area: z.string(), base: z.string() })
 const BYTES = { type: 'application/octet-stream', max: MOST_OF_A_FILE }
 /** Texts of a change stand in its body. Whoever has more sends them as files. */
 const MOST_IN_A_BODY = 8 * 1024 * 1024
@@ -82,7 +83,7 @@ const ChangedBase = z
   .partial()
   .refine(({ seen: _, ...all }) => Object.values(all).some((value) => value !== undefined), 'says nothing that shall change')
 
-const Maker = z.object({ kind: z.enum(['person', 'access_key', 'system']), id: z.string(), /** Null: it was no person, or nobody knows them here any more. */ name: z.string().nullable() })
+export const Maker = z.object({ kind: z.enum(['person', 'access_key', 'system']), id: z.string(), /** Null: it was no person, or nobody knows them here any more. */ name: z.string().nullable() })
 const May = z.object({ search: z.boolean(), change: z.boolean(), set: z.boolean(), give: z.boolean(), approve: z.boolean() })
 const Base = z.object({
   id: z.string(),
@@ -108,6 +109,8 @@ const Base = z.object({
   waiting: z.int(),
   /** Documents that nobody could read. */
   unreadable: z.int(),
+  /** For whoever changes documents: with its last change, fewer of its known questions find their right part. Null: as many or more do, nobody has measured it, or the caller does not change documents. */
+  worse: z.object({ /** Of the measurement. */ number: z.int(), version: z.int(), lost: z.int(), won: z.int() }).nullable(),
   /** What the caller may do with it. */
   may: May,
   /** The agents and workflows that search in it, for whoever looks after the base or sees the whole area. */
@@ -120,7 +123,7 @@ const Base = z.object({
   seen: z.string(),
 })
 /** How a base is searched. What each of them does stands in docs/agents/knowledge-bases.md. */
-const Searching = z.object({
+export const Searching = z.object({
   by: z.enum(SEARCH_WAYS),
   meaning: z.number(),
   limit: z.int(),
@@ -150,7 +153,9 @@ const HowSearched = z.object({
   seen: z.string(),
 })
 const Found = z.object({
-  document: z.object({ name: z.string(), title: z.string(), address: z.string().nullable(), version: z.int() }),
+  document: z.object({ name: z.string(), title: z.string(), address: z.string().nullable(), version: z.int(), /** When this version came. Null: the base does not keep it any more. */ at: Time.nullable() }),
+  /** Of the part in its document, from 1. */
+  number: z.int(),
   place: z.string(),
   /** It comes from outside. */
   text: z.string(),
@@ -164,6 +169,10 @@ const Found = z.object({
   likeness: z.number().nullable(),
   /** Names of other documents that say the same. */
   alsoIn: z.array(z.string()),
+  /** The words of the question that stand in it, in some form. */
+  words: z.array(z.string()),
+  /** What somebody has said of this part for this question. Null: nothing, or the caller does not change documents. */
+  is: z.enum(['right', 'wrong']).nullable(),
 })
 const NamedDocument = z.object({ name: z.string(), title: z.string(), what: z.enum(['added', 'changed', 'removed']) })
 const Version = z.object({
@@ -236,24 +245,24 @@ const Document = z.object({
 })
 
 /** "Rückgabe" from a Mac has other bytes than from Windows, and is the same document. */
-const DocumentName = z.string().normalize('NFC').trim().min(1).max(500).regex(/^[^\p{Cc}\p{Cs}]*$/u, 'has signs in it that nobody can see')
+export const DocumentName = z.string().normalize('NFC').trim().min(1).max(500).regex(/^[^\p{Cc}\p{Cs}]*$/u, 'has signs in it that nobody can see')
 const Title = Name
 const Address = z.url({ protocol: /^https?$/, error: 'is not the address of a page: https://intranet.example.com/rules' }).max(2000)
 const ChangedOn = z.iso.datetime({ offset: true, error: 'is not a time such as 2027-01-31T08:00:00Z' }).transform((text) => new Date(text)).refine((at) => at.getUTCFullYear() >= 1 && at.getUTCFullYear() <= 9999, 'is not a time such as 2027-01-31T08:00:00Z')
 const Reader = z.string().max(300).regex(/^(role:[a-z][a-z0-9-]{0,63}|person:[^\p{Cc}\p{Cs}]{1,200})$/u, 'is not a reader: role:hr, or person: and the id of a person')
 const Readers = z.array(Reader).min(1, 'names nobody. Say null or "all" when whoever searches in the base may read it').max(200).transform((all) => [...new Set(all)])
 const Fields = DocumentFieldsSchema.transform((fields) => Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, valuesOf(value) ?? []])))
-const VersionNumber = z.coerce.number().int().min(1).max(2_147_483_647)
-const limit = (usual: number, most: number) => z.coerce.number().int().min(1).max(most).default(usual)
+export const VersionNumber = z.coerce.number().int().min(1).max(2_147_483_647)
+export const limit = (usual: number, most: number) => z.coerce.number().int().min(1).max(most).default(usual)
 /** So many seconds the answer waits for the end of the reading. Most documents are read in one. */
 const wait = z.coerce.number().int().min(0).max(30).default(10)
 const note = z.string().trim().max(2000).nullable().default(null).transform((text) => text || null)
 
-type Context = Pick<RouteContext<{ area: string; base: string }>, 'runtime' | 'area' | 'caller' | 'params'>
-const at = ({ area, caller, params: { base } }: Context) => [area, askerOf(caller, area), base] as const
+export type Context = Pick<RouteContext<{ area: string; base: string }>, 'runtime' | 'area' | 'caller' | 'params'>
+export const at = ({ area, caller, params: { base } }: Context) => [area, askerOf(caller, area), base] as const
 
 /** Makers with the names of the people among them. */
-async function makersIn(runtime: Runtime, area: string, all: ReadonlyArray<MadeBy | null>): Promise<(one: MadeBy) => z.input<typeof Maker>> {
+export async function makersIn(runtime: Runtime, area: string, all: ReadonlyArray<MadeBy | null>): Promise<(one: MadeBy) => z.input<typeof Maker>> {
   const names = await namesIn(runtime, area, all.flatMap((one) => (one?.kind === 'person' ? [one.id] : [])))
   return ({ kind, id }) => ({ kind, id, name: (kind === 'person' && names.get(id)) || null })
 }
@@ -286,9 +295,9 @@ async function versionsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, 
 const documentOf = ({ name, title, about, parts, words, readers }: BaseDocumentRow, seesReaders: boolean): z.input<typeof Document> => ({
   name, title, address: about.address, changedOn: about.changedAt, version: Number(about.version), type: about.type, bytes: about.bytes, parts, words, notes: about.notes, noticed: about.noticed, isInPart: about.isInPart, fields: about.fields, said: Object.keys(about.set), ...(seesReaders && { readers }),
 })
-const foundOf = ({ document: { name, title, address, version }, ...part }: FoundInBase): z.input<typeof Found> => ({ document: { name, title, address, version: Number(version) }, ...part })
+const foundOf = ({ document: { name, title, address, version, at: cameAt }, ...part }: FoundInBase): z.input<typeof Found> => ({ document: { name, title, address, version: Number(version), at: cameAt }, ...part })
 /** What is left out stays as it is, and so does what was sent without a value. */
-const named = (changed: { [Name in keyof SearchSettings]?: SearchSettings[Name] | undefined }): Partial<SearchSettings> => Object.fromEntries(Object.entries(changed).filter(([, value]) => value !== undefined))
+export const named = (changed: { [Name in keyof SearchSettings]?: SearchSettings[Name] | undefined }): Partial<SearchSettings> => Object.fromEntries(Object.entries(changed).filter(([, value]) => value !== undefined))
 async function howOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, { rebuild, ...how }: HowItSearches): Promise<z.input<typeof HowSearched>> {
   const maker = await makersIn(runtime, area, [rebuild?.madeBy ?? null])
   return { ...how, rebuild: rebuild && { settings: rebuild.settings, by: maker(rebuild.madeBy), at: rebuild.madeAt, documents: rebuild.documents, read: rebuild.read, waiting: rebuild.waiting } }
@@ -825,10 +834,10 @@ export const knowledgeBaseRoutes = [
     path: `${ONE}/search`,
     who,
     feature,
-    summary: 'What an agent would find in the knowledge base with these words, and only what the caller may read. For the owner, the editors and those who search in it.',
+    summary: 'What an agent would find in the knowledge base with these words, and only what the caller may read. For the owner, the editors and those who search in it. The owner and an administrator can also see what another person finds; the record of the area says that they did.',
     params: BasePath,
     body: z.strictObject({
-      question: Search,
+      question: Question,
       /** Left out: as the settings of the base say it. For a base from before there were any, by both. */
       by: z.enum(SEARCH_WAYS).optional(),
       /** Left out: as the settings say it. */
@@ -836,12 +845,24 @@ export const knowledgeBaseRoutes = [
       version: z.int().min(1).max(2_147_483_647).optional(),
       /** Other settings for this one search, for whoever may change the base. Nothing is kept. Another length of the parts cannot be tried. */
       tries: changedSettings.optional(),
+      /** What somebody else finds: `{"person": "<id>"}`, for the owner and an administrator. `nobody`: an agent that works for no person, which finds what everybody in the base may read. */
+      as: z.union([z.literal('nobody'), z.strictObject({ person: Id })], { error: 'is not "nobody", and no person such as {"person": "<id>"}' }).optional(),
+      /** Only documents that fit, beside the conditions of the settings: as the read of a package has them. */
+      where: changedSettings.shape.where.optional(),
+      /** As somebody searches who decides with it: each document gives its best part first, and no model writes a draft. */
+      isForDecision: z.boolean().default(false),
     }),
     answer: z.object({
       version: z.int(),
+      /** Whoever it was that was searched for may not search in this base at all. */
+      mayNot: z.boolean(),
+      /** The number of the known question with these words. Null: there is none, or the caller does not change documents. */
+      known: z.string().nullable(),
       parts: z.array(Found),
       /** There is more than this. */
       more: z.boolean(),
+      /** For a decision, no agent gets a text of this version, because the owner of the base has not approved it, or not for this day. */
+      isHeld: z.boolean(),
       /** The best of those that lie under the lowest score, and how many there are. No agent gets them. */
       under: z.array(Found),
       underCount: z.int(),
@@ -861,9 +882,10 @@ export const knowledgeBaseRoutes = [
     }),
     errors: ['conflict'],
     async handle(ctx) {
-      const { version, by, limit: most, tries, question } = ctx.body
+      const { version, by, limit: most, tries, question, as, where, isForDecision } = ctx.body
       const { without, parts, under, alike, ...found } = await asked(ctx.runtime.searching.search(...at(ctx), {
-        question, signal: ctx.request.signal, ...(by !== undefined && { by }), ...(most !== undefined && { limit: most }), ...(version !== undefined && { version }), ...(tries && { tries: named(tries) }),
+        question, signal: ctx.request.signal, ...(by !== undefined && { by }), ...(most !== undefined && { limit: most }), ...(version !== undefined && { version }), ...(tries && { tries: named(tries) }), ...(as !== undefined && { as }), isForDecision,
+        ...(where && { where: fixedConditions(where, dayOf(ctx.runtime.clock.now(), timeZoneOf(ctx.runtime, ctx.area))) }),
       }))
       return { ...found, withoutMeaning: without, parts: parts.map(foundOf), under: under.map(foundOf), alike: alike.map(foundOf) }
     },

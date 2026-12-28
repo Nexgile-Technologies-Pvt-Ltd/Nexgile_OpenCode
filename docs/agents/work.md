@@ -48,6 +48,10 @@ Above stands what **waits for the person**, or for one of their roles: approvals
 
 A message to an agent is no case. A request that comes from a conversation leads back to that conversation.
 
+## About me
+
+In an area with the part [`memory`](memory.md#what-is-kept-about-me), everybody finds here what agents remember about them from earlier cases. They put an entry right, delete it, delete all of it, or save it as a file.
+
 ## Name, colour and sign
 
 An area can give these pages the look of the company. Without any of it they have the name of the area, its first letter and the colour of the Console.
@@ -90,6 +94,7 @@ A page of your own can do the same with the same routes ([runtime-openapi.json](
 | `GET /areas/<area>/conversations?search=` | the own conversations, and where the words stand in them (`excerpt`) |
 | `GET /areas/<area>/starts` | the forms for this person |
 | `GET /areas/<area>/runs?own=cases` | the cases in their name |
+| `GET /areas/<area>/my-memory` | what agents remember about the person. The routes below it correct, delete and save it |
 | `GET /areas/<area>/inbox` | what waits for them. `isTalk` says that it comes from a conversation |
 | `GET /areas/<area>/runs/<run>` | one case. `conversation` is the conversation of the caller to which it belongs |
 

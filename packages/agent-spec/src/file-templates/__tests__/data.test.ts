@@ -21,10 +21,10 @@ describe('the check', () => {
   })
 
   test.each([
-    ['{{nummer}}', 'unknown_name: {{nummer}}: the step gives no "nummer". Do you mean "number"? There are "number", "due", "owner", "lines", "tags", "extra", "isLate", "letter", "total", "any".'],
-    ['{{owner.mail}}', 'unknown_name: {{owner.mail}}: the step gives no "mail". There are "name", "phone".'],
-    ['{{number.x}}', 'unknown_name: {{number.x}}: the step gives no "x". There is a text, without names in it.'],
-    ['{{part}}', 'unknown_name: {{part}}: the step gives no "part". There are "number", "due", "owner", "lines", "tags", "extra", "isLate", "letter", "total", "any".'],
+    ['{{nummer}}', 'unknown_name: {{nummer}}: the data have no "nummer". Do you mean "number"? There are "number", "due", "owner", "lines", "tags", "extra", "isLate", "letter", "total", "any".'],
+    ['{{owner.mail}}', 'unknown_name: {{owner.mail}}: the data have no "mail". There are "name", "phone".'],
+    ['{{number.x}}', 'unknown_name: {{number.x}}: the data have no "x". There is a text, without names in it.'],
+    ['{{part}}', 'unknown_name: {{part}}: the data have no "part". There are "number", "due", "owner", "lines", "tags", "extra", "isLate", "letter", "total", "any".'],
     ['{{lines}}', 'wrong_kind: {{lines}} is a list, and a place holds one value. Write {{#lines}} before what is there for each entry, and {{/lines}} behind it.'],
     ['{{#owner}}{{owner}}{{/owner}}', 'wrong_kind: {{owner}} holds several values: "name", "phone". Write one of them, such as {{owner.name}}.'],
     ['{{#lines}}{{.}}{{/lines}}', 'wrong_kind: {{.}} holds several values: "part", "due", "number". Write one of them, such as {{part}}.'],

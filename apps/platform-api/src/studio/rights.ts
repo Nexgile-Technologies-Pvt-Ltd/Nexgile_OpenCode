@@ -16,13 +16,13 @@ import { reaches } from './access/store.ts'
 import { textList } from './lists.ts'
 
 /** What an approver does (`STUDIO_APPROVER_ACTIONS`). */
-export type ApproverAction = 'studio.entry.approve' | 'studio.release.approve' | 'studio.store.approve'
+export type ApproverAction = 'studio.entry.approve' | 'studio.release.approve' | 'studio.store.approve' | 'studio.skill.approve'
 
 /** Which rows of `memberships m` have the right to approve this: `memberAllows` as a condition of a query. */
 export const approves = (tx: OrgTx, action: ApproverAction) => tx.fragment`(m.role = any(${textList(tx, POLICY[action] as readonly string[])}) or m.studio_approver)`
 
 /** The same for one project: in one that only some people see, the approvers among them (ORG-1). */
-export const approvesIn = (tx: OrgTx, projectId: string, action: Exclude<ApproverAction, 'studio.store.approve'>) => tx.fragment`(${approves(tx, action)} and ${reaches(tx, projectId, 'release')})`
+export const approvesIn = (tx: OrgTx, projectId: string, action: Exclude<ApproverAction, 'studio.store.approve' | 'studio.skill.approve'>) => tx.fragment`(${approves(tx, action)} and ${reaches(tx, projectId, 'release')})`
 
 /** The actions of Studio that this member has in the space, in the order of `STUDIO_ACTIONS`. */
 export function studioActionsOf(member: Standing, personal: boolean): StudioAction[] {

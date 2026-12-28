@@ -1,0 +1,184 @@
+/** Agents of other platforms ask ours (OPN-4), without a database: how a request is read, what a message means for a workflow, and what its card says. */
+import { describe, expect, test } from 'bun:test'
+import { readCard } from '@nexgile/agent-spec/a2a'
+import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
+import { readPackage } from '@nexgile/agent-spec/files'
+import type { AgentPackage, ObjectData } from '@nexgile/agent-spec/schema'
+import { cardOf, fieldForText, FORM_EXTENSION, sampleInput } from '../asked/card.ts'
+import { meantBy, saidIn } from '../asked/input.ts'
+import { AskedError, assertVersion, type Part, readRequest } from '../asked/protocol.ts'
+
+/** What is refused, as the caller reads it: each field with its words. */
+function refused(work: () => unknown): { code: string; fields: Record<string, string> } {
+  try {
+    work()
+  } catch (error) {
+    if (error instanceof AskedError) return { code: error.code, fields: Object.fromEntries((error.more.violations ?? []).map(({ field, description }) => [field, description])) }
+    throw error
+  }
+  throw new Error('It was taken.')
+}
+
+describe('a request', () => {
+  const message = { messageId: 'm-1', role: 'ROLE_USER', parts: [{ text: 'Hello' }] }
+
+  test('is read with the names of the document and with those of its file', () => {
+    expect(readRequest('SendMessage', { message: { message_id: 'm-1', context_id: 'c-1', role: 'ROLE_USER', parts: [{ text: 'Hello', media_type: 'text/plain' }] }, configuration: { return_immediately: true, history_length: 0 } }))
+      .toEqual({ message: { messageId: 'm-1', contextId: 'c-1', role: 'ROLE_USER', parts: [{ text: 'Hello', mediaType: 'text/plain' }] }, configuration: { returnImmediately: true, historyLength: 0 } })
+  })
+  test('can hold more than this Runtime knows, and an empty text is no value', () => {
+    expect(readRequest('SendMessage', { message: { ...message, taskId: '', contextId: null, extensions: ['x'] }, tenant: 'x' })).toEqual({ message } as never)
+    expect(readRequest('ListTasks', { pageSize: '20', includeArtifacts: 'true', status: '' })).toEqual({ pageSize: 20, includeArtifacts: true })
+  })
+  test('that does not fit names each field', () => {
+    expect(refused(() => readRequest('SendMessage', {}))).toEqual({ code: 'INVALID_PARAMS', fields: { message: 'is missing' } })
+    expect(refused(() => readRequest('SendMessage', [])).fields).toEqual({ params: 'is not an object' })
+    expect(refused(() => readRequest('SendMessage', { message: { messageId: 7, role: 'user', parts: [] }, configuration: 'x' })).fields).toEqual({
+      'message.messageId': 'is not a text', 'message.role': 'is not ROLE_USER', 'message.parts': 'is empty', configuration: 'is not an object',
+    })
+    expect(refused(() => readRequest('ListTasks', { pageSize: 1.5, status: 'DONE', statusTimestampAfter: 'yesterday', includeArtifacts: 'x' })).fields).toMatchObject({
+      pageSize: 'is not a whole number', statusTimestampAfter: 'is not a time such as 2027-01-15T10:00:00.000Z', includeArtifacts: 'is not true or false',
+    })
+  })
+  test.each<[string, unknown, string]>([
+    ['nothing', {}, 'holds none of text, raw, url and data'],
+    ['two things', { text: 'a', url: 'https://a.test' }, 'holds text and url, and only one of them is possible'],
+  ])('with a part that holds %s is refused', (_, part, words) => {
+    expect(refused(() => readRequest('SendMessage', { message: { ...message, parts: [part] } })).fields).toEqual({ 'message.parts[0]': words })
+  })
+  test('can hold nothing as data, and an empty text', () => {
+    expect(readRequest('SendMessage', { message: { ...message, parts: [{ data: null }, { text: '' }] } }).message.parts).toEqual([{ data: null }, { text: '' }])
+  })
+  test('with bytes that are no base64 is refused', () => {
+    expect(refused(() => readRequest('SendMessage', { message: { ...message, parts: [{ raw: 'ä b' }] } })).fields).toEqual({ 'message.parts[0].raw': 'is not base64' })
+  })
+
+  test('names its version in a header or in its address, and is 0.3 without one', () => {
+    const asked = (header: string | null, search = '') => () => assertVersion(new Request(`http://a.test/a2a/finance/x${search}`, { headers: header === null ? {} : { 'a2a-version': header } }))
+    for (const one of [asked('1.0'), asked('1.0.3'), asked(null, '?A2A-Version=1.0')]) expect(one).not.toThrow()
+    for (const one of [asked(null), asked(''), asked('0.3'), asked('1.1'), asked('2.0'), asked('1'), asked('1.0; x')]) expect(refused(one).code).toBe('VERSION_NOT_SUPPORTED')
+  })
+})
+
+const FORM: ObjectData = {
+  type: 'object',
+  properties: {
+    order: { type: 'string', description: 'As on the bill' }, pieces: { type: 'integer', minimum: 1 }, photo: { type: 'string', format: 'file', types: ['image/png'] }, bills: { type: 'array', items: { type: 'string', format: 'file' } },
+  },
+  required: ['order'],
+}
+const NOTE: ObjectData = { type: 'object', properties: { note: { type: 'string' } } }
+
+describe('a message to a workflow', () => {
+  const meant = (parts: Part[], form = FORM, takesFiles = true) => meantBy({ parts }, form, { takesFiles })
+  const raw = Buffer.from('ÿþ?').toString('base64')
+
+  test('is its data, also from several parts and from a text in JSON', () => {
+    expect(meant([{ data: { order: 'A-1' } }, { data: { pieces: 2 } }]).input).toEqual({ order: 'A-1', pieces: 2 })
+    expect(meant([{ text: ' {"order": "A-1"}' }]).input).toEqual({ order: 'A-1' })
+    expect(meant([{ data: { order: 'A-1' }, mediaType: 'application/vnd.shop+json; charset=utf-8' }]).input).toEqual({ order: 'A-1' })
+    // the same value twice says nothing new
+    expect(meant([{ data: { order: 'A-1' } }, { data: { order: 'A-1' } }]).input).toEqual({ order: 'A-1' })
+  })
+  test('is a text, for the one field that it can be meant for', () => {
+    expect(meant([{ text: 'Order A-1' }, { text: 'in blue' }]).input).toEqual({ order: 'Order A-1\nin blue' })
+    expect(meant([{ text: 'Broken' }], NOTE).input).toEqual({ note: 'Broken' })
+    // it begins like JSON and is none
+    expect(meant([{ text: '{broken' }], NOTE).input).toEqual({ note: '{broken' })
+    expect(refused(() => meant([{ text: 'Broken' }], { type: 'object', properties: { pieces: { type: 'integer' } }, required: ['pieces'] }))).toMatchObject({ code: 'INVALID_PARAMS', fields: { 'message.parts[0].text': expect.stringContaining('this agent has no field for it. It takes one part "data" with these fields: pieces (a whole number).') } })
+    expect(Object.keys(refused(() => meant([{ data: { order: 'A-1' } }, { text: 'and another word' }])).fields)).toEqual(['message.parts[1].text'])
+    expect(refused(() => meant([{ text: '  ' }])).fields['message.parts[0].text']).toStartWith('is empty.')
+  })
+  test('that says two different things about one field is refused', () => {
+    expect(refused(() => meant([{ data: { order: 'A-1' } }, { text: '{"order":"A-2"}' }])).fields).toEqual({ 'message.parts[1].text.order': 'is there twice, with different values' })
+  })
+  test.each<[string, Part, string]>([['a list', { data: ['A-1'] }, 'message.parts[0].data'], ['a word', { data: 'A-1' }, 'message.parts[0].data'], ['nothing', { data: null }, 'message.parts[0].data'], ['a text that says that it is JSON', { text: 'A-1', mediaType: 'application/json' }, 'message.parts[0].text']])('is not data when it is %s', (_, part, field) => {
+    expect(Object.keys(refused(() => meant([part])).fields)).toEqual([field])
+  })
+  test('can bring files beside it, each for the field that it names', () => {
+    const { files, input } = meant([{ data: { order: 'A-1' } }, { raw, metadata: { field: 'photo' }, filename: 'Foto.png', mediaType: 'Image/PNG; x=1' }, { raw, metadata: { field: 'bills' } }])
+    expect(input).toEqual({ order: 'A-1' })
+    expect(files.map(({ field, name, type, at, bytes }) => [field, name, type, at, Buffer.from(bytes).toString()])).toEqual([['photo', 'Foto.png', 'image/png', 'message.parts[1]', 'ÿþ?'], ['bills', 'file', 'application/octet-stream', 'message.parts[2]', 'ÿþ?']])
+    expect(refused(() => meant([{ data: { order: 'A-1' } }, { raw }])).fields).toEqual({ 'message.parts[1].metadata.field': 'names the field for this file: photo, bills' })
+    expect(refused(() => meant([{ data: { order: 'A-1' } }, { raw, metadata: { field: 'order' } }])).fields).toEqual({ 'message.parts[1].metadata.field': 'names the field for this file: photo, bills' })
+    expect(refused(() => meant([{ data: { order: 'A-1', photo: 'file-1' } }, { raw, metadata: { field: 'photo' } }])).fields).toEqual({ 'message.parts[1]': 'is for the field photo, which has a value already' })
+  })
+  test('reads base64 of both kinds', () => {
+    const bytes = Uint8Array.from({ length: 256 }, (_, index) => index)
+    for (const way of ['base64', 'base64url'] as const) expect(new Uint8Array(saidIn({ parts: [{ raw: Buffer.from(bytes).toString(way) }] }, { takesFiles: true }).files[0]!.bytes)).toEqual(bytes)
+  })
+  test('brings neither an address, nor a file where none is taken, nor data of another type', () => {
+    for (const work of [() => meant([{ url: 'http://169.254.169.254/' }]), () => meant([{ raw }], NOTE), () => meant([{ raw }], FORM, false), () => meant([{ data: {}, mediaType: 'text/xml' }])]) expect(refused(work).code).toBe('CONTENT_TYPE_NOT_SUPPORTED')
+  })
+  test('is told where a field that does not fit stands in what was sent', () => {
+    const { placeOf } = meant([{ text: '{"order":"A-1"}' }, { data: { pieces: 0 } }, { raw, metadata: { field: 'photo' } }])
+    expect(['order', 'pieces', 'photo', 'lines.0.price', 'input', ''].map(placeOf)).toEqual(['message.parts[0].text.order', 'message.parts[1].data.pieces', 'message.parts[2]', 'message.parts[0].text.lines.0.price', 'message.parts[0].text', 'message.parts[0].text'])
+  })
+})
+
+/** The model of a package with these workflows. */
+function modelOf(files: Record<string, string>): AgentPackage {
+  const read = readPackage(packageOf(files))
+  if (!read.ok) throw new Error(JSON.stringify(read.problems))
+  return read.package.model
+}
+const withText = (id: string, change: (text: string) => string, more: Parameters<typeof workflow>[0] = {}): Record<string, string> => Object.fromEntries(Object.entries(workflow({ id, ...more })).map(([path, text]) => [path, change(text)]))
+
+describe('the card of a workflow', () => {
+  const place = { url: 'https://agents.acme.test/a2a/finance/returns', area: 'finance', signIns: { program: null, person: null }, canCallBack: false }
+  const card = (files: Record<string, string>, id: string, how = { isLong: false }, where: Parameters<typeof cardOf>[0] = place): any => cardOf(where, { kind: 'workflow', pkg: modelOf(files), id }, how)
+
+  test('is one of the protocol, and says what has to be sent', () => {
+    const one = card(workflow(), 'returns')
+    expect(readCard(one)).toMatchObject({ ok: true })
+    expect(one).toMatchObject({ name: 'Take back an order', supportedInterfaces: [{ protocolBinding: 'JSONRPC', protocolVersion: '1.0' }, { protocolBinding: 'HTTP+JSON', protocolVersion: '1.0' }], capabilities: { pushNotifications: false }, skills: [{ id: 'returns', tags: ['finance', 'orders'], examples: ['{"order":"<order>"}'] }] })
+    expect(one.description).toBe('What comes back to the shop. Send one part "data" with order (text). Can be there too: pieces (a whole number), note (text).')
+    expect(one.capabilities.extensions).toBeUndefined()
+    expect(JSON.stringify(one)).not.toContain('role:')
+  })
+  test('has the fields as JSON Schema for whoever may ask', () => {
+    const [{ uri, params }] = card(workflow(), 'returns', { isLong: true }).capabilities.extensions
+    expect(uri).toBe(FORM_EXTENSION)
+    expect(params.input).toMatchObject({ type: 'object', required: ['order'], properties: { pieces: { type: 'integer', minimum: 1 } } })
+  })
+  test('says what comes back: a text where there is a sentence, one text alone or nothing, and data where there is some', () => {
+    const outputs = (change: (text: string) => string): string[] => card(withText('gives', change), 'gives').defaultOutputModes
+    const gives = (output: string) => (text: string) => text.replace('deadline: 1d', `output: ${output}\ndeadline: 1d`)
+    const sentence = (text: string) => text.replace('result: taken }', 'result: taken, message: "We took it." }')
+    const inside = (text: string) => text.replace('steps:\n', `steps:\n  - { id: which, title: Which?, kind: choose, branches: [{ id: a, title: A, when: '\${input.order} == "1"', steps: [{ id: no, title: No, kind: end, result: refused, message: "Not this one." }] }], otherwise: { steps: [] } }\n`)
+    expect(outputs((text) => text)).toEqual(['text/plain'])
+    expect(outputs(gives('{ told: "${input.order}" }'))).toEqual(['application/json', 'text/plain'])
+    expect(outputs(gives('{ told: "${input.order}", twice: "${input.order}" }'))).toEqual(['application/json'])
+    expect(outputs((text) => sentence(gives('{ told: "${input.order}", twice: "${input.order}" }')(text)))).toEqual(['application/json', 'text/plain'])
+    expect(outputs((text) => inside(gives('{ told: "${input.order}", twice: "${input.order}" }')(text)))).toEqual(['application/json', 'text/plain'])
+  })
+  test('names the ways to sign in that hold for it, and no other', () => {
+    const signIns = { program: { tokenUrl: 'https://login.acme.test/token', scopes: ['agents'] }, person: 'https://login.acme.test/.well-known/openid-configuration' }
+    const waysOf = (triggers: string, ways = signIns as typeof signIns | typeof place.signIns): string[] => Object.keys(card(workflow({ triggers }), 'returns', { isLong: false }, { ...place, signIns: ways }).securitySchemes)
+    expect(waysOf('- { id: a, kind: manual }\n  - { id: b, kind: api }')).toEqual(['key', 'program', 'person'])
+    expect(waysOf('- { id: b, kind: api }')).toEqual(['key', 'program'])
+    expect(waysOf('- { id: a, kind: manual }')).toEqual(['person'])
+    expect(waysOf('- { id: b, kind: api }', place.signIns)).toEqual(['key'])
+  })
+})
+
+describe('the field for a text', () => {
+  test('is the one that has to be there, or the only one', () => {
+    expect(fieldForText(FORM)).toBe('order')
+    expect(fieldForText(NOTE)).toBe('note')
+    expect(fieldForText({ type: 'object', properties: { a: { type: 'string' }, b: { type: 'string' } } })).toBeNull()
+    expect(fieldForText({ type: 'object', properties: { a: { type: 'string' }, b: { type: 'string' } }, required: ['a', 'b'] })).toBeNull()
+    expect(fieldForText({ type: 'object', properties: { a: { type: 'string', enum: ['x'] } }, required: ['a'] })).toBeNull()
+    expect(fieldForText({ type: 'object', properties: { a: { type: 'string', format: 'date' } }, required: ['a'] })).toBeNull()
+    expect(fieldForText({ type: 'object', properties: {} })).toBeNull()
+  })
+})
+
+test('an example holds what has to be there, and no file', () => {
+  expect(sampleInput({
+    type: 'object', properties: {
+      a: { type: 'string', enum: ['x', 'y'] }, b: { type: 'string', format: 'decimal', minimum: '1.50' }, c: { type: 'array', items: { type: 'object', properties: { day: { type: 'string', format: 'date' }, left: { type: 'string' } }, required: ['day'] } },
+      d: { type: 'boolean' }, e: { type: 'integer', minimum: 7 }, f: { type: 'string', format: 'file' }, g: { type: 'string' },
+    }, required: ['a', 'b', 'c', 'd', 'e', 'f'],
+  })).toEqual({ a: 'x', b: '1.50', c: [{ day: '2027-01-15' }], d: true, e: 7 })
+})

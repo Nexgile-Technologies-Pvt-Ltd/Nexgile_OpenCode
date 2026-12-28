@@ -84,6 +84,11 @@ export async function documentAction(page: Page, id: string): Promise<Locator> {
 
 export async function runDocumentAction(page: Page, id: string): Promise<void> {
   await (await documentAction(page, id)).click()
+  if (id !== 'agent.chat' || !(await isNewPage(page))) return
+  // on a phone the one button opens the tab that was used last
+  const tab = page.locator('[data-frame-tab="agent"]')
+  await expect(tab).toBeVisible()
+  if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click()
 }
 
 export async function focusDocumentAction(page: Page, id: string): Promise<void> {
@@ -165,7 +170,8 @@ export async function runSelectionAction(page: Page, id: string): Promise<void> 
 
 /** What is no registered action, such as the way to Build or the plus for an API contract: an entry of the menu on the new screens, which is open then; on the page itself before. */
 export async function inDocumentMenu(page: Page, selector: string): Promise<Locator> {
-  await expect(page.locator('[data-document-frame], [data-document-toolbar]').first()).toBeVisible({ timeout: 30_000 })
+  // a page of before without a text, such as Impact, has no toolbar
+  await expect(page.locator(`[data-document-frame], [data-document-toolbar], ${selector}`).first()).toBeVisible({ timeout: 30_000 })
   if (!(await isNewPage(page))) return page.locator(selector)
   await lookInto(page, async () => true)
   return entries(page).locator(selector)
@@ -207,7 +213,7 @@ export async function focusInDocumentMenu(page: Page, selector: string, tabTo: T
 
 /** What a person may do with a phase now. It leaves the menu closed. */
 export async function stepsOffered(page: Page, phase: string): Promise<string[]> {
-  await expect(page.locator('[data-document-frame], [data-document-toolbar]').first()).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator(`[data-document-frame], [data-document-toolbar], [data-workflow-phase="${phase}"]`).first()).toBeVisible({ timeout: 30_000 })
   const isNew = await isNewPage(page)
   if (isNew) await lookInto(page, async () => true)
   const place = isNew ? entries(page).locator(`[data-step-phase="${phase}"]`) : page.locator(`[data-workflow-phase="${phase}"] [data-step-action]`)

@@ -79,6 +79,8 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('specs.knowledge_source.withdrawal', 'specs', true, true, false),
   entry('specs.knowledge_source.asked', 'specs', true, true, false),
   entry('specs.meeting.asked', 'specs', true, true, false),
+  entry('specs.meeting.waits', 'specs', true, false, false),
+  entry('specs.meeting.sign_in', 'specs', true, true, false),
   entry('specs.alert.told', 'specs', true, true, false),
   entry('specs.source.changed', 'specs', true, true, false),
   entry('specs.parity.asked', 'specs', true, true, false),

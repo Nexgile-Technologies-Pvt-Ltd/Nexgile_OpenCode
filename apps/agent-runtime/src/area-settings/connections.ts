@@ -22,7 +22,7 @@ import { type AreaTx, deleteConnection, deleteSecret, deleteStoredSecret, forget
 import { WELL_KNOWN_SERVERS, wellKnownAt, type WellKnownServer } from '@nexgile/agent-connectors/servers'
 import { checkSwitches, CONNECTION_NAME, type ConnectionSettings, connectionsSchema, keepPlace, OF_THE_FILE, secretNames, setConnection } from '../connectors-part.ts'
 import { type AreaSettings, type McpServersSettings, readValue, type Settings } from '../settings.ts'
-import { allowsMore, isOfMachine, kindOfPages, type NamedAddress, otherWay, SWITCHES_OF_PAGES } from './connection-kinds.ts'
+import { allowsMore, identityOf, isOfMachine, kindOfPages, type NamedAddress, otherWay, SWITCHES_OF_PAGES } from './connection-kinds.ts'
 
 /** Of one area, those of the file included. */
 const MOST_CONNECTIONS = 300
@@ -71,8 +71,6 @@ export function serverRules({ areas, development }: Pick<Settings, 'areas' | 'de
   }
 }
 
-const clientOf = ({ settings: { sign_in } }: ConnectionSettings): string => JSON.stringify(sign_in)
-
 /** As the settings file writes it. */
 export const writeConnection = ({ kind, settings, secret, moreSecrets = [], events, test }: ConnectionSettings): JsonObject => ({
   kind, settings,
@@ -93,7 +91,7 @@ const withoutMark = (value: Json): Json => {
   return connection
 }
 /** Whether a secret that was given for the one may not go to the other. */
-export const leadsElsewhere = (from: ConnectionSettings, to: ConnectionSettings): boolean => otherWay(from, to).length > 0 || clientOf(from) !== clientOf(to)
+export const leadsElsewhere = (from: ConnectionSettings, to: ConnectionSettings): boolean => otherWay(from, to).length > 0 || identityOf(from.settings) !== identityOf(to.settings)
 /** As a page would write what the file says, with each secret kept by the Runtime. */
 export const asOfPage = ({ events: _, moreSecrets = [], secret, ...connection }: ConnectionSettings): ConnectionSettings =>
   ({ ...connection, secret: secret && 'stored', ...(moreSecrets.length > 0 && { moreSecrets: moreSecrets.map((one) => ({ ...one, place: 'stored' as const })) }) })

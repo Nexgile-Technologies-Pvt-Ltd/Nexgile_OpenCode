@@ -16,6 +16,8 @@ export interface SignedCall {
   body: string
   /** The newest first. While the receiver changes to a new secret, one signature for each. */
   keys: readonly Uint8Array[]
+  /** What the receiver has asked for beside. None of them takes the place of one of ours. */
+  headers?: Record<string, string>
 }
 
 export interface Answered extends CallOutcome {
@@ -34,7 +36,7 @@ export interface SendDeps {
   withinMs?: number
 }
 
-export async function sendSigned({ fetch, inside, now, withinMs = ANSWER_WITHIN_MS }: SendDeps, { id, url, body, keys }: SignedCall, signal?: AbortSignal): Promise<Answered> {
+export async function sendSigned({ fetch, inside, now, withinMs = ANSWER_WITHIN_MS }: SendDeps, { id, url, body, keys, headers: more }: SignedCall, signal?: AbortSignal): Promise<Answered> {
   const began = performance.now()
   const failed = (code: string, status: number | null = null): Answered => ({ status, code, tookMs: Math.round(performance.now() - began), isTaken: false, isGone: status === 410, waitMs: null })
   const way = await wayTo(url, inside)
@@ -47,7 +49,7 @@ export async function sendSigned({ fetch, inside, now, withinMs = ANSWER_WITHIN_
     response = await fetch(way.url, {
       method: 'POST',
       headers: {
-        ...way.init.headers, 'content-type': 'application/json', 'user-agent': 'nexgile-agent-runtime',
+        'content-type': 'application/json', ...more, ...way.init.headers, 'user-agent': 'nexgile-agent-runtime',
         'webhook-id': id, 'webhook-timestamp': timestamp, 'webhook-signature': keys.map((key) => signatureOf(key, { id, timestamp, body: bytes })).join(' '),
       },
       body: bytes,

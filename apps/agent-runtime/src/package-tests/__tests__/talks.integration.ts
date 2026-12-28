@@ -26,12 +26,12 @@ const helps: Script = (asked): ScriptAnswer => {
   heard.push(asked)
   const { answers, asked: said } = asked
   const wish = said.at(-1)!
-  if (wish.includes('rules')) return answers.length === 0 ? RULES : { words: 'A lamp can be sent back within 30\ndays. [source 1]' }
-  if (wish.includes('what the customer writes')) return { words: 'I have read it. The lamp came broken.' }
+  if (wish.includes('rules')) return answers.length === 0 ? RULES : { says: 'A lamp can be sent back within 30\ndays. [source 1]' }
+  if (wish.includes('what the customer writes')) return { says: 'I have read it. The lamp came broken.' }
   const id = /inv-\d+/.exec(said.join('\n'))?.[0] ?? 'inv-0'
   const last = answers.at(-1) ?? ''
-  if (last.includes('"id": "ref-')) return { words: `480.00 EUR for this invoice ${/\[source \d+\]/.exec(answers[0]!)![0]} are on their way.` }
-  if (last.includes('A person said no')) return { words: 'Nothing was booked.' }
+  if (last.includes('"id": "ref-')) return { says: `480.00 EUR for this invoice ${/\[source \d+\]/.exec(answers[0]!)![0]} are on their way.` }
+  if (last.includes('A person said no')) return { says: 'Nothing was booked.' }
   if (last.includes('480.00')) return book(id, '480.00')
   return lookAt(id)
 }
@@ -61,9 +61,9 @@ const run = async (tests: Record<string, string>, options: Partial<RunTestsOptio
 const MIA = 'person: { account: mia, roles: [role:employee] }\n'
 const start = (total = '480.00') => `start:\n  ledgerly:\n    customers: [{ id: cus-1 }]\n    invoices: [{ id: inv-1, customerId: cus-1, total: "${total}", description: Lamp }]\n`
 const ASKS = 'What are the rules?'
-const NOTHING = 'input: {}\nexpect: { actions: [{ action: book-refund, times: 0 }] }\n'
+const NOTHING = 'expect: { actions: [{ action: book-refund, times: 0 }] }\n'
 /** One message about the rules, and what the test says about the answer. */
-const rules = (answer: string, more = '') => `${MIA}${start()}chat:\n  - says: ${ASKS}\n    answer: ${answer}\n${more}${NOTHING}`
+const rules = (answer: string, more = '') => `${MIA}${start()}input: {}\ntalk:\n  - says: ${ASKS}\n    answer: ${answer}\n${more}${NOTHING}`
 
 describe('a test that talks with an agent', () => {
   test('that of the example passes: the rules, a note as a file, and a refund after the yes of the person', async () => {
@@ -94,7 +94,7 @@ describe('a test that talks with an agent', () => {
   })
 
   test('the second message goes into the same conversation, and its answer is compared too', async () => {
-    const two = (answer: string) => `${MIA}${start()}chat:\n  - says: ${ASKS}\n  - says: Here is what the customer writes.\n    answer: ${answer}\n${NOTHING}`
+    const two = (answer: string) => `${MIA}${start()}input: {}\ntalk:\n  - says: ${ASKS}\n  - says: Here is what the customer writes.\n    answer: ${answer}\n${NOTHING}`
     expect(await run({ right: two('{ has: [broken], has_not: [30 days] }'), wrong: two('{ has: [30 days] }') })).toEqual([
       ['right', 'passed'],
       ['wrong', 'failed', 'output: The answer to the message 2 ("Here is what the customer writes.") does not hold "30 days". It says: "I have read it. The lamp came broken."'],
@@ -102,7 +102,7 @@ describe('a test that talks with an agent', () => {
   })
 
   test('all that other tests look at counts too: what was booked, the answers, the last of them and the state', async () => {
-    const asks = (more: string) => `${MIA}${start()}chat:\n  - says: Please pay inv-1 back.\ninput: {}\n${more}`
+    const asks = (more: string) => `${MIA}${start()}input: {}\ntalk:\n  - says: Please pay inv-1 back.\n${more}`
     expect(await run({
       no: asks('answers: [{ step: answer, by: role:employee, answer: "no", reason: Not today. }]\nexpect: { state: done, output: ["contains(${output.last.text}, \'Nothing was booked\')"], actions: [{ action: book-refund, times: 0 }] }\n'),
       nobody: asks('expect: { actions: [{ action: book-refund, times: 1 }] }\n'),
@@ -120,7 +120,7 @@ describe('a test that talks with an agent', () => {
   })
 
   test('a message that the Runtime does not take fails the test and says why, and none behind it is sent', async () => {
-    const many = `${MIA}${start()}chat:\n  - says: ${ASKS}\n  - says: Here is what the customer writes.\n  - says: Please pay inv-1 back.\n${NOTHING}`
+    const many = `${MIA}${start()}input: {}\ntalk:\n  - says: ${ASKS}\n  - says: Here is what the customer writes.\n  - says: Please pay inv-1 back.\n${NOTHING}`
     const [result] = await run({ many }, {}, ['agents/refunds.yaml', 'max_turns: 100', 'max_turns: 1'])
     expect(result!.slice(0, 2)).toEqual(['many', 'failed'])
     expect(result![2]).toStartWith('state: The message 2 ("Here is what the customer writes.") was not taken: ')
@@ -146,13 +146,14 @@ describe('a test that talks with an agent', () => {
       },
       rate: () => Promise.reject(new Error('No test asks for a mark.')),
     }
-    const judged = `${MIA}${start()}chat:\n  - says: ${ASKS}\n    answer: { judge: [Does it name a number of days?] }\n  - says: Here is what the customer writes.\n    files: [{ name: note.txt, text: It came broken. }]\n    answer: { judge: [Is it short?] }\n${NOTHING}`
+    const judged = `${MIA}${start()}input: {}\ntalk:\n  - says: ${ASKS}\n    answer: { judge: [Does it name a number of days?] }\n  - says: Here is what the customer writes.\n    files: [{ name: note.txt, text: It came broken. }]\n    answer: { judge: [Is it short?] }\n${NOTHING}`
     const [result] = await run({ judged }, { judge })
     expect(result!.slice(0, 2)).toEqual(['judged', 'failed'])
     expect(result![2]).toBe('judge: The answer to the message 2 ("Here is what the customer writes."): Is it short? No: It has two parts.')
+    const [first, answered] = [{ by: 'person', text: ASKS }, { by: 'agent', text: expect.stringContaining('within 30') }]
     expect(seen).toEqual([
-      { question: 'Does it name a number of days?', input: { message: ASKS }, output: { answer: expect.stringContaining('within 30'), sources: ['read:find-rules'] } },
-      { question: 'Is it short?', input: { before: [{ person: ASKS }, { agent: expect.stringContaining('within 30') }], message: 'Here is what the customer writes.', files: [{ name: 'note.txt', text: 'It came broken.' }] }, output: { answer: 'I have read it. The lamp came broken.', sources: [] } },
+      { question: 'Does it name a number of days?', input: { talk: [first] }, output: answered.text },
+      { question: 'Is it short?', input: { talk: [first, answered, { by: 'person', text: 'Here is what the customer writes.' }], files: [{ name: 'note.txt', text: 'It came broken.' }] }, output: 'I have read it. The lamp came broken.' },
     ])
     expect(JSON.stringify(seen)).not.toContain('[source')
   })

@@ -20,8 +20,14 @@ const MOST_BYTES = 10_000_000
 const MOST_FAILURE_BYTES = 100_000
 const MOST_WORDS = 300
 
-/** For a system whose answer says more than its status: the status that its code really means. Null: the status says it all. */
-export type Means = (answer: Json | undefined) => number | typeof DAY_USED_UP | null
+/** For a system whose answer says more than its status. */
+export interface Meant {
+  /** The status that its code really means. Null: its own one. */
+  as: number | typeof DAY_USED_UP | null
+  /** The words for a person, when they do not stand where every system has them. */
+  words: string | null
+}
+export type Means = (answer: Json | undefined, status: number) => Meant
 
 /** So long a system is left alone whose calls of a day are used up, by everybody here. */
 const DAY_PAUSE_MS = 10 * 60_000
@@ -38,8 +44,8 @@ export async function failureIn(response: Response, system: string, now: Date, s
   const root = xmlIn(text)
   const fault = root && faultOf(root)
   const json = root ? undefined : readJson(text)
-  const words = (fault ? quoted(fault.words, secrets) : root ? quoted(saidInXml(root), secrets) : saidBy(json, secrets)) || (isPage(headers) ? ' The answer is a page: a proxy or a firewall on the way may have sent it.' : '')
-  const meant = means?.(json) ?? null
+  const { as: meant, words: more } = means?.(json, status) ?? { as: null, words: null }
+  const words = (more !== null ? quoted(more, secrets) : fault ? quoted(fault.words, secrets) : root ? quoted(saidInXml(root), secrets) : saidBy(json, secrets)) || (isPage(headers) ? ' The answer is a page: a proxy or a firewall on the way may have sent it.' : '')
   if (meant === DAY_USED_UP) return usedUp(system, words)
   if (meant !== null) return failureOf(meant, { system, headers, now, words, said: `(HTTP ${status})` })
   // SOAP sends each of its errors with 500, also when only our message was wrong. The other numbers come from what stands in front of it

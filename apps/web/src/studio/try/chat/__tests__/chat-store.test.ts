@@ -190,7 +190,7 @@ describe('two tabs with one conversation', () => {
     return { open, channel: (of: string): TabChannel => {
       const own: TabChannel & { of: string } = {
         of, onmessage: null, close: () => void open.delete(own),
-        postMessage: (data: unknown) => { for (const one of open) if (one !== own && one.of === of) one.onmessage?.call(one as BroadcastChannel, { data } as MessageEvent) },
+        postMessage: (data: unknown) => { for (const one of open) if (one !== own && one.of === of) one.onmessage?.call(one as unknown as BroadcastChannel, { data } as MessageEvent) },
       }
       open.add(own)
       return own

@@ -1,15 +1,25 @@
 /**
  * `areas/<area>/memory`: what agents remember from one case for the next one. `memory/<id>`: what one of them remembers about one subject (docs/agents/memory.md).
+ * `memory/me`: what is kept about whoever looks at it. `memory/unused`: what nobody has used for a year.
  * `memory/values` and `memory/values/<id>`: what workflows keep from one run for the next one (docs/agents/kept-values.md).
  */
 import { KeptList } from '../kept/pages/KeptList.tsx'
 import { KeptPage } from '../kept/pages/KeptPage.tsx'
+import { MemoryTabs } from '../kept/pages/MemoryTabs.tsx'
 import { MemoryList } from '../memory/pages/MemoryList.tsx'
 import { MemoryPage } from '../memory/pages/MemoryPage.tsx'
-import { type ConsolePageProps, isHere } from './index.ts'
+import { MyMemory } from '../memory/pages/MyMemory.tsx'
+import { UnusedPage } from '../memory/pages/UnusedPage.tsx'
+import { areaPath } from '../state/address.ts'
+import { type ConsolePageProps, isHere, maySee } from './index.ts'
 
-export function Memory({ area, rest: [id, kept] }: ConsolePageProps) {
-  if (id === undefined) return <MemoryList area={area} />
-  if (id !== 'values' || !isHere({ feature: 'memory' }, area)) return <MemoryPage key={id} area={area} id={id} />
+export function Memory({ area, me, rest: [id, kept] }: ConsolePageProps) {
+  const hasParts = isHere({ feature: 'memory' }, area)
+  const isLooking = maySee({ needs: 'memory.list' }, area.roles)
+  // whoever does not look after the area has here what is about themselves
+  if (hasParts && (id === 'me' || !isLooking)) return <MyMemory area={area} me={me} path={areaPath(area.id, 'memory', 'me')}>{isLooking && <MemoryTabs area={area} shown="me" />}</MyMemory>
+  if (id === undefined) return <MemoryList area={area} me={me} />
+  if (hasParts && id === 'unused') return <UnusedPage area={area} />
+  if (id !== 'values' || !hasParts) return <MemoryPage key={id} area={area} id={id} />
   return kept === undefined ? <KeptList area={area} /> : <KeptPage key={kept} area={area} id={kept} />
 }

@@ -27,10 +27,16 @@ test('a step with code stands apart: its fields, its file and what it can use, a
   expect(scripts).toStartWith('**`kind: script`**\n')
   for (const words of ['| `limits.memory_mb` |', 'def run(input):', 'script: days-late', '| `Decimal("1200.50")` |', '`code_memory`', 'pandas']) expect([words, scripts.includes(words), steps.includes(words)]).toEqual([words, true, false])
   expect(scripts).not.toContain('kind: code')
-  const kinds = (text: string) => [...text.matchAll(/^\*\*`kind: (\w+)`\*\*$/gm)].map(([, kind]) => kind)
+  const kinds = (text: string) => [...text.matchAll(/^\*\*`kind: ([\w-]+)`\*\*$/gm)].map(([, kind]) => kind)
   expect(kinds(steps).slice(kinds(steps).indexOf('wait'), kinds(steps).indexOf('wait') + 3)).toEqual(['wait', 'code', 'workflow'])
   expect(kinds(formatHelp('data'))).toEqual(['data', 'remember'])
+  expect(kinds(formatHelp('templates'))).toEqual(['write-file'])
   expect(formatPartsAbout(false)).toEqual(formatPartsAbout(true).filter((about) => !about.startsWith('scripts: ')))
+})
+
+test('the steps with a score stand apart, with what a score means', () => {
+  const [steps, scores] = [formatHelp('steps'), formatHelp('scores')]
+  for (const words of ['**`kind: classify`**', '**`kind: rank`**', '**`kind: improve`**', '| `good_from` |', '| `set_right.cases` |', 'What comes first?']) expect([words, scores.includes(words), steps.includes(words)]).toEqual([words, true, false])
 })
 
 test('a system that speaks XML or SOAP has a part of its own, with an example of each and the rule of a list with one entry', () => {
@@ -52,6 +58,6 @@ test('the image of the service has the pages', () => {
   const dockerfile = readFileSync(join(root, 'infra/Dockerfile.api'), 'utf8')
   const ignored = readFileSync(join(root, '.dockerignore'), 'utf8').split('\n')
   const copied = /^COPY ((?:docs\/agents\/\S+\.md )+)docs\/agents\/$/m.exec(dockerfile)![1]!.trim().split(' ')
-  expect(copied).toEqual(['docs/agents/package-format.md', 'docs/agents/expressions.md', 'docs/agents/questions.md', 'docs/agents/scripts.md', 'docs/agents/xml.md'])
+  expect(copied).toEqual(['docs/agents/package-format.md', 'docs/agents/expressions.md', 'docs/agents/questions.md', 'docs/agents/scripts.md', 'docs/agents/scores.md', 'docs/agents/xml.md'])
   for (const page of copied) expect(ignored.indexOf(`!/${page}`)).toBeGreaterThan(ignored.indexOf('/docs/'))
 })

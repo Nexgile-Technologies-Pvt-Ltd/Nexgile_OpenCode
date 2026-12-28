@@ -250,7 +250,7 @@ test('a test that the page makes of a conversation passes at once, and fails whe
   const bench = await startBenchWorld()
   bench.model.script = ({ system, asked: said, answers }) => {
     const one = says(said.at(-1)!, answers, system.includes(MATTERS))
-    return typeof one === 'string' ? { words: one } : one
+    return typeof one === 'string' ? { says: one } : one
   }
   const runs = bench.bench()
   try {

@@ -43,7 +43,7 @@ const card = (over: Partial<Card> = {}): Card => ({
 
 describe('every setting has its place on the page', () => {
   test('there is a way to sign in for each one of the schema, with Entra and the certificate', () => {
-    expect(waysOf(form)).toEqual(['basic', 'entra', 'certificate', 'bearer', 'header', 'oauth', 'none'])
+    expect(waysOf(form)).toEqual(['basic', 'entra', 'certificate_alone', 'bearer', 'header', 'oauth', 'none'])
   })
   test('the form of the other pages has no such kind, because this one shows a card', () => {
     expect(connectionForms().forms.map(({ kind }) => kind as string)).not.toContain('a2a')

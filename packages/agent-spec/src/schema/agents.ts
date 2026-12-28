@@ -1,9 +1,11 @@
 /** `agents/<id>.yaml`: one agent, what it is told, what it may use and how much it may cost. */
 import { z } from 'zod'
+import { LANGUAGE_NAMES } from '../expr/languages.ts'
 import { ObjectDataSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, TitleSchema, noneTwice, reference, text } from './text.ts'
-import { DurationSchema, MoneySchema, TemplateSchema, TimeZoneSchema } from './values.ts'
+import { DurationSchema, type Json, JsonSchema, MoneySchema, TemplateSchema, TimeZoneSchema } from './values.ts'
+import { kindOfTemplate, KINDS_OF_WAY, TemplateNameSchema, WRITTEN_KINDS, type WrittenKind } from './written-files.ts'
 
 /** The kinds of tools an agent can be given: a read, an action or a rule of the business map. */
 export const TOOL_KINDS = ['read', 'action', 'rule'] as const
@@ -95,6 +97,53 @@ export const CalculateSchema = z.strictObject({
 })
 export type Calculate = z.infer<typeof CalculateSchema>
 
+/** A template that an agent fills. It writes the texts at the places that begin with "free", and a program everything else, from its input. */
+const TemplateOfAgentSchema = z
+  .strictObject({
+    template: TemplateNameSchema.describe('A file in templates/: "claim.docx". The agent gets a tool for it, "fill-claim".'),
+    name: TemplateSchema.describe('What the file is called, without its ending: "Letter to ${input.supplier}". When the agent writes it once more in the same case, that is the next version of it.'),
+    with: z.record(FieldNameSchema, JsonSchema).describe('What a program fills the places with, out of the input of the agent and the run: { invoice: "${input.invoice}", day: "${run.startedAt}" }. The agent cannot change it. A place such as {{free letter}} that is not named here is what the agent writes.').optional(),
+    as: z.enum(WRITTEN_KINDS).describe('"pdf" for a PDF of it. Without it, the file stays what the template is.').optional(),
+  })
+  .superRefine((value, ctx) => {
+    const kind = kindOfTemplate(value.template)
+    const kinds: readonly WrittenKind[] = kind === null ? [] : KINDS_OF_WAY.template[kind]
+    if (value.as !== undefined && kinds.length > 0 && !kinds.includes(value.as)) ctx.addIssue({ code: 'custom', message: `From the template "${value.template}" comes a file of the kind ${kinds.map((one) => `"${one}"`).join(' or ')}, and not "${value.as}".`, path: ['as'] })
+  })
+export interface TemplateOfAgent {
+  template: string
+  name: string
+  with?: Record<string, Json>
+  as?: WrittenKind
+}
+
+/** The agent writes files into the case (docs/agents/written-files.md#files-that-an-agent-writes). A program makes them, and they change nothing outside. */
+export const WriteFilesSchema = z
+  .strictObject({
+    kinds: z
+      .array(z.enum(WRITTEN_KINDS))
+      .min(1)
+      .superRefine(noneTwice)
+      .describe('The kinds of files that it writes in its own words, with the tool "write-file": a text as "docx", "pdf", "pptx", "md" or "txt", and a table as "xlsx" or "csv".')
+      .optional(),
+    templates: z
+      .array(TemplateOfAgentSchema)
+      .min(1)
+      .max(PACKAGE_LIMITS.templatesOfAgent)
+      .superRefine((templates, ctx) => {
+        templates.forEach(({ template }, index) => {
+          if (templates.findIndex((one) => one.template === template) < index) ctx.addIssue({ code: 'custom', message: `"${template}" stands here twice.`, path: [index, 'template'] })
+        })
+      })
+      .describe('The templates that it fills, each with a tool of its own.')
+      .optional(),
+    language: z.enum(LANGUAGE_NAMES as [string, ...string[]]).describe('How numbers and dates are written in these files: "de" for 1.234,50 and 28.12.2026. Without it, they stand there as in the data: 1234.50 and 2026-12-28.').optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.kinds === undefined && value.templates === undefined) ctx.addIssue({ code: 'custom', message: 'Say what the agent writes: "kinds" for files in its own words, "templates" for files of the package that it fills, or both.' })
+  })
+export type WriteFiles = z.infer<typeof WriteFilesSchema>
+
 /**
  * People talk with this agent. Each message of a person is one step of the agent, with the tools, the policies, the limits and the approvals
  * that it has in a workflow too. It answers in words there, so `output` counts only in a workflow, and nobody gives it an `input`.
@@ -170,6 +219,7 @@ export const AgentSchema = z
     prompts: PromptsSchema.describe('Prompts of MCP servers that belong to the instructions. Each is the one that its read pins, so a server cannot change what the agent has to do.').optional(),
     memory: MemorySchema.describe('What the agent remembers from one case for the next one. It gets the tools "recall" and "remember" for it.').optional(),
     calculate: CalculateSchema.describe('The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. It gets the tool "calculate" for it. The files of its input are inside, and charts and tables that a program writes become files of the case.').optional(),
+    write_files: WriteFilesSchema.describe('The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. In one case, a file with the name of an earlier one is the next version of it. The area has to work with files.').optional(),
     input: ObjectDataSchema.describe('What a step gives to the agent. Without it, the agent gets only its instructions.').optional(),
     output: ObjectDataSchema.describe('The shape of the answer. An answer of another shape is refused.'),
     chat: ChatSchema.describe('Only for an agent that people talk with: who may do it, how long a conversation is kept, and what it may cost. An action that it can use there needs a limit or an approval.').optional(),
