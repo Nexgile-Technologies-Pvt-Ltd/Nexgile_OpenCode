@@ -76,7 +76,8 @@ export class Words {
 
   workflow = (id: string): string => this.quoted(nameIn(this.names.workflows, id) ?? id)
   agent = (id: string): string => this.quoted(nameIn(this.names.agents, id) ?? id)
-  person = (id: string): string => nameIn(this.names.people, id) ?? id
+  /** Of somebody outside the company, the name is a value of the case. */
+  person = (id: string): string => nameIn(this.names.people, id) ?? (id.startsWith('outside:') ? this.t('runs.story.somebodyOutside') : id)
   accessKey = (id: string): string => this.quoted(nameIn(this.names.keys, id) ?? id)
   tool = (ref: ToolRef): string => this.quoted(nameIn(this.names.tools, `${ref.kind}:${ref.id}`) ?? ref.id)
   /** A role is an id of the package, such as `finance-lead`, and is read as words. In its place can stand one person. */

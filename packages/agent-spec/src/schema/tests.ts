@@ -19,10 +19,17 @@ export type Fault = (typeof FAULTS)[number]
 
 const list = <T extends z.ZodType>(item: T) => z.array(item).min(1).max(PACKAGE_LIMITS.expectations)
 
+/** Who answers in a test: somebody with a role, or somebody outside the company. */
+export const AnsweredBySchema = z.string().superRefine((value, ctx) => {
+  if (value === 'outside') return
+  const role = RoleSchema.safeParse(value)
+  if (!role.success) ctx.addIssue({ code: 'custom', message: value.startsWith('role:') ? role.error.issues[0]!.message : 'Write "role:" and an id, or "outside" for somebody outside the company. For example "role:finance-lead".' })
+}).meta({ pattern: '^(role:[a-z0-9][a-z0-9-]*|outside)$' })
+
 export const AnswerSchema = z
   .strictObject({
     step: IdSchema.describe('The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts.'),
-    by: RoleSchema.describe('In which role the person answers: the one that is asked, or the stand-in, who is asked when the deadline is over.').optional(),
+    by: AnsweredBySchema.describe('In which role the person answers: the one that is asked, or the stand-in, who is asked when the deadline is over. "outside": one of the people outside the company whom the package asks.').optional(),
     answer: z.enum(['yes', 'no', 'none']).describe('For an approval. "none", for a question too: nobody answers.').optional(),
     value: z.record(FieldNameSchema, BroughtJsonSchema).describe('For a question: the filled form. For a file, its name and its text: { name: letter.pdf, text: "..." }.').optional(),
     reason: ReasonSchema.optional(),

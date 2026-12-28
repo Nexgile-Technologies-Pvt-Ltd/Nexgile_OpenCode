@@ -5,6 +5,7 @@
  * gets a message for each, and nobody finds out in production.
  */
 import { z } from 'zod'
+import { ApprovalMailSchema, mailForOutside, OutsideSchema } from './asks.ts'
 import { ActionCallSchema, HeaderNameSchema } from './calls.ts'
 import { ObjectDataSchema } from './data.ts'
 import { entryFields, entryHead } from './entry.ts'
@@ -63,8 +64,11 @@ export const NeededApprovalSchema = z
       .strictObject({ max_amount: MoneySchema.describe('The largest amount of one of them.'), reason: ReasonSchema })
       .describe('Several equal ones up to this amount may be decided together. Not possible without this field.')
       .optional(),
+    mail: ApprovalMailSchema.optional(),
+    outside: OutsideSchema.optional(),
   })
   .superRefine((value, ctx) => {
+    mailForOutside(value, ctx)
     if (value.stand_in === value.by) ctx.addIssue({ code: 'custom', message: 'The stand-in has to be another role than the one in "by".', path: ['stand_in'] })
     if (value.give_up !== undefined && durationMs(value.give_up)! <= durationMs(value.deadline)!) ctx.addIssue({ code: 'custom', message: `This has to be longer than the deadline (${value.deadline}), or the stand-in has no time.`, path: ['give_up'] })
   })

@@ -52,7 +52,8 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('agent.memory.what agent.sign_of_life.question', TEXT),
   ...all('model.description policy policy.statement row.note document.body fact.words skill.body skill.description step.description step.message step.question test.description', TEXT),
   ...all('action.limit.reason approval.reason workflow.description', TEXT),
-  ...all('call.body test.start', DATA),
+  ...all('mail.subject mail.text mail.page', TEXT),
+  ...all('call.body mail.fields test.start', DATA),
   // numbers, times and money
   ...all('agent.budget.money agent.chat.budget.money workflow.budget.money', { as: v.money }),
   ...all('agent.budget.tokens agent.chat.budget.tokens agent.max_answer_tokens workflow.budget.tokens', { as: v.count('tokens') }),
@@ -79,6 +80,13 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('row.when', { as: v.cell }),
   ...all('call.where', { as: v.where }),
   ...all('link.when', { as: v.linkWhen }),
+  // emails in the words of the package, and people outside who answer
+  ...all('approval.mail step.mail', { as: v.mail }),
+  ...all('approval.outside step.outside', { as: v.outside }),
+  ...all('mail.texts.en mail.texts.de', { as: inside('subject', v.any) }),
+  ...all('mail.allow', { as: v.word('inMail') }),
+  ...all('outside.people', { as: v.outsidePerson }),
+  ...all('outside.files', { as: v.any }),
   // people and lists
   ...all('approval.by approval.stand_in entry.owner manifest.owner rule.decided_by step.stand_in step.to agent.chat.open_to trigger.open_to', { as: v.who }),
   ...all('action.depends_on data.enum data.types form_field.types link.from.fields link.to.fields object.key', { as: v.names }),

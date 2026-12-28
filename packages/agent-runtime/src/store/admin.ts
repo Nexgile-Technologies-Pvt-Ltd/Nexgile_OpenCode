@@ -665,6 +665,14 @@ export async function endChannelWork(tx: AdminTx, at: Date): Promise<number> {
 }
 
 /**
+ * What people outside have open in a browser is closed, and no code of that time counts: a link that somebody took back since the backup would
+ * be good again. Whoever has a link asks for a new code.
+ */
+export async function closeOutsidePages(tx: AdminTx): Promise<number> {
+  return (await sqlOf(tx)`update outside_people set code_hash = null, session_hash = null, session_until = null where code_hash is not null or session_hash is not null returning 1 as ok`).length
+}
+
+/**
  * No worker gets an action any more that waited for one when the backup was made: it may have been done since. Whoever asked for it hears
  * that nobody knows, and the ledger looks. One that a worker had begun stays, because it is never given to another one, and its worker may
  * still say how it ended.

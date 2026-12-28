@@ -8,7 +8,7 @@
  * record of the other run, and it is checked with that one (#1535).
  */
 import type { Json } from '../contracts/index.ts'
-import { type ApprovalWord, listApprovalWords, listAttemptsOfOtherRuns, type RunEventRow, type Store } from '../store/index.ts'
+import { type ApprovalWord, listApprovalWords, listAttemptsOfOtherRuns, outsideIdOf, type RunEventRow, type Store } from '../store/index.ts'
 import { newerProblem, problemOf, type RecordProblem } from './chain.ts'
 import { isKnownForm } from './event-schemas.ts'
 
@@ -74,5 +74,7 @@ function missingYes(words: readonly ApprovalWord[]): string | null {
   const forged = decided.people.find((person) => !said.has(person))
   if (forged !== undefined) return `the person ${forged} said yes, whom it names`
   const needed = asked?.peopleNeeded ?? 1
-  return said.size < needed ? `${needed} people said yes, as many as it needs` : null
+  if (said.size < needed) return `${needed} people said yes, as many as it needs`
+  // where two people are needed, one of them is of the area
+  return needed > 1 && [...said].every((person) => person !== null && outsideIdOf(person) !== null) ? 'somebody of the area said yes, as it needs' : null
 }

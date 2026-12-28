@@ -58,6 +58,11 @@ function isTold(event: RunEvent, index: RunIndex): boolean {
       return event.result === 'failed' || event.result === 'canceled' || (event.result === 'done' && !TOLD_BY_OTHERS.has(index.steps.get(event.step)?.kind ?? ''))
     case 'action.asked':
       return !index.isAnswered(event.requestKey)
+    // how far somebody outside has come stands on the page of what they were asked; what they said is told by the approval or the question
+    case 'outside.sent':
+    case 'outside.opened':
+    case 'outside.answered':
+      return false
     case 'approval.said':
       // the word that ends an approval is told by `approval.decided`, which comes next
       return event.moreNeeded > 0

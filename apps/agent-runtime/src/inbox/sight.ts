@@ -17,6 +17,9 @@ export type Sight = z.output<typeof Sight>
 
 export const seesAll = (person: PersonInArea): boolean => person.active && VALUES_FOR.some((role: Role) => person.roles.includes(role))
 
+/** Who looks after the runs of an area: a new link for somebody outside, or no link any more. */
+export const mayCare = (person: PersonInArea): boolean => person.active && person.roles.includes('operator')
+
 export function mayDecideNow(row: Pick<ApprovalRow, 'role' | 'standIn' | 'standInAskedAt' | 'notBy' | 'ownAllowed' | 'wantedBy'>, person: PersonInArea): MayDecide {
   return mayDecide({ role: row.role, standInRole: row.standIn, standInAsked: row.standInAskedAt !== null, excluded: row.notBy, ownAllowed: row.ownAllowed, wantedBy: row.wantedBy }, person)
 }

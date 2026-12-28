@@ -9,7 +9,7 @@
  */
 
 import { z } from 'zod'
-import { BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
+import { BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
 import { LEFT_OUT } from '../contracts/documents.ts'
 import { CONTENT_GAPS, CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES } from '../contracts/content.ts'
 
@@ -390,6 +390,38 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       person: name.nullable(),
     }),
   },
+  'outside.asked': {
+    1: z.strictObject({
+      type: z.literal('outside.asked'),
+      v: v1,
+      outsideId: name,
+      about: z.enum(['approval', 'question']),
+      askedId: name,
+      address: personal(words),
+      name: personal(words.nullable()),
+      language: name,
+      until: time,
+      link: count,
+      by: name.nullable(),
+      refused: z.enum(NOT_ASKED).nullable(),
+    }),
+  },
+  'outside.sent': {
+    1: z.strictObject({
+      type: z.literal('outside.sent'),
+      v: v1,
+      outsideId: name,
+      kind: z.enum(['asked', 'remind', 'again', 'taken_back']),
+      link: count,
+      address: personal(words),
+      subject: personal(words),
+      text: personal(z.string()),
+      unsure: z.literal(true).optional(),
+    }),
+  },
+  'outside.opened': { 1: z.strictObject({ type: z.literal('outside.opened'), v: v1, outsideId: name, codeSentAt: time }) },
+  'outside.answered': { 1: z.strictObject({ type: z.literal('outside.answered'), v: v1, outsideId: name, address: personal(words), openedAt: time, saw: personal(z.string()) }) },
+  'outside.ended': { 1: z.strictObject({ type: z.literal('outside.ended'), v: v1, outsideId: name, result: z.enum(['not_needed', 'taken_back', 'over', 'closed', 'not_delivered', 'not_allowed']), by: name.nullable() }) },
   'content.checked': {
     1: z.strictObject({
       type: z.literal('content.checked'),

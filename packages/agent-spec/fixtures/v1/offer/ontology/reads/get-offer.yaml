@@ -1,0 +1,28 @@
+id: get-offer
+title: Read an offer
+object: offer
+connection: sales
+call: { method: GET, path: "/offers/{number}" }
+input:
+  type: object
+  properties:
+    number: { type: string, minLength: 1, maxLength: 40 }
+  required: [number]
+output:
+  type: object
+  properties:
+    number: { type: string }
+    contact: { type: string, format: email }
+    contact_name: { type: string }
+    language: { type: string, enum: [en, de] }
+    first_count: { type: integer }
+    first_day: { type: string, format: date }
+    second_count: { type: integer }
+    second_day: { type: string, format: date }
+    total: { type: string, format: decimal, currency: EUR }
+    state: { type: string, enum: [sent, accepted, declined] }
+  required: [number, contact, first_count, first_day, second_count, second_day, total, state]
+state: approved
+source: { kind: service, ref: sales, place: "GET /offers/{number}" }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

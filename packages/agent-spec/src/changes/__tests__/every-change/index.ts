@@ -16,8 +16,8 @@ export const versionOf = (model: Partial<AgentPackage>): Version => ({
   files: new Map(),
   broken: new Set(),
 })
-/** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, and judges. */
-export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/helpdesk', 'v1/judges', 'v1/servers', 'v1/tasks'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+/** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, people outside who answer, and a system of the catalogue. */
+export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/helpdesk', 'v1/judges', 'v1/offer', 'v1/servers', 'v1/tasks'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
 
 /** Other values that fit where the first one stands. */
 const LIKE: [RegExp, string[]][] = [
@@ -55,6 +55,7 @@ function others(value: unknown): unknown[] {
 /** Fields that the examples do not have, or not everywhere. */
 const MORE: Record<string, unknown[]> = {
   team: [{ helpers: [{ agent: 'x' }], tools: ['action:y'], at_once: 2 }, { helpers: [{ agent: 'x' }], tools: ['read:y'] }], hands_over: [['x'], ['x', 'z']], budget: [{ money: { amount: '1.00', currency: 'EUR' }, tokens: 9 }],
+  mail: [{ texts: { en: { subject: 'Please look', text: 'It waits.' } } }], outside: [{ people: [{ email: 'audit@auditor.test' }] }], allow: [['person'], ['amount', 'text']], page: ['More to read.'],
   chat: [{ open_to: ['role:employee'], time_zone: 'UTC', keep: '30d', max_turns: 9, budget: { money: { amount: '1.00', currency: 'EUR' } } }],
   description: ['More words.'], when: ['true'], title: ['Another title'], limit: [{ at_once: 3, per_hour: 9 }, { max: 'none', reason: 'Because.' }, [{ count_of: 'actions', max: 3, per: 'day', for: 'agent' }, { count_of: 'actions', max: 9, per: 'month', for: 'area' }]],
   approval: [{ when: 'never', reason: 'Because.' }, { when: 'always', by: 'role:a', deadline: '1h', stand_in: 'role:b', people: 2, own: { reason: 'Few people.' }, together: { max_amount: { amount: '5.00', currency: 'EUR' }, reason: 'Many.' }, give_up: '9h' }],

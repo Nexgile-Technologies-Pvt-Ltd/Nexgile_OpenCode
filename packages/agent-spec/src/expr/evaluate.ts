@@ -37,6 +37,8 @@ export interface ExprValues {
   }
   /** The value of a hash key of the area. Where nothing gives them, no expression can use one. */
   hashKey?: (name: string) => string | undefined
+  /** In the words of an email that says something waits, as its reader says a day and a time. */
+  deadline?: { day: string; time: string }
 }
 
 /** `currency` is there for an amount, whose value is a text such as `"12.50"`. */
@@ -175,6 +177,7 @@ class Evaluator {
     const { run } = this.values
     switch (reference.root) {
       case 'run': return { json: run?.[reference.field] }
+      case 'deadline': return { json: this.values.deadline?.[reference.field] }
       case 'index': return { json: this.values.index }
       case 'steps': {
         const { step } = reference

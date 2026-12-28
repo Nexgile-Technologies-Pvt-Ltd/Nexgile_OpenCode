@@ -35,8 +35,10 @@ export interface FormContext {
   problemAt?(path: StepPath): string | null
   /** The titles of the steps of this workflow, by their ids: a value to choose is called by the step that gives it. */
   titles?: ReadonlyMap<string, string>
-  /** Fields that the page shows in its own way. */
-  isHidden?(path: StepPath): boolean
+  /** Fields that the page shows in its own way, or not at all. */
+  isHidden?(path: StepPath, field: FormField): boolean
+  /** What the page shows below a field, such as how somebody will read it. */
+  below?(path: StepPath): ReactNode
   /** The form has a button of its own that saves. A text is taken with each sign then: a word about it that goes when the person leaves the field would move that button away from under their press. */
   asTyped?: boolean
 }
@@ -173,6 +175,7 @@ function Row({ field, group, isOpened = false, onTaken }: { field: FormField; gr
       </div>
       {field.about && <p id={`${id}-about`} dir="auto" className={isAsked ? 'text-label-sm text-secondary wrap-anywhere' : 'sr-only'}>{field.about}</p>}
       <Input field={field} label={label} id={id} describedBy={describedBy} isWrong={problem !== null} />
+      {field.value !== undefined && form.below?.(field.path)}
       {problem && <p id={`${id}-problem`} dir="auto" className="text-label-sm text-destructive wrap-anywhere" data-field-problem="">{problem}</p>}
     </div>
   )
@@ -317,7 +320,7 @@ function Fields({ field, fields, first = [], last = [], opened: atOnce = [] }: {
     const [early, late] = [first.indexOf(String(name)), last.indexOf(String(name))]
     return early >= 0 ? early - first.length : late >= 0 ? late + 1 : 0
   }
-  const all = fields.filter((one) => !isHidden?.(one.path) && !isSettled(one)).sort((a, b) => place(a) - place(b))
+  const all = fields.filter((one) => !isHidden?.(one.path, one) && !isSettled(one)).sort((a, b) => place(a) - place(b))
   const isShown = (one: FormField) => one.value !== undefined || (atOnce.includes(String(one.name)) && !one.isIdle) || (one.isRequired && !one.isIdle) || (opened.has(keyOf(one.path)) && !one.isIdle)
   const more = all.filter((one) => !isShown(one) && !one.isIdle)
   const open = (one: FormField) => {

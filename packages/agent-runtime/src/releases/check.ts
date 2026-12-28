@@ -6,9 +6,11 @@ import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import type { OpenPackage } from '@nexgile/agent-spec/files'
-import type { AgentPackage, Read } from '@nexgile/agent-spec/schema'
+import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
+import { type AgentPackage, needsApproval, type Read, walkSteps } from '@nexgile/agent-spec/schema'
 import { agentProblem } from '../agent-step/index.ts'
 import { CannotRun, checkedWorkflow } from '../interpreter/index.ts'
+import { addressOf } from '../people/outside/address.ts'
 import type { ReleaseProblem } from './types.ts'
 
 /** At most so many are named: whoever repairs a package has the check of the command line, which names all. */
@@ -61,3 +63,19 @@ export const featuresOf = (pkg: AgentPackage): string[] => Object.entries(NEEDS_
 
 /** Whether this read asks the index of the documents (docs/agents/search.md). */
 export const isByMeaning = ({ call }: Pick<Read, 'call'>): boolean => 'search' in call && call.by !== undefined && call.by !== 'words'
+
+/** The emails in its own words, and the people outside the company: of every question and every approval together. Null: it has none. */
+export function asksOf(pkg: AgentPackage): { kinds: MailKind[]; /** Of the addresses that stand in it. */ domains: string[]; asksOutside: boolean } | null {
+  const asking = Object.values(pkg.actions).flatMap(({ approval }) => (needsApproval(approval) ? [approval] : []))
+  const steps = Object.values(pkg.workflows).flatMap((workflow) => {
+    const found: Array<Pick<(typeof asking)[number], 'mail' | 'outside'>> = []
+    walkSteps(workflow, (step) => void (step.kind === 'ask' && found.push(step)))
+    return found
+  })
+  const all = [...asking, ...steps].filter(({ mail, outside }) => mail || outside)
+  if (all.length === 0) return null
+  const people = all.flatMap(({ outside }) => outside?.people ?? [])
+  const kinds = new Set(all.flatMap(({ mail }) => mail?.allow ?? []))
+  const domains = people.flatMap(({ email }) => (email.includes('${') ? [] : (addressOf(email)?.domain ?? [])))
+  return { kinds: MAIL_KINDS.filter((kind) => kinds.has(kind)), domains: [...new Set(domains)].sort(), asksOutside: people.length > 0 }
+}

@@ -38,4 +38,6 @@ Some entries of the inbox are not a yes or a no, but a question: "What is the st
 
 You own an entry of the business map? When the procedure behind it changes, the inbox tells you. Open it and compare the old and the new sentence. **It is still right** lets the agent go on. If it is not, do nothing: the entry is not used, and the [expert](expert.md#when-the-procedure-changes) makes a new version.
 
-More: [Approvals and questions](../approvals.md), [What changed in a source](../map-watch.md).
+An agent can also ask somebody outside the company, such as a customer or your auditor, when your area allows it. The page then shows who was asked and what became of it. You are asked too after half of the time, or at once when nobody outside can answer, and whoever answers first counts.
+
+More: [Approvals and questions](../approvals.md), [People outside who answer](../outside-answers.md), [What changed in a source](../map-watch.md).

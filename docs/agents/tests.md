@@ -56,6 +56,13 @@ answers:
   - { step: hand-over, by: role:accounts-lead, answer: "yes", after: 3h }    # or "no", or "none" when nobody else answers
 ```
 
+**When somebody [outside the company](outside-answers.md) answers,** write `by: outside` in place of a role. Nobody gets an email or a code in a test, and the area does not have to allow anything. A test cannot say which of several people outside it was, because one answer is enough:
+
+```yaml
+answers:
+  - { step: ask-customer, by: outside, value: { answer: "yes", note: The first part has to come by Friday. }, after: 3h }
+```
+
 **When the first one does not answer and the [stand-in](approvals.md#time) does**, write the answer of the stand-in with its role. The time goes on to the deadline by itself, and `after`
 counts from the moment when the stand-in is asked. You may say before it, in the role that was asked first, that nobody answers there:
 

@@ -6,12 +6,16 @@ import { digestPackage, generateKeys, keySigner, packPackage, prepareRelease, si
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { makeReport, type PartInput, type ReportInput, type TestReportFile, writeReport } from '@nexgile/agent-spec/test-report'
 
-const FOLDER = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/refund')
+const EXAMPLES = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1')
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
-export const refundFiles = (): Map<string, Uint8Array> =>
-  new Map(readdirSync(FOLDER, { recursive: true, encoding: 'utf8' }).filter((path) => statSync(join(FOLDER, path)).isFile()).map((path) => [path.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(FOLDER, path)))]))
+/** `name`: of a folder with an example. */
+export function exampleFiles(name: string): Map<string, Uint8Array> {
+  const folder = join(EXAMPLES, name)
+  return new Map(readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((path) => statSync(join(folder, path)).isFile()).map((path) => [path.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(folder, path)))]))
+}
+export const refundFiles = (): Map<string, Uint8Array> => exampleFiles('refund')
 
 export interface TestKey {
   signer: Signer

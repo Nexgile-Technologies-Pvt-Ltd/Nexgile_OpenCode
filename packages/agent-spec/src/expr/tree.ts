@@ -7,12 +7,15 @@ export interface Spot {
 }
 
 export type RunField = 'id' | 'caseId' | 'startedAt'
+/** When it is over, as people of the language read it: `30 December 2026` and `30 December 2026, 17:00`. */
+export type DeadlineField = 'day' | 'time'
 
 /** What stands inside `${…}`. `path` holds the names of the fields below it, from the outside to the inside. */
 export type Reference =
   | { root: 'steps'; step: string; path: string[] }
   | { root: 'input' | 'output' | 'item'; path: string[] }
   | { root: 'run'; field: RunField }
+  | { root: 'deadline'; field: DeadlineField }
   | { root: 'index' }
 
 export type CompareOp = '==' | '!=' | '<' | '<=' | '>' | '>='
@@ -38,7 +41,8 @@ export type Expr = Spot &
 export function writeReference(reference: Reference): string {
   switch (reference.root) {
     case 'steps': return `\${${['steps', reference.step, 'output', ...reference.path].join('.')}}`
-    case 'run': return `\${run.${reference.field}}`
+    case 'run':
+    case 'deadline': return `\${${reference.root}.${reference.field}}`
     case 'index': return '${index}'
     default: return `\${${[reference.root, ...reference.path].join('.')}}`
   }

@@ -130,7 +130,7 @@ export async function listHiddenValues(tx: AreaTx, caseId: string): Promise<Hidd
 export async function listFilesOfCase(tx: AreaTx, caseId: string): Promise<Array<QuestionFile & { runId: string }>> {
   return all(
     await sqlOf(tx)<QuestionFile & { runId: string }>`
-      select f.id, f.question_id as "questionId", f.person_id as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.told, f.added_at as "addedAt", q.run_id as "runId"
+      select f.id, f.question_id as "questionId", coalesce('outside:' || f.outside_id, f.person_id) as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.told, f.added_at as "addedAt", q.run_id as "runId"
       from runs r join questions q on q.area_id = r.area_id and q.run_id = r.id join question_files f on f.area_id = q.area_id and f.question_id = q.id
       where r.area_id = ${tx.area} and r.case_id = ${caseId} order by f.added_at, f.id`,
   )

@@ -1,0 +1,19 @@
+id: offer
+title: Offer
+description: What we want to deliver to a customer, when, and for how much.
+key: [number]
+fields:
+  number: { type: string, title: Number of the offer }
+  contact: { type: string, format: email, title: Address of the contact, personal: true }
+  contact_name: { type: string, title: Name of the contact, personal: true }
+  language: { type: string, enum: [en, de], title: Language of the contact }
+  first_count: { type: integer, title: Pumps in the first part }
+  first_day: { type: string, format: date, title: Day of the first part }
+  second_count: { type: integer, title: Pumps in the second part }
+  second_day: { type: string, format: date, title: Day of the second part }
+  total: { type: string, format: decimal, currency: EUR }
+  state: { type: string, enum: [sent, accepted, declined] }
+state: approved
+source: { kind: service, ref: sales, place: "GET /offers/{number}" }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

@@ -180,8 +180,8 @@
               },
               "by": {
                 "type": "string",
-                "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
-                "description": "In which role the person answers: the one that is asked, or the stand-in, who is asked when the deadline is over."
+                "pattern": "^(role:[a-z0-9][a-z0-9-]*|outside)$",
+                "description": "In which role the person answers: the one that is asked, or the stand-in, who is asked when the deadline is over. \"outside\": one of the people outside the company whom the package asks."
               },
               "answer": {
                 "type": "string",

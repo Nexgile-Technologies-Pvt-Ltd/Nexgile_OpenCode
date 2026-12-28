@@ -11,7 +11,7 @@
  * lets the failed step go again and it fails once more.
  */
 import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, type ExprCode, type ExprValues, writeInto } from '@nexgile/agent-spec/expr'
-import { type DataSchema, type Step, VALUE_LIMIT } from '@nexgile/agent-spec/schema'
+import { type AskStep, type DataSchema, type Step, VALUE_LIMIT } from '@nexgile/agent-spec/schema'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { pause } from '../clock/index.ts'
 import {
@@ -19,6 +19,7 @@ import {
 } from '../contracts/index.ts'
 import { besideTheStep } from '../engine/step-at-work.ts'
 import { isKeyAway } from '../keys/not-here.ts'
+import { type AskedWords, askedWords } from '../people/asked-words.ts'
 import { isDown } from '../store/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import { type CheckedWorkflow, hasStop, type Part } from './checked.ts'
@@ -635,6 +636,25 @@ export class WorkflowRun {
     const part = this.checked.partOf('template', step, ...path)!
     const result = evaluateTemplate(part.checked, this.values(frame))
     return result.ok ? { value: typeof result.value === 'string' ? result.value : JSON.stringify(result.value), rests: this.restsOf(part, frame) } : { problem: notReadable(path, result.problem) }
+  }
+
+  /** The email and the people outside of a question, as they are when it is asked. `page`: the question itself, for whoever has no words of their own. */
+  asking(step: AskStep, frame: Frame, page: string): Read<(deadline: Date) => AskedWords> {
+    if (!step.mail) return { value: () => ({}), rests: [] }
+    const { pkg, workflow } = this.checked
+    const filled = (deadline: Date) =>
+      askedWords({ asks: step, at: (path) => this.checked.partOf('template', step, path)!.checked, values: this.values(frame), deadline, timeZone: workflow.time_zone, page, from: pkg.manifest.title })
+    // what is wrong with a value is wrong at every hour
+    const now = filled(this.services.clock.now())
+    if (!now.ok) return { problem: notReadable([now.path], now.problem) }
+    return {
+      value: (deadline) => {
+        const later = filled(deadline)
+        if (!later.ok) throw notReadable([later.path], later.problem)
+        return later.words
+      },
+      rests: this.restsOfAll(step, frame),
+    }
   }
 
   /** The value of `with` or `output`. Without one in the file, it is empty. */

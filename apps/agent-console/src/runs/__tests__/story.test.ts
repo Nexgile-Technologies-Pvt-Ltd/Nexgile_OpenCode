@@ -35,6 +35,27 @@ const REFUND: RunEvent[] = [
   finished,
 ]
 
+describe('somebody outside the company is asked', () => {
+  const invited = (id: string, about: 'question' | 'approval', askedId: string): RunEvent => ({ type: 'outside.asked', v: 1, outsideId: id, about, askedId, address: 'jonas@weber.test', name: 'Jonas Weber', language: 'en', until: deadline, link: 1, by: null, refused: null })
+  const sent = (id: string): RunEvent => ({ type: 'outside.sent', v: 1, outsideId: id, kind: 'asked', link: 1, address: 'jonas@weber.test', subject: 'Your offer', text: 'Please look at it.' })
+  const opened: RunEvent = { type: 'outside.opened', v: 1, outsideId: 'jonas', codeSentAt: deadline }
+  const answered: RunEvent = { type: 'outside.answered', v: 1, outsideId: 'jonas', address: 'jonas@weber.test', openedAt: deadline, saw: 'Is it right?' }
+  const all = [
+    started, begin('ask', 'question'), question('ask'), invited('jonas', 'question', 'question ask'), sent('jonas'), opened, answered, answer('ask'), end('ask'),
+    begin('book', 'action'), asked('book', 'book'), approvalAsked, invited('mia', 'approval', 'approval-1'), sent('mia'),
+  ]
+
+  test('the story says that they were asked, each email and each opened page stands only under everything, and each belongs to the step that asks', () => {
+    const events = views(all)
+    const told = tell(events)
+    expect(told.filter((line) => /was asked by email/.test(line))).toHaveLength(2)
+    expect(told.join('\n')).not.toMatch(/Your offer|code/)
+    const index = indexRun(events, NAMES)
+    const stepsOf = (type: string) => events.flatMap(({ event }) => (event.type === type ? [index.stepOf(event)] : []))
+    expect([stepsOf('outside.asked'), stepsOf('outside.sent'), stepsOf('outside.answered')]).toEqual([['ask', 'book'], ['ask', 'book'], ['ask']])
+  })
+})
+
 describe('a run from its start to its end', () => {
   test('is told in the order in which it happened, and nothing is told twice', () => {
     expect(tell(views(REFUND))).toEqual([

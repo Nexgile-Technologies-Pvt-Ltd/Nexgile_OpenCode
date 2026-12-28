@@ -1,0 +1,5 @@
+connections:
+  sales:
+    kind: http
+    title: The sales system
+    access: itself

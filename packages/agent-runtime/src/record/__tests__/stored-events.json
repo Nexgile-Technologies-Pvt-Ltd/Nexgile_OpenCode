@@ -967,6 +967,114 @@
       },
       "private": "AAGybtGSQo4ZENroyXYdviWmE2VCSCXjiXWdohmfuABVZMMeMn9OM/Bm3lBPcQnfhGtFGXTBeun2jmPC7pffd94IVYtqk6K+ynOyZIYCZpD17fvSm6/RbYv8YvKWdy4H1nF9S6HhfN5TQkT2",
       "digest": "6f14c4fefb0101983b428da3e596118a13a52585c1afb9c5e7aa5454c13826ef"
+    },
+    {
+      "number": 39,
+      "key": "example-39",
+      "at": "2026-12-04T10:00:39.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "outside.asked",
+      "v": 1,
+      "previousDigest": "6f14c4fefb0101983b428da3e596118a13a52585c1afb9c5e7aa5454c13826ef",
+      "details": {
+        "type": "outside.asked",
+        "v": 1,
+        "outsideId": "outside-1",
+        "about": "question",
+        "askedId": "question-1",
+        "language": "en",
+        "until": "2026-12-04T10:30:00.000Z",
+        "link": 1,
+        "by": null,
+        "refused": null
+      },
+      "private": "AAHjIeO5qH7hv2oHyCvQ/2d0+BImlEWpP4Yla3o1LJXX88uvwI8B7hiueU5NdcxeLQbxM1NoTw2KCOYPXH3+XxP7O/KaeUhFtBlRwT3eC5bl",
+      "digest": "b68fe7e38cbfd630b16b6e15937518475a416f674c24775c498c29c8de1bc0f4"
+    },
+    {
+      "number": 40,
+      "key": "example-40",
+      "at": "2026-12-04T10:00:40.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "outside.sent",
+      "v": 1,
+      "previousDigest": "b68fe7e38cbfd630b16b6e15937518475a416f674c24775c498c29c8de1bc0f4",
+      "details": {
+        "type": "outside.sent",
+        "v": 1,
+        "outsideId": "outside-1",
+        "kind": "asked",
+        "link": 1
+      },
+      "private": "AAGHkKSjHPHB96+YvjAM4YotEQc9JBuk6Hvfkyb7DZlHVVjkk0HEJClPIbNCWUKnFJo3kR7TrvV2D1oc2hgNTmVjEDJvcPa7SHXXaVJX7ZJDUJ4SzYKeADAQGI9jDRgFM0jiypLH4pmaFuTY0zT3PdFbEWIojMLcUQEA6YAE4gDiQBRgxnSoxPvPivxqamWXdofzVDOPbbA=",
+      "digest": "877a5d755cb963114e87118e43902ab9afe0d121f54c304703ffb59070b7278d"
+    },
+    {
+      "number": 41,
+      "key": "example-41",
+      "at": "2026-12-04T10:00:41.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "outside.opened",
+      "v": 1,
+      "previousDigest": "877a5d755cb963114e87118e43902ab9afe0d121f54c304703ffb59070b7278d",
+      "details": {
+        "type": "outside.opened",
+        "v": 1,
+        "outsideId": "outside-1",
+        "codeSentAt": "2026-12-04T10:30:00.000Z"
+      },
+      "private": null,
+      "digest": "b06c5afc9fa5a29a7b3bdcb047bca2294d50c80e5887da00ddad097928856701"
+    },
+    {
+      "number": 42,
+      "key": "example-42",
+      "at": "2026-12-04T10:00:42.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "outside.answered",
+      "v": 1,
+      "previousDigest": "b06c5afc9fa5a29a7b3bdcb047bca2294d50c80e5887da00ddad097928856701",
+      "details": {
+        "type": "outside.answered",
+        "v": 1,
+        "outsideId": "outside-1",
+        "openedAt": "2026-12-04T10:30:00.000Z"
+      },
+      "private": "AAGgL0rwFKwAiDxk6ZnJTH7xZzFtVXWPcm8VBHEFxrkybgMwR9X1LhelZQCwEi2s6H85aSc0ju/VBGpx9SL3WGg0kb6oo7EVQgkEll67Ik5m15Egq44+55cjow+38H3qHxs7oRV2D2mx64A=",
+      "digest": "8a234ba91ff6dc3cdab98e511e18e6e3c74f483e63cccbbf7d6e510ac4b1dbcc"
+    },
+    {
+      "number": 43,
+      "key": "example-43",
+      "at": "2026-12-04T10:00:43.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "outside.ended",
+      "v": 1,
+      "previousDigest": "8a234ba91ff6dc3cdab98e511e18e6e3c74f483e63cccbbf7d6e510ac4b1dbcc",
+      "details": {
+        "type": "outside.ended",
+        "v": 1,
+        "outsideId": "outside-2",
+        "result": "taken_back",
+        "by": "person-3"
+      },
+      "private": null,
+      "digest": "ceb7bc5326ea93db8dd265540edd432d62f44623e03221443d79978a8e1fda67"
     }
   ]
 }

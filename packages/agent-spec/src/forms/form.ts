@@ -8,6 +8,7 @@ import { fieldNamesAt, namesAt, type Name } from '../hints/names.ts'
 import { dataFor, placeFor } from '../hints/references.ts'
 import type { DataSchema } from '../schema/data.ts'
 import { partOfPath, type PartName } from '../schema/package.ts'
+import { AnsweredBySchema } from '../schema/tests.ts'
 import { FIELD_NAME_PATTERN, ID_PATTERN, RoleSchema, OwnerSchema } from '../schema/text.ts'
 import { DecimalSchema, DurationSchema, PositiveDecimalSchema } from '../schema/values.ts'
 import type { Json } from '../schema/values.ts'
@@ -84,7 +85,7 @@ export interface FormField {
 
 const patternOf = (schema: z.ZodType) => String(schema.meta()?.pattern)
 const PATTERNS = new Map<string, TextForm>([
-  [patternOf(DurationSchema), 'duration'], [patternOf(DecimalSchema), 'amount'], [patternOf(PositiveDecimalSchema), 'amount'], [patternOf(RoleSchema), 'role'], [patternOf(OwnerSchema), 'owner'],
+  [patternOf(DurationSchema), 'duration'], [patternOf(DecimalSchema), 'amount'], [patternOf(PositiveDecimalSchema), 'amount'], [patternOf(RoleSchema), 'role'], [patternOf(AnsweredBySchema), 'role'], [patternOf(OwnerSchema), 'owner'],
   [ID_PATTERN.source, 'id'], [FIELD_NAME_PATTERN.source, 'field_name'], ['^[A-Z]{3}$', 'currency'],
 ])
 const BY_NAME: Readonly<Record<string, TextForm>> = { time_zone: 'time_zone', cron: 'schedule' }

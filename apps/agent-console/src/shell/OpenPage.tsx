@@ -6,18 +6,19 @@ import { Waiting } from '../ui/Page.tsx'
 import { Button } from '../ui/Button.tsx'
 import { Notice } from '../ui/Notice.tsx'
 
-const loaded = new Map<string, ComponentType<ConsolePageProps>>()
+const loaded = new Map<string, ComponentType<never>>()
 
 /** `path`: under which it is remembered that the code is there. */
-export function OpenPage({ page, ...props }: ConsolePageProps & { page: Pick<ConsolePage, 'path' | 'load'> }) {
-  const [Loaded, setLoaded] = useState<ComponentType<ConsolePageProps> | null>(() => loaded.get(page.path) ?? null)
+export function OpenPage<Props extends object = ConsolePageProps>({ page, ...rest }: Props & { page: Pick<ConsolePage, 'path'> & { load(): Promise<ComponentType<Props>> } }) {
+  const props = rest as unknown as Props
+  const [Loaded, setLoaded] = useState<ComponentType<Props> | null>(() => (loaded.get(page.path) as ComponentType<Props> | undefined) ?? null)
   const [hasFailed, setFailed] = useState(false)
   useEffect(() => {
     if (Loaded) return
     let isGone = false
     page.load().then(
       (component) => {
-        loaded.set(page.path, component)
+        loaded.set(page.path, component as ComponentType<never>)
         if (!isGone) setLoaded(() => component)
       },
       () => {

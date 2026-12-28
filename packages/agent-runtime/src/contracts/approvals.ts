@@ -15,6 +15,41 @@ export interface AskedPeople {
   end: Time
 }
 
+/** As in the format of a package (`MAIL_KINDS`, `MAIL_LANGUAGES`): the kinds of values that an area has to allow, and the languages around the words. */
+type MailKind = 'amount' | 'person' | 'text'
+type MailLanguage = 'en' | 'de'
+
+/** The email that says it waits, in the words of the package and with the values of this case (FLW-9). People of the area get it. */
+export interface AskedMail {
+  subject: string
+  text: string
+  /** Which kinds of values the package lets stand in it. Where the area does not allow one of them, the email says only that something waits. */
+  kinds: MailKind[]
+}
+
+/** People outside the company who may answer, without an account (FLW-9). The answer of one of them is enough. */
+export interface AskedOutside {
+  /** The title of the package, for the end of the email. */
+  from: string
+  kinds: MailKind[]
+  people: OutsidePerson[]
+  /** The files of the case that they may open, by their ids. */
+  files: string[]
+}
+
+export interface OutsidePerson {
+  email: string
+  name: string | null
+  /** In which everything here is written. */
+  language: MailLanguage
+  subject: string
+  text: string
+  /** What stands on their page, above the answer. */
+  page: string
+  /** The words of the form in their language, by the name of the field. */
+  fields?: Record<string, { label?: string; help?: string; options?: Record<string, string> }>
+}
+
 export interface ApprovalRequest {
   scope: RunScope
   requestKey: string
@@ -61,6 +96,8 @@ export interface ApprovalRequest {
   /** The package lets a person decide several of these at once, for this reason. Null: each one by itself. */
   together?: string | null
   people: AskedPeople
+  mail?: AskedMail
+  outside?: AskedOutside
 }
 
 /** `refused`: a person said no. `over`: nobody answered in time. `withdrawn`: the run ended before. `used`: the one action is under way. */
@@ -74,6 +111,7 @@ export interface Approval {
 }
 
 export interface ApprovalDecision {
+  /** A person of the area, or `outside:<id>` for somebody outside. */
   person: string
   answer: 'yes' | 'no'
   reason: string | null
@@ -168,6 +206,8 @@ export interface QuestionRequest {
    */
   same?: string
   people: AskedPeople
+  mail?: AskedMail
+  outside?: AskedOutside
 }
 
 export interface Question {
@@ -176,6 +216,7 @@ export interface Question {
   state: 'open' | 'answered' | 'over' | 'withdrawn'
   /** The answer, when there is one. */
   answer: Json
+  /** As in `ApprovalDecision`. */
   answeredBy: string | null
   /**
    * The answer was looked at before it was kept (SHP-3): it holds signs in place of what the area hides, and what was found is in the record.

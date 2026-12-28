@@ -201,6 +201,24 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
         case 'withdrawn': return say('plain', sentence('runs.story.questionWithdrawn'))
       }
       return missing(event)
+    case 'outside.asked': {
+      const who = words.person(`outside:${event.outsideId}`)
+      const about = [fact('runs.fact.address', event.address)]
+      if (event.refused !== null) return say('bad', sentence('runs.story.outsideRefused', { who }), fact('runs.fact.reason', words.t(`inbox.outside.why.${event.refused}`)), ...about)
+      const until = words.times.moment(event.until)
+      return event.by === null ? say('waiting', sentence('runs.story.outsideAsked', { who, until }), ...about) : say('waiting', sentence('runs.story.outsideRenewed', { by: words.person(event.by), who, until }), ...about)
+    }
+    case 'outside.sent':
+      return say('plain', sentence(event.unsure ? 'runs.story.outsideUnsure' : `runs.story.outsideSent.${event.kind}`, { who: words.person(`outside:${event.outsideId}`) }), fact('runs.fact.address', event.address), fact('runs.fact.subject', event.subject), fact('runs.fact.text', event.text))
+    case 'outside.opened':
+      return say('plain', sentence('runs.story.outsideOpened', { who: words.person(`outside:${event.outsideId}`) }))
+    case 'outside.answered':
+      return say('good', sentence('runs.story.outsideAnswered', { who: words.person(`outside:${event.outsideId}`) }), fact('runs.fact.address', event.address), fact('runs.fact.saw', event.saw))
+    case 'outside.ended': {
+      const who = words.person(`outside:${event.outsideId}`)
+      if (event.result === 'taken_back' && event.by !== null) return say('plain', sentence('runs.story.outsideTakenBack', { by: words.person(event.by), who }))
+      return say(event.result === 'closed' || event.result === 'not_delivered' || event.result === 'not_allowed' ? 'bad' : 'plain', sentence(`runs.story.outsideEnded.${event.result}`, { who }))
+    }
     case 'content.checked':
       return contentSentence(event, words)
     case 'run.stopped':

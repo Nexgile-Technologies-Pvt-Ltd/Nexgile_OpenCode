@@ -1,0 +1,76 @@
+id: offer
+title: Ask the customer about a delivery in parts
+time_zone: Europe/Berlin
+case: { key: "${input.number}", keep: 90d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    number: { type: string, title: Number of the offer, minLength: 1, maxLength: 40 }
+  required: [number]
+steps:
+  - id: offer
+    title: Look at the offer
+    kind: read
+    read: get-offer
+    with: { number: "${input.number}" }
+  - id: ask-customer
+    title: Is a delivery in two parts all right?
+    kind: ask
+    # Who looks after it: they hear it when the email does not arrive, and may answer after a call with the customer
+    to: role:sales-lead
+    question: Is it all right for the customer when offer ${steps.offer.output.number} comes in two parts?
+    form:
+      - id: answer
+        label: Your answer
+        kind: choice
+        options: [{ value: "yes", label: "Yes, that is all right" }, { value: "no", label: "No" }]
+        required: true
+      - { id: note, label: What do you want to tell us?, kind: text, max_length: 1000 }
+    deadline: 48h
+    mail:
+      texts:
+        en:
+          subject: Please look at our offer ${steps.offer.output.number} until ${deadline.day}
+          text: |-
+            we want to deliver order ${steps.offer.output.number} in two parts: ${steps.offer.output.first_count} pumps on ${steps.offer.output.first_day}, ${steps.offer.output.second_count} pumps on ${steps.offer.output.second_day}.
+            Is that all right for you?
+          page: |-
+            We want to deliver order ${steps.offer.output.number} in two parts:
+            ${steps.offer.output.first_count} pumps on ${steps.offer.output.first_day}, ${steps.offer.output.second_count} pumps on ${steps.offer.output.second_day}.
+            The price stays ${steps.offer.output.total}. Is that all right for you?
+        de:
+          subject: Bitte sehen Sie sich unser Angebot ${steps.offer.output.number} bis ${deadline.day} an
+          text: |-
+            wir möchten den Auftrag ${steps.offer.output.number} in zwei Teilen liefern: ${steps.offer.output.first_count} Pumpen am ${steps.offer.output.first_day}, ${steps.offer.output.second_count} Pumpen am ${steps.offer.output.second_day}.
+            Ist das für Sie in Ordnung?
+          page: |-
+            Wir möchten den Auftrag ${steps.offer.output.number} in zwei Teilen liefern:
+            ${steps.offer.output.first_count} Pumpen am ${steps.offer.output.first_day}, ${steps.offer.output.second_count} Pumpen am ${steps.offer.output.second_day}.
+            Der Preis bleibt ${steps.offer.output.total}. Ist das für Sie in Ordnung?
+          fields:
+            answer: { label: Ihre Antwort, options: { "yes": "Ja, das ist in Ordnung", "no": Nein } }
+            note: { label: Was möchten Sie uns sagen?, help: Zum Beispiel ein anderer Tag. }
+    outside:
+      people:
+        - { email: "${steps.offer.output.contact}", name: "${steps.offer.output.contact_name}", language: "${steps.offer.output.language}" }
+  - id: what-now
+    title: What the customer said
+    kind: choose
+    branches:
+      - id: accepted
+        title: The customer agrees
+        when: ${steps.ask-customer.output.answer} == "yes"
+        steps:
+          - id: plan
+            title: Plan the delivery
+            kind: action
+            action: accept-offer
+            with: { number: "${steps.offer.output.number}", note: "${steps.ask-customer.output.note}" }
+            on_failure: stop
+          - { id: planned, title: The delivery is planned, kind: end, result: planned }
+    otherwise:
+      steps:
+        - { id: declined, title: The customer does not agree, kind: end, result: declined }
+deadline: 10d

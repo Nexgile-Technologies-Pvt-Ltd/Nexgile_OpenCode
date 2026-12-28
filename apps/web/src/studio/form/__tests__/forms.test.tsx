@@ -15,7 +15,7 @@ import { takenText, withLastBreak } from '../inputs'
 
 setupI18n()
 
-test.each(['refund', 'credit', 'everything'] as const)('the forms of "%s"', (name) => {
+test.each(['refund', 'credit', 'everything', 'offer'] as const)('the forms of "%s"', (name) => {
   const said: unknown[][] = []
   const watch = spyOn(console, 'error').mockImplementation((...words: unknown[]) => { said.push(words) })
   const files = example(name)

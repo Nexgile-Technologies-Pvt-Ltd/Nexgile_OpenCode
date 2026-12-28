@@ -1,0 +1,69 @@
+/** The preview of an email: the words of the package with made-up values, as Studio shows them (FLW-9). */
+import { describe, expect, test } from 'bun:test'
+import { readPackage } from '../../files/index.ts'
+import type { AgentPackage } from '../../schema/index.ts'
+import { swap } from '../../check/examples/index.ts'
+import { changed, good } from '../../check/__tests__/helpers.ts'
+import { sampleMail, type WhereWords } from '../index.ts'
+
+const OFFER = 'workflows/offer.yaml'
+const at = { now: new Date('2026-12-28T09:00:00Z'), timeZone: 'Europe/Berlin' }
+const modelOf = (files: ReturnType<typeof good>) => {
+  const read = readPackage(files)
+  if (!read.ok) throw new Error(JSON.stringify(read.problems))
+  return read.package.model
+}
+const offer = modelOf(good('offer'))
+const QUESTION: WhereWords = { workflow: 'offer', step: ['steps', 1] }
+const REPORT: WhereWords = { action: 'publish-report' }
+const withApproval = (change: object): AgentPackage => {
+  const model = structuredClone(offer)
+  Object.assign(model.actions['publish-report']!.approval, change)
+  return model
+}
+
+describe('the preview of an email', () => {
+  test('of a question to a customer has the sentences that the Runtime writes, and values that nobody takes for true ones', () => {
+    const mail = sampleMail(offer, QUESTION, 'en', at)!
+    expect(mail.subject).toMatch(/^Please look at our offer \[number\] until Wednesday,? 30 December 2026$/)
+    expect(mail.text).toBe('we want to deliver order [number] in two parts: 12 pumps on 4 January 2027, 12 pumps on 4 January 2027.\nIs that all right for you?')
+    expect(mail.outside).toMatchObject({ to: '[contact]', greeting: 'Dear [contact name],', open: 'Open and answer' })
+    // nobody can answer after twice the deadline, when the package says nothing else
+    expect(mail.outside!.only).toContain('until 1 January 2027 at 10:00 CET')
+    expect(mail.needs).toEqual([])
+  })
+
+  test('is in the language that was chosen, and in the first one when nobody has written that', () => {
+    expect(sampleMail(offer, QUESTION, 'de', at)).toMatchObject({ subject: expect.stringContaining('Bitte sehen Sie sich unser Angebot [number] bis Mittwoch, 30. Dezember 2026 an'), outside: { greeting: 'Guten Tag [contact name],' } })
+    for (const wanted of [null, 'fr']) expect(sampleMail(offer, QUESTION, wanted, at)).toMatchObject({ language: 'en', languages: ['en', 'de'] })
+    expect(sampleMail(offer, { workflow: 'month-report', step: ['steps', 1] }, 'de', at)).toMatchObject({ language: 'en', languages: ['en'] })
+  })
+
+  test('says which values a package has to name and an area has to allow', () => {
+    expect(sampleMail(offer, REPORT, 'de', at)).toMatchObject({ outside: { to: 'audit@auditor.test', greeting: 'Guten Tag Audit Office,' }, needs: [{ kind: 'amount', isNamed: true, values: ['${input.total}'] }] })
+    expect(sampleMail(offer, REPORT, 'en', at)!.needs).toEqual([])
+    expect(sampleMail(withApproval({ mail: { texts: { en: { subject: 'Look', text: '${input.total} and ${input.total}, ${input.month}' } } } }), REPORT, 'en', at)).toMatchObject({
+      text: expect.stringMatching(/^€1,234\.50 and €1,234\.50, \[month\]$/), needs: [{ kind: 'amount', isNamed: false, values: ['${input.total}'] }],
+    })
+  })
+
+  test('has nothing around the words where only people of the area are asked', () => {
+    expect(sampleMail(offer, { workflow: 'month-report', step: ['steps', 1] }, 'en', at)).toMatchObject({ outside: null, text: expect.stringContaining('names 12 approvals with €1,234.50.') })
+  })
+
+  test('shows a mistake as it is written, and everything else around it', () => {
+    const files = changed('offer', swap(OFFER, 'subject: Please look at our offer ${steps.offer.output.number} until', 'subject: Please look at our offer ${steps.offer.output.nummer} until'))
+    const mail = sampleMail(modelOf(files), QUESTION, 'en', at)!
+    expect(mail.subject).toBe('Please look at our offer ${steps.offer.output.nummer} until ${deadline.day}')
+    expect(mail.text).toContain('order [number]')
+  })
+
+  test('is not there without an email, without an approval, and where nothing stands', () => {
+    expect(sampleMail(withApproval({ mail: undefined, outside: undefined }), REPORT, 'en', at)).toBeNull()
+    const model = structuredClone(offer)
+    model.actions['publish-report']!.approval = { when: 'never', reason: 'Nobody has to.' }
+    for (const where of [REPORT, { action: 'nothing' }, { action: 'constructor' }, { workflow: 'nothing', step: ['steps', 0] }, { workflow: 'offer', step: ['steps', 0] }, { workflow: 'offer', step: ['steps', 99, 'steps', 1] }] as const) expect(sampleMail(model, where, 'en', at)).toBeNull()
+  })
+
+  test('changes nothing in the package, which stays frozen', () => expect(offer).toEqual(modelOf(good('offer'))))
+})

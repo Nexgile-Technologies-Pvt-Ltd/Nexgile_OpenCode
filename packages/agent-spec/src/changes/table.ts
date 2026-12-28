@@ -217,6 +217,27 @@ const ACTION_CALL: Shape = {
 
 // --- Actions ----------------------------------------------------------------------------------------------------------------------------
 
+/** What a person outside reads before they answer, and what stands in a mailbox. */
+const mailText: Field = { as: 'text', risk: unclear }
+const MAIL_WORDS: Shape = { name: 'mail', fields: { subject: mailText, text: mailText, page: { ...mailText, optional: true } } }
+const QUESTION_WORDS: Shape = {
+  name: 'mail',
+  and: MAIL_WORDS,
+  // the words around the same fields and choices: what an answer means stands in the form
+  fields: { fields: value(neutral, { ...optional, covers: ['label', 'help', 'options'] }) },
+}
+const mailWith = (words: Shape): Field => {
+  const language: Field = { as: 'group', shape: words, risk: unclear, optional: true }
+  return { as: 'group', shape: { name: 'mail', fields: { texts: { as: 'group', shape: { name: 'mail.texts', fields: { en: language, de: language } } }, allow: { as: 'set', one: gives(), optional: true } } }, risk: unclear, optional: true }
+}
+/** More people outside who can answer, and more that they can open. */
+const outside: Field = {
+  as: 'group',
+  shape: { name: 'outside', fields: { people: { as: 'items', covers: ['email', 'name', 'language'], like: (person) => String(person.email), one: gives() }, files: { as: 'set', one: gives(), optional: true } } },
+  risk: gives(),
+  optional: true,
+}
+
 const twice = (length: Json): string => `${Number((length as string).slice(0, -1)) * 2}${(length as string).slice(-1)}`
 const giveUp = time(more(duration), { absent: (parent) => twice(parent.deadline!) })
 
@@ -245,6 +266,8 @@ const APPROVAL: Shape = {
             }),
             { ...optional, covers: ['max_amount', 'max_amount.amount', 'max_amount.currency', 'reason'] },
           ),
+          mail: mailWith(MAIL_WORDS),
+          outside,
         },
       },
     },
@@ -507,6 +530,8 @@ export const STEP: Shape = {
         deadline: time(more(duration)),
         stand_in: value(guards(), optional),
         give_up: giveUp,
+        mail: mailWith(QUESTION_WORDS),
+        outside,
         on_failure,
       }),
       choose: step({

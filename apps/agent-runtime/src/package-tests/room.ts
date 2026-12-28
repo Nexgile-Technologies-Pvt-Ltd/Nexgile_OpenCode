@@ -5,7 +5,7 @@ import { sum } from '@nexgile/agent-runtime/models'
 import { bytesTold } from '@nexgile/agent-runtime/files'
 import type { InboxClockwork } from '@nexgile/agent-runtime/people'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
-import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getQuestion, getRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
+import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getQuestion, getRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
 import { type AgentPackage, mediaTypeOf, readPart, TestFileSchema, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 import type { SharedTime } from './clock.ts'
@@ -164,6 +164,7 @@ export class ProgramRoom implements Room {
   async answer({ id }: OpenAsk, { role, answer, value, reason }: Parameters<Room['answer']>[1]): Promise<{ kind: 'taken' } | { kind: 'refused'; message: string }> {
     const { runtime: { approvals, questions }, areaId, peopleOf } = this.parts
     const asked = this.asked.get(id)!
+    if (role === 'outside') return this.answerFromOutside(asked, { answer, value, reason })
     const people = (asked.kind === 'question' && asked.row.toPeople) || peopleOf(role.replace(/^role:/, ''))
     let last = `Nobody has the role "${role}".`
     // an approval can need two, and each of them says it once
@@ -175,7 +176,7 @@ export class ProgramRoom implements Room {
         if (result.kind === 'taken') return { kind: 'taken' }
         last = result.kind === 'late' ? 'It was decided already.' : result.problem.message
       } else {
-        const filled = await this.withFiles(id, person, value)
+        const filled = await this.withFiles(id, { person }, value)
         const result = filled.kind === 'taken' ? await questions.answer({ areaId, questionId: id, person, answer: filled.value }) : filled
         if (result.kind === 'taken') return { kind: 'taken' }
         last = result.kind === 'late' ? 'It was answered already.' : result.problem.message
@@ -184,8 +185,24 @@ export class ProgramRoom implements Room {
     return { kind: 'refused', message: last }
   }
 
+  /** One of those outside answers. In a test nobody gets an email or a code, so what they do before the answer is not tested here. */
+  private async answerFromOutside({ kind, row }: Asked, { answer, value, reason }: Pick<Parameters<Room['answer']>[1], 'answer' | 'value' | 'reason'>): Promise<{ kind: 'taken' } | { kind: 'refused'; message: string }> {
+    const { runtime: { store, approvals, questions }, areaId } = this.parts
+    const all = await store.inArea(areaId, (tx) => listOutside(tx, kind, row.id), 'tests.outside')
+    const one = all.find(({ state }) => state === 'asked')
+    if (!one) return { kind: 'refused', message: all.length === 0 ? 'Nobody outside is asked here: the step has no "outside".' : `Nobody outside can answer here${all[0]!.why === 'address' ? ', because the case has no email address that can be used' : ''}.` }
+    const base = { areaId, outsideId: one.id, saw: `What a test showed for "${row.title}".` }
+    const given = async () => {
+      if (kind === 'approval') return approvals.decideOutside({ ...base, approvalId: row.id, answer: answer === 'yes' ? 'yes' : 'no', reason: reason ?? (answer === 'yes' ? null : 'The test says no.') })
+      const filled = await this.withFiles(row.id, { outsideId: one.id }, value)
+      return filled.kind === 'taken' ? questions.answerOutside({ ...base, questionId: row.id, answer: filled.value }) : filled
+    }
+    const result = await given()
+    return result.kind === 'taken' ? { kind: 'taken' } : { kind: 'refused', message: result.kind === 'late' ? 'It was answered already.' : result.problem.message }
+  }
+
   /** Gives the files of the answer first, as the page of the question does. In a filled form, only a file has fields of its own. */
-  private async withFiles(questionId: string, person: string, value: JsonObject | null): Promise<{ kind: 'taken'; value: JsonObject | null } | Exclude<Awaited<ReturnType<Runtime['questions']['addFile']>>, { kind: 'taken' }>> {
+  private async withFiles(questionId: string, who: { person: string } | { outsideId: string }, value: JsonObject | null): Promise<{ kind: 'taken'; value: JsonObject | null } | Exclude<Awaited<ReturnType<Runtime['questions']['addFile']>>, { kind: 'taken' }>> {
     const { runtime: { questions }, areaId } = this.parts
     const filled: JsonObject = {}
     for (const [field, given] of Object.entries(value ?? {})) {
@@ -194,7 +211,7 @@ export class ProgramRoom implements Room {
         filled[field] = given
         continue
       }
-      const added = await questions.addFile({ areaId, questionId, person, field, name: file.value.name, type: mediaTypeOf(file.value.name), ...bytesTold(file.value) })
+      const added = await questions.addFile({ areaId, questionId, ...who, field, name: file.value.name, type: mediaTypeOf(file.value.name), ...bytesTold(file.value) })
       if (added.kind !== 'taken') return added
       filled[field] = added.file.id
     }

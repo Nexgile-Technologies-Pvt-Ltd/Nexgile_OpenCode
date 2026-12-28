@@ -1,6 +1,9 @@
-/** The form of a question. The Runtime checks the answer; what it says stands beside the field, in the words of the page. */
+/**
+ * The form of a question, for a person of the area (`AnswerForm`) and for somebody outside the company (`src/outside/pages/AnswerPage.tsx`). The Runtime
+ * checks the answer; what it says stands beside the field, in the words of the page.
+ */
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { answerOf, fieldsOf, type Written } from '@nexgile/agent-spec/answers'
+import { answerOf, fieldsOf, type FormField, type Written } from '@nexgile/agent-spec/answers'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { isHeard } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
@@ -23,24 +26,62 @@ interface SentFile {
   before: readonly string[]
 }
 
+interface Outcome {
+  outcome: 'taken' | 'late' | 'refused'
+  problem: { code: string; fields?: ReadonlyArray<{ field: string; code: string }> } | null
+}
+export interface QuestionFormProps {
+  title: string
+  fields: readonly FormField[]
+  /** What was given before, in this browser or in another one. */
+  given: readonly Given[]
+  /** `mine`: this person has answered. `late`: somebody else has, or it is over. */
+  is: 'open' | 'mine' | 'late'
+  mayAnswer: boolean
+  /** When the page heard last what holds, and how it asks again. */
+  at: number | null
+  refresh(): Promise<void>
+  answer(body: Record<string, unknown>): Promise<Outcome>
+  give(file: File, field: string, timeoutMs: number): Promise<Outcome & { file: Given | null }>
+  /** The answer counts. */
+  onTaken(): Promise<void> | void
+}
+
 export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; view: Question; at: number | null; refresh(): Promise<void> }) {
+  const { t } = useTexts()
+  const { client } = useConsole()
+  const params = { area: place.area.id, question: view.id }
+  return (
+    <QuestionForm
+      title={t('inbox.question.form')}
+      fields={fieldsOf(view.form, view.details)}
+      given={view.files}
+      is={view.answeredBy === place.me.name ? 'mine' : view.state === 'open' ? 'open' : 'late'}
+      mayAnswer={view.you.may}
+      at={at}
+      refresh={refresh}
+      answer={(answer) => client('questions.answer', { params, body: { answer } })}
+      give={(file, field, timeoutMs) => client('questions.add_file', { params, query: { field, name: file.name, type: file.type }, body: file }, { timeoutMs })}
+      onTaken={() => place.goOn(t('inbox.done.answered', { title: visible(view.title) }), [view.id])}
+    />
+  )
+}
+
+export function QuestionForm({ title, fields, given, is, mayAnswer, at, refresh, answer: ask, give: hand, onTaken }: QuestionFormProps) {
   const texts = useTexts()
   const { t } = texts
-  const { client } = useConsole()
   const { state, send } = useSend(refresh)
   const form = useRef<HTMLFormElement>(null)
   const focusOn = useFocusAfterDrawing()
   // the file that was given last for a field is the one that is chosen, also after the page was loaded again
-  const [files, setFiles] = useState<Record<string, Given>>(() => Object.fromEntries(view.files.map((file) => [file.field, file])))
+  const [files, setFiles] = useState<Record<string, Given>>(() => Object.fromEntries(given.map((file) => [file.field, file])))
   const [written, setWritten] = useState<Written>({})
   const [problems, setProblems] = useState<Record<string, string>>({})
   const [said, setSaid] = useState<string | null>(null)
   /** Null: the answer itself was sent last. */
   const [sentFile, setSentFile] = useState<SentFile | null>(null)
-  const params = { area: place.area.id, question: view.id }
-  const fields = fieldsOf(view.form, view.details)
   const isOff = isBlocked(state, at)
-  const arrivedFile = sentFile && state.kind === 'unsure' && isHeard(at, state.since) ? (view.files.findLast(({ id, field }) => field === sentFile.field && !sentFile.before.includes(id)) ?? null) : null
+  const arrivedFile = sentFile && state.kind === 'unsure' && isHeard(at, state.since) ? (given.findLast(({ id, field }) => field === sentFile.field && !sentFile.before.includes(id)) ?? null) : null
   useEffect(() => {
     if (arrivedFile) setFiles((all) => ({ ...all, [arrivedFile.field]: arrivedFile }))
   }, [arrivedFile?.id])
@@ -57,9 +98,9 @@ export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; vi
     setSentFile(null)
     if (unclear.length > 0) return show(Object.fromEntries(unclear.map((name) => [name, t('inbox.field.unclear')])))
     await send(
-      () => client('questions.answer', { params, body: { answer: body } }),
+      () => ask(body),
       async (result) => {
-        if (result.outcome === 'taken') await place.goOn(t('inbox.done.answered', { title: visible(view.title) }), [view.id])
+        if (result.outcome === 'taken') await onTaken()
         else {
           show(Object.fromEntries((result.problem?.fields ?? []).map(({ field, code }) => [field, fieldProblem(texts, code, fields.find(({ name }) => name === field))])))
           setSaid(result.outcome === 'late' ? t('inbox.late') : problemText(texts, result.problem?.code ?? 'answer_refused'))
@@ -71,9 +112,9 @@ export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; vi
   const give = async (field: string, file: File): Promise<void> => {
     const { [field]: _, ...others } = problems
     setProblems(others)
-    setSentFile({ field, before: view.files.map(({ id }) => id) })
+    setSentFile({ field, before: given.map(({ id }) => id) })
     await send(
-      () => client('questions.add_file', { params, query: { field, name: file.name, type: file.type }, body: file }, { timeoutMs: UPLOAD_MS }),
+      () => hand(file, field, UPLOAD_MS),
       (result) => {
         if (result.file) return setFiles((all) => ({ ...all, [field]: result.file! }))
         const code = result.problem?.code ?? 'answer_refused'
@@ -92,14 +133,14 @@ export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; vi
         state={state}
         at={at}
         sent={sentFile ? 'other' : 'answer'}
-        became={(sentFile ? arrivedFile : view.answeredBy === place.me.name) ? 'arrived' : view.state === 'open' ? 'nothing' : { late: t('inbox.late') }}
+        became={(sentFile ? arrivedFile : is === 'mine') ? 'arrived' : is === 'open' ? 'nothing' : { late: t('inbox.late') }}
         arrived={sentFile ? t('inbox.file.arrived') : undefined}
       />
     </>
   )
-  if (!view.you.may) return notices
+  if (!mayAnswer) return notices
   return (
-    <Section title={t('inbox.question.form')}>
+    <Section title={title}>
       <form ref={form} onSubmit={(event) => void answer(event)} noValidate className="space-y-5 rounded-lg border bg-paper px-4 py-4">
         {fields.map((field) => (
           <Field

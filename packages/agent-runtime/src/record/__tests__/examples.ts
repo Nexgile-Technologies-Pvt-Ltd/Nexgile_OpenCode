@@ -85,6 +85,11 @@ export const EXAMPLES: readonly RunEvent[] = [
   },
   { type: 'question.asked', v: 1, questionId: 'question-1', step: 'ask', title: 'Which address of Ada Example is right?', role: 'service', deadline: at },
   { type: 'question.answered', v: 1, questionId: 'question-1', result: 'answered', answer: { address: '1 Example Street' }, person: 'person-3' },
+  { type: 'outside.asked', v: 1, outsideId: 'outside-1', about: 'question', askedId: 'question-1', address: 'ada@example.test', name: 'Ada Example', language: 'en', until: at, link: 1, by: null, refused: null },
+  { type: 'outside.sent', v: 1, outsideId: 'outside-1', kind: 'asked', link: 1, address: 'ada@example.test', subject: 'A question to Ada Example', text: 'Dear Ada Example,\n\nwhich address is right?' },
+  { type: 'outside.opened', v: 1, outsideId: 'outside-1', codeSentAt: at },
+  { type: 'outside.answered', v: 1, outsideId: 'outside-1', address: 'ada@example.test', openedAt: at, saw: 'Which address of Ada Example is right?' },
+  { type: 'outside.ended', v: 1, outsideId: 'outside-2', result: 'taken_back', by: 'person-3' },
   {
     type: 'content.checked',
     v: 1,

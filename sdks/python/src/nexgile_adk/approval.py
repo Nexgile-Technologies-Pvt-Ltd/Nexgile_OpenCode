@@ -9,11 +9,13 @@ approval=approval.needed(
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
 from nexgile_adk._yaml import Json
+from nexgile_adk.mail import Mail
+from nexgile_adk.outside import Outside
 from nexgile_adk.part import Condition, Duration, Given, Money, Role, duration_text, expression_text, maybe_duration, money_fields, written
 
 __all__ = ["Approval", "Together", "needed", "never", "together"]
@@ -39,17 +41,25 @@ def needed(
     give_up: Duration | None = None,
     own: str | None = None,
     together: Together | None = None,
+    mail: Mail | Callable[[Given], Mail] | None = None,
+    outside: Outside | Callable[[Given], Outside] | None = None,
 ) -> Approval:
     """A person decides, always or ``when`` this is true.
 
     After the ``deadline`` the ``stand_in`` is asked too, and after ``give_up`` the step fails: no answer is never a yes. ``people=2`` needs
     two different people. ``own`` is the reason why somebody may approve what they started themselves, and ``together`` lets several equal
     ones be decided at once. Neither is possible without it.
+
+    ``mail`` is the email in your own words: ``mail=lambda c: mail.texts(en=mail.words(f"The report of {c.input.month} waits", "..."))``.
+    ``outside`` are people outside the company who may answer. For an action with the effect ``final`` one yes has to come from inside.
     """
+    words = mail(Given()) if callable(mail) else mail
+    others = outside(Given()) if callable(outside) else outside
     return Approval(
         written(
             when=expression_text(when, Given()), by=by, people=people, deadline=duration_text(deadline), stand_in=stand_in,
             give_up=maybe_duration(give_up), own=None if own is None else {"reason": own}, together=None if together is None else together.value,
+            mail=None if words is None else words.value, outside=None if others is None else others.value,
         )
     )  # fmt: skip
 

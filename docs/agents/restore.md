@@ -110,7 +110,7 @@ In each case **no action leaves any area** until an operator has opened the area
 - Is it not there, or can nobody tell, the run waits, and the operators find a question in their inbox.
 - **Was it done after the copy, and taken back too?** Then the check does not show it either. When the read of the check shows a value that comes with the answer of the action and that its undo needs, such as the number of a canceled refund, the action waits for an answer of its own, also when the area is open. Without such a value the Runtime cannot tell, and the question says so.
 - An action that waited for one of [your own workers](workers.md) when the copy was made goes to no worker any more. The Runtime looks for it as for the others. One that a worker had begun is not given to another worker, as always.
-- Everybody has to sign in again, because the copy may know sessions that were ended since.
+- Everybody has to sign in again, because the copy may know sessions that were ended since. For the same reason the pages of [people outside](outside-answers.md) are closed, and their links ask for a new code.
 
 After the area was opened, each action is still looked for first, for 60 days: an approval from before the restore can come late.
 
@@ -154,6 +154,7 @@ The Runtime cannot know what people changed after the copy was made. Look at eac
 | --- | --- |
 | [Access keys](runtime.md#access-keys) | One that was taken back since works again |
 | [Stops](stops.md) | One that was set since is gone, one that was lifted holds again |
+| What is [asked outside](outside-answers.md#while-somebody-is-asked) | A link that somebody took back since is good again, and a domain that was forbidden since is allowed. Take it back and forbid it once more |
 | Roles given by hand | Somebody may have one again that was taken away. Roles from groups come right with the next sign-in |
 | [Releases](releases.md) | An older version may be active again. Install and activate the newer one |
 | Actions that [a person took back](gateway.md#asked-again-after-it-was-taken-back) | One that was done before the copy counts as done again, although somebody took it back since. Take it back once more in the Console: the Runtime finds that it is taken back, calls nothing, and from then on a person is asked before it is done again. One that was done **and** taken back after the copy is unknown: answer *Do not do it at all* for it before you open the area |

@@ -1,0 +1,22 @@
+id: get-report
+title: Read the report of a month
+object: report
+connection: sales
+call: { method: GET, path: "/reports/{month}" }
+input:
+  type: object
+  properties:
+    month: { type: string, minLength: 7, maxLength: 7 }
+  required: [month]
+output:
+  type: object
+  properties:
+    month: { type: string }
+    approvals: { type: integer }
+    total: { type: string, format: decimal, currency: EUR }
+    state: { type: string, enum: [draft, published] }
+  required: [month, approvals, total, state]
+state: approved
+source: { kind: service, ref: sales, place: "GET /reports/{month}" }
+owner: role:finance-lead
+valid: { from: 2026-01-01, until: null }

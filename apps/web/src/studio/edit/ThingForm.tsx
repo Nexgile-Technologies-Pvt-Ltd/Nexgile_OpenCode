@@ -9,6 +9,7 @@ import { titlesOf } from '../canvas/facts'
 import { isError, pictureOf } from '../canvas/picture'
 import { FieldForm, type FieldFormProps } from '../form/FieldForm'
 import { ABOUT_RIGHTS } from './AllowIt'
+import { isAboutMail, MailPreview } from './MailPreview'
 import type { Editing } from './use-editing'
 
 export interface ThingFormProps extends Pick<FieldFormProps, 'first' | 'last' | 'opened' | 'isHidden'> {
@@ -28,7 +29,7 @@ export interface ThingFormProps extends Pick<FieldFormProps, 'first' | 'last' | 
 const NEXT_TO_LAST = ['description'] as const
 export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onRenamed, first = ['title'], last = NEXT_TO_LAST, opened, isHidden }: ThingFormProps) {
   const { t } = useTranslation()
-  const { files, findings, run, isLocked } = editing
+  const { files, findings, run, isLocked, hasMails } = editing
   const { part } = partOfPath(file)!
   // The path is a new list each time the page is drawn
   const place = path.join('.')
@@ -52,7 +53,10 @@ export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onR
   }
   return (
     <FieldForm
-      field={field} title={title} files={files} file={file} part={part} titles={titles} disabled={isLocked} first={first} last={[...last, 'id']} opened={opened} onSet={onSet} onOpen={onOpen} onNew={onNew} isHidden={isHidden}
+      field={field} title={title} files={files} file={file} part={part} titles={titles} disabled={isLocked} first={first} last={[...last, 'id']} opened={opened} onSet={onSet} onOpen={onOpen} onNew={onNew}
+      // What the package has shows in any case: it holds, whatever is offered here
+      isHidden={(at, one) => (isHidden?.(at, one) ?? false) || (!hasMails && one.value === undefined && isAboutMail(part, at, path))}
+      below={(at) => hasMails && at.at(-1) === 'mail' && isAboutMail(part, at, path) && <MailPreview model={editing.model} file={file} path={at} />}
       problemAt={(at) => (at.length > path.length ? (problems.get(at.join('.')) ?? null) : null)}
     />
   )

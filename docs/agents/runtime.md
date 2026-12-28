@@ -211,7 +211,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `chat` | [Conversations with agents](conversations.md) |
 | `connections` | Connections to more business systems, set up in the Console |
 | `files` | [Runs that begin with a file](files.md), and files that agents write |
-| `flows` | Schedules and addresses for events on a page |
+| `flows` | Emails in the words of the package, and [people outside the company who answer](outside-answers.md). Schedules and addresses for events on a page |
 | `hosted` | A Runtime of ours for trials |
 | `knowledge` | [Search by meaning](search.md) in the documents of a package. Knowledge bases that many agents share are being built |
 | `mcp` | More of [MCP servers](mcp.md): the program signs in by itself, by its own document |

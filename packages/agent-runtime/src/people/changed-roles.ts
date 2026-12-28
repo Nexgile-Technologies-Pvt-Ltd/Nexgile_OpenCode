@@ -3,7 +3,7 @@
  * somebody. Who can answer now hears that it waits, and the operators hear when too few are left. Nobody hears the same twice.
  */
 import { addManyNotices, giveQuestionTo, listEverybody, listOpenAsked, rolesMark, type AreaTx, type NewNotice, type PersonInArea, type OpenAsked } from '../store/index.ts'
-import { askedOf, askedOfQuestion } from './change.ts'
+import { askedOf, askedOfQuestion, insideNeeded } from './change.ts'
 import { OPERATOR_ROLE } from './deps.ts'
 import { TESTER_ROLE } from './testers.ts'
 import { mayDecide, namesOf } from './who.ts'
@@ -43,7 +43,7 @@ async function tellWhoCan(tx: AreaTx, now: Date): Promise<void> {
     const can = whoCan(row, byName)
     const wereAsked = new Set(row.heard.filter(({ kind }) => kind === 'asked' || kind === 'stand_in' || kind === 'remind').map(({ person }) => person))
     for (const { id, isFirst } of can) if (!wereAsked.has(id)) news.push({ ...on, kind: isFirst ? 'asked' : 'stand_in', person: id })
-    if (can.length < row.peopleNeeded - row.saidYes.length) {
+    if (can.length < insideNeeded(row)) {
       const know = new Set(row.heard.filter(({ kind }) => kind === 'nobody' || kind === 'nobody_else').map(({ person }) => person))
       for (const { id } of operators) if (!know.has(id)) news.push({ ...on, kind: 'nobody', person: id })
     }

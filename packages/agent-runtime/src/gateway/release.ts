@@ -64,7 +64,7 @@ export interface PreparedAction extends Tool {
   takesKey: boolean
   limits: PreparedLimit[]
   /** Null: the package needs none. */
-  approval: { asks: NeededApproval; when: CheckedExpression | 'always' } | null
+  approval: { asks: NeededApproval; when: CheckedExpression | 'always'; words: ReadonlyMap<string, CheckedTemplate> } | null
   check: { read: PreparedRead; with: CheckedValue | null; expect: CheckedExpression; times: CheckedExpression | null; lateMs: number | null }
 }
 
@@ -90,6 +90,7 @@ const nameOf = (kind: ToolKind, id: string): string => `${kind}:${id}`
 
 export class PreparedRelease {
   readonly name: string
+  readonly title: string
   private readonly tools = new Map<string, PreparedTool>()
   private readonly holders = new Map<string, Holder>()
   private readonly ownDocuments: ToolConnector
@@ -99,6 +100,7 @@ export class PreparedRelease {
   /** `searched`: the index over its documents. Without it, their words are compared. */
   constructor(private readonly pkg: AgentPackage, searched: OwnIndex | null = null) {
     this.name = pkg.manifest.name
+    this.title = pkg.manifest.title
     this.ownDocuments = createOwnDocuments(pkg, { searched })
     this.ownConnections = Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (kind === OWN_DOCUMENTS ? [name] : []))
   }
@@ -243,7 +245,12 @@ export class PreparedRelease {
       key: action.key.map((_, index) => at(`key.${index}`, 'template')),
       takesKey: takesKey(action, this.connection(action.connection)),
       limits,
-      approval: needsApproval(action.approval) ? { asks: action.approval, when: action.approval.when === 'always' ? 'always' : at('approval.when', 'expression') } : null,
+      approval: needsApproval(action.approval)
+        ? {
+            asks: action.approval, when: action.approval.when === 'always' ? 'always' : at('approval.when', 'expression'),
+            words: new Map([...places.keys()].flatMap((path) => (/^approval\.(?:mail|outside)\./.test(path) ? [[path.slice('approval.'.length), at(path, 'template')] as const] : []))),
+          }
+        : null,
       check: { read: look, with: action.check.with ? at('check.with', 'value') : null, expect: at('check.expect', 'expression'), times: action.check.times === undefined ? null : at('check.times', 'expression'), lateMs: late },
     }
   }

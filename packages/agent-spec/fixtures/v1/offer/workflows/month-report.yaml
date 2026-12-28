@@ -1,0 +1,40 @@
+id: month-report
+title: Publish the report of a month
+time_zone: Europe/Berlin
+case: { key: "${input.month}", keep: 1825d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    month: { type: string, title: Month, minLength: 7, maxLength: 7 }
+    report: { type: string, title: The report, format: file, types: [application/pdf] }
+  required: [month, report]
+steps:
+  - id: report
+    title: Look at the numbers
+    kind: read
+    read: get-report
+    with: { month: "${input.month}" }
+  - id: ready
+    title: Is the report ready for the auditor?
+    kind: ask
+    to: role:finance-lead
+    question: The report of ${input.month} names ${steps.report.output.approvals} approvals. Is it ready for the auditor?
+    form:
+      - { id: sure, label: Is it ready?, kind: choice, options: [{ value: ready, label: I have compared it with the approvals }], required: true }
+    deadline: 5d
+    # Nobody outside is asked here. The email only says more than that something waits.
+    mail:
+      texts:
+        en:
+          subject: Please compare the report of ${input.month} until ${deadline.day}
+          text: The report names ${steps.report.output.approvals} approvals with ${steps.report.output.total}. Is it ready for the auditor?
+      allow: [amount]
+  - id: publish
+    title: Publish the report
+    kind: action
+    action: publish-report
+    with: { month: "${input.month}", approvals: "${steps.report.output.approvals}", total: "${steps.report.output.total}", report: "${input.report}" }
+    on_failure: stop
+deadline: 30d

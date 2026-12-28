@@ -4,8 +4,7 @@
  */
 import { approvalSignal, questionSignal, type Json, type JsonObject, type Question, type QuestionRequest } from '../contracts/index.ts'
 import { endSignal, getApproval, getQuestion, type InboxKind, type QuestionRow } from '../store/index.ts'
-import { scopeOf } from './change.ts'
-import type { PeopleDeps } from './deps.ts'
+import { type PeopleDeps, scopeOf } from './deps.ts'
 
 /** True when there is nothing left to tell. */
 export async function tellRun(deps: PeopleDeps, areaId: string, kind: InboxKind, id: string): Promise<boolean> {
@@ -35,7 +34,7 @@ export async function tellRun(deps: PeopleDeps, areaId: string, kind: InboxKind,
   return true
 }
 
-type Asked = Pick<QuestionRequest, 'title' | 'text' | 'form' | 'details' | 'same'>
+type Asked = Pick<QuestionRequest, 'title' | 'text' | 'form' | 'details' | 'same' | 'mail' | 'outside'>
 
 /** What the person reads. The request never changes. */
 export async function askedIn(deps: Pick<PeopleDeps, 'store'>, areaId: string, row: Pick<QuestionRow, 'request'>): Promise<Asked> {
@@ -54,11 +53,11 @@ export async function toQuestion(deps: Pick<PeopleDeps, 'store'>, areaId: string
   }, 'questions.get')
   if (found === null) return null
   const { row, scope } = found
-  const { title, text, form, details, same } = await askedIn(deps, areaId, row)
+  const { title, text, form, details, same, mail, outside } = await askedIn(deps, areaId, row)
   return {
     questionId,
     request: {
-      scope, requestKey: row.requestKey, title, text, form, ...(details && { details }), ...(same !== undefined && { same }),
+      scope, requestKey: row.requestKey, title, text, form, ...(details && { details }), ...(same !== undefined && { same }), ...(mail && { mail }), ...(outside && { outside }),
       people: { role: row.role ?? '', standInRole: row.standIn, deadline: row.deadlineAt.toISOString(), end: row.endsAt.toISOString() },
     },
     state: row.state,

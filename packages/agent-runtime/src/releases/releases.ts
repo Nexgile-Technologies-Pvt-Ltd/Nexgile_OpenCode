@@ -13,7 +13,7 @@ import { missingFor } from '../identity/needs.ts'
 import { CannotRun, type Releases } from '../interpreter/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getRelease, hasTrouble, isAway, listActiveReleases, listConnections, listIdentities, listReleases,
+  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, getRelease, hasTrouble, isAway, listActiveReleases, listConnections, listIdentities, listOutsideDomains, listReleases,
   listReleasesInUse, lockReleases, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, wasReleaseActive, whyRetired,
 } from '../store/index.ts'
 import { readReport, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
@@ -21,7 +21,7 @@ import { followRelease } from '../triggers/rows.ts'
 import { asTried, draftDigest } from '../tries/draft.ts'
 import { problemsInArchive, sayProblem } from './check-archive.ts'
 import { compareArchives, type Comparison } from './compare.ts'
-import { connectionsOf, featuresOf, modelsOf } from './check.ts'
+import { asksOf, connectionsOf, featuresOf, modelsOf } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { tellReleaseKeyEnds } from './key-ends.ts'
 import { readArchive } from './read-archive.ts'
@@ -595,7 +595,17 @@ export class StoredReleases implements Releases {
     const access = missingFor([pkg], await listIdentities(tx), this.options.isForTests(tx.area) ? connectionsOf(pkg) : [])
     const roles = new Set(Object.keys(this.options.models(tx.area)))
     const { needed, reserves } = modelsOf(pkg)
-    return { connections: connectionsOf(pkg).filter((name) => there.get(name) !== kindOf(pkg, name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), access, features: this.featuresOff(tx.area, pkg), accounts: (await this.options.accounts?.(tx, pkg)) ?? [] }
+    return { connections: connectionsOf(pkg).filter((name) => there.get(name) !== kindOf(pkg, name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), access, asks: await this.asksOf(tx, pkg), features: this.featuresOff(tx.area, pkg), accounts: (await this.options.accounts?.(tx, pkg)) ?? [] }
+  }
+
+  private async asksOf(tx: AreaTx, pkg: AgentPackage): Promise<Missing['asks']> {
+    const wants = asksOf(pkg)
+    if (wants === null) return null
+    if (!this.options.features?.(tx.area).includes('flows')) return { isOff: true, kinds: [], domains: [], hasNoDomain: false }
+    const allowed = (await listOutsideDomains(tx)).filter(({ packages }) => packages === null || packages.includes(pkg.manifest.name)).map(({ domain }) => domain)
+    const kinds = (await getOutsideRules(tx))?.kinds ?? []
+    const lacks = { isOff: false, kinds: wants.kinds.filter((kind) => !kinds.includes(kind)), domains: wants.domains.filter((domain) => !allowed.includes(domain)), hasNoDomain: wants.asksOutside && allowed.length === 0 }
+    return lacks.kinds.length + lacks.domains.length > 0 || lacks.hasNoDomain ? lacks : null
   }
 }
 

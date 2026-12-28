@@ -67,8 +67,8 @@ interface TestBase<I extends Shape> {
   answers?: readonly {
     /** The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. */
     step: string | Step<unknown>
-    /** In which role the person answers: the one that is asked, or the stand-in, who is asked when the deadline is over. */
-    by?: Role
+    /** In which role the person answers: the one that is asked, or the stand-in, who is asked when the deadline is over. 'outside': somebody outside the company whom the package asks. */
+    by?: Role | 'outside'
     /** For an approval. "none": nobody answers. In the role that was asked first and with an answer of the stand-in after it: only this role does not. */
     answer?: 'yes' | 'no' | 'none'
     /** For a question: the filled form. For a file, its name and its text: `{ name: 'letter.pdf', text: 'I send the lamp back.' }`. */

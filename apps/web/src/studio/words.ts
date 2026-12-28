@@ -4,8 +4,8 @@
  */
 import type { TFunction } from 'i18next'
 import { functionOf, parseExpression, type Expr, type Reference } from '@nexgile/agent-spec/expr'
-import { limitsOf, type Action, type Limit, type SumLimit } from '@nexgile/agent-spec/schema'
-import { activeLanguage, formatDate, formatDateTime, formatList, numberFormat } from '../format'
+import { limitsOf, type Action, type AskMail, type Limit, type MailLanguage, type Outside, type SumLimit } from '@nexgile/agent-spec/schema'
+import { activeLanguage, formatDate, formatDateTime, formatLanguageName, formatList, numberFormat } from '../format'
 
 /** The titles of the steps that an expression can name, by id. In the file of an action there are none, and `input` is what the action gets. */
 export type StepTitles = ReadonlyMap<string, string> | 'action'
@@ -60,6 +60,7 @@ function referenceWords(t: TFunction, reference: Reference, titles: StepTitles):
     case 'item': return field ? t('studio.words.from.item', { field }) : t('studio.words.from.wholeItem')
     case 'output': return field ? t('studio.words.from.output', { field }) : t('studio.words.from.wholeOutput')
     case 'index': return t('studio.words.from.index')
+    case 'deadline': return reference.field === 'day' ? t('studio.words.from.deadlineDay') : t('studio.words.from.deadlineTime')
     case 'run': return reference.field === 'caseId' ? t('studio.words.from.case') : reference.field === 'startedAt' ? t('studio.words.from.start') : t('studio.words.from.run')
   }
 }
@@ -240,18 +241,48 @@ export function limitWords(t: TFunction, limit: Limit): string[] {
 /** Who has to say yes to an action, and when. The first sentence says it all in short. */
 export function approvalWords(t: TFunction, approval: Action['approval']): string[] {
   if ('reason' in approval) return [t('studio.words.approval.none', { reason: approval.reason })]
-  const who = roleWords(approval.by)
+  const { outside } = approval
+  const isTwo = approval.people === 2
+  const who = outside && !isTwo ? t('studio.words.approval.orOutside', { who: roleWords(approval.by) }) : roleWords(approval.by)
   const when = conditionWords(t, approval.when, 'action')
   const sentences = [
     fixedCondition(approval.when) === true
-      ? approval.people === 2 ? t('studio.words.approval.alwaysTwo', { who }) : t('studio.words.approval.always', { who })
-      : approval.people === 2 ? t('studio.words.approval.whenTwo', { who, when }) : t('studio.words.approval.when', { who, when }),
+      ? !isTwo ? t('studio.words.approval.always', { who }) : outside ? t('studio.words.approval.alwaysTwoOutside', { who }) : t('studio.words.approval.alwaysTwo', { who })
+      : !isTwo ? t('studio.words.approval.when', { who, when }) : outside ? t('studio.words.approval.whenTwoOutside', { who, when }) : t('studio.words.approval.whenTwo', { who, when }),
     t('studio.words.approval.standIn', { time: durationWords(t, approval.deadline), who: roleWords(approval.stand_in) }),
   ]
+  if (outside) sentences.push(t('studio.words.approval.outside', { who: formatList(outsideWords(t, outside, 'action')) }), ...outsideFiles(t, outside, 'action'))
   if (approval.give_up) sentences.push(t('studio.words.approval.giveUp', { time: durationWords(t, approval.give_up) }))
   if (approval.own) sentences.push(t('studio.words.approval.own', { reason: approval.own.reason }))
   if (approval.together) sentences.push(t('studio.words.approval.together', { amount: amountWords(approval.together.max_amount.amount, approval.together.max_amount.currency), reason: approval.together.reason }))
   return sentences
+}
+
+/** A fixed language with its name, and any other one as the value from which it comes. */
+const languageWords = (t: TFunction, language: string, titles: StepTitles): string => (language in IN_MAILS ? formatLanguageName(language) : templateWords(t, language, titles))
+const IN_MAILS = { en: true, de: true } satisfies Record<MailLanguage, true>
+
+/** People outside the company who may answer, each with the address, the name for the greeting and the language. */
+export const outsideWords = (t: TFunction, { people }: Outside, titles: StepTitles = NONE): string[] =>
+  people.map(({ email, name, language }) => {
+    const address = templateWords(t, email, titles)
+    const who = name ? t('studio.changes.value.outsidePerson', { name: templateWords(t, name, titles), email: address }) : address
+    return language ? t('studio.words.mail.reads', { who, language: languageWords(t, language, titles) }) : who
+  })
+/** The files that they may open on their page. */
+export const outsideFiles = (t: TFunction, { files }: Outside, titles: StepTitles = NONE): string[] =>
+  files ? [t('studio.words.mail.files', { files: formatList(files.map((file) => templateWords(t, file, titles))) })] : []
+
+/** The whole email of a question or an approval, in each language: a person who approves an entry of the map reads what goes out in their name. */
+export function mailWords(t: TFunction, { texts, allow }: AskMail, titles: StepTitles = NONE): string[] {
+  const lines = Object.entries(texts).flatMap(([one, words]) => {
+    if (!words) return []
+    const say = (key: 'subject' | 'text' | 'page' | 'field', text: string, more: object = {}): string => t(`studio.words.mail.${key}`, { language: formatLanguageName(one), text: templateWords(t, text, titles), ...more })
+    const fields = Object.entries(words.fields ?? {}).map(([field, { label, help, options }]) =>
+      say('field', formatList([label, help, ...Object.entries(options ?? {}).map(([value, option]) => t('studio.words.mail.option', { value, option }))].filter((part) => part !== undefined)), { field }))
+    return [say('subject', words.subject), say('text', words.text), ...(words.page ? [say('page', words.page)] : []), ...fields]
+  })
+  return allow ? [...lines, t('studio.words.mail.allow', { kinds: formatList(allow.map((kind) => t(`studio.changes.word.inMail.${kind}`))) })] : lines
 }
 
 const DAYS: Readonly<Record<string, string>> = { '*': 'studio.words.schedule.everyDay', '1-5': 'studio.words.schedule.workingDays', 'MON-FRI': 'studio.words.schedule.workingDays' }

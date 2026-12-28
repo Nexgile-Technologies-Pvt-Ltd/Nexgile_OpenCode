@@ -5,6 +5,7 @@ import { personIn } from '@nexgile/agent-runtime/people'
 import { namesOfIds } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
+import { namesOutside } from '../inbox/outside-view.ts'
 import type { Runtime } from '../runtime.ts'
 import { maySeeValues, readerOf } from './may-see.ts'
 import { othersDataOf, ownDataOf } from './others-data.ts'
@@ -68,7 +69,10 @@ export async function toldOf(runtime: Runtime, { area, runId }: { area: string; 
   const others = seesValues && kept.length > 0 ? await othersDataOf(runtime, area, runId, readerOf(caller, area)) : null
   const own = !seesValues && kept.length > 0 ? await ownDataOf(runtime, area, runId, readerOf(caller, area).person) : null
   const ids = kept.map(({ event, actor }) => idsIn(event, actor))
-  const names = await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: [...new Set(ids.flatMap(({ people }) => people))], keys: [...new Set(ids.flatMap(({ keys }) => keys))] }), 'runs.told')
+  const everybody = [...new Set(ids.flatMap(({ people }) => people))]
+  const names = await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: everybody, keys: [...new Set(ids.flatMap(({ keys }) => keys))] }), 'runs.told')
+  // the name of somebody outside the company is a value of the case
+  if (seesValues) Object.assign(names.people, await namesOutside(runtime, area, everybody))
   return {
     events: kept.map(({ number, at, actor, event, personalDataDeleted, leftOutBytes }) => {
       // its values are for no page, whatever their size

@@ -6,8 +6,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import type { ActionRequest, RunEvent, RunScope } from '../../contracts/index.ts'
 import { book, codeOf, type GatewayWorld, gatewayWorld } from '../../gateway/__tests__/world.ts'
-import { InboxClockwork } from '../../people/index.ts'
-import { addDecision, sha256 } from '../../store/index.ts'
+import { InboxClockwork, OutsideRules } from '../../people/index.ts'
+import { addDecision, listOutside, sha256 } from '../../store/index.ts'
 import { deletePersonalData } from '../deletion.ts'
 import { RecordLists } from '../lists.ts'
 import { createRecordSigner, createRecordVerifier } from '../signing.ts'
@@ -19,6 +19,12 @@ let lists: RecordLists
 let options: CheckOptions
 beforeAll(async () => {
   w = await gatewayWorld()
+  w.people.deps.outside = { isOn: () => true, sends: true, keys: w.keys }
+  await new OutsideRules(w.people.deps).allowDomain('finance', { domain: 'weber.test', packages: null, seen: null, reason: 'A test.', actor: { kind: 'person', id: 'otto' } })
+  Object.assign(w.package.actions['book-refund']!.approval, {
+    mail: { texts: { en: { subject: 'Refund ${input.invoiceId}', text: 'It is ${input.amount} until ${deadline.day}.' } }, allow: ['amount', 'text'] },
+    outside: { people: [{ email: 'jonas@weber.test' }, { email: 'eva@weber.test' }] },
+  })
   lists = new RecordLists({ store: w.people.t.store, clock: w.people.clock, signer })
   options = { store: w.people.t.store, verifier: createRecordVerifier([signer.publicKey]) }
 })
@@ -33,6 +39,12 @@ afterEach(() => {
 const forTwo = () => {
   Object.assign(w.package.actions['book-refund']!.approval, { people: 2 })
   w.restart()
+}
+
+/** The package asks two customers too, and one of them says yes behind their link. */
+async function sayOutside({ approvalId }: { approvalId: string }, place = 0): Promise<string> {
+  const people = await w.people.t.store.inArea('finance', (tx) => listOutside(tx, 'approval', approvalId), 'test')
+  return (await w.people.approvals.decideOutside({ areaId: 'finance', approvalId, outsideId: people[place]!.id, answer: 'yes', reason: null, saw: 'It' })).kind
 }
 
 const act = async (request: ActionRequest): Promise<string> => codeOf(await w.gateway.act(request))
@@ -107,6 +119,19 @@ describe('a yes of people', () => {
       if (second.kind !== 'waiting') throw new Error(codeOf(second))
       expect([await say(second, 'ben'), await say(second, 'ada')]).toEqual(['taken', 'taken'])
       expect(await act({ ...again, approvalId: second.approvalId })).toBe('done')
+    },
+    'of somebody outside the company, where one yes is enough': async (scope) => {
+      const request = await asked(scope)
+      expect(await sayOutside(request)).toBe('taken')
+      expect(await act(request)).toBe('done')
+    },
+    'of somebody outside and one of us, for two people': async (scope) => {
+      forTwo()
+      const request = await asked(scope)
+      expect(await sayOutside(request)).toBe('taken')
+      expect(await act(request)).toBe('waiting')
+      expect(await say(request, 'ada')).toBe('taken')
+      expect(await act(request)).toBe('done')
     },
     'that nobody had to give': async (scope) => {
       expect(await act(book(scope, { amount: '1.00' }))).toBe('done')
@@ -247,6 +272,19 @@ describe('a yes that somebody wrote into the database', () => {
         expect(await act(request)).toBe('done')
         await isFound(request, missing)
       })
+
+    test('two customers, and nobody of us: somebody opens the link of the second one again', async () => {
+      forTwo()
+      const request = await asked(await w.newRun())
+      expect(await sayOutside(request)).toBe('taken')
+      expect(await sayOutside(request, 1)).toBe('late')
+      await w.people.sql`update outside_people set state = 'asked', ended_at = null, next_at = ends_at where approval_id = ${request.approvalId} and place = 1`
+      await w.people.sql`delete from decisions where approval_id = ${request.approvalId}`
+      await w.people.sql`update approvals set people_needed = 1 where id = ${request.approvalId}`
+      expect(await sayOutside(request, 1)).toBe('taken')
+      expect(await act(request)).toBe('done')
+      await isFound(request, 'somebody of the area said yes, as it needs')
+    })
 
     test('a first yes that is forged after a real one, in place of the second', async () => {
       forTwo()
