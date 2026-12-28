@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { action, agent, agentPackage, boolean, decimal, document, facts, fields, file, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, script, skill, sql, template, testCase, text, type ActionEntry, type WorkflowEntry, uri, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, askTables, boolean, decimal, document, facts, fields, file, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, script, skill, sql, template, testCase, text, type ActionEntry, type WorkflowEntry, uri, workflow } from '@nexgile/adk'
 
 const DIGEST = 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 const [LEAD, HEAD, MIA] = [role('shop-lead'), role('shop-head'), person('mia@acme.test')] as const
@@ -38,6 +38,7 @@ export const order = object('order', {
   columns: { orderId: 'ORDER_NO', line: 'LINE_NO', open: 'OPEN', tags: 'TAGS', scan: 'SCAN', buyer: 'BUYER' },
   personal: { orderId: false, line: false, open: false, tags: false, scan: true, buyer: true },
   ignoreChanges: { orderId: false, line: false, open: true, tags: true, scan: false, buyer: false },
+  questions: { connection: 'warehouse', columns: {}, rows: [{ who: LEAD, all: true }] },
   ...OF_2028,
   source: [
     { kind: 'document', ref: 'handbook.pdf', place: 'page 4', quote: 'An order has a number.', digest: DIGEST, readAt: '2027-01-31T14:30:00+01:00', foundBy: { method: 'model', model: 'maker/model-large-1', prompt: 'v3' } },
@@ -100,6 +101,8 @@ export const byQuery = read('by-query', {
   output: list(ORDER_ID),
   ...TESTED,
 })
+
+export const byQuestion = askTables('by-question', { title: 'By a question in plain language', connection: 'warehouse', about: [order], person: 'row_rules', limit: 100, behind: '10m', ...TESTED })
 
 export const byOwnDocuments = read('by-own-documents', {
   title: 'By the documents of the package',
@@ -454,5 +457,5 @@ export default agentPackage({
     rules: { kind: 'knowledge', base: 'shop-rules', access: 'person' },
   },
   models: { main: { description: 'Does the work.', testedWith: 'maker/model-large-1', reserve: 'small' }, small: { testedWith: 'maker/model-small-1' } },
-  contents: [everything, countAgain, aboutAPerson, orderBuyer, byTable, byQuery, bySearch, byOwnDocuments, byKnowledge, byFacts, closingOrders, closingFacts, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],
+  contents: [everything, countAgain, aboutAPerson, orderBuyer, byTable, byQuery, byQuestion, bySearch, byOwnDocuments, byKnowledge, byFacts, closingOrders, closingFacts, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],
 })

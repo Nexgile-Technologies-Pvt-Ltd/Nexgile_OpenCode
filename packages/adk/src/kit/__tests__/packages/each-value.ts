@@ -5,7 +5,7 @@
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
 import { CONTENT_HARMS, CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules'
-import { action, agent, agentPackage, date, dateTime, document, email, fields, file, judge, kept, link, list, money, number, object, read, role, rule, sql, testCase, time, wish, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, askTables, date, dateTime, document, email, fields, file, judge, kept, link, list, money, number, object, read, role, rule, sql, testCase, time, wish, workflow } from '@nexgile/adk'
 import type { ColumnSpec, Language } from '@nexgile/adk'
 import { LANGUAGE_NAMES } from '@nexgile/agent-spec/expr'
 import { COLUMN_TYPES, JUDGE_LANGUAGES, READY_JUDGES } from '@nexgile/agent-spec/schema'
@@ -91,6 +91,9 @@ export const byFields = read('by-fields', {
 export const fieldsOfText = document('fields-of-text', { title: 'Every field', fields: { country: 'DE', version: 2, binding: true, kind: ['rule', 7, false] }, body: 'It has every field.' })
 
 export const findByQuery = read('find-by-query', { connection: 'warehouse', call: { query: 'select PART_NO as "partId" from store.parts where PART_NO = :partId', person: 'row_rules', limit: 1 }, input: PART_ID, output: { partId: 'text' }, state: 'approved', ...OWNED, source: FOUND })
+
+/** A question about tables with every field that it can have. */
+export const askParts = askTables('ask-parts', { connection: 'warehouse', about: [part], person: 'row_rules', limit: 5, behind: '1d', state: 'approved', ...OWNED, source: FOUND })
 
 /** Who else answers when an agent of another platform asks something back. The package with parcels has the agent that asked. */
 const CARRIER = { digest: `sha256:${'0'.repeat(64)}` } as const
@@ -237,5 +240,5 @@ export default agentPackage({
   },
   connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [store, boxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, tellCarrier, waits, judged, ...wishes],
+  contents: [store, boxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, tellCarrier, waits, judged, ...wishes],
 })

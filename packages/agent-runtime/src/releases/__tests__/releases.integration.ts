@@ -232,6 +232,13 @@ describe('activate', () => {
     expect((await installed(calculating, releasesWith([key.trust], { features: () => [] }))).missing.features).toEqual(['sealed_box'])
   })
 
+  test('whose agents may ask about tables in plain language, needs that part', async () => {
+    const parts = releasesWith([key.trust], { features: () => ['connections'] })
+    expect((await installed(await testRelease(key, { files: exampleFiles('figures') }), parts)).missing.features).toEqual(['questions'])
+    // the map alone, with what the tables mean, needs nothing
+    expect((await installed(await testRelease(key, { files: exampleFiles('sales'), version: '2.0.0' }), parts)).missing.features).toEqual([])
+  })
+
   test('names a part of the Runtime that it uses and that is switched off, and is not activated until it is on (#1994)', async () => {
     const heard: string[] = []
     const withParts = (features: string[]) => releasesWith([key.trust], { features: () => features, onChange: (areaId) => heard.push(areaId) })

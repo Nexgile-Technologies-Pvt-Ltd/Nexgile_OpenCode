@@ -22,6 +22,7 @@ from nexgile_adk.entries import (
     Rule,
     action,
     approved,
+    ask_tables,
     business_object,
     check,
     found_by,
@@ -61,7 +62,7 @@ from nexgile_adk.workflows import Column, Step, Steps, Workflow, column, decides
 
 __all__ = [
     "Action", "Agent", "AgentPackage", "Built", "BusinessObject", "Column", "Connection", "Document", "DocumentFacts", "Fact", "Finding", "Judge", "Kept", "KnownAnswer", "Link", "Model", "Money", "Number", "Place", "Policy", "Questions",
-    "Read", "Rule", "Script", "SimulatedUser", "Skill", "Step", "Steps", "Template", "Thing", "Value", "Wish", "Workflow", "WrongExpression", "WrongPackage", "action", "agent", "agent_package", "all_rows", "approval", "approved", "build", "business_object", "calculate", "call",
+    "Read", "Rule", "Script", "SimulatedUser", "Skill", "Step", "Steps", "Template", "Thing", "Value", "Wish", "Workflow", "WrongExpression", "WrongPackage", "action", "agent", "agent_package", "all_rows", "approval", "approved", "ask_tables", "build", "business_object", "calculate", "call",
     "chat", "check", "column", "connection", "content", "data", "decide", "decides_about", "document", "expr", "fact", "facts", "fill_template", "form", "found_by", "helper", "history", "judge", "judging", "kept", "known", "limit", "link", "mail", "memory", "model", "money",
     "number", "outside", "person", "policy", "prompt", "questions", "read", "retry", "role", "rows", "rule", "script", "sent_in_field", "sent_in_header", "simulated_user", "skill", "skill_folder", "source", "start", "team", "template", "testing", "thing", "wish", "workflow", "write_files",
 ]  # fmt: skip

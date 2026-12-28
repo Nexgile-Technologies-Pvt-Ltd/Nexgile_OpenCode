@@ -102,6 +102,9 @@ const keptIn = (workflow: unknown): Name[] => Object.entries(fieldsAt(workflow, 
 /** `steps.*.with` for a path: every list has the same places. */
 const patternOf = (path: ProblemPath) => path.map((name) => (typeof name === 'number' ? '*' : name)).join('.')
 
+/** The tables that agents may be asked about. */
+const askedAbout = (here: Here): Name[] => things(here, 'objects').filter(({ name }) => isFields(here.value('objects', name).questions))
+
 const isKind = (kind: string) => (STEP_KINDS as readonly string[]).includes(kind)
 
 /** The names for a value. Null when this place takes no name of the package. */
@@ -148,7 +151,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'questions.connection') return connections(here, 'sql')
       return where === 'key.*' ? Object.entries(fieldsAt(file, ['fields'])).map(([name, value]) => ({ name, ...(isFields(value) && about(value)) })).filter(({ name }) => !listAt(file, ['key']).includes(name)) : null
     case 'numbers':
-      if (where === 'object') return things(here, 'objects').filter(({ name }) => isFields(here.value('objects', name).questions))
+      if (where === 'object') return askedAbout(here)
       return where === 'day' ? fieldsOfObject(here, textAt(file, ['object'])).filter(({ shape }) => /^date(?:-time)?$/.test(textAt(shape, ['format']))) : null
     case 'facts': {
       if (path.length === 3 && path[0] === 'things' && last === 'kind') return things(here, 'objects')
@@ -160,6 +163,10 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       return path.length === 3 && last === 'app' && here.systems?.all ? here.systems.all.map((one) => ({ ...one })) : null
     case 'models': return path.length === 3 && last === 'reserve' ? models(here).filter(({ name }) => name !== path[1]) : null
     case 'reads':
+      if (where === 'call.question.*') {
+        const [connection, taken] = [textAt(file, ['connection']), listAt(file, path.slice(0, -1))]
+        return askedAbout(here).filter(({ name }) => !taken.includes(name) && (connection === '' || textAt(here.value('objects', name), ['questions', 'connection']) === connection))
+      }
       return where === 'object' ? things(here, 'objects') : where === 'connection' ? connections(here) : callName(here, where)
     case 'actions':
       if (where === 'object') return things(here, 'objects')

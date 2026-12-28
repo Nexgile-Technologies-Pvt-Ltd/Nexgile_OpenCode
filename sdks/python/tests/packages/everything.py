@@ -14,8 +14,10 @@ from nexgile_adk import (
     action,
     agent,
     agent_package,
+    all_rows,
     approval,
     approved,
+    ask_tables,
     business_object,
     calculate,
     call,
@@ -38,6 +40,7 @@ from nexgile_adk import (
     money,
     person,
     policy,
+    questions,
     read,
     retry,
     role,
@@ -108,6 +111,7 @@ order = business_object(
             data.object({"name": data.text()}, title="Buyer", description="Who ordered.", nullable=True), column="BUYER", personal=True, ignore_changes=False
         ),
     },
+    questions=questions(warehouse, [all_rows(LEAD)]),
     state="approved",
     source=[
         source(
@@ -167,6 +171,10 @@ by_query = read(
     connection=warehouse,
     call=call.query(QUERY, person="in_query", limit=10, behind="10m"),
     input=ORDER_ID, output=data.list(data.object(ORDER_ID)), title="By a query",
+    state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
+)  # fmt: skip
+by_question = ask_tables(
+    "by-question", title="By a question in plain language", connection=warehouse, about=[order], person="row_rules", limit=100, behind="10m",
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
 by_own_documents = read(
@@ -538,7 +546,7 @@ package = agent_package(
         orders_wait=True,
     ),
     parts=[
-        everything, count_again, about_a_person, order_buyer, by_table, by_query, by_search, by_own_documents, by_knowledge, by_facts, closing_facts, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
+        everything, count_again, about_a_person, order_buyer, by_table, by_query, by_question, by_search, by_own_documents, by_knowledge, by_facts, closing_facts, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
         policy("all", 'permit (principal == Agent::"helper", action, resource);\n'),
         testing.package_test(
             "all", everything, title="Everything that a test can say", description="It would not pass.", must=False, at="2027-03-28T01:59:00+01:00",

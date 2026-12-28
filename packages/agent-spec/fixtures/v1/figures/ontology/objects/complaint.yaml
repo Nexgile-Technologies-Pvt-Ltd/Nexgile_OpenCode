@@ -1,0 +1,24 @@
+id: complaint
+title: Complaints
+description: What customers were not happy with, about an order or about a product.
+table: care.complaints
+key: [complaint_no]
+fields:
+  complaint_no: { type: string, title: Complaint number, column: id, agents_may: [show] }
+  about: { type: string, enum: [order, product], title: About, column: ref_kind, agents_may: [show, group] }
+  about_no: { type: string, title: Number of what it is about, column: ref_no, agents_may: [show, join] }
+  opened: { type: string, format: date-time, title: Opened, column: opened_at, agents_may: [show, group] }
+  closed: { type: string, format: date-time, nullable: true, title: Closed, description: Empty while somebody works on it., column: closed_at, agents_may: [show, group] }
+  reason: { type: string, enum: [late, broken, wrong, other], title: Reason, column: why, agents_may: [show, group] }
+  words: { type: string, title: What the customer wrote, column: txt, personal: true, agents_may: never }
+questions:
+  connection: warehouse
+  also: [cases]
+  time_zone: Europe/Berlin
+  rows:
+    - { who: role:finance-lead, all: true }
+    - { who: role:care, all: true }
+state: approved
+source: { kind: database, ref: warehouse, place: care.complaints }
+owner: role:care-head
+valid: { from: 2027-01-01, until: null }

@@ -662,7 +662,7 @@ A link, an action or the currency of an amount names a field that the object doe
 
 ### WRONG_CONNECTION
 
-A call has the form of another kind of system than its connection. A database has no methods and paths, and a web service has no tables.
+A call has the form of another kind of system than its connection, or a read asks about a table that lies in another database. A database has no methods and paths, and a web service has no tables. One question goes to one database.
 
 `ontology/reads/get-letter.yaml`, where `-` is wrong and `+` is right:
 
@@ -674,7 +674,7 @@ A call has the form of another kind of system than its connection. A database ha
 ```
 
 - **The check says:** The connection "archive" is of the kind "sql", and this call is written for "http".
-- **Repair:** Write "table" with "columns", or "query" into "call", or name another connection.
+- **Repair:** Write "table" with "columns", "query" or "question" into "call", or name another connection.
 
 ### CASE_WITHOUT_FIELD
 
@@ -1392,7 +1392,7 @@ out: they need the database.
 
 ### TABLE_NOT_ASKED
 
-A number is worked out over an object that agents are not asked about. Nobody has said in which database its table lies and which rows a person sees. The number could never be worked out.
+A number is worked out over an object that agents are not asked about, or a read asks questions about one. Nobody has said in which database its table lies and which rows a person sees. The number could never be worked out, and no question would ever get a row.
 
 `ontology/objects/order.yaml`, where `-` is wrong and `+` is right:
 

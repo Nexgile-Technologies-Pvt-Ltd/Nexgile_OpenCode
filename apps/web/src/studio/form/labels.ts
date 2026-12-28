@@ -80,12 +80,13 @@ export function wayWord(t: TFunction, ids: readonly string[], id: string, path: 
 }
 const groupOf = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' ? 'agents_may' : WAYS[ids[0] ?? '']) ?? (ids.includes('expr') ? 'cell' : ids.includes('one') && ids.includes('list') ? 'values' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
 
-/** What a form offers only where a new part is switched on: what comes with the ready connections (CNX-3), and the rows of a file (FIL-3). */
+/** What a form offers only where a new part is switched on: what comes with the ready connections (CNX-3), the rows of a file (FIL-3), and questions about tables (DAT-5). */
 export interface NewParts {
   hasConnections?: boolean
   hasFiles?: boolean
+  hasQuestions?: boolean
 }
-const NEW_WAYS: Readonly<Record<string, keyof NewParts>> = { 'call.action': 'hasConnections', 'key.connection': 'hasConnections', 'start.app': 'hasConnections', 'result.rows_of': 'hasFiles' }
+const NEW_WAYS: Readonly<Record<string, keyof NewParts>> = { 'call.action': 'hasConnections', 'call.question': 'hasQuestions', 'key.connection': 'hasConnections', 'start.app': 'hasConnections', 'result.rows_of': 'hasFiles' }
 export function isOfferedWay(ids: readonly string[], id: string, path: StepPath, parts: NewParts): boolean {
   const needs = NEW_WAYS[`${groupOf(ids, path)}.${id}`]
   return needs === undefined || parts[needs] === true

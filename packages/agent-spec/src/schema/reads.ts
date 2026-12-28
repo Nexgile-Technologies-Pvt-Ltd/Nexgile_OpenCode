@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { ReadCallSchema } from './calls.ts'
 import { DataSchemaSchema, ObjectDataSchema } from './data.ts'
 import { entryFields, entryHead } from './entry.ts'
+import { questionShapeProblems } from './question-read.ts'
 import { IdSchema } from './text.ts'
 
 /** What the parts of documents are for that a read gives. */
@@ -24,6 +25,10 @@ export const ReadSchema = z
     ...entryFields,
   })
   .superRefine((value, ctx) => {
+    if ('question' in value.call) {
+      if (value.object !== undefined) ctx.addIssue({ code: 'custom', message: 'A question goes over several objects, and they stand in "question". Take "object" out.', path: ['object'] })
+      for (const { path, message } of questionShapeProblems(value)) ctx.addIssue({ code: 'custom', message, path })
+    }
     if ('facts' in value.call && value.output.type !== 'array') ctx.addIssue({ code: 'custom', message: 'A read of facts gives a list: the facts, one after the other.', path: ['output', 'type'] })
     if (value.use === undefined) return
     if (!('search' in value.call)) ctx.addIssue({ code: 'custom', message: 'Only a read of documents ("search") says what its documents are for.', path: ['use'] })

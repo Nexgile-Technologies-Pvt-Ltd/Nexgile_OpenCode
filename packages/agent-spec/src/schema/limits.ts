@@ -66,6 +66,8 @@ export const PACKAGE_LIMITS = {
   /** What one read of the facts gives, and how many links it goes from one thing to another. */
   factsOfRead: 200,
   factSteps: 4,
+  /** Tables about which one read lets an agent ask. */
+  askedTables: 60,
   tests: 1_000,
 
   /** Characters of an id. */

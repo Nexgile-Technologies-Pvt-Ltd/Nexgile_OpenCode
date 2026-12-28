@@ -69,6 +69,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
   },
   reads(read: Model['reads'][string], add) {
     add('objects', read.object, ['object'])
+    if ('question' in read.call) read.call.question.forEach((object, index) => add('objects', object, ['call', 'question', index]))
     add('connections', read.connection, ['connection'])
   },
   actions(action: Model['actions'][string], add) {

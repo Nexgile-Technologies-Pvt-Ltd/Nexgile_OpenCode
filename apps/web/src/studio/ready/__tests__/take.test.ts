@@ -5,6 +5,7 @@ import type { AppCatalogue, AppFacts } from '@nexgile/agent-spec/apps'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { edit, type Command } from '@nexgile/agent-spec/edit'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
+import { QUESTION_INPUT, QUESTION_OUTPUT } from '@nexgile/agent-spec/schema'
 import { example } from '../../edit/__tests__/examples'
 import { connectionsOf, headFor, takeAction, takeStart, type TakenAction } from '../take'
 import { followsOf } from '../systems'
@@ -114,6 +115,12 @@ describe('what follows from a choice in a form', () => {
     const at = (valueOf(files, FLOW.file).triggers as unknown[]).length - 1
     expect(followsOf(files, systems, FLOW, ['triggers', at, 'start'], 'task-finished')).toEqual([{ path: ['triggers', at, 'version'], value: '1' }])
     expect(followsOf(files, systems, FLOW, ['triggers', 0, 'start'], 'task-finished')).toEqual([])
+  })
+  test('what a question about tables gets and gives, which is the same in every package', () => {
+    const read = { part: 'reads', file: 'ontology/reads/ask-sales.yaml' } as const
+    const follows = followsOf(refund, undefined, read, ['call'], { question: ['order'], limit: 100 })
+    expect(follows).toEqual([{ path: ['input'], value: QUESTION_INPUT }, { path: ['output'], value: QUESTION_OUTPUT }])
+    for (const [one, path, value] of [[read, ['call'], { query: 'select 1' }], [read, ['call', 'question', 0], 'order'], [{ ...read, part: 'actions' }, ['call'], { question: ['order'] }]] as const) expect(followsOf(refund, undefined, one, [...path], value as never)).toEqual([])
   })
   test('nothing where the ready connections are switched off', () => expect(followsOf(tasks, undefined, ADD, ['call', 'action'], 'finish-task')).toEqual([]))
 })

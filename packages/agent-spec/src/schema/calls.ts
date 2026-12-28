@@ -6,7 +6,7 @@
  * | `http` | method and path | method and path |
  * | `mcp` | tool and its digest, the address of a text, or a prompt and its digest | tool and its digest |
  * | `a2a` | a skill of the other agent and its digest, with what it is told | the same |
- * | `sql` | table and columns, or a query that a person wrote | not possible |
+ * | `sql` | table and columns, a query that a person wrote, or the tables about which an agent may ask questions | not possible |
  * | `servicenow` | table and columns | record to make or change |
  * | `sharepoint` | search | not possible |
  * | `worker` | function | function |
@@ -207,6 +207,19 @@ export const QueryReadCallSchema = z
     if (value.person !== 'in_query' && isUsed) ctx.addIssue({ code: 'custom', message: `":${PERSON_PARAMETER}" is the person in whose name it is read. Write "person: in_query" beside the query.`, path: ['person'] })
   })
 
+/** Tables of the business map about which an agent asks a question. A model writes the query, and a program holds it against the map (docs/agents/questions.md). */
+export const QuestionReadCallSchema = z.strictObject({
+  question: z
+    .array(IdSchema)
+    .min(1)
+    .max(PACKAGE_LIMITS.askedTables)
+    .superRefine((ids, ctx) => ids.forEach((id, index) => { if (ids.indexOf(id) !== index) ctx.addIssue({ code: 'custom', message: `"${id}" stands here twice.`, path: [index] }) }))
+    .describe('The business objects that a question can be about. Each of them says in "questions" which rows a role sees. The numbers and links between them come along by themselves.'),
+  person: row_rules.describe('The database has rules about rows of its own, and they hold beside those of the business map. Only for a connection with the rights of the person.').optional(),
+  limit: z.int().min(1).max(PACKAGE_LIMITS.readRows).describe('The most lines of an answer.'),
+  behind,
+})
+
 /** How the question is compared with the documents of the package (docs/agents/search.md). */
 export const SEARCH_WAYS = ['words', 'meaning', 'both'] as const
 export type SearchWay = (typeof SEARCH_WAYS)[number]
@@ -288,8 +301,8 @@ export const AppReadCallSchema = z.strictObject({
 export const AppActionCallSchema = z.strictObject(appCall)
 
 export const ReadCallSchema = z
-  .union([HttpReadCallSchema, ToolCallSchema, ResourceReadCallSchema, PromptReadCallSchema, SkillReadCallSchema, TableReadCallSchema, QueryReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, FunctionCallSchema, AppReadCallSchema], {
-    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "resource", "prompt" and "digest", "skill" and "digest" of another agent, "table" with "columns", "query", "search", "facts", "function" and "version", or "action" and "version" of a ready connection.',
+  .union([HttpReadCallSchema, ToolCallSchema, ResourceReadCallSchema, PromptReadCallSchema, SkillReadCallSchema, TableReadCallSchema, QueryReadCallSchema, QuestionReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, FunctionCallSchema, AppReadCallSchema], {
+    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "resource", "prompt" and "digest", "skill" and "digest" of another agent, "table" with "columns", "query", "question", "search", "facts", "function" and "version", or "action" and "version" of a ready connection.',
   })
   .meta({ id: 'ReadCall' })
 export type ReadCall = z.infer<typeof ReadCallSchema>

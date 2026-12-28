@@ -54,6 +54,14 @@ export interface QuestionSql {
   daysBetween(from: string, to: string): string
   /** A number of the answer as a text with all its digits. */
   written(number: string): string
+  /** Of a day or a time, as a whole number. */
+  part(unit: 'year' | 'month' | 'day' | 'hour' | 'minute', time: string): string
+  /** A text in which big and small letters are the same, for `position`. */
+  anyCase(text: string): string
+  /** The first rows of a query that has an order, or `anyOrder` in place of one. */
+  limited(query: string, rows: number): string
+  /** What stands there when the order does not matter, for a system that takes the first rows of an order alone. */
+  anyOrder: string
 }
 
 const isLongText = (type: string): boolean => /^(?:n?text|xml|json)\b/i.test(type)
@@ -80,6 +88,10 @@ const postgres: QuestionSql = {
   dayOf: (time) => `(${time})::date`,
   daysBetween: (from, to) => `(${to} - ${from})`,
   written: (number) => `(${number})::text`,
+  part: (unit, time) => `extract(${unit} from ${time})`,
+  anyCase: (text) => `lower(${text})`,
+  limited: (query, rows) => `${query} limit ${rows}`,
+  anyOrder: '',
 }
 
 /** The letters of a text without their size, one by one. Both ways, because "ı" is "I" in capitals and "İ" is "i" in small letters. */
@@ -111,6 +123,11 @@ const mysql: QuestionSql = {
   dayOf: (time) => `cast(${time} as date)`,
   daysBetween: (from, to) => `datediff(${to}, ${from})`,
   written: (number) => `cast(${number} as char)`,
+  part: (unit, time) => `extract(${unit} from ${time})`,
+  // "position" makes them the same already
+  anyCase: (text) => text,
+  limited: (query, rows) => `${query} limit ${rows}`,
+  anyOrder: '',
 }
 
 const wide = (text: string): string => `cast(${text} as nvarchar(max)) collate Latin1_General_100_CI_AS`
@@ -138,6 +155,11 @@ const sqlserver: QuestionSql = {
   dayOf: (time) => `cast(${time} as date)`,
   daysBetween: (from, to) => `datediff(day, ${from}, ${to})`,
   written: (number) => `cast(${number} as varchar(80))`,
+  part: (unit, time) => `datepart(${unit}, ${time})`,
+  // the order of letters of "position" does it
+  anyCase: (text) => text,
+  limited: (query, rows) => `${query} offset 0 rows fetch next ${rows} rows only`,
+  anyOrder: 'order by (select null)',
 }
 
 const isClob = (type: string): boolean => /^N?CLOB/i.test(type)
@@ -166,6 +188,10 @@ const oracle: QuestionSql = {
   dayOf: (time) => `trunc(cast(${time} as date))`,
   daysBetween: (from, to) => `(${to} - ${from})`,
   written: (number) => `to_char(${number}, 'TM9')`,
+  part: (unit, time) => `extract(${unit} from ${unit === 'hour' || unit === 'minute' ? `cast(${time} as timestamp)` : time})`,
+  anyCase: (text) => `lower(${text})`,
+  limited: (query, rows) => `${query} fetch first ${rows} rows only`,
+  anyOrder: '',
 }
 
 const snowflake: QuestionSql = {
@@ -191,6 +217,10 @@ const snowflake: QuestionSql = {
   dayOf: (time) => `cast(${time} as date)`,
   daysBetween: (from, to) => `datediff(day, ${from}, ${to})`,
   written: (number) => `to_varchar(${number})`,
+  part: (unit, time) => `extract(${unit} from ${time})`,
+  anyCase: (text) => `lower(${text})`,
+  limited: (query, rows) => `${query} limit ${rows}`,
+  anyOrder: '',
 }
 
 const databricks: QuestionSql = {
@@ -218,6 +248,10 @@ const databricks: QuestionSql = {
   dayOf: (time) => `cast(${time} as date)`,
   daysBetween: (from, to) => `datediff(${to}, ${from})`,
   written: (number) => `cast(${number} as string)`,
+  part: (unit, time) => `extract(${unit} from ${time})`,
+  anyCase: (text) => `lower(${text})`,
+  limited: (query, rows) => `${query} limit ${rows}`,
+  anyOrder: '',
 }
 
 const bigquery: QuestionSql = {
@@ -244,6 +278,10 @@ const bigquery: QuestionSql = {
   dayOf: (time) => `date(${time})`,
   daysBetween: (from, to) => `date_diff(${to}, ${from}, day)`,
   written: (number) => `cast(${number} as string)`,
+  part: (unit, time) => `extract(${unit} from ${time})`,
+  anyCase: (text) => `lower(${text})`,
+  limited: (query, rows) => `${query} limit ${rows}`,
+  anyOrder: '',
 }
 
 const redshift: QuestionSql = {
@@ -272,6 +310,10 @@ const redshift: QuestionSql = {
   dayOf: (time) => `cast(${time} as date)`,
   daysBetween: (from, to) => `datediff(day, ${from}, ${to})`,
   written: (number) => `cast(${number} as varchar)`,
+  part: (unit, time) => `extract(${unit} from ${time})`,
+  anyCase: (text) => `lower(${text})`,
+  limited: (query, rows) => `${query} limit ${rows}`,
+  anyOrder: '',
 }
 
 export const QUESTION_SQL: Readonly<Record<DatabaseEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery, redshift }

@@ -135,3 +135,43 @@ test('what somebody writes into a table is never a key of a program', () => {
   const formula = write('ontology/numbers/x.yaml', `id: x\ntitle: X\nobject: order\nformula: count(is_missing(__proto__)) + sum(toString)\nknown: { is: "1" }\nstate: draft\nsource: { kind: person, ref: A }\nowner: role:a\nvalid: { from: 2027-01-01, until: null }\n`)
   expect(codes('sales', formula)).toEqual(['unknown_field ontology/numbers/x.yaml formula', 'unknown_field ontology/numbers/x.yaml formula'])
 })
+
+describe('a read that lets an agent ask', () => {
+  const ASK = 'ontology/reads/ask-figures.yaml'
+  const TABLES = 'question: [order, order-line, customer, product, invoice, complaint]'
+  const INVOICE = 'ontology/objects/invoice.yaml'
+  const about = (...changes: [Change, ...Change[]]) => found('figures', ...changes).filter(({ code }) => code !== 'NUMBER_WITHOUT_ANSWER')
+
+  test('names tables that are there', () => {
+    expect(about(swap(ASK, TABLES, 'question: [ordr]'))).toMatchObject([{ code: 'UNKNOWN_NAME', file: ASK, path: ['call', 'question', 0], message: 'There is no object "ordr" in this package. Did you mean "order"?' }])
+  })
+
+  test('names tables that agents are asked about, in the database that it asks', () => {
+    const closed = about(write('ontology/objects/day.yaml', DAY), swap(ASK, TABLES, 'question: [order, day]'))
+    expect(closed.map(({ code, path, message, severity }) => [code, path.join('.'), message, severity])).toEqual([['TABLE_NOT_ASKED', 'call.question.1', 'Questions of the read "ask-figures" can be about "day", and agents are not asked about this object.', 'error']])
+    const other = about(swap(INVOICE, 'connection: warehouse', 'connection: ledger'), swap('connections.yaml', '    access: itself\n', '    access: itself\n  ledger: { kind: sql, access: itself }\n'))
+    expect(other.map(({ code, path, fix }) => [code, path.join('.'), fix])).toEqual([['WRONG_CONNECTION', 'call.question.4', expect.stringContaining('write a read of its own for the tables in "ledger"')]])
+  })
+
+  test('asks a database', () => {
+    expect(about(swap('connections.yaml', 'kind: sql', 'kind: servicenow')).filter(({ file }) => file === ASK)).toMatchObject([{ code: 'WRONG_CONNECTION', path: ['call'] }])
+  })
+
+  test('has rules of the database only with the rights of the person', () => {
+    const own = swap(ASK, '  limit: 1000', '  person: row_rules\n  limit: 1000')
+    expect(about(own)).toMatchObject([{ code: 'wrong_value', path: ['call', 'person'], message: expect.stringContaining('works with an account of the agent, so there is no person') }])
+    expect(about(own, swap('connections.yaml', 'access: itself', 'access: person'))).toEqual([])
+    // the map says which rows a person sees, so nothing is missing without them
+    expect(about(swap('connections.yaml', 'access: itself', 'access: person'))).toEqual([])
+  })
+})
+
+const DAY = `id: day
+title: Days
+key: [day]
+fields: { day: { type: string, format: date } }
+state: approved
+source: { kind: person, ref: Mia }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }
+`

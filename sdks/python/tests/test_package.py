@@ -30,6 +30,7 @@ from nexgile_adk import (
     agent_package,
     all_rows,
     approval,
+    ask_tables,
     build,
     business_object,
     call,
@@ -889,6 +890,30 @@ def test_a_column_says_what_people_call_it_and_its_values() -> None:
     region = data.field(data.text(), agents_may=["show", "group"], also=["country"], examples=["DE"], value_words={"DACH": ["DE", "AT"]})
     assert region.value["value_words"] == [{"word": "DACH", "values": ["DE", "AT"]}]
     assert data.field(data.text(), agents_may="never").value == {"type": "string", "agents_may": "never"}
+
+
+def test_a_question_about_tables_names_them_and_has_the_same_form_in_every_package() -> None:
+    order = business_object(
+        "order",
+        table="sales.orders",
+        key=["no"],
+        fields={"no": data.text()},
+        source=source("person", "Mia"),
+        owner=role("head"),
+        valid_from="2027-01-01",
+    )
+    read = ask_tables(
+        "ask", connection="warehouse", about=[order, "customer"], limit=50, behind=timedelta(minutes=10), source=source("person", "Mia"), owner=role("head"),
+        valid_from="2027-01-01",
+    )  # fmt: skip
+    value = cast(Any, read.value)
+    assert value["call"] == {"question": ["order", "customer"], "limit": 50, "behind": "10m"}
+    assert list(value["input"]["properties"]) == ["query"]
+    assert list(value["output"]["properties"]) == ["columns", "rows", "more", "facts"]
+    assert value["output"]["required"] == ["columns", "rows"]
+    # the package takes the table along that the read names
+    built = build(agent_package("small", version="1.0.0", description="Small.", owner=role("head"), parts=[read]))
+    assert "ontology/objects/order.yaml" in built.files
 
 
 def test_a_script_is_a_file_of_its_language_and_its_shapes_stand_in_the_step(tmp_path: Path) -> None:

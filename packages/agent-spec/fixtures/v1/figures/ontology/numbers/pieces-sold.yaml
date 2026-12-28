@@ -1,0 +1,10 @@
+id: pieces-sold
+title: Pieces sold
+description: How many pieces were ordered.
+object: order-line
+formula: sum(pieces)
+unit: pieces
+state: approved
+source: { kind: person, ref: The head of finance }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

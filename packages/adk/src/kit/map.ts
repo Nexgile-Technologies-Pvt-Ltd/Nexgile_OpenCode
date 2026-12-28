@@ -1,5 +1,5 @@
 /** The business map in code: objects, links, numbers, reads, rules and actions (`ontology/` of a package). */
-import { dataOf, objectOf, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
+import { dataOf, list, objectOf, optional, text, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type EntryFields, type Money, type Ref, type Role, type Sha256 } from './entry.ts'
 import { askingOf, type MailSpec, type OutsideSpec } from './asks.ts'
 import { conditionText, describing, expressionText, ofRows, passedOn, root, rowOf, runRoot, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
@@ -19,6 +19,7 @@ export const MAP_FIELDS = {
   number: ['object', 'formula', 'where', 'unit', 'day', 'also', 'known', ...ENTRY_FIELDS],
   known: ['from', 'to', 'where', 'is'],
   read: ['object', 'connection', 'call', 'use', 'input', 'output', ...ENTRY_FIELDS],
+  askTables: ['connection', 'about', 'limit', 'person', 'behind', ...ENTRY_FIELDS],
   rule: ['input', 'output', 'expressions', 'table', 'decidedBy', ...ENTRY_FIELDS],
   table: ['fits', 'rows', 'otherwise'],
   row: ['id', 'when', 'then', 'note'],
@@ -44,6 +45,7 @@ export const MAP_FIELDS = {
   tableCall: ['table', 'columns', 'where', 'person', 'order', 'limit', 'behind'],
   condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
+  questionCall: ['question', 'person', 'limit', 'behind'],
   searchCall: ['search', 'by', 'where', 'limit'],
   documentCondition: ['field', 'is', 'value', 'case', 'today', 'orEmpty'],
   factsCall: ['facts', 'to', 'steps', 'limit'],
@@ -433,6 +435,15 @@ interface QueryCall {
   limit: number
   behind?: Duration
 }
+interface QuestionCall {
+  /** The business objects that a question can be about. Each of them says in "questions" which rows a role sees. */
+  question: readonly Ref<ObjectEntry>[]
+  /** The database has rules about rows of its own, and they hold beside those of the business map. */
+  person?: 'row_rules'
+  /** The most lines of an answer. */
+  limit: number
+  behind?: Duration
+}
 type DocumentValue = string | number | boolean
 /** Which documents of a knowledge base are searched at all, by what is known about each beside its text. */
 export interface DocumentCondition {
@@ -483,7 +494,7 @@ interface RecordCall {
   values: { readonly [column: string]: Sent }
 }
 
-export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | SearchCall | FactsCall | FunctionCall | AppReadCall
+export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | QuestionCall | SearchCall | FactsCall | FunctionCall | AppReadCall
 export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | SkillCall<'person' | 'nobody'> | RecordCall | FunctionCall | AppCall
 
 /** The call as it is, or a function that gets the input and gives the call, so that fields of the input can be sent. */
@@ -555,6 +566,13 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
   return { ...call }
 }
 
+/** The tables of a question come into the package with the read that names them. */
+function questionOf(call: QuestionCall, compiler: Compiler, place = 'call.question'): Record<string, unknown> {
+  only(call, 'A call with "question"', MAP_FIELDS.questionCall)
+  if (!Array.isArray(call.question)) throw new DescriptionError(`"${place}" is a list of business objects, such as [order, customer].`)
+  return said({ question: (call.question as Ref<ObjectEntry>[]).map((object, index) => compiler.use(object, `${place}[${index}]`, 'objects').id), person: call.person, limit: call.limit, behind: call.behind })
+}
+
 // --- Reads --------------------------------------------------------------------------------------------------------------------------------
 
 export interface ReadSpec<I extends Shape, O extends FieldSpec> extends EntryFields {
@@ -596,7 +614,40 @@ export function read<const I extends Shape, const O extends FieldSpec>(id: strin
     needs(spec, 'connection', 'call', 'input', 'output')
     only(spec, 'A read', MAP_FIELDS.read)
     const object = spec.object === undefined ? undefined : compiler.use(spec.object, 'object', 'objects').id
-    return { ...headOf(id, spec), ...said({ object }), connection: spec.connection, call: callOf(spec.call, spec.input, `the read "${id}"`, 'read'), ...said({ use: spec.use }), input: objectOf(spec.input), output: dataOf(spec.output), ...fieldsOf(spec) }
+    const { call } = spec
+    const asks = isGroup(call) && 'question' in call ? questionOf(call as unknown as QuestionCall, compiler) : callOf(call, spec.input, `the read "${id}"`, 'read')
+    return { ...headOf(id, spec), ...said({ object }), connection: spec.connection, call: asks, ...said({ use: spec.use }), input: objectOf(spec.input), output: dataOf(spec.output), ...fieldsOf(spec) }
+  })
+}
+
+/** What a question about tables gets and gives. It is the same in every package. */
+const QUERY = { query: text({ minLength: 1, maxLength: 10_000 }) }
+const ANSWER = { columns: list({ title: 'text', kind: 'text', unit: optional('text'), number: optional('text'), how: optional('text') }), rows: list(list(text({ nullable: true }))), more: optional('boolean'), facts: optional(list('text')) } as const
+
+export interface AskTablesSpec extends EntryFields, Omit<QuestionCall, 'question'> {
+  /** A name of the connections of the package. All the tables are in this one database. */
+  connection: string
+  /** The business objects that a question can be about. Each of them says in "questions" which columns agents may use, and which rows a role sees. */
+  about: readonly Ref<ObjectEntry>[]
+}
+
+/**
+ * Questions about tables in plain language. The model writes a query over the names of the business map, and a program checks it, puts the rows of the
+ * person and the limit in, and writes the SQL of the database.
+ *
+ * @example
+ * export const askSales = askTables('ask-sales', {
+ *   title: 'Ask about sales', description: 'Works out figures about the orders of our customers.',
+ *   connection: 'warehouse', about: [order], limit: 1000,
+ *   state: 'approved', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2026-01-01', until: null },
+ * })
+ */
+export function askTables(id: string, spec: AskTablesSpec): ReadEntry<typeof QUERY, typeof ANSWER> {
+  return makeEntry('reads', id, { input: QUERY, output: ANSWER }, (compiler) => {
+    needs(spec, 'connection', 'about', 'limit')
+    only(spec, 'A question about tables', MAP_FIELDS.askTables)
+    const { connection, about, limit, person, behind, ...entry } = spec
+    return { ...headOf(id, entry), connection, call: questionOf({ question: about, person, limit, behind } as QuestionCall, compiler, 'about'), input: objectOf(QUERY), output: dataOf(ANSWER), ...fieldsOf(entry) }
   })
 }
 

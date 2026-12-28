@@ -67,6 +67,8 @@ test.skipIf(!uv).each([
   ['freight', 'tests/packages/freight.py'],
   // knowledge bases of the area
   ['knowledge', 'tests/packages/knowledge.py'],
+  // questions about tables, and the agent that answers them
+  ['figures', 'tests/packages/figures.py'],
   // a system of the catalogue of ready connections
   ['tasks', 'tests/packages/tasks.py'],
   // people outside the company who answer, and emails in the words of the package

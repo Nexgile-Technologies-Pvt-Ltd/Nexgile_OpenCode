@@ -157,7 +157,7 @@ test('a run is started in the name of the person when its workflow needs somebod
   const sent: object[] = []
   const person = { call: (_: string, { body }: { body: object }) => (sent.push(body), Promise.resolve({ runId: 'r1' })) } as unknown as Person
   const pkg = (access: 'person' | 'itself') => ({
-    manifest: { name: 'orders' }, agents: {}, actions: {}, reads: { look: { id: 'look', title: 'Look', connection: 'desk' } },
+    manifest: { name: 'orders' }, agents: {}, actions: {}, reads: { look: { id: 'look', title: 'Look', connection: 'desk', call: { method: 'GET', path: '/desk' } } },
     connections: { connections: { desk: { kind: 'http', title: 'Desk', access } } }, workflows: { returns: { id: 'returns', title: 'Returns', steps: [{ id: 'look', title: 'Look', kind: 'read', read: 'look' }] } },
   }) as unknown as AgentPackage
   expect(await startRun(person, pkg('itself'), 'returns', { order: 'A' })).toBe('r1')

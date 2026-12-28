@@ -42,6 +42,8 @@ export interface FormContext {
   hasBases?: boolean
   /** The same for the rows of a file. */
   hasFiles?: boolean
+  /** The same for questions about tables. */
+  hasQuestions?: boolean
   /** What is known about the ready connections: their names, and what the systems of this package can do. */
   systems?: KnownSystems
   /** Fields that the page shows in its own way, or not at all. */
@@ -204,7 +206,7 @@ interface InputProps extends Omit<ControlProps, 'id'> {
 /** The control of a field. Where it can have several forms, the person says first which one. */
 function Input({ field, label, id = '', first, last, opened, isRoot, asksWay, describedBy, isWrong }: InputProps) {
   const { t } = useTranslation()
-  const { files, file, disabled, onSet, hasConnections, hasFiles } = useForm()
+  const { files, file, disabled, onSet, hasConnections, hasFiles, hasQuestions } = useForm()
   const { ways, way, path, value } = field
   if (ways.length === 0 || (isRoot && !asksWay)) return <Value field={field} label={label} id={id} first={first} last={last} opened={opened} describedBy={describedBy} isWrong={isWrong} />
   const ids = ways.map((one) => one.id)
@@ -213,7 +215,7 @@ function Input({ field, label, id = '', first, last, opened, isRoot, asksWay, de
       <div data-ways="">
         <ChoiceInput
           id={id} label={isRoot ? label : undefined} value={way ?? null} isRequired={field.isRequired || value !== undefined} describedBy={describedBy} isWrong={isWrong} disabled={disabled}
-          options={ids.filter((one) => one === way || isOfferedWay(ids, one, path, { hasConnections, hasFiles })).map((one) => ({ value: one, label: wayWord(t, ids, one, path) }))}
+          options={ids.filter((one) => one === way || isOfferedWay(ids, one, path, { hasConnections, hasFiles, hasQuestions })).map((one) => ({ value: one, label: wayWord(t, ids, one, path) }))}
           onCommit={(next) => onSet(path, next === null ? undefined : valueInWay(files, file, path, next), label)}
         />
       </div>

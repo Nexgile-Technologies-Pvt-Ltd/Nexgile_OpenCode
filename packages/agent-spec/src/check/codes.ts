@@ -179,8 +179,8 @@ export const CODES = codes({
   },
   WRONG_CONNECTION: {
     group: 'names', severity: 'error',
-    says: 'A call has the form of another kind of system than its connection.',
-    why: 'A database has no methods and paths, and a web service has no tables.',
+    says: 'A call has the form of another kind of system than its connection, or a read asks about a table that lies in another database.',
+    why: 'A database has no methods and paths, and a web service has no tables. One question goes to one database.',
   },
   CASE_WITHOUT_FIELD: {
     group: 'names', severity: 'error',
@@ -400,8 +400,8 @@ export const CODES = codes({
 
   TABLE_NOT_ASKED: {
     group: 'questions', severity: 'error',
-    says: 'A number is worked out over an object that agents are not asked about.',
-    why: 'Nobody has said in which database its table lies and which rows a person sees. The number could never be worked out.',
+    says: 'A number is worked out over an object that agents are not asked about, or a read asks questions about one.',
+    why: 'Nobody has said in which database its table lies and which rows a person sees. The number could never be worked out, and no question would ever get a row.',
   },
   TABLE_ANSWERS_NOTHING: {
     group: 'questions', severity: 'warning',

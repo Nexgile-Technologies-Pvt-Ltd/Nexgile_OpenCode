@@ -125,6 +125,7 @@ export function checkNames(known: Known, add: Add): void {
   for (const [id, read] of Object.entries(pkg.reads)) {
     const from = filePath('reads', id)
     if (read.object !== undefined) file(from, ['object'], 'objects', read.object)
+    if ('question' in read.call) read.call.question.forEach((object, index) => file(from, ['call', 'question', index], 'objects', object))
     call(from, read.connection, read.call)
   }
 
@@ -285,7 +286,7 @@ function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if ('facts' in call) return ['documents']
   if ('action' in call) return ['app']
   if ('change' in call) return ['servicenow']
-  if ('query' in call) return ['sql']
+  if ('query' in call || 'question' in call) return ['sql']
   return ['sql', 'servicenow']
 }
 
@@ -293,7 +294,7 @@ const CALL_OF: Record<ConnectionKind, string> = {
   http: '"method" and "path"',
   mcp: '"tool" and "digest", or for a read also "resource", or "prompt" and "digest"',
   a2a: '"skill" and "digest", with "message" or "data",',
-  sql: '"table" with "columns", or "query"',
+  sql: '"table" with "columns", "query" or "question"',
   sharepoint: '"search"',
   servicenow: '"table" with "columns" for a read, or with "change" and "values" for an action,',
   worker: '"function" and "version"',

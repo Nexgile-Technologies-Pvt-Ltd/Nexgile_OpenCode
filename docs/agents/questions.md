@@ -133,6 +133,87 @@ days_between(order_day, shipped_day) > 14
 - A name that the table does not have, a text that is compared with a number, and a value that the column can never have are errors, with the line
   and what to write.
 
+## Let an agent ask
+
+A read whose `call` has `question` lets an agent ask the tables that it names. This is `ontology/reads/ask-figures.yaml` of the package
+[`figures`](../../packages/agent-spec/fixtures/v1/figures):
+
+```yaml
+id: ask-figures
+title: Ask about sales, deliveries, invoices and complaints
+description: Works out figures of the company from its tables, and lists single orders, invoices and complaints.
+connection: warehouse
+call:
+  question: [order, order-line, customer, product, invoice, complaint]   # business objects with "questions"
+  limit: 1000                                                            # the most lines of one answer
+input:
+  type: object
+  properties:
+    query: { type: string, minLength: 1, maxLength: 10000 }
+  required: [query]
+output:
+  type: object
+  properties:
+    columns:
+      type: array
+      items:
+        type: object
+        properties: { title: { type: string }, kind: { type: string }, unit: { type: string }, number: { type: string }, how: { type: string } }
+        required: [title, kind]
+    rows: { type: array, items: { type: array, items: { type: string, nullable: true } } }
+    more: { type: boolean }
+    facts: { type: array, items: { type: string } }
+  required: [columns, rows]
+state: approved
+source: { kind: person, ref: finance-head }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }
+```
+
+- `input` and `output` are the same in every package. Studio fills them in, and in code `askTables` ([TypeScript](kit-typescript.md)) and
+  `ask_tables` ([Python](../../sdks/python/README.md)) do. `more` and `facts` can be left out.
+- All tables are in the database of `connection`, at most 60 for one read. Links and numbers between them come along by themselves.
+- Which rows a person sees is said by the tables, for every database in the same way, also when the connection has `access: itself`. Where the database
+  has rules about rows of its own and the connection has `access: person`, `person: row_rules` adds them. Then both hold.
+- An agent uses it as every other read: `tools: [read:ask-figures]`, with a [policy](policies.md) that allows it.
+
+### What the model writes, and what is asked
+
+The model writes one `SELECT` over the names of the map: `order` and not `trade.orders`, `net_amount` and not `net_amt`, and `turnover` as if it were a
+column. A program reads it, holds every table, column, function and link of it against the map, puts in what always holds, and writes a query for
+the database from what it has understood. **No word of the model reaches the database**, except a value, and a value is handed over beside the query.
+
+```sql
+select date_trunc('month', order_day) as month, turnover
+from order
+where region = 'DACH' and during('this year', 'last year')
+group by 1 order by 1
+```
+
+| In a query | What it does |
+| --- | --- |
+| `turnover` | a number of the map with its formula and its condition. The query can only take fewer of its rows |
+| `sum`, `avg`, `min`, `max`, `count`, `count(distinct …)` | over the rows. `sum` and `avg` need `add_up` |
+| `region = 'DACH'` | the values that this word stands for. A word that the column can never have is refused, and those that it can have are named |
+| `during('last month')`, `during(shipped_day, 'this year', 'last year')` | the days that the program works out from today, in the time zone of the table. One or several times |
+| `date_trunc('month', order_day)`, also with day, week, quarter and year | a group for each month. A week begins on Monday |
+| `year(…)`, `quarter(…)`, `month(…)`, `day(…)`, `weekday(…)` | a group for each of these numbers: every January together |
+| `days_between(opened, closed)` | whole days |
+| `case when … then 'small' else 'large' end` | groups of your own, with fixed texts |
+| `join customer on order.customer = customer.customer_no` | along a link of the map, and no other way |
+| `contains(name, 'pump')`, `starts_with`, `like 'A%'`, `in (…)`, `between … and …`, `is null` | conditions |
+| `group by`, `having`, `order by`, `limit`, `distinct` | as in SQL |
+
+What always holds is put in by the program, and nobody can take it out: the rows that the person may see, for each table for itself, the condition of a number, and the limit.
+
+What is refused, each time with a sentence that says what to write instead:
+
+- everything but one `SELECT`: two of them, one inside of another, `with`, `union`, a function over a window, and every word that changes something;
+- a table, a column or a function that is not in the map, and a column that is `never`, also in a condition, in an order, through `*`, or under another name;
+- a join that is no link of the map, and one by which a row would count several times in a sum;
+- a sum of a column without `add_up`, and a sum over several currencies;
+- a table of which the person sees no row.
+
 ## In Studio
 
 The step **Rules** of a project has two lists: all entries by their risk, and **Tables and numbers**. A project that holds nothing else opens with
@@ -183,6 +264,12 @@ formula or a condition.
 
 ## For developers
 
-The format is in `packages/agent-spec/src/schema/questions.ts` and `numbers.ts`. `packages/agent-spec/src/meanings` checks conditions and formulas against a table,
+The format is in `packages/agent-spec/src/schema/questions.ts`, `numbers.ts` and `question-read.ts`. `packages/agent-spec/src/meanings` checks conditions and formulas against a table,
 and gives their trees to whoever writes a query. No text of a package ever becomes a part of a query as it is written: a column stands there by the
 name that the object gives for it, and a value is handed over beside the query.
+
+`packages/agent-spec/src/asked` reads a query of a model: `askableOf` collects what can be asked, `checkQuestion` holds a query against it and gives a tree
+without a word of the model, and `periods.ts` works out days. `writeQuestion` in `packages/agent-ontology/src/questions` writes the query of each of the
+nine databases from this tree. `packages/agent-runtime/src/testing/answers.ts` works the same tree out row by row without SQL, and
+`packages/agent-runtime/src/ontology-checks/__tests__/asked-tests.ts` holds the two against each other on every database.
+`packages/agent-spec/src/testing/question-attacks.ts` has the attacks that must never come through. Whoever adds a word to the language adds it to all of them.
