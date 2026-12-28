@@ -84,6 +84,7 @@ describe('the flag routes', () => {
       'specs.enabled': own.body.flags['specs.enabled'],
       'studio.enabled': own.body.flags['studio.enabled'],
       'cloud.cowork.direct': own.body.flags['cloud.cowork.direct'],
+      'specs.new_screens': false,
     })
     expect(session.body.productFlags[ctx.orgB.id]).toBeUndefined()
     // Neither rules nor another organisation's id are in the answer
@@ -94,6 +95,24 @@ describe('the flag routes', () => {
     expect((await app.call(ctx.members.B.owner, 'GET', `/api/v1/orgs/${ctx.orgA.id}/flags`)).status).toBe(404)
     expect((await app.call(null, 'GET', `/api/v1/orgs/${ctx.orgA.id}/flags`)).status).toBe(401)
     await change('cloud.terminal', () => ({ enabled: true }))
+  })
+
+  test('specs.new_screens (UIK-1): off for everyone, on for one organisation alone, in the session’s answer too, and off again', async () => {
+    const read = async (who: typeof ctx.members.A.viewer, orgId: string) => {
+      const own = await app.call(who, 'GET', `/api/v1/orgs/${orgId}/flags`)
+      const me = await app.call(who, 'GET', '/api/v1/me')
+      return [own.body.flags['specs.new_screens'], me.body.productFlags[orgId]['specs.new_screens']]
+    }
+    const both = async () => [await read(ctx.members.A.viewer, ctx.orgA.id), await read(ctx.members.B.viewer, ctx.orgB.id)]
+    expect(await both()).toEqual([[false, false], [false, false]])
+    await change('specs.new_screens', () => ({ enabled: true, allowOrgs: [ctx.orgA.id] }))
+    await flags.refresh()
+    expect(await both()).toEqual([[true, true], [false, false]])
+    // Nobody learns from outside that the organisation has them
+    expect((await app.call(ctx.members.B.owner, 'GET', `/api/v1/orgs/${ctx.orgA.id}/flags`)).status).toBe(404)
+    await change('specs.new_screens', () => ({ enabled: false }))
+    await flags.refresh()
+    expect(await both()).toEqual([[false, false], [false, false]])
   })
 
   test('GET /api/v1/me/flags: signed out 401; signed in, the flags without an organisation', async () => {
@@ -225,8 +244,8 @@ describe('kill switches inside the runner and the runner start', () => {
       const ms = await within(30_000, async () => (await disabledFeaturesFor(ctx.orgA.id, crypto.randomUUID(), log.logger))?.includes('cloud.terminal') === true)
       console.log(`[ops-16] cloud.terminal denied for A: in A's heartbeat disabledFeatures after ${ms} ms (${Date.now() - at} ms with the change)`)
       // the rollout flags that are off by default (the beta allow-list, RPO-9's Git through a relay, ACC-5's Nexgile's model, SRC-4.2's places, DRD-14's recordings, SRC-13's emails and threads) are off for both
-      expect(await disabledFeaturesFor(ctx.orgA.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.git_relay', 'cloud.terminal', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'studio.enabled'])
-      expect(await disabledFeaturesFor(ctx.orgB.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.git_relay', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'studio.enabled'])
+      expect(await disabledFeaturesFor(ctx.orgA.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.git_relay', 'cloud.terminal', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'specs.new_screens', 'studio.enabled'])
+      expect(await disabledFeaturesFor(ctx.orgB.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.git_relay', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'specs.new_screens', 'studio.enabled'])
     } finally {
       remove()
       await change('cloud.terminal', () => ({ enabled: true }))

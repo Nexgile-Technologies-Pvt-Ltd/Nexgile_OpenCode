@@ -218,6 +218,8 @@ export const FLAG_KEYS = [
   'specs.knowledge_relay',
   'specs.knowledge_connected_sources',
   'specs.knowledge_recordings',
+  // UIK-1: the new screens of Specs, off until all of them are there (SHL-6)
+  'specs.new_screens',
   'cloud.uploads',
   'cloud.email',
   'cloud.desktop_workspaces',

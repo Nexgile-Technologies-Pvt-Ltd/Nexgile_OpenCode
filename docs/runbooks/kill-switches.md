@@ -2609,6 +2609,25 @@ platform's key (`PLATFORM_HOSTED_MODEL_API_KEY`); without the key the flag chang
 - **Back on**: `set specs.hosted_model --enabled true` (with the earlier `--percent` or allow-list). Runbook:
   [../cloud/organisation-ai.md](../cloud/organisation-ai.md#nexgiles-model).
 
+### specs.new_screens
+
+Not a kill switch: the rollout of the new screens of Specs (UIK-1, plan #1848), off by default until all of them are there
+(SHL-6, #1883). It gates no route: the web app alone reads it, with `useNewScreens()`, and draws either the screens of before
+or the new ones, from the same data and with the same rights.
+
+- **To look at them**: for one organisation, `set specs.new_screens --enabled true --allow-org <slug>`; for everyone,
+  `set specs.new_screens --enabled true --percent 100`. No deployment is needed.
+- **When to take it away**: people cannot find or do something on the new screens that they could before.
+  `kill specs.new_screens` for everyone, or `set specs.new_screens --deny-org <slug>` for one organisation.
+- **What people see with it on**: pages that are finished have one line at the top (name, state, one fact, the people here,
+  at most two buttons and a menu with everything else). Pages that are not finished yet look as before. **With it off**:
+  every page looks as before. An open page changes over within a minute, without a reload; what is being typed in a
+  document stays. When the web app cannot ask, it shows the screens of before.
+- **Keeps working**: everything. Addresses, rights and what is stored are the same on both.
+- **Back on**: `set specs.new_screens --enabled true` (with the earlier `--percent` or allow-list).
+
+The flag expires on 2027-06-25: the issue that removes the screens of before removes it and this section.
+
 ### studio.enabled
 
 Not a kill switch: the rollout of Studio, the area in which business agents are built, tested and released (STU-1,
