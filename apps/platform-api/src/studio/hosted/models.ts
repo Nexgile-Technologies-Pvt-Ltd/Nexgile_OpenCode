@@ -3,8 +3,8 @@
  * maker is only here, and so is the limit: before each call the most that it can cost is set aside, and after it the bill is what the maker counted. So many calls at once do not
  * go over the limit together, and no setting in the machine changes it.
  *
- * Only what the Runtime sends passes, and only for the models of the settings: no tool that works at the maker, such as a search in the internet, no other model, no thread
- * whose beginning is not in the request. Nothing of a text is written down.
+ * Only what the Runtime sends passes, and only for the models of the settings: no tool that works at the maker, such as a search in the internet, no address
+ * that the maker would open, no other model, no thread whose beginning is not in the request. Nothing of a text is written down.
  */
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -28,6 +28,8 @@ const FORMS = /^(?:fine-grained-tool-streaming|inline-tools|interleaved-thinking
 
 /** A tool that the Runtime itself runs. Those with another type run at the maker. */
 const OwnTool = z.looseObject({ type: z.literal('custom').optional() })
+/** One that a conversation adds later: the tool itself, or the name of one of `tools`. */
+const AddedTool = z.discriminatedUnion('type', [z.looseObject({ type: z.literal('tool_definition'), definition: OwnTool }), z.looseObject({ type: z.literal('tool_reference') })])
 const Asked = z
   .strictObject({
     model: z.string(),
@@ -66,15 +68,29 @@ export function costOf(model: TrialModel, usage: Usage): number {
   return usd(model, (usage.input_tokens ?? 0) + (written - long) * STORED.short + long * STORED.long + (usage.cache_read_input_tokens ?? 0) * STORED.read, usage.output_tokens ?? 0)
 }
 
+interface Block {
+  type?: unknown
+  tool?: unknown
+  content?: unknown
+  source?: { type?: unknown; data?: unknown } | null
+}
+
+/** All blocks of the conversation, also those inside of an answer of a tool. */
+function* blocksOf(content: unknown): Generator<Block> {
+  if (!Array.isArray(content)) return
+  for (const block of content as (Block | null)[]) {
+    if (typeof block !== 'object' || block === null) continue
+    yield block
+    yield* blocksOf(block.content)
+  }
+}
+
 /** The most that it can cost: no text has more tokens than bytes. */
 export function mostOf(model: TrialModel, asked: Asked): number {
-  let pictures = 0
-  const text = JSON.stringify(asked, (key, value: unknown) => {
-    if (key !== 'source' || typeof value !== 'object' || value === null || !('media_type' in value) || !String(value.media_type).startsWith('image/')) return value
-    pictures++
-    return null
-  })
-  return usd(model, (Buffer.byteLength(text) + AROUND_TOKENS + pictures * PICTURE_TOKENS) * (text.includes('"ttl":"1h"') ? STORED.long : STORED.short), asked.max_tokens)
+  const text = JSON.stringify(asked)
+  let tokens = Buffer.byteLength(text) + AROUND_TOKENS
+  for (const { content } of asked.messages) for (const { source } of blocksOf(content)) if (typeof source?.data === 'string') tokens += PICTURE_TOKENS - Buffer.byteLength(source.data)
+  return usd(model, tokens * (text.includes('"ttl":"1h"') ? STORED.long : STORED.short), asked.max_tokens)
 }
 
 /** Reads what the maker counts out of the pieces of an answer that go by. */
@@ -140,7 +156,8 @@ export async function answerForModel(of: TrialModelsOf, request: Request, meta: 
   const asked = read.data
   const model = trials.models.list.find((one) => one.model === asked.model)
   if (!model) return no(404, 'not_found_error', `model: a trial has no model ${JSON.stringify(asked.model.slice(0, 100))}`)
-  if (hasToolOfMaker(asked)) return no(400, 'invalid_request_error', 'tools: a trial has only tools of its own')
+  const stranger = strangerIn(asked)
+  if (stranger) return no(400, 'invalid_request_error', stranger)
 
   const callId = randomUUID()
   if (!(await setAside(of, orgId, trialId, callId, mostOf(model, asked)))) {
@@ -181,12 +198,8 @@ export async function answerForModel(of: TrialModelsOf, request: Request, meta: 
 function metered(body: ReadableStream<Uint8Array>, model: TrialModel, { max_tokens }: Asked, settle: (cost: number) => Promise<void>): ReadableStream<Uint8Array> {
   const meter = new Meter()
   const reader = body.getReader()
-  let isSettled = false
-  const end = async () => {
-    if (isSettled) return
-    isSettled = true
-    await settle(costOf(model, meter.isOver ? meter.usage : { ...meter.usage, output_tokens: max_tokens }))
-  }
+  let settled: Promise<void> | null = null
+  const end = () => (settled ??= settle(costOf(model, meter.isOver ? meter.usage : { ...meter.usage, output_tokens: max_tokens })))
   return new ReadableStream<Uint8Array>({
     async pull(out) {
       try {
@@ -209,9 +222,14 @@ function metered(body: ReadableStream<Uint8Array>, model: TrialModel, { max_toke
   })
 }
 
-/** Also those that a conversation adds later. */
-function hasToolOfMaker({ messages }: Asked): boolean {
-  return messages.some(({ content }) => Array.isArray(content) && content.some((block: { type?: unknown; tool?: unknown } | null) => block?.type === 'tool_addition' && !OwnTool.safeParse(block.tool).success))
+/** What the Runtime never sends: a tool that works at the maker, which a conversation can also add later, or a file that is not a picture in the request itself. */
+function strangerIn({ messages }: Asked): string | null {
+  for (const { content } of messages)
+    for (const block of blocksOf(content)) {
+      if (block.type === 'tool_addition' && !AddedTool.safeParse(block.tool).success) return 'tools: a trial has only tools of its own'
+      if (block.source !== undefined && !(block.type === 'image' && block.source?.type === 'base64' && typeof block.source.data === 'string')) return 'messages: a trial sends only pictures, and each in the request itself'
+    }
+  return null
 }
 
 /** The organisation whose trial has this key now. */
@@ -235,10 +253,11 @@ const setAside = ({ deps }: TrialModelsOf, orgId: string, trialId: string, callI
     orgId,
     async (tx) => {
       const at = new Date(deps.now())
+      // the calls of a trial wait for each other here, and each sees in the next statement what those before it have set aside
       const [row] = await tx.named('studio.trials.use_model')<{ left: number }>`
-        update studio_trials set last_used_at = greatest(last_used_at, ${at}) where org_id = ${tx.orgId} and id = ${trialId}
-        returning (limit_usd - spent_usd - coalesce((select sum(c.usd) from studio_trial_calls c where c.org_id = ${tx.orgId} and c.trial_id = ${trialId}), 0))::float8 as left`
-      if (!row || row.left < most) return false
+        update studio_trials set last_used_at = greatest(last_used_at, ${at}) where org_id = ${tx.orgId} and id = ${trialId} returning (limit_usd - spent_usd)::float8 as left`
+      const [others] = await tx.named('studio.trials.other_calls')<{ usd: number }>`select coalesce(sum(usd), 0)::float8 as usd from studio_trial_calls where org_id = ${tx.orgId} and trial_id = ${trialId}`
+      if (!row || row.left - others!.usd < most) return false
       await tx.named('studio.trials.set_aside')`insert into studio_trial_calls (org_id, trial_id, id, usd, at) values (${tx.orgId}, ${trialId}, ${callId}, ${most}, ${at})`
       return true
     },

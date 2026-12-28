@@ -127,7 +127,8 @@ describe('everybody else', () => {
     expect((await go('/areas', { headers: PAGE }, { ...mine, cookie: `nexgile_trial=${'x'.repeat(43)}` })).status).toBe(404)
     expect(all.came).toEqual([])
     expect((await go('/areas', {}, theirs)).status).toBe(200)
-    await all.w.t.admin`delete from studio_trials where id = ${other}`
+    await all.w.call(all.c.members.B.owner, 'POST', `/api/v1/orgs/${all.c.orgB.id}/studio/trial/end`, { trialId: other })
+    await all.run(other, 'ended')
   }, 60_000)
 
   test('a request for another address is not answered here', () => {

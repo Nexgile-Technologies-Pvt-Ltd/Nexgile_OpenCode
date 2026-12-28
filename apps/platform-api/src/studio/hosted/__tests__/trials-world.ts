@@ -70,6 +70,8 @@ export interface TrialsWorld {
   ask(who?: Person, org?: string): Promise<StudioTrialLook>
   /** Works on a trial, and moves the clock to each next look, until it is in this state (or `isDone` says so). */
   run(id: string, state: string, env?: TrialEnv, isDone?: () => boolean | Promise<boolean>): Promise<void>
+  /** So much time goes by, in which nobody works on a trial. */
+  later(ms: number): Promise<void>
   /** A trial of this organisation that is ready. */
   ready(who?: Person, org?: string): Promise<string>
   /** Ends whatever trial there is, up to the last look after it. */
@@ -131,6 +133,10 @@ export async function trialsWorld(options: { config?: Partial<TrialsConfig>; hos
   const front = trialFront(w.deps)!
 
   const stateOf = async (id: string) => (await w.t.admin`select state, next_at as next, held_until as held from studio_trials where id = ${id}`)[0] as { state: string; next: Date | null; held: Date | null }
+  /** People came by in the meantime. */
+  const stillSignedIn = async (ms: number) => {
+    await w.t.admin`update user_sessions set last_seen_at = last_seen_at + t.passed, idle_expires_at = idle_expires_at + t.passed, absolute_expires_at = absolute_expires_at + t.passed from (select make_interval(secs => ${ms / 1000}) as passed) t`
+  }
   const world: TrialsWorld = {
     w, c, config, host, env, wrong, came, keys,
     another: (more = {}) => ({ ...env, ...more }),
@@ -148,11 +154,7 @@ export async function trialsWorld(options: { config?: Partial<TrialsConfig>; hos
       const began = w.clock.now
       for (let turn = 0; turn < 2_000; turn++) {
         const now = await stateOf(id)
-        if (now.state === state || (await isDone())) {
-          // people came by in the meantime, so they are still signed in
-          await w.t.admin`update user_sessions set last_seen_at = last_seen_at + t.passed, idle_expires_at = idle_expires_at + t.passed, absolute_expires_at = absolute_expires_at + t.passed from (select make_interval(secs => ${(w.clock.now - began) / 1000}) as passed) t`
-          return
-        }
+        if (now.state === state || (await isDone())) return stillSignedIn(w.clock.now - began)
         // the time until the next look, or until the program that was stopped is given up
         const next = Math.max(now.next?.getTime() ?? 0, now.held && now.held.getTime() > w.clock.now ? now.held.getTime() + 1 : 0)
         if (next > w.clock.now) w.clock.now = next
@@ -160,6 +162,10 @@ export async function trialsWorld(options: { config?: Partial<TrialsConfig>; hos
         await Bun.sleep(2)
       }
       throw new Error(`the trial is ${JSON.stringify(await stateOf(id))}, and not ${state}`)
+    },
+    async later(ms) {
+      w.clock.now += ms
+      await stillSignedIn(ms)
     },
     async ready(who, org) {
       const { trial } = await world.ask(who, org)
