@@ -303,7 +303,7 @@ test.describe('with a runner container', () => {
         await press(box(page).locator(`[data-changed-document="${shop.documents.merge}"]`).getByRole('link'))
         for (const [document, n] of [[shop.documents.merge, 4], [shop.documents.saved, 2], [shop.documents.checkout, 3]] as const) {
           for (let left = n; left > 0; left--) {
-            await expect(counter(page)).toHaveText(left === 1 ? '1 of 1 change' : `1 of ${left} changes`, { timeout: 30_000 })
+            await expect(counter(page)).toHaveText(`1 of ${left} change${left > 1 ? 's' : ''}`, { timeout: 30_000 })
             if (left === n) await shot(`bar-${n}`)
             await press(accept(page))
           }
