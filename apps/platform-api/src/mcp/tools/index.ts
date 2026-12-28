@@ -63,6 +63,7 @@
  * SCP-1 added the turn's `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links` (chat-only);
  * none is listed while `specs.demands` is off.
  * SCP-12 added the turn's `list_topics` and `record_topics` (chat-only); neither is listed while `specs.missing_topics` is off.
+ * LNK-1 added the read tool `get_connections` (everything connected to one thing), for every client.
  * IMP-1 added the read tool `get_spec_impact` (what a spec touches), for every client, not listed while `specs.impact` is
  * off.
  * REG-1 added the read tool `list_open_points` (what is not settled in a project), for every client, and the turn's
@@ -107,6 +108,7 @@ import { getWorkItemTool } from './get-work-item.ts'
 import { linkPullRequestTool } from './link-pull-request.ts'
 import { listDocumentCommentsTool } from './list-document-comments.ts'
 import { listFeedbackThemesTool } from './list-feedback-themes.ts'
+import { getConnectionsTool } from './get-connections.ts'
 import { listBacklinksTool } from './list-backlinks.ts'
 import { listLinkedDocumentsTool } from './list-linked-documents.ts'
 import { listProjectsTool } from './list-projects.ts'
@@ -252,6 +254,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   listLinkedDocumentsTool,
   getDocumentChangesTool,
   listBacklinksTool,
+  getConnectionsTool,
   updateWorkItemStatusTool,
   linkPullRequestTool,
   addCommentTool,

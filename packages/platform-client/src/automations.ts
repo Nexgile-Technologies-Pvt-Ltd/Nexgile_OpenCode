@@ -431,6 +431,7 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'list_linked_documents',
   'get_document_changes',
   'list_backlinks',
+  'get_connections',
 ] as const
 export const AGENT_PROMPT_WRITE_TOOL_NAMES = ['suggest_spec_change', 'comment_on_document', 'add_comment', 'propose_document', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
 /** RPO-8: writes that make something at once instead of suggesting it: a person approves each call (Confirm), or none is made (Deny, the default). */

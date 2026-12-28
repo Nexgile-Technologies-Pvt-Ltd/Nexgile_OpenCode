@@ -65,6 +65,7 @@ import type { Action } from '../authz/actions.ts'
 import { callerOf, decide, decideGuest, defaultResourceGrants, ResourceGrantRegistry, type Caller, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
 import { guestDocument, guestProjectRole } from '../authz/guest.ts'
 import { roleAllows } from '../authz/policy.ts'
+import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import { areasOn } from './areas/reach.ts'
@@ -566,7 +567,7 @@ async function resolveActions(tx: OrgTx, principal: Principal, info: SpecsTarget
   const actions = new Set<Action>()
   for (const a of allowed) {
     const name = specsAction(a)
-    if (scopes && !scopes.includes(name)) continue
+    if (scopes && !scopesCover(scopes, name)) continue
     actions.add(name)
   }
   return actions

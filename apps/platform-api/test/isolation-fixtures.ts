@@ -785,7 +785,7 @@ function areaFixture(make: (a: { projectId: string; featureId: string; userId: s
   }
 }
 
-function featureFixture(make: (feature: { id: string; specId: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+function featureFixture(make: (feature: { id: string; specId: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const f = await aFeature(ctx)
@@ -5143,6 +5143,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.features.changes': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id } })),
   'specs.features.tree': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.features.connected': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id } })),
+  'specs.connections.get': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { of: `feature:${f.id}` } })),
   'specs.features.move': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id }, body: { parentId: null } })),
   // IMP-3: the rules of A's feature and what A's spec does to them
   'specs.ruleWhy.get': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId, ruleId: c.ruleId } })),

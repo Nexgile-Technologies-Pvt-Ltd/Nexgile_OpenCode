@@ -93,6 +93,12 @@ export async function designRoots(tx: OrgTx, projectId: string, repositoryId?: s
   return { repositoryId: row.id, specsRoot: row.specsRoot, steeringRoot: row.steeringRoot }
 }
 
+/** The roots of the project's first connected repository as JSON (`specsRoot`, `steeringRoot`), null without one, for a statement that reads more of the project. */
+export const firstRootsSql = (tx: OrgTx, projectId: string) => tx.fragment`
+  (select jsonb_build_object('specsRoot', specs_root, 'steeringRoot', steering_root) from spec_project_repositories where org_id = ${tx.orgId} and project_id = ${projectId}
+   order by ${importsLastSql(tx)}, created_at, id limit 1)`
+export const DEFAULT_ROOTS: Pick<DesignRoots, 'specsRoot' | 'steeringRoot'> = { specsRoot: DEFAULT_SPECS_ROOT, steeringRoot: DEFAULT_STEERING_ROOT }
+
 /** The export path a request names, or the default `<steering_root>/design-<name>.md`. */
 export const exportPathOf = (roots: DesignRoots, name: string, requested: string | undefined): string => requested ?? defaultDesignExportPath(roots.steeringRoot, name)
 

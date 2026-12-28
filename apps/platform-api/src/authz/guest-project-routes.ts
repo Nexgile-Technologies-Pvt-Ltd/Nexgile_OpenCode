@@ -32,6 +32,7 @@ const MORE = [
   'specs.designCategories.list',
   'specs.features.setForSpec',
   'specs.features.connected',
+  'specs.connections.get',
   'specs.features.move',
   'specs.featureRules.list',
   'specs.versions.timeline',

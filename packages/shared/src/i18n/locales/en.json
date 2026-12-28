@@ -10659,6 +10659,7 @@
   "specs.automations.tool.fileBug": "File bugs",
   "specs.automations.tool.getCodeCoverage": "Read code coverage",
   "specs.automations.tool.getCodeIndexStatus": "Read whether the code is indexed",
+  "specs.automations.tool.getConnections": "See everything connected to a page, an item or a test",
   "specs.automations.tool.getDocumentChanges": "Read what changed in a document",
   "specs.automations.tool.getFeedbackItem": "Read a feedback item",
   "specs.automations.tool.getFeedbackTheme": "Read a feedback theme",

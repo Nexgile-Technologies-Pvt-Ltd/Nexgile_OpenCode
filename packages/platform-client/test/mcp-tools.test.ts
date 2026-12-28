@@ -85,6 +85,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   list_linked_documents: { project: 'NEX', repository: DOC, paths: ['src/api/limits.ts', 'README.md'] },
   get_document_changes: { organisation: 'acme', document: DOC, sinceVersion: '01900000-0000-7000-8000-000000000002' },
   list_backlinks: { organisation: 'acme', document: DOC },
+  get_connections: { organisation: 'acme', project: 'NEX', of: `criterion:${DOC}/1.2`, depth: 3, group: 'test', offset: 200 },
   submit_feedback: { project: 'NEX', title: 'Export button does nothing', body: 'Clicking Export on Safari 18 shows no file.', metadata: { app: '2.4.1', beta: true, retries: 2 } },
   propose_document: { type: 'system_design', title: 'Billing service', name: 'billing-service', scope: 'service', markdown: '## Overview\n\nCharges cards.', summary: 'A design document for billing' },
   propose_work_items: { spec: 'sign-in', items: [{ title: 'Lock after five tries', purpose: 'Stop guessing', type: 'feature' }], summary: 'Track the lockout' },
@@ -188,7 +189,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("a hundred and seventeen tools (LRN-3's one, DOC-7's two, the one that asks other systems, SCP-3's one, STU-3's six, SCP-14's one, SCP-10's one, IMP-9's one, DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
+  test("a hundred and eighteen tools (LNK-1's one, LRN-3's one, DOC-7's two, the one that asks other systems, SCP-3's one, STU-3's six, SCP-14's one, SCP-10's one, IMP-9's one, DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -248,6 +249,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'list_linked_documents',
       'get_document_changes',
       'list_backlinks',
+      'get_connections',
       'update_work_item_status',
       'link_pull_request',
       'add_comment',
@@ -308,7 +310,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(117)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(118)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -709,6 +711,18 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(output.safeParse({ ...image, contentType: 'text/markdown', width: null, height: null, text: 'x'.repeat(50_000), total: 60_000, next: '50000', shown: false }).success).toBe(true)
     expect(output.safeParse({ ...image, text: 'x'.repeat(50_001) }).success).toBe(false)
     expect(output.safeParse({ ...image, contentType: 'application/x-msdownload' }).success).toBe(false)
+  })
+
+  test('LNK-1: get_connections takes one thing of a project and reads; what cannot be asked is refused', () => {
+    const { access, input, output } = SPECS_MCP_TOOLS.get_connections
+    expect(access).toBe('read')
+    expect(input.safeParse({ project: 'NEX', of: 'work_item:NEX-12' }).success).toBe(true)
+    for (const wrong of [{ project: 'NEX' }, { of: 'work_item:NEX-12' }, { project: 'NEX', of: '' }, { project: 'NEX', of: 'x'.repeat(601) }, { project: 'NEX', of: 'test:TC-1', depth: 4 }, { project: 'NEX', of: 'test:TC-1', group: 'people' }, { project: 'NEX', of: 'test:TC-1', offset: -1 }]) expect(input.safeParse(wrong).success).toBe(false)
+    const hidden = { ref: 'hidden:1', kind: 'knowledge', hidden: true }
+    const answer = { project: { id: DOC, key: 'NEX', name: 'Next' }, of: `page:${DOC}`, nodes: [{ ref: `page:${DOC}`, kind: 'page', key: null, title: 'Vision', state: 'open', fact: null, place: {} }, hidden], edges: [{ from: `page:${DOC}`, to: 'hidden:1', meaning: 'refers_to' }], groups: [{ kind: 'knowledge', count: 1, shown: 1, states: {} }], missing: [], closed: [] }
+    expect(output.safeParse(answer).success).toBe(true)
+    // a thing that may not be opened has nothing but that
+    expect(output.safeParse({ ...answer, nodes: [answer.nodes[0], { ...hidden, title: 'Salaries' }] }).success).toBe(false)
   })
 
   test('SYNC-3: get_document_changes takes a document and an optional version; list_backlinks a document; both read', () => {

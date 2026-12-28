@@ -241,6 +241,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   list_linked_documents: 'specs.automations.tool.listLinkedDocuments',
   get_document_changes: 'specs.automations.tool.getDocumentChanges',
   list_backlinks: 'specs.automations.tool.listBacklinks',
+  get_connections: 'specs.automations.tool.getConnections',
   suggest_spec_change: 'specs.automations.tool.suggestSpecChange',
   comment_on_document: 'specs.automations.tool.commentOnDocument',
   add_comment: 'specs.automations.tool.addComment',

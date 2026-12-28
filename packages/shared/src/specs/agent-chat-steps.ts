@@ -69,6 +69,7 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   list_document_comments: tool('read', 'Reading the comments on', 'Read the comments on', 'a document'),
   get_document_changes: tool('read', 'Reading what changed in', 'Read what changed in', 'a document'),
   list_backlinks: tool('read', 'Looking up what links to', 'Looked up what links to', 'a document'),
+  get_connections: tool('read', 'Looking up what is connected to', 'Looked up what is connected to', 'a page, an item or a test'),
   read_wireframe: tool('read', 'Looking at a wireframe in', 'Looked at a wireframe in', 'a document'),
   read_frames: tool('read', 'Looking at the screens of', 'Looked at the screens of', 'a document'),
   get_spec_impact: tool('read', 'Checking what is touched by', 'Checked what is touched by', 'a spec'),

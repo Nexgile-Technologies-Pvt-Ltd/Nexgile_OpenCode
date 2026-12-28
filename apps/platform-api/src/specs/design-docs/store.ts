@@ -391,12 +391,15 @@ interface LinkListRow extends Omit<DocumentLink, 'checkedAt' | 'repository' | 'c
   documentSpec: string | null
 }
 
+/** What {@link codeLinkUrl} reads of a link. */
+export type CodeLinkPlace = Pick<LinkListRow, 'kind' | 'href' | 'status' | 'aboutRelease' | 'inSubmodule' | 'checkedCommitSha' | 'filePath' | 'provider' | 'htmlUrl' | 'defaultBranch' | 'lineFrom' | 'lineTo'> & { checkedAt: Date | string | null }
+
 /**
  * Where a code link opens on its repository's host. Found: at the commit the check read (a submodule's file is at another
  * commit, which is not kept: its default branch). Not checked yet: on the default branch, but for a document about a release, whose
  * code is another. A link whose file was not found, or that a check could say nothing of, opens nothing.
  */
-function codeLinkUrl(l: LinkListRow): string | null {
+export function codeLinkUrl(l: CodeLinkPlace): string | null {
   if (l.kind !== 'code' || !l.filePath) return null
   const found = l.status === 'ok'
   if (!found && (l.status !== 'unchecked' || l.checkedAt !== null || l.aboutRelease)) return null

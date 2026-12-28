@@ -735,6 +735,51 @@ async function openedChanges(tx: OrgTx, reader: SourceReader, ids: readonly stri
   return new Set(rows.flatMap((r) => (reader.opens!.has(r.repositoryId.toLowerCase()) ? [r.id] : [])))
 }
 
+/** What a reader can open of the things that rows of sources name, for {@link opensSource}. */
+export interface OpenNames {
+  /** A role on the project; without one they read a document that was shared with them. */
+  role: boolean
+  /** Their token, if they came with one, may read knowledge files. */
+  knowledge: boolean
+  file(id: string): boolean
+  /** Undefined for a comment that is gone. */
+  comment(id: string): boolean | undefined
+  attachment(id: string): boolean
+  /** A repository of the project (`spec_project_repositories`) whose changes they may read. */
+  change(id: string | null): boolean
+}
+
+/** Whether a reader sees what a source is, and not only that there is one: the one rule for every place that shows sources. */
+export function opensSource(r: Pick<SourceRow, 'kind' | 'fileId' | 'missingFileId' | 'passageRemovedAt' | 'label' | 'refId'>, may: OpenNames): boolean {
+  switch (r.kind) {
+    case 'web':
+    case 'statement':
+    case 'conclusion':
+      return true
+    case 'knowledge':
+      // A file that is gone has no rights of its own: it was the project's or the organisation's, so a role on the
+      // project is what reading it needed. `label` is set when a file is deleted. One that an imported spec named and
+      // that is not here has what the export said of it: no name and no quote when its readers were restricted there.
+      return (r.fileId !== null && may.file(r.fileId)) || (may.role && may.knowledge && (r.missingFileId !== null || r.passageRemovedAt !== null || r.label !== null))
+    case 'comment':
+      return (r.refId === null ? undefined : may.comment(r.refId)) ?? may.role
+    case 'attachment':
+      return r.refId !== null && may.attachment(r.refId)
+    case 'change':
+      return may.role && may.change(r.refId)
+    // the rest is read by everyone with a role on the project, like the thing itself
+    default:
+      return may.role
+  }
+}
+
+/** The words of a comment that a source shows: one line, its mentions as names. */
+export function commentWords(body: string): string | null {
+  const line = oneLine(body.replace(COMMENT_MENTION, '@$1'))
+  if (!line) return null
+  return Array.from(line).length > COMMENT_CHARS ? `${cutChars(line, COMMENT_CHARS - 1)}…` : line
+}
+
 const atSource = (away: ReadonlyMap<string, KnowledgeOriginalPlace>, r: Pick<SourceRow, 'fileId' | 'fileVersion'>): Pick<RequirementSource, 'atSource'> => {
   const place = r.fileId && r.fileVersion !== null ? away.get(versionKey({ fileId: r.fileId, version: r.fileVersion })) : undefined
   return place ? { atSource: place } : {}
@@ -806,6 +851,15 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   // the copied tickets are read by everyone with a role on the project
   const tickets = role ? await ticketSourcesOf(tx, projectId, rows.filter((r) => r.kind === 'ticket')) : new Map<string, RequirementSourceTicket>()
 
+  const may: OpenNames = {
+    role,
+    knowledge,
+    file: (id) => files.has(id),
+    comment: (id) => comments.get(id)?.readable,
+    attachment: (id) => attachments.has(id),
+    change: (id) => open === null || (id !== null && open.has(id)),
+  }
+
   return rows.map((r) => {
     const base = {
       id: r.id,
@@ -847,81 +901,57 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       confirmed: r.confirmedAt && !at ? { at: r.confirmedAt.toISOString(), by: r.confirmedBy, byName: r.confirmedByName?.slice(0, 200) ?? null, note: r.confirmNote } : null,
       ...over,
     })
-    switch (r.kind) {
-      case 'knowledge': {
-        const file = r.fileId ? files.get(r.fileId) : undefined
-        if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here', documentState: states.get(file.id) ?? null, change: changeJson(changes.get(r.id), (id) => files.get(id)?.name), withdrawn: withdrawals.get(r.id) ?? null, ...(validity.has(r.id) ? { validity: validity.get(r.id)! } : {}), ...(levels.has(file.id) ? { trust: levels.get(file.id)! } : {}), ...atSource(away, r) })
-        // A file that is gone has no rights of its own: it was the project's or the organisation's, so a role on the
-        // project is what reading it needed. `label` is set when a file is deleted. One that an imported spec named and
-        // that is not here has what the export said of it: no name and no quote when its readers were restricted there.
-        if (r.missingFileId !== null && role && knowledge) return full({ fileState: 'not_in_project' })
-        // SRC-19: its original had to go, so neither its name nor its words are kept
-        if (r.passageRemovedAt !== null && role && knowledge) return full({ fileState: 'removed', passageRemovedAt: r.passageRemovedAt.toISOString() })
-        if (r.label !== null && role && knowledge) return full({ fileState: 'deleted' })
-        break
-      }
-      case 'web':
-      case 'statement':
-      case 'conclusion':
-        return full({})
-      case 'work_item': {
-        const item = r.refId ? items.get(r.refId) : undefined
-        if (role) return full({ name: item ? cutChars(`${item.key} ${item.title}`, L.labelChars) : r.label })
-        break
-      }
-      case 'comment': {
-        const comment = r.refId ? comments.get(r.refId) : undefined
-        if (comment ? comment.readable : role) {
-          const body = oneLine((comment?.body ?? '').replace(COMMENT_MENTION, '@$1'))
-          return full({ name: comment?.author?.slice(0, 200) ?? null, quote: body ? (Array.from(body).length > COMMENT_CHARS ? `${cutChars(body, COMMENT_CHARS - 1)}…` : body) : null, ...(comment ? { comment: { source: comment.source, sourceRef: comment.sourceRef } } : {}) })
+    if (opensSource(r, may)) {
+      switch (r.kind) {
+        case 'knowledge': {
+          const file = r.fileId ? files.get(r.fileId) : undefined
+          if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here', documentState: states.get(file.id) ?? null, change: changeJson(changes.get(r.id), (id) => files.get(id)?.name), withdrawn: withdrawals.get(r.id) ?? null, ...(validity.has(r.id) ? { validity: validity.get(r.id)! } : {}), ...(levels.has(file.id) ? { trust: levels.get(file.id)! } : {}), ...atSource(away, r) })
+          if (r.missingFileId !== null) return full({ fileState: 'not_in_project' })
+          // SRC-19: its original had to go, so neither its name nor its words are kept
+          if (r.passageRemovedAt !== null) return full({ fileState: 'removed', passageRemovedAt: r.passageRemovedAt.toISOString() })
+          return full({ fileState: 'deleted' })
         }
-        break
-      }
-      case 'attachment':
-        if (r.refId && attachments.has(r.refId)) return full({})
-        break
-      case 'code': {
-        const lines = code.get(r.id)
-        if (lines) return full({ code: lines, url: lines.url })
-        break
-      }
-      case 'change':
-        if (role && (open === null || (r.refId !== null && open.has(r.refId)))) return full({})
-        break
-      case 'frame': {
-        const shown = frames.get(r.id)
-        // what was read went with its connection: the address stays
-        if (role) return full(shown ? { ...shown, change: null } : {})
-        break
-      }
-      case 'config_row':
-        if (role) return full({ configRow: cells.get(r.id) ?? null })
-        break
-      case 'measurement': {
-        const measurement = measurements.get(r.id)
-        if (role) return full(measurement ? { measurement } : {})
-        break
-      }
-      case 'shared': {
-        const from = shared.get(r.id)
-        if (role) return full(from ? { shared: from } : {})
-        break
-      }
-      case 'observation': {
-        const observation = observations.get(r.id)
-        if (role) return full(observation ? { observation } : {})
-        break
-      }
-      case 'ticket': {
-        const ticket = tickets.get(r.id)
-        if (ticket) return full({ ticket })
-        break
-      }
-      case 'open_point': {
-        // read by everyone with a role on the project, like the point itself
-        const point = r.refId ? points.get(r.refId) : undefined
-        if (role) return full({ name: point ? cutChars(`${r.label} ${point.title}`, L.labelChars) : r.label, ...(point ? { point: { number: point.number, kind: point.kind, state: point.state } } : {}) })
-        break
+        case 'work_item': {
+          const item = r.refId ? items.get(r.refId) : undefined
+          return full({ name: item ? cutChars(`${item.key} ${item.title}`, L.labelChars) : r.label })
+        }
+        case 'comment': {
+          const comment = r.refId ? comments.get(r.refId) : undefined
+          return full({ name: comment?.author?.slice(0, 200) ?? null, quote: commentWords(comment?.body ?? ''), ...(comment ? { comment: { source: comment.source, sourceRef: comment.sourceRef } } : {}) })
+        }
+        case 'code': {
+          const lines = code.get(r.id)
+          return full(lines ? { code: lines, url: lines.url } : {})
+        }
+        case 'frame': {
+          const shown = frames.get(r.id)
+          // what was read went with its connection: the address stays
+          return full(shown ? { ...shown, change: null } : {})
+        }
+        case 'config_row':
+          return full({ configRow: cells.get(r.id) ?? null })
+        case 'measurement': {
+          const measurement = measurements.get(r.id)
+          return full(measurement ? { measurement } : {})
+        }
+        case 'shared': {
+          const from = shared.get(r.id)
+          return full(from ? { shared: from } : {})
+        }
+        case 'observation': {
+          const observation = observations.get(r.id)
+          return full(observation ? { observation } : {})
+        }
+        case 'ticket': {
+          const ticket = tickets.get(r.id)
+          return full(ticket ? { ticket } : {})
+        }
+        case 'open_point': {
+          const point = r.refId ? points.get(r.refId) : undefined
+          return full({ name: point ? cutChars(`${r.label} ${point.title}`, L.labelChars) : r.label, ...(point ? { point: { number: point.number, kind: point.kind, state: point.state } } : {}) })
+        }
+        default:
+          return full({})
       }
     }
     const change = changeJson(changes.get(r.id), () => undefined)

@@ -18,7 +18,7 @@ import { changeFlag } from '../../flags/store.ts'
 import { createLogger } from '../../observability/logger.ts'
 import { materializeInTx, runMaterializedHandlers } from '../collab/materialize.ts'
 import { startDesignDocs } from '../design-docs/index.ts'
-import { namesFeaturePage } from '../feature-connected.ts'
+import { namesFeaturePage } from '../feature-page.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 
 setDefaultTimeout(60_000)

@@ -22,19 +22,21 @@
  * 404 (as for its links and backlinks): everything here is the project's. Each group lists at most
  * `FEATURE_CONNECTED_MAX` rows and `counts` has the whole numbers. Nothing is written; ids, keys, titles and statuses
  * only, never a document's text.
+ *
+ * LNK-1: the links are read by `connections/reader.ts`, as for every other page (`specs.connections.get`), so the two
+ * never say something else; what is here is how this tab groups, sorts and limits them.
  */
 import type { OrgTx } from '@nexgile/db'
 import { FEATURE_CONNECTED_MAX, type FeatureConnected } from '@nexgile/platform-client'
-import { specFinished, type FinishItemStatus } from '@nexgile/spec-model/features'
+import { specFinished } from '@nexgile/spec-model/features'
 import { scopesOf } from '../authz/authorize.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import { feedbackActionsOn } from '../feedback/authz.ts'
 import type { Principal } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import { testsActionsOn } from '../testing/authz.ts'
-import { ACCEPTED_LINKS } from '../testing/rule-rows.ts'
-import { documentLinks } from './design-docs/store.ts'
-import { uuidArray } from './work-items/rules.ts'
+import { walkConnections } from './connections/reader.ts'
+import { idOf, kindOf } from './connections/refs.ts'
 
 type Connected = FeatureConnected
 
@@ -44,21 +46,6 @@ export interface ConnectedReader {
   principal: Principal
   /** The Tests module (`specs.tests`) is on for the person. */
   testsOn: boolean
-}
-
-const THEME_REF = /^THM-([1-9][0-9]{0,8})$/
-
-interface SpecRow {
-  id: string
-  slug: string
-  title: string
-  type: Connected['specs'][number]['type']
-  workflow: Parameters<typeof specFinished>[0]
-  finishedAt: Date | null
-  total: number
-  done: number
-  canceled: number
-  statuses: FinishItemStatus[]
 }
 
 /** Whether the reader may see, or write, the project's test cases (a token's scopes count). */
@@ -78,182 +65,92 @@ async function mayReadFeedback(tx: OrgTx, reader: ConnectedReader, projectId: st
   return !scopes || scopesCover(scopes, 'feedback.read')
 }
 
-/** True when `href` is the address of the feature's page in the web app, under one of the organisation's slugs. */
-export function namesFeaturePage(href: string, slugs: ReadonlySet<string>, projectKey: string, name: string): boolean {
-  if (!/^https?:\/\//i.test(href)) return false
-  let url: URL
-  try {
-    url = new URL(href)
-  } catch {
-    return false
-  }
-  const parts = url.pathname.split('/').slice(1)
-  if (parts.at(-1) === '') parts.pop()
-  let s: string[]
-  try {
-    s = parts.map((p) => decodeURIComponent(p))
-  } catch {
-    return false
-  }
-  return s.length === 6 && s[0] === 'o' && slugs.has(s[1]!) && s[2] === 'specs' && s[3] === projectKey && s[4] === 'features' && s[5] === name
-}
-
-const likeEscape = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`)
-
-/** The project's live system design documents with a link to the feature's page (see the file comment). */
-export async function linkedFrom(tx: OrgTx, projectId: string, projectKey: string, name: string | null): Promise<Array<{ id: string; name: string | null; title: string }>> {
-  if (!name) return []
-  const rows = await tx.named('specs.features.connected.linked_from')<{ id: string; name: string | null; title: string; href: string }>`
-    select d.id, d.name, d.title, l.href
-    from spec_document_links l
-    join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null and d.kind = 'system_design' and d.spec_id is null
-    where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.kind = 'external'
-      and l.href like ${`%/specs/${likeEscape(projectKey)}/features/%`}
-    order by d.id, l.position
-    limit 5000`
-  if (rows.length === 0) return []
-  const [where] = await tx.named('specs.features.connected.slugs')<{ slugs: string[] }>`
-    select array(select s.slug from org_slugs s where s.org_id = ${tx.orgId} union select o.slug from organizations o where o.id = ${tx.orgId}) as slugs`
-  const slugs = new Set(where?.slugs ?? [])
-  const out = new Map<string, { id: string; name: string | null; title: string }>()
-  for (const r of rows) if (!out.has(r.id) && namesFeaturePage(r.href, slugs, projectKey, name)) out.set(r.id, { id: r.id, name: r.name, title: r.title })
-  return [...out.values()]
-}
+/** The links from the feature to a theme of a spec's or of an item's are three steps long. */
+const DEPTH = 3
+/** The criteria, and the rules, that a test case is listed with. */
+const TEST_PLACES = 50
+const VIA = ['feature', 'mention', 'spec', 'work_item'] as const
 
 /** 404 for a document that is gone; 409 `conflict` (`not_feature`) for one that is not a feature. */
 export async function featureConnected(tx: OrgTx, documentId: string, reader: ConnectedReader): Promise<{ projectId: string; connected: Connected }> {
-  const [doc] = await tx.named('specs.features.connected.document')<{ id: string; name: string | null; title: string; projectId: string; kind: string; specId: string | null; projectKey: string }>`
-    select d.id, d.name, d.title, d.project_id as "projectId", d.kind, d.spec_id as "specId", p.key as "projectKey"
-    from spec_documents d join spec_projects p on p.org_id = d.org_id and p.id = d.project_id
-    where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null`
+  const [doc] = await tx.named('specs.features.connected.document')<{ id: string; name: string | null; title: string; projectId: string; kind: string; specId: string | null }>`
+    select id, name, title, project_id as "projectId", kind, spec_id as "specId" from spec_documents where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null`
   if (!doc) throw new ApiError('not_found')
   if (doc.kind !== 'feature' || doc.specId !== null) throw new ApiError('conflict', 'Only a feature document has connected items.', { details: { reason: 'not_feature' } })
   const projectId = doc.projectId
+  const [tests, feedback] = [await mayReadTests(tx, reader, projectId), await mayReadFeedback(tx, reader, projectId)]
+  const { start, rows, details, project } = await walkConnections(tx, { userId: reader.userId, tests, feedback, sources: false, knowledge: false }, projectId, { kind: 'document', id: documentId }, { depth: DEPTH })
+  const own = rows.filter((r) => r.f === start)
 
   // the specs, open ones first then by title
-  const specRows = await tx.named('specs.features.connected.specs')<SpecRow>`
-    select s.id, s.slug, s.title, s.type, s.workflow, s.finished_at as "finishedAt",
-           coalesce(w.total, 0)::int as total, coalesce(w.done, 0)::int as done, coalesce(w.canceled, 0)::int as canceled,
-           coalesce(w.statuses, '{}') as statuses
-    from spec_feature_links l
-    join specs s on s.org_id = l.org_id and s.id = l.spec_id and s.deleted_at is null and s.project_id = ${projectId}
-    left join lateral (
-      select count(*) as total, count(*) filter (where i.status = 'done') as done, count(*) filter (where i.status = 'canceled') as canceled,
-             array_agg(distinct i.status) as statuses
-      from work_items i where i.org_id = s.org_id and i.spec_id = s.id
-    ) w on true
-    where l.org_id = ${tx.orgId} and l.document_id = ${documentId}`
-  const specs = specRows
-    .map((r) => ({
-      id: r.id,
-      slug: r.slug,
-      title: r.title,
-      type: r.type,
-      state: specFinished(r.workflow, r.statuses.map((status) => ({ status }))) ? ('finished' as const) : ('open' as const),
-      finishedAt: r.finishedAt ? r.finishedAt.toISOString() : null,
-      workItems: { total: r.total, done: r.done, canceled: r.canceled },
-    }))
+  const specs = [...new Set(own.flatMap((r) => (kindOf(r.t) === 'spec' && r.m === 'changed_by' ? [idOf(r.t)] : [])))]
+    .flatMap((id) => {
+      const s = details.specs.get(id)
+      if (!s) return []
+      const state = specFinished(s.workflow, s.statuses.map((status) => ({ status }))) ? ('finished' as const) : ('open' as const)
+      return [{ id, slug: s.slug, title: s.title, type: s.type as Connected['specs'][number]['type'], state, finishedAt: s.finishedAt ? new Date(s.finishedAt).toISOString() : null, workItems: { total: s.total, done: s.done, canceled: s.canceled } }]
+    })
     .sort((a, b) => (a.state === b.state ? a.title.localeCompare(b.title, 'en') || a.id.localeCompare(b.id) : a.state === 'open' ? -1 : 1))
-  const specIds = specs.map((s) => s.id)
-  const specOrder = new Map(specIds.map((id, i) => [id, i]))
-  const bySpec = <T extends { specId: string }>(a: T, b: T) => (specOrder.get(a.specId) ?? 0) - (specOrder.get(b.specId) ?? 0)
-  const specOf = new Map(specs.map((s) => [s.id, s]))
+  const specOrder = new Map(specs.map((s, i) => [s.id, i]))
+  const bySpec = (a: { specId: string }, b: { specId: string }) => (specOrder.get(a.specId) ?? 0) - (specOrder.get(b.specId) ?? 0)
+  const documents = [...details.documents].map(([id, d]) => ({ id, ...d }))
 
-  // the specs' design documents
-  const designRows = specIds.length
-    ? await tx.named('specs.features.connected.designs')<{ documentId: string; specId: string; title: string }>`
-        select id as "documentId", spec_id as "specId", title from spec_documents
-        where org_id = ${tx.orgId} and spec_id = any(${uuidArray(specIds)}::uuid[]) and kind = 'design' and deleted_at is null
-        order by title, id`
-    : []
-  const designs = designRows
-    .sort(bySpec)
-    .map((d) => ({ documentId: d.documentId, specId: d.specId, specSlug: specOf.get(d.specId)!.slug, specTitle: specOf.get(d.specId)!.title, title: d.title }))
+  const designs = documents
+    .filter((d) => d.kind === 'design' && d.specId !== null && specOrder.has(d.specId))
+    .map((d) => ({ documentId: d.id, specId: d.specId!, specSlug: d.spec!, specTitle: d.specTitle!, title: d.title }))
+    .sort((a, b) => bySpec(a, b) || a.title.localeCompare(b.title, 'en') || a.documentId.localeCompare(b.documentId))
 
-  // the system design documents it links to, or that link to it
-  const links = await documentLinks(tx, documentId)
-  const linkedTo = [...new Set(links.filter((l) => l.kind === 'document' && l.targetDocumentId).map((l) => l.targetDocumentId!))]
-  const toRows = linkedTo.length
-    ? await tx.named('specs.features.connected.system_designs')<{ id: string; name: string | null; title: string }>`
-        select id, name, title from spec_documents
-        where org_id = ${tx.orgId} and id = any(${uuidArray(linkedTo)}::uuid[]) and project_id = ${projectId} and kind = 'system_design' and spec_id is null and deleted_at is null`
-    : []
-  const systemDesignsById = new Map<string, Connected['systemDesigns'][number]>()
-  for (const r of toRows) systemDesignsById.set(r.id, { documentId: r.id, name: r.name ?? '', title: r.title, direction: 'to' })
-  for (const b of await linkedFrom(tx, projectId, doc.projectKey, doc.name)) {
-    const known = systemDesignsById.get(b.id)
-    systemDesignsById.set(b.id, known ? { ...known, direction: 'both' } : { documentId: b.id, name: b.name ?? '', title: b.title, direction: 'from' })
-  }
-  const systemDesigns = [...systemDesignsById.values()].sort((a, b) => a.title.localeCompare(b.title, 'en') || a.documentId.localeCompare(b.documentId))
+  // the system design documents it links to, or that link to it: by the address of its page, or by its file's path
+  const systemDesigns = documents
+    .flatMap((d) => {
+      const links = d.kind === 'system_design' && d.specId === null ? own.filter((r) => r.t === `design:${d.id}`) : []
+      const [to, from] = [links.some((r) => r.x?.from !== true), links.some((r) => r.x?.from === true)]
+      return to || from ? [{ documentId: d.id, name: d.name ?? '', title: d.title, direction: to && from ? ('both' as const) : to ? ('to' as const) : ('from' as const) }] : []
+    })
+    .sort((a, b) => a.title.localeCompare(b.title, 'en') || a.documentId.localeCompare(b.documentId))
 
-  // the specs' work items with their status
-  const itemRows = specIds.length
-    ? await tx.named('specs.features.connected.work_items')<{ id: string; number: number; title: string; status: Connected['workItems'][number]['status']; statusName: string | null; specId: string }>`
-        select i.id, i.number, i.title, i.status, st.name as "statusName", i.spec_id as "specId"
-        from work_items i left join spec_work_item_statuses st on st.org_id = i.org_id and st.id = i.status_id
-        where i.org_id = ${tx.orgId} and i.project_id = ${projectId} and i.spec_id = any(${uuidArray(specIds)}::uuid[])
-        order by i.number`
-    : []
-  const workItems = itemRows.sort((a, b) => bySpec(a, b) || a.number - b.number).map((i) => ({ id: i.id, key: `${doc.projectKey}-${i.number}`, title: i.title, status: i.status, statusName: i.statusName, specId: i.specId }))
+  const workItems = [...details.items]
+    .flatMap(([id, i]) => (i.specId !== null && specOrder.has(i.specId) ? [{ id, number: i.number, key: `${project.key}-${i.number}`, title: i.title, status: i.status as Connected['workItems'][number]['status'], statusName: i.statusName, specId: i.specId }] : []))
+    .sort((a, b) => bySpec(a, b) || a.number - b.number)
+    .map(({ number: _number, ...i }) => i)
 
-  // its own code links
-  const codeLinks = links
-    .filter((l) => l.kind === 'code')
-    .map((l) => ({ id: l.id, href: l.href, ...(l.repository ? { repository: l.repository } : {}), targetPath: l.targetPath, lineFrom: l.lineFrom, lineTo: l.lineTo, status: l.status }))
+  type CodeLink = Connected['codeLinks'][number]
+  const codeLinks = own
+    .flatMap((r) => (kindOf(r.t) === 'code' && typeof r.x?.linkId === 'string' ? [r.x] : []))
+    .sort((a, b) => Number(a.position) - Number(b.position))
+    .map((l) => ({
+      id: l.linkId as string,
+      href: l.href as string,
+      ...(typeof l.linkRepository === 'string' ? { repository: { name: l.linkRepository, id: (l.linkRepositoryId as string | null) ?? null } } : {}),
+      targetPath: (l.targetPath as string | null) ?? null,
+      lineFrom: (l.lineFrom as number | null) ?? null,
+      lineTo: (l.lineTo as number | null) ?? null,
+      status: l.status as CodeLink['status'],
+    }))
 
   // the test cases of its specs' criteria, and those a person linked to its rules (DBR-7)
-  let testCases: Connected['testCases'] = null
-  if (await mayReadTests(tx, reader, projectId)) {
-    const cases = await tx.named('specs.features.connected.test_cases')<NonNullable<Connected['testCases']>[number]>`
-      select c.id, c.number, c.title, c.status, coalesce(a.criteria, '{}') as criteria, coalesce(r.rules, '{}') as rules
-      from test_cases c
-      left join (
-        select cc.case_id, (array_agg(distinct cc.criterion_id order by cc.criterion_id))[1:50] as criteria
-        from test_case_criteria cc where cc.org_id = ${tx.orgId} and cc.spec_id = any(${uuidArray(specIds)}::uuid[]) group by cc.case_id
-      ) a on a.case_id = c.id
-      left join (
-        select l.case_id, (array_agg(coalesce(f.ref, left(f.text, 80)) order by f.position, f.id))[1:50] as rules
-        from ${ACCEPTED_LINKS(tx, { retired: true })} where l.org_id = ${tx.orgId} and f.document_id = ${documentId} group by l.case_id
-      ) r on r.case_id = c.id
-      where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.deleted_at is null and (a.case_id is not null or r.case_id is not null)
-      order by c.number`
-    testCases = [...cases]
-  }
+  const placesOf = (rowsOf: typeof rows, by: (a: (typeof rows)[number], b: (typeof rows)[number]) => number) => [...new Set([...rowsOf].sort(by).map((r) => r.p!))].slice(0, TEST_PLACES)
+  const testCases = !tests
+    ? null
+    : [...details.tests]
+        .flatMap(([id, t]) => {
+          const links = rows.filter((r) => r.t === `test:${id}`)
+          const [criteria, rules] = [links.filter((r) => kindOf(r.f) === 'spec' && specOrder.has(idOf(r.f))), links.filter((r) => r.f === start)]
+          if (criteria.length === 0 && rules.length === 0) return []
+          return [{ id, number: t.number, title: t.title, status: t.status as NonNullable<Connected['testCases']>[number]['status'], criteria: placesOf(criteria, (a, b) => (a.p! < b.p! ? -1 : 1)), rules: placesOf(rules, (a, b) => Number(a.x?.position) - Number(b.x?.position)) }]
+        })
+        .sort((a, b) => a.number - b.number)
 
-  // the feedback themes it mentions or that are linked to its specs or their work items
-  let themes: Connected['themes'] = null
-  if (await mayReadFeedback(tx, reader, projectId)) {
-    const mentioned = (
-      await tx.named('specs.features.connected.theme_mentions')<{ ref: string }>`
-        select target_ref as ref from spec_document_mentions where org_id = ${tx.orgId} and document_id = ${documentId} and target_kind = 'theme'`
-    )
-      .map((m) => THEME_REF.exec(m.ref)?.[1])
-      .filter((n): n is string => n !== undefined)
-      .map(Number)
-    const itemIds = itemRows.map((i) => i.id)
-    const rows = await tx.named('specs.features.connected.themes')<{ id: string; number: number; title: string; status: NonNullable<Connected['themes']>[number]['status']; via: string }>`
-      select t.id, t.number, t.title, t.status, 'feature' as via
-      from feedback_themes t where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.feature_id = ${documentId}::uuid
-      union all
-      select t.id, t.number, t.title, t.status, 'mention' as via
-      from feedback_themes t where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.number = any(${`{${mentioned.join(',')}}`}::int[])
-      union all
-      select t.id, t.number, t.title, t.status, fl.to_kind as via
-      from feedback_links fl join feedback_themes t on t.org_id = fl.org_id and t.id = fl.from_id and t.project_id = ${projectId}
-      where fl.org_id = ${tx.orgId} and fl.from_kind = 'theme'
-        and ((fl.to_kind = 'spec' and fl.to_id = any(${uuidArray(specIds)}::uuid[])) or (fl.to_kind = 'work_item' and fl.to_id = any(${uuidArray(itemIds)}::uuid[])))`
-    const order = ['feature', 'mention', 'spec', 'work_item'] as const
-    const byId = new Map<string, NonNullable<Connected['themes']>[number]>()
-    for (const r of rows) {
-      const via = order.find((v) => v === r.via)
-      if (!via) continue
-      const known = byId.get(r.id)
-      if (known) {
-        if (!known.via.includes(via)) known.via = order.filter((v) => v === via || known.via.includes(v))
-      } else byId.set(r.id, { id: r.id, number: r.number, title: r.title, status: r.status, via: [via] })
-    }
-    themes = [...byId.values()].sort((a, b) => a.number - b.number)
-  }
+  // the feedback themes set to it, that it mentions, or that are linked to its specs or their work items
+  const viaOf = (r: (typeof rows)[number]): (typeof VIA)[number] | null => (r.f === start ? (r.x?.mention === true ? 'mention' : 'feature') : r.x?.context === true ? null : kindOf(r.f) === 'spec' ? 'spec' : kindOf(r.f) === 'work_item' ? 'work_item' : null)
+  const themes = !feedback
+    ? null
+    : [...details.themes]
+        .flatMap(([id, h]) => {
+          const found = new Set(rows.flatMap((r) => (r.t === `theme:${id}` ? (viaOf(r) ?? []) : [])))
+          return found.size === 0 ? [] : [{ id, number: h.number, title: h.title, status: h.status as NonNullable<Connected['themes']>[number]['status'], via: VIA.filter((v) => found.has(v)) }]
+        })
+        .sort((a, b) => a.number - b.number)
 
   const max = FEATURE_CONNECTED_MAX
   return {

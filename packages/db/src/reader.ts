@@ -39,9 +39,10 @@ export function asPlatform<T>(fn: () => T, opts: { privateAreas?: 'platform' } =
 
 /**
  * Runs `fn` for what a model gets (SRC-15): every `withOrg` in it sets `app.model`, so the policy `kept_from_model` shows no
- * knowledge file whose label keeps it from this model, whoever asked. `OrgTx.readForModel` does the same in a transaction.
+ * knowledge file whose label keeps it from this model, whoever asked. `OrgTx.readForModel` does the same in a transaction. With null
+ * `fn` sees what the person sees, as there: only to say how much the model does not get, never what.
  */
-export function forModel<T>(model: ModelReader, fn: () => T): T {
+export function forModel<T>(model: ModelReader | null, fn: () => T): T {
   return MODEL.run(model, fn)
 }
 

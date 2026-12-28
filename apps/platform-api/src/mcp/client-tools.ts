@@ -69,6 +69,7 @@
  * (`agentOnly`): a weakness the agent came across goes to the project's security contacts instead of its answer. A turn
  * that only reads (Plan first, `specs.agent_writes` off) reports too, and so does an automation's run, whose settings
  * cannot take it away (`automationToolPolicy`).
+ * LNK-1 adds the read tool `get_connections` (everything connected to a page, a criterion, a work item or a test; coding agents have it too).
  * IMP-1 adds the read tool `get_spec_impact` (what a spec touches, from the report a person had made; coding agents have
  * it too). No tool of any client has a spec looked at, or marks an entry.
  * REG-1 adds the read tool `list_open_points` (what is not settled in a project; coding agents have it too) and the
@@ -186,6 +187,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'list_linked_documents',
   'get_document_changes',
   'list_backlinks',
+  'get_connections',
   'ask_questions',
   'get_workflow_state',
   'report_security_finding',

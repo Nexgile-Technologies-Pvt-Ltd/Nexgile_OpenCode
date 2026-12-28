@@ -11,7 +11,7 @@ import { PROJECT_REPOSITORIES_MAX } from '@nexgile/platform-client'
 import { connectedRepositories, readingSplit } from '../agent-jobs/project-repositories.ts'
 import { exclusionsOf, readProject, type ProjectLinks } from '../design-docs/coverage.ts'
 import type { ProjectRepository } from '../design-docs/code-rules.ts'
-import { linkedFrom } from '../feature-connected.ts'
+import { linkedFrom } from '../feature-page.ts'
 import { arrangeFeatures, liveFeatures } from '../feature-tree.ts'
 import { RULES } from '../rule-certainty.ts'
 

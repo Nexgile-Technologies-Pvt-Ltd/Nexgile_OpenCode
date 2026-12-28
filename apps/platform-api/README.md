@@ -1622,6 +1622,25 @@ unlinked items leaving, rights per role, a share only, another organisation, sig
 off, the caps, the page addresses), the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's
 `src/specs/features/__tests__/connected.test.tsx` and `e2e/specs/specs-feature-connected.e2e.ts`.
 
+**Everything connected to anything (LNK-1, #1905, `src/specs/connections/`).** `specs.connections.get`
+(`GET /spec-projects/:projectId/connections?of=<kind>:<id>&depth=1..3`) answers for every kind of page, for a requirement and a
+criterion, a work item, a theme, a knowledge file, a test and a pull request, in one shape: `nodes`, `edges` with a meaning, and `groups`
+with counts and states (`packages/platform-client/src/schemas/specs-connections.ts` has the contract). `refs.ts` names things, `links.ts`
+has every table that holds a link and what it means, `details.ts` reads titles and states, `reader.ts` goes the steps, `proof.ts` says
+whether a criterion is proved, `answer.ts` makes the answer, `service.ts` asks for a person.
+
+- **Steps.** A step goes on in the way it came: up to the sources, or down to the design, the work, the code and the tests. So three
+  steps from a criterion are its chain, and never the whole project. A link that is only a reference (`refers_to`) is an end.
+- **Six queries at most**: the start, one statement for each step, the titles and states, and the rights on the files. A new kind of link is one arm
+  in `links.ts`, not another query.
+- **Rights.** Whoever calls has a role on the whole project. Something they may not open is `{ ref, kind, hidden: true }`, one for
+  each link to it, so two links to one file do not show that it is one. `closed` names what they may not read at all.
+- **A part that fails** (`missing`) leaves the rest: the first failure rolls back, and everything is read once more, each part under a
+  savepoint. The log has `specs.connections.part_failed`.
+- **Readers of it**: the route, `feature-connected.ts` (the tab above) and the MCP tool `get_connections`. Tests:
+  `src/specs/connections/__tests__/`, `src/specs/__tests__/connections.integration.ts` (each kind, ten pages against the lists of
+  today, rights, circles, 5,000 connections, failing parts, p95 with 200 connections, the tool).
+
 **Retiring a feature (IMP-11, #1034; migration `0335_feature_retirements.sql`; guide
 [docs/specs/features.md](../../docs/specs/features.md#retiring-a-feature)).** `src/specs/retirement/`: `service.ts` (the plan, its answer, the day,
 bringing back), `store.ts` (the rows, and what the feature still has), `reads.ts` (the answer of every route), `job.ts` (the worker's job

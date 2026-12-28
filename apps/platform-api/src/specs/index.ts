@@ -22,6 +22,7 @@ import type {
   SPECS_RETURNED_FILE_ROUTES,
   SPECS_DRIFT_ROUTES,
   SPECS_DIFFERENCE_ROUTES,
+  SPECS_CONNECTION_ROUTES,
   SPECS_FEATURE_ROUTES,
   SPECS_RETIREMENT_ROUTES,
   SPECS_FINDING_ROUTES,
@@ -117,6 +118,7 @@ import { codeUsesHandlers } from './code-uses/routes.ts'
 import { documentFileHandlers } from './doc-files/routes.ts'
 import { returnedFileHandlers } from './doc-files/returned-routes.ts'
 import { documentHandlers } from './documents.ts'
+import { connectionHandlers } from './connections/service.ts'
 import { featureHandlers } from './features.ts'
 import { findingHandlers } from './findings.ts'
 import { apiCallerHandlers } from './api-callers/routes.ts'
@@ -215,6 +217,7 @@ export function specsHandlers(
     typeof SPECS_DESIGN_DOCS_ROUTES &
     typeof SPECS_SKILLS_ROUTES &
     typeof SPECS_FEATURE_ROUTES &
+    typeof SPECS_CONNECTION_ROUTES &
     typeof SPECS_RETIREMENT_ROUTES &
     typeof SPECS_CONTRACT_ROUTES &
     typeof SPECS_FEATURE_RULE_ROUTES &
@@ -317,6 +320,7 @@ export function specsHandlers(
     ...designDocHandlers(deps),
     ...skillHandlers(deps),
     ...featureHandlers(deps),
+    ...connectionHandlers(deps),
     ...contractHandlers(deps),
     ...featureRuleHandlers(deps),
     ...ruleConfirmationHandlers(deps),

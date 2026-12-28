@@ -272,6 +272,8 @@ const TOOLS: Record<string, Entry<Args>> = {
   },
   // IMP-9: a finding needs words of the vendor's notes, which are this file
   check_platform_upgrade: { about: 'plan', ask: (t) => ({ findings: [{ component: place.component, verdict: 'touched', reason: 'It reads the old address', fileId: t.id, quote: SAID }], requestId: requestId() }), reader: 'needs_person' },
+  // LNK-1: with a page in `of`, the file is a source without a name for who may not open it (specs/__tests__/connections.integration.ts)
+  get_connections: { about: 'plan', ask: (t) => ({ organisation: place.slug, project: 'SYN', of: `knowledge:${t.id}`, depth: 3 }), reader: 'ok', names: true },
   propose_move: { about: 'plan', ask: (t) => ({ knowledgeFile: t.id, parent: null, summary: 'Out of the folder', requestId: requestId() }), reader: 'ok' },
 
   whoami: { none: NO_KNOWLEDGE },
@@ -405,6 +407,7 @@ const ELSEWHERE: Record<string, { ask: () => Call; reader: boolean }> = {
   "the project's home": { ask: () => ['GET', inProject('/home')], reader: false },
   // TRC-9: an agent wrote it for the editor, and nobody has let it through yet; the mark says how many files, and no name
   'the texts that wait for a person': { ask: () => ['GET', inProject('/held-texts')], reader: true },
+  'what is connected to a document': { ask: () => ['GET', inProject(`/connections?of=document:${place.requirements}&depth=3`)], reader: true },
   'what a document rests on': { ask: () => ['GET', `${org()}/documents/${place.requirements}/restricted-sources`], reader: false },
   "the project's activity": { ask: () => ['GET', inProject('/activity?limit=100')], reader: false },
   "the organisation's activity": { ask: () => ['GET', `${org()}/activity?limit=100`], reader: false },

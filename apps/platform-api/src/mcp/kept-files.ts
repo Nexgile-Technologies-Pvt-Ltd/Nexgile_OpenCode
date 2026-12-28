@@ -47,8 +47,9 @@ export async function noteKept(deps: McpToolDeps, ctx: McpToolContext, orgId: st
 /** `err`, or in its place `kept_by_label` where the file (or the note, by its document) that a call names is there and a label keeps it. */
 export async function keptByLabel(deps: McpToolDeps, ctx: McpToolContext, input: unknown, err: unknown): Promise<unknown> {
   if ((toolErrorOf(err)?.structuredContent as { code?: unknown } | undefined)?.code !== 'not_found') return err
-  const { fileId, file, document, organisation } = input as Record<string, unknown>
-  const id = [fileId, file, document].find((v): v is string => typeof v === 'string' && UUID.test(v))
+  const { fileId, file, document, organisation, of } = input as Record<string, unknown>
+  const named = typeof of === 'string' && of.startsWith('knowledge:') ? of.slice('knowledge:'.length) : undefined
+  const id = [fileId, file, document, named].find((v): v is string => typeof v === 'string' && UUID.test(v))
   if (id === undefined) return err
   for (const org of await organisationsOf(deps, ctx, typeof organisation === 'string' ? organisation : undefined)) {
     const kept = await inOrg(deps, ctx, org, 'kept_by_label', async (tx) => {

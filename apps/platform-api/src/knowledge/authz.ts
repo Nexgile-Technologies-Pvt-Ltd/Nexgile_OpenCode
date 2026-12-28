@@ -239,16 +239,17 @@ export interface ReadableKnowledgeFile {
  * among them, and neither is one whose source could not say just now who may open it (SRC-6.3), unless the caller is about
  * just these files (`whenUnchecked: 'refuse'`). SRC-8: `inProject` takes only those that are this project's or, of the organisation's, count in it: what may be
  * named anew there. `countingIn` is for what rests on a file already, which may have moved to another project since: only a
- * file of a source that is not shared with the project (any more) is left out.
+ * file of a source that is not shared with the project (any more) is left out. `places`: whether they read the files of a project, or the organisation's
+ * own (null), where the caller knows it already.
  */
-export async function readableKnowledgeFiles(tx: OrgTx, userId: string, fileIds: readonly string[], opts: { inProject?: string; countingIn?: string; whenUnchecked?: WhenUnchecked } = {}): Promise<Map<string, ReadableKnowledgeFile>> {
+export async function readableKnowledgeFiles(tx: OrgTx, userId: string, fileIds: readonly string[], opts: { inProject?: string; countingIn?: string; whenUnchecked?: WhenUnchecked; places?: ReadonlyMap<string | null, boolean> } = {}): Promise<Map<string, ReadableKnowledgeFile>> {
   const ids = [...new Set(fileIds)].filter((id) => UUID.test(id))
   const out = new Map<string, ReadableKnowledgeFile>()
   if (ids.length === 0) return out
   const rows = await tx.readFilesAs({ userId }, () => tx.named('knowledge.authz.files')<ReadableKnowledgeFile & { mirrored: boolean }>`
     select f.id, f.name, f.current_version as "currentVersion", f.project_id as "projectId", f.access_state = 'mirrored' as mirrored from knowledge_files f
     where f.org_id = ${tx.orgId} and f.id = any(${`{${ids.join(',')}}`}::uuid[]) and f.status <> 'deleted' and ${isOpenTo(tx, userId)} and ${opts.inProject === undefined ? countsIn(tx, opts.countingIn ?? null) : ofProject(tx, opts.inProject)}`)
-  const allowed = new Map<string | null, boolean>()
+  const allowed = new Map<string | null, boolean>(opts.places)
   const toCheck: string[] = []
   for (const { mirrored, ...row } of rows) {
     if (!allowed.has(row.projectId)) allowed.set(row.projectId, Boolean((await knowledgeActionsAt(tx, userId, row.projectId))?.has('knowledge.read')))
