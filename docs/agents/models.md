@@ -93,6 +93,8 @@ So let the [tests of your package](test-report.md) run with `off` and with `low`
 
 A role can have a list of models. When the first one does not answer, the next one does the work, and nobody waits. This needs the part `models` of the area ([how to switch a part on](runtime.md#new-parts-of-an-area)). Without it everything is as before, with one [reserve](#one-reserve) for the role `main`.
 
+It was tried with made-up vendors that answer and refuse what the documents of the real ones say, and not yet with two accounts at real ones ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)).
+
 ```yaml
 areas:
   finance:
