@@ -8,7 +8,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { createDb, type Db } from '@nexgile/db'
 import { OFFERS_AT_ONCE, SpecCommentThreadList, SUGGESTION_LIMITS, TakenBack, TakenOffers, type CommentOffer, type CommentPlaceInput, type FindingKind, type OfferSide } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { PLANTED_FINDINGS, REVIEWED_DOCUMENTS } from '@nexgile/spec-model/skills/examples/review-findings'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
+import { loadSkillFixture } from '../../../test/skill-harness/fixtures.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { WebSocketRouteRegistry } from '../../server.ts'
 import { applyServerChange, readLiveDocument, startCollab, type CollabService } from '../collab/index.ts'
@@ -191,6 +193,29 @@ describe('taking the change that a finding offers', () => {
     // one press later without it, and by somebody else: it is in the text already
     expect(await take(P.ana, doc, id)).toEqual([taken!])
     expect(await rowsOf(doc)).toHaveLength(1)
+  })
+
+  test('the example set of the review skills: each finding with a change is settled with one press, at its words and nowhere else', async () => {
+    const market = loadSkillFixture('greenfield-findings')
+    const offered = PLANTED_FINDINGS.filter((f) => f.offer)
+    expect(offered.length).toBeGreaterThan(8)
+    let settled = 0
+    for (const at of REVIEWED_DOCUMENTS) {
+      const [slug, kind] = at.split('/') as [string, 'requirements' | 'design']
+      const doc = await newSpec({ [kind]: market.documents.find((d) => d.spec?.slug === slug && d.kind === kind)!.markdown })
+      const before = await markdownOf(doc)
+      for (const f of offered.filter((one) => one.document === at)) {
+        const { change, label, text } = f.offer!
+        const id = await finding(doc, f.passages[0]!, { change, label, text } as CommentOffer, { kind: f.kind })
+        const [taken] = await take(P.editor, doc, id, { accept: true })
+        expect([f.id, taken!.state, taken!.reason, (await threadOf(P.viewer, id)).status]).toEqual([f.id, 'accepted', null, 'resolved'])
+        settled++
+        // back again: the next one of this document finds the text as the review saw it
+        expect(await takeBack(P.editor, doc, [taken!.suggestionId])).toEqual(['taken_back'])
+        expect(await markdownOf(doc), f.id).toBe(before)
+      }
+    }
+    expect(settled).toBe(offered.length)
   })
 
   test('of a finding that a person wrote it is the same: which side was taken is known, a second press gets the one there is, and accepted it settles', async () => {
