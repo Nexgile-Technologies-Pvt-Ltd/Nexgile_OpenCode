@@ -34,6 +34,11 @@ const GIFT = 'A gift is refunded to the giver.'
 const POLICY = `# Refund policy\n\n## Periods\n\n${PERIOD}\n\n${GIFT}\n`
 
 const mark = (page: Page, anchor: string) => page.locator(`[data-spec-editor-content] [data-source-mark="${anchor}"]`)
+/** Presses the mark of a place, once "No test" stands before it: that comes a moment later and moves the mark away from under the pointer. */
+async function pressMark(page: Page, anchor: string): Promise<void> {
+  await expect(page.locator(`[data-spec-editor-content] [data-criterion-tests="${anchor}"]`)).toBeVisible()
+  await mark(page, anchor).click()
+}
 const tab = (page: Page) => page.locator('[data-side-panel-tab="sources"]')
 const panel = (page: Page) => page.locator('[data-sources-panel]')
 const dialog = (page: Page) => page.locator('[data-settings-dialog="add-source"]')
@@ -214,7 +219,7 @@ test('a Viewer, somebody it is only shared with, an approved document, and an ol
   await test.step('a Viewer reads the sources and is offered no change', async () => {
     const viewer = team.people[VIEWER]!.page
     await openDocument(viewer, team, target, 'requirements')
-    await mark(viewer, '1.1').click()
+    await pressMark(viewer, '1.1')
     await expect(panel(viewer)).toContainText(PERIOD)
     await expect(viewer.locator('[data-source-add], [data-source-remove]')).toHaveCount(0)
     expect((await documentActions(viewer)).filter((id) => id.startsWith('sources.'))).toEqual([])
@@ -247,7 +252,7 @@ test('a Viewer, somebody it is only shared with, an approved document, and an ol
   await test.step('an approved document shows its sources and takes none', async () => {
     await lockDocument(team, documentId, 'approved')
     await openDocument(page, team, target, 'requirements')
-    await mark(page, '1.1').click()
+    await pressMark(page, '1.1')
     await expect(page.locator('[data-sources-locked]')).toHaveText(en('specs.sources.errors.locked'))
     await expect(page.locator('[data-source-add], [data-source-remove]')).toHaveCount(0)
   })

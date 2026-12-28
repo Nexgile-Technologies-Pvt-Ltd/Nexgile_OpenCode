@@ -3,6 +3,7 @@ import { test as base, expect, type Browser, type Page } from '@playwright/test'
 import { ACME, errorAnswer, meBody } from '../src/shell/__tests__/fake-fetch'
 import { workspace } from '../src/cloud/agents/__tests__/fixtures'
 import { home, RECENT, setup } from '../src/home/__tests__/fixtures'
+import { useInterFont } from './support/font'
 import { withSizeShown } from './support/window-size'
 
 /** Playwright's own, because the server is made up here. A new size of the window is shown before the test goes on. */
@@ -19,6 +20,7 @@ test('sign-in layout fits the viewport and product previews share the sign-in ac
     return route.fulfill({ json: {} })
   })
   await page.goto('/sign-in')
+  await useInterFont(page)
   const email = page.locator('input[type=email]')
   await email.fill('member@acme.test')
   const submit = page.getByRole('button', { name: 'Continue', exact: true })
@@ -57,6 +59,7 @@ test('account-only sign-in keeps work email first and offers both account choice
     return route.fulfill({ json: {} })
   })
   await page.goto('/sign-in')
+  await useInterFont(page)
   const email = page.getByRole('textbox', { name: 'Work email' })
   const submit = page.getByRole('button', { name: 'Continue with work email' })
   await expect(page.locator('.auth-panel button')).toHaveText([
