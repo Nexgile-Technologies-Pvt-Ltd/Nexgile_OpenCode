@@ -486,6 +486,15 @@ test('"/" in the text opens the list of what can be added', async ({ page, brows
   // with the mouse
   for (let i = 0; i < 'zebra'.length; i++) await page.keyboard.press('Backspace')
   await expect(slash(page)).toBeVisible()
+  // it stays while the text is stored and while somebody else writes above it
+  const eddie = team.people[EDDIE]!.page
+  await openShown(eddie, team, url(), ready(eddie))
+  await caretAtEndOf(eddie, SENTENCE)
+  await eddie.keyboard.type(' Longer for a guest.')
+  await expect(editorContent(page)).toContainText('Longer for a guest.')
+  await holds(() => slash(page).isVisible(), true, 1_000, 'the list')
+  const [own, line] = (await Promise.all([slash(page).boundingBox(), editorContent(page).locator('p', { hasText: 'I need not fill it again.' }).boundingBox()])).map((box) => box!)
+  expect(Math.min(Math.abs(own!.y + own!.height - line!.y), Math.abs(own!.y - line!.y - line!.height)), 'the list is at its line, above or below').toBeLessThan(12)
   await slash(page).locator('[data-document-action="design-docs.mention"]').click()
   await expect(slash(page)).toHaveCount(0)
   await expect(page.getByRole('combobox')).toBeFocused()

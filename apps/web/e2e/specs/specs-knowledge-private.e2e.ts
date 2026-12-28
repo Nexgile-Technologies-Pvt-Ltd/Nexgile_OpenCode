@@ -170,6 +170,8 @@ test('a note only for its person: nobody else sees anything of it until it is pu
     await expect(publishing(page)).toHaveCount(0)
     await expect(said(page)).toContainText(words('said.published', { name: 'Ideas for payment' }))
     await expect(publishButton(page)).toHaveCount(0)
+    // the button that led here is gone: the name of the page has the focus
+    await expect(page.locator('h1:focus')).toHaveText('Ideas for payment')
     await expect(state(page)).not.toHaveText(words('name'))
     expect(page.url().split('/').at(-1), 'the address is the same').toBe(note)
     await expect(editorOf(page)).toContainText('blue invoice')
@@ -222,6 +224,7 @@ test('keep private: until somebody else opens it, and a private copy after that'
     await page.unroute('**/keep-private')
     await expect(said(page)).toContainText(words('said.kept', { name: 'Weekly.md' }))
     await expect(publishButton(page)).toBeVisible()
+    await expect(page.locator('h1:focus')).toHaveText('Weekly.md')
     await expectLines(page, ['Ours', '  Prices.md', words('name'), '  Weekly.md'])
     expect((await shop.files()).map((file) => file.name)).toEqual(['Prices.md'])
     await expect(fileOf(page)).toContainText('red scooters')

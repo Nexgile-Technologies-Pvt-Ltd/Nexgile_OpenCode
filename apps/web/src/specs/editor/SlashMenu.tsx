@@ -15,17 +15,11 @@ import { useActionRuns } from './action-runs'
 import { useFlagsVersion } from './DocumentPageBar'
 import { actionsAt, useSpecDocumentActions, type SpecDocumentAction, type SpecDocumentContext } from './registries'
 import { reportEditorProblem } from './report'
-import { queryAt, slashTypedBy } from './slash-query'
+import { slashAfter, slashTypedBy, type SlashAsked } from './slash-query'
 
 const report = (error: unknown, id: string) => reportEditorProblem(error, 'action', id)
 /** Room that the list wants below the line, before it stands over it. */
 const ROOM_PX = 260
-
-interface Asked {
-  /** Where the "/" stands. */
-  at: number
-  query: string
-}
 
 export function SlashMenu({ ctx, area, enabled }: { ctx: SpecDocumentContext; area: RefObject<HTMLElement | null>; enabled: boolean }) {
   const { t } = useTranslation()
@@ -35,10 +29,10 @@ export function SlashMenu({ ctx, area, enabled }: { ctx: SpecDocumentContext; ar
   const isOn = enabled && editor !== null && !kindIsSource(ctx.kind)
   const registered = useSpecDocumentActions()
   const { said, clear, run } = useActionRuns()
-  const [asked, setAsked] = useState<Asked | null>(null)
+  const [asked, setAsked] = useState<SlashAsked | null>(null)
   // Worked out before React has it: a function given to `setAsked` runs again with later drawings, over a text that went on
-  const now = useRef<Asked | null>(null)
-  const ask = useCallback((next: Asked | null) => {
+  const now = useRef<SlashAsked | null>(null)
+  const ask = useCallback((next: SlashAsked | null) => {
     if (next?.at === now.current?.at && next?.query === now.current?.query) return
     now.current = next
     setAsked(next)
@@ -56,10 +50,7 @@ export function SlashMenu({ ctx, area, enabled }: { ctx: SpecDocumentContext; ar
     const follow = ({ transaction }: { transaction: Transaction }) => {
       const typed = slashTypedBy(transaction)
       if (typed !== null) return ask({ at: typed, query: '' })
-      if (!now.current) return
-      const at = transaction.docChanged ? transaction.mapping.map(now.current.at) : now.current.at
-      const query = queryAt(editor.state, at)
-      ask(query === null ? null : { at, query })
+      if (now.current) ask(slashAfter(transaction, editor.state, now.current))
     }
     const leave = () => ask(null)
     editor.on('transaction', follow)

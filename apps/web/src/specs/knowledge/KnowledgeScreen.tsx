@@ -220,6 +220,13 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     after.current?.()
     after.current = null
   }, [open])
+  // KNW-3: a file was published or kept private. Its button is gone with the page as it was, and with it the focus
+  const isTurned = useRef(false)
+  useEffect(() => {
+    if (open || !isTurned.current) return
+    isTurned.current = false
+    if (isFocusLost()) focusHere()
+  }, [open, isMine, focusHere])
   const folderHref = ({ isPrivate, folderId: id }: NewPlace) => (id === null ? start : (isPrivate ? privateFolderPath : knowledgeFolderPath)(orgSlug, projectKey, id))
   const leave = (from: NewPlace) => goAfterWindow(folderHref(from), { replace: true })
   /** What stands around the open file. */
@@ -270,7 +277,10 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     client, orgId, orgSlug, projectId, projectKey, store,
     onSay: setAnnouncement,
     onProblem: setProblem,
-    onFile: putFile,
+    onFile: (now) => {
+      putFile(now)
+      isTurned.current = true
+    },
     onChanged: readAgain,
     onShow: ({ id }) => navigateShell(hrefOf(id)),
     onGone: ({ id }, path) => {
