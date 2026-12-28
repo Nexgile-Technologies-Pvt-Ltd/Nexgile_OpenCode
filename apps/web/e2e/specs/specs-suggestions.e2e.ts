@@ -20,6 +20,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { expectPanelOpen, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -256,7 +257,7 @@ test('typing beside a soft line break in Editing keeps it a line break, not a ha
 
 /** The Suggestions tab of the side panel, opened. */
 async function suggestionsPanel(page: Page) {
-  await page.locator('[data-side-panel-tab="suggestions"]').click()
+  await openPanel(page, 'suggestions')
   const panel = page.locator('[data-suggestions-panel]')
   await expect(panel).toBeVisible()
   return panel
@@ -388,7 +389,7 @@ test('RVW-4: a link to a suggestion that is decided marks it in the Decided list
   const list = page.locator('[data-suggestions-decided]')
   const [oldest, newest] = [decided[0]!, decided.at(-1)!]
   await openDocument(page, team, target, 'requirements', `?suggestion=${oldest.id}`)
-  await expect(page.locator('[data-side-panel-tab="suggestions"]')).toHaveAttribute('aria-selected', 'true')
+  await expectPanelOpen(page, 'suggestions')
   const marked = list.locator('[aria-current="true"]')
   await expect(marked).toHaveAttribute('data-suggestion-id', oldest.id, { timeout: 30_000 })
   await expect(marked).toContainText('(0)')

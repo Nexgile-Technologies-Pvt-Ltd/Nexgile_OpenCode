@@ -17,6 +17,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -47,7 +48,7 @@ test('RUL-6: from the Rules tab by keyboard, refused starts, a reader without ri
 
   const tab = async () => {
     await openShown(editor, team, featurePath(team), editor.locator('[data-editor-ready="true"]'))
-    await editor.locator('[data-side-panel-tab="feature-rules"]').click()
+    await openPanel(editor, 'feature-rules')
     await expect(editor.locator('[data-rules="2"]')).toBeVisible()
   }
   await tab()

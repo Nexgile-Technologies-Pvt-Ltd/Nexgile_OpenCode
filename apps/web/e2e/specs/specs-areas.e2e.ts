@@ -21,6 +21,7 @@ import { goToProjectTab, projectTabs } from './support/project-tabs.ts'
 import { dragOnto } from './support/drag.ts'
 import { clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const SUPPLIER = 'member@acme.test'
 const CLOSES = { timeout: 15_000 }
@@ -124,12 +125,12 @@ test('the Owner gives a member the part Shipping; they find no trace of Pricing,
   await caretAtEndOf(page, 'What it costs is in')
   await page.keyboard.type(' We print labels.')
   await expect(page.locator('[data-mention-chip="work_item"]')).toContainText(en('specs.areas.closed.item'), CLOSES)
-  await page.locator('[data-side-panel-tab="design-docs.links"]').click()
+  await openPanel(page, 'design-docs.links')
   await expect(page.getByText(en('specs.areas.closed.document')).first()).toBeVisible()
   await expect(main).not.toContainText('Raise prices')
   await expect(main).not.toContainText('Secret discount table')
   // the versions of their document, without what the document was before Nexgile and the way to the project's history
-  await page.locator('[data-side-panel-tab="history"]').click()
+  await openPanel(page, 'history')
   await expect(page.locator('[data-history-current]')).toBeVisible()
   await expect(page.locator('[data-past-versions], [data-project-history-link], [data-specs-problem]')).toHaveCount(0)
   // a test case of their part, without its runs, which are of the whole project

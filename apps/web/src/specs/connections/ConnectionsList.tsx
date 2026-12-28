@@ -14,9 +14,11 @@ export interface ConnectionsListProps {
   onOpen(node: OpenConnectionNode): void
   onUnfold(kind: ConnectionKind): void
   gaps: GapsAt
+  /** The page of the thing itself does not name it again. */
+  hasStart?: boolean
 }
 
-export function ConnectionsList({ shown, words, focus, onOpen, onUnfold, gaps }: ConnectionsListProps) {
+export function ConnectionsList({ shown, words, focus, onOpen, onUnfold, gaps, hasStart = true }: ConnectionsListProps) {
   const { t } = words
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -24,7 +26,7 @@ export function ConnectionsList({ shown, words, focus, onOpen, onUnfold, gaps }:
   }, [focus])
   return (
     <div ref={list} className="connections-list" data-connections-list={shown.count}>
-      <Row node={shown.start} words={words} isStart onOpen={onOpen} />
+      {hasStart && <Row node={shown.start} words={words} isStart onOpen={onOpen} />}
       {shown.groups.map((group) => {
         const said = groupWords(group, words)
         const Fold = group.isOpen ? ChevronDown : ChevronRight

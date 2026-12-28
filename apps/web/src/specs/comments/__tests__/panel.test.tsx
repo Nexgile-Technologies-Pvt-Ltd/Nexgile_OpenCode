@@ -11,7 +11,7 @@ import { render, textOf } from '../../__tests__/fixtures'
 import { useSpecSidePanelRequest } from '../../editor/registries'
 import { COMMENTS_PANEL_ID, openThread, startComment } from '../attach'
 import { CommentsPanelView, plainSnippet, type CommentsPanelViewProps } from '../CommentsPanel'
-import { commentErrorKey, COMMENT_FILTERS, draftKey, inDocumentOrder, inFilter, sessionDrafts, threadLink, threadOfSearch, type CommentFilter } from '../model'
+import { commentErrorKey, COMMENT_FILTERS, draftKey, inDocumentOrder, inFilter, sessionDrafts, threadLink, threadOfSearch, unsentIn, type CommentFilter } from '../model'
 import { createCommentStore } from '../store'
 import { ANA, BEN, CHEN, comment, DOCUMENT, thread } from './fixtures'
 
@@ -315,5 +315,24 @@ describe('opening, links, failures and drafts', () => {
     const refusing = sessionDrafts({ getItem: () => { throw new Error('denied') }, setItem: () => { throw new Error('denied') }, removeItem: noop })
     refusing.set('k', 'kept')
     expect(refusing.get('k')).toBe('kept')
+  })
+})
+
+describe('words that were typed and not sent (PGE-3)', () => {
+  const kept = (entries: Array<[string | null, string]>) => {
+    const drafts = new Map(entries.map(([threadId, text]) => [draftKey(DOCUMENT, threadId), text]))
+    return { get: (key: string) => drafts.get(key) ?? '' }
+  }
+  const [first, second] = [thread(), thread()]
+
+  test('are found in the new comment, then in the answer to a comment that is still there', () => {
+    expect(unsentIn(kept([[null, 'Is this'], [second.id, 'Yes']]), DOCUMENT, [first, second], true)).toBe('new')
+    expect(unsentIn(kept([[null, 'Is this'], [second.id, 'Yes']]), DOCUMENT, [first, second], false)).toBe(second.id)
+    expect(unsentIn(kept([['gone', 'Yes']]), DOCUMENT, [first, second], true)).toBeNull()
+  })
+
+  test('spaces are no words, and those of another document are not here', () => {
+    expect(unsentIn(kept([[null, ' \n '], [first.id, '  ']]), DOCUMENT, [first], true)).toBeNull()
+    expect(unsentIn(kept([[first.id, 'Yes']]), 'another', [first], true)).toBeNull()
   })
 })

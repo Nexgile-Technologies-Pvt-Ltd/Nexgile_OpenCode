@@ -15,6 +15,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { editorContent, seedDocument, selectText, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -29,8 +30,6 @@ const requirements = (criterion: string) => ['# Requirements Document', '', '###
 const featureUrl = (team: SpecsTeam, name: string) => `${specsPaths.project(team.orgSlug, KEY)}/features/${name}`
 const ready = (page: Page) => page.locator('[data-editor-ready="true"]')
 const marks = (page: Page) => page.locator('[data-rule-mark]')
-const rulesTab = (page: Page) => page.locator('[data-side-panel-tab="feature-rules"]')
-const changesTab = (page: Page) => page.locator('[data-side-panel-tab="spec-rule-changes"]')
 const rule = (page: Page, words: string) => page.locator('[data-rule]').filter({ hasText: words })
 const filter = (page: Page) => page.locator('[data-rules-filter-field]')
 const states = (page: Page) => page.locator('[data-rule]').evaluateAll((els) => els.map((e) => e.getAttribute('data-rule-state')))
@@ -77,15 +76,14 @@ test('IMP-3: a live, a changing and a retired rule; What is live today; linking 
   // the Viewer has the feature open: nothing is marked while no open spec changes a rule
   const raise = await spec('Raise the card limit', null, NEW_LIMIT)
   await openShown(viewer, team, featureUrl(team, 'checkout'), ready(viewer))
-  await rulesTab(viewer).click()
+  await openPanel(viewer, 'feature-rules')
   await expect(viewer.locator('[data-rules="3"]')).toBeVisible()
   await expect(marks(viewer)).toHaveCount(0)
 
   // the Editor links the criterion to the rule, by keyboard
   await openSpec(editor, team, KEY, raise.slug, 'requirements')
   await expect(ready(editor)).toBeVisible({ timeout: 30_000 })
-  await changesTab(editor).focus()
-  await editor.keyboard.press('Enter')
+  await openPanel(editor, 'spec-rule-changes', { byKey: true })
   await expect(editor.locator('[data-spec-rule-state="planned"]')).toBeVisible()
   await expect(editor.locator('[data-rule-changes-empty]')).toBeVisible()
   await editor.locator('[data-rule-link-open]').focus()
@@ -147,19 +145,19 @@ test('IMP-3: a live, a changing and a retired rule; What is live today; linking 
   // a Viewer reads the spec's tab and changes nothing
   await openSpec(viewer, team, KEY, raise.slug, 'requirements')
   await expect(ready(viewer)).toBeVisible({ timeout: 30_000 })
-  await changesTab(viewer).click()
+  await openPanel(viewer, 'spec-rule-changes')
   await expect(viewer.locator('[data-spec-rule-change]')).toHaveCount(1)
   await expect(viewer.locator('[data-rule-link-open], [data-change-edit], [data-change-remove]')).toHaveCount(0)
 
   // a feature nobody linked anything to
   await openShown(viewer, team, featureUrl(team, 'refunds'), ready(viewer))
-  await rulesTab(viewer).click()
+  await openPanel(viewer, 'feature-rules')
   await expect.poll(() => states(viewer)).toEqual(['live', 'live'])
   await expect(marks(viewer)).toHaveCount(0)
 
   // finished, and an Editor writes the new words into the feature: live with the date, and the mark leaves the open page
   await openShown(viewer, team, featureUrl(team, 'checkout'), ready(viewer))
-  await rulesTab(viewer).click()
+  await openPanel(viewer, 'feature-rules')
   await expect(marks(viewer)).toHaveCount(1)
   const build = await item(raise.id, 'in_progress')
   await expect(rule(viewer, LIMIT)).toContainText(en('specs.rules.state.inWork'), { timeout: 15_000 })

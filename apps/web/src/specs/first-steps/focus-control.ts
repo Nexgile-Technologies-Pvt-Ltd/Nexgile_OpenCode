@@ -1,10 +1,10 @@
 /**
  * HLP-1: **Go on** leads to a control on another page. That page is loaded first, gives the focus to its heading, and may draw the control
- * later still, so the control is looked for until it is there. On a document's page it can stand on the tab This page, behind the agent or
+ * later still, so the control is looked for until it is there. On a document's page it can stand in a tab of the panel that is not open, or
  * in the folded panel: then that tab is asked for, once. The person who presses a key or the mouse meanwhile is left alone.
  */
 import { currentPath, normalisePath } from '../../shell/router'
-import { showThisPage } from '../editor/document-frame'
+import { showTabOf } from '../editor/document-frame'
 
 const WITHIN_MS = 15_000
 const LOOK_EVERY_MS = 100
@@ -32,10 +32,8 @@ export function focusControl(selectors: readonly string[], href: string): void {
     if (at > until || (since !== null && at - since > STAYS_MS)) return stop()
     if (currentPath() !== path) return
     const control = selectors.map((one) => [...document.querySelectorAll<HTMLElement>(one)].find(canTakeFocus)).find((one) => one !== undefined)
-    if (!control && !isTabAsked && selectors.some((one) => document.querySelector(`[data-frame-page] ${one}`))) {
-      isTabAsked = true
-      showThisPage()
-    }
+    const behind = control || isTabAsked ? null : document.querySelector(selectors.map((one) => `[data-frame-page] ${one}`).join(', '))
+    if (behind) isTabAsked = showTabOf(behind)
     if (!control || (control === marked && document.activeElement === control)) return
     // The page may have given it the focus itself
     if (document.activeElement !== control) control.focus({ preventScroll: true })

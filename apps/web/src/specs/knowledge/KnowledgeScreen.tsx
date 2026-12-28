@@ -421,10 +421,14 @@ function ProjectFiles({ org, project, fileId, client }: { org: CurrentOrg; proje
             {isDropping && <p className="knowledge-drop" data-knowledge-drop="">{t(here === null ? 'specs.knowledge.drop.top' : 'specs.knowledge.drop.folder', { folder: data.folders.find((f) => f.id === here)?.name })}</p>}
             <p role="status" className="sr-only" data-knowledge-said="">{announcement}</p>
             {fileId === null && (
-              <InFrame part="about">
-                <ProjectNotes orgSlug={orgSlug} project={project} />
-                <AboutKnowledge folder={folderId === null ? undefined : data.folders.find((f) => f.id === folderId)} />
-              </InFrame>
+              <>
+                <InFrame part="about">
+                  <ProjectNotes orgSlug={orgSlug} project={project} />
+                  <AboutKnowledge folder={folderId === null ? undefined : data.folders.find((f) => f.id === folderId)} />
+                </InFrame>
+                <InFrame part="comments"><p className="text-label-sm text-muted-foreground">{t('specs.frame.noText')}</p></InFrame>
+                <InFrame part="history"><p className="text-label-sm text-muted-foreground">{t('specs.knowledge.page.noHistory')}</p></InFrame>
+              </>
             )}
             <KnowledgeStrip
               orgSlug={orgSlug}

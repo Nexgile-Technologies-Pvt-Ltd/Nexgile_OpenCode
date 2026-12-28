@@ -16,8 +16,9 @@ import type { NotificationItem, SpecApprovals } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { approvedNotice, chooseMode, focusStep, inDocumentMenu, modesOffered, pressStep, stepsOffered } from './support/document-actions.ts'
-import { clientOf, expect, openInbox, openSpec, showThisPage, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openInbox, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { collabStatus, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { commentsBeside, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const ADMIN = 'admin@acme.test'
@@ -100,7 +101,7 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   await item.locator('[data-inbox-link]').click()
   await expect(owner).toHaveURL(new RegExp(`${href}$`))
   await expect(owner.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  await showThisPage(owner)
+  await commentsBeside(owner)
   await focusStep(owner, 'requirements', 'approve', (_, button) => button.focus())
   await owner.keyboard.press('Enter')
   const dialog = owner.locator('[data-settings-dialog="approve-phase"]')
@@ -174,7 +175,7 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   await expect(admin.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'editing')
   await untilStored(team, target.documents.requirements!, md => md.includes('SHALL refuse it and log it'), 'the Editor typed after the reopen')
   // the reason is in the Approvals tab; the owner, who had approved, is told
-  await admin.locator('[data-side-panel-tab="approvals"]').click()
+  await openPanel(admin, 'approvals')
   await expect(admin.locator('[data-history-kind="reopened"]').first()).toContainText(reason)
   await expectNoSeriousViolations(admin)
   await expect.poll(async () => (await notices(team, 'specs.phase.reopened')).length, { timeout: 15_000 }).toBe(1)
@@ -237,7 +238,7 @@ test('AC6: on an approved document, rejecting a suggestion keeps the approval; a
 
   await openDocument(owner, team, target, 'requirements')
   await expect(approvedNotice(owner)).toBeVisible()
-  await owner.locator('[data-side-panel-tab="suggestions"]').click()
+  await openPanel(owner, 'suggestions')
   // refusing one asks nothing and leaves the approval (#1301)
   const refused = await clientOf(team, team.people[EDITOR]!).call('specs.suggestions.create', {
     params: { orgId: team.orgId, documentId },

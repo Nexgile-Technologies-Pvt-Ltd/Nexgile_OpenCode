@@ -25,6 +25,7 @@ import { addProjectMember, clientOf, createProject, createSpec, expect, openShow
 import { saved, savedPdf, savedWord } from './support/document-files.ts'
 import { downloadMenu, specDownload } from './support/spec-download.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, SPEC_NAME } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@wd.test'
 const COMMENTER = 'commenter@wd.test'
@@ -303,7 +304,7 @@ test('comments and tracked changes back from a Word file: shown first, then adde
   const fromWord = at.locator('[data-comments-from-word]')
   const add = returned.locator('[data-returned-add]')
   await openDocument(at, team, target, 'requirements')
-  await at.locator('[data-side-panel-tab="comments"]').click()
+  await openPanel(at, 'comments')
   await expect(fromWord).toHaveText(en('specs.docFiles.returned.button'))
   // by keyboard: the panel's button, then the file
   await fromWord.focus()
@@ -370,7 +371,7 @@ test('comments and tracked changes back from a Word file: shown first, then adde
   await expect(at.locator('[data-comment-word-at]').first()).toContainText('Dec 21, 2026')
   // the editor accepts the suggestions as any other
   await openDocument(page, team, target, 'requirements')
-  await page.locator('[data-side-panel-tab="suggestions"]').click()
+  await openPanel(page, 'suggestions')
   await expect(page.locator('[data-suggestion-author]')).toHaveText([by, by])
   for (const suggestion of await suggestions()) await asEditor.call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: suggestion.id } })
   await expect(editorContent(page)).toContainText('Refunds go back to the card within 3 days.')
@@ -395,7 +396,7 @@ test('comments and tracked changes back from a Word file: shown first, then adde
 
   // on another document of the spec it says where the file is from
   await openDocument(at, team, target, 'design')
-  await at.locator('[data-side-panel-tab="comments"]').click()
+  await openPanel(at, 'comments')
   await fromWord.click()
   await input.setInputFiles({ ...file, buffer: Buffer.from(new WordEditor(sent).comment('Refunds go back', 'How?').save()) })
   await expect(returned.locator('[data-returned-notice="other"]')).toContainText(`${SPEC_NAME}: `)
@@ -405,7 +406,7 @@ test('comments and tracked changes back from a Word file: shown first, then adde
   // who may not comment brings nothing back
   const viewer = team.people[VIEWER]!
   await openDocument(viewer.page, team, target, 'requirements')
-  await viewer.page.locator('[data-side-panel-tab="comments"]').click()
+  await openPanel(viewer.page, 'comments')
   await expect(viewer.page.locator('[data-comments-list]')).toBeVisible()
   await expect(viewer.page.locator('[data-comments-from-word]')).toHaveCount(0)
   await expect(clientOf(team, viewer).call('specs.returnedFiles.read', { params }, { rawBody: { contentType: file.mimeType, bytes: buffer } } as never)).rejects.toMatchObject({ status: 403 })

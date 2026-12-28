@@ -17,6 +17,7 @@ import { sideways } from '../support/sideways.ts'
 import { bar, cards, chipsInText, findingsPage, OFFER_THERE, type FindingsPage } from './support/findings.ts'
 import { clientOf, expect, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, lockDocument, openDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
+import { expectPanelOpen, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -26,7 +27,6 @@ const VIEWER = 'viewer@acme.test'
 const [NUMBERS, SOLD, FAST, DEVICE, GUEST, BOTH_EMPTY, PRICE] = [0, 1, 2, 3, 4, 5, 6]
 
 const soon = (timeout = 15_000) => ({ timeout, intervals: [20, 50, 100] })
-const commentsTab = (page: Page) => page.locator('[data-side-panel-tab="comments"]')
 const threadView = (page: Page) => page.locator('[data-comment-thread-view]')
 const cardOf = (page: Page, finding: SpecCommentThread | undefined) => page.locator(`[data-finding-card="${finding!.id}"]`)
 const said = (page: Page) => page.locator('[data-offers-said]')
@@ -36,7 +36,7 @@ const marked = (page: Page, part: 'insert' | 'delete') => editorContent(page).lo
 async function openPage(page: Page, team: SpecsTeam, { target }: FindingsPage): Promise<void> {
   await openDocument(page, team, target, 'requirements')
   await expect(bar(page)).toBeVisible()
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await expect(cards(page).first()).toBeVisible()
 }
 
@@ -87,11 +87,11 @@ test('taken, accepted, undone: two presses settle a finding, text, bar, list and
 
   // in the middle: a reload and a second tab with the same address
   await page.reload()
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await expect(cardOf(page, fast).locator('[data-offer-accept]')).toBeVisible({ timeout: 30_000 })
   const second = await page.context().newPage()
   await second.goto(page.url())
-  await commentsTab(second).click()
+  await openPanel(second, 'comments')
   await expect(cardOf(second, fast).locator('[data-offer-waits]')).toBeVisible({ timeout: 30_000 })
 
   // the second press: in the text, and settled everywhere
@@ -135,7 +135,7 @@ test('taken, accepted, undone: two presses settle a finding, text, bar, list and
   await expect(decided).toContainText('Olivia Owner')
 
   // Take it back in the thread: open again, with each step in its history
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await threadView(page).locator('[data-offer-take-back]').click()
   await expect(cardOf(page, fast)).toBeVisible()
   await expect(threadView(page).locator('[data-offer-settled]')).toHaveCount(0)
@@ -213,7 +213,7 @@ test('Accept at once: chosen once it is kept, and one press settles; slow and pr
   // the choice is the person's: after a reload it is still there, and one press is enough
   answer = (route) => route.continue()
   await page.reload()
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await cardOf(page, price).locator('[data-offer-main]').click({ timeout: 30_000 })
   await expect(said(page)).toContainText('The change is in the text.')
   await expect(title(page)).toHaveText('4 things stand in the way of building this.')
@@ -273,7 +273,7 @@ test('an approved document says what a change needs, and one that waits there do
   await acceptAtOnce(page)
   await lockDocument(team, made.documentId, 'approved')
   await page.reload()
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   const hint = page.locator('[data-offers-approved]')
   await expect(hint).toHaveText('This document is approved. A change waits as a suggestion, and accepting it takes the approval back.', { timeout: 30_000 })
   await expect(cardOf(page, fast).locator('[data-offer-main]')).toHaveAttribute('aria-describedby', (await hint.getAttribute('id'))!)
@@ -286,7 +286,7 @@ test('an approved document says what a change needs, and one that waits there do
   await expect(hint, 'it is still approved').toBeVisible()
   // Show it leads to the suggestion in the text
   await cardOf(page, fast).locator('[data-offer-show]').click()
-  await expect(page.locator('[data-side-panel-tab="suggestions"]')).toHaveAttribute('aria-selected', 'true')
+  await expectPanelOpen(page, 'suggestions')
   await expect(editorContent(page).locator('.spec-suggest-part[data-suggest-part="insert"]').first()).toBeInViewport()
 })
 
@@ -310,7 +310,7 @@ test('a contradiction is settled in the other document, from the menu; the link 
   await expect(page).toHaveURL(/\/s\/saved-basket\/requirements/)
   await expect.poll(() => marked(page, 'insert'), soon(30_000)).toBe('add the numbers')
   await page.goBack()
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await cardOf(page, numbers).locator('[data-offer-accept]').click({ timeout: 30_000 })
   await expect(cardOf(page, numbers)).toHaveCount(0)
   await untilStored(team, made.savedId, (markdown) => markdown.includes('WHEN an item is saved twice THE SYSTEM SHALL add the numbers'), 'the change in the other document')
@@ -323,7 +323,7 @@ test('a contradiction is settled in the other document, from the menu; the link 
   await expect(page).toHaveURL(/\/s\/saved-basket\/requirements/)
   await expect(page.locator('[data-suggestions-decided] [aria-current="true"]')).toContainText('add the numbers', { timeout: 30_000 })
   await page.goBack()
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await page.locator('[data-comments-filter="resolved"]').click()
   await page.locator(`[data-comment-thread-item="${numbers!.id}"]`).getByRole('button').click({ timeout: 30_000 })
   await threadView(page).locator('[data-offer-take-back]').click()
@@ -514,8 +514,8 @@ test('phones with a thumb, 390 and 320 pixels: every button is high enough, noth
     const phone = await context.newPage()
     await phone.goto(page.url())
     // the panel lies over the text there, and opens from the bar
-    await phone.locator('[data-frame-open]').first().tap({ timeout: 30_000 })
-    await commentsTab(phone).tap()
+    await phone.locator('.frame-bar [data-frame-open]').tap({ timeout: 30_000 })
+    await openPanel(phone, 'comments')
     await expect(cards(phone)).toHaveCount(7)
     await cards(phone).locator('[data-offer-main]').first().tap()
     await expect(said(phone).locator('[data-offers-undo]')).toBeVisible()
@@ -540,7 +540,7 @@ test('without the new screens nothing of it is there', async ({ browser, specsTe
   const made = await findingsPage(team, { [EDITOR]: 'editor' }, [], { hasOffers: true })
   await setNewScreens(team, false)
   await openDocument(page, team, made.target, 'requirements')
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await expect(page.locator('[data-comment-thread-item]')).toHaveCount(7)
   await page.locator(`[data-comment-thread-item="${made.findings[FAST]!.id}"]`).getByRole('button').click()
   await expect(threadView(page)).toBeVisible()

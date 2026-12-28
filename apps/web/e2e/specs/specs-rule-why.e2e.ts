@@ -24,6 +24,7 @@ import { en } from '../support/session-checks.ts'
 import { connected, copied, order, ownJira, SITE } from './support/own-jira.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -68,7 +69,6 @@ async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'base
 }
 
 const ready = (page: Page) => page.locator('[data-editor-ready="true"]')
-const sideTab = (page: Page, id: string) => page.locator(`[data-side-panel-tab="${id}"]`)
 const ruleOf = (page: Page, ref: string) => page.locator(`[data-rule-ref="${ref}"]`)
 const why = (page: Page, ref: string) => ruleOf(page, ref).locator('[data-rule-why]')
 const part = (page: Page, ref: string) => ruleOf(page, ref).locator('[data-why]')
@@ -123,7 +123,7 @@ test('DBR-3.2: Why? beside a rule: asked by keyboard, once for two pages; the re
   const kept = async () => (await owner.call('specs.sources.list', { params: { orgId, documentId: feature.id }, query: {} })).items.filter((s) => s.kind === 'change')
   const open = async (page: Page) => {
     await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/features/refunds`, ready(page))
-    await sideTab(page, 'feature-rules').click()
+    await openPanel(page, 'feature-rules')
     await expect(page.locator('[data-rules="3"]')).toBeVisible()
   }
 
@@ -197,7 +197,7 @@ test('DBR-3.2: Why? beside a rule: asked by keyboard, once for two pages; the re
   const sources = await kept()
   expect(sources).toHaveLength(1)
   expect(sources[0]).toMatchObject({ anchor: 'REQ-REF-001', quote: DEMAND })
-  await sideTab(editor, 'sources').click()
+  await openPanel(editor, 'sources')
   const source = editor.locator(`[data-source="${sources[0]!.id}"]`)
   await expect(source).toContainText(`#${number} ${title}`)
   await expect(source).toContainText(DEMAND)

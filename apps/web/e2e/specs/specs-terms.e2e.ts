@@ -26,6 +26,7 @@ import { holds } from '../support/waits.ts'
 import { chooseMode } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, untilStored } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -58,7 +59,7 @@ async function openTerms(page: Page, team: SpecsTeam, key: string): Promise<void
 }
 
 async function openChecks(page: Page): Promise<void> {
-  await page.locator('[data-side-panel-tab="checks"]').click()
+  await openPanel(page, 'checks')
   await expect(page.locator('[data-checks-panel]')).toHaveAttribute('data-checks-status', 'ready', { timeout: 15_000 })
 }
 

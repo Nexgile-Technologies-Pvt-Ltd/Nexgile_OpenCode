@@ -17,6 +17,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { bar, cardKinds, cards, chipsInText, comment, findingsPage, type FindingsPage } from './support/findings.ts'
 import { clientOf, expect, openSpec, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, selectText, untilStored } from './support/spec-editor.ts'
+import { expectPanelOpen, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -27,7 +28,6 @@ const ALL = ['Contradicts, 1 of 2', 'Missing, 1 of 3', 'Unclear, 1 of 2', 'Uncle
 const MISSING = ALL.filter((chip) => chip.startsWith('Missing'))
 
 const soon = (timeout = 15_000) => ({ timeout, intervals: [20, 50, 100] })
-const commentsTab = (page: Page) => page.locator('[data-side-panel-tab="comments"]')
 const kindButton = (page: Page, kind: string) => bar(page).locator(`[data-findings-kind="${kind}"]`)
 const threadView = (page: Page) => page.locator('[data-comment-thread-view]')
 const cardOf = (page: Page, finding: SpecCommentThread) => page.locator(`[data-finding-card="${finding.id}"]`)
@@ -54,7 +54,7 @@ test('seven findings: text, bar and list agree; one kind alone, and Hide, for th
   await openPage(other, team, made)
   await expect.poll(() => chipsInText(page), soon()).toEqual(ALL)
   await expect(bar(page)).toHaveText(/2 contradict\s*3 missing\s*2 unclear\s*Hide/)
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await expect(page.locator('[data-findings-title]')).toHaveText('7 things stand in the way of building this.')
   await expect.poll(() => cardKinds(page)).toEqual(['contradicts', 'contradicts', 'missing', 'missing', 'missing', 'unclear', 'unclear'])
   await expect(cards(page).first()).toContainText(/1\.2 and Saved basket/)
@@ -62,12 +62,12 @@ test('seven findings: text, bar and list agree; one kind alone, and Hide, for th
   await expect.poll(() => cardKinds(page), 'where two are on one line, the one that begins first').toEqual(['contradicts', 'missing', 'unclear', 'unclear', 'missing', 'missing', 'contradicts'])
 
   // one press, from the top of the page with another tab open: the first passage of the kind is in view
-  await page.locator('[data-side-panel-tab="checks"]').click()
+  await openPanel(page, 'checks')
   await kindButton(page, 'missing').click()
   await expect(editorContent(page).locator('[data-finding-chip]').first()).toBeInViewport()
   await expect.poll(() => chipsInText(page)).toEqual(MISSING)
   await expect(kindButton(page, 'missing')).toHaveAttribute('aria-pressed', 'true')
-  await expect(commentsTab(page)).toHaveAttribute('aria-selected', 'true')
+  await expectPanelOpen(page, 'comments')
   await expect.poll(() => cardKinds(page)).toEqual(['missing', 'missing', 'missing'])
   await expect(page).toHaveURL(/\?order=text&findings=missing$/)
   expect(await chipsInText(other), 'the other person sees them all').toEqual(ALL)
@@ -153,7 +153,7 @@ test('Not a problem: a reason is needed; slow and pressed twice it is sent once;
   const [clash] = made.findings
   await openPage(page, team, made)
   await openPage(other, team, made)
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   const card = cardOf(page, clash!)
   await card.getByRole('button', { name: 'Not a problem: Contradicts, 1 of 2' }).click()
   const form = card.locator('[data-finding-reason]')
@@ -227,7 +227,7 @@ test('a Viewer sees kinds and numbers and no buttons; a Commenter settles what t
 
   const commenter = team.people[COMMENTER]!.page
   await openPage(commenter, team, made)
-  await commentsTab(commenter).click()
+  await openPanel(commenter, 'comments')
   await expect(cards(commenter)).toHaveCount(8)
   await expect(commenter.locator('[data-finding-reply]')).toHaveCount(8)
   await expect(commenter.locator('[data-finding-dismiss]')).toHaveCount(1)
@@ -267,7 +267,7 @@ test('two kinds on one line, overlapping passages, a heading, a table, a block o
   // the whole line is deleted: the finding is at the end of the list, and still opens
   await selectText(page, 'This line will go.')
   await page.keyboard.press('Delete')
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await expect(page.locator('[data-findings-gone]')).toHaveText('The text is gone', { timeout: 30_000 })
   await expect(cards(page).last()).toHaveAttribute('data-finding-card', gone.id)
   await expect(bar(page)).toContainText('2 contradict')
@@ -285,7 +285,7 @@ test('two kinds on one line, overlapping passages, a heading, a table, a block o
     await route.fulfill({ response, json: { ...(await response.json()), reviewedAt: '2026-12-27T10:00:00.000Z' } })
   })
   await page.reload()
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await expect(page.locator('[data-findings-none]')).toHaveText(/Nothing that stands in the way of building\.\s*Reviewed on .*2026/, { timeout: 30_000 })
 })
 
@@ -333,7 +333,7 @@ test('Reply on a card, a chip by keyboard, and writing at the start and the end 
   const page = team.people[EDITOR]!.page
   const made = await findingsPage(team, { [EDITOR]: 'editor' })
   await openPage(page, team, made)
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await cardOf(page, made.findings[1]!).getByRole('button', { name: 'Reply: Missing, 1 of 3' }).click()
   await expect(threadView(page).getByLabel('Reply to this thread')).toBeFocused()
   await expect(cardOf(page, made.findings[1]!)).toHaveAttribute('aria-current', 'true')
@@ -360,7 +360,7 @@ test('phones, 200 % zoom, light and dark, a contrast theme', async ({ browser, s
   const page = team.people[EDITOR]!.page
   const made = await findingsPage(team, { [EDITOR]: 'editor' })
   await openPage(page, team, made)
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await expect(cards(page)).toHaveCount(7)
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
@@ -404,7 +404,7 @@ test('without the new screens a comment with a kind looks as every comment did',
   await setNewScreens(team, false)
   await openDocument(page, team, made.target, 'requirements', '?findings=missing&marks=off')
   await expect(editorContent(page).locator('.spec-comment-marker')).toHaveCount(7, { timeout: 30_000 })
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await expect(page.locator('[data-comment-thread-item]')).toHaveCount(7)
   await expect(page.locator('[data-findings-bar], [data-findings], [data-finding-chip], [data-kind]')).toHaveCount(0)
 })

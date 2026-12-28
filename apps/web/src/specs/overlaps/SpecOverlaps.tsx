@@ -136,7 +136,7 @@ export function SpecOverlaps({ client, orgId, specId, place, mayEdit, refreshKey
       main: {
         label: t('specs.frame.alert.overlaps.main'),
         onPress: () => {
-          frame?.reveal()
+          frame?.reveal('connections')
           requestAnimationFrame(() => box.current?.focus())
         },
       },

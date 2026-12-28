@@ -21,6 +21,7 @@ import { en } from '../support/session-checks.ts'
 import { expectFocusAt, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { clientOf, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, selectText, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const OUTSIDER = 'member@acme.test'
 const EDITOR = 'editor@acme.test'
@@ -185,7 +186,7 @@ test('as Viewer the shared document is read only; the project Editor has no Shar
   await expect(member.page.locator('[data-shared-notice="viewer"]')).toBeVisible()
   await selectText(member.page, WORDS)
   await expect(member.page.locator('[data-selection-menu] [data-document-action="comments.new"]')).toHaveCount(0)
-  await member.page.locator('[data-side-panel-tab="comments"]').click()
+  await openPanel(member.page, 'comments')
   await member.page.locator('[data-comment-thread-item] button').first().click()
   await expect(member.page.locator('[data-comment-thread-view]')).toBeVisible()
   await expect(member.page.locator('[data-comment-thread-view] [data-comment-input]')).toHaveCount(0)

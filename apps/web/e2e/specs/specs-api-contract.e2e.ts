@@ -23,8 +23,9 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { approvedNotice, inDocumentMenu, isInDocumentMenu, pressStep } from './support/document-actions.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, openSpec, reloadShown, searchBox, showThisPage, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, openSpec, reloadShown, searchBox, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
+import { commentsBeside, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -95,7 +96,7 @@ const addContract = (team: SpecsTeam, spec: Spec, text: string, name = NAME) =>
 /** The contract's page once its text is there and can be typed in. */
 async function openContract(page: Page, team: SpecsTeam, spec: Spec, contract: SpecContract): Promise<void> {
   await openShown(page, team, contractPath(team, spec, contract), source(page))
-  await showThisPage(page)
+  await commentsBeside(page)
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
 }
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
@@ -134,7 +135,7 @@ test('an Editor adds a file of 100 routes; a mistake is shown at its line, and a
   await expectNoSeriousViolations(page)
 
   // a mistake: one error, at its line, underlined; mended, it is gone
-  await page.locator('[data-side-panel-tab="checks"]').click()
+  await openPanel(page, 'checks')
   await expect(checksPanel(page)).toBeVisible()
   await expect(checksPanel(page).locator('[data-check-code]')).toHaveCount(0)
   await selectText(page, 'Read part 3')
@@ -329,7 +330,7 @@ test('two breaking changes: listed since the approval, named by the Approve dial
   await approve.locator('[data-approve-confirm]').click()
   await expect(approve).toBeHidden()
   await expect(approvedNotice(page)).toBeVisible()
-  await page.locator('[data-side-panel-tab="approvals"]').click()
+  await openPanel(page, 'approvals')
   await expect(page.locator(`[data-history-contract="${NAME}"][data-breaking="2"]`)).toContainText('No client reads it.')
   // the approved version is the one it is compared with now
   await view(page, 'source').click()

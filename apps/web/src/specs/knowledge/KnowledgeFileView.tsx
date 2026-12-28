@@ -1,7 +1,7 @@
 /**
  * KNW-1: a knowledge file in the middle of its project's page: its name with one line of facts, what stands in its way and what to do
  * about it, and then what it says: its text, its pages, or the recording with what was said. A note is written here. What else is known
- * of the file stands under **About this file** at the side, with everything that people say of it.
+ * of the file stands under **About this file** in the tab Connections, with everything that people say of it, and its versions in History.
  */
 import { lazy, Suspense, useEffect, useMemo, useRef, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -10,6 +10,7 @@ import type { KnowledgeFileDetail, KnowledgeFolder } from '@nexgile/platform-cli
 import { formatNumber } from '../../format'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useFlag } from '../../shell/flags'
+import { SecondaryButton } from '../../pages/page-parts'
 import { EmptyWays } from '../components/EmptyWays'
 import { PageBar, type PageBarAction, type PageBarGroup, type PageBarProps } from '../components/PageBar'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -98,7 +99,7 @@ function useFileBar({ detail, actions, connections, onRename, onMove, onDelete }
       id: 'see',
       entries: [
         file.pictures > 0 && actions.onPictures && { id: 'pictures', label: t('specs.knowledge.pictures.open', { count: file.pictures }), icon: ImageIcon, onSelect: () => actions.onPictures?.() },
-        { id: 'about', label: t('specs.knowledge.page.about'), icon: CircleHelp, onSelect: () => frame?.reveal('person') },
+        { id: 'about', label: t('specs.knowledge.page.about'), icon: CircleHelp, onSelect: () => frame?.reveal('connections') },
       ],
     },
     {
@@ -113,7 +114,7 @@ function useFileBar({ detail, actions, connections, onRename, onMove, onDelete }
               label: t(file.description ? 'specs.knowledge.describe.edit' : 'specs.knowledge.page.describe'),
               icon: TextCursorInput,
               onSelect: () => {
-                frame?.reveal('person')
+                frame?.reveal('connections')
                 actions.onDescribe?.()
               },
             },
@@ -160,6 +161,7 @@ function FileView(p: KnowledgeFileViewProps) {
     <>
       <InFrame part="bar"><PageBar {...bar} headingRef={p.headingRef} /></InFrame>
       <InFrame part="about"><AboutFile {...p} row={row} /></InFrame>
+      <FileTabs file={file} row={row} />
       <div className="flex min-w-0 flex-col gap-4 font-sans text-foreground" data-knowledge-file-page={file.id} data-knowledge-file-status={file.status}>
         <div className="flex min-w-0 flex-col gap-3 empty:hidden" data-knowledge-trouble=""><FileTrouble {...row} /></div>
         {stillWorking([file]) && <LoadingStatus data-knowledge-file-reading="">{t(file.status === 'uploading' ? 'specs.knowledge.page.arriving' : 'specs.knowledge.page.reading')}</LoadingStatus>}
@@ -221,7 +223,7 @@ function NoteView(p: KnowledgeFileViewProps & { documentId: string }) {
   )
 }
 
-/** What is known of the file, what people say of it, and its earlier versions. */
+/** What is known of the file, and what people say of it. */
 function AboutFile({ detail, actions, folders, row }: KnowledgeFileViewProps & { row: FileRowProps }) {
   const { t } = useTranslation()
   const { file } = detail
@@ -261,13 +263,29 @@ function AboutFile({ detail, actions, folders, row }: KnowledgeFileViewProps & {
         <DescriptionForm name={file.name} initial={file.description} busy={actions.busy} error={actions.describeError ?? null} onSave={(text) => actions.onSaveDescription?.(text)} onCancel={() => actions.onCancelDescribe?.()} />
       )}
       <RecordingOf {...row} />
-      {file.documentId === null && (
-        <div key={`versions:${file.id}`} className="flex min-w-0 flex-col gap-2" data-knowledge-versions="">
-          <h3 className="font-semibold">{t('specs.knowledge.page.versions')}</h3>
-          <FileVersions {...row} />
-        </div>
-      )}
     </section>
+  )
+}
+
+/** The tabs of a file that is no document: it has versions, and nobody comments on it (PGE-3). */
+function FileTabs({ file, row }: { file: KnowledgeFileDetail['file']; row: FileRowProps }) {
+  const { t } = useTranslation()
+  const { reveal } = useDocumentFrame() ?? {}
+  return (
+    <>
+      <InFrame part="comments">
+        <div className="flex min-w-0 flex-col items-start gap-2 text-label-sm" data-knowledge-no-comments="">
+          <p className="text-muted-foreground">{t('specs.knowledge.page.noComments')}</p>
+          <SecondaryButton onClick={() => reveal?.('connections')}>{t('specs.knowledge.page.about')}</SecondaryButton>
+        </div>
+      </InFrame>
+      <InFrame part="history">
+        <section key={file.id} aria-labelledby="versions-of-file" className="flex min-w-0 flex-col gap-2 text-label-sm" data-knowledge-versions="">
+          <h2 id="versions-of-file" className="text-label font-semibold">{t('specs.knowledge.page.versions')}</h2>
+          <FileVersions {...row} />
+        </section>
+      </InFrame>
+    </>
   )
 }
 

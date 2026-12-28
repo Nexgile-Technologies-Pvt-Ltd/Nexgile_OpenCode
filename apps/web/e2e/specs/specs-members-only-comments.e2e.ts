@@ -18,6 +18,7 @@ import { runDocumentAction } from './support/document-actions.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const BEFORE = 'Is our margin enough for this?'
@@ -28,7 +29,7 @@ const dialogOf = (page: Page, name: string) => page.locator(`[data-settings-dial
 const items = (page: Page) => page.locator('[data-comment-thread-item]')
 const thread = (page: Page) => page.locator('[data-comment-thread-view]')
 const form = (page: Page) => page.locator('[data-new-comment]')
-const openComments = (page: Page) => page.locator('[data-side-panel-tab="comments"]').click()
+const openComments = (page: Page) => openPanel(page, 'comments')
 
 async function commentOnAll(page: Page): Promise<void> {
   await editorContent(page).locator('h1').first().click()

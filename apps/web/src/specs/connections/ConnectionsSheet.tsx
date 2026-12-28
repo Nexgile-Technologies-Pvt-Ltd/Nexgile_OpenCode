@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lock } from 'lucide-react'
-import type { ConnectionKind, OpenConnectionNode, SpecProjectDetail } from '@nexgile/platform-client'
+import type { ConnectionKind, Connections, OpenConnectionNode, SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { formatList } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
@@ -175,7 +175,7 @@ function Opened({ org, project, client, mayAsk, sheet, place }: ConnectionsSheet
             ) : <p className="p-4" data-connections-box-gone="">{t(read.isReading ? 'specs.project.loading' : 'specs.connections.boxGone')}</p>
           ) : (
             <>
-              <Notes missing={answer.missing.map((part) => t(PART_KEYS[part]))} closed={answer.closed.map((part) => t(PART_KEYS[part]))} locale={i18n.language || 'en'} onRetry={read.reload} isReading={read.isReading} />
+              <MissingConnections answer={answer} words={words} onRetry={read.reload} isReading={read.isReading} />
               {shown.count === shown.hidden ? (
                 <Nothing shown={shown.hidden} words={words} name={wholeTitle(shown.start)} mayAsk={mayAsk} orgId={org.orgId} projectId={project.id} isMissing={answer.missing.length > 0}>
                   {shown.gaps.length > 0 ? drawn : list}
@@ -183,7 +183,7 @@ function Opened({ org, project, client, mayAsk, sheet, place }: ConnectionsSheet
               ) : (
                 <>
                   {drawn}
-                  {shown.hidden > 0 && <Hidden count={shown.hidden} words={words} />}
+                  {shown.hidden > 0 && <HiddenConnections count={shown.hidden} words={words} />}
                 </>
               )}
               {gaps.problem && <div className="px-4 pb-4"><SpecsProblemNotice problem={gaps.problem} /></div>}
@@ -198,7 +198,7 @@ function Opened({ org, project, client, mayAsk, sheet, place }: ConnectionsSheet
   )
 }
 
-function Hidden({ count, words: { t } }: { count: number; words: WordsAt }) {
+export function HiddenConnections({ count, words: { t } }: { count: number; words: WordsAt }) {
   return (
     <p className="flex items-center gap-2 px-4 py-3 text-muted-foreground" data-connections-hidden={count}>
       <Lock aria-hidden="true" className="size-4 shrink-0" />
@@ -208,8 +208,8 @@ function Hidden({ count, words: { t } }: { count: number; words: WordsAt }) {
 }
 
 /** What could not be read just now, and what is not for this person. */
-function Notes({ missing, closed, locale, onRetry, isReading }: { missing: readonly string[]; closed: readonly string[]; locale: string; onRetry(): void; isReading: boolean }) {
-  const { t } = useTranslation()
+export function MissingConnections({ answer, words: { t, locale }, onRetry, isReading }: { answer: Pick<Connections, 'missing' | 'closed'>; words: WordsAt; onRetry(): void; isReading: boolean }) {
+  const [missing, closed] = [answer.missing, answer.closed].map((parts) => parts.map((part) => t(PART_KEYS[part]))) as [string[], string[]]
   return (
     <div className="connections-notes">
       {missing.length > 0 && (
@@ -234,7 +234,7 @@ function Nothing({ shown: hidden, words, name, mayAsk, orgId, projectId, isMissi
   return (
     <div className="flex flex-col" data-connections-empty={hidden}>
       {children}
-      {hidden > 0 ? <Hidden count={hidden} words={words} /> : !isMissing && (
+      {hidden > 0 ? <HiddenConnections count={hidden} words={words} /> : !isMissing && (
         <div className="flex flex-col items-start gap-3 px-4 pb-4">
           <p>{t('specs.connections.nothing')}</p>
           <div className="flex flex-wrap gap-2 empty:hidden" data-print-hide="">

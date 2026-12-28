@@ -26,6 +26,7 @@ import { en } from '../support/session-checks.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { caretAtEndOf, seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -35,7 +36,6 @@ const FEATURE = ['# Shipping', '', '## Requirements', '', `- REQ-SHP-001: ${SHIP
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 
 const at = (team: SpecsTeam, path: string) => `${specsPaths.project(team.orgSlug, KEY)}${path}`
-const sideTab = (page: Page, id: string) => page.locator(`[data-side-panel-tab="${id}"]`)
 const ruleOf = (page: Page, ref: string) => page.locator(`[data-rule-ref="${ref}"]`)
 const caseRule = (page: Page, ref: string) => page.locator(`[data-case-rule="${ref}"]`)
 const dialog = (page: Page, name: string) => page.locator(`dialog[data-settings-dialog="${name}"]`)
@@ -80,7 +80,7 @@ async function aRun(team: SpecsTeam, s: Shop, name: string, system: TestSystem, 
 const openFeature = (page: Page, team: SpecsTeam) => openShown(page, team, at(team, '/features/shipping'), page.locator('[data-editor-ready="true"]'))
 async function openRules(page: Page, team: SpecsTeam): Promise<void> {
   await openFeature(page, team)
-  await sideTab(page, 'feature-rules').click()
+  await openPanel(page, 'feature-rules')
   await expect(ruleOf(page, 'REQ-SHP-001')).toBeVisible({ timeout: 15_000 })
 }
 

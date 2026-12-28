@@ -25,6 +25,7 @@ import { en } from '../support/session-checks.ts'
 import { inDocumentMenu, pressStep } from './support/document-actions.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -216,7 +217,7 @@ test('decide by keyboard only; the place names the point, then the decision; a s
   await test.step('the place has the decision as its source, and leads to the point', async () => {
     expect(await sources()).toEqual([['1.1', 'statement', 'OP-1', THIRTY]])
     await openShown(editor, team, specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements'), editor.locator('[data-editor-ready]'))
-    await editor.locator('[data-side-panel-tab="sources"]').click()
+    await openPanel(editor, 'sources')
     await editor.locator('[data-sources-panel] [data-source-name]', { hasText: 'OP-1' }).click()
     await expect(view(editor)).toHaveAttribute('data-open-point-state', 'decided')
   })

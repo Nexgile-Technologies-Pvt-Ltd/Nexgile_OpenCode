@@ -52,7 +52,7 @@ import { SlashMenu } from './SlashMenu'
 import { TextMenu } from './TextMenu'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { DocumentBars } from './DocumentBars'
-import { InFrame, useDocumentFrame } from './DocumentFrame'
+import { InFrame, useDocumentFrame, useFrameTabs } from './DocumentFrame'
 import { followPlace, usePlaceAsked } from './follow-place'
 import { TableMenu } from './tables/TableMenu'
 import { DocumentOpenFailed, EditorBoundary } from './EditorBoundary'
@@ -97,6 +97,7 @@ import { reportEditorProblem } from './report'
 import { closeSheetOver } from '../components/sheet-address'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { SidePanel, goToPanel, panelOutOfSight } from './SidePanel'
+import { SideSections } from './SideSections'
 import { frontMatterRefusalKey, isProjectDocKind, pasteRefusalKey, readOnlyReasonKey } from './status'
 import { UnsentChangesBanner } from './UnsentChangesBanner'
 import { WorkItemsInDocument } from '../items/CreateWorkItemsBar'
@@ -179,6 +180,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, onUnsent, shared = false, guest = false, part = false, agentLabel, mentionPeople, projectEvents = false, bar, onFirstHeading, above, instead } = props
   const { t, i18n } = useTranslation()
   const frame = useDocumentFrame()
+  const { hasOutline } = useFrameTabs()
   const isNew = useNewScreens()
   const hasAgent = useHasAgent()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
@@ -200,7 +202,6 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     requestAnimationFrame(() => goToPanel(panelOutOfSight(sidebar.current)))
   }
   const PanelIcon = collapsed ? PanelRightOpen : PanelRightClose
-  const outline = useRef<HTMLDivElement>(null)
   const [unsentDismissed, setUnsentDismissed] = useState<string | null>(null)
   const [removedDismissed, setRemovedDismissed] = useState<string | null>(null)
   const [refusal, setRefusal] = useState<{ key: string; words: string } | null>(null)
@@ -518,8 +519,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         withheld={withheld && t(reasonKey ?? 'specs.editor.status.off')}
         terms={termMeanings}
         onOutline={source ? null : () => {
-          frame.reveal()
-          focusSoon(() => outline.current?.querySelector('button'))
+          frame.showOutline(true)
+          focusSoon(() => document.querySelector<HTMLElement>('.frame-outline button'))
         }}
       />
       <WithheldAlert
@@ -527,20 +528,14 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         approval={{ words: approvedWords, key: `approved:${documentInfo.id}:${approvedAt ?? ''}` }}
         onSuggest={mode !== 'suggesting' && usable.includes('suggesting') ? () => chooseMode('suggesting') : null}
       />
-      <InFrame part="tools">
-        {readOnlyReason}
-        {record && approvedBanner}
-        {/* they hold for the text itself, not for an old version of it */}
-        <div className={isLiveShown ? 'contents' : 'hidden'}>{besideText}</div>
-      </InFrame>
-      <InFrame part="panel">
-        <div className="flex flex-col gap-4" data-editor-sidebar="">
-          <div ref={outline} className="empty:hidden">{!source && <EditorOutline editor={editor} />}</div>
-          <SidePanel ctx={ctx} onReveal={frame.reveal} />
-        </div>
-      </InFrame>
+      <InFrame part="outline">{!source && hasOutline && <EditorOutline editor={editor} onClose={() => frame.showOutline(false)} />}</InFrame>
+      {/* they hold for the text itself, not for an old version of it */}
+      <InFrame part="work">{isLiveShown && besideText}</InFrame>
+      <SideSections ctx={ctx} />
       <InFrame part="foot">
         {status}
+        {readOnlyReason}
+        {record && approvedBanner}
         {restored}
         {unsentBanners}
         {/* EDT-2: the review bar of suggestions */}
@@ -719,7 +714,7 @@ function WithheldAlert({ why, approval, onSuggest }: { why: 'locked' | 'rights' 
  * heading's level or text changes, not when typing moves the headings below the caret; a heading's position is read
  * when it is chosen.
  */
-const EditorOutline = memo(function EditorOutline({ editor }: { editor: Editor | null }) {
+const EditorOutline = memo(function EditorOutline({ editor, onClose }: { editor: Editor | null; onClose?: () => void }) {
   const [entries, setEntries] = useState<OutlineEntry[]>([])
   useEffect(() => {
     if (!editor) {
@@ -762,7 +757,7 @@ const EditorOutline = memo(function EditorOutline({ editor }: { editor: Editor |
     },
     [editor],
   )
-  return <Outline entries={entries} onGo={go} />
+  return <Outline entries={entries} onGo={go} onClose={onClose} />
 })
 
 interface LiveEditorProps {

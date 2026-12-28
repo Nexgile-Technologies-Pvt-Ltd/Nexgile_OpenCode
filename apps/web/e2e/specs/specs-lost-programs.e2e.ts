@@ -23,6 +23,7 @@ import { en } from '../support/session-checks.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
 import { clientOf, expect, openShown, reloadShown, type SpecsTeam, specsPaths, test } from './support/specs-fixtures.ts'
 import { editorSpec } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
 const VIC = 'viewer@acme.test'
@@ -252,7 +253,7 @@ test('DBR-10: a person describes the screens of a program without source, tries 
     expect(markdown.document).toMatchObject({ waiting: 0 })
     const listed = await clientOf(team).call('specs.featureRules.list', { params: { orgId: team.orgId, documentId: markdown.document!.id } })
     expect(listed.items.map((r) => r.certainty?.state)).toEqual(Array.from({ length: rules }, () => 'observed'))
-    await ana.locator('[data-side-panel-tab="sources"]').click()
+    await openPanel(ana, 'sources')
     const source = ana.locator('[data-sources-panel] [data-source-kind="observation"]').first()
     await expect(source).toContainText(en('specs.sources.kind.observation'))
     await press(source.locator('a[data-source-name]'))

@@ -9,6 +9,7 @@
 import type { Editor } from '@tiptap/core'
 import type { PlatformClient } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { showSpecSidePanel } from '../editor/registries'
 import { installCommentHighlights, selectionAnchor } from './CommentHighlights'
 import { onSearchJump } from '../search/jump'
@@ -22,7 +23,7 @@ export const COMMENTS_PANEL_ID = 'comments'
 export function openThread(store: CommentStore, id: string, isByLink = false): void {
   store.startNewThread(null)
   store.select(id)
-  showSpecSidePanel(COMMENTS_PANEL_ID, { isByLink })
+  showSpecSidePanel(COMMENTS_PANEL_ID, { isByLink, isAtLine: true })
 }
 
 /** Starts a new thread on a selection's anchor (or says why it cannot be). */
@@ -33,7 +34,7 @@ export function startComment(store: CommentStore, draft: NewThreadDraft | 'tooLo
     store.select(null)
     store.startNewThread(draft)
   }
-  showSpecSidePanel(COMMENTS_PANEL_ID)
+  showSpecSidePanel(COMMENTS_PANEL_ID, { isAtLine: true })
 }
 
 /**
@@ -84,7 +85,11 @@ export function attachComments(editor: Editor, options: AttachCommentsOptions): 
     t: options.t,
     mac: options.mac,
     ...(options.kinds ? { kinds: true } : {}),
-    onOpen: (id) => openThread(store, id),
+    onOpen: (id) => {
+      openThread(store, id)
+      // who came to the mark with the keyboard goes on in what it opened
+      if (options.kinds && document.activeElement?.matches('[data-comment-marker], [data-finding-chip]')) focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] h3`))
+    },
     ...(canComment ? { onNewComment: (draft: NewThreadDraft | 'tooLong') => startComment(store, draft) } : {}),
   })
   const stopWatching = store.watch(options.projectId)

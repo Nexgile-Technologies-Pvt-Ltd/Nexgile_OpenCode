@@ -17,7 +17,7 @@
  */
 import { serverNow } from '../../server-clock'
 import { LoadingStatus } from '../../shell/LoadingState'
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isMac } from '@/lib/platform'
 import type { FindingKind, PlatformClient, SpecComment, SpecCommentThread } from '@nexgile/platform-client'
@@ -42,6 +42,7 @@ import { sourcesStoreFor } from '../sources/store'
 import { showSourcesOf } from '../sources/useRequirementSources'
 import { showThreadText } from './attach'
 import { attachFilesToComment, ownLastComment, withAttachments } from './attach-files'
+import { BesideTheLine } from './BesideTheLine'
 import { FindingCards, type FindingCardsProps } from './FindingCards'
 import { showKind } from './FindingsBar'
 import { isOpenFinding, numberKinds } from './kinds'
@@ -92,6 +93,8 @@ export interface CommentsPanelViewProps {
   findings?: FindingCardsProps | undefined
   /** RVW-5: the way into the questions, below the findings. */
   walk?: WalkStartProps | undefined
+  /** PGE-3: where the open comment, or the new one, stands: beside its line, or here. */
+  place?: ((now: ReactNode) => ReactNode) | undefined
   /** SGN-3.3: opens the dialog that brings comments back from a Word file; absent where that is not offered. */
   onFromWord?: (() => void) | undefined
 }
@@ -139,6 +142,8 @@ export function CommentsPanelView(props: CommentsPanelViewProps) {
   const { t } = useTranslation()
   const { findings } = props
   // what the person is on now: a new comment, or the open thread
+  const isOnOne = props.newComment !== null || props.thread !== null
+  const place = props.place ?? ((what: ReactNode) => what)
   const now = (
     <>
       {props.notice && (
@@ -146,8 +151,12 @@ export function CommentsPanelView(props: CommentsPanelViewProps) {
           <Notice tone="info">{t(props.notice)}</Notice>
         </div>
       )}
-      {props.newComment && <NewCommentPopover {...props.newComment} />}
-      {props.thread && <ThreadView {...props.thread} />}
+      {isOnOne && place(
+        <>
+          {props.newComment && <NewCommentPopover {...props.newComment} />}
+          {props.thread && <ThreadView {...props.thread} />}
+        </>,
+      )}
     </>
   )
   return (
@@ -558,6 +567,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
             }
           : undefined
       }
+      place={hasKinds ? (what) => <BesideTheLine ctx={ctx} store={store}>{what}</BesideTheLine> : undefined}
       onRetry={() => void store.refresh()}
       onFromWord={offersWord ? () => setFromWord(true) : undefined}
     />

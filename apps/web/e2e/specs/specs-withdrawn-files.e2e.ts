@@ -15,6 +15,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -223,7 +224,7 @@ test('the requirements that rest on it are asked about: still right, another sou
   await test.step('the Sources tab asks what is still open, and says it of the one that was looked at', async () => {
     await openDocument(page, team, target, 'requirements')
     await expect(page.locator('[data-workflow-phase="requirements"] [data-step-changed-sources="1"]')).toHaveText('1 source to check')
-    await page.locator('[data-side-panel-tab="sources"]').click()
+    await openPanel(page, 'sources')
     const source = (criterion: string) => page.locator('[data-sources-panel] li').filter({ has: page.locator(`[data-source-group="${criterion}"]`) }).locator('[data-source-withdrawn]')
     await expect(source('1.3')).toHaveAttribute('data-source-withdrawn', 'to_check')
     await expect(source('1.3')).toContainText(question)

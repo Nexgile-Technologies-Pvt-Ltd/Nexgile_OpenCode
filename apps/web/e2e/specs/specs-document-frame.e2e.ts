@@ -25,8 +25,9 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { signInNew } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
-import { approvedNotice, chooseMode, isInDocumentMenu, modesOffered } from './support/document-actions.ts'
+import { approvedNotice, chooseMode, inDocumentMenu, isInDocumentMenu, modesOffered } from './support/document-actions.ts'
 import { firstTextLine } from './support/measure.ts'
+import type { SideTab } from '../../src/specs/editor/side-panel-places.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, documentText, editorContent, lockDocument, offlineCopySaved, seedDocument, untilStored } from './support/spec-editor.ts'
@@ -39,7 +40,9 @@ const frame = (page: Page) => page.locator('[data-document-frame]')
 const tree = (page: Page) => page.locator('nav[data-frame-part="tree"]')
 const panel = (page: Page) => page.locator('.frame-panel')
 const scroller = (page: Page) => page.locator('[data-frame-scroll]')
-const tab = (page: Page, name: 'agent' | 'page') => page.locator(`[data-frame-tab="${name}"]`)
+const tab = (page: Page, name: SideTab) => page.locator(`[data-frame-tab="${name}"]`)
+/** The outline of the text, below the tree. */
+const openOutline = async (page: Page) => (await inDocumentMenu(page, '[data-bar-entry="outline"]')).click()
 const edge = (page: Page, part: 'tree' | 'panel') => page.locator(`[data-frame-separator="${part}"]`)
 const drawer = (page: Page) => page.locator('[data-agent-drawer]')
 const name = (page: Page) => page.locator('[data-document-name]')
@@ -122,7 +125,7 @@ test.describe('the page of a document', () => {
     expect(withAgent.text).toBe('Saved basket')
     expect(withAgent.top).toBeLessThan(160)
     expect(await width(page, 'tree')).toBe(206)
-    expect(await width(page, 'panel')).toBe(296)
+    expect(await width(page, 'panel')).toBe(360)
     if (browserName === 'chromium') expect(await shifts()).toBeLessThan(0.05)
     await expectNoSeriousViolations(page)
 
@@ -132,9 +135,11 @@ test.describe('the page of a document', () => {
     expect((await firstTextLine(page, '[data-spec-page]')).top).toBeLessThan(160)
 
     // Each part scrolls, and takes nothing with it
-    await page.locator('[data-frame-open="page"]').click()
+    await page.locator('[data-frame-open="connections"]').click()
+    await page.locator('[data-side-section="sources"]').waitFor()
+    await openOutline(page)
     await page.locator('[data-outline]').waitFor()
-    const parts = ['.frame-tree-body', '[data-frame-scroll]', '[data-frame-page]']
+    const parts = ['.frame-tree-body', '.frame-outline', '[data-frame-scroll]', '[data-frame-page="connections"]']
     const tops = () => page.evaluate((of) => [...of.map((one) => document.querySelector(one)!.scrollTop), document.querySelector('main')!.scrollTop, document.documentElement.scrollTop], parts)
     await page.setViewportSize({ width: 1440, height: 420 })
     const bar = await page.locator('.page-bar').boundingBox()
@@ -143,15 +148,15 @@ test.describe('the page of a document', () => {
       await page.locator(part).hover({ position: { x: 60, y: 60 } })
       await page.mouse.wheel(0, 90)
       await expect.poll(async () => (await tops())[n], { message: `${part} scrolls` }).toBeGreaterThan(0)
-      const [first, second, third, ...around] = await tops()
-      expect([first, second, third].filter((top, at) => at > n && top! > 0), `what ${part} took with it`).toEqual([])
-      expect(around, 'the page itself').toEqual([0, 0])
+      const all = await tops()
+      expect(all.slice(0, parts.length).filter((top, at) => at > n && top > 0), `what ${part} took with it`).toEqual([])
+      expect(all.slice(parts.length), 'the page itself').toEqual([0, 0])
     }
     // Down at the end of the text the wheel does not go on with the page
     await scroller(page).evaluate((element) => element.scrollTo(0, element.scrollHeight))
     await scroller(page).hover()
     await page.mouse.wheel(0, 400)
-    expect((await tops()).slice(3)).toEqual([0, 0])
+    expect((await tops()).slice(parts.length)).toEqual([0, 0])
     expect(await page.locator('.page-bar').boundingBox()).toEqual(bar)
     await expect(editorContent(page).getByText(criterion(12, 4))).toBeInViewport()
   })
@@ -178,7 +183,7 @@ test.describe('the page of a document', () => {
     expect(await width(page, 'tree')).toBe(400)
     await edge(page, 'panel').focus()
     await page.keyboard.press('ArrowLeft')
-    expect(await width(page, 'panel')).toBe(312)
+    expect(await width(page, 'panel')).toBe(376)
     // With the mouse: a drag that goes too far stops at the limit
     const drag = async (part: 'tree' | 'panel', by: number) => {
       const box = (await edge(page, part).boundingBox())!
@@ -194,8 +199,8 @@ test.describe('the page of a document', () => {
     expect((await page.locator('.frame-text').boundingBox())!.width).toBeGreaterThanOrEqual(480)
     expect(widest).toBe(640)
     await edge(page, 'panel').dblclick()
-    expect(await width(page, 'panel')).toBe(296)
-    await drag('panel', -104)
+    expect(await width(page, 'panel')).toBe(360)
+    await drag('panel', -40)
     expect(await width(page, 'panel')).toBe(400)
 
     // The next document: what is beside the text does not go away for a moment
@@ -256,15 +261,17 @@ test.describe('the page of a document', () => {
     await round('F6', ['tab agent', 'row of the tree', 'text', 'tab agent'])
     await round('Shift+F6', ['text', 'row of the tree', 'tab agent'])
     // The tabs as tabs: the arrows choose
-    await round('ArrowRight', ['tab page'])
+    await round('ArrowRight', ['tab comments'])
     await expect(drawer(page)).toHaveCount(0)
-    await round('ArrowRight', ['tab agent'])
+    await round('ArrowRight', ['tab connections', 'tab history', 'tab agent'])
     await expect(drawer(page)).toBeVisible()
-    await round('End', ['tab page'])
+    await round('End', ['tab history'])
+    await round('Home', ['tab agent'])
+    await round('ArrowLeft', ['tab history'])
     // Alt+J opens the agent with the focus in it, and gives both back
     await round('Alt+j', ['agent'])
-    await round('Escape', ['tab page'])
-    await expect(tab(page, 'page')).toHaveAttribute('aria-selected', 'true')
+    await round('Escape', ['tab history'])
+    await expect(tab(page, 'history')).toHaveAttribute('aria-selected', 'true')
     // The tree: the arrows go through it, Enter opens
     await round('F6', ['row of the tree'])
     await page.keyboard.press('ArrowDown')
@@ -278,11 +285,11 @@ test.describe('the page of a document', () => {
     await page.locator('[data-frame-open-tree]').press('Enter')
     await expect.poll(() => focused(page)).toBe('row of the tree')
     await round('Escape', ['open the tree'])
-    await page.locator('[data-frame-open="page"]').press('Enter')
-    await expect.poll(() => focused(page)).toBe('tab page')
-    await round('Escape', ['open page'])
+    await page.locator('[data-frame-open="history"]').press('Enter')
+    await expect.poll(() => focused(page)).toBe('tab history')
+    await round('Escape', ['open history'])
     await round('Alt+j', ['agent'])
-    await round('Escape', ['open page'])
+    await round('Escape', ['open history'])
     await expect(panel(page)).toBeHidden()
   })
 
@@ -321,16 +328,19 @@ test.describe('the page of a document', () => {
     await expect(panel(page)).toBeVisible()
     expect((await panel(page).boundingBox())!.width).toBe(390)
     await expect(page.locator('.frame-text')).toHaveAttribute('inert', '')
-    await tab(page, 'page').click()
-    await page.locator('[data-outline]').getByText('Requirement 9: Part 9 of the shop').scrollIntoViewIfNeeded()
-    await expectNoSeriousViolations(page)
+    for (const name of ['comments', 'connections', 'history'] as const) {
+      await tab(page, name).click()
+      expect(await sideways(page), name).toBeLessThanOrEqual(0)
+      await expectNoSeriousViolations(page)
+    }
     await page.locator('[data-frame-close-panel]').click()
     await expect(panel(page)).toBeHidden()
     await expect(page.locator('.frame-text')).not.toHaveAttribute('inert', '')
     // What leads to a place in the text uncovers it: a line of the outline
-    await page.locator('.frame-bar [data-frame-open]').click()
+    await openOutline(page)
+    await expect(tree(page)).toBeVisible()
     await page.locator('[data-outline]').getByText('Requirement 9: Part 9 of the shop').click()
-    await expect(panel(page)).toBeHidden()
+    await expect(tree(page)).toBeHidden()
     await expect(editorContent(page).getByRole('heading', { name: 'Requirement 9: Part 9 of the shop' })).toBeInViewport()
     await expect.poll(() => focused(page)).toBe('text')
     await page.locator('[data-frame-open-tree]').click()
@@ -359,7 +369,7 @@ test.describe('the page of a document', () => {
       await phone.locator('.frame-bar [data-frame-open]').tap()
       await expect(panel(phone)).toBeVisible()
       expect(await small()).toEqual([])
-      await tab(phone, 'page').tap()
+      for (const name of ['comments', 'connections', 'history'] as const) await tab(phone, name).tap()
       await tab(phone, 'agent').tap()
       await expect(drawer(phone)).toBeVisible()
       await phone.locator('[data-frame-close-panel]').tap()
@@ -398,7 +408,7 @@ test.describe('the page of a document', () => {
       body: { anchor: { type: 'quote', quote: { exact: criterion(17, 3) } }, body: 'Which orders are these?' },
     })
     await openShown(page, team, url('requirements', `?thread=${thread.id}`), ready(page))
-    await expect(tab(page, 'page')).toHaveAttribute('aria-selected', 'true')
+    await expect(tab(page, 'comments')).toHaveAttribute('aria-selected', 'true')
     await expect(page.locator('[data-side-panel-body="comments"]')).toContainText('Which orders are these?')
     await expect(editorContent(page).getByText(criterion(17, 3))).toBeInViewport()
     // The person did not choose that tab: the next document has the agent again
@@ -516,7 +526,6 @@ test.describe('the page of a document', () => {
     expect(await firstTextLine(victor, '[data-spec-page]')).toMatchObject({ text: 'Saved basket' })
     expect((await firstTextLine(victor, '[data-spec-page]')).top).toBeLessThan(160)
     await expect(editorContent(victor)).toHaveAttribute('contenteditable', 'false')
-    await tab(victor, 'page').click()
     expect(await modesOffered(victor)).not.toContain('editing')
     for (const size of [1440, 900, 390, 320]) {
       await victor.setViewportSize({ width: size, height: 800 })
@@ -529,7 +538,7 @@ test.describe('the page of a document', () => {
     await lockDocument(team, spec.documents.requirements!, 'approved')
     await page.setViewportSize({ width: 1440, height: 900 })
     await openShown(page, team, url(), ready(page))
-    await tab(page, 'page').click()
+    await tab(page, 'comments').click()
     await expect(approvedNotice(page)).toBeInViewport()
     await expect(page.locator('[data-frame-mode="suggesting"]')).toBeInViewport()
 
@@ -548,7 +557,7 @@ test.describe('the page of a document', () => {
     const { team, projectId, url, spec } = await shop(await specsTeam(browser, TEAM))
     await page.setViewportSize({ width: 1440, height: 900 })
     await openShown(page, team, url(), ready(page))
-    await tab(page, 'page').click()
+    await tab(page, 'connections').click()
 
     // A picture wider than the column: as wide as the text, and nothing scrolls sideways
     await caretAtEndOf(page, 'What the shop keeps of a basket.')
@@ -585,7 +594,7 @@ test.describe('the page of a document', () => {
     await expect(ready(second)).toBeVisible({ timeout: 30_000 })
     await expect(editorContent(second)).toContainText(criterion(12, 4))
     await expect(tree(second)).toBeHidden()
-    await expect(tab(second, 'page')).toHaveAttribute('aria-selected', 'true')
+    await expect(tab(second, 'connections')).toHaveAttribute('aria-selected', 'true')
     await caretAtEndOf(second, 'What the shop keeps of a basket.')
     await second.keyboard.type(' Typed in the second tab.')
     await expect(editorContent(page)).toContainText('Typed in the second tab.')
@@ -672,7 +681,7 @@ test.describe('the page of a document', () => {
       const file = await pdfFile(new Uint8Array(await page.pdf({ format: 'A4', printBackground: true })))
       return { sheets: file.pages.length, text: file.pages.map((sheet) => sheet.text).join(' ').replace(/\s+/g, ' ') }
     }
-    const around = [en('specs.frame.closeTree'), 'Card payment', 'Order confirmation', en('specs.frame.page'), en('specs.project.tabs.items'), en('specs.agent.chat.questionLabel'), en('specs.editor.toolbar.insert')]
+    const around = [en('specs.frame.closeTree'), 'Card payment', 'Order confirmation', ...(['comments', 'connections', 'history'] as const).map((name) => en(`specs.frame.${name}`)), en('specs.project.tabs.items'), en('specs.agent.chat.questionLabel'), en('specs.editor.toolbar.insert')]
     const check = async () => {
       const paper = await printed()
       expect(paper.sheets).toBeGreaterThan(2)
@@ -682,8 +691,9 @@ test.describe('the page of a document', () => {
       expect(around.filter((words) => paper.text.includes(words))).toEqual([])
     }
     await check()
-    // With the tab This page, which holds the outline and the tools
-    await tab(page, 'page').click()
+    // With another tab, and the outline below the tree
+    await tab(page, 'connections').click()
+    await openOutline(page)
     await expect(page.locator('[data-outline]')).toBeVisible()
     await check()
   })
@@ -704,11 +714,15 @@ test.describe('the page of a document', () => {
       await page.emulateMedia({ colorScheme })
       await openShown(page, team, url(), ready(page))
       await expect(frame(page)).toBeVisible()
-      await tab(page, 'page').click()
-      await expect(page.locator('[data-editor-sidebar]')).toBeVisible()
+      await expect(page.locator('[data-editor-sidebar]')).toHaveCount(0)
       await expect(page.locator('[data-phase-line]')).toBeVisible()
       expect(await isInDocumentMenu(page, '[data-download-spec]')).toBe(true)
       await expectNoSeriousViolations(page)
+      for (const name of ['comments', 'connections', 'history'] as const) {
+        await tab(page, name).click()
+        await expect(page.locator(`[data-frame-page="${name}"]`)).toBeVisible()
+        await expectNoSeriousViolations(page)
+      }
       await tab(page, 'agent').click()
       await expect(drawer(page)).toBeVisible()
       await expectNoSeriousViolations(page)

@@ -22,6 +22,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { caretAtEndOf, editorContent, seedDocument, selectText, untilStored } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const COMMENTER = 'commenter@links.test'
 const VIEWER = 'viewer@links.test'
@@ -41,7 +42,6 @@ const ready = (page: Page) => page.locator('[data-editor-ready="true"]')
 const picker = (page: Page) => page.locator('[data-link-picker]')
 const choice = (page: Page) => page.locator('[data-link-picker-repository]')
 const query = (page: Page) => page.locator('[data-link-picker-query]')
-const sideTab = (page: Page, id: string) => page.locator(`[data-side-panel-tab="${id}"]`)
 const linksPanel = (page: Page) => page.locator('[data-links-panel]')
 const badge = (page: Page, kind: string) => editorContent(page).locator(`[data-link-badge="${kind}"]`)
 const note = (page: Page) => page.locator('[data-missing-here]')
@@ -134,7 +134,7 @@ test('the picker: one repository as before; with two, a path of the second goes 
   await untilStored(team, doc.id, (md) => md.includes('Charged in [charges.ts](../../src/billing/charges.ts), not #[[file:acme-dev/nowhere//src/a.ts]].'), 'the own link and a repository that is not connected')
 
   // the Links tab: each link with its repository, the shop's own check, and the one that is not connected
-  await sideTab(page, 'design-docs.links').click()
+  await openPanel(page, 'design-docs.links')
   const links = linksPanel(page)
   await expect(links.locator('[data-link-row]')).toHaveCount(5, { timeout: 30_000 })
   await links.locator('[data-link-check-again]').click()
@@ -162,13 +162,13 @@ test('the picker: one repository as before; with two, a path of the second goes 
   const { 'src/checkout/cart.ts': cart, ...rest } = shopFiles()
   const moved = await fakeGithub.pushCommit(shop.fullName, { ...rest, 'src/checkout/basket.ts': cart! }, 'Rename the cart', { replace: true })
   expect((await fakeGithub.sendWebhook('push', undefined, { repo: shop.fullName })).status).toBeLessThan(300)
-  await sideTab(page, 'suggestions').click()
+  await openPanel(page, 'suggestions')
   const pending = page.locator('[data-suggestions-pending] > li')
   await expect(pending).toHaveCount(1, { timeout: 120_000 })
   await expect(pending.first()).toContainText(`${shop.fullName}//src/checkout/basket.ts`)
   await pending.first().locator('[data-suggestion-accept]').click()
   await untilStored(team, doc.id, (md) => md.includes(`The cart (#[[file:${shop.fullName}//src/checkout/basket.ts]]) holds the lines.`), 'the moved file')
-  await sideTab(page, 'design-docs.links').click()
+  await openPanel(page, 'design-docs.links')
   await expect(links.locator('[data-link-row="ok"]').filter({ hasText: 'src/checkout/basket.ts' })).toHaveCount(1, { timeout: 120_000 })
   await expect(links.locator(`[data-link-check-repository="${shop.fullName}"]`)).toContainText(moved.slice(0, 7))
 
@@ -265,7 +265,7 @@ test('links that are missing here: the Design page counts them; a Viewer reads t
 
   // the document: both accepted, the links name the shop and are found; the one that is nowhere stays missing
   await openShown(page, team, `${designPage(team, 'LE')}/shop`, ready(page))
-  await sideTab(page, 'suggestions').click()
+  await openPanel(page, 'suggestions')
   const pending = page.locator('[data-suggestions-pending] > li')
   await expect(pending).toHaveCount(2)
   await pending.first().screenshot({ path: test.info().outputPath('elsewhere-suggestion.png') })
