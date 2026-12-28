@@ -24,6 +24,7 @@ import { ApiError } from '../../http/errors.ts'
 import { diffBlocks, placeHunk, planSuggestions, textBlocks } from '../agent-jobs/block-diff.ts'
 import type { AgentJobRow } from '../agent-jobs/store.ts'
 import { findLiveProject, projectPeople } from '../authz.ts'
+import { cutText } from '../cut-text.ts'
 import { codeSource, conclusionSource, type SuggestedSources } from '../requirement-sources.ts'
 import { RULES, wordingKey } from '../rule-certainty.ts'
 import { correctRule, takeRuleOut, type RuleInText } from '../rule-checks/correction.ts'
@@ -83,10 +84,7 @@ export interface FindingsEnv {
   evidenceOn: (who: { orgId: string; userId: string }) => boolean
 }
 
-export const cutText = (text: string, max: number) => {
-  const chars = Array.from(text)
-  return chars.length <= max ? text : `${chars.slice(0, max - 1).join('')}…`
-}
+export { cutText }
 const mask = (text: string) => cutText(redactSecretsInText(text), FEATURE_RULE_LIMITS.ruleChars)
 
 /** Lines that stand in the place of a rule's evidence: once a person says so, the rule rests on them. */

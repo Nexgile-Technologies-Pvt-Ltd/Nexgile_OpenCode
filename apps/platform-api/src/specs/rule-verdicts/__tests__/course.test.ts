@@ -57,6 +57,11 @@ describe('after a writer', () => {
 
 describe('after a person', () => {
   const asked = row({ state: 'person', reason: 'rounds', placeError: 'forbidden', text: SECOND, wordingKey: wordingKey(SECOND), versions: [{ ...version(FIRST), verdict: 'wrong' }, { ...version(SECOND), verdict: 'not_whole' }] })
+  test('a word of the rule was exchanged since: the first words are still the rule as it stands, and nothing goes back', () => {
+    const now = wordingKey(FIRST.toUpperCase().concat(' now'))
+    expect(withDecision({ ...asked, beforeKey: now }, 0, 'u', AT)).toMatchObject({ state: 'decided', wordingKey: now, toPlace: null })
+    expect(withDecision({ ...asked, beforeKey: now }, 1, 'u', AT)).toMatchObject({ wordingKey: wordingKey(SECOND), toPlace: 'suggestion' })
+  })
   test('the first words stay where they are, any other go into the document', () => {
     expect(withDecision(asked, 0, 'u', AT)).toMatchObject({ state: 'decided', text: FIRST, wordingKey: wordingKey(FIRST), verdict: 'wrong', toPlace: null, decidedBy: 'u', decidedAt: AT })
     expect(withDecision(asked, 1, 'u', AT)).toMatchObject({ state: 'decided', text: SECOND, verdict: 'not_whole', toPlace: 'suggestion', placeError: null })
