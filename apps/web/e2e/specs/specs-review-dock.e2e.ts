@@ -24,7 +24,7 @@ import { answerPlayer } from './support/answer-progress.ts'
 import { agentAtWork, aShop, nineChanges, waitingIn, type Shop } from './support/changed-documents.ts'
 import { openPanel } from './support/side-panel.ts'
 import { editorMarkdown, p95, seedDocuments, selectText } from './support/spec-editor.ts'
-import { clientOf, expect, openShown, reloadShown, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, documentCalled, expect, openShown, reloadShown, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const BEN = 'member@acme.test'
@@ -593,7 +593,7 @@ test('LIV-5: who may not decide sees the changes and who can; a server that refu
   await open(owner, team, shop, 'merge')
   await expect(counter(owner)).toHaveText('1 of 2 changes', { timeout: 30_000 })
   await accept(owner).click()
-  const dialog = owner.getByRole('dialog', { name: /Accept in the approved requirements\.md\?/ })
+  const dialog = owner.getByRole('dialog', { name: en('specs.suggestions.dock.reopenTitle', { file: documentCalled('requirements') }) })
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(accept(owner)).toBeFocused()

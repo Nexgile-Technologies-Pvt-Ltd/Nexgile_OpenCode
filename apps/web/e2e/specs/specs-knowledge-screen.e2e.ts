@@ -5,8 +5,9 @@
  *   and finds a sentence of it. The address shows the same after a reload and in a second tab.
  */
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { connectModel } from './support/connect-model.ts'
 import { dragOnto } from './support/drag.ts'
-import { GONE_FILE, openStart } from './support/knowledge-page.ts'
+import { GONE_FILE } from './support/knowledge-page.ts'
 import { aboutOf, barAction, barTitle, DESK, dialogOf, expectLines, fileOf, folderPageOf, homeOf, knowledgeShop, md, READ_MS, rowAction, rowOf, stripOf } from './support/knowledge-shop.ts'
 import { showTab } from './support/side-panel.ts'
 import { expect, openShown, reloadShown, test } from './support/specs-fixtures.ts'
@@ -60,13 +61,16 @@ test('five files are added, read, opened, moved in three ways, and found by a se
   })
 
   await test.step('what is asked beside a file is about it, and beside no file about all of Knowledge', async () => {
+    // the box is there once a model is connected
+    await connectModel(team)
+    await reloadShown(page, team, fileOf(page))
     const about = page.locator('[data-agent-chip-label]')
     await showTab(page, 'agent')
     await expect(about).toHaveText(await barTitle(page).innerText())
     await rowOf(page, 'Cy.md').getByRole('link').click()
     await expect(about).toHaveText('Cy.md')
     await expect(page.locator('[data-agent-chip]')).toHaveAttribute('data-agent-chip', 'knowledgeFile')
-    await openStart(page)
+    await page.getByRole('link', { name: 'Knowledge', exact: true }).click()
     await expect(about).toHaveText('Knowledge')
     await page.goBack()
     await expect(about).toHaveText('Cy.md')
