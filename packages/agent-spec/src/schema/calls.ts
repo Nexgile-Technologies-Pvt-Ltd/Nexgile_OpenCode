@@ -112,21 +112,36 @@ export const PromptReadCallSchema = z.strictObject({
 export const ASKED_BACK = ['agent', 'person', 'nobody'] as const
 export type AskedBackBy = (typeof ASKED_BACK)[number]
 
+const askedSkill = {
+  skill: name.describe('The id of one skill on the card of the other agent.'),
+  digest: Sha256Schema.describe('The digest of what the card says about the agent and about this skill. When one of them changes, the skill is refused until somebody has looked.'),
+  message: TemplateSchema.describe('What the other agent is told: "Where is shipment ${input.shipment}?".').optional(),
+  data: z.record(name, JsonSchema).describe('Values that go along with the text, for an agent that takes data: { shipment: "${input.shipment}" }.').optional(),
+}
+const isTold = (value: { message?: unknown; data?: unknown }, ctx: z.RefinementCtx): void => {
+  if (value.message === undefined && value.data === undefined) ctx.addIssue({ code: 'custom', message: 'Say what the other agent is told: "message", or "data" for an agent that takes data.', path: ['message'] })
+}
+
 /** A skill of an agent of another platform (docs/agents/other-agents.md). Its protocol has no field for the skill, so what is wanted stands in the text or in the data. */
-export const SkillCallSchema = z
+export const SkillReadCallSchema = z
   .strictObject({
-    skill: name.describe('The id of one skill on the card of the other agent.'),
-    digest: Sha256Schema.describe('The digest of what the card says about the agent and about this skill. When one of them changes, the skill is refused until somebody has looked.'),
-    message: TemplateSchema.describe('What the other agent is told: "Where is shipment ${input.shipment}?".').optional(),
-    data: z.record(name, JsonSchema).describe('Values that go along with the text, for an agent that takes data: { shipment: "${input.shipment}" }.').optional(),
+    ...askedSkill,
     asks_back: z
       .enum(ASKED_BACK)
       .describe('Who answers when the other agent asks something back. "agent", when nothing is written: the agent that has asked it. In a step of a workflow, where no agent asks, a person does. "person": always a person. "nobody": the task is given up.')
       .optional(),
   })
-  .superRefine((value, ctx) => {
-    if (value.message === undefined && value.data === undefined) ctx.addIssue({ code: 'custom', message: 'Say what the other agent is told: "message", or "data" for an agent that takes data.', path: ['message'] })
+  .superRefine(isTold)
+/** What changes something was approved as it is. So no agent adds words of its own to it. */
+export const SkillActionCallSchema = z
+  .strictObject({
+    ...askedSkill,
+    asks_back: z
+      .enum(['person', 'nobody'])
+      .describe('Who answers when the other agent asks something back. "person", when nothing is written. "nobody": the task is given up. No agent of the package answers for an action, because nobody would have approved its words.')
+      .optional(),
   })
+  .superRefine(isTold)
 
 export const FunctionCallSchema = z.strictObject({
   function: name.describe('The name of the function in the action worker.'),
@@ -243,14 +258,14 @@ export const AppReadCallSchema = z.strictObject({
 export const AppActionCallSchema = z.strictObject(appCall)
 
 export const ReadCallSchema = z
-  .union([HttpReadCallSchema, ToolCallSchema, ResourceReadCallSchema, PromptReadCallSchema, SkillCallSchema, TableReadCallSchema, QueryReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, FunctionCallSchema, AppReadCallSchema], {
+  .union([HttpReadCallSchema, ToolCallSchema, ResourceReadCallSchema, PromptReadCallSchema, SkillReadCallSchema, TableReadCallSchema, QueryReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, FunctionCallSchema, AppReadCallSchema], {
     error: 'Say how the system is read: "method" and "path", "tool" and "digest", "resource", "prompt" and "digest", "skill" and "digest" of another agent, "table" with "columns", "query", "search", "facts", "function" and "version", or "action" and "version" of a ready connection.',
   })
   .meta({ id: 'ReadCall' })
 export type ReadCall = z.infer<typeof ReadCallSchema>
 
 export const ActionCallSchema = z
-  .union([HttpActionCallSchema, ToolCallSchema, SkillCallSchema, RecordActionCallSchema, FunctionCallSchema, AppActionCallSchema], {
+  .union([HttpActionCallSchema, ToolCallSchema, SkillActionCallSchema, RecordActionCallSchema, FunctionCallSchema, AppActionCallSchema], {
     error: 'Say how the system is called: "method" and "path", "tool" and "digest", "skill" and "digest" of another agent, "table" with "change" and "values", "function" and "version", or "action" and "version" of a ready connection.',
   })
   .meta({ id: 'ActionCall' })

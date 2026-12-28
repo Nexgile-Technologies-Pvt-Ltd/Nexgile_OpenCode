@@ -1,3 +1,4 @@
+import type { ContentShape } from './content.ts'
 import type { ApprovedVersion, FoundDocument } from './documents.ts'
 import type { Json, JsonObject, Time } from './json.ts'
 
@@ -47,6 +48,11 @@ export interface ToolCall {
    * end later. Without it, this call is the only chance. An action always waits: the ledger does it.
    */
   mayWait?: true
+  /**
+   * What must not leave to this system is not in `input` and `answers`: signs such as `[name 1 kfzqt]` stand in its place. The connector puts the
+   * values back wherever the system says one of these signs, so that the answer is right.
+   */
+  hidden?: ReadonlyArray<{ sign: string; value: string }>
   /** Headers from the start of the run, for a connection whose settings take them. The connector sends those that its settings name, and no other one. */
   passOn?: Readonly<Record<string, string>>
   /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
@@ -110,8 +116,14 @@ export interface Exchange {
   task: string | null
   sent: { text: string | null; data: JsonObject | null }
   /** Null while it is at work. `state`: a word of the protocol, such as "completed". `files`: their names. */
-  said: { state: string; text: string | null; data: Json[]; files: string[] } | null
+  said: { state: string; text: string | null; data: Json[]; files: string[]; marks?: ExchangeMark[] } | null
 }
+/**
+ * Words with which another agent may want more than it gets: `wants_secret`, a password or a key; `speaks_of_approval`, that somebody has approved
+ * something. Neither does anything here, and what the run changes next waits for a person.
+ */
+export const EXCHANGE_MARKS = ['wants_secret', 'speaks_of_approval'] as const
+export type ExchangeMark = (typeof EXCHANGE_MARKS)[number]
 
 /** What is known after a call. There is no fifth way: a connector that cannot tell answers `not_known`. */
 export type ToolOutcome = (
@@ -142,9 +154,9 @@ export type ToolOutcome = (
    * The call left and no clear answer came: a timeout, a closed connection, a 502 or 504. It may have happened.
    *
    * `waitsFor`, for the code `AT_WORK`: the system has taken the work and will be done later. Then the run gets the signal
-   * `workerSignal(<waitsFor>)`, and the same call gets the end.
+   * a signal for it, and the same call gets the end. At `waitsUntil`, the task is given up.
    */
-  | { kind: 'not_known'; code: string; message: string; asks?: AskedBack; waitsFor?: string }
+  | { kind: 'not_known'; code: string; message: string; asks?: AskedBack; waitsFor?: string; waitsUntil?: Time }
 ) & {
   /** Only from an agent of another platform. */
   exchange?: Exchange
@@ -182,13 +194,12 @@ export type FoundWrite =
   | { kind: 'refused'; code: string; message: string; asks?: AskedBack; exchange?: Exchange }
   /** Not now. It may still be on its way, and somebody may have taken the number away, so this alone does not prove that nothing happened. */
   | { kind: 'not_found' }
-  /** `waitsFor`: as in the answer to the write. */
-  | { kind: 'not_known'; code: string; message: string; waitsFor?: string; exchange?: Exchange }
+  /** `waitsFor`, `waitsUntil`: as in the answer to the write. */
+  | { kind: 'not_known'; code: string; message: string; waitsFor?: string; waitsUntil?: Time; exchange?: Exchange }
 
 /**
  * The way to one kind of business system: HTTP (GTW-5), MCP (GTW-6), SQL (KDL-1), SharePoint (KDL-2), ServiceNow (KDL-3), an agent of another
- * platform (OPN-3). Only the gateway
- * calls it. It gets its secrets handed in when it is made, and hides them from every outcome.
+ * platform (OPN-3). Only the gateway calls it. It gets its secrets handed in when it is made, and hides them from every outcome.
  *
  * A failure is an outcome. Both methods reject only for a mistake of our code, such as an `operation` that this connector cannot read.
  * `connectorTests` of `../testing` holds a connector to it.
@@ -196,6 +207,12 @@ export type FoundWrite =
 export interface ToolConnector {
   /** `http`, `mcp`, `a2a`, `sql`, `sharepoint`, `servicenow`: what `connections.yaml` names. */
   readonly kind: string
+
+  /**
+   * What this connection is not told, whatever the rules of the area let through (`ToolCall.hidden`). Left out: an agent of another platform
+   * is told what the area tells a model, and any other system everything that the gateway lets leave.
+   */
+  readonly hides?: readonly ContentShape[]
 
   /**
    * Reads. It must not change anything in the system.

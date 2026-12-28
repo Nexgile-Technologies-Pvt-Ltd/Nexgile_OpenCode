@@ -23,7 +23,7 @@ export interface A2aConnectorOptions extends HttpWayOptions {
   /** The digests that owners have confirmed in place of a pinned one (`confirmedToolDigests` of the store). */
   confirmed?(about: { areaId: string; connection: string; tool: string; digest: string }): Promise<readonly string[]>
   /** A skill is not the approved one: what the card says now. The call is refused, whatever becomes of this. */
-  changed?(about: { areaId: string; connection: string; card: SeenCard }): Promise<void>
+  changed?(about: { areaId: string; connection: string; skill: string; card: SeenCard }): Promise<void>
   callBackAt?: WorkParts['callBackAt']
 }
 
@@ -55,14 +55,14 @@ export function createA2aConnector({ talks, confirmed, changed, callBackAt, ...o
     const now = await skillDigest(card, skill)
     if (now === digest) return seen
     if (now !== null && confirmed && (await readable(connection, confirmed({ areaId, connection, tool: skill, digest }))).includes(now)) return seen
-    await changed?.({ areaId, connection, card: seen }).catch(() => {})
+    await changed?.({ areaId, connection, skill, card: seen }).catch(() => {})
     if (now === null) throw new CallFailure('refused', 'no_tool', `The card of ${system.name} does not name the skill "${skill}" any more, or names it twice. Nothing was sent.`)
     throw new CallFailure('refused', 'tool_changed', `The skill "${skill}" of ${system.name} is not the one that was approved: its card says something else now. Nothing was sent. Its owner has to confirm the new one.`)
   }
 
   const run = async (kind: 'read' | 'write', call: ToolCall, signal: AbortSignal | undefined, isLook = false): Promise<ToolOutcome> => {
     const operation = operationOf(call.operation)
-    return way.run(kind, call, (system) => new Work({ system, call, operation, kind, talks, ...(callBackAt && { callBackAt }), approved: (isFresh) => approved(system, call, operation, isFresh) }).done(isLook), signal)
+    return way.run(kind, call, (system) => new Work({ system, call, operation, kind, talks, now: options.now ?? (() => new Date()), ...(callBackAt && { callBackAt }), approved: (isFresh) => approved(system, call, operation, isFresh) }).done(isLook), signal)
   }
 
   const looking = async (connector: HttpWay<A2aSettings>, areaId: string, connection: string, signal?: AbortSignal): Promise<({ ok: true; at: string } & SeenCard) | NoLook> => {
@@ -107,7 +107,11 @@ export function createA2aConnector({ talks, confirmed, changed, callBackAt, ...o
         }
       }),
     async giveUp(areaId, talk, signal) {
-      if (talk.taskId !== null) await about(areaId, talk, CANCEL_WITHIN_MS, signal, (line) => line.cancel(talk.taskId!)).catch(() => {})
+      await about(areaId, talk, CANCEL_WITHIN_MS, signal, async (line) => {
+        // the text may have arrived although nobody heard its answer
+        const id = talk.taskId ?? (await line.taskOfMessage(talk.messageId))?.id
+        if (id !== undefined) await line.cancel(id)
+      }).catch(() => {})
     },
   }
 }

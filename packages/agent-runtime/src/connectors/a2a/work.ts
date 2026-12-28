@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { fillFromInput } from '@nexgile/agent-spec/expr'
-import { KeyPlaceSchema, SkillCallSchema } from '@nexgile/agent-spec/schema'
+import { KeyPlaceSchema, SkillReadCallSchema } from '@nexgile/agent-spec/schema'
 import { type AskedBack, ASKS_BACK, AT_WORK, type Exchange, type Json, type JsonObject, TOO_MANY_CALLS, type ToolCall, type ToolOutcome } from '../../contracts/index.ts'
 import { inWords } from '../deadline.ts'
 import { CallFailure, outcomeOf } from '../failure.ts'
@@ -10,7 +10,7 @@ import { type OpenSystem, saidBy } from '../http/index.ts'
 import { isObject } from '../mcp/wire.ts'
 import { numbersFor } from '../numbers.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
-import { dataIn, outputOf, partsOf, type Said, textIn, wantsSecret } from './answer.ts'
+import { dataIn, outputOf, partsOf, type Said, speaksOfApproval, textIn, wantsSecret, withHidden } from './answer.ts'
 import { type Talk as KeptTalk, type TalkAddress, type TalkBook, waitOf } from './book.ts'
 import { addressOf, type SeenCard } from './cards.ts'
 import { checkedAddress, Line, NOT_SUPPORTED, TASK_GONE } from './line.ts'
@@ -20,7 +20,7 @@ import { type A2aSettings, USUAL_DAYS, USUAL_SECONDS } from './settings.ts'
 /** No text of this work has ever left. */
 export const NO_TALK = 'no_talk'
 
-const WriteOperationSchema = z.strictObject({ ...SkillCallSchema.shape, key_sent_as: KeyPlaceSchema.optional() })
+const WriteOperationSchema = z.strictObject({ ...SkillReadCallSchema.shape, key_sent_as: KeyPlaceSchema.optional() })
 export type Operation = z.infer<typeof WriteOperationSchema>
 export function operationOf(operation: JsonObject): Operation {
   const result = WriteOperationSchema.safeParse(operation)
@@ -50,6 +50,7 @@ export interface WorkParts {
   /** Where the other agent tells that a task has gone on. Null: nobody can reach this program from outside. */
   callBackAt?(areaId: string, talkId: string): string | null
   approved(isFresh: boolean): Promise<SeenCard>
+  now(): Date
 }
 
 /** One call of the gateway: what it says, whom it waits for, and what it makes of the end. */
@@ -101,8 +102,8 @@ export class Work {
     const id = randomUUID()
     const back = this.callBack(id, card.canCallBack)
     const talk: KeptTalk = {
-      id, connection: call.connection, skill: operation.skill, agent: card.name, runId: call.from?.runId ?? '', work: this.isKept ? workOf(call) : '', state: 'sending', turn: 1, messageId: randomUUID(), taskId: null, contextId: null, address,
-      endsAt: new Date(Date.now() + (settings.days ?? USUAL_DAYS) * 86_400_000),
+      id, connection: call.connection, skill: operation.skill, agent: card.name, runId: call.from?.runId ?? '', work: this.isKept ? workOf(call) : '', state: 'sending', turn: 1, messageId: randomUUID(), taskId: null, contextId: null, isGivenUp: false, address,
+      endsAt: new Date(this.parts.now().getTime() + (settings.days ?? USUAL_DAYS) * 86_400_000),
     }
     if (this.isKept) {
       const begun = await talks.begin(call.areaId, { ...talk, callBackDigest: back && digestOfToken(back.token), isWrite: kind === 'write' })
@@ -201,6 +202,10 @@ export class Work {
     const sent = this.sentAgain(talk)
     const line = new Line(system, checkedAddress(talk.address, system))
     if (talk.state === 'at_work') return this.waits(talk, sent)
+    if (talk.isGivenUp && talk.state === 'over') {
+      const days = system.settings.days ?? USUAL_DAYS
+      return this.with(talk, sent, { kind: kind === 'read' ? 'refused' : 'not_known', code: 'took_too_long', message: `${system.name} was not done after ${days} ${days === 1 ? 'day' : 'days'}, the longest time that the connection waits. The task was given up.` })
+    }
     if (talk.state === 'sending') {
       const found = await this.found(talk, line)
       if (found) return this.followed(talk, sent, line, { task: found })
@@ -241,7 +246,7 @@ export class Work {
     const { system, call, talks } = this.parts
     if ('message' in first) {
       if (this.isKept) await talks.became(call.areaId, talk, { state: 'over', taskId: null, contextId: first.message.contextId })
-      return this.finished(talk, sent, line, first, 'completed')
+      return this.finished(talk, sent, line, this.heard(first), 'completed')
     }
     let { task } = first
     const known: KeptTalk = { ...talk, taskId: task.id, contextId: task.contextId }
@@ -270,10 +275,16 @@ export class Work {
       return this.with(talk, sent, { kind: 'not_known', code: 'timeout', message: `${system.name} was not done in time, and nothing here can wait for it. The task was given up.` })
     }
     if (talk.state !== 'at_work') await talks.became(call.areaId, talk, { state: 'at_work', taskId: talk.taskId, contextId: talk.contextId, lookInMs: LOOK_IN_MS })
-    return this.with(talk, sent, { kind: 'not_known', code: AT_WORK, message: `${system.name} works on it. The run goes on when it is done.`, waitsFor: waitOf(talk) })
+    return this.with(talk, sent, { kind: 'not_known', code: AT_WORK, message: `${system.name} works on it. The run goes on when it is done.`, waitsFor: waitOf(talk), waitsUntil: talk.endsAt.toISOString() })
   }
 
-  private async ended(talk: KeptTalk, sent: Exchange['sent'], line: Line, task: Task): Promise<ToolOutcome> {
+  /** With the values that were not told to it. */
+  private heard<S extends Said>(said: S): S {
+    return withHidden(said, this.parts.call.hidden ?? []) as S
+  }
+
+  private async ended(talk: KeptTalk, sent: Exchange['sent'], line: Line, raw: Task): Promise<ToolOutcome> {
+    const { task } = this.heard({ task: raw })
     const { system: { name }, kind } = this.parts
     if (task.state === 'completed') return this.finished(talk, sent, line, { task }, task.state)
     const words = saidBy({ message: textIn(task.said?.parts ?? []) }, [])
@@ -285,7 +296,8 @@ export class Work {
   }
 
   /** It wants something first: an answer, or that somebody signs in. */
-  private async asked(talk: KeptTalk, sent: Exchange['sent'], task: Task): Promise<ToolOutcome> {
+  private async asked(talk: KeptTalk, sent: Exchange['sent'], raw: Task): Promise<ToolOutcome> {
+    const { task } = this.heard({ task: raw })
     const { system: { name }, call, operation, talks } = this.parts
     const parts = partsOf({ task: { ...task, artifacts: [] } })
     const text = [textIn(parts), ...dataIn(parts).map((one) => JSON.stringify(one))].filter((one) => one !== '').join('\n')
@@ -311,7 +323,7 @@ export class Work {
       const { output: made, files, notes } = await outputOf(partsOf(said), line.file)
       const { value, notes: aboutNumbers } = numbersFor(schema, made)
       const output = kind === 'write' && schema === null ? null : fitted(schema, value, name)
-      return this.with(talk, sent, { kind: 'done', output, at: new Date().toISOString(), version: null, more: false, notes: [...notes, ...aboutNumbers], ...(files.length > 0 && { files }) }, { ...about, data: schema === null ? about.data : namedData(output) })
+      return this.with(talk, sent, { kind: 'done', output, at: this.parts.now().toISOString(), version: null, more: false, notes: [...notes, ...aboutNumbers], ...(files.length > 0 && { files }) }, { ...about, data: schema === null ? about.data : namedData(output) })
     } catch (error) {
       if (!(error instanceof CallFailure)) throw error
       return this.with(talk, sent, outcomeOf(error, kind), { ...about, data: [] })
@@ -355,5 +367,8 @@ function namedData(output: Json): Json[] {
 
 function saidIn(said: Said, state: string = 'task' in said ? said.task.state : 'completed'): NonNullable<Exchange['said']> {
   const parts = partsOf(said)
-  return { state, text: textIn(parts) || null, data: dataIn(parts), files: parts.flatMap(({ raw, url, name }) => (raw === undefined && url === undefined ? [] : [name ?? 'file'])) }
+  const [text, data] = [textIn(parts), dataIn(parts)]
+  const all = [text, ...data.map((one) => JSON.stringify(one))].join('\n')
+  const marks = [...(wantsSecret(all) ? ['wants_secret' as const] : []), ...(speaksOfApproval(all) ? ['speaks_of_approval' as const] : [])]
+  return { state, text: text || null, data, ...(marks.length > 0 && { marks }), files: parts.flatMap(({ raw, url, name }) => (raw === undefined && url === undefined ? [] : [name ?? 'file'])) }
 }

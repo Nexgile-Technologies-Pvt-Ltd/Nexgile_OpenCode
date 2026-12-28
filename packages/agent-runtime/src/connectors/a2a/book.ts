@@ -32,6 +32,8 @@ export interface Talk {
   address: TalkAddress
   /** After this the task is given up. */
   endsAt: Date
+  /** We do not wait for it any more: it took too long, or its run is over. */
+  isGivenUp: boolean
 }
 export type NewTalk = Pick<Talk, 'id' | 'connection' | 'skill' | 'agent' | 'runId' | 'work' | 'messageId' | 'address' | 'endsAt'> & {
   /** By which a call of the other agent is known. Null: it does not call. */

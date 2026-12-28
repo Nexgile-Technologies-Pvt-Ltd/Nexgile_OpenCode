@@ -425,11 +425,10 @@
             "asks_back": {
               "type": "string",
               "enum": [
-                "agent",
                 "person",
                 "nobody"
               ],
-              "description": "Who answers when the other agent asks something back. \"agent\", when nothing is written: the agent that has asked it. In a step of a workflow, where no agent asks, a person does. \"person\": always a person. \"nobody\": the task is given up."
+              "description": "Who answers when the other agent asks something back. \"person\", when nothing is written. \"nobody\": the task is given up. No agent of the package answers for an action, because nobody would have approved its words."
             }
           },
           "required": [

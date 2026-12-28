@@ -19,6 +19,7 @@ import { createHash } from 'node:crypto'
 import type { Validator } from '@earendil-works/pi-schema'
 import { fitData } from '@nexgile/agent-spec/schema'
 import {
+  type ActionRequest,
   type Actor,
   type ContentAllowed,
   type ContentRequest,
@@ -35,6 +36,7 @@ import {
   type ToolRef,
   type ContentAbout,
 } from '../contracts/index.ts'
+import { ANSWERS_QUESTION, questionIn } from '../connectors/a2a/answered-by.ts'
 import { type Decided, repeats } from '../knowledge/compare.ts'
 import { isPassedOnInside } from '../observations/passed-on.ts'
 import { compileSchema, readAnswer, schemaErrors } from './answer.ts'
@@ -566,7 +568,7 @@ class AgentStep {
     this.tools.set(tool.name, { ...tool, check: compileSchema(tool.input) })
   }
 
-  private gatewayTool({ ref, name, description, input, documents, title }: StepTool): Omit<Offered, 'check'> {
+  private gatewayTool({ ref, name, description, input, documents, title, answersQuestions }: StepTool): Omit<Offered, 'check'> {
     const { reader } = this.request
     return {
       ref,
@@ -583,7 +585,10 @@ class AgentStep {
           this.ending ??= NOT_WANTED
           return { kind: 'told', text: 'The person who asked has stopped the answer. Nothing happened.', isError: true, receipt: null, ms: 0 }
         }
-        const outcome = await this.callGateway(ref, requestKey, given, observationIds, {
+        const { [ANSWERS_QUESTION]: answer, ...rest } = given
+        const answersQuestion = answersQuestions ? questionIn(answer) : undefined
+        const outcome = await this.callGateway(ref, requestKey, answersQuestions ? rest : given, observationIds, {
+          ...(answersQuestion && { answersQuestion }),
           keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null),
           ...(reader && { onApproval: (id, state) => reader.tell({ type: 'approval', ...which, id, state }) }),
         })
@@ -593,10 +598,10 @@ class AgentStep {
     }
   }
 
-  private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], more: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'onApproval'>): Promise<ToolOutcome> {
+  private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], { answersQuestion, ...more }: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'onApproval'> & Partial<Pick<ActionRequest, 'answersQuestion'>>): Promise<ToolOutcome> {
     const { ctx, gateway, stops } = this.services
     const { agent, scope, workflowId, forPerson, until, calledBy, about, seenBy } = this.request
-    return callTool({ ctx, gateway, stops, workflowId, until, ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }) } })
+    return callTool({ ctx, gateway, stops, workflowId, until, ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }) } })
   }
 
   private ruleTool(rule: StepRule): Omit<Offered, 'check'> {

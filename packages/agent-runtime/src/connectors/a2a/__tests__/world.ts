@@ -15,7 +15,7 @@ export class MemoryBook implements TalkBook {
   async begin(_area: string, talk: NewTalk): Promise<{ talk: Talk; isNew: boolean }> {
     const there = this.talks.find((one) => one.work === talk.work)
     if (there) return { talk: structuredClone(there), isNew: false }
-    const row = { ...talk, state: 'sending' as const, turn: 1, taskId: null, contextId: null }
+    const row = { ...talk, state: 'sending' as const, turn: 1, taskId: null, contextId: null, isGivenUp: false }
     this.talks.push(row)
     return { talk: structuredClone(row), isNew: true }
   }

@@ -4,7 +4,8 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskedBack, type ContentAbout, type ContentAnswer, type FoundDocument, type FoundWrite, type Json, type JsonObject, NotNow, type RunScope, TOO_MANY_CALLS, type ToolCall, type ToolConnector, type ToolOutcome } from '../contracts/index.ts'
+import { type AnsweredBack, type ApprovedVersion, type AskedBack, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Json, type JsonObject, NotNow, placeOfFile, type RunScope, TOO_MANY_CALLS, type ToolCall, type ToolConnector, type ToolOutcome } from '../contracts/index.ts'
+import { signsIn } from '../content-checks/signs.ts'
 import { NoRoom } from '../engine/large.ts'
 import { type Evidence, untilItAnswers } from '../ledger/index.ts'
 import { SETTINGS_AWAY } from '../connectors/failure.ts'
@@ -45,8 +46,16 @@ export interface Asking {
   about?: ContentAbout
   signal: AbortSignal
   note(answer: ContentAnswer): Promise<void>
+  /** What was hidden before a call left, beside what the rules of the area say. */
+  noteTold?(answer: ContentAnswer): Promise<void>
+  /** Writes down what was said to an agent of another platform and what it said. `connection`: as the package calls it. */
+  exchanged?(connection: string, exchange: Exchange): Promise<void>
   /** Only of the call itself, and of no check beside it. */
   back?: Back
+  /** The same: the run can wait for days until the system is done. */
+  mayWait?: true
+  /** As in `ActionRequest`. */
+  retries?: number
 }
 
 /** For a system that can ask something back before it does the work. */
@@ -57,12 +66,16 @@ export interface Back {
   isAskedAnew?: true
   /** Keeps the next question, so that a person gets it. Gives the words why nobody can be asked, or null. */
   keep(asks: AskedBack): Promise<string | null>
+  /** What stands behind the question, for an agent that answers it by itself. */
+  wordsFor?(asks: AskedBack): string
 }
 
 /** What the call of an action needs beside what the package says. */
 type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion'>
 type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
-type Parts = Pick<GatewayParts, 'aroundCalls' | 'clock' | 'connectors' | 'content' | 'log' | 'signIns' | 'trySystems' | 'uses'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
+/** What the read of a check can show. */
+type CheckEvidence = Exclude<Evidence, { saw: 'at_work' }>
+type Parts = Pick<GatewayParts, 'aroundCalls' | 'cameAlong' | 'clock' | 'connectors' | 'content' | 'log' | 'signIns' | 'trySystems' | 'uses'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
 
 export class Systems {
   constructor(private readonly parts: Parts) {}
@@ -137,6 +150,7 @@ export class Systems {
       return { kind: 'not_sent', code: SETTINGS_AWAY, message: `The settings of the connection "${tool.connection.name}" cannot be read at the moment.` }
     })
     if (outcome.kind === 'done') return { saw: 'said_done', output: await this.answerOf(asking, tool, outcome.output), notes: wordsFrom(outcome.notes) }
+    if (outcome.kind === 'not_known' && outcome.waitsFor !== undefined) return atWork(outcome.waitsFor, outcome.waitsUntil)
     // nobody hears this question again when it gets lost here
     const said = { code: outcome.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(asking, outcome)) }
     return outcome.kind === 'not_known' ? { saw: 'unclear', ...said } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: BY_SYSTEM } : { notArrived: true as const }), ...(outcome.ofAttempt && { ofAttempt: true as const }) }
@@ -152,8 +166,15 @@ export class Systems {
     const way = await this.wayTo(asking, tool, { ...call, timeoutMs: READ_WITHIN_MS })
     if ('code' in way || !way.connector.findWrite) return null
     const { connector } = way
-    const found = await this.inTime<FoundWrite | null>(asking, tool, way.call, () => connector.findWrite!(way.call, asking.signal))
+    const told = await this.told(asking, connector, way.call)
+    if ('code' in told) return null
+    const found = await this.inTime<FoundWrite | null>(asking, tool, way.call, () => connector.findWrite!(told, asking.signal))
+    if (found && 'exchange' in found) await this.exchanged(asking, tool, found.exchange)
+    if (found?.kind === 'not_known' && found.waitsFor !== undefined) return atWork(found.waitsFor, found.waitsUntil)
+    // that is the answer to the call itself, so no look can say anything else
+    if (found?.kind === 'refused') return { saw: 'not_happened', code: found.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(asking, found)), details: BY_SYSTEM, ofAttempt: true }
     if (found?.kind !== 'found' && found?.kind !== 'answered') return null
+    if (found.kind === 'answered' && found.files) Object.assign(found, await this.withFiles(asking, tool, found, way.call))
     const seen = { output: await this.answerOf(asking, tool, found.output), notes: wordsFrom(found.notes) }
     return found.kind === 'found' ? { saw: 'happened', times: found.times, ...seen } : { saw: 'said_done', ...seen }
   }
@@ -167,9 +188,9 @@ export class Systems {
   }
 
   /** `shown`: the whole answer of the read, also when it does not show the action. For the gateway alone. */
-  async lookAndShow(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, run: NonNullable<ExprValues['run']>): Promise<{ evidence: Evidence; shown: Json }> {
+  async lookAndShow(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, run: NonNullable<ExprValues['run']>): Promise<{ evidence: CheckEvidence; shown: Json }> {
     const { check } = tool
-    const unclear = (code: string, message: string): { evidence: Evidence; shown: Json } => ({ evidence: { saw: 'unclear', code, message }, shown: null })
+    const unclear = (code: string, message: string): { evidence: CheckEvidence; shown: Json } => ({ evidence: { saw: 'unclear', code, message }, shown: null })
     const filled = check.with ? evaluateValue(check.with, { input, run }) : null
     if (filled && !filled.ok) return unclear('check_failed', `The input of the check cannot be made: ${filled.problem.message}`)
     // without "with", the fields of the same name are taken
@@ -226,15 +247,16 @@ export class Systems {
   }
 
   /** The words of an outcome. When the system asks something back, its question is kept first, so that a person gets it. */
-  private async wordsOf(asking: Asking, outcome: Exclude<ToolOutcome, { kind: 'done' }>): Promise<string> {
-    const asks = 'asks' in outcome ? outcome.asks : undefined
+  private async wordsOf(asking: Asking, outcome: { message: string; asks?: AskedBack }): Promise<string> {
+    const { asks } = outcome
     if (asks && asking.back) {
       // `state` is for the system alone and nobody reads it, so it stays as it came
       const requests = await this.shown(asking, asks.requests)
       const why = requests ? await asking.back.keep({ ...asks, requests: requests.value as AskedBack['requests'] }) : 'A check of the content refuses what the system asks back, so nobody can answer it.'
       if (why !== null) return why
     }
-    return this.words(asking, outcome.message)
+    const words = await this.words(asking, outcome.message)
+    return asks && asking.back?.wordsFor ? `${words} ${asking.back.wordsFor(asks)}` : words
   }
 
   /** What a system wrote goes to a model and into the record, so it is checked as everything from outside. */
@@ -254,11 +276,49 @@ export class Systems {
     const to = await this.wayTo(asking, tool, given)
     if ('code' in to) return to
     const { aroundCalls } = this.parts
-    const send = (): Promise<ToolOutcome> => to.connector[way](to.call, asking.signal)
+    const told = await this.told(asking, to.connector, to.call)
+    if ('code' in told) return told
+    // what stands around the calls sees the true values, as with every other system
+    const send = (): Promise<ToolOutcome> => to.connector[way](told, asking.signal)
     const outcome = asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls(way, to.call, send) : send()), way === 'write'))
     this.noteUse(asking, to.call, outcome)
     await this.tellIfRefused(asking, to.call, outcome)
-    return outcome
+    await this.exchanged(asking, tool, outcome.exchange)
+    return outcome.kind === 'done' && outcome.files ? { ...outcome, ...(await this.withFiles(asking, tool, outcome, to.call)) } : outcome
+  }
+
+  /** Nobody can ask for these words again, so a database that is away for a moment must not make them lost. */
+  private async exchanged(asking: Asking, { connection }: Pick<PreparedRead, 'connection'>, exchange: Exchange | undefined): Promise<void> {
+    if (exchange) await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, async () => asking.exchanged?.(connection.name, exchange))
+  }
+
+  /**
+   * An agent of another platform is no business system: it is a model in another company. So it does not get what the area hides from models, or
+   * what its connection says, and signs stand in the place of it.
+   */
+  private async told({ scope: { areaId, caseId }, about, signal, noteTold }: Asking, { kind, hides }: ToolConnector, call: ToolCall): Promise<ToolCall | NotSent> {
+    if (kind !== 'a2a' && hides === undefined) return call
+    const { content } = this.parts
+    const responses = call.answers?.map((round) => round.responses) ?? []
+    const checked = await content.check({ areaId, caseId, place: hides ? 'to_system' : 'to_model', value: [call.input, responses] as Json[], onlyHere: true, about, ...(hides && { hides }) }, signal)
+    if (checked.verdict === 'refuse') return { kind: 'not_sent', code: 'content', message: 'A rule of the area lets nothing of this go to a model, and so to no agent of another platform either.' }
+    const signs = [...new Set(signsIn(JSON.stringify(checked.value)).map(({ sign }) => sign))]
+    if (signs.length === 0) return call
+    await noteTold?.({ ...checked, verdict: 'pass', marks: [], raisesApproval: false })
+    const { value: values } = await content.reveal({ areaId, caseId, value: signs })
+    const [input, answers] = checked.value as [JsonObject, Array<AnsweredBack['responses']>]
+    return { ...call, input, ...(call.answers && { answers: call.answers.map((round, at) => ({ ...round, responses: answers[at]! })) }), hidden: signs.flatMap((sign, at) => (values[at] === sign ? [] : [{ sign, value: String(values[at]) }])) }
+  }
+
+  /** The files of an answer become files of the run, and their numbers take their places. What the package does not name is not kept. */
+  private async withFiles({ scope, requestKey, signal }: Asking, tool: PreparedRead | PreparedAction, { output, files = [], notes }: Pick<Extract<ToolOutcome, { kind: 'done' }>, 'output' | 'files' | 'notes'>, call: ToolCall): Promise<{ output: Json; notes: string[] }> {
+    if (typeof output !== 'object' || output === null || Array.isArray(output) || !Array.isArray(output.files)) return { output, notes }
+    const wanted = files.flatMap((file, at) => ((output.files as Json[]).includes(placeOfFile(at)) ? [file] : []))
+    const { cameAlong } = this.parts
+    if (!cameAlong) return { output: { ...output, files: [] }, notes: [...notes, 'Files came with the answer, and nothing here keeps files. They were left out.'] }
+    const key = JSON.stringify([call.connection, call.attemptId ?? [call.from?.requestKey ?? '', call.from?.retries ?? 0], call.answers?.length ?? 0])
+    const kept = await untilItAnswers({ clock: this.parts.clock, signal }, () => cameAlong.keep(scope, { key, requestKey, connection: tool.connection.name, field: `${tool.id}.files` }, wanted, signal))
+    return { output: { ...output, files: kept.flatMap((one) => ('id' in one ? [one.id] : [])) }, notes: [...notes, ...new Set(kept.flatMap((one) => ('why' in one ? [`A file was left out. ${one.why}`] : [])))] }
   }
 
   /** A try is no work of the area, and what never left has used nothing. */
@@ -277,7 +337,7 @@ export class Systems {
   }
 
   /** The connector and the call as it gets it, or why nothing can be sent. */
-  private async wayTo({ scope: { areaId, caseId, runId }, requestKey, accounts, onlyForTests, passOn, back }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>, hasInput = true): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
+  private async wayTo({ scope: { areaId, caseId, runId }, requestKey, accounts, onlyForTests, passOn, back, mayWait, retries }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>, hasInput = true): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
     const { name, kind } = tool.connection
     const own = tool.kind === 'read' ? (tool.own ?? (onlyForTests ? tool.inTries : null)) : null
     const account = accounts.get(name)
@@ -294,7 +354,7 @@ export class Systems {
     if (closed !== null) return { kind: 'not_sent', code: 'no_access', message: closed }
     const sent = hasInput ? sentData(tool.input, given.input) : { ok: true as const, value: given.input as Json }
     if (!sent.ok) return { kind: 'not_sent', code: 'bad_input', message: `The connection "${name}" cannot take this input: ${whereOf(sent.problems)}` }
-    return { connector, call: { ...given, areaId, connection: account, operation: tool.operation, from: { runId, requestKey }, ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), outputSchema: tool.output as JsonObject | null, input: sent.value as JsonObject } }
+    return { connector, call: { ...given, areaId, connection: account, operation: tool.operation, from: { runId, requestKey, ...(retries && { retries }) }, ...(mayWait && kind === 'a2a' && { mayWait }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), outputSchema: tool.output as JsonObject | null, input: sent.value as JsonObject } }
   }
 
   /** No connector holds a run up, and none brings it down. */
@@ -317,6 +377,10 @@ export class Systems {
     }
   }
 }
+
+/** So long after the end of a task somebody looks by themselves, when nobody has said that it was given up. */
+const AFTER_TASK_MS = 600_000
+const atWork = (waitsFor: string, until: string | undefined): Evidence => ({ saw: 'at_work', waitsFor, until: new Date((until === undefined ? 0 : Date.parse(until)) + AFTER_TASK_MS) })
 
 /**
  * A system that takes no more calls for now has said no to all of them, and nothing about this one: not that the work must not be done, and not

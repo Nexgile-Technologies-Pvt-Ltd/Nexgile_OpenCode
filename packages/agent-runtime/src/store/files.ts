@@ -8,7 +8,8 @@ import { runFamily } from './run-family.ts'
 /** `coming`: parts of it are here. `waiting`: all of it is, and nobody has looked at it yet. `gone`: only its bytes are left, and they go next. */
 export type FileState = 'coming' | 'waiting' | 'ready' | 'refused' | 'gone'
 /** Who gave it: a person, a program with an access key, or an event that came to a start. */
-export type FileGiver = { kind: 'person' | 'api' | 'event'; id: string }
+/** `connection`: it came with the answer of a system behind this connection. */
+export type FileGiver = { kind: 'person' | 'api' | 'event' | 'connection'; id: string }
 /**
  * `virus`: the program for viruses found one. `two_kinds`: it is one kind of file for one program, and another kind for the next one. `changed`: it is not the
  * file that its sender named with a digest. `not_looked_at`: nobody could look for viruses, and the area takes no file without. `not_taken`: that program refuses

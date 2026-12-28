@@ -2,7 +2,9 @@
  * The functions that see all areas. They are the only ones without an area, and `src/store/__tests__/areas.integration.ts` lists
  * each of them: a new one is added there by hand, with its reason.
  */
+import type { Talk } from '../connectors/a2a/book.ts'
 import type { Json } from '../contracts/json.ts'
+import { talkColumns, type TalkRow, toTalk } from './a2a-talks.ts'
 import { toArea, type AreaRow } from './areas.ts'
 import { all, one, partOf, sqlOf, type AdminTx } from './internal.ts'
 import type { ReceiverName } from './events.ts'
@@ -807,4 +809,32 @@ export async function beginNewSeries(tx: AdminTx, series: string): Promise<void>
 export async function listAreasWithNews(tx: AdminTx): Promise<string[]> {
   const rows = await sqlOf(tx)<{ area: string }>`select area_id as area from run_news_areas a where exists (select 1 from run_news_unnumbered u where u.area_id = a.area_id) order by 1`
   return rows.map(({ area }) => area)
+}
+
+export interface DueTalk {
+  areaId: string
+  talk: Talk
+  isWrite: boolean
+  looks: number
+  silences: number
+  begunAt: Date
+}
+
+/**
+ * Takes tasks at which somebody has to look, for the caller alone until `until`: two programs never get the same one. One whose run is over is
+ * given up at once when no other run waits for it (`isGivenUp`): nobody wants it any more.
+ */
+export async function takeDueTalks(tx: AdminTx, due: { now: Date; until: Date; limit: number }): Promise<DueTalk[]> {
+  const rows = await sqlOf(tx)<TalkRow & { areaId: string; isWrite: boolean; looks: number; silences: number; begunAt: Date }>`
+    with due as (
+      select t.area_id, t.id, t.is_given_up or (t.state <> 'over' and r.ended_at is not null and w.waits is null) as is_given_up
+      from a2a_talks t join runs r on r.area_id = t.area_id and r.id = t.run_id
+        left join lateral (
+          select true as waits from a2a_waits w join runs o on o.area_id = w.area_id and o.id = w.run_id where r.ended_at is not null and w.area_id = t.area_id and w.talk_id = t.id and o.ended_at is null limit 1) w on true
+      where t.look_at is not null and (t.look_at <= ${due.now} or (r.ended_at is not null and w.waits is null and t.state <> 'over' and not t.is_given_up))
+      order by t.look_at limit ${due.limit} for update of t skip locked
+    )
+    update a2a_talks t set look_at = ${due.until}, is_given_up = due.is_given_up from due where t.area_id = due.area_id and t.id = due.id
+    returning t.area_id as "areaId", ${talkColumns(tx)}, is_write as "isWrite", looks, silences, begun_at as "begunAt"`
+  return rows.map(({ areaId, isWrite, looks, silences, begunAt, ...talk }) => ({ areaId, isWrite, looks, silences, begunAt, talk: toTalk(talk) }))
 }

@@ -379,7 +379,7 @@ interface PromptCall {
   /** For each value of the prompt a fixed text, which the server gets, or a field of the input, which it never sees. Without it, each field of the input. */
   values?: { readonly [name: string]: string | AnyExpr }
 }
-interface SkillCall {
+interface SkillCall<By extends 'agent' | 'person' | 'nobody'> {
   /** The id of one skill on the card of an agent of another platform. */
   skill: string
   /** The digest of what the card says about the agent and about this skill. */
@@ -388,8 +388,8 @@ interface SkillCall {
   message?: string | AnyExpr
   /** Values that go along with the text, for an agent that takes data. */
   data?: { readonly [name: string]: Sent }
-  /** Who answers when the other agent asks something back. 'agent', when nothing is written: the agent that has asked it. */
-  asksBack?: 'agent' | 'person' | 'nobody'
+  /** Who answers when the other agent asks something back. For a read, when nothing is written, the agent that has asked it; for an action, a person. */
+  asksBack?: By
 }
 interface FunctionCall {
   /** The name of the function in the action worker. */
@@ -462,8 +462,8 @@ interface RecordCall {
   values: { readonly [column: string]: Sent }
 }
 
-export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall | TableCall | QueryCall | SearchCall | FactsCall | FunctionCall | AppReadCall
-export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | SkillCall | RecordCall | FunctionCall | AppCall
+export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | SearchCall | FactsCall | FunctionCall | AppReadCall
+export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | SkillCall<'person' | 'nobody'> | RecordCall | FunctionCall | AppCall
 
 /** The call as it is, or a function that gets the input and gives the call, so that fields of the input can be sent. */
 type CallOf<Call, I extends Shape> = Call | ((values: { input: ObjectExpr<I>; output: UnknownExpr }) => Call)

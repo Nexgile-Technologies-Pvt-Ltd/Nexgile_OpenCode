@@ -1393,7 +1393,8 @@ the system shows now, and compares.
 <!-- end -->
 
 **`a2a`**, a skill of an [agent of another platform](other-agents.md), for reads and actions. An action says `key_sent_as: none`, or names a field
-of `data` when the other agent looks at a key against repeats:
+of `data` when the other agent looks at a key against repeats. When the other agent asks something back about an action, `asks_back` is `person`
+(also when nothing is written) or `nobody`, because nobody would have approved the words of an agent:
 
 <!-- fields: skill-call -->
 

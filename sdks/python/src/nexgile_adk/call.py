@@ -249,8 +249,8 @@ def skill(
     """A skill of an agent of another platform, with the digest of what its card says about it.
 
     ``message`` is what the other agent is told: ``message=lambda c: f"Where is shipment {c.input.shipment}?"``. ``data`` goes along with it, for
-    an agent that takes data. One of the two has to be there. ``asks_back`` says who answers when the other agent asks something back: the agent
-    that has asked it, when nothing is written.
+    an agent that takes data. One of the two has to be there. ``asks_back`` says who answers when the other agent asks something back. When
+    nothing is written: for a read, the agent that has asked it, and for an action a person. No agent answers for an action.
     """
     return AnyCall(
         written(

@@ -35,6 +35,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
   "actions call": [
     "method",
     "tool",
+    "skill",
     "table",
     "function",
     "action",
@@ -114,6 +115,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "object",
   ],
   "agents output.properties.lines.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "agents output.properties.papers.items": [
     "string",
     "integer",
     "boolean",
@@ -209,6 +217,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "tool",
     "resource",
     "prompt",
+    "skill",
     "table",
     "query",
     "search",
@@ -280,6 +289,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "object",
   ],
   "reads output.properties.Weight.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "reads output.properties.files.items": [
     "string",
     "integer",
     "boolean",

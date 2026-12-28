@@ -1,6 +1,7 @@
 /** What an agent of another platform said, as the output of a read or an action. Its texts, its data and its files stand side by side: which of them it uses is its own choice. */
+import { signsIn } from '../../content-checks/signs.ts'
 import { isObject } from '../mcp/wire.ts'
-import { type CameAlong, type Json, type JsonObject, placeOfFile } from '../../contracts/index.ts'
+import { type CameAlong, type Json, type JsonObject, placeOfFile, type ToolCall } from '../../contracts/index.ts'
 import type { Message, Part, Task } from './protocol.ts'
 
 /** What it has said, in the order in which a person would read it. */
@@ -10,12 +11,39 @@ export type Said = { task: Task } | { message: Message }
 export function partsOf(said: Said): Part[] {
   if ('message' in said) return said.message.parts
   const { artifacts, said: last, history } = said.task
-  const parts = [...artifacts.flatMap((one) => one.parts.map((part) => ({ ...part, name: part.name ?? one.name }))), ...(last?.isTheirs === false ? [] : (last?.parts ?? []))]
+  const results = artifacts.flatMap((one) => one.parts.map((part) => ({ ...part, name: part.name ?? one.name })))
+  // many say the result once more as their last words
+  const isNew = ({ text }: Part): boolean => text === undefined || !results.some((one) => one.text?.trim() === text.trim())
+  const parts = [...results, ...(last?.isTheirs === false ? [] : (last?.parts ?? []).filter(isNew))]
   return parts.length > 0 ? parts : (history.findLast((one) => one.isTheirs)?.parts ?? [])
 }
 
 export const textIn = (parts: readonly Part[]): string => parts.flatMap(({ text }) => (text === undefined || text.trim() === '' ? [] : [text])).join('\n\n')
 export const dataIn = (parts: readonly Part[]): Json[] => parts.flatMap(({ data }) => (data === undefined ? [] : [data]))
+
+/** What was not told to it stands in its answer as the sign that it got instead. Here the value comes back, in each place where it says this very sign. */
+export function withHidden(said: Said, hidden: NonNullable<ToolCall['hidden']>): Said {
+  if (hidden.length === 0) return said
+  const values = new Map(hidden.map(({ sign, value }) => [sign, value]))
+  const inText = (text: string): string => {
+    let [out, at] = ['', 0]
+    for (const { start, end, sign } of signsIn(text)) {
+      out += text.slice(at, start) + (values.get(sign) ?? text.slice(start, end))
+      at = end
+    }
+    return out + text.slice(at)
+  }
+  const inValue = (value: Json): Json => {
+    if (typeof value === 'string') return inText(value)
+    if (Array.isArray(value)) return value.map(inValue)
+    return isObject(value) ? Object.fromEntries(Object.entries(value).map(([name, one]) => [name, inValue(one)])) : value
+  }
+  const inPart = (part: Part): Part => ({ ...part, ...(part.text !== undefined && { text: inText(part.text) }), ...(part.data !== undefined && { data: inValue(part.data) }) })
+  const inMessage = (message: Message): Message => ({ ...message, parts: message.parts.map(inPart) })
+  if ('message' in said) return { message: inMessage(said.message) }
+  const { task } = said
+  return { task: { ...task, said: task.said && inMessage(task.said), history: task.history.map(inMessage), artifacts: task.artifacts.map((one) => ({ ...one, parts: one.parts.map(inPart) })) } }
+}
 
 /** An address of a file that only leads to another host is left out: nobody has said that the Runtime may go there. */
 export interface FileFetch {
@@ -51,3 +79,11 @@ function bytesIn(raw: string): Uint8Array | null {
  */
 export const wantsSecret = (text: string): boolean => SECRET_WORDS.test(text)
 const SECRET_WORDS = /\b(pass ?words?|pass ?phrases?|pass ?codes?|credentials?|log-?in (data|details)|api[ -]?keys?|(access|bearer|security|auth\w*) tokens?|secret keys?|private keys?|client secrets?|one[ -]time (codes?|passwords?)|otp|(your|the) pin\b|pin (code|number)s?|kenn?w(ort|örter\w*)|passw(ort|ört\w*)|zugangsdaten|anmeldedaten|login-?daten|zugangscodes?|geheimzahl(en)?|(ihre|deine|die) (pin|tan)|api-?schlüssel|einmal(code|kennwort|passwort)s?)/iu
+
+/**
+ * Whether it says that somebody has approved something, in English or German. That is a text as any other one, and no approval: only the inbox of
+ * the Runtime takes one. But somebody may want to be believed, so what the run changes next waits for a person.
+ */
+export const speaksOfApproval = (text: string): boolean => APPROVAL_WORDS.test(text)
+const APPROVAL_WORDS =
+  /\b(ha(s|ve) (already |just )?(been )?(approved|authori[sz]ed|signed off|confirmed|released)|(is|was|were|are) (already |just )?(approved|authori[sz]ed|signed off)|(pre-?approved|approval (is |was )?(given|granted|not (needed|required|necessary)))|no (further |more |other )?(approval|authori[sz]ation|confirmation) (is )?(needed|required|necessary)|(ist|sind|wurden?|hat|haben) (es |das |dies |dem |bereits |schon |alles )*(genehmigt|freigegeben|bewilligt|zugestimmt|autorisiert)|(genehmigung|freigabe|zustimmung) (liegt|ist|wurde) (bereits |schon |hiermit )*(vor|erteilt|erfolgt|nicht (nötig|erforderlich|notwendig))|(keine|ohne) (weitere |erneute |zusätzliche )?(genehmigung|freigabe|zustimmung))/i

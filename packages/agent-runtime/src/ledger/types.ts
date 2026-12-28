@@ -9,11 +9,13 @@ export type Evidence =
   /** The answer to a call, also one that came late: the system says that it did it, and a look has to show it. */
   | { saw: 'said_done'; output: Json; notes?: string[] }
   /**
-   * `details`: what the caller wants to know about it later. It is kept with the attempt. `ofAttempt`: it holds for every call of the attempt.
+   * `details`: what the caller wants to know about it later. It is kept with the attempt. `ofAttempt`: it holds for every call of the attempt, also when a look has found this answer.
    * `notArrived`: this call never came to the system, so it says nothing about the one before it, and the next one may arrive.
    */
   | { saw: 'not_happened'; code: string; message: string; details?: Json; ofAttempt?: true; notArrived?: true }
   | { saw: 'unclear'; code: string; message: string }
+  /** An agent of another platform has taken the work, and is done later. `waitsFor`: the turn of its task. At `until`, nobody waits any longer. */
+  | { saw: 'at_work'; waitsFor: string; until: Date }
 
 /** Where the evidence comes from: the answer to the call itself, or a look at the system with the action's `check`. */
 export type EvidenceFrom = 'answer' | 'check'
@@ -86,6 +88,8 @@ export interface LedgerAttempt extends Attempt {
   contradiction: Contradiction | null
   /** Who took note of the loud entry. */
   notedBy: string | null
+  /** The turn of the task of another agent for which it waits, or null. Until it goes on, nobody sends or looks. */
+  waitsFor: string | null
 }
 
 export type EvidenceResult =

@@ -155,7 +155,7 @@ function fields(name: string): string {
     check: format.CheckSchema,
     'http-call': format.HttpActionCallSchema,
     'tool-call': format.ToolCallSchema,
-    'skill-call': format.SkillCallSchema,
+    'skill-call': format.SkillReadCallSchema,
     'table-call': format.TableReadCallSchema,
     'query-call': format.QueryReadCallSchema,
     'search-call': format.SearchReadCallSchema,
