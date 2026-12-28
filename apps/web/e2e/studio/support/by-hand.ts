@@ -8,6 +8,8 @@ import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
 import { filePath, listsInside, type PartName, type Step, type StepPath } from '@nexgile/agent-spec/schema'
 
 type Fields = Record<string, unknown>
+/** What an agent can do besides its tools has a switch of its own, by its field in the file. */
+const SWITCHES: Readonly<Record<string, string>> = { calculate: 'data-calculate', write_files: 'data-writes' }
 const IS_REFERENCE = /^\$\{[^{}]+\}$/
 
 export class ByHand {
@@ -62,7 +64,20 @@ export class ByHand {
     const fields = root.input.fields.filter((field) => !isSettled(field) && isWanted(String(field.name)))
     await this.takeAway(panel, fields, path.length)
     const isFirst = ({ name }: FormField) => Number(file.startsWith('workflows/') && name === 'input')
-    for (const field of fields.sort((a, b) => isFirst(b) - isFirst(a))) if (field.value !== undefined) await this.set(panel, panel, field, path.length)
+    for (const field of fields.sort((a, b) => isFirst(b) - isFirst(a))) {
+      if (field.value === undefined) continue
+      const mark = file.startsWith('agents/') && path.length === 0 ? SWITCHES[String(field.name)] : undefined
+      if (mark === undefined) await this.set(panel, panel, field, path.length)
+      else await this.turnOn(panel.locator(`[${mark}]`), file, field.path)
+    }
+  }
+
+  private async turnOn(row: Locator, file: string, path: StepPath): Promise<void> {
+    await row.getByRole('switch').click()
+    await expect(row.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
+    const more = row.locator('button[aria-expanded="false"][aria-controls$="-more"]')
+    if (await more.count() > 0) await more.click()
+    await this.fill(row, file, path, () => true)
   }
 
   /** What a new thing says and nobody wants here. */
@@ -204,6 +219,7 @@ export class ByHand {
   private async step(file: string, step: Step, path: StepPath, place: string): Promise<void> {
     await this.page.locator(`[data-insert="${place}"]`).click()
     await this.page.locator(`[data-new-step-kind="${step.kind}"]`).check()
+    if (step.kind === 'script') await this.page.locator('[data-new-step]').getByText(step.language === 'python' ? 'Python' : 'JavaScript', { exact: true }).click()
     await this.page.locator('[data-new-step-title]').fill(step.title)
     await this.page.keyboard.press('Enter')
     const fresh = this.page.locator('[data-step-form]')

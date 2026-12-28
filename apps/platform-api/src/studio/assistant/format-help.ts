@@ -45,8 +45,8 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   lists: { about: 'filter, order, cut and add up a list with one expression, and what a condition in a decision table can say', page: 'expressions', headings: ['Lists', 'Decision tables'] },
 }
 
-/** The parts and what each is about. Those of steps with code only where Studio offers such steps. */
-export const formatPartsAbout = (hasScripts: boolean): string[] => STUDIO_FORMAT_PARTS.filter((part) => hasScripts || part !== 'scripts').map((part) => `${part}: ${PARTS[part].about}`)
+/** The parts and what each is about. Those of steps with code, and of steps that write files, only where Studio offers such steps. */
+export const formatPartsAbout = ({ hasScripts = false, hasFiles = false }: { hasScripts?: boolean; hasFiles?: boolean }): string[] => STUDIO_FORMAT_PARTS.filter((part) => (hasScripts || part !== 'scripts') && (hasFiles || part !== 'templates')).map((part) => `${part}: ${PARTS[part].about}`)
 
 /** The fields of one kind of step: from its name in bold up to the next one. */
 const fieldsOf = (kind: string): RegExp => new RegExp(`^\\*\\*\`kind: ${kind}\`\\*\\*\\n[\\s\\S]*?(?=^\\*\\*\`kind: |(?![\\s\\S]))`, 'm')

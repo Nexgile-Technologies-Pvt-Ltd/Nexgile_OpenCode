@@ -10,6 +10,7 @@ import { lookForDangers, lookForLostPlaces, OfficeFile } from './office-file.ts'
 import { type Piece, type Place, placesOf, Problems, type TemplateProblem } from './pieces.ts'
 import { fillPowerPoint, readPowerPoint } from './powerpoint.ts'
 import { fillWord, readWord } from './word.ts'
+import { type Starter, writeStarter } from './starter.ts'
 import { type RowsToWrite, writeCsv, writePlain, writeSheet, writeSlides, writeWordText } from './write.ts'
 
 export { type Content, readContent } from './content.ts'
@@ -98,3 +99,7 @@ export function writeText(as: 'docx' | 'pptx' | 'md' | 'txt', markdown: string, 
   return as === 'md' ? { ok: true, bytes: new TextEncoder().encode(markdown.endsWith('\n') ? markdown : `${markdown}\n`) } : writePlain(markdown)
 }
 export const writeRows = (as: 'xlsx' | 'csv', rows: RowsToWrite, writing: Writing): Written => (as === 'xlsx' ? writeSheet(readTemplate, rows, writing) : writeCsv(rows, writing))
+
+/** A template to begin with, made of the data that is there. A person makes their own letter of it. */
+export const starterTemplate = (starter: Starter): Written => writeStarter(starter, (as, markdown) => writeText(as, markdown, { timeZone: 'UTC' }))
+export type { Starter }

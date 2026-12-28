@@ -47,7 +47,7 @@ With `as: pdf` the step writes the file of Word, Excel or PowerPoint as always, 
   with: { order: "${input.order}", lines: "${steps.compare.output.short}" }
 ```
 
-LibreOffice prints it, in the [service that also opens files of old Office programs](files.md#files-of-old-office-programs). An operator sets that service up once. A letter takes about a second. Its fonts are in the PDF, so it looks the same everywhere, and headings, tables and links are marked in it, so a screen reader can read it. The comments of a template are not printed. A workbook is printed with the results of its formulas.
+LibreOffice prints it, in the [service that also opens files of old Office programs](files.md#files-of-old-office-programs). An operator sets that service up once. A letter takes about a second, one with a table of 1,000 rows about three, and one with 5,000 rows about 40: send so many rows as a workbook. Its fonts are in the PDF, so it looks the same everywhere, and headings, tables and links are marked in it, so a screen reader can read it. The comments of a template are not printed. A workbook is printed with the results of its formulas.
 
 - **A PDF that takes too long fails, and the other file stays.** The step ends with `pdf_not_made` and says so, and `retry` tries again. The file of Word is in the record and in the case, and the next attempt takes it as it is.
 - **While the service is away,** the step waits, and goes on by itself when the service is back.
@@ -188,6 +188,8 @@ In the Console, the tab **Files** of a run has what came in on the left, and bel
 
 The same view is on the page of an approval, for each file that the action would send away, and it is open there. When there is a newer version than the one that the approval is about, the page says so, because the yes counts for the one that the approval names. In a chat, a written file stands below the answer with the button **Look at the pages**.
 
+A question shows a file when its text names it, for example `question: Is the letter right? The letter is ${steps.letter.output.file}.` Below the text stand the name of the file and **Look at the pages**. Whoever is asked sees the files that the question names, and no other file of the case: name the one before as well when they should compare the two.
+
 | Route | What it gives |
 | --- | --- |
 | `GET …/files/{file}/versions` | The versions, the newest first, at most 100, and the approvals that name this one and are still open |
@@ -235,11 +237,28 @@ Places can stand in the text, in tables and text boxes, in the head and the foot
 
 A cell that holds nothing but a place keeps the kind of its value: a number can be summed, and a day can be sorted. The format of the cell says how it looks. A day in a cell without a format for days gets the short one of the reader's language. Without a value the cell is empty. A number with more than 15 digits stays a text, because Excel keeps no more.
 
-What names a row goes with it. `=SUM(D5)` below a list becomes `=SUM(D5:D18)`, and `=B5*C5` in the row of the list means the same row in each copy. The same holds for formulas of other sheets, names, merged cells, tables, filters, rules for formats and for input, the area to print, charts, pictures and notes. An empty list leaves one empty row, so that a sum is zero and a table keeps its place. No result of a formula stands in the file: Excel calculates when it opens.
+What names a row goes with it. `=SUM(D5)` below a list becomes `=SUM(D5:D18)`, and `=B5*C5` in the row of the list means the same row in each copy. The same holds for formulas of other sheets, names, merged cells, tables, filters, rules for formats and for input, the area to print, charts, pictures and notes. An empty list leaves one empty row, so that a sum is zero and a table keeps its place. Excel calculates when it opens. The results stand in the file too, for whoever looks without Excel: a phone, the preview of a mail program, the protected view of a file that came by mail, a program that takes the numbers, or a person who approves it in the Console. These are results of the four operations, comparisons, texts put together, and the functions `SUM`, `PRODUCT`, `SUMPRODUCT`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `ABS`, `IF`, `AND`, `OR` and `NOT`. A cell with anything else, such as `TODAY()` or the name of a column in a table, is empty until Excel or LibreOffice opens the file. So is one that needs it.
 
 ### PowerPoint
 
 Places can stand in the texts and tables of the slides and in the notes for the speaker. A text box has no headings and tables, so in what somebody writes freely a heading is bold there, and a row of a table is a line.
+
+### In Studio
+
+Studio offers all of this where the [new parts for files](new-parts.md) are switched on for the organisation (`studio.gaps.fil`): the step **Write a file** on the canvas, and the switch **Write a file** among the tools of an agent, with the kinds and the templates that it may write.
+
+**A new template** begins at the field **Template**, with **New…**:
+
+- **With a first one that has a place for each value.** Studio makes a plain letter in Word, a workbook or slides. Each value of the step has a line in it, a list has a table with a row for each entry, and what can be missing is left out together with its words. A step without values gets those that the workflow begins with. In a template for an agent, there is also a place for a text that the agent writes.
+- **With a file from this computer.** A template has at most 1 MB, like every file of a package.
+
+Then **Download** gets the template out. Open it in Word, Excel or PowerPoint, give it the look that you want, move the places and take out those that you do not need. **Put another file in its place** brings it back under the same name.
+
+Below the field stands what the template needs: each value, what the template uses of it, and whether something fills it. For a value that is not filled in yet, choose one of the run. When the run has values with the same names, **Fill in 2 values with the same names** takes them, and says before where they come from. Each of these changes is one step for **Undo**. The same list stands below a text in Markdown that has places.
+
+The arrow beside the field opens the template by itself, with its name in the files. **All parts** lists the templates of the project.
+
+The [assistant](assistant.md) writes such steps too. It hears what the places of a template need and fills them. It cannot make or change a file of Word, Excel or PowerPoint: when no template fits, it writes the text in `content`, and a person makes the template.
 
 ## Without a template
 

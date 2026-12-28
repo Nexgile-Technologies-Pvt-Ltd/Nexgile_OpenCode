@@ -1,5 +1,5 @@
 /** The side page of anything else than a step: an agent, an action, a rule, a business system, the workflow itself. */
-import { forwardRef, useId } from 'react'
+import { forwardRef, lazy, Suspense, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, Info, Trash2 } from 'lucide-react'
 import { isScriptLanguage, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
@@ -13,9 +13,11 @@ import { ScriptOfFile } from '../script/ScriptForm'
 import { AllowIt, toolsOfAgent } from './AllowIt'
 import { Panel, PANEL_BUTTON, PANEL_LABEL } from './panel'
 import { PART_ICON } from './part-icons'
-import { ThingForm } from './ThingForm'
+import { type OnNew, ThingForm } from './ThingForm'
 import { partWord, placeOfThing, titleOfThing, valueOfThing, type Thing } from './things'
 import type { Editing } from './use-editing'
+
+const TemplateOfFile = lazy(() => import('./TemplateOfFile').then(({ TemplateOfFile: template }) => ({ default: template })))
 
 export interface ThingPanelProps {
   editing: Editing
@@ -25,13 +27,13 @@ export interface ThingPanelProps {
   mapHref: string | null
   onClose(): void
   onOpen(part: PartName, id: string): void
-  onNew(part: PartName, use: (id: string) => void): void
+  onNew: OnNew
   onRemove(thing: Thing): void
   /** Another name in the files. */
   onRenamed(id: string): void
 }
 
-/** An entry of `connections.yaml` or `models.yaml` has its name outside of its fields, and so has a script. */
+/** An entry of `connections.yaml` or `models.yaml` has its name outside of its fields, and so have a script and a template. */
 function EntryName({ editing: { run, isLocked }, thing: { part, id }, title, onRenamed }: Pick<ThingPanelProps, 'editing' | 'thing' | 'onRenamed'> & { title: string }) {
   const { t } = useTranslation()
   const field = useId()
@@ -83,8 +85,8 @@ export const ThingPanel = forwardRef<HTMLHeadingElement, ThingPanelProps>(functi
           </div>
         </div>
       )}
-      {isScript ? <ScriptOfFile key={file} editing={editing} file={file} title={title} /> : <ThingForm key={`${thing.part}/${file}`} editing={editing} file={file} path={path} title={title} isHidden={mapHref ? isDecidedInMap : undefined} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} />}
-      {(isEntry || isScript) && <EntryName editing={editing} thing={thing} title={title} onRenamed={onRenamed} />}
+      {isScript ? <ScriptOfFile key={file} editing={editing} file={file} title={title} /> : thing.part === 'templates' ? <Suspense fallback={null}><TemplateOfFile key={file} editing={editing} name={thing.id} /></Suspense> : <ThingForm key={`${thing.part}/${file}`} editing={editing} file={file} path={path} title={title} isHidden={mapHref ? isDecidedInMap : undefined} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} />}
+      {(isEntry || isScript || thing.part === 'templates') && <EntryName editing={editing} thing={thing} title={title} onRenamed={onRenamed} />}
     </Panel>
   )
 })

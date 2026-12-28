@@ -18,7 +18,7 @@ import { wayWord } from '../form/labels'
 import { approvalWords, limitWords } from '../words'
 import { ABOUT_RIGHTS } from './AllowIt'
 import { PANEL_BUTTON } from './panel'
-import { ThingForm } from './ThingForm'
+import { type OnNew, ThingForm } from './ThingForm'
 import { titleOfThing } from './things'
 import type { Editing } from './use-editing'
 
@@ -38,7 +38,7 @@ export interface FourQuestionsProps {
   /** The file of the workflow. */
   path: string
   onOpenThing(part: PartName, id: string): void
-  onNewThing(part: PartName, use: (id: string) => void): void
+  onNewThing: OnNew
 }
 
 export function FourQuestions({ editing, context, step, at, path, onOpenThing, onNewThing }: FourQuestionsProps) {

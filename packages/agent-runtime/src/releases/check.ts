@@ -91,6 +91,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   knowledge: ({ reads, connections }) => Object.values(reads).some(isByMeaning) || Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge'),
   // a ready connection, or a call that sends XML or reads something else than JSON (docs/agents/xml.md)
   connections: ({ connections, reads, actions }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app') || [...Object.values(reads), ...Object.values(actions)].some(({ call }) => ['xml', 'soap', 'answer'].some((field) => field in call)),
+  // its steps or its agents write files (docs/agents/written-files.md)
+  files: (pkg) => writesFiles(pkg),
   // nobody could look at what they keep, or put it right
   memory: ({ workflows }) => Object.values(workflows).some(({ kept }) => kept !== undefined),
   // without it nobody has said which connection has a label, or how far an agent may go
@@ -98,6 +100,12 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   // its agents ask about tables in plain language (docs/agents/questions.md)
   questions: ({ reads }) => Object.values(reads).some(({ call }) => 'question' in call),
   sealed_box: (pkg) => codeOf(pkg) !== null,
+}
+const writesFiles = ({ agents, workflows }: AgentPackage): boolean => {
+  if (Object.values(agents).some(({ write_files }) => write_files !== undefined)) return true
+  let found = false
+  for (const workflow of Object.values(workflows)) walkSteps(workflow, ({ kind }) => void (found ||= kind === 'write-file'))
+  return found
 }
 export const featuresOf = (pkg: AgentPackage): string[] => Object.entries(NEEDS_FEATURE).flatMap(([name, needs]) => (needs(pkg) ? [name] : []))
 

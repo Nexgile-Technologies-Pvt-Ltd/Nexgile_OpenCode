@@ -30,8 +30,8 @@ export interface FormContext {
   onSet(path: StepPath, value: Json | undefined, label: string): boolean | void
   /** Opens the form of a thing that a field names. */
   onOpen?(part: PartName, id: string): void
-  /** Makes a new thing of this kind for a field: `use` puts its name in. */
-  onNew?(part: PartName, use: (id: string) => void): void
+  /** Makes a new thing of this kind for a field: `use` puts its name in. `at`: where the field stands. */
+  onNew?(part: PartName, use: (id: string) => void, at: StepPath): void
   /** The first sentence of the check about exactly this field. */
   problemAt?(path: StepPath): string | null
   /** The titles of the steps of this workflow, by their ids: a value to choose is called by the step that gives it. */
@@ -295,7 +295,7 @@ const MOST_FILES = 50
 
 const NEW = '\u0000new:'
 
-function Name({ field: { value, isRequired }, input, onCommit, ...control }: ControlProps & { field: FormField; input: Extract<FormField['input'], { kind: 'name' }>; onCommit(value: string | undefined): boolean | void }) {
+function Name({ field: { value, isRequired, path }, input, onCommit, ...control }: ControlProps & { field: FormField; input: Extract<FormField['input'], { kind: 'name' }>; onCommit(value: string | undefined): boolean | void }) {
   const { t } = useTranslation()
   const { onOpen, onNew } = useForm()
   const name = typeof value === 'string' ? value : ''
@@ -311,7 +311,7 @@ function Name({ field: { value, isRequired }, input, onCommit, ...control }: Con
           if (!chosen.startsWith(NEW)) return void onCommit(chosen || undefined)
           // The new one gets its name later, when the list shows the old choice again
           const made = input.of[Number(chosen.slice(NEW.length))]!
-          onNew!(made.part, (id) => onCommit(made.before + id))
+          onNew!(made.part, (id) => onCommit(made.before + id), path)
         }}
       >
         {(name === '' || !isRequired) && <option value="" disabled={isRequired}>{t(isRequired ? 'studio.form.choose' : 'studio.form.notSaid')}</option>}

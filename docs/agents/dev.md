@@ -145,9 +145,11 @@ testWorkers:
   prices: { command: [bun, ../prices/worker.ts] }
 ```
 
-`connections`, `content`, `events`, `features`, `hashKeys`, `timeZone` and `models.roles` mean what they mean for an area in the [settings of a Runtime](runtime.md), and `boxes`, `network`, `secrets`, `models.connections` and `models.exchangeRates` what they mean at its top. `testWorkers` is for [`nexgile-agents test`](tests.md#your-own-functions), which starts your worker with this command. `dev` does not look at it. A path begins at this file. **Write no key into it:** `{ env: NAME }` names a variable, `{ file: ./key.txt }` a file.
+`connections`, `content`, `events`, `features`, `hashKeys`, `timeZone` and `models.roles` mean what they mean for an area in the [settings of a Runtime](runtime.md), and `boxes`, `network`, `office`, `secrets`, `models.connections` and `models.exchangeRates` what they mean at its top. `testWorkers` is for [`nexgile-agents test`](tests.md#your-own-functions), which starts your worker with this command. `dev` does not look at it. A path begins at this file. **Write no key into it:** `{ env: NAME }` names a variable, `{ file: ./key.txt }` a file.
 
 A package that searches in [knowledge bases](knowledge-bases.md#on-your-machine) of an area needs `features: [knowledge]`. `dev` makes the bases itself, from the documents that the package names for its tests.
+
+A package that [writes files](written-files.md) needs `features: [files]`. LibreOffice prints its PDFs: that of this machine when the Runtime itself runs here, or the [service](files.md#files-of-old-office-programs) that `office` names. With neither, the file of Word is there and the step says that no PDF could be made.
 
 The area is called `development`. So the start `order-returned` in the example takes its [signed events](starts.md#with-a-signature) at `http://127.0.0.1:4170/api/v1/events/development.refunds.refund.order-returned`.
 

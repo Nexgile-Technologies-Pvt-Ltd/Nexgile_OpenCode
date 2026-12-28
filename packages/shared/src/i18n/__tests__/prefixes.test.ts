@@ -244,6 +244,8 @@ describe("prefix registry", () => {
       "studio.edit.state.*": "apps/web/src/studio/edit/EditNotes.tsx",
       "studio.edit.both.*": "apps/web/src/studio/edit/EditNotes.tsx",
       "studio.edit.step.*": "apps/web/src/studio/edit/StepPanel.tsx",
+      "studio.edit.newTemplate.kinds.*": "apps/web/src/studio/edit/NewTemplateDialog.tsx",
+      "studio.edit.places.state.*": "apps/web/src/studio/edit/TemplatePlaces.tsx",
       "studio.edit.parts.*": "apps/web/src/studio/edit/PartsPanel.tsx",
       "studio.edit.questions.ask.*": "apps/web/src/studio/edit/FourQuestions.tsx",
       "studio.edit.allow.*": "apps/web/src/studio/edit/AllowIt.tsx",

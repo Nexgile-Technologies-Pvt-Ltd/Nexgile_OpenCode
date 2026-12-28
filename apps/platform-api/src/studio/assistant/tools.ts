@@ -29,6 +29,7 @@ import { formatHelp } from './format-help.ts'
 import { documentLinesOf, entryLines, fileOfFound, foundEntries, missingLines, partsOf, type FoundEntry } from './found.ts'
 import { isTest, layOver, type Changes, type DraftCheck, type Proposed, type Refused } from './propose.ts'
 import { readFound, type Found } from './reading.ts'
+import { isTemplate } from './template-words.ts'
 import { findChat, findMessage, isStreaming, lockChat, mayStillChange, readDraft, storeQuestions, takeRound, writeDraft } from './store.ts'
 
 /** The answer that a token was made for. */
@@ -144,6 +145,9 @@ export async function readPackage(env: ToolsEnv, turn: StudioTurnRef, { paths }:
     ]
     return { result: { version: project.version, files: all.length, shown: [], outdated }, text: text.join('\n\n') }
   }
+  const templates = paths.flatMap((path) => { const content = now.get(path); return isTemplate(path) && content !== undefined ? [{ path, content }] : [] })
+  const words = await packageReading().templates(templates)
+  const needs = new Map(templates.map(({ path }, at) => [path, words[at]]))
   let left = SHOWN
   const shown: string[] = []
   const later: string[] = []
@@ -164,6 +168,8 @@ export async function readPackage(env: ToolsEnv, turn: StudioTurnRef, { paths }:
     }
     const content = now.get(path)
     if (content === undefined) return [`${path}: there is no such file.`]
+    const needed = needs.get(path)
+    if (needed) return [needed]
     if (isNoText(content)) return [`${path}: this file is no text, and has ${sizeOfWords(content)} bytes. Leave it as it is.`]
     if (content.length > SHOWN) return [`${path}: this file is too long for you, with ${content.length} characters. Leave it as it is.`]
     if (content.length > left) {

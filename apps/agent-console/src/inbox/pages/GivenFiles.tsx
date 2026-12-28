@@ -55,8 +55,6 @@ export function FilesBehind({ area, files, agents, action }: { area: string; fil
 
 function FileBehind({ area, file, agents, action }: { area: string; file: Approval['files'][number]; agents?: Approval['names']['agents']; action?: DoneWith }) {
   const texts = useTexts()
-  const { t } = texts
-  const id = useId()
   const isWritten = file.version !== null
   // what is done with a file that was written is why somebody looks: it is there at once
   const [isOpen, setOpen] = useState(isWritten && action !== undefined && isIn(action.input, file.id))
@@ -68,15 +66,26 @@ function FileBehind({ area, file, agents, action }: { area: string; file: Approv
       {file.madeBy !== null && !isWritten && <OpenPage page={MADE} area={area} file={file} />}
       {read && <p className="text-label break-words text-secondary">{read}</p>}
       {(isWritten || (action && file.madeBy === null && file.hasPictures)) && (
-        <>
-          <Button className="mt-2" aria-expanded={isOpen} aria-controls={id} aria-label={t(isOpen ? 'files.pages.hide.of' : 'files.pages.show.of', { name: visible(file.name) })} onClick={() => setOpen(!isOpen)}>
-            {t(isOpen ? 'files.pages.hide' : 'files.pages.show')}
-          </Button>
-          <div id={id} className="mt-3 rounded-lg border bg-sunken p-3 empty:hidden">
-            {isOpen && (isWritten ? <OpenPage page={WRITTEN} area={area} file={file} isDecided={action !== undefined} /> : action && <OpenPage page={PAGES} area={area} file={file} action={action} />)}
-          </div>
-        </>
+        <Shown name={file.name} isOpen={isOpen} setOpen={setOpen}>
+          {isWritten ? <OpenPage page={WRITTEN} area={area} file={file} isDecided={action !== undefined} /> : action && <OpenPage page={PAGES} area={area} file={file} action={action} />}
+        </Shown>
       )}
+    </>
+  )
+}
+
+/** A button, and what it shows. */
+function Shown({ name, isOpen, setOpen, children }: { /** Of the file. */ name: string; isOpen: boolean; setOpen(to: boolean): void; children: ReactNode }) {
+  const { t } = useTexts()
+  const id = useId()
+  return (
+    <>
+      <Button className="mt-2" aria-expanded={isOpen} aria-controls={id} aria-label={t(isOpen ? 'files.pages.hide.of' : 'files.pages.show.of', { name: visible(name) })} onClick={() => setOpen(!isOpen)}>
+        {t(isOpen ? 'files.pages.hide' : 'files.pages.show')}
+      </Button>
+      <div id={id} className="mt-3 rounded-lg border bg-sunken p-3 empty:hidden">
+        {isOpen && children}
+      </div>
     </>
   )
 }
@@ -99,11 +108,22 @@ function GivenFile({ area, id }: { area: string; id: string }) {
   const { t, language } = useTexts()
   const params = { area, file: id }
   const { data: file } = useAnswer('files.get', { params }, { every: EVERY_MS })
+  const [isOpen, setOpen] = useState(false)
   if (!file) return null
-  return (
+  const about = (
     <p className="break-words">
       <FileLink area={area} file={file} />{' '}
       <span className="text-secondary">{file.madeBy === null ? t('inbox.file.about', { size: sizeOf(language, file.size), who: visible(file.givenBy ?? '') || t('inbox.somebody') }) : `(${sizeOf(language, file.size)}, ${fromWhom({ t }, { ...file, version: file.written?.version ?? null })})`}</span>
     </p>
+  )
+  if (file.written === null) return about
+  // whoever is asked whether a letter is right reads it here, without saving it
+  return (
+    <div>
+      {about}
+      <Shown name={file.name} isOpen={isOpen} setOpen={setOpen}>
+        <OpenPage page={WRITTEN} area={area} file={file} />
+      </Shown>
+    </div>
   )
 }

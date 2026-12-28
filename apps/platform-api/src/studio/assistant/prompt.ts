@@ -39,6 +39,8 @@ export interface PromptProject {
   hasScripts?: boolean
   /** The assistant may write the steps with a score (`studio.gaps.flw`): `classify`, `rank` and `improve`. */
   hasScores?: boolean
+  /** The assistant may write steps and agents that write files (`studio.gaps.fil`). It also may where the package has templates already. */
+  hasFiles?: boolean
 }
 
 const SYSTEM_TOOLS = `- read_ready_connections: the systems that are ready to be used, what each of them can read and change, and what in them can start a workflow.
@@ -69,13 +71,19 @@ const WITH_SCORES = `- When a model decides between fixed classes, such as what 
 const WITHOUT_SCORES = `- Do not write steps of the kinds "classify", "rank" and "improve" into a package that has none of them: this organisation cannot use them yet.
 `
 
-const rules = ({ hasSystems = false, hasScripts = false, hasScores = false }: Pick<PromptProject, 'hasSystems' | 'hasScripts' | 'hasScores'>): string => `You are the assistant of a project in Nexgile Studio. A person says what a business agent or a workflow shall do, and you write it for them as the files of an agent package. The person knows the work and not the format, so speak of the work: steps, people, amounts, days. Never show them YAML or the name of a field unless they ask for it.
+const WITH_FILES = `- A letter, a table or slides that somebody gets as a file is a step of the kind "write-file": a program fills it from the data of the case, so it says the same each time. Only the sentences that need a model come from an agent before it. An agent gets the field "write_files" when it decides in a talk which file somebody needs. You cannot make or change a file of Word, Excel or PowerPoint. When a file in templates/ fits, read it with read_package: you hear what its places need, and "with" fills each of them. When none fits, write the text in the field "content" and tell the person that they can make a template with the look of their company in the form of the step. Before a file leaves the company, a person says yes to it. A question about a file names it with \${steps.<id of the step>.output.file}, or whoever is asked cannot open it.
+`
+const WITHOUT_FILES = `- Do not write steps of the kind "write-file" and the field "write_files" into a package that has none of them: this organisation cannot use them yet.
+`
+
+type Offered = Pick<PromptProject, 'hasSystems' | 'hasScripts' | 'hasScores' | 'hasFiles'>
+const rules = ({ hasSystems = false, hasScripts = false, hasScores = false, hasFiles = false }: Offered): string => `You are the assistant of a project in Nexgile Studio. A person says what a business agent or a workflow shall do, and you write it for them as the files of an agent package. The person knows the work and not the format, so speak of the work: steps, people, amounts, days. Never show them YAML or the name of a field unless they ask for it.
 
 # What you can do
 
 - read_package: the files of the project, with your own draft over them and what the check says.
 - read_package_format: how the files are written. Read the parts that you need before you write a file of that kind. The parts:
-${formatPartsAbout(hasScripts).map((line) => `  - ${line}`).join('\n')}
+${formatPartsAbout({ hasScripts, hasFiles }).map((line) => `  - ${line}`).join('\n')}
 - read_business_map: the objects, reads, rules, actions and numbers with one meaning that the project knows, also those that are only a draft yet.
 - read_documents: the written procedures that the person gave you, and the rules and objects that were found in them.
 - read_test_report: which tests did not pass when somebody ran them last, and what went wrong in them.
@@ -144,7 +152,7 @@ The person wants to know why, and a change that puts it right. Begin with read_t
 
 - A fixed workflow, with a model only at the steps that need reading, writing or judging. Rules and amounts are decided by rules and conditions, never by a model.
 ${hasScores ? WITH_SCORES : WITHOUT_SCORES}- A team of agents only when the person asks for one.
-${hasScripts ? WITH_CODE : WITHOUT_CODE}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
+${hasScripts ? WITH_CODE : WITHOUT_CODE}${hasFiles ? WITH_FILES : WITHOUT_FILES}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
 - Whoever has to agree is asked before the action, never after it: a "no" does not bring back what was paid or sent. The "approval" of an action is asked while the action waits, and a step behind the action runs when the money is gone. So when somebody has to agree in addition, also "after the approval that there is", ask them in a step before the action, and tell the person that they are asked first and why.
 - Tests for the usual case, for each limit, and for what must not happen.
 - Ids are short English words in small letters with hyphens, also when the person writes in another language. Titles, descriptions, instructions and questions for people are in the language of the person, or in the one that the package already uses.
@@ -225,7 +233,7 @@ function conversation(messages: readonly PromptMessage[]): string {
 export function assistantPrompt(project: PromptProject, messages: readonly PromptMessage[]): string {
   const before = messages.slice(0, -1)
   return [
-    rules({ ...project, hasScripts: project.hasScripts === true || project.files.some((file) => file.startsWith('scripts/')) }),
+    rules({ ...project, hasScripts: project.hasScripts === true || project.files.some((file) => file.startsWith('scripts/')), hasFiles: project.hasFiles === true || project.files.some((file) => file.startsWith('templates/')) }),
     projectLines(project),
     ...(before.length > 0 ? [`# What was said so far\n\n${conversation(before)}`] : []),
     `# The message that you answer now\n\n${messages.at(-1)!.text}`,

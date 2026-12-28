@@ -170,6 +170,30 @@ test('nothing is done before somebody has said yes, and the yes is for exactly t
   await lead.close()
 })
 
+test('whoever is asked whether a letter is right reads it on the page of the question, and no other file of the case', async ({ context, browser, bench }) => {
+  const { run, files } = await open(bench, context, 'errata', [letter(30), letter(14)])
+  const { id } = await bench.tell('question', { area: 'errata', run, role: 'errata-reader', title: 'Is the letter right?', text: `Is the new letter right? It is ${files[2]}, and the one before was ${files[1]}.`, form: { type: 'object', properties: { answer: { type: 'string', title: 'Is it right?' } }, required: ['answer'] } })
+  const reader = await browser.newContext()
+  await bench.signInAs(reader, 'Rita', { errata: ['errata-reader'] })
+  const page = await reader.newPage()
+  await page.goto(`${bench.address}/areas/errata/inbox/${id}`)
+  const main = page.getByRole('main')
+  await expect(main.getByRole('link', { name: 'Letter to the supplier.docx' })).toHaveCount(2)
+  await main.getByRole('textbox', { name: 'Is it right?' }).fill('The name of Ms Example')
+  await main.getByRole('button', { name: 'Look at the pages: Letter to the supplier.docx' }).first().click()
+  await expect(picture(page, 'Page 1 of 1 of Letter to the supplier.docx')).toBeVisible()
+  await main.getByRole('button', { name: 'Compare with 1' }).click()
+  await expect(main.locator('ins')).toHaveText(['New: 14'])
+  await expectAccessible(page)
+  await main.getByRole('button', { name: /^Close the pages/ }).click()
+  await expect(picture(page)).toHaveCount(0)
+  // what somebody has begun to write is still there
+  await expect(main.getByRole('textbox', { name: 'Is it right?' })).toHaveValue('The name of Ms Example')
+  const opens = async (file: string) => (await reader.request.get(`${bench.address}/api/v1/areas/errata/files/${file}/content`)).status()
+  expect([await opens(files[2]!), await opens(files[0]!)]).toEqual([200, 404])
+  await reader.close()
+})
+
 test('on a phone in German, with the keyboard, and with a name that is long', async ({ browser, bench }) => {
   const context = await phone(browser, { viewport: { width: 360, height: 740 } })
   const name = `Schreiben an die Donaudampfschifffahrtsgesellschaft über zwölf Pumpen ${'ä'.repeat(60)} شركة المثال`

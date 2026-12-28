@@ -46,9 +46,9 @@ describe('a new step with code', () => {
     expect(make(done.files).changed).toEqual([path.replace('.', '-2.'), 'workflows/everything.yaml'])
   })
   test('where such steps are not offered, only a project that has a script lists its kind', () => {
-    expect(partsListed(example('refund'), false)).not.toContain('python')
-    expect(partsListed(example('refund'), true)).toEqual([...LISTED_PARTS])
-    expect(partsListed(example('deliveries'), false)).toEqual([...LISTED_PARTS])
+    expect(partsListed(example('refund'), { hasScripts: false, hasFiles: false })).not.toContain('python')
+    expect(partsListed(example('refund'), { hasScripts: true, hasFiles: true })).toEqual([...LISTED_PARTS])
+    expect(partsListed(example('deliveries'), { hasScripts: false, hasFiles: true })).toEqual([...LISTED_PARTS])
   })
 })
 
