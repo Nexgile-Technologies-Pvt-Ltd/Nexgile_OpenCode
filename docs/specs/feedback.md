@@ -585,6 +585,9 @@ the charts, who is on duty and who is woken at night.
   touch the alarm's service: the repository or the title has its name, or it changed files in a folder of that name or where the
   [design](design-docs.md) says that the service's code lies. This says when, not why. It needs a connected repository, or work items
   that are linked to their pull requests, and comes some seconds after the alarm.
+- **On its page** stand whether it goes on, how often it came, the last hour in parts of five minutes (point at one to read its number), the
+  service, the part of the design with that name, the environment and the severity, what the tool says now when its words changed, and a link
+  into the tool when anybody may see where it leads.
 - **Themes**: the agent puts it to the theme of the same part of the product, and reads all of this when it
   [looks at the theme](#what-a-theme-is). An alarm is nobody: it does not count under "people behind it".
 - **Many at once**: from the 51st different alarm of a project within an hour on, they stand together in one item **Many alarms at once**
