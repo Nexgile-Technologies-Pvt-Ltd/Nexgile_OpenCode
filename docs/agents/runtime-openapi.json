@@ -19025,6 +19025,34 @@
                     },
                     "isInYourName": {
                       "type": "boolean"
+                    },
+                    "files": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "most": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "lookedBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "most",
+                            "lookedBy"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -19038,7 +19066,8 @@
                     "description",
                     "input",
                     "needsPerson",
-                    "isInYourName"
+                    "isInYourName",
+                    "files"
                   ],
                   "additionalProperties": false
                 }

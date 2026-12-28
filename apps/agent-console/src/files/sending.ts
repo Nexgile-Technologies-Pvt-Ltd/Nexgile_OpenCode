@@ -1,0 +1,311 @@
+/**
+ * Files on their way to the Runtime, before a run begins with them (docs/agents/files.md). A file goes in small pieces, so that the page can say how far it is, and so that
+ * a line that breaks costs one piece: the Runtime says how much is there, and the file goes on behind it by itself. What a field does not take is not sent at all.
+ */
+import { kindOfFile, takesType } from '@nexgile/agent-spec/file-kinds'
+import { ApiError, type Answer, type Client } from '../api/client.ts'
+import type { Connection } from '../state/connection.ts'
+
+/** What a field takes. */
+export interface FileLimits {
+  types: readonly string[] | null
+  /** In bytes. */
+  most: number
+}
+
+/** Why a file cannot be used. The first group is what the page itself finds, and the second what the Runtime says. */
+export type FileProblem =
+  | 'empty' | 'too_large' | 'kind' | 'two_kinds' | 'unreadable' | 'name'
+  | 'virus' | 'changed' | 'not_looked_at' | 'not_taken' | 'lost' | 'used' | 'gone' | 'too_many' | 'may_not' | 'way' | 'other'
+
+export interface SentFile {
+  /** Its name in this page. The number that the Runtime gives it comes later. */
+  key: string
+  name: string
+  size: number
+  /** When somebody changed it last, as the browser says. */
+  changedAt: number
+  /**
+   * `waits`: others go first. `sends`: it is on its way. `broken`: the line or the session is gone, and it goes on by itself. `looks`: all of it is there, and the
+   * Runtime looks into it. `ready`: a run can begin with it. `refused`: it cannot, and `problem` says why.
+   */
+  state: 'waits' | 'sends' | 'broken' | 'looks' | 'ready' | 'refused'
+  /** So many bytes are there. */
+  sent: number
+  /** The number for the input of the run. */
+  id: string | null
+  /** By its content. Null: nobody has looked yet. */
+  type: string | null
+  hasPassword: boolean
+  /** Who looked for viruses and found none. */
+  lookedBy: string | null
+  problem: FileProblem | null
+  /** Of a problem that the page has no words for: the number under which the log of the Runtime has it. */
+  requestId: string | null
+}
+
+interface Known extends SentFile {
+  file: File
+  limits: FileLimits
+  gone: AbortController
+  /** Ends the wait after a break. */
+  goOn: (() => void) | null
+}
+
+export interface FilesOnTheirWayOptions {
+  client: Client
+  connection: Pick<Connection, 'get' | 'onBack'>
+  area: string
+  /** What a test does not wait for. */
+  pause?(ms: number, signal: AbortSignal): Promise<void>
+  now?(): number
+}
+
+/** So many files are on their way at the same time. */
+const AT_ONCE = 3
+/** A slow line has a small piece through in a few seconds. Many a proxy takes nothing above 1 MB. */
+const PIECE = { least: 32 * 1024, first: 256 * 1024, most: 1000 * 1024 }
+const [QUICK_MS, SLOW_MS] = [1500, 6000]
+/** Longer than that nobody waits for the answer to one piece. */
+const PIECE_MS = 90_000
+const [FIRST_WAIT_MS, LONGEST_WAIT_MS] = [500, 15_000]
+/** A mistake inside the Runtime can pass. After so many in a row it does not. */
+const MOST_MISTAKES = 5
+
+export class FilesOnTheirWay {
+  private files: ReadonlyMap<string, Known> = new Map()
+  /** Whether one of the files asks what a look has found. The Runtime holds the answer back until it knows it, and a browser has only a few lines. */
+  private isAsking = false
+  private readonly listeners = new Set<() => void>()
+  private count = 0
+  private readonly options: Required<FilesOnTheirWayOptions>
+
+  constructor(options: FilesOnTheirWayOptions) {
+    this.options = { pause, now: () => performance.now(), ...options }
+  }
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  readonly get = (): ReadonlyMap<string, SentFile> => this.files
+
+  /** Takes a file, and gives its key. What becomes of it is in `get`. */
+  add(file: File, limits: FileLimits): string {
+    const key = `file ${++this.count}`
+    this.put({ key, file, limits, name: file.name, size: file.size, changedAt: file.lastModified, state: 'waits', sent: 0, id: null, type: null, hasPassword: false, lookedBy: null, problem: null, requestId: null, gone: new AbortController(), goOn: null })
+    void this.check(key)
+    return key
+  }
+
+  /** The person does not want it, or the page goes. The Runtime forgets it too. */
+  remove(key: string): void {
+    const file = this.files.get(key)
+    if (!file) return
+    file.gone.abort()
+    const others = new Map(this.files)
+    others.delete(key)
+    this.files = others
+    this.tell()
+    // one that a run has begun with stays: the Runtime says so. One that nobody deletes goes by itself after a day
+    if (file.id !== null && file.state !== 'refused') this.options.client('files.drop', { params: { area: this.options.area, file: file.id } }).catch(() => {})
+    this.next()
+  }
+
+  /** The page goes. */
+  removeAll(): void {
+    for (const key of this.files.keys()) this.remove(key)
+  }
+
+  /** A run has begun with them, so they belong to it now. */
+  handOver(): void {
+    this.files = new Map()
+    this.tell()
+  }
+
+  /** What the Runtime said about it when the run should have begun. */
+  refuse(key: string, problem: FileProblem): void {
+    this.change(key, { state: 'refused', problem })
+  }
+
+  /** Goes on now, and does not wait until it does so by itself. */
+  goOn(key: string): void {
+    this.files.get(key)?.goOn?.()
+  }
+
+  /** The kind, by a look into it, and the size: nobody waits for 25 MB to hear that the file is a wrong one. */
+  private async check(key: string): Promise<void> {
+    const { file, limits } = this.files.get(key)!
+    const problem = file.size === 0 ? 'empty' : file.size > limits.most ? 'too_large' : null
+    if (problem) return this.change(key, { state: 'refused', problem })
+    try {
+      const { type, also, hasPassword } = await kindOfFile({ size: file.size, read: (from, to) => bytesOf(file, from, to) }, file.name)
+      if (also !== null) return this.change(key, { state: 'refused', problem: 'two_kinds', type })
+      if (!takesType(limits.types, type)) return this.change(key, { state: 'refused', problem: 'kind', type })
+      this.change(key, { type, hasPassword })
+    } catch {
+      // a folder, or a file that was moved
+      return this.change(key, { state: 'refused', problem: 'unreadable' })
+    }
+    this.next()
+  }
+
+  private next(): void {
+    const all = [...this.files.values()]
+    const free = AT_ONCE - all.filter(({ state }) => state === 'sends' || state === 'broken').length
+    // one whose kind nobody knows yet is still being looked into
+    for (const { key } of all.filter(({ state, type }) => state === 'waits' && type !== null).slice(0, Math.max(0, free))) {
+      this.change(key, { state: 'sends' })
+      void this.send(key).finally(() => this.next())
+    }
+  }
+
+  /** To its end, however often the line breaks. */
+  private async send(key: string): Promise<void> {
+    const { area, client, now } = this.options
+    const { file, gone: { signal } } = this.files.get(key)!
+    let piece = PIECE.first
+    let wait = FIRST_WAIT_MS
+    let mistakes = 0
+    /** Whether the page knows how much is there. */
+    let isKnown = true
+    while (!signal.aborted) {
+      const { id, sent, state } = this.files.get(key)!
+      try {
+        if (id === null) {
+          const begun = await client('files.begin', { params: { area }, query: { name: file.name, size: file.size, ...(file.type !== '' && { type: file.type }) }, body: new Blob([]) })
+          // it was taken out meanwhile
+          if (signal.aborted) return void client('files.drop', { params: { area, file: begun.id } }).catch(() => {})
+          this.heard(key, begun)
+        } else if (state === 'looks') {
+          if (!this.isAsking) {
+            this.isAsking = true
+            await this.ask(key, id, signal).finally(() => (this.isAsking = false))
+          }
+        } else if (!isKnown) {
+          await this.ask(key, id, signal)
+          isKnown = true
+        } else {
+          const bytes = await bytesOf(file, sent, Math.min(file.size, sent + piece)).catch(() => null)
+          if (bytes === null) return this.end(key, 'unreadable')
+          const begun = now()
+          this.heard(key, await client('files.go_on', { params: { area, file: id }, query: { from: sent }, body: new Blob([bytes as Uint8Array<ArrayBuffer>]) }, { signal, timeoutMs: PIECE_MS }))
+          const took = now() - begun
+          if (took < QUICK_MS) piece = Math.min(piece * 2, PIECE.most)
+          if (took > SLOW_MS) piece = Math.max(piece / 2, PIECE.least)
+        }
+        const after = this.files.get(key)
+        if (!after || after.state === 'ready' || after.state === 'refused') return
+        // the answer to a question alone is no sign that the next piece comes through
+        if (after.sent > sent || after.state === 'looks') {
+          wait = FIRST_WAIT_MS
+          mistakes = 0
+        }
+        // the program for viruses is away, or has much to do
+        if (after.state === 'looks' && state === 'looks') await this.options.pause(FIRST_WAIT_MS * 4, signal)
+      } catch (error) {
+        if (signal.aborted) return
+        const problem = error instanceof ApiError ? problemOf(error) : null
+        if (problem === 'way' && piece > PIECE.least) {
+          piece = Math.max(Math.floor(piece / 2), PIECE.least)
+          continue
+        }
+        if (problem === 'place') {
+          isKnown = false
+          continue
+        }
+        if (problem !== null) return this.end(key, id === null && problem === 'gone' ? 'may_not' : problem, (error as ApiError).requestId)
+        if (error instanceof ApiError && error.status >= 500 && ++mistakes >= MOST_MISTAKES) return this.end(key, 'other', error.requestId)
+        isKnown = false
+        piece = Math.max(Math.floor(piece / 2), PIECE.least)
+        this.change(key, { state: 'broken' })
+        await this.back(key, wait)
+        wait = Math.min(wait * 2, LONGEST_WAIT_MS)
+        if (!signal.aborted) this.change(key, { state: 'sends' })
+      }
+    }
+  }
+
+  private async ask(key: string, id: string, signal: AbortSignal): Promise<void> {
+    this.heard(key, await this.options.client('files.get', { params: { area: this.options.area, file: id } }, { signal, timeoutMs: PIECE_MS }))
+  }
+
+  /** Until the Runtime answers again and the person is signed in, or somebody presses the button. */
+  private async back(key: string, wait: number): Promise<void> {
+    const { connection, pause: stay } = this.options
+    const { signal } = this.files.get(key)!.gone
+    const pressed = new AbortController()
+    const until = AbortSignal.any([signal, pressed.signal])
+    this.change(key, { goOn: () => pressed.abort() })
+    let off = (): void => {}
+    const { awaySince, signedOut } = connection.get()
+    const isBack = awaySince === null && !signedOut ? Promise.resolve() : new Promise<void>((resolve) => {
+      off = connection.onBack(resolve)
+      until.addEventListener('abort', () => resolve(), { once: true })
+    })
+    await Promise.all([isBack, stay(wait, until)])
+    off()
+    this.change(key, { goOn: null })
+  }
+
+  private heard(key: string, { id, state, received, type, hasPassword, lookedBy, problem }: Answer<'files.get'>): void {
+    const file = this.files.get(key)
+    if (!file) return
+    if (state === 'refused') return this.end(key, WHY[problem?.code ?? ''] ?? 'other')
+    if (state === 'ready' && !takesType(file.limits.types, type)) return this.end(key, 'kind')
+    // it goes on without this page, which can send the next one
+    if (state === 'waiting' && file.state !== 'looks') setTimeout(() => this.next())
+    this.change(key, { id, sent: received, state: state === 'coming' ? 'sends' : state === 'waiting' ? 'looks' : 'ready', ...(state === 'ready' && { type, hasPassword, lookedBy }) })
+  }
+
+  private end(key: string, problem: FileProblem, requestId: string | null = null): void {
+    this.change(key, { state: 'refused', problem, requestId })
+  }
+
+  private change(key: string, change: Partial<Known>): void {
+    const file = this.files.get(key)
+    if (file) this.put({ ...file, ...change })
+  }
+
+  private put(file: Known): void {
+    this.files = new Map(this.files).set(file.key, file)
+    this.tell()
+  }
+
+  private tell(): void {
+    for (const listener of this.listeners) listener()
+  }
+}
+
+export const isOnItsWay = ({ state }: Pick<SentFile, 'state'>): boolean => state !== 'ready' && state !== 'refused'
+
+/** What a look of the Runtime has found, by the word of its API. */
+const WHY: Readonly<Record<string, FileProblem>> = { virus: 'virus', two_kinds: 'two_kinds', changed: 'changed', not_looked_at: 'not_looked_at', not_taken: 'not_taken', lost: 'lost' }
+const REASONS: Readonly<Record<string, FileProblem>> = { file_empty: 'empty', file_too_large: 'too_large', file_name: 'name', file_unknown: 'gone', file_used: 'used', too_many_files: 'too_many' }
+
+/** Null: it can pass, so it is tried again. `place`: other bytes are there than the page thought. */
+function problemOf({ status, code, reason }: ApiError): FileProblem | 'place' | null {
+  if (code === 'too_large_on_the_way') return 'way'
+  if (reason === 'other_place') return 'place'
+  if (reason !== null && Object.hasOwn(REASONS, reason)) return REASONS[reason]!
+  if (status === 401 || status === 429 || status >= 500) return null
+  return status === 403 ? 'may_not' : status === 404 ? 'gone' : 'other'
+}
+
+async function bytesOf(file: File, from: number, to: number): Promise<Uint8Array> {
+  return new Uint8Array(await file.slice(from, to).arrayBuffer())
+}
+
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve()
+    const timer = setTimeout(done, ms)
+    function done(): void {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', done)
+      resolve()
+    }
+    signal.addEventListener('abort', done)
+  })
+}

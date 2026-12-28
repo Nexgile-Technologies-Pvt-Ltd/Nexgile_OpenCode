@@ -1,0 +1,16 @@
+/** The few drawings of the Console. Each repeats what stands beside it in words, so a screen reader leaves them out. */
+const PATHS = {
+  into: 'M12 20V9M7 13l5-5 5 5M5 4h14',
+  file: 'M6 2h9l5 5v15H6zM14 2v6h6',
+  picture: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM7.4 10a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0M4 19l6-6 4 4 3-3 4 4',
+  warning: 'M12 3 2 20h20zM12 10v4M12 17v.5',
+  cross: 'M6 6l12 12M18 6 6 18',
+} as const
+
+export function Icon({ name, className = '' }: { name: keyof typeof PATHS; className?: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={`size-4 shrink-0 ${className}`}>
+      <path d={PATHS[name]} />
+    </svg>
+  )
+}

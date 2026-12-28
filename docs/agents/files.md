@@ -68,6 +68,10 @@ The answer to the last bytes waits up to ten seconds for the look into the file:
 | `file_not_ready` | 409 | Nobody has looked into it yet, or it was refused |
 | `file_lost` | 404 | Its bytes are not in the object store any more. Whoever runs the Runtime can look in the backup |
 
+## In the Console
+
+The [form that starts a run](console.md#starts) has a place for each file: drop it there, choose it, or take a photo on a phone. The page sends it in pieces and goes on by itself after a break, and the run can be started when all files were looked into.
+
 ## A start with its files in one request
 
 For a small program, one request is enough: a form (`multipart/form-data`) with the input as JSON in its part `input`, and each file under the name of its field.

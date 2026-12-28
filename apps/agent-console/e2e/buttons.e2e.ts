@@ -158,9 +158,11 @@ test('on a phone, the button of a dialog stays under the finger while it is sent
 test('each request of the Console that changes something has its button here', () => {
   // a search whose text is too long for an address
   const CHANGES_NOTHING: readonly string[] = ['pages.find']
+  // a file goes on by itself after each of these faults, without a press. start-with-file.e2e.ts breaks it at each place
+  const BY_ITSELF: readonly string[] = ['files.begin', 'files.go_on', 'files.drop']
   const files = readdirSync(SOURCES, { recursive: true, encoding: 'utf8' }).filter((file) => /\.tsx?$/.test(file) && !/__tests__|api[\\/]routes\.ts$/.test(file))
   const named = files.flatMap((file) => [...readFileSync(join(SOURCES, file), 'utf8').matchAll(/'([a-z_]+\.[a-z_]+)'/g)].map(([, id]) => id!))
-  const changing = named.filter((id) => Object.hasOwn(API_ROUTES, id) && API_ROUTES[id as RouteId].method !== 'GET' && !CHANGES_NOTHING.includes(id))
+  const changing = named.filter((id) => Object.hasOwn(API_ROUTES, id) && API_ROUTES[id as RouteId].method !== 'GET' && !CHANGES_NOTHING.includes(id) && !BY_ITSELF.includes(id))
   expect(changing.length).toBeGreaterThan(0)
   expect([...new Set(changing)].sort()).toEqual([...new Set(Object.values(BUTTONS).map(({ route }) => route))].sort())
 })

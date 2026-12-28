@@ -1,6 +1,6 @@
 /** Starting a run (RTM-7): by a person, by a program with an access key, and by an event of another system. docs/agents/starts.md is the page. */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { type FileBeside, type FileRefused, MOST_AS_BASE64, MOST_OF_A_FILE, MOST_WITH_A_START } from '@nexgile/agent-runtime/files'
+import { type FileBeside, type FileRefused, MOST_AS_BASE64, MOST_OF_A_FILE, MOST_WITH_A_START, USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { sha256 } from '@nexgile/agent-runtime/store'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
@@ -186,6 +186,8 @@ const Form = z.object({
   needsPerson: z.object({ connections: z.array(z.object({ id: z.string(), title: z.string() })), limits: z.array(z.object({ id: z.string(), title: z.string() })) }).nullable(),
   /** The run works in the name of the caller whether they ask for it or not: the start is open to a role of theirs, and they are no operator and no builder. */
   isInYourName: z.boolean(),
+  /** How a field with `format: file` is filled: with the number of a file that was handed in before (`files.begin`). `most`: the largest one, in bytes, where the field names no limit. `lookedBy`: the program that looks for viruses in it, or null when nobody does. Null: the area takes no files, and such a field is a text like every other. */
+  files: z.object({ most: z.int(), lookedBy: z.string().nullable() }).nullable(),
 })
 
 export const startRoutes = [
@@ -223,7 +225,7 @@ export const startRoutes = [
       const openTo = openFor(caller, area)
       const found = await runtime.starts.form(area, params.start, openTo ?? undefined)
       if ('reason' in found) throw refusedStart(found.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchStart() : found)
-      return { ...found, input: { ...found.input }, isInYourName: openTo !== null }
+      return { ...found, input: { ...found.input }, isInYourName: openTo !== null, files: runtime.files.isOn(area) ? { most: USUAL_MOST_OF_A_FILE, lookedBy: runtime.files.lookedBy(area) } : null }
     },
   }),
   route({

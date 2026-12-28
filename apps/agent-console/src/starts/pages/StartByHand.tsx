@@ -1,7 +1,10 @@
 /** `starts/<id>`: a person starts a run. The form has the fields of the input, and what the Runtime says about one stands beside it. */
-import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { ApiError, type Answer } from '../../api/client.ts'
+import { useFileDesk } from '../../files/FileField.tsx'
+import { isOnItsWay } from '../../files/sending.ts'
+import { problemOfCode } from '../../files/words.ts'
 import { useSend } from '../../inbox/use-send.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
@@ -14,11 +17,15 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
-import { inputOf, placeFor, placesOf, type Draft } from '../input.ts'
+import { inputOf, placeFor, placesOf, takesFiles, type Draft } from '../input.ts'
 import { namesOfRequests, refusalText } from '../refusal.ts'
+import { ForProgram } from './ForProgram.tsx'
 import { InputFields } from './InputFields.tsx'
 
 type Form = Answer<'starts.form'>
+const schemaOf = ({ input }: Pick<Form, 'input'>): ObjectData => input as unknown as ObjectData
+/** Who makes the key of a program, or builds it. */
+const FOR_PROGRAMS: readonly string[] = ['operator', 'builder', 'administrator']
 
 export function StartByHand({ area, id }: { area: AreaOfMe; id: string }) {
   const { t } = useTexts()
@@ -30,13 +37,16 @@ export function StartByHand({ area, id }: { area: AreaOfMe; id: string }) {
     <>
       <Page title={data ? t('starts.form.title', { title: visible(data.workflowTitle) }) : t('starts.form.start')} known={{ ...known, data, error: data ? null : known.error }}>
         {data && (
-          <div className="max-w-3xl space-y-4">
-            <div className="space-y-1">
+          <div className="space-y-4">
+            <div className="max-w-3xl space-y-1">
               {data.title !== null && <p className="font-medium break-words">{visible(data.title)}</p>}
               {data.description !== null && <p className="break-words whitespace-pre-line">{visible(data.description)}</p>}
               <p className="text-label break-words text-secondary">{t('starts.form.package', { title: visible(data.packageTitle) })}</p>
             </div>
-            {data.kind === 'manual' ? <InputForm area={area.id} form={data} refresh={known.refresh} /> : <Notice>{t('starts.form.notByHand')}</Notice>}
+            <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,48rem)_minmax(0,24rem)]">
+              {data.kind === 'manual' ? <InputForm area={area.id} form={data} refresh={known.refresh} /> : <Notice>{t('starts.form.notByHand')}</Notice>}
+              {data.files !== null && area.roles.some((role) => FOR_PROGRAMS.includes(role)) && takesFiles(schemaOf(data)) && <ForProgram area={area.id} form={data} />}
+            </div>
           </div>
         )}
       </Page>
@@ -49,55 +59,72 @@ export function StartByHand({ area, id }: { area: AreaOfMe; id: string }) {
   )
 }
 
-function InputForm({ area, form: { package: name, workflow, id, input, needsPerson, isInYourName }, refresh }: { area: string; form: Form; refresh(): Promise<void> }) {
+function InputForm({ area, form: { package: name, workflow, id, input, needsPerson, isInYourName, files }, refresh }: { area: string; form: Form; refresh(): Promise<void> }) {
   const texts = useTexts()
   const { t } = texts
   const { client, address, voice } = useConsole()
   const { state, send } = useSend(refresh)
   const element = useRef<HTMLFormElement>(null)
+  const waitsId = useId()
   const focusOn = useFocusAfterDrawing()
-  const schema = input as unknown as ObjectData
+  const schema = schemaOf({ input })
   const [draft, setDraft] = useState<Draft>({})
   const [problems, setProblems] = useState<ReadonlyMap<string, string>>(new Map())
   /** The run that the case had already. */
   const [there, setThere] = useState<string | null>(null)
+  /** What is wrong stands in the row of a file. */
+  const [isInRow, setIsInRow] = useState(false)
   const nameOf = useMemo(namesOfRequests, [])
+  const desk = useFileDesk(area, files)
+  /** Not every file is there yet, or somebody still looks into one. */
+  const isComing = desk !== null && [...desk.known.values()].some(isOnItsWay)
   const isOff = state.kind === 'sends'
   const refusal = state.kind === 'error' ? state.error : null
-  const refused = refusal && refusalText(refusal, problems.size > 0)
+  const refused = refusal && refusalText(refusal, problems.size > 0 || isInRow)
 
-  const show = (found: ReadonlyMap<string, string>): void => {
+  const show = (found: ReadonlyMap<string, string>, hasRows = false): void => {
     setProblems(found)
-    if (found.size > 0) focusOn(() => firstWrong(element.current))
+    setIsInRow(hasRows)
+    if (found.size > 0 || hasRows) focusOn(() => firstWrong(element.current))
   }
   /** What the Runtime says about a field stands beside it. */
-  const problemsIn = (fields: ApiError['fields']): Map<string, string> => {
-    const places = placesOf(schema, draft)
+  const problemsIn = (fields: ApiError['fields'], sent: ReadonlyMap<string, string>): [found: Map<string, string>, hasRows: boolean] => {
+    const places = placesOf(schema, draft, desk !== null)
+    let hasRows = false
     const found = new Map<string, string>()
     for (const { field, code = 'not_possible' } of fields) {
+      // the row of the file says it
+      const key = sent.get(field)
+      if (key !== undefined && code.startsWith('file_')) {
+        desk?.files.refuse(key, problemOfCode(code))
+        hasRows = true
+        continue
+      }
       const place = placeFor(places, { field, code })
       if (place !== null && !found.has(place)) found.set(place, code === 'missing' || code === 'hidden' ? t(`starts.field.${code}`) : fieldProblem(texts, code, places.get(place)))
     }
-    return found
+    return [found, hasRows]
   }
   const submit = (event: FormEvent): void => {
     event.preventDefault()
-    const { input: given, unclear } = inputOf(schema, draft)
+    if (isComing) return
+    const { input: given, unclear, files: sent } = inputOf(schema, draft, desk && ((key) => (desk.known.get(key)?.state === 'ready' ? desk.known.get(key)!.id : null)))
     setThere(null)
     if (unclear.length > 0) return show(new Map(unclear.map((place) => [place, t('inbox.field.unclear')])))
     const body = { input: given, package: name, trigger: id.slice(id.lastIndexOf('.') + 1), ...(needsPerson && { inMyName: true }) }
     void send(
       async () => {
-        setProblems(new Map())
+        show(new Map())
         try {
           return await client('runs.start', { params: { area, workflow }, body }, { idempotencyKey: nameOf(body) })
         } catch (error) {
-          if (error instanceof ApiError) show(problemsIn(error.fields))
+          if (error instanceof ApiError) show(...problemsIn(error.fields, sent))
           throw error
         }
       },
       ({ runId, isNew }) => {
         if (!isNew) return setThere(runId)
+        desk?.files.handOver()
         address.go(areaPath(area, 'runs', runId))
         voice.say(t('starts.form.started'))
       },
@@ -108,12 +135,19 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
   return (
     <form ref={element} onSubmit={submit} noValidate className="space-y-5 rounded-lg border bg-paper px-4 py-4">
       {Object.keys(schema.properties).length === 0 && <p>{t('starts.form.nothing')}</p>}
-      <InputFields schema={schema} draft={draft} onWrite={setDraft} problems={problems} isOff={isOff} forget={forget} />
+      <InputFields schema={schema} draft={draft} onWrite={setDraft} problems={problems} isOff={isOff} forget={forget} desk={desk} />
       <p className="text-label">{t('starts.form.real')}</p>
       {(needsPerson || isInYourName) && <InYourName connections={needsPerson?.connections ?? []} limits={needsPerson?.limits ?? []} />}
-      <Button type="submit" look="main" disabled={isOff}>
-        {t('starts.form.go')}
-      </Button>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Button type="submit" look="main" disabled={isOff || isComing} aria-describedby={isComing ? waitsId : undefined}>
+          {t('starts.form.go')}
+        </Button>
+        {isComing && (
+          <p id={waitsId} className="text-label text-secondary">
+            {t('starts.form.waitsForFiles')}
+          </p>
+        )}
+      </div>
       <div role="alert" className="empty:hidden">
         {state.kind === 'unsure' && <Notice kind="bad">{t('starts.form.unsure')}</Notice>}
         {refused && (
@@ -149,6 +183,6 @@ function InYourName({ connections, limits }: NonNullable<Form['needsPerson']>) {
 
 /** The first on the page. Of a list or a group, its first field, or the button that makes one. */
 function firstWrong(form: HTMLFormElement | null): HTMLElement | null | undefined {
-  const wrong = form?.querySelector<HTMLElement>('[aria-invalid="true"]')
+  const wrong = form?.querySelector<HTMLElement>('[aria-invalid="true"], [data-field]:has([data-state="refused"])')
   return wrong?.matches('input, select, textarea') ? wrong : wrong?.querySelector<HTMLElement>('input, select, textarea, button')
 }

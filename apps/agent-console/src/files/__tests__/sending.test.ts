@@ -1,0 +1,298 @@
+/** A file goes to the Runtime in pieces, and goes on by itself after every kind of break. The Runtime here is made up; e2e/start-with-file.e2e.ts has the real one. */
+import { describe, expect, test } from 'bun:test'
+import { ApiError, type Client, Unreachable } from '../../api/client.ts'
+import { FilesOnTheirWay, isOnItsWay, type SentFile } from '../sending.ts'
+
+const PDF = '%PDF-1.7\n'
+const MB = 1024 * 1024
+const LIMITS = { types: ['application/pdf', 'image/*'], most: 25 * MB }
+const pdf = (size: number, name = 'invoice.pdf'): File => new File([PDF, new Uint8Array(size - PDF.length)], name, { type: 'application/pdf' })
+const no = (status: number, code: string, reason: string | null = null) => new ApiError(status, code, 'No.', [], 'r-7', reason)
+
+interface There {
+  name: string
+  size: number
+  pieces: Uint8Array[]
+}
+
+/** A Runtime that takes files. `before` can break a request, and `after` its answer. */
+function runtime() {
+  const there = new Map<string, There>()
+  const calls: Array<{ id: string; file?: string; from?: number; size?: number }> = []
+  const made = {
+    there, calls,
+    before: (_call: (typeof calls)[number], _number: number): unknown => null,
+    after: (_call: (typeof calls)[number], _number: number): unknown => null,
+    /** What a look finds, or `waits` as long as nobody has looked. */
+    finds: (_file: There): object => ({ state: 'ready' }),
+    dropped: [] as string[],
+    atOnce: 0,
+    most: 0,
+    back: new Set<() => void>(),
+    state: { awaySince: null as number | null, signedOut: false, isOldPage: false },
+    waits: [] as number[],
+    come() {
+      made.state = { awaySince: null, signedOut: false, isOldPage: false }
+      for (const listener of made.back) listener()
+    },
+    received: (id: string) => there.get(id)!.pieces.reduce((sum, { length }) => sum + length, 0),
+  }
+  const view = (id: string) => {
+    const file = there.get(id)!
+    const received = made.received(id)
+    const found = received < file.size ? { state: 'coming' } : made.finds(file)
+    return { id, name: file.name, type: 'application/pdf', size: file.size, givenBy: 'Mia', addedAt: '2026-12-28T10:00:00Z', question: null, received, digest: null, problem: null, hasPassword: false, lookedBy: 'ClamAV', until: null, run: null, ...found }
+  }
+  const client = (async (id: string, { params, query, body }: any, { signal }: { signal?: AbortSignal } = {}) => {
+    const call = { id, ...(params.file && { file: params.file }), ...(query?.from !== undefined && { from: query.from }), ...(body && { size: body.size }) }
+    calls.push(call)
+    const number = calls.length
+    made.atOnce += 1
+    made.most = Math.max(made.most, made.atOnce)
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 1))
+      signal?.throwIfAborted()
+      const before = made.before(call, number)
+      if (before) throw before
+      if (id === 'files.drop') return void made.dropped.push(params.file)
+      let file = params.file
+      if (id === 'files.begin') {
+        file = `file-${there.size + 1}`
+        there.set(file, { name: query.name, size: query.size, pieces: [] })
+      }
+      if (id === 'files.go_on') {
+        if (query.from !== made.received(file)) throw no(409, 'conflict', 'other_place')
+        there.get(file)!.pieces.push(new Uint8Array(await body.arrayBuffer()))
+      }
+      const after = made.after(call, number)
+      if (after) throw after
+      return view(file)
+    } finally {
+      made.atOnce -= 1
+    }
+  }) as unknown as Client
+  const files = new FilesOnTheirWay({
+    client, area: 'finance', now: () => 0,
+    connection: { get: () => made.state, onBack: (listener) => (made.back.add(listener), () => made.back.delete(listener)) },
+    pause: async (ms, signal) => {
+      made.waits.push(ms)
+      // as long as a test needs to see it
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 3)
+        signal.addEventListener('abort', () => (clearTimeout(timer), resolve()))
+      })
+    },
+  })
+  return Object.assign(made, { files })
+}
+
+/** Waits until this holds. */
+async function until(what: () => boolean): Promise<void> {
+  const end = Date.now() + 4000
+  while (!what()) {
+    if (Date.now() > end) throw new Error('It never held')
+    await new Promise((resolve) => setTimeout(resolve, 1))
+  }
+}
+const ended = (files: FilesOnTheirWay): Promise<void> => until(() => [...files.get().values()].every((file) => !isOnItsWay(file)))
+const one = (files: FilesOnTheirWay): SentFile => [...files.get().values()][0]!
+const whole = async (pieces: Uint8Array[]): Promise<string> => new Bun.CryptoHasher('sha256').update(await new Blob(pieces as Uint8Array<ArrayBuffer>[]).arrayBuffer()).digest('hex')
+
+describe('a file on its way', () => {
+  test('goes in pieces that grow on a quick line and never pass 1 MB, and arrives as it was', async () => {
+    const it = runtime()
+    const file = pdf(5 * MB + 17)
+    const seen: Array<[string, number]> = []
+    it.files.subscribe(() => seen.push([one(it.files).state, one(it.files).sent]))
+    it.files.add(file, LIMITS)
+    await ended(it.files)
+    expect(one(it.files)).toMatchObject({ state: 'ready', id: 'file-1', sent: file.size, type: 'application/pdf', lookedBy: 'ClamAV', problem: null })
+    expect(await whole(it.there.get('file-1')!.pieces)).toBe(await whole([new Uint8Array(await file.arrayBuffer())]))
+    const sizes = it.calls.filter(({ id }) => id === 'files.go_on').map(({ size }) => size! / 1024)
+    expect(sizes.slice(0, 4)).toEqual([256, 512, 1000, 1000])
+    expect(Math.max(...sizes)).toBe(1000)
+    // a page can say how far it is, and that never goes back
+    const sent = seen.map(([, bytes]) => bytes)
+    expect(sent).toEqual(sent.toSorted((a, b) => a - b))
+    expect(new Set(sent).size).toBeGreaterThan(5)
+  })
+
+  test('that the field does not take is not sent at all, and says why', async () => {
+    const it = runtime()
+    const zipped = new File([PDF, 'x', new Uint8Array([0x50, 0x4b, 5, 6, ...Array(18).fill(0)])], 'both.pdf')
+    const moved = { name: 'moved.pdf', size: 9, slice: () => ({ arrayBuffer: () => Promise.reject(new DOMException('gone', 'NotReadableError')) }) } as unknown as File
+    const files = [new File([], 'nothing.pdf'), pdf(25 * MB + 1), new File(['MZ\x90\x00', new Uint8Array(100)], 'prices.pdf'), new File(['just a text'], 'photo.jpg', { type: 'image/jpeg' }), moved, zipped]
+    const problems = files.map((file) => it.files.add(file, LIMITS))
+    await ended(it.files)
+    expect(problems.map((key) => it.files.get().get(key)!.problem)).toEqual(['empty', 'too_large', 'kind', 'kind', 'unreadable', 'two_kinds'])
+    expect(it.calls).toEqual([])
+    // exactly the limit is taken
+    it.files.add(pdf(25 * MB), LIMITS)
+    await ended(it.files)
+    expect([...it.files.get().values()].at(-1)).toMatchObject({ state: 'ready' })
+  })
+
+  test('goes on behind what is there, whether a piece or its answer got lost', async () => {
+    for (const where of ['before', 'after'] as const) {
+      const it = runtime()
+      let broken = 0
+      it[where] = ({ id }) => (id === 'files.go_on' && ++broken % 2 === 1 ? new Unreachable(true) : null)
+      const file = pdf(2 * MB)
+      it.files.add(file, LIMITS)
+      await ended(it.files)
+      expect(one(it.files)).toMatchObject({ state: 'ready', sent: 2 * MB })
+      expect(await whole(it.there.get('file-1')!.pieces)).toBe(await whole([new Uint8Array(await file.arrayBuffer())]))
+      expect(it.received('file-1')).toBe(2 * MB)
+      expect(it.there.size).toBe(1)
+    }
+  })
+
+  test('waits while the line or the session is gone, and goes on when it is back or somebody says so', async () => {
+    for (const state of [{ awaySince: 1, signedOut: false }, { awaySince: null, signedOut: true }]) {
+      const it = runtime()
+      it.before = ({ id }, number) => {
+        if (id !== 'files.go_on' || number > 2) return null
+        it.state = { ...state, isOldPage: false }
+        return state.signedOut ? no(401, 'not_signed_in') : new Unreachable(true)
+      }
+      const key = it.files.add(pdf(MB), LIMITS)
+      await until(() => one(it.files).state === 'broken')
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect([one(it.files).state, it.calls.length]).toEqual(['broken', 2])
+      if (state.signedOut) it.files.goOn(key)
+      else it.come()
+      await ended(it.files)
+      expect(one(it.files)).toMatchObject({ state: 'ready', id: 'file-1' })
+      expect(it.back.size).toBe(0)
+    }
+  })
+
+  test('tries longer and longer apart, and begins from the first wait after it went on', async () => {
+    const it = runtime()
+    it.before = ({ id }, number) => (id !== 'files.begin' && (number < 9 || number === 12) ? new Unreachable(false) : null)
+    it.files.add(pdf(MB), LIMITS)
+    await ended(it.files)
+    expect(it.waits).toEqual([500, 1000, 2000, 4000, 8000, 15_000, 15_000, 500])
+  })
+
+  test('that no piece comes through for is not tried for ever, also when the Runtime answers everything else', async () => {
+    const it = runtime()
+    it.before = ({ id }) => (id === 'files.go_on' ? no(500, 'internal') : null)
+    it.files.add(pdf(100), LIMITS)
+    await ended(it.files)
+    expect(one(it.files)).toMatchObject({ state: 'refused', problem: 'other', requestId: 'r-7' })
+    expect(it.calls.map(({ id }) => id.slice(6))).toEqual(['begin', 'go_on', ...Array(4).fill(['get', 'go_on']).flat()])
+    expect(it.waits).toEqual([500, 1000, 2000, 4000])
+  })
+
+  test('takes smaller pieces when something on the way takes none so large, and gives up when it takes not even the smallest', async () => {
+    const it = runtime()
+    it.before = ({ size = 0 }) => (size > 100_000 ? no(413, 'too_large_on_the_way') : null)
+    it.files.add(pdf(MB), LIMITS)
+    await ended(it.files)
+    expect(one(it.files)).toMatchObject({ state: 'ready' })
+    const never = runtime()
+    never.before = ({ size = 0 }) => (size > 0 ? no(413, 'too_large_on_the_way') : null)
+    never.files.add(pdf(MB), LIMITS)
+    await ended(never.files)
+    expect(one(never.files)).toMatchObject({ state: 'refused', problem: 'way' })
+  })
+
+  test('is refused by the Runtime, with the reason that it gives', async () => {
+    const cases: Array<[Error, string, string | null]> = [
+      [no(429, 'too_many', 'too_many_files'), 'too_many', 'r-7'], [no(400, 'bad_request', 'file_name'), 'name', 'r-7'], [no(403, 'forbidden'), 'may_not', 'r-7'],
+      [no(404, 'not_found'), 'may_not', 'r-7'], [no(400, 'bad_request'), 'other', 'r-7'], [no(500, 'internal'), 'other', 'r-7'],
+    ]
+    for (const [error, problem, requestId] of cases) {
+      const it = runtime()
+      it.before = () => error
+      it.files.add(pdf(100), LIMITS)
+      await ended(it.files)
+      expect(one(it.files)).toMatchObject({ state: 'refused', problem, requestId })
+      expect(it.calls).toHaveLength(problem === 'other' && error instanceof ApiError && error.status === 500 ? 5 : 1)
+    }
+    // too many requests at once is no reason against the file
+    const busy = runtime()
+    busy.before = (_, number) => (number < 4 ? no(429, 'too_many') : null)
+    busy.files.add(pdf(100), LIMITS)
+    await ended(busy.files)
+    expect(one(busy.files)).toMatchObject({ state: 'ready' })
+    // somebody deleted it
+    const gone = runtime()
+    gone.before = ({ id }) => (id === 'files.go_on' ? no(404, 'not_found', 'file_unknown') : null)
+    gone.files.add(pdf(100), LIMITS)
+    await ended(gone.files)
+    expect(one(gone.files)).toMatchObject({ state: 'refused', problem: 'gone' })
+  })
+
+  test('says what a look into it has found, and waits for the look', async () => {
+    const it = runtime()
+    let looks = 0
+    it.finds = () => (++looks < 4 ? { state: 'waiting' } : { state: 'refused', problem: { code: 'virus', message: 'No.' } })
+    const states: string[] = []
+    it.files.subscribe(() => states.push(one(it.files).state))
+    it.files.add(pdf(100), LIMITS)
+    await ended(it.files)
+    expect(states.filter((state, index) => state !== states[index - 1])).toEqual(['waits', 'sends', 'looks', 'refused'])
+    expect(one(it.files)).toMatchObject({ problem: 'virus' })
+    // by its content it is another kind than the page thought
+    const other = runtime()
+    other.finds = () => ({ state: 'ready', type: 'text/plain' })
+    other.files.add(pdf(100), LIMITS)
+    await ended(other.files)
+    expect(one(other.files)).toMatchObject({ state: 'refused', problem: 'kind' })
+    const password = runtime()
+    password.finds = () => ({ state: 'ready', hasPassword: true, lookedBy: null })
+    password.files.add(pdf(100), LIMITS)
+    await ended(password.files)
+    expect(one(password.files)).toMatchObject({ state: 'ready', hasPassword: true, lookedBy: null })
+  })
+})
+
+describe('many files', () => {
+  test('30 at once: three at a time, and each arrives', async () => {
+    const it = runtime()
+    for (let number = 1; number <= 30; number++) it.files.add(pdf(100 + number, `${number}.pdf`), LIMITS)
+    await ended(it.files)
+    expect([...it.files.get().values()].map(({ state, name }) => [state, name])).toEqual(Array.from({ length: 30 }, (_, at) => ['ready', `${at + 1}.pdf`]))
+    expect(new Set([...it.files.get().values()].map(({ id }) => id)).size).toBe(30)
+    expect(it.most).toBeLessThanOrEqual(3)
+  })
+
+  test('those that wait for a look hold up no other one, and ask one after the other', async () => {
+    const it = runtime()
+    let isAway = true
+    it.finds = () => ({ state: isAway ? 'waiting' : 'ready' })
+    for (let number = 1; number <= 8; number++) it.files.add(pdf(100, `${number}.pdf`), LIMITS)
+    await until(() => [...it.files.get().values()].every(({ state }) => state === 'looks'))
+    it.most = 0
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(it.most).toBe(1)
+    isAway = false
+    await ended(it.files)
+    expect([...it.files.get().values()].every(({ state }) => state === 'ready')).toBe(true)
+  })
+
+  test('one that is taken out goes from the Runtime too, wherever it was, and the next one begins', async () => {
+    const it = runtime()
+    const keys = [1, 2, 3, 4].map((number) => it.files.add(pdf(3 * MB, `${number}.pdf`), LIMITS))
+    await until(() => it.calls.some(({ id, file }) => id === 'files.go_on' && file === 'file-1'))
+    it.files.remove(keys[0]!)
+    await ended(it.files)
+    expect([...it.files.get().keys()]).toEqual(keys.slice(1))
+    await until(() => it.dropped.length > 0)
+    expect(it.dropped).toEqual(['file-1'])
+    // while the Runtime makes its place
+    const early = runtime()
+    const key = early.files.add(pdf(MB), LIMITS)
+    await until(() => early.calls.length === 1)
+    early.files.remove(key)
+    await until(() => early.dropped.length > 0)
+    expect([early.dropped, early.files.get().size]).toEqual([['file-1'], 0])
+    // the page goes: what is there goes, and what was refused is gone already
+    it.files.refuse(keys[1]!, 'used')
+    it.files.removeAll()
+    await until(() => it.dropped.length === 3)
+    expect(it.dropped.toSorted()).toEqual(['file-1', 'file-3', 'file-4'])
+  })
+})

@@ -236,10 +236,19 @@ The page **Starts** (`areas/<area>/starts`) lists what starts runs in the area, 
 - When the case has a run already, nothing new is started, and the page has the way to that run. Whoever sees only their own runs reads that the case was started before, when that run is not theirs.
 - When no answer came, the button can be pressed again: the same values start no second run, also when each start is a case of its own.
 - When another release became active meanwhile, the page says so and shows the new fields. What was written stays.
-- A field of the format `file` is a text here, because the start of a run takes no files.
+- A field of the format `file` takes files where the area has the part [`files`](files.md); without it, the field is a text.
 - The run of an operator or a builder acts as the agents do, and not in the name of the person, unless the workflow needs somebody: it uses a system with [the account of a person](person-access.md), or an action with a limit for each person. Then the page says so, names the systems and the actions, and starts the run in the name of whoever presses the button. For everybody else who may use the start, it always works in their name, and the page says that too.
 
-The code is `src/starts`. The field itself (`src/ui/FormField.tsx`) is that of a question in the inbox.
+**Files.** A person drops a file on its field, chooses it, or takes a photo on a phone. The field says which kinds it takes, up to which size, and which program looks for viruses in them, or that nobody does. Each file has a row: how far it is, what was found, and why it is not taken, with what to take instead. A list takes several at once, up to its `maxItems`.
+
+- What the field does not take is not sent: the page itself looks at the size and into the content, as the Runtime does once more.
+- The file goes in small pieces, three files at a time. When the line breaks, the session ends or the Runtime makes a mistake, the row says so, and the file goes on by itself behind what is there. **Try again** does not wait for that.
+- The run can be started when every file is there and somebody has looked into it. While the program for viruses is away, the file waits.
+- What is taken out, and what is left when the person goes away without a run, is deleted at the Runtime too. A person who loads the page again begins anew: a browser does not keep the files.
+- The page shows nothing of what is in a file, only its name, its size and its kind.
+- Operators, builders and administrators read beside the form what a program sends to do the same.
+
+The code is `src/starts`, and that of the files is `src/files`: `sending.ts` brings them to the Runtime, and `FileField.tsx` is the field. The field for everything else (`src/ui/FormField.tsx`) is that of a question in the inbox.
 
 ## Changed tools
 

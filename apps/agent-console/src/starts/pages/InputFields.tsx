@@ -2,12 +2,13 @@
 import { useId, useRef, type ReactNode } from 'react'
 import type { ListData, ObjectData } from '@nexgile/agent-spec/schema'
 import type { FormField } from '@nexgile/agent-spec/answers'
+import { type FileDesk, FileField } from '../../files/FileField.tsx'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Field } from '../../ui/FormField.tsx'
 import { visible } from '../../ui/outside.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
-import { fieldOf, groupOf, listOf, needs, ownOf, rowsOf, type Draft } from '../input.ts'
+import { fieldOf, filesIn, groupOf, keysBelow, keysOf, listOf, needs, ownOf, rowsOf, type Draft } from '../input.ts'
 
 interface Shared {
   /** What is wrong, by the place of the field. */
@@ -15,6 +16,8 @@ interface Shared {
   isOff: boolean
   /** The rows of the list at this place have changed, so nobody knows any more which of them was wrong. */
   forget(place: string): void
+  /** Null: the area takes no files, and a field for one is a text. */
+  desk: FileDesk | null
 }
 interface PartProps<Schema> extends Shared {
   schema: Schema
@@ -35,8 +38,14 @@ export function InputFields({ schema, draft, onWrite, place = '', ...shared }: P
 type OnePart = PartProps<ObjectData['properties'][string]> & { field: FormField; place: string; /** The workflow wants it to be there. */ isRequired: boolean }
 
 function Part({ schema, field, place, isRequired, draft, onWrite, ...shared }: OnePart) {
-  const { problems, isOff } = shared
+  const { problems, isOff, desk } = shared
   const error = problems.get(place) ?? null
+  const files = desk && filesIn(schema)
+  if (files) {
+    const { types, maxBytes } = fieldOf(field.name, files.file, true)
+    const write = (keys: readonly string[]): void => onWrite(schema.type === 'array' ? keys : (keys[0] ?? ''))
+    return <FileField desk={desk} field={{ ...field, types, maxBytes }} place={place} count={files.count} keys={keysOf(draft)} error={error} isOff={isOff} onKeys={write} />
+  }
   if (schema.type === 'object') {
     return (
       <Frame field={field} place={place} error={error} isGroup>
@@ -52,7 +61,8 @@ function Part({ schema, field, place, isRequired, draft, onWrite, ...shared }: O
       </Frame>
     )
   }
-  return <Field field={field} place={place} value={(draft ?? (field.kind === 'many' ? [] : '')) as string | readonly string[]} error={error} isOff={isOff} onWrite={onWrite} />
+  // a file has to be there already: the text is its number
+  return <Field field={field.kind === 'file' ? { ...field, kind: 'text' } : field} place={place} value={(draft ?? (field.kind === 'many' ? [] : '')) as string | readonly string[]} error={error} isOff={isOff} onWrite={onWrite} />
 }
 
 /** What holds several fields together. */
@@ -82,7 +92,7 @@ function Frame({ field: { title, description, isRequired }, place, error, isGrou
 
 function Rows({ schema, field, place, isRequired, draft, onWrite, ...shared }: OnePart & { schema: ListData }) {
   const { t } = useTexts()
-  const { isOff, forget } = shared
+  const { isOff, forget, desk } = shared
   const list = useRef<HTMLDivElement>(null)
   const rows = rowsOf(schema, isRequired, draft)
   const nameOf = (index: number): string => t('starts.form.row', { title: schema.items.title ?? field.title, number: index + 1 })
@@ -94,6 +104,7 @@ function Rows({ schema, field, place, isRequired, draft, onWrite, ...shared }: O
     focus(`[data-field="${CSS.escape(`${place}.${rows.length}`)}"] :is(input, select, textarea, button)`)
   }
   const takeOut = (index: number): void => {
+    for (const key of keysBelow(schema.items, rows[index])) desk?.files.remove(key)
     onWrite(rows.filter((_, other) => other !== index))
     forget(place)
     focus(':scope > button')

@@ -2,7 +2,7 @@
 import { checkData, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
 import { groupOf, isValid, randomFrom, valueOf } from '@nexgile/agent-spec/testing'
 import { describe, expect, test } from 'bun:test'
-import { fieldOf, inputOf, listOf, ownOf, placeFor, placesOf, rowsOf, type Draft } from '../input.ts'
+import { exampleOf, fieldOf, filesIn, inputOf, keysBelow, listOf, ownOf, placeFor, placesOf, rowsOf, takesFiles, type Draft } from '../input.ts'
 
 const TEXT = { type: 'string' } as const
 const CUSTOMER: ObjectData = { type: 'object', title: 'Customer', properties: { id: TEXT, mail: { type: 'string', format: 'email' } }, required: ['id'] }
@@ -130,8 +130,52 @@ test('a list of texts to choose from is one field, and every other list has rows
   for (const items of [TEXT, { type: 'integer', enum: [1, 2] }, CUSTOMER] as const) expect(listOf({ type: 'array', items: items as ObjectData })).not.toBeNull()
 })
 
-test('a file is a text here: the start of a run takes none', () => {
-  expect(fieldOf('photo', { type: 'string', format: 'file' }, true)).toMatchObject({ kind: 'text', isRequired: true })
+describe('files', () => {
+  const FILE: ObjectData['properties'][string] = { type: 'string', format: 'file', types: ['application/pdf'], max_bytes: 1000 }
+  const schema = form({ invoice: FILE, papers: { type: 'array', maxItems: 3, items: FILE }, sender: form({ letter: FILE, name: TEXT }, 'name'), parts: { type: 'array', items: form({ photo: FILE, name: TEXT }) } }, 'invoice', 'papers')
+  const numberOf = (key: string): string | null => (key.startsWith('bad') ? null : `file-${key}`)
+
+  test('a place says how many it takes, and a text is none', () => {
+    expect([filesIn(FILE)?.count, filesIn({ type: 'array', items: FILE })?.count, filesIn(schema.properties.papers!)?.count, filesIn(TEXT), filesIn({ type: 'array', items: TEXT }), filesIn(CUSTOMER)]).toEqual([1, Infinity, 3, null, null, null])
+    expect(fieldOf('invoice', FILE, true)).toMatchObject({ kind: 'file', types: ['application/pdf'], maxBytes: 1000 })
+    expect([takesFiles(schema), takesFiles({ type: 'array', items: form({ one: form({ two: FILE }) }) }), takesFiles(CUSTOMER), takesFiles({ type: 'array', items: TEXT })]).toEqual([true, true, false, false])
+  })
+
+  test('go into the input with their numbers, wherever they stand, and each place says which one it was', () => {
+    const draft: Draft = { invoice: '1', papers: ['2', 'bad 3', '4'], sender: { letter: '5', name: 'Ada' }, parts: [{ photo: 'bad 6', name: 'lid' }, { photo: '7' }] }
+    const { input, files } = inputOf(schema, draft, numberOf)
+    expect(input).toEqual({ invoice: 'file-1', papers: ['file-2', 'file-4'], sender: { letter: 'file-5', name: 'Ada' }, parts: [{ name: 'lid' }, { photo: 'file-7' }] })
+    expect(Object.fromEntries(files)).toEqual({ invoice: '1', 'papers.0': '2', 'papers.1': '4', 'sender.letter': '5', 'parts.1.photo': '7' })
+    expect([...placesOf(schema, draft, true).keys()].filter((place) => place.startsWith('papers'))).toEqual(['papers'])
+  })
+
+  test('of a row, a group and everything in them are found, so that they go with it', () => {
+    const deep = form({ letter: FILE, parts: { type: 'array', items: form({ photos: { type: 'array', items: FILE }, name: TEXT }) }, name: TEXT })
+    expect(keysBelow(deep, { letter: '1', name: 'Ada', parts: [{ photos: ['2', '3'], name: 'lid' }, undefined, { photos: [] }] })).toEqual(['1', '2', '3'])
+    expect([keysBelow(deep, undefined), keysBelow(TEXT, 'a'), keysBelow({ type: 'array', items: TEXT }, ['a'])]).toEqual([[], [], []])
+  })
+
+  test('that are needed and not there are left out, so that the Runtime says so', () => {
+    for (const draft of [undefined, { invoice: '', papers: [] }, { invoice: 'bad', papers: ['bad'] }]) {
+      expect(inputOf(schema, draft, numberOf).input).toEqual({})
+      expect(checkData(schema, inputOf(schema, draft, numberOf).input).map(({ path }) => path.join('.'))).toEqual(['invoice', 'papers'])
+    }
+    // one that may be null is null
+    expect(inputOf(form({ invoice: { ...FILE, nullable: true } }, 'invoice'), {}, numberOf).input).toEqual({ invoice: null })
+  })
+
+  test('are texts in an area that takes none: the number of a file that is there', () => {
+    expect(inputOf(schema, { invoice: 'file-9', papers: ['file-1', ''] }).input).toEqual({ invoice: 'file-9', papers: ['file-1', null] })
+    expect([...placesOf(schema, { papers: ['a', 'b'] }).keys()].filter((place) => place.startsWith('papers'))).toEqual(['papers', 'papers.0', 'papers.1'])
+  })
+
+  test('a program is shown what is needed and every file, with values that fit', () => {
+    const all = form({ order: TEXT, note: TEXT, amount: { type: 'string', format: 'decimal' }, day: { type: 'string', format: 'date' }, at: { type: 'string', format: 'date-time' }, mail: { type: 'string', format: 'email' }, pieces: { type: 'integer', minimum: 5 }, isBack: { type: 'boolean' }, size: { type: 'string', enum: ['L', 'XL'] }, tags: { type: 'array', items: TEXT }, buyer: CUSTOMER, paper: FILE, more: { type: 'array', items: FILE } }, 'order', 'amount', 'day', 'at', 'mail', 'pieces', 'isBack', 'size', 'tags', 'buyer')
+    const example = exampleOf(all)
+    expect(Object.keys(example)).toEqual(['order', 'amount', 'day', 'at', 'mail', 'pieces', 'isBack', 'size', 'tags', 'buyer', 'paper', 'more'])
+    expect(checkData(all, example)).toEqual([])
+    expect([example.paper, example.more, example.buyer]).toEqual(['file-…', ['file-…'], { id: '…' }])
+  })
 })
 
 describe('a problem', () => {

@@ -157,6 +157,15 @@ describe('a run begins with files', () => {
     expect(reasonOf(await call(program, shop, 'DELETE', `${AREA}/files/${invoice.id}`))).toEqual([409, 'file_used'])
   })
 
+  test('the form of a start says how large a file can be and who looks for viruses; where the area takes no files, it says that', async () => {
+    const formOf = async (caller: TestCaller) => (await call(program, caller, 'GET', `${AREA}/starts/orders.returns.by-hand/form`)).body.files
+    expect([await formOf(olga), await formOf(clara)]).toEqual(Array(2).fill({ most: 25 * 1024 * 1024, lookedBy: 'ClamAV' }))
+    const rolf = await addPerson(program, 'Rolf', { sales: ['operator'] })
+    const releaseId = await installedRelease(program, { files: packageOf(workflow({ more: FIELDS })) }, 'sales')
+    await program.runtime.releases.activate({ areaId: 'sales', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+    expect((await call(program, rolf, 'GET', '/api/v1/areas/sales/starts/orders.returns.by-hand/form')).body.files).toBeNull()
+  })
+
   test('from then on, those open a file who see what the run began with, and whoever is asked something that names it', async () => {
     const { body: file } = await handIn(clara, pdf('of Clara'))
     const { body } = await start(clara, { invoice: file.id })

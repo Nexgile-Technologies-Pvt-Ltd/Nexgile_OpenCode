@@ -10,6 +10,7 @@ import { cpSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'no
 import { join } from 'node:path'
 import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
+import { testClamd } from '@nexgile/agent-runtime/files/testing'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPublicKey } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -89,14 +90,20 @@ channels.talks.offered = [{ id: 'help.desk', title: 'Help desk' }, { id: 'refund
 const BOX_AREAS = ['canyon', 'grotto', 'cavern']
 BOOKING_AREAS.push(...BOX_AREAS)
 const boxes = await madeUpBoxes()
+// and those of the files with which runs begin (#2022): nobody looks for viruses in the last one
+const FILE_AREAS = ['silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'loft']
+BOOKING_AREAS.push(...FILE_AREAS)
+const scanner = await testClamd()
+/** What the settings of an area say about its files. */
+const filesIn = (area: string): string => (FILE_AREAS.slice(0, -1).includes(area) ? `    files: { viruses: { clamd: '${scanner.address}' } }\n` : '')
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : [])]
+const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -364,6 +371,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await installation.owner`insert into approvals select (jsonb_populate_record(a, jsonb_build_object('id', a.id || '-' || i, 'request_key', 'many/' || i, 'digest', md5(a.id || i), 'title', 'Refund number ' || i, 'ends_at', a.ends_at + i * interval '1 minute', 'due_at', a.due_at + i * interval '1 minute'))).*
       from approvals a, generate_series(1, ${count}::int) i where a.id = ${like}`
     await installation.owner`analyze approvals`
+  },
+  /** What the program for viruses says from now on: `silence`, or null for what it finds. */
+  async scanner({ says }) {
+    scanner.says = says
   },
   /** `ToolOptions` of changed-tool.ts: a tool that its server has changed. */
   async changedTool(options) {
@@ -717,4 +728,5 @@ await collector.stop(true)
 await bookings.stop()
 await business.stop()
 await boxes.stop()
+await scanner.close()
 process.exit(0)
