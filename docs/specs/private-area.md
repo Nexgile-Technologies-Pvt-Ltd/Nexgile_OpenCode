@@ -30,6 +30,10 @@ On the [new screens](screen-pieces.md#the-switch) the tree of **Knowledge** ends
   What is below a page stays private: each page is published on its own.
 - **Keep private** stands in the bar of a file that nobody else has opened yet, for the person who added it. After that the menu has **Make a private copy**.
 - Nothing is dragged between the project and what only you see. The window for publishing says who can read the page from then on.
+- A link to a private page opens it for its person. Everybody else reads there what an address says that never had a page: the file was deleted, or they
+  may not see it. In a comment on a private page nobody else can be mentioned, and nobody else can be named as the one who keeps it.
+- Who takes somebody out of a project or of the organisation, and who leaves it, reads [what becomes of private pages](#when-somebody-leaves). It is said of
+  everybody, so it tells nothing about whether there are any.
 
 ## Publishing
 
