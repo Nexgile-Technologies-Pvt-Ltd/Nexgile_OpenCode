@@ -33,7 +33,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   marks: 'judges.mark rounds.judge classes.add classes.mark',
   store: 'store.delete store.withdraw store.bringBack store.decide',
   skills: 'skills.decide',
-  runtimes: 'runtimes.create runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack',
+  runtimes: 'runtimes.create runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack trial.create trial.wake trial.end trial.enter',
   git: 'git.connect git.disconnect git.decide',
   assistant: `
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse`,

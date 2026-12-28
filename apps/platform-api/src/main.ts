@@ -270,6 +270,8 @@ import { stopAssistantTurns } from './studio/assistant/turns.ts'
 import { registerStudioDeletionStep, registerStudioExportPart } from './studio/privacy.ts'
 import { registerStudioGitJobs } from './studio/git/jobs.ts'
 import { registerStudioGitPushes } from './studio/git/pushes.ts'
+import { trialEnv, trialMachinesFor } from './studio/hosted/index.ts'
+import { registerStudioTrialJobs, registerTrialDeletionStep } from './studio/hosted/jobs.ts'
 import { studioGitEnv } from './studio/git/routes.ts'
 import { registerStudioJobs } from './studio/projects/jobs.ts'
 import { closeTextChecks } from './studio/content-rules/text-checks.ts'
@@ -1146,6 +1148,14 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // LIB-1: the agents of other platforms are asked for their cards
     registerStudioRegistryJobs(registry, studioRegistryOn)
     registerStudioExportPart((tx, c, value) => deps.keys.decryptForOrg(tx, c, value))
+    // HST-1: the Runtimes for trials; before the rows of a deleted organisation go, its trial is taken away where it runs
+    if (config.trials) {
+      const machines = trialMachinesFor(config, config.trials, logger)
+      deps.lifecycle.onShutdown('studio.trials', () => machines.close?.())
+      const trials = trialEnv(deps, config.trials, machines)
+      registerStudioTrialJobs(registry, () => trials)
+      registerTrialDeletionStep()
+    }
     registerStudioDeletionStep()
     // STU-11: each version of a connected project is a commit, and a push that changes its folder is a version
     registerStudioGitJobs(registry, () => studioGitEnv(deps))

@@ -49,7 +49,7 @@ Each epic of [the plan](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_
 | `sbx` | Code and a computer in a closed place |
 | `lib` | Finding, sharing and beginning, and the [short tours](tours.md) |
 | `mem` | What agents remember |
-| `hst` | A Runtime that nobody has to install |
+| `hst` | A Runtime that nobody has to install: [for a trial, hosted by Nexgile](trial-runtime.md). It also needs [a place where trials run](trial-runtime-operators.md) |
 
 | Where | What to write |
 | --- | --- |

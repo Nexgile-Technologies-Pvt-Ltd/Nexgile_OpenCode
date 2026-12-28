@@ -144,6 +144,7 @@ import {
   STUDIO_KEY_HOLDERS,
   STUDIO_LOCK_LIMITS,
   STUDIO_LOCK_PARTS,
+  STUDIO_TRIAL_ENDS,
   STUDIO_UNIT_RIGHTS, STUDIO_UNIT_RULE_FIELDS, STUDIO_UNIT_RULE_LAYERS,
   STUDIO_REPORT_SOURCES,
   STUDIO_TREND_FORMATS,
@@ -1381,6 +1382,18 @@ export const AUDIT_ACTIONS = {
     }),
     description: 'An operator said which Runtime of Nexgile every organisation may try drafts in (STU-10), or that none is: the Runtime, the one before it, and the reason.',
     sample: { lent: true, before: null, reason: 'the first test Runtime' },
+  },
+  'admin.studio_trial_longer': {
+    targetType: 'studio_trial',
+    details: z.strictObject({ days: Count, reason: z.string().max(200) }),
+    description: 'An operator let the trial of an organisation go on for so many more days (HST-1), and why.',
+    sample: { days: 14, reason: 'their first project begins next week' },
+  },
+  'admin.studio_trial_stopped': {
+    targetType: 'studio_trial',
+    details: z.strictObject({ reason: z.string().max(200) }),
+    description: 'An operator ended the trial of an organisation, and why: everything of it is deleted.',
+    sample: { reason: 'the organisation asked for it' },
   },
   'admin.beta_allowlist_changed': {
     targetType: 'beta_allowlist_entry',
@@ -7167,6 +7180,36 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ paired: z.boolean() }),
     description: 'A person removed a Runtime from Studio, with the numbers that it had told and its orders.',
     sample: { paired: false },
+  },
+  'studio.trial.asked': {
+    targetType: 'studio_trial',
+    details: z.strictObject({ runtimeId: Uuid, days: Count }),
+    description: 'A person asked for a trial: a Runtime that Nexgile runs for made-up data, for so many days (HST-1).',
+    sample: { runtimeId: '01a2273d-97a2-7000-9e62-918f72541c90', days: 14 },
+  },
+  'studio.trial.woken': {
+    targetType: 'studio_trial',
+    details: z.strictObject({}),
+    description: 'A person woke the trial of the organisation, which slept because nobody used it.',
+    sample: {},
+  },
+  'studio.trial.entered': {
+    targetType: 'studio_trial',
+    details: z.strictObject({}),
+    description: 'A person opened the trial in their browser. What they do in it is in the record of the trial itself.',
+    sample: {},
+  },
+  'studio.trial.end_asked': {
+    targetType: 'studio_trial',
+    details: z.strictObject({}),
+    description: 'A person ended the trial of the organisation before its last day: everything of it is deleted.',
+    sample: {},
+  },
+  'studio.trial.ended': {
+    targetType: 'studio_trial',
+    details: z.strictObject({ why: z.enum(STUDIO_TRIAL_ENDS), deleted: Count }),
+    description: 'A trial ended, and the place where it ran said of each thing that it is not there any more: the machine, its space, the copies of it, its keys and the connection with Studio (`deleted`: how many of these five).',
+    sample: { why: 'over', deleted: 5 },
   },
   'studio.runtime.ordered': {
     targetType: 'studio_runtime',

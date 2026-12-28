@@ -165,6 +165,12 @@ describe('what goes to other systems', () => {
   })
 })
 
+test('a name below localhost is this machine too, and one that only looks like it is not', () => {
+  const at = (address: string) => but('address: https://tools.example.com/agents', `address: ${address}`)
+  expect(read(at('http://one.trials.localhost:4100')).address).toMatchObject({ origin: 'http://one.trials.localhost:4100', secure: false })
+  for (const address of ['http://notlocalhost', 'http://localhost.example.com']) expect(problems(at(address))).toMatchObject([{ field: 'address' }])
+})
+
 describe('Studio', () => {
   const orders = (text: string) => but('  address: https://studio.example.com\n', `  address: https://studio.example.com/\n  orders: ${text}\n`)
   test('may tell of releases, and drafts only when the settings say so; or nothing', () => {
