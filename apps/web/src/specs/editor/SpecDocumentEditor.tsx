@@ -39,11 +39,16 @@ import { isMac } from '@/lib/platform'
 import * as Y from 'yjs'
 import { kindIsSource, SPEC_COLLAB_FIELD, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { Notice } from '../../pages/page-parts'
-import { PageBar, type PageBarProps } from '../components/PageBar'
 import { SteeringPromptNotice } from '../product-docs/SteeringPromptNotice'
 import { useFlag } from '../../shell/flags'
 import { ConnectionStatus } from './ConnectionStatus'
 import { DocumentToolbar, SelectionMenu, type MenuPlace } from './DocumentActions'
+import { useClosedAlert } from './closed-alerts'
+import { useDocumentAlerts } from './DocumentAlerts'
+import { DocumentPageBar, type DocumentBar } from './DocumentPageBar'
+import { SelectionBar } from './SelectionBar'
+import { SlashMenu } from './SlashMenu'
+import { TextMenu } from './TextMenu'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { DocumentBars } from './DocumentBars'
 import { InFrame, useDocumentFrame } from './DocumentFrame'
@@ -51,7 +56,7 @@ import { TableMenu } from './tables/TableMenu'
 import { DocumentOpenFailed, EditorBoundary } from './EditorBoundary'
 import { markSyncedPaint, measureInputToPaint, specEditorPerf } from './editor-perf'
 import { specPageExtensions } from './extensions'
-import { MODE_LABEL_KEYS, ModePicker } from './ModePicker'
+import { MODE_LABEL_KEYS, ModePicker, shortcutText } from './ModePicker'
 import { availableModes, defaultMode, editingWithheldBecause, modeOfShortcut, nextMode, rememberedMode, rememberMode, usableModes, type ModeFacts } from './modes'
 import { Outline } from './Outline'
 import { PresenceBar } from './PresenceBar'
@@ -86,6 +91,7 @@ import { useRecordOpened } from '../home/recent'
 import { followSearchBlock } from '../search/jump'
 import { platform } from '../../shell/platform'
 import { reportEditorProblem } from './report'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { SidePanel, goToPanel, panelOutOfSight } from './SidePanel'
 import { frontMatterRefusalKey, isProjectDocKind, pasteRefusalKey, readOnlyReasonKey } from './status'
 import { UnsentChangesBanner } from './UnsentChangesBanner'
@@ -107,8 +113,6 @@ export interface EditorParts {
   /** The editor holds the document's text (synced, or its offline copy). */
   ready: boolean
 }
-
-export type DocumentBar = Pick<PageBarProps, 'title' | 'state' | 'fact' | 'menu'>
 
 export interface SpecDocumentEditorProps {
   /** Optional guidance beside the live save status. */
@@ -189,6 +193,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     requestAnimationFrame(() => goToPanel(panelOutOfSight(sidebar.current)))
   }
   const PanelIcon = collapsed ? PanelRightOpen : PanelRightClose
+  const outline = useRef<HTMLDivElement>(null)
   const [unsentDismissed, setUnsentDismissed] = useState<string | null>(null)
   const [removedDismissed, setRemovedDismissed] = useState<string | null>(null)
   const [refusal, setRefusal] = useState<{ key: string; words: string } | null>(null)
@@ -404,16 +409,17 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       onDiscardStale={() => collab.provider?.discardStale()}
     />
   )
-  const readOnlyReason = shownReason && <span className="text-label-sm text-foreground/70" data-read-only-reason={withheld ?? collab.readOnlyReason ?? ''}>{t(shownReason)}</span>
+  // On the new screens the approval is a card for whoever may write here, and the bar says it to everybody
+  const quietReason = frame && (withheld !== null || shownReason === 'specs.editor.readOnly.locked') ? null : shownReason
+  const readOnlyReason = quietReason && <span className="text-label-sm text-foreground/70" data-read-only-reason={withheld ?? collab.readOnlyReason ?? ''}>{t(quietReason)}</span>
+  const approvedWords = record
+    ? t(documentInfo.kind === 'feature' ? 'specs.retirement.editorBanner' : 'specs.editor.recordBanner')
+    : lockedDate && approvedBy.length > 0
+    ? t('specs.editor.approvedByBanner', { names: approvedBy.join(', '), date: lockedDate })
+    : lockedDate ? t('specs.editor.approvedBanner', { date: lockedDate }) : t('specs.editor.approvedBannerNoDate')
   const approvedBanner = facts.locked && (
     <div data-approved-banner="">
-      <Notice tone="info">
-        {record
-          ? t(documentInfo.kind === 'feature' ? 'specs.retirement.editorBanner' : 'specs.editor.recordBanner')
-          : lockedDate && approvedBy.length > 0
-          ? t('specs.editor.approvedByBanner', { names: approvedBy.join(', '), date: lockedDate })
-          : lockedDate ? t('specs.editor.approvedBanner', { date: lockedDate }) : t('specs.editor.approvedBannerNoDate')}
-      </Notice>
+      <Notice tone="info">{approvedWords}</Notice>
     </div>
   )
   const restored = <RestoreNotice client={platform} orgId={orgId} projectId={shared && !projectEvents ? null : projectId} documentId={documentInfo.id} userId={user.id} />
@@ -464,6 +470,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       onRefused={showRefusal}
       onContentError={() => setContentError(true)}
       onAnnounce={announce}
+      isInFrame={frame !== null}
     />
     </EditorBoundary>
   ) : (
@@ -489,23 +496,37 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     <div className="flex min-w-0 flex-col gap-3" data-spec-editor={documentInfo.kind} data-editor-mode={mode}>
       {bar && (
         <InFrame part="bar">
-          <BarWithPeople bar={{ ...bar, fact: [bar.fact, mode === 'editing' ? null : t(MODE_LABEL_KEYS[mode])].filter(Boolean).join(', ') }} provider={collab.provider} generation={collab.generation} user={user} />
+          <BarWithPeople bar={bar} ctx={ctx} provider={collab.provider} generation={collab.generation} user={user} />
         </InFrame>
       )}
+      {/* Editing is what everybody expects of a text; that it is something else has to be seen before somebody types */}
+      <InFrame part="phases">{mode !== 'editing' && <span className="frame-mode" title={t('specs.editor.mode.shortcut', { shortcut: shortcutText(mode, mac) })} data-frame-mode={mode}>{t(MODE_LABEL_KEYS[mode])}</span>}</InFrame>
+      <TextMenu
+        ctx={ctx}
+        options={options}
+        mode={mode}
+        onMode={chooseMode}
+        withheld={withheld && t(reasonKey ?? 'specs.editor.status.off')}
+        terms={termMeanings}
+        onOutline={source ? null : () => {
+          frame.reveal()
+          focusSoon(() => outline.current?.querySelector('button'))
+        }}
+      />
+      <WithheldAlert
+        why={record || featureOff ? null : withheld}
+        approval={{ words: approvedWords, key: `approved:${documentInfo.id}:${approvedAt ?? ''}` }}
+        onSuggest={mode !== 'suggesting' && usable.includes('suggesting') ? () => chooseMode('suggesting') : null}
+      />
       <InFrame part="tools">
-        <div className="flex flex-wrap items-center gap-2" data-editor-controls="">
-          <ModePicker options={options} mode={mode} onChange={chooseMode} mac={mac} />
-          {mayBeTermed}
-          <DocumentToolbar ctx={ctx} grouped />
-        </div>
         {readOnlyReason}
-        {approvedBanner}
+        {record && approvedBanner}
         {/* they hold for the text itself, not for an old version of it */}
         <div className={isLiveShown ? 'contents' : 'hidden'}>{besideText}</div>
       </InFrame>
       <InFrame part="panel">
         <div className="flex flex-col gap-4" data-editor-sidebar="">
-          {!source && <EditorOutline editor={editor} />}
+          <div ref={outline} className="empty:hidden">{!source && <EditorOutline editor={editor} />}</div>
           <SidePanel ctx={ctx} onReveal={frame.reveal} />
         </div>
       </InFrame>
@@ -641,13 +662,47 @@ function Presence(props: PresenceProps) {
 }
 
 /** PGE-1: the bar over the document. Who is alone here is not told so. */
-function BarWithPeople({ bar, ...of }: PresenceProps & { bar: DocumentBar }) {
+function BarWithPeople({ bar, ctx, ...of }: PresenceProps & { bar: DocumentBar; ctx: SpecDocumentContext }) {
   const people = usePeopleHere(of)
   return (
     <div className="contents" data-presence={people.length}>
-      <PageBar {...bar} isHeading={false} people={people.length > 1 ? people : []} />
+      <DocumentPageBar bar={bar} ctx={ctx} people={people.length > 1 ? people : []} />
     </div>
   )
+}
+
+/**
+ * PGE-2: somebody whose role lets them write cannot, and what they can do instead. Who may only read anyway is not told: the
+ * bar says that the document is approved. It stays closed until there is another approval.
+ */
+function WithheldAlert({ why, approval, onSuggest }: { why: 'locked' | 'rights' | 'featureOff' | null; approval: { words: string; key: string }; onSuggest: (() => void) | null }) {
+  const { t } = useTranslation()
+  const [isApprovalClosed, closeApproval] = useClosedAlert(approval.key)
+  const [isRightsClosed, setRightsClosed] = useState(false)
+  useEffect(() => {
+    if (why !== 'rights') setRightsClosed(false)
+  }, [why])
+  const understood = t('specs.frame.alert.understood')
+  useDocumentAlerts('withheld', [
+    why === 'locked' && !isApprovalClosed && {
+      id: 'locked',
+      weight: 30,
+      kind: 'info',
+      title: t('specs.frame.alert.locked.title'),
+      text: approval.words,
+      main: onSuggest ? { label: t('specs.frame.alert.locked.main'), onPress: onSuggest } : { label: understood, onPress: closeApproval },
+      quiet: onSuggest ? { label: understood, onPress: closeApproval } : undefined,
+    },
+    why === 'rights' && !isRightsClosed && {
+      id: 'rights',
+      weight: 85,
+      kind: 'warning',
+      title: t('specs.frame.alert.rights.title'),
+      text: t('specs.editor.readOnly.rightsChanged'),
+      main: { label: understood, onPress: () => setRightsClosed(true) },
+    },
+  ])
+  return null
 }
 
 /**
@@ -720,9 +775,11 @@ interface LiveEditorProps {
   onRefused: (key: string, files?: string) => void
   onContentError: () => void
   onAnnounce: (text: string) => void
+  /** The page has a `DocumentFrame`: what can be done with the text stands at the text. */
+  isInFrame: boolean
 }
 
-function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, contentError, suggest, access, ctx, onEditor, onSelection, onRefused, onContentError, onAnnounce }: LiveEditorProps) {
+function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, contentError, suggest, access, ctx, onEditor, onSelection, onRefused, onContentError, onAnnounce, isInFrame }: LiveEditorProps) {
   const { t } = useTranslation()
   const guest = ctx.guest === true
   const area = useRef<HTMLDivElement>(null)
@@ -961,7 +1018,8 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
       <EditorContent editor={editor} />
       {/* EDT-4: the table menu while the caret is in a table, in Editing only */}
       {!kindIsSource(kind) && <TableMenu editor={editor} area={area} enabled={editable && !suggesting} />}
-      <SelectionMenu ctx={ctx} place={place} />
+      {isInFrame ? <SelectionBar ctx={ctx} place={place} /> : <SelectionMenu ctx={ctx} place={place} />}
+      {isInFrame && <SlashMenu ctx={ctx} area={area} enabled={editable} />}
     </div>
   )
 }

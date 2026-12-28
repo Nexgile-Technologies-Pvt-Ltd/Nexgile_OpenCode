@@ -17,10 +17,13 @@
  * text. Owners and admins also see which steps the project's people cannot complete.
  * SGN-8: a deputy reads for whom they approve and until when, and the button says it ("Approve for Kim"); the person
  * reads who approved for them.
+ *
+ * On a page with the menu of a document (PGE-2, `isInMenu`) the buttons are entries of it (`stepEntry`) and the line of the
+ * phases leads to the documents: here stands only what each phase waits for.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Settings2 } from 'lucide-react'
+import { CircleCheck, CornerUpLeft, LockOpen, MessageCircleQuestionMark, Settings2, Undo2, type LucideIcon } from 'lucide-react'
 import type { SpecApprovals, SpecPhase } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -30,6 +33,7 @@ import { DESIGN_LEVEL_KEYS, DOCUMENT_NAME_KEYS, FLOW_KEYS } from '../phase'
 import { buildWords, groupWords, nameOf, readyToApprove, statusWords, stepsOf, stepWords, unwritten, type SpecItems, type StepAction, type StepView } from './model'
 import { nameWords } from './name-words'
 import { PlanStep, SpecLine, Step, StepList, type PlanPlace } from './SpecSteps'
+import type { DocumentMenuEntry } from '../editor/document-menu'
 
 export interface WorkflowBarProps {
   approvals: SpecApprovals
@@ -57,6 +61,7 @@ export interface WorkflowBarProps {
   formatDate(iso: string): string
   /** Who looks (their own approval of an earlier text). */
   userId?: string
+  isInMenu?: boolean
 }
 
 const ACTION_KEYS: Record<StepAction, string> = {
@@ -86,6 +91,33 @@ function actionWords(action: StepAction, { skip, again, forName, byName }: { ski
   return { key: ACTION_KEYS[action], label: ACTION_LABEL_KEYS[action], name: '' }
 }
 
+/** What the button of an action of a step says. */
+function wordsOfAction(action: StepAction, step: StepView, someone: string): ReturnType<typeof actionWords> {
+  return actionWords(action, {
+    // approving what nobody wrote is going on without it: the button says so
+    skip: action === 'approve' && unwritten(step),
+    again: action === 'approve' && step.myOutdated !== null,
+    forName: action === 'approve' && step.standsInFor ? nameOf(step.standsInFor.displayName, someone) : null,
+    byName: step.approvedForMe,
+  })
+}
+
+const ACTION_ICONS: Record<StepAction, LucideIcon> = { approve: CircleCheck, sendBack: CornerUpLeft, finish: CircleCheck, withdraw: Undo2, reopen: LockOpen, requestReview: MessageCircleQuestionMark }
+
+/** The entry of an action in the menu of the page. It names the file where another document is on the screen. */
+export function stepEntry(action: StepAction, step: StepView, isShown: boolean, t: (key: string, values?: Record<string, unknown>) => string, onSelect: () => void): DocumentMenuEntry {
+  const words = wordsOfAction(action, step, t('specs.approvals.someone'))
+  return {
+    id: `approval-${step.phase}-${action}`,
+    group: 'work',
+    order: isShown ? 10 : 20,
+    icon: ACTION_ICONS[action],
+    label: t(isShown ? words.key : words.label, { file: step.file, name: words.name }),
+    data: { 'data-step-action': action, 'data-step-phase': step.phase },
+    onSelect,
+  }
+}
+
 const STATE_KEYS: Record<StepView['state'], string> = {
   waiting: 'specs.approvals.state.waiting',
   current: 'specs.approvals.state.current',
@@ -93,7 +125,7 @@ const STATE_KEYS: Record<StepView['state'], string> = {
   approved: 'specs.approvals.state.approved',
 }
 
-export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManagePolicy, buildHref, plan = null, details, without = null, sourcesHref, items = null, shown, formatDate, userId }: WorkflowBarProps) {
+export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManagePolicy, buildHref, plan = null, details, without = null, sourcesHref, items = null, shown, formatDate, userId, isInMenu = false }: WorkflowBarProps) {
   const { t } = useTranslation()
   const steps = stepsOf(approvals, nameWords(t), userId)
   const short = approvals.shortSteps ?? []
@@ -107,7 +139,7 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
         flow={level ? `${t(FLOW_KEYS[flow])} (${t(level)})` : t(FLOW_KEYS[flow])}
         status={statusWords(approvals)}
         details={details}
-        action={approvals.gated && approvals.mayManagePolicy && onManagePolicy && (
+        action={approvals.gated && approvals.mayManagePolicy && onManagePolicy && !isInMenu && (
           <button type="button" onClick={onManagePolicy} data-approval-policy-open="">
             <Settings2 aria-hidden />
             {t('specs.approvals.policy.open')}
@@ -126,27 +158,27 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
       {steps.length === 0 ? without : (
         <StepList>
           {steps.map((step) => (
-            <PhaseStep key={step.phase} step={step} hrefOf={hrefOf} busy={busy} onAction={onAction} sourcesHref={sourcesHref} shown={shown} formatDate={formatDate} />
+            <PhaseStep key={step.phase} step={step} hrefOf={hrefOf} busy={busy} onAction={onAction} sourcesHref={sourcesHref} shown={shown} formatDate={formatDate} isInMenu={isInMenu} />
           ))}
           {allApproved && buildHref
-            ? <BuildStep number={steps.length + 1} href={buildHref} plan={plan} items={items} />
-            : plan && <PlanStep number={steps.length + 1} plan={plan} />}
+            ? <BuildStep number={steps.length + 1} href={buildHref} plan={plan} items={items} isInMenu={isInMenu} />
+            : plan && !isInMenu && <PlanStep number={steps.length + 1} plan={plan} />}
         </StepList>
       )}
     </section>
   )
 }
 
-function PhaseStep({ step, hrefOf, busy, onAction, sourcesHref, shown, formatDate }: Pick<WorkflowBarProps, 'hrefOf' | 'onAction' | 'sourcesHref' | 'shown' | 'formatDate'> & { step: StepView; busy: string | null }) {
+function PhaseStep({ step, hrefOf, busy, onAction, sourcesHref, shown, formatDate, isInMenu }: Pick<WorkflowBarProps, 'hrefOf' | 'onAction' | 'sourcesHref' | 'shown' | 'formatDate' | 'isInMenu'> & { step: StepView; busy: string | null }) {
   const { t, i18n } = useTranslation()
   const words = stepWords(step, formatDate)
-  const showOpen = shown !== undefined && step.phase !== shown && step.state === 'current' && unwritten(step)
+  const showOpen = !isInMenu && shown !== undefined && step.phase !== shown && step.state === 'current' && unwritten(step)
   return (
     <Step
       number={step.number}
       name={t(DOCUMENT_NAME_KEYS[step.phase])}
       state={t(step.state === 'current' && unwritten(step) ? 'specs.approvals.state.toWrite' : STATE_KEYS[step.state])}
-      href={hrefOf(step.phase)}
+      href={isInMenu ? undefined : hrefOf(step.phase)}
       current={step.phase === shown}
       done={step.state === 'approved'}
       link={{ 'data-document-tab': step.phase, title: step.file }}
@@ -182,17 +214,13 @@ function PhaseStep({ step, hrefOf, busy, onAction, sourcesHref, shown, formatDat
         </p>
       )}
       {step.approvedForMe !== null && <p data-step-for-me="">{t('specs.deputies.approve.forMe', { name: step.approvedForMe })}</p>}
-      {(showOpen || step.actions.length > 0) && (
+      {(showOpen || (step.actions.length > 0 && !isInMenu)) && (
         <div className="spec-step-actions" data-step-actions="">
           {showOpen && (
             <ShellLink href={hrefOf(step.phase)} className={PRIMARY_BUTTON_CLASS} data-step-open="">{t('specs.approvals.actions.openFile', { file: step.file })}</ShellLink>
           )}
           {step.actions.map((action) => {
-            // approving what nobody wrote is going on without it: the button says so
-            const skip = action === 'approve' && unwritten(step)
-            const again = action === 'approve' && step.myOutdated !== null
-            const forName = action === 'approve' && step.standsInFor ? nameOf(step.standsInFor.displayName, t('specs.approvals.someone')) : null
-            const words = actionWords(action, { skip, again, forName, byName: step.approvedForMe })
+            const words = wordsOfAction(action, step, t('specs.approvals.someone'))
             const Button = action === 'finish' || (action === 'approve' && readyToApprove(step)) ? PrimaryButton : SecondaryButton
             return (
               <Button
@@ -213,7 +241,7 @@ function PhaseStep({ step, hrefOf, busy, onAction, sourcesHref, shown, formatDat
 }
 
 /** Every document is approved: how far building the spec is, and its work items. */
-function BuildStep({ number, href, plan, items }: { number: number; href: string; plan: PlanPlace | null; items: SpecItems | null }) {
+function BuildStep({ number, href, plan, items, isInMenu }: { number: number; href: string; plan: PlanPlace | null; items: SpecItems | null; isInMenu: boolean }) {
   const { t } = useTranslation()
   const words = buildWords(items)
   const built = items !== null && items.total > 0 && items.done === items.total
@@ -221,7 +249,7 @@ function BuildStep({ number, href, plan, items }: { number: number; href: string
     <Step
       number={number}
       name={t('specs.approvals.build.name')}
-      href={plan?.href ?? href}
+      href={isInMenu ? undefined : plan?.href ?? href}
       current={plan?.current ?? false}
       done={built}
       link={plan ? { 'data-plan-tab-link': '' } : undefined}

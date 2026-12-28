@@ -195,6 +195,71 @@
   & > div { display: flex; min-width: 0; flex: none; flex-direction: column; gap: 1rem; }
 }
 
+/* The steps of a spec below each other: a panel is narrower than a page, and the line under the bar leads to them (PGE-2) */
+.frame-page .spec-steps {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+
+  & > li { display: flex; border: 0; }
+  & > li > .spec-step-more { display: flex; padding: 0 0 0 1.875rem; }
+}
+
+.spec-step-name {
+  display: flex;
+  min-width: 0;
+  min-height: 1.75rem;
+  align-items: center;
+  gap: .5rem;
+  color: var(--text-secondary);
+  font-size: var(--fs-label-sm);
+
+  & > span:first-child {
+    display: grid;
+    width: 1.375rem;
+    height: 1.375rem;
+    flex: none;
+    place-items: center;
+    border: 1px solid var(--border-control);
+    border-radius: 50%;
+    font-size: var(--fs-caption);
+    font-weight: 600;
+  }
+  & svg { width: .75rem; height: .75rem; }
+  & > b { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+  &[data-current] > b { color: var(--foreground); font-weight: 650; }
+  [data-done] > & > span:first-child { border-color: transparent; background: var(--success-tint); color: var(--success-text); }
+}
+
+/* What waits for the person, over every tab (DocumentAlerts.tsx) */
+.frame-alerts {
+  display: flex;
+  max-height: 45%;
+  flex: none;
+  flex-direction: column;
+  gap: .5rem;
+  overflow: auto;
+  padding: .75rem .75rem 0;
+  scrollbar-width: thin;
+}
+
+/* The agent's drawer below it has a ground of its own (AgentDrawer.tsx: `bg-sunken/50`) */
+.frame-panel[data-tab="agent"] > .frame-alerts { background: color-mix(in oklab, var(--surface-sunken) 50%, transparent); }
+
+.frame-alerts-more {
+  align-self: start;
+  min-height: 1.75rem;
+  padding-inline: .5rem;
+  border-radius: .4375rem;
+  color: var(--accent-text);
+  font-size: var(--fs-label-sm);
+  font-weight: 500;
+
+  &:hover { background: var(--fill-hover); }
+  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  @media (pointer: coarse) { min-height: 2.75rem; }
+}
+
 .frame-text {
   display: flex;
   min-width: 0;
@@ -208,6 +273,94 @@
   & > .frame-bar-slot { min-width: 0; flex: 1; }
   & .page-bar { height: calc(var(--head) - 1px); border: 0; padding-inline: .8125rem; }
   @media (pointer: coarse) { & .page-bar-button::before { inset-block: -.5rem; } }
+}
+
+/* What a press in the bar has to say (PGE-2). It hangs under the bar over the text, so that nothing moves */
+.frame-page-bar { position: relative; min-width: 0; }
+
+.frame-said {
+  position: absolute;
+  inset-block-start: calc(100% + .375rem);
+  inset-inline-end: .5rem;
+  z-index: 20;
+  display: flex;
+  max-width: min(28rem, calc(100% - 1rem));
+  align-items: center;
+  gap: .5rem;
+  padding: .375rem .75rem;
+  border: 1px solid var(--border);
+  border-radius: .625rem;
+  background: var(--background);
+  box-shadow: var(--elev-2);
+  font-size: var(--fs-label-sm);
+  overflow-wrap: anywhere;
+
+  &[data-action-failure] { border-color: var(--destructive); color: var(--destructive-text); }
+  & > svg { width: 1rem; height: 1rem; flex: none; }
+  & > button {
+    display: grid;
+    width: 1.75rem;
+    height: 1.75rem;
+    flex: none;
+    margin-inline-end: -.375rem;
+    place-items: center;
+    border-radius: .4375rem;
+    color: var(--text-secondary);
+
+    & > svg { width: 1rem; height: 1rem; }
+    &:hover { background: var(--fill-hover); color: var(--foreground); }
+    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    @media (pointer: coarse) { width: 2.75rem; height: 2.75rem; }
+  }
+  /* What is done at once never says that it is under way */
+  &[data-action-waits] { animation: frame-waits .2s .4s backwards; }
+  @media (prefers-reduced-motion: no-preference) { &[data-action-waits] > svg { animation: spin 1s linear infinite; } }
+}
+
+@keyframes frame-waits { from { opacity: 0; } }
+
+/* The documents of a spec, one thin line (PhaseLine.tsx) */
+.frame-phases {
+  display: flex;
+  min-width: 0;
+  flex: none;
+  align-items: center;
+  border-block-end: 1px solid var(--border);
+
+  &:empty { display: none; }
+  & > nav { min-width: 0; flex: 1; }
+  & ol { display: flex; min-width: 0; align-items: center; gap: .125rem; padding-inline: .5625rem; }
+  & li { display: flex; min-width: 0; align-items: center; }
+  & li > :is(a, span),
+  & .phase-contracts {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    height: 1.4375rem;
+    align-items: center;
+    gap: .25rem;
+    overflow: hidden;
+    padding-inline: .4375rem;
+    border-radius: .375rem;
+    color: var(--text-secondary);
+    font-size: var(--fs-caption);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:hover { color: var(--foreground); }
+    &:is(a, button):hover { background: var(--fill-hover); }
+    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    & > svg { width: .75rem; height: .75rem; flex: none; }
+  }
+  & li > [aria-current=page],
+  & .phase-contracts[data-open-contract] { color: var(--foreground); font-weight: 650; }
+  & li[data-done] > :is(a, span) > svg { color: var(--success-text); }
+  & .phase-contracts > span { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
+
+  /* A finger needs 44 pixels, and has no pointer that would show how much of them is the word */
+  @media (pointer: coarse) {
+    & li > :is(a, span), & .phase-contracts { height: 2.75rem; }
+  }
 }
 
 .frame-scroll {
@@ -230,6 +383,18 @@
 }
 
 .document-frame[data-phone] .frame-column { padding-inline: 1.125rem; }
+
+/* Whoever types into it should know that it is only a suggestion, or why nothing happens */
+.frame-mode {
+  order: 1;
+  margin-inline-start: auto;
+  padding-inline: .5rem 1rem;
+  color: var(--accent-text);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  line-height: 1.4375rem;
+  white-space: nowrap;
+}
 
 /* What has to stay in sight while the text scrolls: no connection, the review of suggestions. Each is a line of its own */
 .frame-foot {
@@ -255,6 +420,111 @@
 .document-frame[data-phone] .frame-foot {
   & [data-review-filters] { flex-wrap: nowrap; & > * { min-width: 0; flex: 1 1 0; } }
   & [data-review-filters] select { min-width: 0; flex: 1 1 0; text-overflow: ellipsis; }
+}
+
+/* ── at the text ──────────────────────────────────────────────────────────── */
+
+/* The small bar at selected text (SelectionBar.tsx) */
+.selection-bar {
+  position: absolute;
+  z-index: 15;
+  width: max-content;
+  max-width: min(36rem, calc(100% - .5rem));
+  padding: .1875rem;
+  border: 1px solid var(--border);
+  border-radius: .625rem;
+  background: var(--background);
+  box-shadow: var(--elev-2);
+  color: var(--foreground);
+  font-size: var(--fs-label-sm);
+  line-height: 1.4;
+
+  & > div { display: flex; flex-wrap: wrap; align-items: center; gap: .0625rem; }
+  & > form { display: flex; flex-wrap: wrap; align-items: center; gap: .1875rem; }
+  & > form > input { width: 15rem; min-width: 0; height: 1.875rem; flex: 1 1 10rem; padding-inline: .5rem; border-radius: .4375rem; background: var(--fill-hover); outline: none; }
+  & > form > input::placeholder { color: var(--text-secondary); opacity: 1; }
+  & > form > input:focus { box-shadow: 0 0 0 2px var(--accent-solid); }
+  & > form > input[aria-invalid] { box-shadow: 0 0 0 2px var(--destructive); }
+  & > form > p { flex: 1 0 100%; padding: .125rem .5rem .25rem; color: var(--destructive-text); }
+  @media (pointer: coarse) { & > form > input { height: 2.75rem; font-size: 1rem; } }
+}
+
+.selection-button {
+  display: inline-flex;
+  min-width: 0;
+  height: 1.875rem;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  padding-inline: .5rem;
+  border-radius: .4375rem;
+  font-weight: 500;
+  white-space: nowrap;
+
+  & > svg { width: 1rem; height: 1rem; flex: none; color: var(--text-secondary); }
+  &[data-icon] { width: 1.875rem; flex: none; padding: 0; }
+  &:hover, &[data-state=open] { background: var(--fill-hover); }
+  &[aria-pressed=true] { background: var(--accent-tint); color: var(--accent-text); & > svg { color: inherit; } }
+  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  @media (prefers-reduced-motion: no-preference) { & > svg[data-turns] { animation: spin 1s linear infinite; } }
+  @media (pointer: coarse) {
+    height: 2.75rem;
+    &[data-icon] { width: 2.75rem; }
+  }
+  @media (forced-colors: active) { &[aria-pressed=true] { outline: 2px solid Highlight; outline-offset: -2px; } }
+}
+
+/* The words of an answer: in the bar of the selection, or where the "/" was */
+.selection-bar > p,
+.slash-said {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  padding-inline-start: .5rem;
+  overflow-wrap: anywhere;
+
+  &[data-action-failure] { color: var(--destructive-text); }
+}
+
+.slash-menu,
+.slash-said {
+  position: absolute;
+  z-index: 15;
+  max-width: calc(100% - .5rem);
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+  background: var(--background);
+  box-shadow: var(--elev-2);
+  color: var(--foreground);
+  font-size: var(--fs-label-sm);
+  line-height: 1.4;
+}
+
+/* What "/" opens (SlashMenu.tsx) */
+.slash-menu {
+  width: 18rem;
+  max-height: 16rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: .375rem;
+  scrollbar-width: thin;
+
+  & > li {
+    display: flex;
+    min-height: 2rem;
+    align-items: center;
+    gap: .625rem;
+    padding: .25rem .625rem;
+    border-radius: .4375rem;
+    cursor: default;
+    user-select: none;
+
+    & > svg { width: 1rem; height: 1rem; flex: none; color: var(--text-secondary); }
+    & > span { min-width: 0; overflow-wrap: anywhere; }
+    &[aria-selected=true] { background: var(--accent-tint); color: var(--accent-text); & > svg { color: inherit; } }
+    @media (pointer: coarse) { min-height: 2.75rem; }
+    @media (forced-colors: active) { &[aria-selected=true] { outline: 2px solid Highlight; outline-offset: -2px; } }
+  }
 }
 
 /* The edge between a part and the text: 1 px to see, 9 to take hold of */
@@ -397,5 +667,9 @@
 
   .document-frame > :not(.frame-text),
   .frame-bar,
-  .frame-foot { display: none !important; }
+  .frame-phases,
+  .frame-foot,
+  .selection-bar,
+  .slash-menu,
+  .slash-said { display: none !important; }
 }

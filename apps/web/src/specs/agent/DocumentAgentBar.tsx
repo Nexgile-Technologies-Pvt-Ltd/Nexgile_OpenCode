@@ -8,6 +8,9 @@
  *   that and leads to it, so that nobody has a draft written twice.
  * - The agent has a job on the document, and the page is narrow: the job's status with **Show the job**. On a wide page
  *   the Agent tab beside the document says it; on a narrow one that tab is below the whole document.
+ *
+ * On the page of a document of the new screens (PGE-2) the first two are cards over the panel, and there is no line above
+ * the text at all.
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -15,6 +18,7 @@ import type { SpecApprovals } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useSpecApprovals } from '../approvals/store'
+import { useDocumentAlerts } from '../editor/DocumentAlerts'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { statusLine } from './AgentJobPanel'
@@ -101,9 +105,14 @@ export function DocumentAgentBar({ ctx, client, onDraft, onShowJob }: { ctx: Spe
 
   const active = isActive(job ?? null)
   const file = Object.hasOwn(SPEC_DOC_FILE_NAMES, ctx.kind) ? SPEC_DOC_FILE_NAMES[ctx.kind as SpecDocKind] : null
+  const emptyFile = starter && !typed && !composing ? file : null
+  const areCards = useDocumentAlerts('agent', active || emptyFile === null ? [] : [job?.textWaits === true
+    ? { id: 'draft-waits', weight: 50, kind: 'question', title: t('specs.frame.alert.draftWaits.title'), text: t('specs.agent.bar.waits', { file: emptyFile }), main: { label: t('specs.agent.bar.showDraft'), onPress: onShowJob } }
+    : { id: 'start-draft', weight: 30, kind: 'info', title: t('specs.frame.alert.empty.title'), text: t('specs.agent.bar.empty', { file: emptyFile }), main: { label: t('specs.agent.actions.draft'), onPress: onDraft } }])
+  if (areCards) return null
   return (
     <DocumentAgentBarView
-      emptyFile={starter && !typed && !composing ? file : null}
+      emptyFile={emptyFile}
       draftWaits={job?.textWaits === true}
       jobStatus={active && job ? statusLine(job, t) : null}
       onDraft={onDraft}

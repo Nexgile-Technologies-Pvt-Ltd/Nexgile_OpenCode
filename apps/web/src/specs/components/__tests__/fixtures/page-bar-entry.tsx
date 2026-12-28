@@ -21,6 +21,10 @@ interface Shown {
   people: number
   buttons: number
   hasMenu: boolean
+  /** So many more entries in a group of their own. */
+  many: number
+  /** The page's own heading stands in its text, not in the bar. */
+  namedInText: boolean
 }
 
 const page = window as unknown as PageBarPage
@@ -30,12 +34,14 @@ const run = (name: string) => () => void page.ran.push(name)
 setupI18n([initReactI18next])
 
 function Fixture() {
-  const [shown, setShown] = useState<Shown>({ width: 1200, title: 'Checkout with saved cards', state: 'Draft', fact: 'Version 3, changed two days ago', people: 2, buttons: 2, hasMenu: true })
+  const [shown, setShown] = useState<Shown>({ width: 1200, title: 'Checkout with saved cards', state: 'Draft', fact: 'Version 3, changed two days ago', people: 2, buttons: 2, hasMenu: true, many: 0, namedInText: false })
   page.set = next => flushSync(() => setShown(before => ({ ...before, ...next })))
   return (
     <div id="box" style={{ width: shown.width }}>
+      {shown.namedInText && <h1 tabIndex={-1} data-names-page="">Checkout</h1>}
       <PageBar
         title={shown.title}
+        isHeading={!shown.namedInText}
         state={shown.state ? { label: shown.state } : null}
         fact={shown.fact}
         people={Array.from({ length: shown.people }, (_, index) => ({ id: `u${index}`, name: `Person ${index + 1}` }))}
@@ -50,6 +56,7 @@ function Fixture() {
             { id: 'watch', label: 'Watch', checked: true, onSelect: run('watch') },
             { id: 'archive', label: 'Archive', icon: Archive, danger: true, notNow: 'Only an admin can do this', onSelect: run('archive') },
           ] },
+          { id: 'many', label: 'Add to the text', entries: Array.from({ length: shown.many }, (_, index) => ({ id: `add-${index + 1}`, label: `Insert part ${index + 1}`, onSelect: run(`add-${index + 1}`) })) },
         ] : []}
       />
     </div>

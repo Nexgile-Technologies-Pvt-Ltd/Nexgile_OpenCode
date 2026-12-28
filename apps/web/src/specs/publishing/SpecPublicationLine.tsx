@@ -3,15 +3,19 @@
  * space or folder, with a link to the page; which version of each document is there, and which one is being worked on again;
  * and what is in the way. Everyone who reads the spec sees it. An Admin of the project publishes now, tries again, says yes
  * to sources that only some people can read, or takes the spec out. Nothing is shown when the project publishes nowhere.
+ *
+ * On a page with the menu of a document (PGE-2) the Admin's buttons are entries of it, and what waits for the Admin is a card.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BookUp, ExternalLink } from 'lucide-react'
+import { BookUp, BookX, ExternalLink } from 'lucide-react'
 import type { SpecPublication } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDate, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SpecsProblemNotice } from '../components/parts'
+import { useDocumentAlerts } from '../editor/DocumentAlerts'
+import { SaidProblem, useInDocumentMenu } from '../editor/document-menu'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { whenWords } from '../knowledge/sources-model'
 import type { SpecsProblem } from '../specs-errors'
@@ -36,11 +40,13 @@ export interface PublicationViewProps {
   locale: string
   acting: Acting | null
   problem: SpecsProblem | null
+  /** The buttons are entries of the page's menu. */
+  isInMenu?: boolean
   onPublish(): void
   onStop(): void
 }
 
-export function PublicationView({ publication: p, now, locale, acting, problem, onPublish, onStop }: PublicationViewProps) {
+export function PublicationView({ publication: p, now, locale, acting, problem, isInMenu = false, onPublish, onStop }: PublicationViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const { publish, stop } = actionsOf(p)
@@ -83,7 +89,7 @@ export function PublicationView({ publication: p, now, locale, acting, problem, 
           ))}
         </ul>
       )}
-      {(publish || stop) && (
+      {(publish || stop) && !isInMenu && (
         <div className="flex flex-wrap gap-2 ps-6">
           {publish && button('publish', t(acting === 'publish' ? 'specs.publishing.spec.asking' : publish), onPublish)}
           {stop && button('stop', t(acting === 'stop' ? 'specs.publishing.spec.stopping' : 'specs.publishing.spec.stop'), onStop)}
@@ -95,7 +101,7 @@ export function PublicationView({ publication: p, now, locale, acting, problem, 
 }
 
 export function SpecPublicationLine({ client, orgId, specId, refreshKey }: { client: SpecsClient; orgId: string; specId: string; refreshKey: unknown }) {
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { publication, reload, replace } = usePublication(client, orgId, specId, refreshKey)
   const [acting, setActing] = useState<Acting | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -107,7 +113,8 @@ export function SpecPublicationLine({ client, orgId, specId, refreshKey }: { cli
     if (acted > 0 && isFocusLost()) box.current?.focus()
   }, [acted])
 
-  async function act(kind: Acting) {
+  /** `isSaid`: the menu says what went wrong, at the bar. */
+  async function act(kind: Acting, isSaid = false) {
     setActing(kind)
     setProblem(null)
     try {
@@ -115,18 +122,39 @@ export function SpecPublicationLine({ client, orgId, specId, refreshKey }: { cli
       const limited = publication?.state === 'asks' ? { acceptLimitedSources: publication.limitedSources } : {}
       replace(kind === 'stop' ? await client.call('specs.publication.stop', { params }) : await client.call('specs.publication.publish', { params, body: limited }))
     } catch (error) {
-      setProblem(publishingProblem(error))
       void reload()
+      if (isSaid) throw new SaidProblem(publishingProblem(error))
+      setProblem(publishingProblem(error))
     } finally {
       setActing(null)
       setActed(n => n + 1)
     }
   }
 
+  const { publish, stop } = isShown(publication) ? actionsOf(publication) : { publish: null, stop: false }
+  const place = isShown(publication) ? publication.target.place.name : ''
+  const failure = isShown(publication) && publication.state === 'failed' ? failureWords(publication) : null
+  const isInMenu = useInDocumentMenu('publication', [
+    publish !== null && { id: 'publish', group: 'repository', order: 110, icon: BookUp, label: t(publish), busy: acting !== null, data: { 'data-publication-action': 'publish' }, onSelect: () => act('publish', true) },
+    stop && { id: 'stop-publishing', group: 'repository', order: 111, icon: BookX, label: t('specs.publishing.spec.stop'), busy: acting !== null, data: { 'data-publication-action': 'stop' }, onSelect: () => act('stop', true) },
+  ])
+  useDocumentAlerts('publication', [
+    publish !== null && isShown(publication) && publication.state === 'asks' && {
+      id: 'publication', weight: 55, kind: 'question', title: t('specs.frame.alert.publish.title', { place }),
+      text: t('specs.publishing.spec.limited', { count: publication.limitedSources, number: formatNumber(publication.limitedSources, { locale: i18n.language || 'en' }), place }),
+      main: { label: t(publish), onPress: () => act('publish') },
+    },
+    publish !== null && isShown(publication) && failure !== null && publication.nextTryAt === null && {
+      id: 'publication', weight: 55, kind: 'warning', title: t('specs.frame.alert.publishFailed.title', { place }),
+      text: t(failure.key, failure.values),
+      main: { label: t(publish), onPress: () => act('publish') },
+    },
+  ])
+
   if (!isShown(publication)) return null
   return (
     <div ref={box} tabIndex={-1} className="outline-none">
-      <PublicationView publication={publication} now={serverNow()} locale={i18n.language || 'en'} acting={acting} problem={problem} onPublish={() => void act('publish')} onStop={() => void act('stop')} />
+      <PublicationView publication={publication} now={serverNow()} locale={i18n.language || 'en'} acting={acting} problem={problem} isInMenu={isInMenu} onPublish={() => void act('publish')} onStop={() => void act('stop')} />
     </div>
   )
 }
