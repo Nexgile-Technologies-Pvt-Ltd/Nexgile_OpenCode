@@ -112,12 +112,12 @@ describe('it only reads', () => {
   it('no call that writes, runs or sends does anything, whatever its name', async () => {
     put('src/basket.ts', 'export const total = 2\n')
     const before = git('status', '--porcelain')
-    const { ask, asked } = scripted(
-      ...['write', 'edit', 'bash', 'run', 'delete', 'fetch', 'mcp__session__report_step', 'new_task'].map(tool => ({ tool, path: 'src/basket.ts', content: 'x', command: 'touch owned', pattern: 'x', url: 'https://example.com' })), verdict(),
-    )
-    const result = await check(ask)
-    expect(asked.length).toBeGreaterThan(1)
-    expect(result.state).toBe('checked')
+    for (const tool of ['write', 'edit', 'bash', 'run', 'delete', 'fetch', 'mcp__session__report_step', 'new_task']) {
+      const { ask, asked } = scripted({ tool, path: 'src/basket.ts', content: 'x', command: 'touch owned', pattern: 'x', url: 'https://example.com' }, verdict())
+      expect((await check(ask)).state, tool).toBe('checked')
+      expect(asked, tool).toHaveLength(2)
+      expect(asked[1]!.prompt, tool).toContain('nothing was run')
+    }
     expect(git('status', '--porcelain')).toBe(before)
     expect(readFileSync(join(folder, 'src/basket.ts'), 'utf8')).toBe('export const total = 2\n')
     expect(existsSync(join(folder, 'owned'))).toBe(false)
@@ -180,7 +180,15 @@ describe('what an answer is', () => {
   it('nonsense twice: not checked. The second time the builder\'s own model is asked', async () => {
     const { ask, asked } = scripted('Looks good to me!')
     expect(await check(ask)).toMatchObject({ state: 'not_checked', why: 'no_answer' })
-    expect([...new Set(asked.map(({ model }) => model))]).toEqual(['other', 'own'])
+    // each is told once what is wrong with its answer, and then costs nothing more
+    expect(asked.map(({ model }) => model)).toEqual(['other', 'other', 'own', 'own'])
+    expect(asked[1]!.prompt).toContain('Your reply was not one JSON object')
+  })
+
+  it('one answer that says nothing, then a verdict: checked, by the same agent', async () => {
+    const { ask, asked } = scripted('Looks good to me!', verdict(BAD))
+    expect(await check(ask)).toMatchObject({ state: 'checked', findings: [{ problem: 'The total is wrong.' }] })
+    expect(asked.map(({ model }) => model)).toEqual(['other', 'other'])
   })
 
   it('the other model cannot be asked (no key, its limit is used up): the builder\'s own answers', async () => {

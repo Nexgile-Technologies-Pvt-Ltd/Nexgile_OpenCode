@@ -149,6 +149,19 @@ describe('lookThenAnswer', () => {
     expect(await runVerifyCheck(ask, { asked: 'a', doneWhen: ['b'], lastMessage: '' }, folder)).toEqual({ state: 'passed', note: 'The button is grey.' })
   })
 
+  it('CWK-3: ends after so many answers in a row that are neither a look nor a verdict; a look between them counts anew', async () => {
+    const nonsense = scripted('Looks good.', 'Looks good.', 'Looks good.')
+    const about = { system: 's', question: 'q', tools: { projectRoot: folder }, accept: (v: Record<string, unknown>) => (v.ok === true ? v : undefined), unusableMax: 2 }
+    expect(await lookThenAnswer({ ...about, ask: nonsense.ask })).toEqual({ ok: false, why: 'got no answer that it could use' })
+    expect(nonsense.prompts).toHaveLength(2)
+    const looks = scripted('Looks good.', '{"tool": "glob", "pattern": "*"}', '{"tool": "verdict", "ok": "yes"}', '{"tool": "verdict", "ok": true}')
+    expect(await lookThenAnswer({ ...about, ask: looks.ask })).toMatchObject({ ok: true })
+    expect(looks.prompts).toHaveLength(4)
+    // where nobody sets it, a check goes on to its last turn as before
+    const patient = scripted(...Array.from({ length: 11 }, () => 'Hm.'), '{"tool": "verdict", "ok": true}')
+    expect(await lookThenAnswer({ ...about, unusableMax: undefined, ask: patient.ask })).toMatchObject({ ok: true })
+  })
+
   it('times out, and reports a failed request', async () => {
     const slow: ThreadCheckAsk = ({ signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))))
     expect(await runVerifyCheck(slow, { asked: 'a', doneWhen: ['b'], lastMessage: '' }, folder, 50)).toEqual({ state: 'unchecked', note: 'the check timed out after 0 s.' })

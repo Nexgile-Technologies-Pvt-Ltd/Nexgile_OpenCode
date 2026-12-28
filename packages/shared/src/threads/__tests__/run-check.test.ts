@@ -189,9 +189,12 @@ describe('its words', () => {
   test('the summary for people says what was found and what became of it', () => {
     expect(checkSummary(rounds(answered([EMPTIED]), answered([])))).toBe('Found that a failed merge emptied the basket. The builder fixed it, then nothing was found.')
     expect(checkSummary(rounds(answered([NOTE])))).toBe('Nothing was found that stops the change.')
+    // a finding that weighs less is left: then "nothing" would not be true
+    expect(checkSummary(rounds(answered([EMPTIED]), answered([NOTE])))).toBe('Found that a failed merge emptied the basket. The builder fixed it, then nothing was found that stops the change.')
     expect(checkSummary(rounds(answered([EMPTIED]), answered([EMPTIED]), answered([EMPTIED])))).toBe('Found that a failed merge emptied the basket. After 3 checks one finding is left for you.')
     const claimed = withClaims(rounds(answered([EMPTIED])), [{ finding: 1, because: 'not a problem because a copy is kept' }])!
     expect(checkSummary(afterRunCheck(claimed, answered([])))).toBe('Found that a failed merge emptied the basket. The builder said why that is no problem, and the next check found nothing.')
+    expect(checkSummary(afterRunCheck(claimed, answered([NOTE])))).toBe('Found that a failed merge emptied the basket. The builder said why that is no problem, and the next check found nothing that stops the change.')
   })
 
   test('it says what was not checked and why, and never "nothing was found" for it', () => {

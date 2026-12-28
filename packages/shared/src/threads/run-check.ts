@@ -365,6 +365,8 @@ export function checkSummary(check: RunCheck): string {
   const left = check.findings.filter(stops).length
   const lines: string[] = []
   const found = [...new Set(check.found)]
+  // What weighs less stands under "Left for you", so "nothing" would not be true beside it
+  const only = check.findings.length ? ' that stops the change' : ''
   if (check.rounds > 0) {
     // How much was read stands beside it, in the step's numbers
     const isPart = check.files !== undefined && check.filesRead !== undefined && check.filesRead < check.files
@@ -372,7 +374,7 @@ export function checkSummary(check: RunCheck): string {
     else {
       const said = found.slice(0, 2).map((text, i) => `${i ? ', and ' : ''}that ${text}`).join('')
       lines.push(`Found ${said}${found.length > 2 ? `, and ${found.length - 2} more` : ''}.`)
-      if (left === 0) lines.push(found.length <= (check.claims ?? []).filter(claim => stops(claim.finding)).length ? 'The builder said why that is no problem, and the next check found nothing.' : 'The builder fixed it, then nothing was found.')
+      if (left === 0) lines.push(found.length <= (check.claims ?? []).filter(claim => stops(claim.finding)).length ? `The builder said why that is no problem, and the next check found nothing${only}.` : `The builder fixed it, then nothing was found${only}.`)
       else lines.push(`After ${check.rounds} ${check.rounds === 1 ? 'check' : 'checks'} ${left === 1 ? 'one finding is' : `${left} findings are`} left for you.`)
     }
     if (check.noCriteria) lines.push('The item has no "Done when" lines, so the requirement was checked.')

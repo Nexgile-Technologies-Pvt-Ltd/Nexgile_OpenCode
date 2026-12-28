@@ -79,7 +79,8 @@ describe('a second agent checks (CWK-3)', () => {
     // At most one report every two seconds; nothing of it before the thread has reported, for more may come of it until then
     while (!told.at(-1)!.left) await Bun.sleep(50)
     expect(told.at(-1)!.left).toEqual(left())
-    for (const steps of told) expect([steps.steps.some(row => row.state === 'waits' || row.state === 'running') && !!steps.left, steps.left?.lines ?? []]).toEqual([false, []])
+    // (its pull request may be looked for a moment longer)
+    for (const steps of told) expect([steps.steps.some(row => row.step !== 'pull_request' && (row.state === 'waits' || row.state === 'running')) && !!steps.left, steps.left?.lines ?? []]).toEqual([false, []])
     expect(chats.asked).toHaveLength(2)
 
     // Not a word of the builder, in either: neither what it said nor what it noted
