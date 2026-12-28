@@ -290,6 +290,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   letTurnsIn: { call: (tx) => store.letTurnsIn(tx, { most: 10, now: at }), answer: { letIn: [], waiting: 0 } },
   turnsThatMayBegin: { call: (tx) => store.turnsThatMayBegin(tx, { most: 10, now: at, closed: [] }), answer: [] },
   countWaitingTurns: { call: (tx) => store.countWaitingTurns(tx), answer: 0 },
+  lacksPerson: { call: (tx, ids) => store.lacksPerson(tx, ids.runId), answer: false },
   listTurnTools: { call: (tx, ids) => store.listTurnTools(tx, [ids.runId]), answer: [] },
   listTurnApprovals: { call: (tx, ids) => store.listTurnApprovals(tx, [ids.runId]), answer: [] },
   listTurnsNumbered: { call: (tx) => store.listTurnsNumbered(tx, TALK.id, [1, 2]), answer: [] },
@@ -1606,7 +1607,7 @@ beforeAll(async () => {
     await store.addStart(tx, { runId, triggerId: 'form', forPerson: null, accessKey: 'key-of-sales', content: null, at, waits: true })
     await store.putChatAgents(tx, 'refunds', [{ agent: 'refund-agent', title: 'Refunds', description: null, openTo: ['operator'] }])
     await store.addConversation(tx, { ...TALK, caseId: theirCase, firstRunId: runId, releaseId })
-    await store.addTurn(tx, { ...TURN, number: 1, runId, key: 'first' })
+    await store.addTurn(tx, { ...TURN, number: 1, runId, key: 'first', channel: 'slack' })
     await store.addSummary(tx, { ...SUMMARY, runId })
     // the second message waits for the answer to the first one
     await store.addStart(tx, { runId: waits, triggerId: null, forPerson: null, accessKey: null, content: null, at, waits: true })
@@ -1903,7 +1904,7 @@ describe('no function reaches a row of another area', () => {
       expect([await store.countRuns(tx), new Set((await store.listHeldValues(tx, ids.runId)).map((one) => one.in)), (await store.listHeldEvents(tx)).length, (await store.listHeldNotes(tx)).length]).toEqual([6, new Set(['action', 'answer', 'approval', 'file', 'question', 'read', 'run', 'step', 'tag', 'wait']), 1, 1])
       const talk = { id: TALK.id, personId: PERSON, turns: 2 }
       expect([await store.listChatAgents(tx), await store.listConversations(tx, { personId: PERSON }), [await store.getConversation(tx, TALK.id)], [await store.holdConversation(tx, TALK.id)]]).toMatchObject([[{ agent: 'refund-agent', releaseId: ids.releaseId }], [{ ...talk, isAtWork: true }], [talk], [talk]])
-      expect([(await store.findConversationOfRun(tx, ids.runId))?.id, await store.findBegun(tx, PERSON, ['begun']), await store.findBegun(tx, 'p', ['begun'])]).toEqual([TALK.id, TALK.id, null])
+      expect([await store.findConversationOfRun(tx, ids.runId), await store.findBegun(tx, PERSON, ['begun']), await store.findBegun(tx, 'p', ['begun'])]).toEqual([{ id: TALK.id, personId: PERSON, state: 'open', channel: 'slack' }, TALK.id, null])
       expect([(await store.listTurns(tx, TALK.id, {})).map(({ number }) => number), (await store.getTurn(tx, TALK.id, { number: 1 }))?.runId, await store.listOpenRunsOfCase(tx, ids.caseId)]).toEqual([[1, 2], ids.runId, [{ runId: ids.runId, parentRunId: null }]])
       expect([(await store.listSummaries(tx, TALK.id)).length, (await store.listSummariesOfRun(tx, ids.runId)).length, (await store.newestSummary(tx, TALK.id, false))?.number, await store.countTurns(tx, TALK.id), await store.isNothingLeft(tx, TALK.id), await store.listConversationsWithOldTurns(tx, new Date('2030-01-01')), await store.listKeptObservations(tx, ['seen'])]).toEqual([1, 1, 1, { count: 2, first: 1 }, false, [TALK.id], ['seen']])
       expect([await store.getCaseTest(tx, CASE_TEST), (await store.listCaseTests(tx, {})).length, await store.countCaseTests(tx)]).toMatchObject([{ madeBy: PERSON }, 3, { draft: 1, asked: 1, agreed: 1, sent: 0 }])

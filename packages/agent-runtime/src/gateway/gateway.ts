@@ -562,7 +562,7 @@ export class Gateway implements ActionGateway {
     if (ref.kind === 'action' && !holder.mayAct) throw new Refused('not_named', 'This agent only reads. It cannot change anything.')
     // the agent that asks a helper does not hear what the instructions of the helper say, so it needs no right to them
     if (caller && !holder.prompts?.has(`${ref.kind}:${ref.id}`) && (!caller.tools.has(`${ref.kind}:${ref.id}`) || (ref.kind === 'action' && !caller.mayAct))) throw new Refused('not_named', `The agent that asked you has no right to "${ref.kind}:${ref.id}", so you have none now.`, { calledBy: p.request.calledBy! })
-    if (forPerson === null && connectionsOf(tool, 'person').length > 0) throw new Refused('not_valid', 'This system is used with the access of a person, and nobody is named.')
+    if (forPerson === null && connectionsOf(tool, 'person').length > 0) throw new Refused('no_person', 'This system is used with the access of a person, and nobody is named.')
     return tool
   }
 
@@ -1164,7 +1164,7 @@ export class Gateway implements ActionGateway {
   private useOf(p: Passage, { limit, amount, name }: PreparedLimit, values: ExprValues, agent: string | null): LimitUse {
     const { scope, forPerson } = p.request
     const whose = { agent: agent ?? `${p.by.kind}:${p.by.id}`, workflow: `workflow:${p.run.workflowId}`, person: forPerson === null ? null : `person:${forPerson}`, area: `area:${scope.areaId}` }[limit.for]
-    if (whose === null) throw new Refused('not_valid', 'This action has a limit for each person, and nobody is named.')
+    if (whose === null) throw new Refused('no_person', 'This action has a limit for each person, and nobody is named.')
     const use = { counter: `${p.run.isTry ? `try:${scope.caseId}/` : ''}${name}/${whose}`, max: String(limit.max), per: limit.per, timeZone: p.run.timeZone }
     if (!amount || !('currency' in limit)) return { ...use, amount: '1', currency: null }
     const result = evaluate(amount, values)

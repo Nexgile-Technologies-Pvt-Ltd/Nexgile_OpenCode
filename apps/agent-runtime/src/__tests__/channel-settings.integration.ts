@@ -143,7 +143,7 @@ describe('on the page', () => {
     const card = inPlace('mia').at(-1)!.attachments![0]!.content
     expect(cardProblem(card)).toBeNull()
     expect(wordsOf(card).join('\n')).toMatch(/1[^]*Read an invoice[^]*2/)
-    expect(card.actions).toMatchObject([{ type: 'Action.OpenUrl', url: expect.stringMatching(/^https:\/\/tools\.example\.com\/agents\/areas\/finance\/chat\//) }])
+    expect(card.actions).toMatchObject([{ type: 'Action.OpenUrl', url: expect.stringMatching(/^https:\/\/tools\.example\.com\/agents\/work\/finance\/chat\//) }])
     expect(Date.now() - from).toBeLessThan(10_000)
     expect((await channel()).reach).toBe('seen')
     // it is a conversation as every other, and hers

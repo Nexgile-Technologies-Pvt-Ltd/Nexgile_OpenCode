@@ -111,7 +111,7 @@ An email says that something waits, until when, and where. It does not say what:
 A package can bring [words of its own](outside-answers.md#an-email-in-your-own-words) for an approval or a question. They stand in the email when the area has the part `flows` on, and a value of the case stands in them only when the package asks for its kind and the area allows it. No email ever has a button that decides.
 
 - The first email goes out at once (within 10 seconds). What comes in the next 10 minutes is one email. Up to 20 things have a line of their own.
-- Whoever [talks with the agent](conversations.md#approvals-and-questions) that asks them has the card before their eyes, and gets the email only when they have not answered for ten minutes. While their answer alone is enough, so do the others who are asked.
+- Whoever [talks with the agent](conversations.md#approvals-and-questions) in the Console has the card before their eyes, and gets the email only when they have not answered for ten minutes. While their answer alone is enough, so do the others who are asked. Whoever talks with it in Teams, Slack or Telegram has no such card, so they and the others hear of it at once.
 - Whoever has the card [in their chat program](#in-a-chat-program) gets no email about it, and also no reminder by email: the card comes once more.
 - Whether an email is still needed is looked up when it is sent. Nobody gets one about what is decided.
 - Who asked back gets an email for each answer.

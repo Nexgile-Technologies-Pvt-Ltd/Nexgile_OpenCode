@@ -79,7 +79,7 @@ test('a person who has not connected their account is asked, and the same reques
 test('the account of one person is never used for another one, and a system with an account of its own asks nobody', async () => {
   people.ready.add('own-access ben')
   expect(codeOf(await w.gateway.act(personal()))).toBe('needs_access')
-  expect(codeOf(await w.gateway.act(personal({ forPerson: null })))).toBe('refused not_valid')
+  expect(codeOf(await w.gateway.act(personal({ forPerson: null })))).toBe('refused no_person')
   nothingLeft()
   expect(codeOf(await w.gateway.act(book(scope, { forPerson: 'sam' })))).toBe('done')
   expect(w.finance.writes).toMatchObject([{ connection: 'ledgerly', forPerson: null }])

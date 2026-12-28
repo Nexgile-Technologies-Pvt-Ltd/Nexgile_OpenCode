@@ -34,6 +34,9 @@ import { parseEnvFile, portOf } from './cloud-dev/env.ts'
 import { locatePostgres, MIN_POSTGRES_MAJOR, postgresBinCandidates } from './cloud-dev/local-postgres.ts'
 import { DEV_LEDGERLY } from '../infra/dev/fake-business/ledgerly.ts'
 import { installStockly, isStockly, STOCKLY_DATABASE, STOCKLY_LOGINS, STOCKLY_PERSON_SETTING, stocklyUrl } from '../infra/dev/fake-business/stockly.ts'
+import { DEV_ENTRA } from '../infra/dev/fake-apps/microsoft/entra.ts'
+import { DEV_SLACK_APP } from '../infra/dev/fake-apps/slack.ts'
+import { DEV_TELEGRAM_BOT } from '../infra/dev/fake-apps/telegram.ts'
 import { loopbackNoProxy } from './cloud-dev/loopback.ts'
 import { REPO_ROOT } from './cloud-dev/paths.ts'
 import { devModelDir, EMBEDDING_MODEL, hasModelFiles } from '../packages/text-vectors/src/model.ts'
@@ -239,6 +242,30 @@ export function signInClient(log: string): { id: string; secret: string } | null
 /** What the connections of the area `finance` sign in with. All of it is made up and opens nothing but the systems of agents:dev. */
 export const CONNECTION_SECRETS = { AGENTS_LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk, AGENTS_STOCKLY_PASSWORD: STOCKLY_LOGINS.reader.password } as const
 
+/** The same for the bots of `--features=chat,channels` in the made-up chat programs. */
+export const BOT_SECRETS = { AGENTS_TEAMS_SECRET: DEV_ENTRA.bot.clientSecret, AGENTS_SLACK_TOKEN: DEV_SLACK_APP.botToken, AGENTS_SLACK_SIGNING_SECRET: DEV_SLACK_APP.signingSecret, AGENTS_TELEGRAM_TOKEN: DEV_TELEGRAM_BOT.token } as const
+
+/** The bots of the area `finance`. The help desk answers there, and what finance is asked can be answered there (docs/agents/local-stack.md). */
+function botsOn(port: number): string {
+  const every = `agents: [helpdesk.refunds], madeUp: 'http://127.0.0.1:${port}'`
+  const answers = 'inChannels: true, approvals: all, alsoForGood: true, questions: true'
+  return `
+    # The made-up chat programs that agents:dev starts. For Telegram an administrator has to agree on the page Channels first
+    channels:
+      teams: { appId: ${DEV_ENTRA.bot.clientId}, tenant: ${DEV_ENTRA.tenantId}, name: Finance agents, secret: { env: AGENTS_TEAMS_SECRET }, ${answers}, ${every} }
+      slack: { name: Finance agents, botToken: { env: AGENTS_SLACK_TOKEN }, signingSecret: { env: AGENTS_SLACK_SIGNING_SECRET }, ${answers}, ${every} }
+      telegram: { botToken: { env: AGENTS_TELEGRAM_TOKEN }, tellsWhatWaits: true, ${every} }`
+}
+
+/** Says in the made-up Teams and Slack where the Runtime listens, as somebody writes it on the pages of the real ones. The bot in Telegram says it itself. */
+async function nameTheBots(ports: AgentsPorts): Promise<void> {
+  const [slack, teams] = ['slack', 'teams'].map((kind) => local(ports.runtime, `/api/v1/channels/${kind}/finance`)) as [string, string]
+  for (const [what, body] of [['slack/app', { request_url: slack, interactivity_url: slack, commands_url: slack }], ['teams/bot', { messaging_endpoint: teams }]] as const) {
+    const answer = await fetch(local(ports.apps, `/_dev/${what}`), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    if (!answer.ok) throw new Error(`the made-up chat programs did not take the address of the Runtime: ${(await answer.text()).slice(0, 300)}`)
+  }
+}
+
 /** The name under which the Runtime asks the scripted model. That one answers to every name. */
 export const SCRIPTED_MODEL = 'scripted'
 
@@ -315,7 +342,7 @@ areas:
     # an administrator may add the made-up MCP servers of this machine on the page Connections
     mcpServers: { hosts: [127.0.0.1] }` : ''}${features.includes('connections') || features.includes('a2a') ? `
     # and may connect the made-up systems and agents of this machine there
-    connectionHosts: [127.0.0.1, localhost]` : ''}
+    connectionHosts: [127.0.0.1, localhost]` : ''}${features.includes('channels') ? botsOn(ports.apps) : ''}
     # The made-up systems that agents:dev starts. Only this area reaches them
     connections:
       ledgerly:
@@ -558,7 +585,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       cmd: [BUN, '--no-env-file', 'apps/agent-runtime/src/main.ts', 'run', '--settings', join(dataDir, RUNTIME_SETTINGS_FILE)],
       cwd: repoRoot,
       // The two addresses that the settings file takes from the environment, and nothing else
-      env: database === null ? {} : { ...CONNECTION_SECRETS, [RUNTIME_DATABASE_VARIABLE]: database.url, ...(database.ownerUrl === null ? {} : { [RUNTIME_DATABASE_OWNER_VARIABLE]: database.ownerUrl }) },
+      env: database === null ? {} : { ...CONNECTION_SECRETS, ...BOT_SECRETS, [RUNTIME_DATABASE_VARIABLE]: database.url, ...(database.ownerUrl === null ? {} : { [RUNTIME_DATABASE_OWNER_VARIABLE]: database.ownerUrl }) },
       // It lets running steps come to their end (docs/agents/runtime.md, "The stop")
       stopMs: 40_000,
     },
@@ -884,6 +911,14 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
     }
     const log = existsSync(logFile) ? readFileSync(logFile, 'utf8') : ''
     return giveUp(`${part.label} ${child.exitCode === null ? 'did not answer in 60 seconds' : `ended with code ${child.exitCode}`}: ${log.trim().split('\n').slice(-3).join(' ').slice(0, 400)} (see ${logFile})`)
+  }
+
+  if (args.features?.includes('channels')) {
+    try {
+      await nameTheBots(ports)
+    } catch (err) {
+      return giveUp((err as Error).message)
+    }
   }
 
   io.out('')

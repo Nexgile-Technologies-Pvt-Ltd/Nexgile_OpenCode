@@ -6849,6 +6849,7 @@
   "runs.problem.data_changed": "Die Daten, auf denen die Entscheidung beruht, hatten sich seit dem Lesen geändert.",
   "runs.problem.key_reused": "Derselbe Schlüssel wurde schon mit einer anderen Eingabe verwendet.",
   "runs.problem.no_access": "Der Bereich erlaubt ihm dieses System nicht.",
+  "runs.problem.no_person": "Es arbeitet mit dem Zugang einer Person, und es war niemand genannt.",
   "runs.problem.not_allowed": "Die Richtlinien erlauben es nicht.",
   "runs.problem.not_answered": "Das System hat vorher etwas gefragt, und niemand hat geantwortet.",
   "runs.problem.not_approved": "Der Eintrag in der Geschäftskarte ist nicht freigegeben.",

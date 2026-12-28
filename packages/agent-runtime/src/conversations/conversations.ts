@@ -22,7 +22,7 @@ import { sizeOfPrivate } from '../record/private-part.ts'
 import { unwrapUnlessLost } from '../record/run-record.ts'
 import {
   addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, countTurns, emptyConversation, endConversation, findBegun, findTurnTool, foldTurn, forgetHiddenValues, getConversation, getTurn,
-  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isNothingLeft, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTalkWords, listTurns, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
+  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isNothingLeft, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTalkWords, listTurns, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
   renameConversation, setCaseKey, sha256, standingsOfTalks, stopTurns, takeCase, type TalkEventRow, type TalkWords, type TurnRow,
 } from '../store/index.ts'
 import { checkedStart } from '../triggers/checked-start.ts'
@@ -67,6 +67,17 @@ interface Answering {
   agent: ChatAgent
   deadlineMs: number
   keepMs: number
+}
+
+/** An answer, for a chat program. */
+export interface AnswerForOthers {
+  message: Extract<MessageView, { role: 'agent' }>
+  /** The title of the agent. */
+  agent: string
+  /** Others may read it: the agent works in nobody's name. */
+  isForAll: boolean
+  /** It is for others too, and could not do something for that alone. Nothing was changed yet, so it can be asked once more for the person alone. */
+  lacksPerson: boolean
 }
 
 export class Conversations {
@@ -159,7 +170,7 @@ export class Conversations {
       await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: kept, passOn, note: checked.note, at, isInLine: false })
       if (!(await giveFilesToRun(tx, placesOf(handed), { runId, caseId }))) throw new Again()
       if (!(await addConversation(tx, { id: conversation, personId: person.id, package: name, agent, caseId, firstRunId: runId, releaseId: answering.releaseId, title, beginKey: names[0]!, keepMs: answering.keepMs, at }))) throw new Again()
-      await addTurn(tx, { conversationId: conversation, number: 1, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer: false })
+      await addTurn(tx, { conversationId: conversation, number: 1, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer: false, channel: request.channel })
       await request.alsoWrite?.(tx, { conversation, turn: 1, runId })
       return this.mayBegin(tx, { runId, answering, workflow, person: person.id, at }, false)
     }, 'conversations.begin').catch(async (error: unknown) => {
@@ -220,7 +231,7 @@ export class Conversations {
       const isInLine = await isAnswering(tx, conversation)
       await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: await store.keep(areaId, `runs/${runId}`, input), passOn, note: checked.note, at, isInLine })
       if (!(await giveFilesToRun(tx, placesOf(handed), { runId, caseId }))) throw new Again()
-      await addTurn(tx, { conversationId: conversation, number: turn, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer }, isNewer ? { id: answering.releaseId, keepMs: answering.keepMs } : undefined)
+      await addTurn(tx, { conversationId: conversation, number: turn, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer, channel: request.channel }, isNewer ? { id: answering.releaseId, keepMs: answering.keepMs } : undefined)
       await request.alsoWrite?.(tx, { conversation, turn, runId })
       return { turn, input, begins: await this.mayBegin(tx, { runId, answering, workflow, person: person.id, at }, isInLine) }
     }, 'conversations.send').catch(async (error: unknown) => {
@@ -505,15 +516,18 @@ export class Conversations {
   }
 
   /** The answer to one message, for a chat program that brings it to whoever may read it. Null: there is no such message any more. */
-  async answerTo(areaId: string, id: string, turn: number): Promise<{ message: Extract<MessageView, { role: 'agent' }>; /** The title of the agent. */ agent: string; isForAll: boolean } | null> {
+  async answerTo(areaId: string, id: string, turn: number): Promise<AnswerForOthers | null> {
     if (!Number.isSafeInteger(turn) || turn < 1) return null
-    const found = await this.options.store.inArea(areaId, async (tx) => ({ row: await getConversation(tx, id), turn: await getTurn(tx, id, { number: turn }) }), 'conversations.get')
+    const found = await this.options.store.inArea(areaId, async (tx) => {
+      const asked = await getTurn(tx, id, { number: turn })
+      return { row: await getConversation(tx, id), turn: asked, lacksPerson: asked !== null && !asked.isInTheirName && (await lacksPerson(tx, asked.runId)) }
+    }, 'conversations.get')
     if (!found.row || found.row.state === 'deleting' || !found.turn) return null
     // what others read too holds the signs of what the area hides
     const message = (await this.read(areaId, found.row, { after: turn - 1, limit: 1 }, found.turn.isInTheirName)).messages.find((one) => one.role === 'agent')
     if (message?.role !== 'agent') return null
     const agent = (await this.options.releases.load(areaId, found.row.releaseDigest))?.agents[found.row.agent]
-    return { message, agent: agent?.title ?? found.row.agent, isForAll: !found.turn.isInTheirName }
+    return { message, agent: agent?.title ?? found.row.agent, isForAll: !found.turn.isInTheirName, lacksPerson: found.lacksPerson }
   }
 
   /** What an answer of this person's conversation has read or done under this number. The caller asks what they may see of it. Null: there is none. */

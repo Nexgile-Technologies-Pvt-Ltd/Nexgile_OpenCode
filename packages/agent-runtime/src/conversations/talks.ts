@@ -28,10 +28,10 @@ export function talksOf({ conversations, files: desk, linkTo }: TalksOptions): T
     async agents(areaId, person) {
       return (await conversations.agents(areaId, person)).map(({ package: name, agent, title, description }) => ({ id: `${name}.${agent}`, title, description }))
     },
-    async say({ areaId, person, agent, conversation, key, text, files, before, seenBy }: Said): Promise<Taken> {
+    async say({ areaId, person, agent, conversation, key, text, files, before, seenBy, channel }: Said): Promise<Taken> {
       const given = await takeIn(desk, areaId, person.id, files)
       if ('refused' in given) return { kind: 'refused', message: given.refused }
-      const request = { areaId, person, key, text, seenBy, files: given.ids, before }
+      const request = { areaId, person, key, text, seenBy, files: given.ids, before, channel }
       const dot = agent.indexOf('.')
       const taken = conversation === null ? await conversations.begin({ ...request, package: agent.slice(0, dot), agent: agent.slice(dot + 1) }) : await conversations.send({ ...request, conversation })
       // the same message came before, with these files
@@ -41,17 +41,18 @@ export function talksOf({ conversations, files: desk, linkTo }: TalksOptions): T
     async turn(areaId, { conversation, turn }): Promise<Turn> {
       const found = await conversations.answerTo(areaId, conversation, Number(turn))
       if (!found) return { kind: 'gone' }
-      const { message, agent, isForAll } = found
+      const { message, agent, isForAll, lacksPerson } = found
+      const needsThem = lacksPerson && { needsThem: true as const }
       const link = linkTo(areaId, conversation)
       const file = ({ id, name, type, size }: Of<'file'>): AnswerFile => ({ ref: `${conversation}/${turn}/${id}`, name, type, size, link })
       const answer: TalkAnswer = {
         text: shortSigns(partsOf(message.parts, 'text')[0]?.text ?? ''), agent, link, seenBy: isForAll ? 'everyone' : 'asker', files: partsOf(message.parts, 'file').map(file),
         sources: partsOf(message.parts, 'source').map(({ title, document }) => ({ title, link: document?.address ?? null })),
       }
-      if (message.state === 'answered') return { kind: 'done', answer }
+      if (message.state === 'answered') return { kind: 'done', answer, ...needsThem }
       if (message.state === 'stopped') return { kind: 'stopped', answer }
-      if (message.state === 'failed') return { kind: 'done', answer: { ...answer, text: (message.problem ?? problemOfAnswer(null)).message, sources: [], files: [] } }
-      return { kind: 'works', answer, ...(message.state === 'waits' && { waits: 'for_person' }), ...(message.state === 'held' && { waits: 'held' }) }
+      if (message.state === 'failed') return { kind: 'done', answer: { ...answer, text: (message.problem ?? problemOfAnswer(null)).message, sources: [], files: [] }, ...needsThem }
+      return { kind: 'works', answer, ...needsThem, ...(message.state === 'waits' && { waits: 'for_person' }), ...(message.state === 'held' && { waits: 'held' }) }
     },
     async stop(areaId, { personId, conversation, turn }) {
       return ((await conversations.stop(areaId, personId, conversation, Number(turn))) ?? []).length > 0

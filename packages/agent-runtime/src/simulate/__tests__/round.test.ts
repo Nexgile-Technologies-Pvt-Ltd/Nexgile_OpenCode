@@ -19,7 +19,7 @@ beforeAll(() => {
 })
 
 const MODELS: Record<string, string> = { main: 'big-1', judge: 'judge-1', 'simulated-user': 'user-1' }
-const PRICES = { input: '1', output: '5', cacheRead: '0', cacheWrite: '0', above: [] }
+const PRICES = { input: '1', output: '5', cacheRead: '0', cacheWrite: '0', above: [], from: 'settings' as const }
 /** The goal is reached when the last answer says so; every judge is content. */
 const judge: JudgedBy = ({ instructions, messages }): JsonObject => {
   if (instructions.startsWith('You read why')) return { common: 'The agent never asks for the number of the invoice.' }

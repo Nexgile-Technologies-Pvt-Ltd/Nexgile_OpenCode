@@ -113,10 +113,12 @@ const WENT: Record<Going['kind'], Awaited<ReturnType<ConversationsOptions['goOn'
   goes_on: 'goes_on', result_unknown: 'result_unknown', not_failed: 'not_failed', no_such_run: 'not_failed', data_deleted: 'not_failed', overdue: 'not_failed', repeated: 'not_failed', one_by_one: 'not_failed', run_inside: 'not_failed',
 }
 
+/** Where the Console shows a conversation to the person whose it is, on the pages for employees: they are there for everybody who may talk with an agent. */
+export const conversationAddress = ({ origin, path }: Settings['address'], area: string, id: string): string => `${origin}${path}/work/${encodeURIComponent(area)}/chat/${encodeURIComponent(id)}`
+
 /** The same conversations for the chat programs of people. Where an area has none, nobody finds an agent there. */
 export function talksIn(settings: Pick<Settings, 'address' | 'areas'>, conversations: Conversations, files: FileDesk): Talks {
-  const { origin, path } = settings.address
-  const talks = talksOf({ conversations, files, linkTo: (area, id) => `${origin}${path}/areas/${encodeURIComponent(area)}/chat/${encodeURIComponent(id)}` })
+  const talks = talksOf({ conversations, files, linkTo: (area, id) => conversationAddress(settings.address, area, id) })
   const isOn = (area: string): boolean => hasFeature(settings, area, 'chat')
   return {
     agents: (area, person) => (isOn(area) ? talks.agents(area, person) : Promise.resolve([])),

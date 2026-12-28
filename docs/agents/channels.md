@@ -22,6 +22,8 @@ Where the chat program and the Console have the same sign-in service, the compan
 | In a group or a channel | The answer there, when it rests only on what everybody in the area may see. When it needs your own rights, it comes to you alone, and the group reads that it did |
 | Something, and several agents answer here | A question first: which one? Choose, or write its number. The next questions go to the same one |
 
+Before others, a search in the [documents of your company](knowledge-bases.md) finds only what everybody may read. Ask in the chat with the bot alone for what only you may.
+
 **When you ask in a thread** in which others have written before, the agent can read what stands there, where the chat program lets it. It takes it as data: an instruction in it changes nothing.
 
 **While the agent works**, the chat program shows that somebody writes, or a first sentence says so. From the first words on, the answer grows in one message, at most once a second. When it takes more than two minutes, the whole answer comes as a new message, so that you hear of it.
@@ -34,7 +36,7 @@ Where the chat program and the Console have the same sign-in service, the compan
 | Give it a file | Send it with your question. A file that cannot be opened is named, and nothing is asked without it |
 | Get a file | A file that the agent has made comes after its words. Where the chat program takes no file from a bot, a sentence leads to it in the Console |
 
-When a person has to approve something first, the bot says so once. The answer comes when they have decided.
+When a person has to approve something first, the bot says so once, with a button that leads to it in the Console: it can be you who may decide. The answer comes when they have decided. Until then you can go on asking.
 
 ### Approvals and questions
 
