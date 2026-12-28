@@ -35,7 +35,8 @@ export const BASE_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
  * - `not_there`: there is no such base, document, version or change, or it is not for this one
  * - `not_allowed`: they see the base, and may not do this
  * - `exists`: another base has this id
- * - `too_many`: there are as many bases, or as many files, as there may be
+ * - `too_many`: there are as many bases as there may be
+ * - `too_many_files`: so many files of the same one are on their way that this one has to wait
  * - `in_use`: agents search in the base, so it cannot go
  * - `bad_file`: a file of the change is not there, or it was refused. `file_too_large` says that of its size
  * - `twice`: a change names one document two times
@@ -44,7 +45,7 @@ export const BASE_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
  * - `no_difference`: the newest version has exactly these documents
  * - `bad_day`: the last day of an approval is over already
  */
-export type BaseRefusal = 'not_there' | 'not_allowed' | 'exists' | 'too_many' | 'in_use' | 'bad_file' | 'file_too_large' | 'twice' | 'not_waiting' | 'is_gone' | 'no_difference' | 'bad_day'
+export type BaseRefusal = 'not_there' | 'not_allowed' | 'exists' | 'too_many' | 'too_many_files' | 'in_use' | 'bad_file' | 'file_too_large' | 'twice' | 'not_waiting' | 'is_gone' | 'no_difference' | 'bad_day'
 
 export class BaseRefused extends Error {
   override readonly name = 'BaseRefused'
@@ -237,7 +238,7 @@ export class KnowledgeBases {
   private async take(areaId: string, asker: Asker, { name, size, type, digest, bytes }: { name: string; size: number; type?: string; digest?: string; bytes: AsyncIterable<Uint8Array> }): Promise<string> {
     const { files } = this.parts
     const by = giverOf(asker)
-    const begun = await files.begin({ areaId, by, name, size, ...(type !== undefined && { type }), ...(digest !== undefined && { digest }) })
+    const begun = await files.begin({ areaId, by, name, size, forBase: true, ...(type !== undefined && { type }), ...(digest !== undefined && { digest }) })
     if (begun.kind === 'refused') throw ofFile(begun)
     try {
       const received = await files.receive({ areaId, id: begun.file.id, by, from: 0, bytes })
@@ -255,7 +256,7 @@ export class KnowledgeBases {
     const { files } = this.parts
     const bytes = new TextEncoder().encode(text)
     if (bytes.length === 0) throw new BaseRefused('bad_file', `There is no text in the document "${key}".`)
-    const begun = await files.begin({ areaId, by, name: formOf(key) === 'markdown' ? key : `${key}.md`, type: 'text/markdown', size: bytes.length })
+    const begun = await files.begin({ areaId, by, name: formOf(key) === 'markdown' ? key : `${key}.md`, type: 'text/markdown', size: bytes.length, forBase: true })
     if (begun.kind === 'refused') throw ofFile(begun)
     const received = await files.receive({ areaId, id: begun.file.id, by, from: 0, bytes: once(bytes) })
     if (received.kind === 'refused') {
@@ -530,7 +531,7 @@ const namesOf = (users: readonly BaseUser[]): string => {
   return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 const TOO_LARGE: ReadonlySet<FileProblem> = new Set(['file_too_large', 'more_than_said'])
-const ofFile = ({ reason, message }: { reason: FileProblem; message: string }): BaseRefused => new BaseRefused(TOO_LARGE.has(reason) ? 'file_too_large' : reason === 'too_many_files' ? 'too_many' : 'bad_file', message)
+const ofFile = ({ reason, message }: { reason: FileProblem; message: string }): BaseRefused => new BaseRefused(TOO_LARGE.has(reason) ? 'file_too_large' : reason === 'too_many_files' ? 'too_many_files' : 'bad_file', message)
 async function* once(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
   yield bytes
 }

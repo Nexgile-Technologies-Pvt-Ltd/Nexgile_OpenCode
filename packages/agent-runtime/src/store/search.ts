@@ -175,16 +175,29 @@ export interface SearchWork {
   parts: number
 }
 
+/** A shelf on which fewer documents wait goes before every larger one. A change of a knowledge base (200) and the documents of a package fit. */
+const FEW_WAITING = 500
+
 /**
  * Takes the next document that needs vectors of this model, for `holder` until `until`: no other program works on it meanwhile. One whose program
- * was stopped comes again after that. The newest shelf goes first, because somebody waits for the release that was just installed.
+ * was stopped comes again after that. A shelf with few of them goes first, so that a corrected document does not wait until the hundred thousand
+ * of another knowledge base are read. Among these the newest shelf goes first, because somebody waits for the release that was just installed.
  */
 export async function takeSearchWork(tx: AreaTx, model: string, holder: string, now: Date, until: Date): Promise<SearchWork | null> {
   const sql = sqlOf(tx)
-  const next = one(await sql<{ document: string }>`
-    select w.document_id::text as document from search_work w join search_shelves s on s.area_id = w.area_id and s.id = w.shelf_id
-    where w.area_id = ${tx.area} and w.model = ${model} and not w.gave_up and (w.held_until is null or w.held_until <= ${now})
-    order by s.made_at desc, w.since, w.document_id limit 1 for update of w skip locked`)
+  const isFree = partOf(tx)`not w.gave_up and (w.held_until is null or w.held_until <= ${now})`
+  const shelves = all(await sql<{ id: string }>`
+    select s.id::text as id from search_shelves s cross join lateral (
+      select count(*)::int as waiting from (select 1 from search_work w where w.area_id = ${tx.area} and w.model = ${model} and w.shelf_id = s.id and ${isFree} limit ${FEW_WAITING}) few) n
+    where s.area_id = ${tx.area} and n.waiting > 0 order by n.waiting >= ${FEW_WAITING}, s.made_at desc, s.id`)
+  let next: { document: string } | null = null
+  // another program can have the last one of a shelf by now
+  for (const { id } of shelves) {
+    next = one(await sql<{ document: string }>`
+      select w.document_id::text as document from search_work w where w.area_id = ${tx.area} and w.model = ${model} and w.shelf_id = ${id}::uuid and ${isFree}
+      order by w.since, w.document_id limit 1 for update of w skip locked`)
+    if (next) break
+  }
   if (!next) return null
   return one(await sql<SearchWork>`
     update search_work w set held_by = ${holder}, held_until = ${until} from search_documents d

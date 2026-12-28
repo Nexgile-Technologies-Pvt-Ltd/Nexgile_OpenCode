@@ -29,7 +29,7 @@ curl -X POST "$RUNTIME/api/v1/areas/finance/knowledge-bases" -H "Authorization: 
 One file, which gets the name that stands behind `name`:
 
 ```sh
-curl -X PUT "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/documents?name=refund-rules&fileName=refund-rules.docx&wait=20" \
+curl -X PUT "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/documents?name=refund-rules&file=refund-rules.docx&wait=20" \
   -H "Authorization: Bearer $KEY" -H 'Content-Type: application/octet-stream' --data-binary @refund-rules.docx
 ```
 
@@ -46,6 +46,7 @@ curl -X PUT "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/document
   ```
 
 - A file that nobody can read holds up nothing: it is listed under `…/unreadable` with the reason in plain words (a password, an empty file, only pictures, damaged, too large, a virus), and all the others come. It leaves the list when it comes again, or when a change takes it out.
+- One person or key can have 2,000 files on their way into bases at one moment, which is ten changes of 200. Whoever sends more gets 429 with `retry-after` and sends the same again.
 - A long file can come in parts: `POST …/files` begins it, `PATCH …/files/<number>` goes on where the last bytes ended.
 
 All routes stand in the [description of the interface](runtime-openapi.json) under `knowledge_bases.`.
@@ -157,7 +158,7 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 
 | What you see | Why, and what helps |
 | --- | --- |
-| `state: reads` for a long time | Documents are being read. `waiting` says how many. A large PDF takes minutes, and what was there before answers meanwhile |
+| `state: reads` for a long time | Documents are being read. `waiting` says how many. A large PDF takes minutes, and what was there before answers meanwhile. While somebody has stopped the area, nothing is read; it goes on by itself afterwards |
 | `state: waits` | A new version waits for the owner |
 | `state: unreadable` | `GET …/unreadable` names the documents and why |
 | An agent says "One document was found that may not be used" | It wants to decide, and the version is not approved, or its last day is over |

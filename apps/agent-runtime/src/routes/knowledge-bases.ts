@@ -17,7 +17,7 @@ import { contentOf, lengthOf, refusedFile } from './files.ts'
 import { namesIn, personOf } from './people.ts'
 
 const CODES: Record<BaseRefusal, HttpErrorCode> = {
-  not_there: 'not_found', not_allowed: 'forbidden', exists: 'conflict', too_many: 'too_many', in_use: 'conflict', bad_file: 'bad_request', file_too_large: 'too_large', twice: 'bad_request',
+  not_there: 'not_found', not_allowed: 'forbidden', exists: 'conflict', too_many: 'too_many', too_many_files: 'too_many', in_use: 'conflict', bad_file: 'bad_request', file_too_large: 'too_large', twice: 'bad_request',
   not_waiting: 'conflict', is_gone: 'conflict', no_difference: 'conflict', bad_day: 'bad_request',
 }
 /** What the desk refuses, as an answer of this program. `reason` says to programs what it was. */
@@ -25,7 +25,7 @@ async function asked<T>(work: Promise<T>): Promise<T> {
   try {
     return await work
   } catch (error) {
-    if (error instanceof BaseRefused) throw new HttpError(CODES[error.code], error.message, { reason: error.code })
+    if (error instanceof BaseRefused) throw new HttpError(CODES[error.code], error.message, { reason: error.code, ...(error.code === 'too_many_files' && { headers: { 'retry-after': '10' } }) })
     throw error
   }
 }
@@ -436,7 +436,7 @@ export const knowledgeBaseRoutes = [
       const { runtime, area, query, request } = ctx
       const [, asker, base] = at(ctx)
       await asked(runtime.bases.mayChange(area, asker, base))
-      const begun = await runtime.files.begin({ areaId: area, by: giverOf(asker), ...query, size: query.size ?? lengthOf(request) })
+      const begun = await runtime.files.begin({ areaId: area, by: giverOf(asker), ...query, size: query.size ?? lengthOf(request), forBase: true })
       if (begun.kind === 'refused') throw refusedFile(begun)
       return afterBytes(ctx, asker, begun.file.id, 0)
     },

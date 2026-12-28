@@ -1,6 +1,6 @@
 /** Knowledge bases with their documents, versions, owners and readers, on a real PostgreSQL and a folder (KBS-2). */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { MOST_OF_A_FILE, USUAL_FILE_RULES } from '../../files/index.ts'
+import { MOST_FOR_BASES, MOST_OF_A_FILE, MOST_UNUSED, USUAL_FILE_RULES } from '../../files/index.ts'
 import { letGoItems, listGoneFiles, listTroubles, takeItem } from '../../store/index.ts'
 import { docxFile, oldWord, paragraph as docxParagraph, pdfFile } from '../../testing/made-up-documents.ts'
 import { type Asker, BaseRefused, type GivenDocument, MOST_IN_A_CHANGE } from '../index.ts'
@@ -317,6 +317,25 @@ describe('Documents', () => {
     await w.read()
     expect((await names()).length).toBe(1)
   })
+
+  test('come in several changes of one person at the same moment, also beside many files for runs that never began; at some number they are asked to wait', async () => {
+    await make()
+    const by = { kind: 'person' as const, id: 'eddie' }
+    const invoices = await Promise.all(Array.from({ length: MOST_UNUSED.files }, () => w.files.begin({ areaId: AREA, by, name: 'invoice.pdf', size: 9 })))
+    expect(invoices.every(({ kind }) => kind === 'begun')).toBe(true)
+    expect(await w.files.begin({ areaId: AREA, by, name: 'invoice.pdf', size: 9 })).toMatchObject({ kind: 'refused', reason: 'too_many_files' })
+    const sent = await Promise.all([1, 2, 3, 4].map((one) => w.bases.change(AREA, EDDIE, base, { put: Array.from({ length: 20 }, (_, at) => text(`doc-${one}-${at}`, `Rule ${one} of ${at}.`)) })))
+    expect(sent.map(({ number }) => number).sort()).toEqual([1, 2, 3, 4])
+    await w.read()
+    expect(await w.bases.get(AREA, EDDIE, base)).toMatchObject({ latest: 4, documents: 80 })
+    // the most of all, without 1,800 files in this test: as many stand here as there may be
+    await w.sql`insert into files (area_id, id, state, name, type, size, data_key, key_id, given_as, given_by, added_at, until)
+      select area_id, 'file-' || gen_random_uuid(), state, name, type, size, data_key, key_id, given_as, given_by, added_at, until from files, generate_series(1, ${MOST_FOR_BASES.files / MOST_UNUSED.files}) where given_by = 'eddie' and state = 'coming'`
+    const error = await w.bases.change(AREA, EDDIE, base, { put: [text('one-more', 'x')] }).catch((e) => e)
+    expect(error).toMatchObject({ code: 'too_many_files' })
+    expect(error.message).toStartWith('2,000 files from you, or 4 GB, are on their way into knowledge bases')
+    await w.sql`delete from files where given_by = 'eddie' and state = 'coming'`
+ }, 60_000)
 
   test(`come up to ${MOST_IN_A_CHANGE} at once, and pages of the list join without a gap`, async () => {
     await make()
