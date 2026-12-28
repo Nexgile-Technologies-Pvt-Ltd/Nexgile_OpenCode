@@ -19,6 +19,9 @@ const ClaimsSchema = z
     for (const name of Object.keys(claims)) if (RESERVED_CLAIMS.includes(name)) ctx.addIssue({ code: 'custom', message: `The Runtime writes "${name}" itself. "issuer", "subject", "audience" and "seconds" say what stands there.`, path: [name] })
   })
 
+/** `usual`: what holds when nothing is written, for a page that says so. */
+export const USUAL_TOKEN_SECONDS = 300
+
 /** What stands in a JSON Web Token that the Runtime signs (RFC 7519), and with which algorithm (RFC 7518). */
 export const SignedTokenSchema = z.strictObject({
   algorithm: z.enum(['RS256', 'ES256', 'PS256'], { error: 'Write the algorithm that the service wants: RS256, ES256 or PS256.' }),
@@ -28,14 +31,13 @@ export const SignedTokenSchema = z.strictObject({
   subject: line.optional(),
   audience: line.optional(),
   /** How long one token holds. Each request gets a new one. */
-  seconds: z.int().min(30).max(3600).optional(),
+  seconds: z.int().min(30).max(3600).meta({ usual: USUAL_TOKEN_SECONDS }).optional(),
   /** More that the service wants to read in it. */
   claims: ClaimsSchema.optional(),
   /** Some services know our key by its certificate. This says how the certificate stands in the head of the token. */
   certificate_as: z.enum(['x5t', 'x5t#S256', 'x5c']).optional(),
 })
 export type SignedTokenSettings = z.infer<typeof SignedTokenSchema>
-export const USUAL_TOKEN_SECONDS = 300
 
 /** For an access token of OAuth: the Runtime proves who it is with a key, in place of a secret that the service knows too (RFC 7523). */
 const ProofSchema = SignedTokenSchema.extend({
@@ -46,7 +48,7 @@ export type ProofSettings = z.infer<typeof ProofSchema>
 
 export const HttpTokenServiceSchema = TokenServiceSchema.extend({
   /** `certificate`: the client certificate of the connection says who asks, and only the name of the client stands in the form (RFC 8705). */
-  client_in: z.enum(['header', 'body', 'certificate']).optional(),
+  client_in: z.enum(['header', 'body', 'certificate']).meta({ usual: 'header' }).optional(),
   signed: ProofSchema.optional(),
 }).superRefine(({ signed, client_in }, ctx) => {
   if (signed?.as === 'client' && client_in !== undefined) ctx.addIssue({ code: 'custom', message: 'The signed token stands for the secret of the client, so the client has no other place. Leave one of the two out.', path: ['client_in'] })
@@ -92,15 +94,15 @@ export const SignedBodySchema = z
     value: patternOf(HEADER_WORDS, 500, true).optional(),
     /** The text that is signed, such as "{time}.{body}". A line break is written "\n". */
     over: patternOf(BODY_WORDS, 2000, false),
-    digest: z.enum(['sha256', 'sha512']).optional(),
-    written: z.enum(['hex', 'base64']).optional(),
+    digest: z.enum(['sha256', 'sha512']).meta({ usual: 'sha256' }).optional(),
+    written: z.enum(['hex', 'base64']).meta({ usual: 'hex' }).optional(),
     /** How the system gave us the key. Without it, its letters are the key. */
-    key_is: z.enum(['text', 'hex', 'base64']).optional(),
+    key_is: z.enum(['text', 'hex', 'base64']).meta({ usual: 'text' }).optional(),
     key_id: line.optional(),
     /** Other headers that the system needs to check it: `{ X-Time: "{time}", X-Number: "{number}" }`. */
     headers: z.record(headerName, patternOf(HEADER_WORDS, 500, true)).optional(),
     /** How a moment is written. */
-    time_as: z.enum(['seconds', 'milliseconds', 'iso']).optional(),
+    time_as: z.enum(['seconds', 'milliseconds', 'iso']).meta({ usual: 'seconds' }).optional(),
   })
   .superRefine((given, ctx) => {
     const { header, over, value = '{signature}', headers = {}, key_id } = given
@@ -121,7 +123,7 @@ export const SoapHeaderSchema = z.strictObject({
   /** In a message, a name can have every letter. */
   user: z.string().max(2000).regex(/^[^\s\p{C}]([^\p{C}]*[^\s\p{C}])?$/u, 'Write one line, without a space at its ends.'),
   /** `digest`: the password itself never leaves, only a digest of it with a number that is used once and the time. */
-  password_as: z.enum(['digest', 'text']).optional(),
+  password_as: z.enum(['digest', 'text']).meta({ usual: 'digest' }).optional(),
   /** Some services also want to read until when a message holds. */
   seconds: z.int().min(10).max(3600).optional(),
 })

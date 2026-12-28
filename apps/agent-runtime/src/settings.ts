@@ -70,6 +70,8 @@ export interface AreaSettings {
   checks: AreaChecks
   /** The business systems that its agents and workflows may call, by the names that packages use. */
   connections: ConnectionSettings[]
+  /** Hosts inside the network to which a connection of a page may lead. */
+  connectionHosts: string[]
   /** Which MCP servers an administrator may add on a page. */
   mcpServers: McpServersSettings
   /** With which secret other systems sign the events that start its workflows. */
@@ -566,6 +568,7 @@ function schemas({ folder, env }: SettingsSource) {
     content: contentSchema,
     checks: AREA_VALUES.checks.nullish().transform((v): AreaChecks => v ?? NO_CHECKS),
     connections: connectionsSchema,
+    connectionHosts: z.array(host).max(200).nullish().transform((v) => v ?? []),
     mcpServers,
     events: eventsSchema,
     hashKeys: hashKeysSchema,

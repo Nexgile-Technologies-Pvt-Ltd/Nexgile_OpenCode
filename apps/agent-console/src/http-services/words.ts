@@ -1,0 +1,109 @@
+/** The words for each way to sign in, each field and each part of a secret. A test holds them beside the schema of the settings (`scripts/__tests__/http-service-page.test.ts`). */
+import type { TextKey } from '../i18n/index.ts'
+
+/** `text`: null where only the settings have a name for it, because the Runtime is newer than these words. */
+export interface Words {
+  label: TextKey | null
+  hint: TextKey | null
+}
+const NONE: Words = { label: null, hint: null }
+const words = (label: TextKey, hint: TextKey | null = null): Words => ({ label, hint })
+
+const WAYS: Readonly<Record<string, Words>> = {
+  basic: words('connect.way.basic', 'connect.way.basic.more'),
+  entra: words('connect.way.entra', 'connect.way.entra.more'),
+  certificate: words('connect.way.certificate', 'connect.way.certificate.more'),
+  signed_token: words('connect.way.signed_token', 'connect.way.signed_token.more'),
+  aws: words('connect.way.aws', 'connect.way.aws.more'),
+  bearer: words('connect.way.bearer', 'connect.way.bearer.more'),
+  header: words('connect.way.header', 'connect.way.header.more'),
+  oauth: words('connect.way.oauth', 'connect.way.oauth.more'),
+  person: words('connect.way.person', 'connect.way.person.more'),
+  signed_body: words('connect.way.signed_body', 'connect.way.signed_body.more'),
+  soap_header: words('connect.way.soap_header', 'connect.way.soap_header.more'),
+  none: words('connect.way.none', 'connect.way.none.more'),
+}
+export const wayWords = (way: string): Words => WAYS[way] ?? NONE
+
+/** By the name of the field. Where it means something else in one way, by its place. */
+const FIELDS: Readonly<Record<string, Words>> = {
+  url: words('connect.field.url', 'connect.field.url.hint'),
+  test: words('connect.test'),
+  client_certificate: words('connect.field.client_certificate'),
+  tls: words('connect.field.tls'),
+  ca: words('connect.field.ca', 'connect.field.ca.hint'),
+  openapi: words('connect.field.openapi', 'connect.field.openapi.hint'),
+  at_once: words('connect.field.at_once', 'connect.field.at_once.hint'),
+  per_second: words('connect.field.per_second', 'connect.field.per_second.hint'),
+  user: words('connect.field.user'),
+  tenant: words('connect.field.tenant', 'connect.field.tenant.hint'),
+  'entra.client_id': words('connect.field.application'),
+  'entra.scope': words('connect.field.scope', 'connect.field.scope.entra.hint'),
+  by: words('connect.field.by'),
+  'header.header': words('connect.field.header'),
+  token_url: words('connect.field.token_url'),
+  authorize_url: words('connect.field.authorize_url'),
+  client_id: words('connect.field.client_id'),
+  scope: words('connect.field.scope'),
+  audience: words('connect.field.audience', 'connect.field.audience.hint'),
+  client_in: words('connect.field.client_in'),
+  signed: words('connect.field.signed'),
+  algorithm: words('connect.field.algorithm'),
+  key_id: words('connect.field.key_id', 'connect.field.key_id.hint'),
+  issuer: words('connect.field.issuer', 'connect.field.issuer.hint'),
+  subject: words('connect.field.subject', 'connect.field.subject.hint'),
+  seconds: words('connect.field.seconds'),
+  'soap_header.seconds': words('connect.field.seconds.soap'),
+  claims: words('connect.field.claims', 'connect.field.claims.hint'),
+  certificate_as: words('connect.field.certificate_as', 'connect.field.certificate_as.hint'),
+  as: words('connect.field.as'),
+  service: words('connect.field.service', 'connect.field.service.hint'),
+  region: words('connect.field.region', 'connect.field.region.hint'),
+  role: words('connect.field.role', 'connect.field.role.hint'),
+  external_id: words('connect.field.external_id', 'connect.field.external_id.hint'),
+  sts_url: words('connect.field.sts_url', 'connect.field.sts_url.hint'),
+  'signed_body.header': words('connect.field.signature.header'),
+  value: words('connect.field.value', 'connect.field.value.hint'),
+  over: words('connect.field.over', 'connect.field.over.hint'),
+  digest: words('connect.field.digest'),
+  written: words('connect.field.written'),
+  key_is: words('connect.field.key_is'),
+  headers: words('connect.field.headers', 'connect.field.headers.hint'),
+  time_as: words('connect.field.time_as'),
+  password_as: words('connect.field.password_as'),
+}
+const lastOf = (place: string): string => place.slice(place.lastIndexOf('.') + 1)
+export const fieldWords = (place: string): Words => FIELDS[place] ?? FIELDS[lastOf(place)] ?? NONE
+
+/** `null`: it is called the same everywhere, such as RS256. */
+const CHOICES: Readonly<Record<string, Readonly<Record<string, TextKey | null>>>> = {
+  tls: { verify: 'connect.choice.tls.verify', off: 'connect.choice.tls.off' },
+  by: { secret: 'connect.choice.by.secret', certificate: 'connect.choice.by.certificate' },
+  client_in: { header: 'connect.choice.client_in.header', body: 'connect.choice.client_in.body', certificate: 'connect.choice.client_in.certificate' },
+  algorithm: { RS256: null, ES256: null, PS256: null },
+  certificate_as: { x5t: null, 'x5t#S256': null, x5c: null },
+  as: { client: 'connect.choice.as.client', grant: 'connect.choice.as.grant' },
+  digest: { sha256: null, sha512: null },
+  written: { hex: 'connect.choice.hex', base64: 'connect.choice.base64' },
+  key_is: { text: 'connect.choice.key_is.text', hex: 'connect.choice.hex', base64: 'connect.choice.base64' },
+  time_as: { seconds: 'connect.choice.time_as.seconds', milliseconds: 'connect.choice.time_as.milliseconds', iso: 'connect.choice.time_as.iso' },
+  password_as: { digest: 'connect.choice.password_as.digest', text: 'connect.choice.password_as.text' },
+}
+/** Undefined: these words do not know it. */
+export const choiceWords = (place: string, choice: string): TextKey | null | undefined => CHOICES[lastOf(place)]?.[choice]
+
+const PARTS: Readonly<Record<string, Words>> = {
+  token: words('connect.part.token'),
+  key: words('connect.part.key'),
+  password: words('connect.part.password'),
+  secret: words('connect.part.secret'),
+  certificate: words('connect.part.certificate', 'connect.part.certificate.hint'),
+  certificate_key: words('connect.part.certificate_key', 'connect.part.certificate_key.hint'),
+  certificate_password: words('connect.part.certificate_password', 'connect.part.onlyLocked'),
+  key_password: words('connect.part.key_password', 'connect.part.onlyLocked'),
+  access_key_id: words('connect.part.access_key_id'),
+  secret_access_key: words('connect.part.secret_access_key'),
+  session_token: words('connect.part.session_token', 'connect.part.session_token.hint'),
+}
+const PRIVATE_KEY = words('connect.part.private_key', 'connect.part.private_key.hint')
+export const partWords = ({ name, isLong }: { name: string; isLong: boolean }): Words => (name === 'key' && isLong ? PRIVATE_KEY : (PARTS[name] ?? NONE))

@@ -404,6 +404,122 @@ export interface ApiRoutes {
       }>
     }
   }
+  /** What a page asks for each kind of connection that it can save: the fields of its settings, and of each way to sign in. */
+  'connections.forms': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      http: {
+        fields: Array<{
+          name: string
+          type: "text" | "number" | "choice" | "long_text" | "yes" | "words" | "group"
+          isRequired: boolean
+          choices?: Array<string>
+          least?: number
+          most?: number
+          longest?: number
+          usual?: string | number
+          fields?: Array<{
+            name: string
+            type: "text" | "number" | "choice" | "long_text" | "yes" | "words" | "group"
+            isRequired: boolean
+            choices?: Array<string>
+            least?: number
+            most?: number
+            longest?: number
+            usual?: string | number
+          }>
+        }>
+        signIn: Array<{
+          way: string
+          isOne: boolean
+          fields: Array<{
+            name: string
+            type: "text" | "number" | "choice" | "long_text" | "yes" | "words" | "group"
+            isRequired: boolean
+            choices?: Array<string>
+            least?: number
+            most?: number
+            longest?: number
+            usual?: string | number
+            fields?: Array<{
+              name: string
+              type: "text" | "number" | "choice" | "long_text" | "yes" | "words" | "group"
+              isRequired: boolean
+              choices?: Array<string>
+              least?: number
+              most?: number
+              longest?: number
+              usual?: string | number
+            }>
+          }>
+        }>
+        entra: {
+          token_url: string
+          signed: {
+            as: string
+            algorithm: string
+            certificate_as: string
+          }
+        }
+      }
+    }
+  }
+  /** What the settings say about a connection: where it leads, how it signs in, which parts its secret has, and until when its certificate holds. No secret is in the answer. */
+  'connections.get': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      kind: string
+      from: "file" | "page"
+      change: number | null
+      settings: Record<string, unknown>
+      test: boolean
+      parts: Array<{
+        name: string
+        isRequired: boolean
+        isLong: boolean
+      }> | null
+      secret: "kept" | "missing" | "none" | "elsewhere"
+      certificate: {
+        name: string | null
+        issuer: string | null
+        from: string
+        until: string
+      } | null
+      certificateProblem: string | null
+      timeZone: string
+    }
+  }
+  /** Saves a connection, a new one or another version of one that a page has saved, and its secret. It is a change of the setting `connections.<name>` with its rules: another address or another way to sign in of an existing one needs a second administrator. The secret is held to the settings first: a key that does not fit, or a certificate that has ended, is not taken. */
+  'connections.save': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      kind: "http"
+      settings: Record<string, unknown>
+      secret: Record<string, string> | null
+      test: boolean
+      replaces: number | null
+      reason: string
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+      secret: "kept" | "missing" | "none"
+    }
+  }
   /** Asks a database whether the connection to it works: does it answer, is its certificate right, does it take the account, can the account read, and can it only read. For the last one it tries to make a table, which the database has to refuse. Asks a system of the catalogue whose account this is and what it may do, which changes nothing there. */
   'connections.test': {
     params: {
@@ -542,6 +658,8 @@ export interface ApiRoutes {
     query: undefined
     body: {
       value: string
+    } | {
+      parts: Record<string, string>
     }
     answer: {
       wasCut: boolean
@@ -9070,6 +9188,9 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'me.get': { method: 'GET', path: '/api/v1/me', roles: null },
   'area.get': { method: 'GET', path: '/api/v1/areas/{area}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'connections.list': { method: 'GET', path: '/api/v1/areas/{area}/connections', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'connections.forms': { method: 'GET', path: '/api/v1/areas/{area}/connection-forms', roles: ['administrator'] },
+  'connections.get': { method: 'GET', path: '/api/v1/areas/{area}/connections/{connection}', roles: ['operator', 'auditor', 'administrator'] },
+  'connections.save': { method: 'PUT', path: '/api/v1/areas/{area}/connections/{connection}', roles: ['administrator'] },
   'connections.test': { method: 'POST', path: '/api/v1/areas/{area}/connections/{connection}/test', roles: ['operator', 'administrator'] },
   'connections.uses': { method: 'GET', path: '/api/v1/areas/{area}/connections/{connection}/uses', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'connections.changes': { method: 'GET', path: '/api/v1/areas/{area}/connections/{connection}/changes', roles: ['builder', 'operator', 'auditor', 'administrator'] },

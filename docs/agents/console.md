@@ -293,6 +293,8 @@ The page **Connections** (`areas/<area>/connections`) is there when the area has
 
 With `connections`, administrators, operators, builders and auditors find the [systems with which agents can work](ready-connections.md#the-pages-in-the-console), by their name or by a task such as "send a mail", and see for each of them what it can do, which connections of the area lead to it, whose account they have, and who works with them. Administrators connect an account and take it back, and test it, which operators do too.
 
+Below it stand the connections of this area, those of the settings file included. **Connect a service** (`connections/new-http`) is for a system with an HTTP service, with the part `settings` too: where it is, how the Runtime signs in, and the secret, which is held to the settings before anything is saved. `connections/http/<name>` is the page of such a connection ([sign-ins.md](sign-ins.md#connect-a-service-on-a-page)).
+
 With `mcp`, the same people see the MCP servers that agents of the area use (`connections?list=mcp`): the address, how the Runtime signs in, and how many tools, texts and prompts are open. With the part `settings` too, administrators add one there and change what is open ([mcp.md](mcp.md#add-a-server-on-the-page)). A connection of the settings file is shown and not changed. When a change waits for a second administrator, the list says for which connection, and the page [Changes](#changes) has it.
 
 ## For programs

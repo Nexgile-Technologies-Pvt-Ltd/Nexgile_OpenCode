@@ -272,6 +272,31 @@ async function mcpServer(bench: Bench, context: BrowserContext, { isThere = fals
   return { ...opened, connection, one, written, tool: main(page).getByRole('region', { name: /^Tools/ }).getByRole('switch').first() }
 }
 
+/** A service over HTTP with a password (#2021), with its page open. `isThere`: it is saved already. */
+async function httpService(bench: Bench, context: BrowserContext, { isThere = false } = {}) {
+  const connection = unique('yard').toLowerCase()
+  const { plain, signIns: { soap } } = await bench.tell('yardly')
+  const settings = { url: plain, sign_in: { soap_header: { user: soap.user } } }
+  const opened = await at(bench, context, 'hopyard', isThere ? `connections/http/${connection}` : 'connections/new-http', ['administrator'], {
+    first: async (send) => isThere && send('PUT', `connections/${connection}`, { kind: 'http', settings, secret: { password: soap.password }, test: false, replaces: null, reason: 'First' }),
+  })
+  const { page } = opened
+  await settled(page)
+  const signIn = main(page).getByRole('region', { name: 'How it signs in' })
+  const secret = signIn.getByLabel('Password, never shown again')
+  if (!isThere) {
+    await main(page).getByLabel('Name of the connection').fill(connection)
+    await main(page).getByLabel('Address', { exact: true }).fill(plain)
+    await signIn.getByRole('radio', { name: 'Password in a SOAP message' }).check()
+    await signIn.getByLabel('Name', { exact: true }).fill(soap.user)
+    await secret.fill(soap.password)
+  }
+  const one = async (): Promise<any> => (await page.request.get(`${bench.address}/api/v1/areas/hopyard/connections/${connection}`)).json()
+  /** How often somebody gave it a secret. */
+  const secrets = async (): Promise<number> => (await opened.get(`connections/${connection}/changes`)).changes.length
+  return { ...opened, connection, soap, signIn, secret, one, secrets, delivery: (): Promise<string> => bench.tell('delivery', { area: 'hopyard', connection }) }
+}
+
 const DAYS = 'Days to confirm an entry of the business map'
 /** The page of the changed settings, and the changes that somebody has made there: each has its own reason. */
 async function settings(bench: Bench, context: BrowserContext, changes: readonly string[] = []) {
@@ -587,6 +612,57 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, one } = await mcpServer(bench, context, { isThere: true })
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Take it away' }), 'Reason, for the record', 'Take it away')
       return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: 'MCP servers' })).toBeVisible(), count: async () => ((await one()) ? 0 : 1) }
+    },
+  },
+  'a service that is connected': {
+    route: 'connections.save',
+    hears: /^It is saved, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, connection, one, delivery } = await httpService(bench, context)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Connect it' }), 'Reason, for the record', 'Save now')
+      // with its secret: an agent reads over it as soon as the page says that it is there
+      const shows = async (): Promise<void> => {
+        await expect(page.getByRole('heading', { level: 1, name: connection })).toBeVisible()
+        expect(await delivery()).toBe('W-77')
+      }
+      return { page, ...form, shows, count: async () => ((await one()).secret === 'kept' ? 1 : 0) }
+    },
+  },
+  'a service of which something is changed': {
+    route: 'connections.save',
+    hears: /^It is saved, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, one } = await httpService(bench, context, { isThere: true })
+      await main(page).getByText('Its own authority, a description and limits').click()
+      const most = main(page).getByLabel('Most requests at the same time')
+      await most.fill('3')
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Save', exact: true }), 'Reason, for the record', 'Save now')
+      return { page, ...form, shows: () => expect(main(page).getByText('You have changed this connection. It is not saved yet.')).toHaveCount(0), count: async () => ((await one()).settings.at_once === 3 ? 1 : 0) }
+    },
+  },
+  'another secret of a service': {
+    route: 'connections.put_secret',
+    hears: /^The new secret is kept\.$/,
+    // nobody can read a secret back, so a page cannot see whether this one arrived
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, soap, signIn, secret, secrets, one } = await httpService(bench, context, { isThere: true })
+      await signIn.getByRole('button', { name: 'Replace the secret' }).click()
+      await secret.fill(soap.password)
+      await main(page).getByRole('button', { name: 'Keep the new secret' }).click()
+      const before = await secrets()
+      // a second time does no harm: it counts whether there is one
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Keep it' }), shows: () => expect(signIn.getByRole('button', { name: 'Replace the secret' })).toBeVisible(), count: async () => Number((await secrets()) > before && (await one()).secret === 'kept') }
+    },
+  },
+  'a service that is removed': {
+    route: 'settings.back',
+    hears: /^“yard-.*” is removed\./,
+    async open(bench, context) {
+      const { page, get, connection } = await httpService(bench, context, { isThere: true })
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Remove', exact: true }), 'Reason, for the record', 'Remove it now')
+      const isThere = async (): Promise<boolean> => (await get('connections')).connections.some(({ name }: { name: string }) => name === connection)
+      return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: 'Ready connections' })).toBeVisible(), count: async () => ((await isThere()) ? 0 : 1) }
     },
   },
   'a new budget': {

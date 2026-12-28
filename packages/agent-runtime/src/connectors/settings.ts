@@ -5,7 +5,7 @@ import { isHeaderValue } from '../contracts/index.ts'
 const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/
 
 /** `verify` is what holds without it. `off`: an address with "http:" on another machine, without encryption. */
-export const TlsSchema = z.enum(['verify', 'off'])
+export const TlsSchema = z.enum(['verify', 'off']).meta({ usual: 'verify' })
 /** The certificate of the company's own certificate authority, as PEM. The system is then trusted by this one alone. */
 export const AuthoritySchema = z.string().max(100_000).startsWith('-----BEGIN CERTIFICATE-----', 'Paste the certificate of the authority as PEM. It begins with "-----BEGIN CERTIFICATE-----".')
 
@@ -27,7 +27,7 @@ export const TokenServiceSchema = z.strictObject({
   scope: line.optional(),
   audience: line.optional(),
   /** Where the client and its secret stand in the question. Without it, `header`, which every such service has to take. */
-  client_in: z.enum(['header', 'body']).optional(),
+  client_in: z.enum(['header', 'body']).meta({ usual: 'header' }).optional(),
 })
 
 /** What a service of an MCP server needs on top of that, and what the page "Add an MCP server" finds out and writes here. */
@@ -36,7 +36,7 @@ const McpTokenServiceSchema = TokenServiceSchema.extend({
    * `none`: the service wants no proof, because the answer comes back to an address that it knows. `signed`: the program signs with a key of its
    * own, whose public half stands in its client document.
    */
-  client_in: z.enum(['header', 'body', 'none', 'signed']).optional(),
+  client_in: z.enum(['header', 'body', 'none', 'signed']).meta({ usual: 'header' }).optional(),
   /** The name of the service, letter by letter. The client and its tokens belong to it. */
   issuer: addressSchema('https://login.example.com').optional(),
   /** For whom the token is: the address by which the server calls itself (RFC 8707). */

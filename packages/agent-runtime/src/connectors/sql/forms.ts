@@ -2,21 +2,11 @@
  * What a page needs to ask a person for a connection to each database. It is made from the schemas that check the settings, so a further system,
  * or a further field, needs no new page.
  */
-import { z } from 'zod'
-import { secretParts, type SecretPart } from './secret.ts'
+import type { SecretPart } from '@nexgile/agent-connectors/secrets'
+import { describe, type FormField, formFields } from '../form-fields.ts'
+import { secretParts } from './secret.ts'
 import { SqlSettingsSchema, type SystemName } from './settings.ts'
 import { SYSTEMS } from './systems.ts'
-
-export interface FormField {
-  /** Its name in the settings. */
-  name: string
-  type: 'text' | 'number' | 'choice' | 'long_text'
-  isRequired: boolean
-  choices?: string[]
-  least?: number
-  most?: number
-  longest?: number
-}
 
 export interface DatabaseForm {
   system: SystemName
@@ -29,11 +19,9 @@ export interface DatabaseForm {
   fields: FormField[]
 }
 
-interface Described { type?: string; enum?: string[]; minimum?: number; maximum?: number; maxLength?: number }
-
 export function databaseForms(): DatabaseForm[] {
-  const { oneOf } = z.toJSONSchema(SqlSettingsSchema, { io: 'input', unrepresentable: 'any' }) as unknown as { oneOf: { properties: Record<string, Described & { const?: string }>; required: string[] }[] }
-  return oneOf.map(({ properties: { system, sign_in: signIn, ...properties }, required }) => {
+  return describe(SqlSettingsSchema).oneOf!.map((one) => {
+    const { system, sign_in: signIn } = one.properties!
     const name = system!.const as SystemName
     const { title, portOf } = SYSTEMS[name]
     return {
@@ -41,15 +29,7 @@ export function databaseForms(): DatabaseForm[] {
       title,
       port: portOf({} as never),
       signIn: (signIn?.enum ?? ['password']).map((way) => ({ way, secret: secretParts(way) })),
-      fields: Object.entries(properties).map(([field, { type, enum: choices, minimum, maximum, maxLength }]): FormField => ({
-        name: field,
-        type: choices ? 'choice' : type === 'integer' ? 'number' : field === 'ca' ? 'long_text' : 'text',
-        isRequired: required.includes(field),
-        ...(choices && { choices }),
-        ...(minimum !== undefined && { least: minimum }),
-        ...(maximum !== undefined && { most: maximum }),
-        ...(maxLength !== undefined && { longest: maxLength }),
-      })),
+      fields: formFields(one, ['system', 'sign_in']),
     }
   })
 }

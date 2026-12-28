@@ -1,5 +1,5 @@
 /** The two ways to change a setting: a new value, and the value of before. Each has a reason, and names the change that the person has seen, so nobody writes over another one. */
-import { useRef, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -165,8 +165,15 @@ export function ChangeSetting(props: SettingButtonProps) {
   )
 }
 
+interface GoBackProps extends SettingButtonProps {
+  to: number
+  /** Where the settings file has nothing to go back to, such as for a connection that a page has made: what the button does there, and what is said when it was done. */
+  words?: { label: string; title: string; confirm: string; more: ReactNode; said: string }
+  onDone?(): void
+}
+
 /** Back to the value of the change `to`, or with 0 to what the settings file says. */
-export function GoBack({ to, ...props }: SettingButtonProps & { to: number }) {
+export function GoBack({ to, words, onDone, ...props }: GoBackProps) {
   const { area, setting, at, refresh } = props
   const texts = useTexts()
   const { t } = texts
@@ -175,9 +182,9 @@ export function GoBack({ to, ...props }: SettingButtonProps & { to: number }) {
   const name = settingName(texts, setting.name)
   return (
     <ReasonDialog
-      label={t(to === 0 ? 'changes.toFile' : 'changes.back')}
-      title={to === 0 ? t('changes.toFile.title', { name }) : t('changes.back.title', { name, number: String(to) })}
-      confirm={t(to === 0 ? 'changes.toFile.now' : 'changes.back.now')}
+      label={words?.label ?? t(to === 0 ? 'changes.toFile' : 'changes.back')}
+      title={words ? words.title : to === 0 ? t('changes.toFile.title', { name }) : t('changes.back.title', { name, number: String(to) })}
+      confirm={words?.confirm ?? t(to === 0 ? 'changes.toFile.now' : 'changes.back.now')}
       offBecause={sending.offBecause}
       confirmLook="main"
       leave={t('changes.back.leave')}
@@ -188,14 +195,16 @@ export function GoBack({ to, ...props }: SettingButtonProps & { to: number }) {
       refresh={refresh}
       at={at}
       hasArrived={sending.hasArrived}
-      said={sending.said}
-      onDone={refresh}
+      said={() => words?.said ?? sending.said()}
+      onDone={onDone ?? refresh}
       // then the settings file says it, and there is nothing to go back from
       goesAway={to === 0}
     >
-      <p className="text-label">{t('changes.back.more')}</p>
+      {!words && <p className="text-label">{t('changes.back.more')}</p>}
       <Rules setting={setting} />
-      {to === 0 ? (
+      {words ? (
+        words.more
+      ) : to === 0 ? (
         <div className="text-label">
           <p className="font-medium">{t(setting.file === null ? 'changes.toFile.nothing' : 'changes.toFile.value')}</p>
           {setting.file !== null && <Value name={setting.name} value={setting.file} />}

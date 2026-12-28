@@ -23,7 +23,7 @@ import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/
 import { startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdSettings, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
 import { DEV_TODOIST, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
-import { startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
+import { startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
 import { startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
@@ -48,6 +48,7 @@ import { createInstallation, RELEASE_KEY } from './test-program.ts'
 import { until } from './test-runs.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
 import { FILES as SHOP_FILES, openShopIn, shopWorkflow } from './worker-shop.ts'
+import { DELIVERIES, delivery } from './yardly-things.ts'
 
 /** What the package `bookings` of agent-things.ts needs outside. */
 const bookings = startOutsideOfBookings()
@@ -231,14 +232,19 @@ const mcpIn = (area: string): string => {
   if (area === OF_FILE) return one('handbook', mcp.servers.of('handbook').url)
   return area === MANY_SERVERS ? Array.from({ length: 1000 }, (_, at) => one(`server-${at + 1}`, `https://tools-${at + 1}.example.com/mcp`)).join('') : ''
 }
+// and those of the services over HTTP (#2021): for one test each, one with a thousand connections, and one where only the settings file names them. The buttons are pressed in the first
+const HTTP_AREAS = ['hopyard', 'sawmill', 'vineyard', 'ropewalk', 'apiary', 'tilery', 'windmill', 'creamery']
+BOOKING_AREAS.push(...HTTP_AREAS)
+const [MANY_SERVICES, WITHOUT_PAGE] = ['windmill', 'creamery']
+const servicesIn = (area: string): string => (area === MANY_SERVICES ? Array.from({ length: 999 }, (_, at) => `      service-${at + 1}: { kind: http, settings: { url: 'https://service-${at + 1}.example.com', sign_in: none } }\n`).join('') : '')
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && area !== WITHOUT_SETTINGS) || (MCP_AREAS.includes(area) && area !== OF_FILE) ? ['settings'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(APP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : [])]
+const partsIn = (area: string): string[] => [...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && area !== WITHOUT_SETTINGS) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) ? ['settings'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${mcpIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${HTTP_AREAS.includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${mcpIn(id)}${servicesIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -296,7 +302,8 @@ const service = await startFakeSignIn({
 /** A collector of the customer, which takes everything. */
 const collector = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Response.json({}) })
 /** The systems in which the actions of a run change something. */
-const business = await startFakeBusiness({ port: 0 })
+const business = await startFakeBusiness({ port: 0, tlsPort: 0 })
+const yard = business.openWorld({ yardly: { deliveries: DELIVERIES } }).urls.yardly!
 const installation = await createInstallation(
   (text) =>
     withBookings(withLedgerly(text, business))
@@ -363,6 +370,17 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** The addresses of the made-up MCP servers, by their names. */
   async mcpServers() {
     return Object.fromEntries((mcp.servers.list() as Array<{ name: string; url: string }>).map(({ name, url }) => [name, url]))
+  },
+  /** Where Yardly is, also with encryption, and all with which somebody can sign in there. `ended`: a certificate that holds no longer. */
+  async yardly() {
+    const { ca, client, signing, issue } = yardlyKeys()
+    const day = 86_400_000
+    const dated = (from: number, until: number) => issue('nexgile-agents', { from: new Date(Date.now() + from * day), until: new Date(Date.now() + until * day) })
+    return { plain: yard, encrypted: yard.replace(business.url, business.tlsUrl!), ca, client, signing, signIns: YARDLY_SIGN_INS, ended: dated(-9, -1), endsSoon: dated(-9, 5.5) }
+  },
+  /** The number of a delivery, read over a connection of the area, or what went wrong. */
+  async delivery({ area, connection }) {
+    return delivery(program!, area, connection)
   },
   /** The server says something else about its first tool from now on, or again what it said at the beginning. */
   async mcpServerSays({ name, description }) {

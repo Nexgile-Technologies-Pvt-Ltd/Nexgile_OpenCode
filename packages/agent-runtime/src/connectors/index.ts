@@ -75,10 +75,14 @@ export interface Connectors {
 }
 
 export { type CertificateEndsDeps, tellCertificateEnds } from './certificate-ends.ts'
+export { type ShownCertificate, showsCertificate } from './certificates.ts'
+export { certificateIn, lookAtSecret, partsOf, type SecretLook, secretText } from './secret-look.ts'
 export { CallFailure } from './failure.ts'
 export { needsNoSecret } from './settings.ts'
 export { areaSignInOf, type Lacking, personSignInOf, rightsLacking, settingsAt } from './sign-in.ts'
-export { databaseForms, type DatabaseForm, type FormField } from './sql/index.ts'
+export type { FormField } from './form-fields.ts'
+export { httpForm, type HttpForm, type HttpWay } from './http/forms.ts'
+export { databaseForms, type DatabaseForm } from './sql/index.ts'
 export { shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */

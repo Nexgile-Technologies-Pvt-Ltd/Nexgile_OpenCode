@@ -54,6 +54,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/agent-gateway.test.ts', keeps: 'nothing in the agent Runtime calls a business system but the gateway' },
   { path: 'scripts/__tests__/harm-page.test.ts', keeps: 'the choices of the page "Harmful content" of the agents mean the same as the rules of the Runtime' },
   { path: 'scripts/__tests__/checks-page.test.ts', keeps: 'what the page "Checks of your own" of the agents sends and asks a second administrator for is what the Runtime means' },
+  { path: 'scripts/__tests__/http-service-page.test.ts', keeps: 'the page for a connection over HTTP has words and a place for every setting, and turns them into the same settings' },
   { path: 'scripts/__tests__/agents-guide.test.ts', keeps: 'docs/agents/guide names buttons and pages by the words that stand on them, and no link in docs/agents leads nowhere' },
   { path: 'scripts/__tests__/agents-threat-model.test.ts', keeps: 'docs/security/agents-threat-model.md names tests that exist, by their name' },
   { path: 'scripts/__tests__/python-kit-packages.test.ts', keeps: 'the kit for Python writes every field of the package format (sdks/python), with the same bytes' },

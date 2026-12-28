@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { constants, createHmac, createPublicKey, generateKeyPairSync, verify } from 'node:crypto'
 import { yardlyKeys } from '../../../../../../../infra/dev/fake-business.ts'
 import { CallFailure } from '../../../failure.ts'
+import { httpForm } from '../../forms.ts'
 import { keyOf, signedBody } from '../body.ts'
 import { privateKeyIn } from '../keys.ts'
 import type { SignedBodySettings, SignedTokenSettings } from '../settings.ts'
@@ -132,4 +133,17 @@ describe('a name and a password in a SOAP message', () => {
   test('a password that no XML can hold sends nothing', () => {
     expect(failureOf(() => withSignIn(message, { user: 'u', password_as: 'text' }, 'a\u0001b', { now: NOW, system: 'the system "x"' }))).toBe('not_sent bad_secret: The name or the password of the connection to the system "x" has a sign in it that XML cannot hold.')
   })
+})
+
+test('what a page calls "as usual" is what happens when the settings say nothing', () => {
+  const usualOf = (way: string): Record<string, unknown> => Object.fromEntries(httpForm().signIn.find((one) => one.way === way)!.fields.filter(({ usual }) => usual !== undefined).map(({ name, usual }) => [name, usual]))
+  const body: SignedBodySettings = { header: 'X-Signature', over: '{time}.{body}', headers: { 'X-Time': '{time}' } }
+  const signed = (settings: SignedBodySettings) => signedBody(settings, keyOf('0a0b', settings.key_is, 'x'), { method: 'POST', url: 'https://yard.example/', body: 'x' }, NOW)
+  expect(usualOf('signed_body')).toEqual({ digest: 'sha256', written: 'hex', key_is: 'text', time_as: 'seconds' })
+  expect(signed({ ...body, ...usualOf('signed_body') })).toEqual(signed(body))
+  const message = (settings: object) => withSignIn({ version: '1.2', header: '', body: '<x/>' }, { user: 'u', ...settings }, 'p', { now: NOW, system: 'x', nonce: Buffer.alloc(16) })
+  expect(usualOf('soap_header')).toEqual({ password_as: 'digest' })
+  expect(message(usualOf('soap_header'))).toBe(message({}))
+  const token = (settings: object) => partsOf(signedToken({ algorithm: 'RS256', ...settings }, { ...privateKeyIn(yardlyKeys().signing.rsa.pem), chain: [] }, { now: NOW, system: 'x' }))[1]
+  expect(token(usualOf('signed_token'))).toEqual({ ...token({}), jti: expect.any(String) })
 })

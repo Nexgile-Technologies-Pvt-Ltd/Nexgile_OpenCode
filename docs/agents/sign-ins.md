@@ -1,6 +1,6 @@
 # Ways to sign in over HTTP
 
-[Systems with an HTTP service](http.md) have simple ways to sign in: a token, a key in a header, a name with a password, OAuth, or the account of each person. This page is about the others: a certificate on the line, a token that the Runtime signs itself, the signature of AWS, a signature over what is sent, and a name with a password inside of a SOAP message. It is for whoever writes the settings of the Runtime.
+[Systems with an HTTP service](http.md) have simple ways to sign in: a token, a key in a header, a name with a password, OAuth, or the account of each person. This page is about the others: a certificate on the line, a token that the Runtime signs itself, the signature of AWS, a signature over what is sent, and a name with a password inside of a SOAP message. It is for whoever writes the settings of the Runtime, and for administrators who [connect a service on a page](#connect-a-service-on-a-page).
 
 - They are off until the area has `features: [connections]` in its settings ([runtime.md](runtime.md#new-parts-of-an-area)). Without it, the settings are refused with the line and the way to repair it. The simple ways need no switch.
 - What is signed is made anew for each request, with its own time and its own number. So a request that somebody has written down is worth nothing a moment later. The clock of the machine has to be right: when it is not, the message of the refused call says by how much.
@@ -19,6 +19,24 @@ The code is in `packages/agent-runtime/src/connectors/http/sign-ins`.
 | The signature of AWS: API Gateway with IAM, Lambda, S3 | [`{ aws: … }`](#the-signature-of-aws) |
 | An HMAC of the request in a header of its own | [`{ signed_body: … }`](#a-signature-over-what-is-sent) |
 | WS-Security: a `UsernameToken` in the header of a SOAP message | [`{ soap_header: … }`](#a-name-and-a-password-inside-of-a-soap-message) |
+
+## Connect a service on a page
+
+With `features: [connections, settings]` in the area, administrators connect a service over HTTP themselves, without a change of the settings file and without a restart: **Connections**, then **Connect a service** (`areas/<area>/connections/new-http`).
+
+1. Give it a name. Agents and workflows know the connection by it, and it stays. Then the address, and what stands behind "Its own authority, a description and limits" when the system needs it.
+2. Choose how it signs in: each way of the table above, and the [simple ones](http.md#connect-a-system). The page shows the fields of this way and the parts of its secret. A certificate and a key can be pasted or chosen as files. **Microsoft Entra** asks for the tenant and writes the addresses of OAuth from it.
+3. Press **Connect it** and write a reason. The Runtime first holds the secret to the settings: a key that does not fit its algorithm, a certificate that has ended and a key of another certificate are refused with a sentence at their field, and nothing is saved. Then the connection and its secret hold together, in every running program within five seconds.
+
+The page of a connection (`…/connections/http/<name>`) shows the same fields, which packages work with it, and who has changed it. The secret is never shown again. **Replace** gives another one. With a certificate it says from whom it is and until when it holds, and in red from 14 days before the end.
+
+- **Its address and its way to sign in need a second administrator** once the connection exists, and so does **Tests of packages and drafts may use it too**. When they agree, the old secret is deleted, because it was given for the other place, and somebody gives the new one. A name, a limit or a description needs nobody else.
+- **It leads outside.** Only addresses with `https:` are taken, for the service, for the one that gives the tokens and for the description. An address inside of your network is refused until whoever runs the Runtime names its host in `connectionHosts` of the area ([runtime.md](runtime.md#settings)).
+- A page cannot let the Runtime sign in to AWS as its own machine (`access: machine`), and it cannot name a file, a variable or a key service for the secret. Both stand in the settings file.
+- A connection of the settings file is shown there and not changed. Operators and auditors see where a connection leads and how it signs in; builders see which there are.
+- It is the setting `connections.<name>`: every change stands on the page [Changes](area-settings.md) and can be taken back. **Remove** deletes the secret with it, and says before which packages lose it.
+
+Other programs do the same with `GET /api/v1/areas/{area}/connection-forms` (the fields of every way), `GET` and `PUT …/connections/{connection}`, and `PUT …/connections/{connection}/secret` with its parts.
 
 ## The secret
 

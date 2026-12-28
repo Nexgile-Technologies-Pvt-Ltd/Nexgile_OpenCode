@@ -8,7 +8,7 @@ Most systems of a company have an HTTP service. This page says how an administra
 
 ## Connect a system
 
-A connection stands in the settings of an area ([runtime.md](runtime.md#settings)), under the name that packages use in their `connections.yaml`:
+A connection stands in the settings of an area ([runtime.md](runtime.md#settings)), under the name that packages use in their `connections.yaml`. Administrators can also [connect a service on a page](sign-ins.md#connect-a-service-on-a-page), with the parts `connections` and `settings`:
 
 ```yaml
 areas:

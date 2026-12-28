@@ -1,12 +1,13 @@
 /** What an administrator can write for a sign-in, and which secret belongs to it. */
 import { describe, expect, test } from 'bun:test'
 import { X509Certificate } from 'node:crypto'
+import { partsFor, type SignsIn } from '@nexgile/agent-connectors/secrets'
 import { yardlyKeys } from '../../../../../../../infra/dev/fake-business.ts'
 import { CallFailure } from '../../../failure.ts'
 import { needsNoSecret } from '../../../settings.ts'
 import { httpSettingsProblem } from '../../index.ts'
 import { certificateIn, UnusableKey } from '../keys.ts'
-import { clientCertificate, partsFor, partsIn, signingKey, type SignsIn } from '../secret.ts'
+import { clientCertificate, partsIn, signingKey } from '../secret.ts'
 
 const URL_ = 'https://ledger.example.com'
 const problem = (sign_in: unknown, more: object = {}) => httpSettingsProblem({ url: URL_, sign_in, ...more })

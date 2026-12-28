@@ -131,9 +131,12 @@ export class SettingsDesk {
 
   private asksTwo = (areaId: string, { id, key, kind }: NamedKind): boolean => kind.second === 'always' || this.options.needsTwo(areaId, key === null ? id : `${id}.${key}`)
 
-  /** Sets a new value, or proposes it where a second person is needed. The same request twice makes one change. */
-  change(areaId: string, input: SettingChange & { value: Json }): Promise<SettingAnswer> {
-    return this.make(areaId, { ...input, backTo: null })
+  /**
+   * Sets a new value, or proposes it where a second person is needed. The same request twice makes one change. `also`: what is done together with
+   * the change or not at all, such as its secret. A proposal does not do it, and what it throws leaves everything as it was.
+   */
+  change(areaId: string, input: SettingChange & { value: Json }, also?: (tx: AreaTx) => Promise<void>): Promise<SettingAnswer> {
+    return this.make(areaId, { ...input, backTo: null }, { also })
   }
 
   /**
@@ -154,7 +157,7 @@ export class SettingsDesk {
     return this.make(areaId, { ...change, value: row.value, backTo: to })
   }
 
-  private async make(areaId: string, input: SettingChange & { value: Json | null; backTo: number | null }, { isTried = false } = {}): Promise<SettingAnswer> {
+  private async make(areaId: string, input: SettingChange & { value: Json | null; backTo: number | null }, { isTried = false, also }: { isTried?: boolean; also?(tx: AreaTx): Promise<void> } = {}): Promise<SettingAnswer> {
     const checked = await this.checkAll(areaId, input.name, input.value)
     if ('refused' in checked) return checked.refused
     const { store, clock } = this.options
@@ -180,6 +183,7 @@ export class SettingsDesk {
         return { kind: 'waits', proposal: id }
       }
       await this.add(tx, areaId, checked.named, newest, { number: place.next, name: input.name, value: input.value, replaces: input.replaces, backTo: input.backTo, by: input.by, approvedBy: null, at, reason: input.reason })
+      await also?.(tx)
       return { kind: 'changed', number: place.next }
     }, 'settings.change')
     if (answer.kind === 'changed' && !isTried) await this.hear()

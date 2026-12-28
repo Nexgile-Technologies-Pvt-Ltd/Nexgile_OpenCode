@@ -1,0 +1,85 @@
+/**
+ * A secret that somebody gives on a page, looked at before it is kept. Everything counts that can be known without asking anybody: each part is
+ * there, a key can be read and does what the settings say, it belongs to its certificate, and the certificate has not ended. What the system
+ * says about it, only the system can say.
+ */
+import { partsFor, type SecretPart } from '@nexgile/agent-connectors/secrets'
+import type { ConnectionRow } from '../store/index.ts'
+import { usableSecret } from './access.ts'
+import { shownCertificate, type ShownCertificate } from './certificates.ts'
+import { CallFailure } from './failure.ts'
+import { SignIns } from './http/sign-ins/index.ts'
+import { partsIn, signingKey } from './http/sign-ins/secret.ts'
+import type { SignedTokenSettings } from './http/sign-ins/settings.ts'
+import { signedToken } from './http/sign-ins/token.ts'
+import type { HttpSettings } from './http/settings.ts'
+import { SqlFailure } from './sql/failure.ts'
+import { secretOf as databaseSecret, secretParts } from './sql/secret.ts'
+import type { SqlSettings } from './sql/settings.ts'
+
+type Connection = Pick<ConnectionRow, 'kind' | 'name' | 'settings'>
+/** `message`: a whole sentence. It never holds what was given. */
+export type SecretLook = { ok: true; certificate: ShownCertificate | null } | { ok: false; message: string }
+
+/** What a person gives for it, or null where one word is the secret and nobody knows more. None: it needs no secret. */
+export function partsOf({ kind, settings }: Pick<Connection, 'kind' | 'settings'>): SecretPart[] | null {
+  if (kind === 'http') return partsFor(settings)
+  return kind === 'sql' ? secretParts(String(settings.sign_in ?? 'password')) : null
+}
+
+/** The parts as one text, in which the secret is kept. */
+export function secretText(connection: Pick<Connection, 'kind' | 'settings'>, given: Readonly<Record<string, string>>): { text: string } | { part: string; message: string } {
+  const parts = partsOf(connection) ?? [{ name: 'secret', isRequired: true, isLong: false }]
+  const strange = Object.keys(given).find((name) => !parts.some((part) => part.name === name))
+  if (strange !== undefined) return { part: strange, message: 'is nothing that this way to sign in needs' }
+  const filled = Object.entries(given).filter(([, value]) => value.trim() !== '')
+  const missing = parts.find(({ name, isRequired }) => isRequired && !filled.some(([one]) => one === name))
+  if (missing) return { part: missing.name, message: 'is missing' }
+  return { text: parts.length === 1 ? filled[0]![1] : JSON.stringify(Object.fromEntries(filled)) }
+}
+
+const isOfSecret = (error: unknown): error is Error => error instanceof CallFailure || error instanceof SqlFailure
+
+/** With which certificate it signs in, also one that has ended. Null: with none. `problem`: why nobody can say. */
+export function certificateIn(connection: Connection, text: string): { certificate: ShownCertificate | null; problem: string | null } {
+  try {
+    return { certificate: shownCertificate(connection, text), problem: null }
+  } catch (error) {
+    if (isOfSecret(error)) return { certificate: null, problem: error.message }
+    throw error
+  }
+}
+
+export async function lookAtSecret(connection: Connection, text: string, now: Date): Promise<SecretLook> {
+  try {
+    const certificate = shownCertificate(connection, text)
+    if (certificate && certificate.until <= now) return { ok: false, message: `The certificate ended on ${day(certificate.until)}. Give one that still holds.` }
+    if (certificate && certificate.from > now) return { ok: false, message: `The certificate holds from ${day(certificate.from)} on, and until then every call would be refused. Give it then.` }
+    if (connection.kind === 'http') await checkHttp(connection.name, connection.settings as unknown as HttpSettings, text, now)
+    if (connection.kind === 'sql') databaseSecret(connection.settings as unknown as SqlSettings, text)
+    return { ok: true, certificate }
+  } catch (error) {
+    if (isOfSecret(error)) return { ok: false, message: error.message }
+    throw error
+  }
+}
+
+const day = (at: Date): string => at.toISOString().slice(0, 10)
+const NOBODY = (): Promise<never> => Promise.reject(new CallFailure('not_sent', 'not_asked', 'Nobody is asked here.'))
+const NOTHING = (): void => {}
+/** These ask a service for a token first. */
+const ASKS_FIRST = ['oauth', 'person', 'aws']
+
+async function checkHttp(name: string, settings: HttpSettings, text: string, now: Date): Promise<void> {
+  const { sign_in: signIn } = settings
+  const parts = partsIn(settings, text, name)
+  const way = typeof signIn === 'string' ? signIn : Object.keys(signIn)[0]!
+  // the secret of a client goes into a header or into a form
+  for (const part of ['token', 'secret', 'access_key_id', 'secret_access_key', 'session_token'] as const) if (parts[part] !== undefined) usableSecret(parts[part], name)
+  const signed: SignedTokenSettings | undefined = typeof signIn === 'object' && 'oauth' in signIn ? signIn.oauth.signed : undefined
+  if (signed) signedToken(signed, signingKey(parts, signed.certificate_as !== undefined, name), { usual: {}, now, system: name })
+  const access = new SignIns(NOBODY, () => now).of({ settings, secret: text, own: text }, { connection: name, forPerson: way === 'person' ? name : null }, name, NOTHING)
+  if (ASKS_FIRST.includes(way)) return
+  const signing = await access(null)
+  signing?.signed({ method: 'POST', url: settings.url, headers: new Headers(), body: '', soap: { version: '1.1', header: '', body: '' } }, now, NOTHING)
+}

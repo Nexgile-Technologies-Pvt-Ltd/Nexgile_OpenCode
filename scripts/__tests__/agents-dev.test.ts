@@ -811,6 +811,11 @@ describe('the settings that the Runtime gets', () => {
     const settings = read(runtimeSettings(ports, 'a-client', null, ['mcp', 'settings']))
     expect(settings.areas.map((area) => area.mcpServers.hosts)).toEqual([['127.0.0.1'], []])
     expect(read(runtimeSettings(ports, 'a-client')).areas.map((area) => area.mcpServers.hosts)).toEqual([[], []])
+    expect(settings.areas.map((area) => area.connectionHosts)).toEqual([[], []])
+  })
+  test('with the ready connections, a page may also connect the made-up systems of this machine, in the same area alone', () => {
+    const { areas } = read(runtimeSettings(ports, 'a-client', null, ['settings', 'connections']))
+    expect(areas.map((area) => area.connectionHosts)).toEqual([['127.0.0.1', 'localhost'], []])
   })
 
   test('with --boxes the Runtime asks the service of the sealed boxes, which has settings of its own, and without it there is none', () => {
