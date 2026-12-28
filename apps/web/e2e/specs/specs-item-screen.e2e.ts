@@ -408,7 +408,7 @@ test.describe('a work item says first what has to be done', () => {
     await expect(itemField(page, 'status').locator('option:checked')).toHaveText('Testing at the customer’s')
   })
 
-  test('a Viewer reads it as text; what a ticket sets leads to the ticket; what is kept on purpose stands open, the assumptions are folded', async ({ browser, specsTeam }) => {
+  test('a Viewer reads it as text; what a ticket sets leads to the ticket; what is kept on purpose stands open, the assumptions are folded unless one is wrong', async ({ browser, specsTeam }) => {
     test.setTimeout(240_000)
     const { team, list, path, make } = await shop(await specsTeam(browser, TEAM))
     await make({ title: 'Merge the older basket', status: 'in_progress', priority: 'high', type: 'bug', dueDate: '2027-01-09', assigneeId: userIdOf(team, EDDIE), description: { purpose: PURPOSE, acceptance: FIVE, outOfScope: 'Wish lists' } })
@@ -433,11 +433,19 @@ test.describe('a work item says first what has to be done', () => {
       await expect(fold(victor, 'oddities')).toContainText(en('specs.workItems.fold.kept'))
       await expect(victor.getByText('The customer number stands after the total')).toBeVisible()
       await expect(fold(victor, 'assumptions').locator('[data-item-fold-count="2"]')).toBeVisible()
-      await expect(victor.getByText('Baskets live for 90 days')).toBeHidden()
+      // Open too, because one of them turned out to be wrong; one press folds it
+      await expect(victor.getByText('One basket for each customer')).toBeVisible()
       await fold(victor, 'assumptions').getByRole('button').first().press('Enter')
-      await expect(victor.getByText('Baskets live for 90 days')).toBeVisible()
+      await expect(victor.getByText('Baskets live for 90 days')).toBeHidden()
       await expectNoSeriousViolations(victor)
     }
+    // When none is wrong, it says how many there are and stays folded
+    await withMore(victor, 'SHOP-1', { oddities, assumptions: assumptions.map((one) => ({ ...one, state: 'open' })) })
+    await openShown(victor, team, path('SHOP-1'), itemOf(victor, 'SHOP-1'))
+    await expect(fold(victor, 'assumptions').locator('[data-item-fold-count="2"]')).toBeVisible()
+    await expect(victor.getByText('Baskets live for 90 days')).toBeHidden()
+    await fold(victor, 'assumptions').getByRole('button').first().press('Enter')
+    await expect(victor.getByText('Baskets live for 90 days')).toBeVisible()
 
     const { page } = team.people[EDDIE]!
     await page.setViewportSize({ width: 1440, height: 900 })

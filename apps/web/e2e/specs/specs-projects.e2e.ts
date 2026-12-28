@@ -182,6 +182,8 @@ async function showFeatures(page: Page): Promise<void> {
 
 async function expectRole(page: Page, key: string, role: SpecsRole): Promise<void> {
   await expect(page.locator(`[data-project-page="${key}"]`)).toBeVisible()
+  // the frame is there before the project is read: only then it is clear which screens these are
+  await expect(featuresPlace(page).or(page.locator(`[data-project-page="${key}"] [data-role]`)).first()).toBeVisible()
   if (await featuresPlace(page).isVisible()) await expect(page.locator(`[data-project-page="${key}"] [data-role]`)).toHaveCount(0)
   else await expect(page.locator(`[data-project-page="${key}"] [data-role]`).first()).toHaveAttribute('data-role', role)
 }
