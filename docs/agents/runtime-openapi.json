@@ -25956,9 +25956,16 @@
                           "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
                         },
                         "address": {
-                          "type": "string",
-                          "maxLength": 2000,
-                          "format": "uri"
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 2000,
+                              "format": "uri"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "changedOn": {
                           "type": "string",

@@ -35,6 +35,7 @@ curl -X PUT "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/document
 
 - It takes PDF, Word (`.docx`), web pages, Markdown, tables (CSV) and text, up to 50 MB for a file.
 - **The name says which document it is.** The next file under this name is a new version of the same document, and never a second one. The same content once more changes nothing.
+- **Its title and its address stay** until somebody says others (`title`, `address`: where a person finds the original). A Markdown file can say its title itself, in a head between two lines of `---` at its beginning (`title: Late orders`). The head is no text of the document. A new document without a title is called like its file.
 - It is read in the background, about 60 thousandths of a second for a text and longer for a large PDF. `wait` holds the answer back until it is done, for up to 30 seconds.
 - Many documents at once are one **change**: up to 200 come and go together and answer in one step. Nobody finds half of a change. The texts stand in its body as Markdown, or the files are handed in first and the change names their numbers:
 

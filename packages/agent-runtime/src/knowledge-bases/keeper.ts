@@ -15,8 +15,9 @@ import { type Files, whyRefused } from '../files/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { putDocument } from '../search/index.ts'
 import {
-  type AreaActor, type BaseRow, type EndedChange, type FileRow, finishChange, forgetOldVersions, getBase, getFile, holdItem, type ItemRow, itemRead, itemUnreadable, letAnswer, letGoItems, listBases, listBasesToFinish, type MadeBy, startOfOldestRun, type Store, takeItem,
+  type AreaActor, type BaseRow, type EndedChange, type FileRow, finishChange, forgetOldVersions, getBase, getFile, holdItem, type ItemRow, itemRead, itemUnreadable, lastOf, letAnswer, letGoItems, listBases, listBasesToFinish, type MadeBy, startOfOldestRun, type Store, takeItem,
 } from '../store/index.ts'
+import { splitHead } from './head.ts'
 import { tellBaseOwners } from './owners.ts'
 
 /** Without a bell, so often somebody looks for what another Runtime has taken in, or has left behind. */
@@ -162,7 +163,8 @@ export class BaseKeeper {
           const { file, notes, parts } = found
           const about = { address: item.address, changedAt: item.changedOn?.toISOString() ?? null, version: '', notes, file: file.id, type: file.type, bytes: file.size, source: item.source }
           const base = await getBase(tx, item.base)
-          await itemRead(tx, item.id, await putDocument(tx, base!.shelf, { name: item.name, title: item.title ?? titleOf(file.name), about, parts }, clock.now(), { fromEdition: null }))
+          const title = item.title ?? found.title ?? (await lastOf(tx, base!, [item.name], item.change)).get(item.name)?.title ?? titleOf(file.name)
+          await itemRead(tx, item.id, await putDocument(tx, base!.shelf, { name: item.name, title, about, parts }, clock.now(), { fromEdition: null }))
         }
         return true
       }, 'bases.read')
@@ -179,7 +181,7 @@ export class BaseKeeper {
     }
   }
 
-  private async textOf(areaId: string, item: ItemRow, signal: AbortSignal): Promise<{ kind: 'text'; file: FileRow; parts: Array<{ place: string; text: string }>; notes: string[] } | { kind: 'unreadable'; why: string } | { kind: 'later' }> {
+  private async textOf(areaId: string, item: ItemRow, signal: AbortSignal): Promise<{ kind: 'text'; file: FileRow; title: string | null; parts: Array<{ place: string; text: string }>; notes: string[] } | { kind: 'unreadable'; why: string } | { kind: 'later' }> {
     const { store, files } = this.parts
     const given = await store.inArea(areaId, (tx) => getFile(tx, item.file), 'bases.file')
     if (!given) return { kind: 'unreadable', why: 'lost' }
@@ -191,9 +193,10 @@ export class BaseKeeper {
     if (form === null) return { kind: 'unreadable', why: file.type === TYPES.doc || /\.doc$/i.test(file.name) ? 'old_word' : 'other_kind' }
     const bytes = await files.whole(areaId, file)
     if (bytes === null) return { kind: 'unreadable', why: 'lost' }
-    const read = await this.reader.read(form, bytes, signal)
+    const { title, body } = form === 'markdown' ? splitHead(bytes) : { title: null, body: bytes }
+    const read = await this.reader.read(form, body, signal)
     if (read.kind === 'unreadable') return { kind: 'unreadable', why: read.why }
-    return read.parts.length === 0 ? { kind: 'unreadable', why: 'empty' } : { kind: 'text', file, parts: read.parts, notes: read.notes }
+    return read.parts.length === 0 ? { kind: 'unreadable', why: 'empty' } : { kind: 'text', file, title, parts: read.parts, notes: read.notes }
   }
 
   // --- The next version -----------------------------------------------------------------------------------------------------------------------

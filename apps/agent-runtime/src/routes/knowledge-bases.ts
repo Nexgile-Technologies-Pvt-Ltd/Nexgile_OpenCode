@@ -325,8 +325,9 @@ export const knowledgeBaseRoutes = [
       name: DocumentName,
       /** What its file is called: rules.pdf. Left out: like the document. */
       file: z.string().min(1).max(1000).optional(),
+      /** Left out: what the head of a Markdown file says, else as it is now, and for a new document the name of its file. */
       title: Title.optional(),
-      /** Where a person finds the original. */
+      /** Where a person finds the original. Left out: as it is now. */
       address: Address.optional(),
       /** When it was changed where it comes from. */
       changed_on: ChangedOn.optional(),
@@ -473,7 +474,7 @@ export const knowledgeBaseRoutes = [
         put: z
           .array(
             z
-              .strictObject({ name: DocumentName, title: Title.optional(), address: Address.optional(), changedOn: ChangedOn.optional(), readers: z.union([z.literal('all'), Readers], { error: 'is not "all", and no list of readers such as role:hr' }).optional(), /** In Markdown. */ text: z.string().min(1, 'is empty').optional(), /** The number of a file that the caller has handed in. */ file: Id.optional() })
+              .strictObject({ name: DocumentName, /** Left out: what the head of a Markdown file says, else as it is now, and for a new document the name of its file. */ title: Title.optional(), /** Where a person finds the original. Left out: as it is now. Null: there is none. */ address: Address.nullable().optional(), changedOn: ChangedOn.optional(), readers: z.union([z.literal('all'), Readers], { error: 'is not "all", and no list of readers such as role:hr' }).optional(), /** In Markdown. */ text: z.string().min(1, 'is empty').optional(), /** The number of a file that the caller has handed in. */ file: Id.optional() })
               .refine(({ text, file }) => (text === undefined) !== (file === undefined), 'needs "text" or "file", and not both'),
           )
           .default([]),

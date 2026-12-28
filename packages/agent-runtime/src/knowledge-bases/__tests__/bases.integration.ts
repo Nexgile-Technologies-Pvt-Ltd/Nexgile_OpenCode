@@ -212,6 +212,37 @@ describe('Documents', () => {
     expect(await ask('refund', SVEN, 1)).toEqual(['limits@1: We refund 80 euros.'])
   })
 
+  test('keep their title and their address until somebody says others', async () => {
+    await make()
+    const now = async (name = 'limits') => {
+      const { title, about: { address }, texts } = await w.bases.document(AREA, EDDIE, base, name)
+      return [title, address, texts.map(({ text }) => text).join()]
+    }
+    await change([text('limits', 'We refund 80 euros.', { title: 'The limits', address: 'https://intranet.acme.test/limits' })])
+    await change([text('limits', 'We refund 85 euros.')])
+    expect(await now()).toEqual(['The limits', 'https://intranet.acme.test/limits', 'We refund 85 euros.'])
+    // the name of a file is only the title of a document that has none
+    await send('limits', 'limits (3) final.md', new TextEncoder().encode('We refund 90 euros.'))
+    await w.read()
+    expect(await now()).toEqual(['The limits', 'https://intranet.acme.test/limits', 'We refund 90 euros.'])
+    // the head of a Markdown file says what the document is called, and is no text of it
+    await send('limits', 'limits.md', new TextEncoder().encode('---\ntitle: The new limits\nid: x\n---\nWe refund 95 euros.'))
+    await w.read()
+    expect(await now()).toEqual(['The new limits', 'https://intranet.acme.test/limits', 'We refund 95 euros.'])
+    await change([text('limits', 'We refund 95 euros.', { address: null })])
+    expect(await now()).toEqual(['The new limits', null, 'We refund 95 euros.'])
+    // taken out and back, and while the change before is still being read
+    await change([], ['limits'])
+    await w.bases.change(AREA, EDDIE, base, { put: [text('limits', 'We refund 96 euros.'), text('trains', 'By train.', { title: 'Trains', address: 'https://intranet.acme.test/trains' })] })
+    await w.bases.change(AREA, EDDIE, base, { put: [text('limits', 'We refund 97 euros.'), text('trains', 'By night train.')] })
+    await w.read()
+    expect([await now(), await now('trains')]).toEqual([['The new limits', null, 'We refund 97 euros.'], ['Trains', 'https://intranet.acme.test/trains', 'By night train.']])
+    // a text without a title is called like the document, and its file too
+    await change([text('night/limits', 'At night 10 euros.')])
+    expect(await now('night/limits')).toEqual(['night/limits', null, 'At night 10 euros.'])
+    expect((await w.bases.file(AREA, EDDIE, base, 'night/limits'))?.name).toBe('limits.md')
+  })
+
   test('go, and come back with what they said before', async () => {
     await make()
     await change([text('limits', 'We refund 80 euros.'), text('time', 'After 14 days.')])

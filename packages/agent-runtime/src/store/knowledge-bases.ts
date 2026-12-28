@@ -60,6 +60,7 @@ const baseColumns = (tx: AreaTx) => partOf(tx)`
   b.keep_days as "keepDays", b.shelf_id::text as shelf, b.starts_after as "startsAfter", b.latest, b.in_use as "inUse", b.made_as as "madeAs", b.made_by as maker, b.made_at as "madeAt", b.changed_at as "changedAt", b.told`
 /** A list of words as an array of PostgreSQL. */
 const words = (tx: AreaTx, list: readonly string[]) => partOf(tx)`array(select jsonb_array_elements_text(${JSON.stringify(list)}::text::jsonb))`
+const ids = (tx: AreaTx, list: readonly string[]) => partOf(tx)`array(select jsonb_array_elements_text(${JSON.stringify(list)}::text::jsonb)::uuid)`
 
 export type BaseSettings = Pick<BaseRow, 'title' | 'about' | 'owner' | 'editors' | 'searchers' | 'agents' | 'needsApproval' | 'forTests' | 'keepDays'>
 
@@ -339,6 +340,25 @@ const changeColumns = (tx: AreaTx) => partOf(tx)`
   c.number, c.made_as as "madeAs", c.made_by as maker, c.made_at as "madeAt", c.ended_at as "endedAt", c.version, c.put, c.removed, c.same, c.unreadable,
   (select count(*)::int from knowledge_items i where i.area_id = c.area_id and i.base_id = c.base_id and i.change = c.number and i.state = 'waiting') as waiting`
 
+/**
+ * What documents are called and where their originals are, as somebody has said it last: with the newest change below `before` that is not in a
+ * version yet, or in the last version that had the document. A name that the base has never had is not among them.
+ */
+export async function lastOf(tx: AreaTx, base: Pick<BaseRow, 'id' | 'shelf'>, names: readonly string[], before: number | null = null): Promise<Map<string, { title: string | null; address: string | null }>> {
+  if (names.length === 0) return new Map()
+  const rows = all(await sqlOf(tx)<{ name: string; title: string | null; address: string | null }>`
+    select n.name, coalesce(i.title, d.title) as title, case when i.change is null then d.address else i.address end as address
+    from jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb) n (name)
+    left join lateral (
+      select i.change, i.title, i.address from knowledge_items i
+      where i.area_id = ${tx.area} and i.base_id = ${base.id} and i.name = n.name and i.what = 'put' and (${before}::int is null or i.change < ${before}::int) order by i.change desc limit 1) i on true
+    left join lateral (
+      select d.title, d.about->>'address' as address from search_documents d
+      where d.area_id = ${tx.area} and d.shelf_id = ${base.shelf}::uuid and d.name = n.name and not isempty(d.editions) order by upper_inf(d.editions) desc, d.id desc limit 1) d on true
+    where i.change is not null or d.title is not null`)
+  return new Map(rows.map(({ name, ...said }) => [name, said]))
+}
+
 /** Its files belong to the base from now on. Null: one of the files is not there any more, or belongs to something else. No name twice. */
 export async function addChange(tx: AreaTx, base: string, madeBy: MadeBy, items: readonly NewItem[], at: Date): Promise<number | null> {
   const sql = sqlOf(tx)
@@ -454,54 +474,78 @@ export interface EndedChange {
   version: VersionRow | null
 }
 
+interface ItemOnShelf {
+  name: string
+  state: 'read' | 'unreadable' | 'remove'
+  saysReaders: boolean
+  readers: string | null
+  file: string | null
+  /** Its new text, and the one that stands there under this name until now. */
+  document: string | null
+  before: string | null
+  isSame: boolean
+}
+
 /** Ends the next change of which every document is read, in one step: its documents are in the next version. Null: there is none. The base has to be held. */
 export async function finishChange(tx: AreaTx, base: BaseRow, at: Date): Promise<EndedChange | null> {
   const sql = sqlOf(tx)
   const change = await nextToFinish(tx, base.id)
   if (!change) return null
-  const items = partOf(tx)`knowledge_items i where i.area_id = ${tx.area} and i.base_id = ${base.id} and i.change = ${change.number}`
-  const [shelf, next] = [base.shelf, base.latest + 1]
+  const next = base.latest + 1
+  const onShelf = partOf(tx)`area_id = ${tx.area} and shelf_id = ${base.shelf}::uuid`
+
+  // each document is looked up by itself: right after thousands came, PostgreSQL believes that the shelf is empty, and would go through all of it for each one
+  const items = all(await sql<ItemOnShelf>`
+    select i.name, i.state, i.says_readers as "saysReaders", to_jsonb(i.readers)::text as readers, i.file_id as file, n.id::text as document, o.id::text as before,
+      coalesce(o.digest = n.digest and o.title = n.title and o.address = n.address, false) as "isSame"
+    from knowledge_items i
+    left join lateral (select d.id, d.digest, d.title, d.about->'address' as address from search_documents d where d.area_id = i.area_id and d.id = i.document_id limit 1) n on i.state = 'read'
+    left join lateral (
+      select d.id, d.digest, d.title, d.about->'address' as address from search_documents d
+      where d.area_id = i.area_id and d.shelf_id = ${base.shelf}::uuid and d.name = i.name and d.editions @> ${base.latest}::int limit 1) o on true
+    where i.area_id = ${tx.area} and i.base_id = ${base.id} and i.change = ${change.number}`)
+  const read = items.flatMap(({ document, ...item }) => (item.state === 'read' && document !== null ? [{ ...item, document }] : []))
 
   // who may read a document is so for all of its versions, from now on. Nobody said it: as before, also for one that was taken out and comes back
-  await sql`
-    update search_documents d set readers = i.readers from ${items} and i.what = 'put' and i.says_readers and d.area_id = i.area_id and d.shelf_id = ${shelf}::uuid and d.name = i.name and d.readers is distinct from i.readers`
-  await sql`
-    update search_documents d set readers = (
-      select l.readers from search_documents l where l.area_id = i.area_id and l.shelf_id = ${shelf}::uuid and l.name = i.name and not isempty(l.editions) order by upper_inf(l.editions) desc, l.id desc limit 1)
-    from ${items} and i.state = 'read' and not i.says_readers and d.area_id = i.area_id and d.id = i.document_id`
+  const said = Map.groupBy(items.filter(({ state, saysReaders }) => saysReaders && state !== 'remove'), ({ readers }) => readers)
+  for (const [readers, those] of said) {
+    const now = readers === null ? partOf(tx)`null::text[]` : words(tx, JSON.parse(readers) as string[])
+    await sql`update search_documents set readers = ${now} where ${onShelf} and name = any(${words(tx, those.map(({ name }) => name))}) and readers is distinct from ${now}`
+  }
+  const unsaid = read.filter(({ saysReaders }) => !saysReaders).map(({ document }) => document)
+  if (unsaid.length > 0)
+    await sql`
+      update search_documents d set readers = (
+        select l.readers from search_documents l where l.area_id = d.area_id and l.shelf_id = d.shelf_id and l.name = d.name and not isempty(l.editions) order by upper_inf(l.editions) desc, l.id desc limit 1)
+      where d.area_id = ${tx.area} and d.id = any(${ids(tx, unsaid)})`
 
   // the same text under the same name is nothing new
-  const same = all(await sql<{ id: string; file: string }>`
-    select i.document_id::text as id, i.file_id as file from ${items} and i.state = 'read' and exists (
-      select 1 from search_documents n join search_documents o on o.area_id = n.area_id and o.shelf_id = n.shelf_id and o.name = n.name and o.editions @> ${base.latest}::int
-      where n.area_id = i.area_id and n.id = i.document_id and o.digest = n.digest and o.title = n.title and o.about->'address' = n.about->'address')`)
-  await forgetDocuments(tx, same.map(({ id }) => id), same.map(({ file }) => file))
+  const same = read.filter(({ isSame }) => isSame)
+  await forgetDocuments(tx, same.map(({ document }) => document), same.flatMap(({ file }) => (file === null ? [] : [file])))
+  const fresh = read.filter(({ isSame }) => !isSame)
+  const old = [...fresh, ...items.filter(({ state }) => state === 'remove')].flatMap(({ before }) => (before === null ? [] : [before]))
 
   const closed = all(await sql<Moved>`
-    update search_documents d set editions = d.editions * int4multirange(int4range(null, ${next}::int)) from ${items}
-      and (i.state = 'remove' or (i.state = 'read' and exists (select 1 from search_documents n where n.area_id = i.area_id and n.id = i.document_id)))
-      and d.area_id = i.area_id and d.shelf_id = ${shelf}::uuid and d.name = i.name and d.editions @> ${base.latest}::int
-    returning d.name, d.title, d.parts, d.words`)
+    update search_documents set editions = editions * int4multirange(int4range(null, ${next}::int)) where area_id = ${tx.area} and id = any(${ids(tx, old)}) returning name, title, parts, words`)
   const opened = all(await sql<Moved>`
-    update search_documents d set editions = int4multirange(int4range(${next}::int, null)), about = d.about || jsonb_build_object('version', ${String(next)}::text) from ${items}
-      and i.state = 'read' and d.area_id = i.area_id and d.id = i.document_id
-    returning d.name, d.title, d.parts, d.words`)
+    update search_documents set editions = int4multirange(int4range(${next}::int, null)), about = about || jsonb_build_object('version', ${String(next)}::text)
+    where area_id = ${tx.area} and id = any(${ids(tx, fresh.map(({ document }) => document))}) returning name, title, parts, words`)
   const version = closed.length + opened.length === 0 ? null : await addVersion(tx, base, { what: 'change', backTo: null, madeBy: toChange(change).madeBy, at }, { closed, opened })
 
-  const counts = one(await sql<{ put: number; unreadable: number }>`select (count(*) filter (where i.what = 'put'))::int as put, (count(*) filter (where i.state = 'unreadable'))::int as unreadable from ${items}`)!
   await sql`
-    update knowledge_changes set ended_at = ${at}, version = ${version?.number ?? null}, put = ${counts.put}, unreadable = ${counts.unreadable}, same = ${same.length}, removed = ${version?.removed ?? 0}
+    update knowledge_changes set ended_at = ${at}, version = ${version?.number ?? null}, put = ${items.filter(({ state }) => state !== 'remove').length}, unreadable = ${items.filter(({ state }) => state === 'unreadable').length},
+      same = ${same.length}, removed = ${version?.removed ?? 0}
     where area_id = ${tx.area} and base_id = ${base.id} and number = ${change.number}`
   // one that nobody could read stands in the list until it comes again or is taken out
   await sql`
-    delete from knowledge_items o using ${items} and o.area_id = i.area_id and o.base_id = i.base_id and o.name = i.name and (o.change < i.change or (o.change = i.change and o.state <> 'unreadable'))`
+    delete from knowledge_items where area_id = ${tx.area} and base_id = ${base.id} and name = any(${words(tx, items.map(({ name }) => name))}) and (change < ${change.number} or (change = ${change.number} and state <> 'unreadable'))`
   return { change: (await getChange(tx, base.id, change.number))!, version }
 }
 
 /** Documents that stand in no version, with their vectors, and their files. */
 async function forgetDocuments(tx: AreaTx, documents: readonly string[], files: readonly string[]): Promise<void> {
-  if (documents.length > 0) await sqlOf(tx)`delete from search_documents where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify(documents)}::text::jsonb)::uuid)`
-  if (files.length > 0) await letFilesGo(tx, partOf(tx)`id in (select jsonb_array_elements_text(${JSON.stringify(files)}::text::jsonb))`)
+  if (documents.length > 0) await sqlOf(tx)`delete from search_documents where area_id = ${tx.area} and id = any(${ids(tx, documents)})`
+  if (files.length > 0) await letFilesGo(tx, partOf(tx)`id = any(${words(tx, files)})`)
 }
 
 export interface UnreadableRow {

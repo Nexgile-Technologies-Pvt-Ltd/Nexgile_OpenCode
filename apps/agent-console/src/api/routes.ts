@@ -3202,7 +3202,7 @@ export interface ApiRoutes {
       put?: Array<{
         name: string
         title?: string
-        address?: string
+        address?: string | null
         changedOn?: string
         readers?: "all" | Array<string>
         text?: string

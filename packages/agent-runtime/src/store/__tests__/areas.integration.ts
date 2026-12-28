@@ -698,6 +698,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addChange: { call: async (tx) => [await store.addChange(tx, 'rules', BY_PERSON, [comes('next')], at), await store.addChange(tx, 'rules', BY_PERSON, [{ what: 'remove', name: 'rule' }], at)], answer: [null, null] },
   getChange: { call: (tx) => store.getChange(tx, 'rules', 1), answer: null },
   listChanges: { call: (tx) => store.listChanges(tx, 'rules'), answer: [] },
+  lastOf: { call: (tx) => store.lastOf(tx, { id: 'rules', shelf: BASE_SHELF }, ['rule', 'next']), answer: new Map() },
   takeItem: { call: (tx) => store.takeItem(tx, 'mine', new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
   holdItem: { call: (tx, ids) => store.holdItem(tx, ids.itemId, 'their program', new Date('2030-01-01')), answer: false },
   letGoItems: { call: (tx) => store.letGoItems(tx, 'their program'), answer: undefined },

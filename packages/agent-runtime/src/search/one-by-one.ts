@@ -73,16 +73,20 @@ export class OneByOne {
 
 async function vectorsOf(tx: AreaTx, documents: readonly string[], model: string): Promise<Map<string, KeptDocument>> {
   const found = new Map<string, Array<{ number: number; embedding: Float32Array }>>()
-  let after: PartKey | null = null
-  while (documents.length > 0) {
-    const rows: Array<PartKey & { embedding: Float32Array }> = await readVectors(tx, documents, model, after, READ_AT_ONCE)
-    for (const { document, number, embedding } of rows) {
-      const its = found.get(document)
-      if (its) its.push({ number, embedding })
-      else found.set(document, [{ number, embedding }])
+  // PostgreSQL looks for each of the documents again with every page, so it hears of a few of them at a time
+  for (let from = 0; from < documents.length; from += READ_AT_ONCE) {
+    const some = documents.slice(from, from + READ_AT_ONCE)
+    let after: PartKey | null = null
+    for (;;) {
+      const rows: Array<PartKey & { embedding: Float32Array }> = await readVectors(tx, some, model, after, READ_AT_ONCE)
+      for (const { document, number, embedding } of rows) {
+        const its = found.get(document)
+        if (its) its.push({ number, embedding })
+        else found.set(document, [{ number, embedding }])
+      }
+      if (rows.length < READ_AT_ONCE) break
+      after = rows.at(-1)!
     }
-    if (rows.length < READ_AT_ONCE) break
-    after = rows.at(-1)!
   }
   return new Map(
     [...found].map(([id, rows]) => {
