@@ -76,9 +76,9 @@ export async function putPage(tx: AreaTx, { fileId, page }: { fileId: string; pa
 }
 
 /** The same page with a corrected word. False: somebody else has corrected one meanwhile. */
-export async function correctPage(tx: AreaTx, { fileId, page, version }: { fileId: string; page: number; version: number }, { unsure, content }: { unsure: number; content: Uint8Array }): Promise<boolean> {
+export async function correctPage(tx: AreaTx, { fileId, page, version }: { fileId: string; page: number; version: number }, { words, unsure, certainty, content }: { words: number; unsure: number; certainty: number; content: Uint8Array }): Promise<boolean> {
   return (await sqlOf(tx)`
-    update read_pages set unsure = ${unsure}, content = ${content}, version = version + 1 where area_id = ${tx.area} and file_id = ${fileId} and page = ${page} and state = 'read' and version = ${version} returning page`).length > 0
+    update read_pages set words = ${words}, unsure = ${unsure}, certainty = ${certainty}, content = ${content}, version = version + 1 where area_id = ${tx.area} and file_id = ${fileId} and page = ${page} and state = 'read' and version = ${version} returning page`).length > 0
 }
 
 /** Everything that was read from the files of these runs. */

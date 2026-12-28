@@ -14,7 +14,7 @@ import type { PageForm } from './draw.ts'
 import { openPage, sealPage } from './kept.ts'
 import { createPageReader, type PageReader } from './page-reader.ts'
 import type { PageOfFile } from './text.ts'
-import { type KeptPage, wordsOf } from './words.ts'
+import { countOf, type KeptPage } from './words.ts'
 
 const LEASE_MS = 60_000
 const LOOK_MS = 500
@@ -157,7 +157,3 @@ export class ReadPages {
   }
 }
 
-export const countOf = (page: Pick<KeptPage, 'lines'>): { words: number; unsure: number } => {
-  const words = wordsOf(page)
-  return { words: words.length, unsure: words.filter(({ isSure }) => !isSure).length }
-}

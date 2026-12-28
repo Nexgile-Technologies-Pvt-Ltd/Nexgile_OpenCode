@@ -173,7 +173,13 @@ type AnswerOfOne =
  * not begun anew by the client: whoever calls knows what of it was shown.
  */
 export interface ModelWatch {
-  /** The next piece of the words, as the vendor sent it. A vendor that sends no pieces gives all of them at once. It must not throw. */
+  /**
+   * The next piece of the words, as the vendor sent it. A vendor that sends no pieces gives all of them at once. It must not throw.
+   *
+   * - Repeat: a call that is made again gives its pieces from the beginning.
+   * - Restart: the pieces are lost, and the call is made again.
+   * - Cancel: no more pieces come once the signal has fired.
+   */
   text(piece: string): void
   /** Fires when the reader wants no more. The call ends at once, with what came until then and what was used for it. */
   enough: AbortSignal

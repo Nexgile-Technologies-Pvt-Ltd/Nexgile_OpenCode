@@ -14,6 +14,7 @@ import { mcpServerRoutes } from './mcp-servers.ts'
 import { conversationRoutes } from './conversations.ts'
 import { decisionRoutes } from './decision.ts'
 import { doorRoutes } from './door.ts'
+import { filePageRoutes } from './file-pages.ts'
 import { fileRoutes } from './files.ts'
 import { findRunRoutes } from './find-runs.ts'
 import { healthRoutes } from './health.ts'
@@ -68,6 +69,7 @@ export const ROUTES: readonly Route[] = [
   ...toolRoutes,
   ...startRoutes,
   ...fileRoutes,
+  ...filePageRoutes,
   ...conversationRoutes,
   ...runRoutes,
   ...findRunRoutes,

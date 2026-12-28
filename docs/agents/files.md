@@ -207,6 +207,19 @@ areas:
 
 **How long it takes.** 3 to 6 seconds for an A4 page at 300 dots an inch on one processor. Two pages are read at the same time, each in a process of its own that has no secret, and ends after 90 seconds or 1 GB of memory. Such a page counts as not read, and the others go on. A page is read once: a second agent, a step that is tried again and a second copy of the Runtime get what was kept. So change `languages` before the papers come: a page that was read stays as it is.
 
+### A person says what a word is
+
+A word that was not sure can be put right. From then on every agent of the case reads what the person has said, and hears no more that the word is not sure. The person can also say that it was read rightly, or that no word stands there.
+
+| Route | What it does |
+| --- | --- |
+| `GET …/runs/{run}/files` | The files of the case of a run, those of an answer too. `recognised` says of each how many pictures were read, how many words, and how many of them are not sure |
+| `GET …/files/{file}/pages` and `…/pages/{page}` | The pages that were read, and the words of one: text, place, `sure`, and `corrected` with who, when and what the program had read |
+| `GET …/files/{file}/pages/{page}/picture?side=2000` | The page as a picture (WebP). It is drawn anew, so the place and the phone that a photo names inside do not go along |
+| `POST …/files/{file}/pages/{page}/words/{word}` with `{"was": "l2", "since": null, "now": "12"}` | What stands there. `was` and `since` are the word and its `corrected.at` as the person has seen them. When somebody was faster, the answer is 409 `word_changed`, and nothing is changed |
+
+An operator may do that, and whoever is asked about the file in an approval or a question; an access key may not. The record of the run gets `file.corrected`: who, which word, what it was and what it is now. The words themselves go with the personal data of the case, and that somebody corrected one stays. What an agent has done before the correction does not change: start the step again if it has to.
+
 **What it does not do.** Of one file, 30 such pages are read, and the agent hears which ones were left out. A TIFF that holds JPEG pictures is not opened, and neither is a picture with more than 80 million dots.
 
 ## Files in an answer

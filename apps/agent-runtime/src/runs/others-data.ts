@@ -76,6 +76,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'outside.sent':
     case 'outside.answered':
     case 'file.given':
+    case 'file.corrected':
     case 'helper.asked':
     case 'code.asked':
     case 'code.ended':
@@ -171,6 +172,7 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
           return true
         case 'run.started':
         case 'file.given':
+        case 'file.corrected':
           return isShared
         default:
           return false
@@ -217,7 +219,7 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
   const isBefore = (number: number) => !run.isInner && number < Math.min(before ?? Infinity, heard ?? Infinity)
   return {
     isIn(event, number) {
-      if (event.type === 'run.started' || event.type === 'file.given') return !run.isInner
+      if (event.type === 'run.started' || event.type === 'file.given' || event.type === 'file.corrected') return !run.isInner
       if (event.type === 'action.done') return receipts.has(event.receipt)
       if (event.type === 'question.answered') return event.person === person
       if (event.type === 'step.finished') return event.problem === null && ((isBefore(number) && steps.has(event.step)) || sentences.has(event.step.split('/')[0]!))

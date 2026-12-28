@@ -22,7 +22,7 @@ const sayUnsure = (cells: readonly (readonly KeptWord[])[]): string => {
 
 /** Lines of a page, the cells of a table with a bar between them. `saysUnsure`: behind a line stand its words that are not sure. */
 export const linesOf = ({ lines }: Pick<KeptPage, 'lines'>, { saysUnsure = true }: { saysUnsure?: boolean } = {}): string[] =>
-  lines.map((cells) => `${cells.map((cell) => cell.map(({ text }) => text).join(' ')).join(' | ')}${saysUnsure ? sayUnsure(cells) : ''}`)
+  lines.map((cells) => `${cells.map((cell) => cell.flatMap(({ text }) => text || []).join(' ')).join(' | ')}${saysUnsure ? sayUnsure(cells) : ''}`).filter((line) => /[^ |]/.test(line))
 
 /** A part of a text has at most so many characters, as in `cut` of a document. */
 const PART_CHARACTERS = 1_600

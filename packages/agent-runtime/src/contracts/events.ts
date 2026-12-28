@@ -17,6 +17,7 @@ export type RunEvent =
   | RunStartedWithHeaders
   | FileGiven
   | FileRead
+  | FileCorrected
   | StepStarted
   | StepFinished
   | StepRetried
@@ -113,6 +114,18 @@ interface FileRead {
   unsure: number
   /** Pages on which something stands that nobody could read. */
   unread: number
+}
+
+/** A person has looked at a word that was recognised in a picture (FIL-2). Agents read it as it is `now` from then on. `was` and `now` are the same when it was read rightly, and `now` is empty when no word stands there. */
+interface FileCorrected {
+  type: 'file.corrected'
+  v: 1
+  file: string
+  page: number
+  /** The place of the word on its page, in the order in which a person reads. The first one is 1. */
+  word: number
+  was: string
+  now: string
 }
 
 interface StepStarted {
@@ -635,6 +648,7 @@ export const RUN_EVENTS = {
   'run.started': [1, 2],
   'file.given': [1],
   'file.read': [1],
+  'file.corrected': [1],
   'step.started': [1],
   'step.finished': [1, 2],
   'step.retried': [1],

@@ -13,6 +13,15 @@ export interface Grey {
   height: number
 }
 
+/** Dots in a row, from the left above. */
+export interface Dots {
+  data: Uint8Array | Uint8ClampedArray
+  width: number
+  height: number
+  /** Bytes of a dot: grey, grey and how clear it is, colours, colours and how clear it is. */
+  channels: 1 | 2 | 3 | 4
+}
+
 /** A larger one is not opened: as dots in four colours it would fill the memory of the process. */
 export const PICTURE_MAX_PIXELS = 80_000_000
 
@@ -37,10 +46,22 @@ export async function greyOf(file: Uint8Array, page = 1): Promise<Grey> {
   return greyOfPng(await picture.png({ compressionLevel: 0 }).bytes())
 }
 
-const CHANNELS: Readonly<Record<number, number>> = { 0: 1, 2: 3, 4: 2, 6: 4 }
+const CHANNELS: Readonly<Record<number, Dots['channels']>> = { 0: 1, 2: 3, 4: 2, 6: 4 }
 
 /** Of a PNG with 8 bits a channel and without a palette, which is what Bun writes. A clear dot is paper. */
 export function greyOfPng(png: Uint8Array): Grey {
+  const { data: dots, width, height, channels } = dotsOfPng(png)
+  const data = new Uint8Array(width * height)
+  for (let i = 0, at = 0; i < data.length; i++, at += channels) {
+    const shade = channels < 3 ? dots[at]! : (dots[at]! * 77 + dots[at + 1]! * 151 + dots[at + 2]! * 28) >> 8
+    const clear = channels === 4 ? dots[at + 3]! : channels === 2 ? dots[at + 1]! : 255
+    data[i] = clear === 255 ? shade : (shade * clear + 255 * (255 - clear)) / 255
+  }
+  return { data, width, height }
+}
+
+/** The dots of such a PNG as they are. */
+export function dotsOfPng(png: Uint8Array): Dots {
   const view = new DataView(png.buffer, png.byteOffset, png.byteLength)
   const [width, height] = [view.getUint32(16), view.getUint32(20)]
   const channels = CHANNELS[png[25]!]
@@ -53,20 +74,16 @@ export function greyOfPng(png: Uint8Array): Grey {
   }
   const lines = inflateSync(Buffer.concat(packed))
   const stride = width * channels
-  const data = new Uint8Array(width * height)
   let before = new Uint8Array(stride)
   for (let y = 0; y < height; y++) {
     const start = y * (stride + 1)
     const line = lines.subarray(start + 1, start + 1 + stride)
     unfilter(lines[start]!, line, before, channels)
-    for (let x = 0, at = 0; x < width; x++, at += channels) {
-      const shade = channels < 3 ? line[at]! : (line[at]! * 77 + line[at + 1]! * 151 + line[at + 2]! * 28) >> 8
-      const clear = channels === 4 ? line[at + 3]! : channels === 2 ? line[at + 1]! : 255
-      data[y * width + x] = clear === 255 ? shade : (shade * clear + 255 * (255 - clear)) / 255
-    }
     before = line
   }
-  return { data, width, height }
+  // the lines move together over the byte before each of them that names its filter
+  for (let y = 0; y < height; y++) lines.copyWithin(y * stride, y * (stride + 1) + 1, (y + 1) * (stride + 1))
+  return { data: lines.subarray(0, height * stride), width, height, channels }
 }
 
 /** The five filters of PNG (RFC 2083, 6). */

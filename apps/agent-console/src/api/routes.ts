@@ -3224,6 +3224,13 @@ export interface ApiRoutes {
       lookedBy: string | null
       until: string | null
       run: string | null
+      recognised: {
+        pages: number
+        words: number
+        unsure: number
+        unread: number
+      } | null
+      hasPictures: boolean
     }
   }
   /** Takes the next bytes of a file, which begin where the last ones ended (`received`). After a break, files.get says how much has arrived. The answer to the last ones says what a look into the file has found. */
@@ -3255,6 +3262,13 @@ export interface ApiRoutes {
       lookedBy: string | null
       until: string | null
       run: string | null
+      recognised: {
+        pages: number
+        words: number
+        unsure: number
+        unread: number
+      } | null
+      hasPictures: boolean
     }
   }
   /** Deletes a file that the caller has handed in and that no run has begun with. */
@@ -3294,6 +3308,13 @@ export interface ApiRoutes {
       lookedBy: string | null
       until: string | null
       run: string | null
+      recognised: {
+        pages: number
+        words: number
+        unsure: number
+        unread: number
+      } | null
+      hasPictures: boolean
     }
   }
   /** The file itself, to be saved. It is as it was given, and its name says nothing about what is in it. `lookedBy` of files.get says whether somebody has looked for viruses. */
@@ -3305,6 +3326,147 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: unknown
+  }
+  /** The files of the case to which a run belongs: those with which it began, and those that people gave with an answer. Only those that the caller may open. */
+  'runs.files': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      files: Array<{
+        id: string
+        name: string
+        type: string
+        size: number
+        givenBy: string | null
+        addedAt: string
+        question: string | null
+        state: "coming" | "waiting" | "ready" | "refused"
+        received: number
+        digest: string | null
+        problem: {
+          code: string
+          message: string
+        } | null
+        hasPassword: boolean
+        lookedBy: string | null
+        until: string | null
+        run: string | null
+        recognised: {
+          pages: number
+          words: number
+          unsure: number
+          unread: number
+        } | null
+        hasPictures: boolean
+      }>
+    }
+  }
+  /** The pages of a file that are pictures and that a program has read for an agent: how many words, and how many of them a person has to look at. For whoever may open the file. */
+  'files.pages': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      pages: Array<{
+        page: number
+        state: "read" | "unclear" | "blank" | "failed"
+        words: number
+        unsure: number
+      }>
+    }
+  }
+  /** What a program has read on one page of a scan or a photo: each word with its place and whether it is sure. */
+  'files.page': {
+    params: {
+      area: string
+      file: string
+      page: number
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      page: number
+      state: "read" | "unclear" | "blank" | "failed"
+      words: number
+      unsure: number
+      width: number
+      height: number
+      angle: number
+      lines: Array<Array<Array<{
+        number: number
+        text: string
+        x: number
+        y: number
+        w: number
+        h: number
+        isSure: boolean
+        corrected: {
+          was: string
+          by: string | null
+          at: string
+        } | null
+      }>>>
+      mayCorrect: boolean
+    }
+  }
+  /** One page of a photo, a scan or a PDF as a picture. It is drawn anew: nothing of the file goes along but what is to be seen. */
+  'files.page_picture': {
+    params: {
+      area: string
+      file: string
+      page: number
+    }
+    query: {
+      side?: number
+    }
+    body: undefined
+    answer: unknown
+  }
+  /** A person has looked at a word of a scan or a photo, and says what stands there. Agents read it so from then on, and the record of the run says who has said it. For an operator, and for whoever is asked something that names the file. */
+  'files.correct_word': {
+    params: {
+      area: string
+      file: string
+      page: number
+      word: number
+    }
+    query: undefined
+    body: {
+      was: string
+      since?: string | null
+      now: string
+    }
+    answer: {
+      page: number
+      state: "read" | "unclear" | "blank" | "failed"
+      words: number
+      unsure: number
+      width: number
+      height: number
+      angle: number
+      lines: Array<Array<Array<{
+        number: number
+        text: string
+        x: number
+        y: number
+        w: number
+        h: number
+        isSure: boolean
+        corrected: {
+          was: string
+          by: string | null
+          at: string
+        } | null
+      }>>>
+      mayCorrect: boolean
+    }
   }
   /** The agents with which the caller can talk: those whose file has "chat" and opens it to a role of theirs. */
   'conversations.agents': {
@@ -4898,6 +5060,13 @@ export interface ApiRoutes {
         size: number
         givenBy: string | null
         lookedBy: string | null
+        recognised: {
+          pages: number
+          words: number
+          unsure: number
+          unread: number
+        } | null
+        hasPictures: boolean
       }>
       seenLeftOut: number
       askedBy: string
@@ -5150,6 +5319,13 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           lookedBy: string | null
+          recognised: {
+            pages: number
+            words: number
+            unsure: number
+            unread: number
+          } | null
+          hasPictures: boolean
         }>
         seenLeftOut: number
         askedBy: string
@@ -5377,6 +5553,13 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           lookedBy: string | null
+          recognised: {
+            pages: number
+            words: number
+            unsure: number
+            unread: number
+          } | null
+          hasPictures: boolean
         }>
         seenLeftOut: number
         askedBy: string
@@ -5602,6 +5785,13 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           lookedBy: string | null
+          recognised: {
+            pages: number
+            words: number
+            unsure: number
+            unread: number
+          } | null
+          hasPictures: boolean
         }>
         seenLeftOut: number
         askedBy: string
@@ -5805,6 +5995,13 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           lookedBy: string | null
+          recognised: {
+            pages: number
+            words: number
+            unsure: number
+            unread: number
+          } | null
+          hasPictures: boolean
         }>
         until: string
         run: string
@@ -7021,6 +7218,11 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'files.drop': { method: 'DELETE', path: '/api/v1/areas/{area}/files/{file}', roles: ['*'] },
   'files.get': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}', roles: ['*'] },
   'files.content': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}/content', roles: ['*'] },
+  'runs.files': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/files', roles: ['*'] },
+  'files.pages': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}/pages', roles: ['*'] },
+  'files.page': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}/pages/{page}', roles: ['*'] },
+  'files.page_picture': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}/pages/{page}/picture', roles: ['*'] },
+  'files.correct_word': { method: 'POST', path: '/api/v1/areas/{area}/files/{file}/pages/{page}/words/{word}', roles: ['*'] },
   'conversations.agents': { method: 'GET', path: '/api/v1/areas/{area}/chat-agents', roles: ['*'] },
   'conversations.begin': { method: 'POST', path: '/api/v1/areas/{area}/conversations', roles: ['*'] },
   'conversations.list': { method: 'GET', path: '/api/v1/areas/{area}/conversations', roles: null },

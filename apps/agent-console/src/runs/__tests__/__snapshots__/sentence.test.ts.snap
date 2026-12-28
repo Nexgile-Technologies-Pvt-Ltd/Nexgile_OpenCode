@@ -54,6 +54,30 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"file.corrected: Mia Member checked a word on page 2 of a file.
+    (plain)
+    What was read: l2
+    What stands there: 12"
+,
+  
+"file.corrected: Mia Member checked a word on page 2 of a file.
+    (plain)
+    What was read: l2
+    What stands there: l2"
+,
+  
+"file.corrected: Mia Member checked a word on page 2 of a file.
+    (plain)
+    What was read: ~
+    What stands there: No word"
+,
+  
+"file.corrected: Mia Member checked a word on page 2 of a file.
+    (plain)
+    What was read: No word
+    What stands there: 12"
+,
+  
 "run.started: The program “Mailbox” started “Refund a customer”.
     (plain)
     With: customer Ada Example
@@ -954,6 +978,30 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "file.read: Zum Lauf gehört ein Bild, in dem kein Text steht.
     (plain)"
+,
+  
+"file.corrected: Mia Member hat ein Wort auf Seite 2 einer Datei geprüft.
+    (plain)
+    Was gelesen wurde: l2
+    Was dort steht: 12"
+,
+  
+"file.corrected: Mia Member hat ein Wort auf Seite 2 einer Datei geprüft.
+    (plain)
+    Was gelesen wurde: l2
+    Was dort steht: l2"
+,
+  
+"file.corrected: Mia Member hat ein Wort auf Seite 2 einer Datei geprüft.
+    (plain)
+    Was gelesen wurde: ~
+    Was dort steht: Kein Wort"
+,
+  
+"file.corrected: Mia Member hat ein Wort auf Seite 2 einer Datei geprüft.
+    (plain)
+    Was gelesen wurde: Kein Wort
+    Was dort steht: 12"
 ,
   
 "run.started: Das Programm „Mailbox“ hat „Refund a customer“ gestartet.

@@ -336,7 +336,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const hidesInName = hidesInNames(policyOf, meanings)
     await lookAtMeanings(settings.areas.map(({ id }) => id), areaSettings, meanings, log)
     areaSettings.onChange(({ areaId, names }) => void (names.includes('content') && lookAtMeanings([areaId], areaSettings, meanings, log)))
-    const { part: filesPart, files } = createFiles({ settings, store, clock, log, fetchFile: (...args) => connectors.fetchFile(...args) })
+    const { part: filesPart, files } = createFiles({ settings, store, record, clock, log, fetchFile: (...args) => connectors.fetchFile(...args) })
     const { part: inbox, approvals, questions, outside } = createInbox({ settings, store, record, engine, content, files, isInTests: options.inTest !== undefined, log, clock })
     const stops = new StoredStops({ store, record, clock })
     const code = new CodeDesk({ store, clock, record, content, stops, boxes: settings.boxes && new RemoteBoxes({ ...settings.boxes, fetch: network.fetch }), isHere: (area) => hasFeature(settings, area, 'sealed_box') })
