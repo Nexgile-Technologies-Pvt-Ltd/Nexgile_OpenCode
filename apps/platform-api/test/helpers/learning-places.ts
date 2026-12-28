@@ -33,10 +33,8 @@ export function learningPlaces(w: OrgsWorld, orgId: string, runs: AgentRuns) {
     /** A chat that its owner shared: what they wrote, each with an answer of the agent. */
     async shared(p: { id: string; itemId: string }, c: Correction & { said: string[]; title?: string; sharedDays?: number; itemId?: string; chatId?: string; skills?: string[] }) {
       const share = id()
-      const messages = c.said.flatMap((text, i) => [
-        { id: id(), role: 'person', text, createdAt: at(c.days - i / 1000).toISOString() },
-        { id: id(), role: 'agent', text: `Here is answer ${i + 1}.`, createdAt: at(c.days - i / 1000).toISOString(), ...(c.skills ? { skills: c.skills } : {}) },
-      ])
+      const message = (i: number, role: 'person' | 'agent', text: string, skills: string[] = []) => ({ role, text, status: 'done', citations: [], skills, createdAt: at(c.days - i / 1000).toISOString() })
+      const messages = c.said.flatMap((text, i) => [message(i, 'person', text), message(i, 'agent', `Here is answer ${i + 1}.`, c.skills)])
       await sql`
         insert into spec_work_item_shared_chats (id, org_id, project_id, item_id, chat_id, title, message_count, messages, text_chars, shared_by, shared_at)
         values (${share}, ${orgId}, ${p.id}, ${c.itemId ?? p.itemId}, ${c.chatId ?? id()}, ${c.title ?? c.said[0]!.slice(0, 60)}, ${messages.length}, ${JSON.stringify(messages)}::text::jsonb, 100, ${c.by.userId}, ${at(c.sharedDays ?? c.days)})`

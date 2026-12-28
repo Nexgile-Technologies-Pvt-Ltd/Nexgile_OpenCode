@@ -475,6 +475,8 @@ test.describe('automations with runner containers', () => {
     await page.locator('[data-run-conversation-continue]').click()
     await page.locator('[data-chat-question]').fill(SAID)
     await page.locator('[data-chat-send]').click()
+    // the run's own answer is done already: it is the second one that writes the note
+    await expect(page.locator('[data-chat-message="agent"]')).toHaveCount(2)
     await expect(page.locator('[data-chat-message="agent"]').last()).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
 
     await runNow(2)

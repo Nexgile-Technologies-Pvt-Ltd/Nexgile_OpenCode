@@ -55,8 +55,9 @@ Of the last 30 days, in this one project, the newest 200 of each:
   work item that they took out of review after a run.
 
 **A private chat is never read**, nor is one of which only a later part is private. The code that chooses the places has no query on the
-chats at all. The pages of the knowledge base are not read, since not everybody of a project may open each of them. Nor are the runs
-of this automation itself, and nothing of another project.
+chats at all. The pages of the knowledge base are not read, since not everybody of a project may open each of them. Nor are the
+comments and suggestions of a document that carries the mark "Rests on restricted sources": the words of a skill go into every later answer,
+where nobody sees any more what they came from. Nor are the runs of this automation itself, and nothing of another project.
 
 The automation's page lists for each night what it read: how many of each kind, and the shared chats by name. When there were more than
 200 of a kind, it says so. Nobody's name is told to the agent as a person who did something: it hears how many people and days there were. What

@@ -13,7 +13,8 @@
  *
  * **No private chat.** No query of this module names the tables of the chats (its test reads the source for it), so neither a chat that nobody
  * shared nor what was said after a chat was shared can be among the places. Nothing of a knowledge page is read either, since not everybody of the
- * project may open each of them; and nothing of the automation's own runs.
+ * project may open each of them; and nothing of the automation's own runs. Nor anything of a document that rests on restricted sources
+ * (TRC-9): a skill's words go into every later answer, where nobody sees what they came from.
  *
  * The list holds ids and times (`collectPlaces`); the words are read when the agent asks for a page (`wordsOf`), from what is there then.
  */
@@ -21,6 +22,7 @@ import type { OrgTx } from '@nexgile/db'
 import { LEARNING_PLACE_KINDS, SKILL_LEARNING_LIMITS, type LearningCounts, type LearningPlaceKind } from '@nexgile/platform-client'
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
 import { textArray } from '../../modules/oauth/clients.ts'
+import { marksOf } from '../restricted/marks.ts'
 import { numbered, short, type FoundPlace, type Place } from './rules.ts'
 
 const L = SKILL_LEARNING_LIMITS
@@ -200,6 +202,12 @@ async function runs(tx: OrgTx, projectId: string, from: Date, to: Date, ownAutom
   return { places: all.slice(0, L.placesPerKind), found: foundIn(failed) + foundIn(refused) + foundIn(cloudFailed) + foundIn(takenBack) }
 }
 
+/** The places without those of a document that has the mark "Rests on restricted sources" now. */
+async function unmarked<P extends { doc: string | null }>(tx: OrgTx, places: readonly P[]): Promise<P[]> {
+  const marked = await marksOf(tx, places.flatMap((p) => (p.doc ? [p.doc] : [])))
+  return places.filter((p) => !p.doc || !marked.has(p.doc))
+}
+
 /** What a run may read, numbered, and how many there were of each kind. */
 export async function collectPlaces(tx: OrgTx, projectId: string, from: Date, to: Date, ownAutomationId: string): Promise<{ places: Place[]; counts: LearningCounts }> {
   const kinds: Record<LearningPlaceKind, Kind> = {
@@ -207,6 +215,11 @@ export async function collectPlaces(tx: OrgTx, projectId: string, from: Date, to
     ...(await judgedComments(tx, projectId, from, to)),
     suggestion: await suggestions(tx, projectId, from, to),
     run: await runs(tx, projectId, from, to, ownAutomationId),
+  }
+  for (const kind of Object.values(kinds)) {
+    const open = await unmarked(tx, kind.places)
+    kind.found -= kind.places.length - open.length
+    kind.places = open
   }
   const counts = Object.fromEntries(LEARNING_PLACE_KINDS.map((k) => [k, { found: kinds[k].found, read: kinds[k].places.length }])) as LearningCounts
   return { places: numbered(Object.fromEntries(LEARNING_PLACE_KINDS.map((k) => [k, kinds[k].places])) as Record<LearningPlaceKind, FoundPlace[]>), counts }
@@ -340,7 +353,9 @@ async function runWords(tx: OrgTx, places: readonly Place[]): Promise<Array<[str
 /** Each place as the model reads it: as data, with its number; one that is gone since says so. */
 export async function placesInWords(tx: OrgTx, places: readonly Place[], maxChars: number = L.placeChars): Promise<string[]> {
   if (places.length === 0) return []
-  const words = new Map([...(await chatWords(tx, places)), ...(await threadWords(tx, places)), ...(await suggestionWords(tx, places)), ...(await runWords(tx, places))])
+  // a document may have got its mark since the run began
+  const open = await unmarked(tx, places)
+  const words = new Map([...(await chatWords(tx, open)), ...(await threadWords(tx, open)), ...(await suggestionWords(tx, open)), ...(await runWords(tx, open))])
   return places.map((p) => {
     const w = words.get(p.id)
     if (!w) return `Place ${p.no} (${p.k}) is not there any more.`
