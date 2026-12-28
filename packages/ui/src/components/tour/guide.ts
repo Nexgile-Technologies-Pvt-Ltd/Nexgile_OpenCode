@@ -131,6 +131,8 @@ export class Guide<Words extends string, Need extends string> {
   readonly #listeners = new Set<() => void>()
   readonly #ends: Array<() => void> = []
   #timer: ReturnType<typeof setTimeout> | undefined
+  /** Of the window, when the place was brought into it. */
+  #width = 0
   #channel: BroadcastChannel | null = null
 
   constructor(world: TourWorld<Words, Need>) {
@@ -347,13 +349,16 @@ export class Guide<Words extends string, Need extends string> {
 
   /** Goes to a step. False: its page is not known yet. */
   #reach(step: TourStep<Words, Need>): boolean {
-    if (this.#isPageOf(this.#tour()!, step, this.#world.here())) {
+    const [tour, here] = [this.#tour()!, this.#world.here()]
+    const address = this.#pageOf(tour, step, this.#running!.trail)
+    const [isThere] = this.#lookAt(tour, this.#steps(), here)
+    // where the address ends with a star, another page of the tour can stand behind it
+    if (this.#isPageOf(tour, step, here) && (address === here || isThere(step) || !this.#steps().some(isThere))) {
       this.#isPressed = true
       this.#stand(step)
       this.#look()
       return true
     }
-    const address = this.#pageOf(this.#tour()!, step, this.#running!.trail)
     if (address === null) return false
     this.#isPressed = true
     // a page with something unsaved asks first, and the person may stay
@@ -450,8 +455,12 @@ export class Guide<Words extends string, Need extends string> {
       kind: 'step', tour, step: step.id, number, count: this.#isEnd ? number : those.length, says, isStuck: this.#isStuck, isFirst: this.#beside(-1) === null, isLast: next === null,
       hasNext: next === null || (step.leads === true && found !== null) || this.#pageOf(tour, next, this.#running!.trail) !== null,
     })
+    // in a window of another width everything stands somewhere else
+    if (found && ((!wasShown && wasAt !== found.place) || this.#width !== window.innerWidth)) {
+      this.#width = window.innerWidth
+      bring(found.place)
+    }
     if (found && !wasShown) {
-      if (wasAt !== found.place) bring(found.place)
       this.#keep(tour.id, { step: step.id, address: address.split('?')[0]! })
     }
   }

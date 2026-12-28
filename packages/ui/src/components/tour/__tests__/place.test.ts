@@ -21,6 +21,13 @@ describe('the corner of the card', () => {
     expect(freeCorner(CARD, [box(0, 0, 1280, 600)], WINDOW)).toBe('bottom-end')
     expect(freeCorner({ width: 358, height: 220 }, [box(0, 300, 390, 500)], { width: 390, height: 844 })).toBe('top-end')
   })
+  test('no corner is free: it covers the field rather than the place, which stands first, however large each one is, and what is not shown counts for nothing', () => {
+    const [phone, card] = [{ width: 320, height: 640 }, { width: 288, height: 260 }]
+    const [place, field] = [box(200, 110, 110, 40), box(16, 500, 288, 110)]
+    expect(freeCorner(card, [place, field], phone)).toBe('bottom-end')
+    expect(freeCorner(card, [field, place], phone)).toBe('top-end')
+    expect(freeCorner(card, [box(0, 0, 0, 0), field], phone)).toBe('top-end')
+  })
   test('from right to left, the end is on the left', () => {
     expect(freeCorner(CARD, [box(900, 600, 300, 60)], WINDOW, { isRightToLeft: true })).toBe('bottom-end')
     expect(freeCorner(CARD, [box(20, 600, 300, 60)], WINDOW, { isRightToLeft: true })).toBe('bottom-start')

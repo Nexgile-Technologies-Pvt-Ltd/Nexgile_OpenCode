@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
 import { Guide, type TourLeft, type ToursSeen, type TourWorld } from '../guide.ts'
 import { addressOf, partsOf, type Tour } from '../tour.ts'
 
-type Place = { at: string; clicked: number; isMarked: boolean }
+type Place = { at: string; clicked: number; isMarked: boolean; brought: number }
+/** Where a place stands in the window, which is 800 pixels high. */
+let top = 100
 /** What is on the page now: each selector that finds something. */
 let page = new Map<string, Place>()
 let tellChange = (): void => {}
@@ -16,9 +18,10 @@ const real = { HTMLInputElement: globalThis.HTMLInputElement, HTMLElement: globa
 
 /** An element of which only the guide's questions are answered. */
 const elementOf = (place: Place) => ({
-  getBoundingClientRect: () => ({ width: 100, height: 20, top: 100, bottom: 120, left: 0, right: 100 }),
+  getBoundingClientRect: () => ({ width: 100, height: 20, top, bottom: top + 20, left: 0, right: 100 }),
   setAttribute: () => void (place.isMarked = true),
   removeAttribute: () => void (place.isMarked = false),
+  scrollIntoView: () => void (place.brought += 1),
   matches: () => true,
   focus: () => {},
   click: () => void (place.clicked += 1),
@@ -30,12 +33,13 @@ beforeEach(() => {
   jest.useFakeTimers()
   page = new Map()
   kept.clear()
+  top = 100
   Object.assign(globalThis, {
     document: {
       body: {}, activeElement: null, documentElement: {},
       querySelectorAll: (selector: string) => [...page].filter(([one]) => one === selector).map(([, place]) => elements.get(place) ?? (elements.set(place, elementOf(place)), elements.get(place))),
     },
-    window: { innerHeight: 800, addEventListener: () => {}, removeEventListener: () => {} },
+    window: { innerHeight: 800, innerWidth: 1280, addEventListener: () => {}, removeEventListener: () => {} },
     getComputedStyle: () => ({ visibility: 'visible', scrollPaddingTop: 'auto' }),
     sessionStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) },
     HTMLInputElement: class {}, HTMLElement: class {},
@@ -95,7 +99,7 @@ function open({ tours = [TOUR], has = ['edit', 'audit'], seen = {}, at = 'o/acme
   const sent: Array<[string, TourLeft]> = []
   const pages: Record<string, string[]> = { 'o/acme/home': ['#home', '#a', '#b'], 'o/acme/list': ['#list', '#c'], 'o/acme/list/x': ['#one', '#d', '#e'], 'o/acme/list/y': ['#one', '#e'], 'o/acme/other': [] }
   const show = (): void => {
-    page = new Map((pages[here.split('?')[0]!] ?? []).map((one) => [one, { at: one, clicked: 0, isMarked: false }]))
+    page = new Map((pages[here.split('?')[0]!] ?? []).map((one) => [one, { at: one, clicked: 0, isMarked: false, brought: 0 }]))
     tellChange()
   }
   const state = { hasUnsaved: false }
@@ -270,6 +274,27 @@ describe('the way through a tour', () => {
     expect(it.says).toBe('3 of 5: says c')
   })
 
+  test('the place comes into the window once for each step, and again in a window of another width, not when only the keyboard of a phone takes some of its height', async () => {
+    const it = open()
+    await it.settle()
+    top = 900
+    it.guide.take('first')
+    await it.settle()
+    const brought = () => [page.get('#a')!.brought, page.get('#b')!.brought]
+    expect(brought()).toEqual([1, 0])
+    const change = async (size: Record<string, number>) => { Object.assign(window, size); tellChange(); await it.settle() }
+    await change({ innerHeight: 400 })
+    expect(brought()).toEqual([1, 0])
+    await change({ innerWidth: 640 })
+    await change({ innerWidth: 640 })
+    expect(brought()).toEqual([2, 0])
+    top = 100
+    it.guide.next()
+    await it.settle()
+    await change({ innerWidth: 320 })
+    expect(brought()).toEqual([2, 0])
+  })
+
   test('one address is another page for somebody else: the step of the page that is not theirs is left out, and one that comes back is found', async () => {
     const tour = {
       ...TOUR,
@@ -362,6 +387,27 @@ describe('left and gone on with', () => {
     deep.guide.next()
     await deep.settle()
     expect(deep.here).toBe('o/acme/list/y/more')
+  })
+
+  test('back from a page behind the star of another one leads to that one, and forward again', async () => {
+    const tour = { ...TOUR, pages: { scores: { address: 'o/:org/quality/*', ready: '#scores' }, judged: { address: 'o/:org/quality/judged', ready: '#judged' } }, steps: [{ id: 'one', on: 'scores', places: [{ at: '#one', says: 'one' }] }, { id: 'two', on: 'scores', places: [{ at: '#two', says: 'two' }] }, { id: 'three', on: 'judged', places: [{ at: '#three', says: 'three' }] }] } as const satisfies Tour<string, Need>
+    const it = open({ tours: [tour], at: 'o/acme/quality' })
+    Object.assign(it.pages, { 'o/acme/quality': ['#scores', '#one', '#two'], 'o/acme/quality/agents/x': ['#scores', '#one', '#two'], 'o/acme/quality/judged': ['#judged', '#three'] })
+    await it.go('o/acme/quality')
+    it.guide.take('first')
+    await it.settle()
+    const stands: string[] = []
+    for (const way of ['next', 'next', 'back', 'back', 'next', 'next'] as const) {
+      it.guide[way]()
+      await it.settle()
+      stands.push(`${it.here.slice(7)} ${it.says}`)
+    }
+    expect(stands).toEqual(['quality 2 of 3: two', 'quality/judged 3 of 3: three', 'quality 2 of 3: two', 'quality 1 of 3: one', 'quality 2 of 3: two', 'quality/judged 3 of 3: three'])
+    // the same page with a part of an address of its own needs no way
+    await it.go('o/acme/quality/agents/x')
+    it.guide.back()
+    await it.settle()
+    expect(`${it.here} ${it.says}`).toBe('o/acme/quality/agents/x 1 of 3: one')
   })
 
   test('a page that is anything below an address begins at that address, wherever the person is', async () => {
