@@ -19,6 +19,18 @@ folders. A note opens in the same editor, with comments, versions and a restore.
 
 It has documents only. It has no specs, work items, tests, members or activity page, and no list, count or search of projects shows it.
 
+## In the app
+
+On the [new screens](screen-pieces.md#the-switch) the tree of **Knowledge** ends with the group **Only you** as soon as somebody keeps something there.
+
+- **+** has a line of its own for a new page and for files that only you see. While something private is open, dropped files stay private too,
+  and the words over the page say so. What is open there has a lock and the words **Only you** in its bar; so has every hit of the search, and
+  every source of an answer that the agent took from there. **Deleted** shows what somebody deleted of their own apart from the rest.
+- **Publish** in the bar or in the menu of a row asks for the place, among the files or among the requirements, and for another name where one is taken.
+  What is below a page stays private: each page is published on its own.
+- **Keep private** stands in the bar of a file that nobody else has opened yet, for the person who added it. After that the menu has **Make a private copy**.
+- Nothing is dragged between the project and what only you see. The window for publishing says who can read the page from then on.
+
 ## Publishing
 
 Its person makes something normal in the project: `POST /knowledge/:fileId/publish`. They need the right to add files to the project's knowledge, so a
@@ -35,6 +47,7 @@ Viewer keeps notes and cannot publish them.
 - Personal data in a page is asked about again, whatever was decided while it was private: more people read it now.
 - Marks of restricted sources go along ([restricted sources](restricted-sources.md)).
 - The old document of a page is deleted with its comments and versions, and removed for good after 30 days. Nobody else can open it.
+- A page that becomes a requirement gets its name as the title. A first heading that says something else stays in the text, below it.
 - It is one step: when anything of it fails, all of it is still private.
 - It does not go back. What others could read stays readable to them.
 
@@ -50,13 +63,15 @@ somebody else opened it, or something in the project uses it. A recording that i
 editor, a tool of an agent, and the search when it shows words of it. Its name in a list opens nothing. What a script added with a token was never one
 person's own, so it cannot be kept.
 
-The page's document in the project is deleted at once and for good, so nothing of it waits there for 30 days. The activity page of the project keeps its line
+The page's document in the project is deleted at once and for good, so nothing of it waits there for 30 days. What an agent found that
+a meeting decided goes too, unless something was made of it already, which is a use. An agent can look for it again once the meeting is published. The activity page of the project keeps its line
 that a file was added: who, when and the size, without a name.
 
 ## A private copy
 
 Everybody who reads a file can make a copy for themselves: `POST /spec-projects/:projectId/private-area/copies`. It is the current version without its history,
 and it does not follow the original. A file that a source limits to some people cannot be copied (`limited`), because who may read it is decided there each day.
+The same holds for what only some people of the project may open, and for what is below such a page: a copy could be published.
 
 Publishing, keeping and copying are decisions of a person: they take a session, not a token.
 

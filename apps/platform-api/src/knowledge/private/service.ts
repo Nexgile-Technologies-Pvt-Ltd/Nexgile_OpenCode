@@ -19,8 +19,8 @@ import { ApiError } from '../../http/errors.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { arrangeFeatures, liveFeatures, placeNew } from '../../specs/feature-tree.ts'
 import { syncFeatureRules } from '../../specs/feature-rules.ts'
+import { holdReading } from '../../specs/meetings/store.ts'
 import { ensurePrivateArea, projectOfArea } from '../../specs/private-areas/store.ts'
-import { copyOf } from '../../specs/product-merges/make.ts'
 import { createProjectDoc, lockProject } from '../../specs/project-docs.ts'
 import { withRestricted } from '../../specs/restricted/carry.ts'
 import { copyMarks, restrictedUnder } from '../../specs/restricted/marks.ts'
@@ -37,8 +37,11 @@ import { checkText, type CheckedText } from '../personal-data/texts.ts'
 import { enqueueIngest } from '../queue.ts'
 import { releaseRecordings } from '../recordings/store.ts'
 import { freeName } from '../sources.ts'
+import { limitedAmong, pagesAbove } from '../tree/limited.ts'
 import { leaveFolder } from '../tree/page-folder.ts'
-import { forgetTexts, sourcesDue } from '../version-texts.ts'
+import { placeTree } from '../tree/store.ts'
+import { forgetDecided, forgetTexts, sourcesDue } from '../version-texts.ts'
+import { asRequirement, titleOfPage } from './requirement-text.ts'
 import { liveText, openSuggestions } from './text.ts'
 
 type Objects = Pick<ObjectsService, 'beginServerUpload' | 'putServerPart' | 'finishServerUpload' | 'abortServerUpload' | 'delete' | 'read'>
@@ -134,13 +137,18 @@ async function attachedTo(tx: OrgTx, fileId: string): Promise<string[]> {
 /** A file that is no page goes with its current version and everything read from it. */
 async function moveFile(tx: OrgTx, env: PrivateEnv, actor: KnowledgeActor, file: FileRow, to: { projectId: string; folderId: string | null; name: string; published: boolean }, now: Date): Promise<void> {
   const along: FileRow[] = []
-  for (const id of await attachedTo(tx, file.id)) along.push(await requireFile(tx, id, { lock: true }))
+  for (const id of await attachedTo(tx, file.id)) {
+    if (!to.published) await holdReading(tx, file.projectId!, id)
+    along.push(await requireFile(tx, id, { lock: true }))
+  }
   checkLimits(env.knowledge, await usageOf(tx, to.projectId), { newFiles: 1 + along.length, addBytes: 0 })
   for (const f of along) {
     if (to.published ? !isReady(f) : f.onlyOpenedBy !== actor.userId || (await isInUse(tx, f))) throw to.published ? notReady() : refuse('opened', 'Others could read what was attached to this already, so it cannot become private.')
   }
   for (const f of [file, ...along]) {
     if (to.published) await forgetVersions(tx, env.objects, f.id, f.currentVersion)
+    // those are rows of the project
+    else await forgetDecided(tx, f.id)
     // a name that is taken there is no reason to leave an attachment behind
     const name = f.id === file.id ? to.name : await freeName(tx, to.projectId, f.name, null)
     await place(tx, f.id, { projectId: to.projectId, folderId: to.folderId, name }, now)
@@ -301,7 +309,7 @@ async function publishAsRequirement(env: PrivateEnv, actor: KnowledgeActor, orgI
       }
       const checked = await checkText(tx, await pageText(tx, file.documentId, true), { person: true, keep: as.keep })
       const now = env.now()
-      const title = Array.from(as.title ?? file.name).slice(0, env.specs.limits.maxTitleChars).join('')
+      const title = Array.from(as.title ?? titleOfPage(file.name)).slice(0, env.specs.limits.maxTitleChars).join('')
       // a deleted one keeps its name, so that it can come back
       const names = new Set((await tx.named('knowledge.private.requirement_names')<{ name: string }>`
         select name from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null`).map((d) => d.name))
@@ -310,7 +318,7 @@ async function publishAsRequirement(env: PrivateEnv, actor: KnowledgeActor, orgI
         kind: 'feature',
         name: nextFreeSpecName(slugifySpecName(title) || 'requirement', (name) => names.has(name)),
         title,
-        markdown: copyOf(replaceRuleIds(checked.text, ids), title),
+        markdown: asRequirement(replaceRuleIds(checked.text, ids), title, file.name),
       })
       await syncFeatureRules(tx, doc.id, now)
       if (as.parentId !== null) await placeNew(tx, projectId, as.parentId.toLowerCase(), [doc.id])
@@ -334,6 +342,7 @@ async function isInUse(tx: OrgTx, file: FileRow): Promise<boolean> {
       or exists (select 1 from demand_sections x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from demands x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from open_point_sides x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
+      or exists (select 1 from spec_meeting_points x where x.org_id = ${tx.orgId} and x.file_id = ${file.id} and x.state in ('asked', 'done'))
       or exists (select 1 from vendor_upgrade_notes x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from vendor_upgrade_findings x where x.org_id = ${tx.orgId} and x.said_file = ${file.id})
       or exists (select 1 from old_spec_files x where x.org_id = ${tx.orgId} and (x.file_id = ${file.id} or x.copy_of = ${file.id}))
@@ -345,6 +354,10 @@ async function isInUse(tx: OrgTx, file: FileRow): Promise<boolean> {
 /** A new file or page of the project goes into the area of who added it, while nobody else has opened it. `mayHave` throws when they can have none there. */
 export async function keepPrivate(env: PrivateEnv, actor: KnowledgeActor, orgId: string, fileId: string, mayHave: (tx: OrgTx, projectId: string) => Promise<void>): Promise<KnowledgeFile> {
   const ownNew = async (tx: OrgTx, lock: boolean): Promise<{ file: FileRow; projectId: string }> => {
+    if (lock) {
+      const { projectId } = await requireFile(tx, fileId)
+      if (projectId !== null) await holdReading(tx, projectId, fileId)
+    }
     const file = await requireFile(tx, fileId, { lock })
     if (file.privateIn !== null) throw refuse('already_private', 'Only you see this already.')
     if (file.attachedTo) throw refuse('attached', 'This was attached to an email. Keep the email private, and it goes with it.')
@@ -400,6 +413,8 @@ export async function privateCopy(env: PrivateEnv, actor: KnowledgeActor, orgId:
       if (file.privateIn !== null) throw refuse('already_private', 'Only you see this already.')
       // SRC-6, SRC-19: who may open it is said by its source, and a file that goes there goes here
       if (file.sourceId !== null || file.isAtSource) throw refuse('limited', 'This comes from a source that says who may open it, so it cannot be copied.')
+      // a copy could be published, and everybody would read what these people alone may open
+      if ((await limitedAmong(tx, [file.id, ...pagesAbove(await placeTree(tx, file.projectId, { leaves: false }), file.folderId)])).size > 0) throw refuse('limited', 'Only some people may open this, so it cannot be copied.')
       if (file.documentId) {
         if (file.status === 'refused' || file.personalData === 'listed') throw notReady()
         const text = await liveText(tx, file.documentId, false)
