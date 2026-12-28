@@ -35,6 +35,7 @@ export const PANEL_PLACES: Readonly<Record<string, PanelPlace>> = {
   'agent-analyze': { tab: 'comments', isFolded: true },
   // Connections
   skill: { tab: 'connections' },
+  'skill-use': { tab: 'connections' },
   'front-matter': { tab: 'connections' },
   'feature-rules': { tab: 'connections' },
   'spec-rule-changes': { tab: 'connections' },
