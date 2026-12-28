@@ -176,6 +176,30 @@ describe('the trace of a case', () => {
     expect(JSON.stringify(all)).not.toContain('Ada')
   })
 
+  test('has the program that a step let run in a sealed box, without what it is and what it said', async () => {
+    await then(0, begins)
+    await then(SECOND, started('read', 'agent'))
+    await then(SECOND, { type: 'code.asked', v: 1, step: 'read', requestKey: 'read/code/1', language: 'python', writtenBy: 'agent', program: 'print("Ada Example")', files: [], sites: [] })
+    await then(5 * SECOND, { type: 'code.ended', v: 1, step: 'read', requestKey: 'read/code/1', result: 'broke_off', limit: 'time', refusal: null, way: 'gvisor', limits: null, times: { waitedMs: 0, startMs: 250, tookMs: 4000 }, exit: null, output: 'Ada Example', errors: '', files: [] })
+    await then(SECOND, finished('read'))
+    await then(SECOND, ends())
+    await follower().sendAll()
+    const all = spans()
+    expect(tree(all)).toEqual([{ 'run refund': [{ 'step read': ['code python'] }] }])
+    const code = all.find(({ name }) => name === 'code python')!
+    expect(lengthMs(code)).toBe(5 * SECOND)
+    expect(said_(code)).toMatchObject({ 'nexgile.code.language': 'python', 'nexgile.step': 'read', 'nexgile.result': 'broke_off', 'error.type': 'time', 'nexgile.code.waited': '0', 'nexgile.code.started': 0.25, 'nexgile.code.took': '4' })
+    expect(JSON.stringify(receiver.got)).not.toContain('Ada')
+    // an administrator has let the traces hold what goes in and out: then the program is what went in
+    const { at } = w.clock
+    await w.t.store.inArea('finance', (tx) => setTraceContent(tx, { from: new Date(at), until: new Date(at + DAY) }))
+    await then(SECOND, { type: 'code.asked', v: 1, step: 'read', requestKey: 'read/code/2', language: 'python', writtenBy: 'agent', program: 'print("Ada Example")', files: [], sites: [] })
+    await then(SECOND, { type: 'code.ended', v: 1, step: 'read', requestKey: 'read/code/2', result: 'done', limit: null, refusal: null, way: 'gvisor', limits: null, times: { waitedMs: 0, startMs: 250, tookMs: 400 }, exit: 0, output: 'Ada Example', errors: '', files: [] })
+    await follower().sendAll()
+    expect(said_(spans().at(-1)!)).toMatchObject({ 'nexgile.input': 'print("Ada Example")', 'nexgile.output': 'Ada Example' })
+    await w.t.store.inArea('finance', (tx) => setTraceContent(tx, null))
+  })
+
   test('is the same when every event is sent alone, by a program that knows nothing of those before', async () => {
     // the same events twice: once with a send after each, and once more in one go
     const each: Sent[] = []

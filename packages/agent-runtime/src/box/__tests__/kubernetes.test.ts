@@ -8,7 +8,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { BoxKeeper } from '../keeper.ts'
 import { KubernetesBoxes } from '../kubernetes.ts'
 import type { OpenBox } from '../maker.ts'
-import { callOf, LIMITS, MadeUpMaker, prints, until } from './made-up-boxes.ts'
+import { callOf, LIMITS, MadeUpMaker, prints, until } from '../testing/index.ts'
 
 const TOKEN = 'made-up-token'
 interface PodSpec {

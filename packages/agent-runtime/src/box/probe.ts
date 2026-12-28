@@ -6,7 +6,7 @@
  * called like gVisor and is none, a Docker Engine that was changed.
  */
 import { z } from 'zod'
-import { BOX_TRIAL_KINDS, type BoxCall, type BoxLimits, type BoxTrial } from './types.ts'
+import { BOX_TRIAL_KINDS, type BoxCall, type BoxLimits, type BoxTrial } from '../contracts/index.ts'
 
 const PROGRAM = String.raw`
 import ctypes, json, os, socket, struct, sys

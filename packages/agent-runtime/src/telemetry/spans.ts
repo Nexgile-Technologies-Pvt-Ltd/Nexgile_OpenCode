@@ -218,6 +218,24 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
         hasOutput: true,
       })
     }
+    case 'code.ended': {
+      const { step, requestKey = '', result, limit, refusal, times } = saidOf<'code.ended'>(end)
+      const asked = await before((event) => isType(event, 'code.asked') && saidOf<'code.asked'>(event).requestKey === requestKey)
+      const language = plain(saidOf<'code.asked'>(asked).language) ?? '_OTHER'
+      const seconds = (ms: number | undefined) => (ms === undefined ? null : ms / 1000)
+      return make({
+        id: ids.part(runId, 'code', requestKey),
+        parent: stepSpan(await stepStart(step)) ?? (await inRun()),
+        name: `code ${language}`,
+        kind: 'client',
+        start: asked,
+        error: limit ?? refusal ?? null,
+        isError: result !== 'done',
+        attributes: { [OUR.codeLanguage]: language, [AI.agent]: end.actor.kind === 'agent' ? plain(end.actor.id) : null, [OUR.calledBy]: calledBy(end), [OUR.step]: plain(step), [OUR.result]: result, [OUR.codeWaited]: seconds(times?.waitedMs), [OUR.codeStarted]: seconds(times?.startMs), [OUR.codeTook]: seconds(times?.tookMs) },
+        inputOf: asked,
+        hasOutput: true,
+      })
+    }
     case 'approval.decided': {
       const { approvalId = '', requestKey = '', result } = saidOf<'approval.decided'>(end)
       const start = await before((event) => isType(event, 'approval.asked') && saidOf<'approval.asked'>(event).approvalId === approvalId)

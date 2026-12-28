@@ -158,12 +158,12 @@ export async function placesOfReceipts(tx: AreaTx, runId: string, receipts: read
   )
 }
 
-/** The steps that decided by a rule or used a memory, are over, and rest on none of these observations. */
+/** The steps that decided by a rule, used a memory or ran a program, are over, and rest on none of these observations. */
 export async function rulesWithout(tx: AreaTx, runId: string, observationIds: readonly string[]): Promise<Set<string>> {
   const rows = await sqlOf(tx)<{ step: string }>`
     select r.details->>'step' as step
     from run_events r join run_events f on f.area_id = r.area_id and f.run_id = r.run_id and f.type = 'step.finished' and f.details->>'step' = r.details->>'step'
-    where r.area_id = ${tx.area} and r.run_id = ${runId} and r.type in ('rule.decided', 'memory.used')
+    where r.area_id = ${tx.area} and r.run_id = ${runId} and r.type in ('rule.decided', 'memory.used', 'code.asked')
     group by r.details->>'step'
     having not bool_or(case when f.details->'observationIds' is not null then exists (
       select from jsonb_array_elements_text(f.details->'observationIds') one where jsonb_exists((select ${namesOf(observationIds)}::text::jsonb), one)) end)`

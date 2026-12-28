@@ -118,6 +118,24 @@ describe('what happened', () => {
   })
 })
 
+test('programs in sealed boxes are counted by their language, how they ended, and how long they took', async () => {
+  const limits = { seconds: 60, memory: 1, processes: 1, disk: 1, output: 1, files: 1 }
+  const program = async (requestKey: string, language: 'python' | 'javascript', ended: Partial<Extract<RunEvent, { type: 'code.ended' }>>) => {
+    await then(0, { type: 'code.asked', v: 1, step: 'add-up', requestKey, language, writtenBy: 'agent', program: 'print("Ada Example")', files: [], sites: [] })
+    await then(5000, { type: 'code.ended', v: 1, step: 'add-up', requestKey, result: 'done', limit: null, refusal: null, way: 'gvisor', limits, times: { waitedMs: 1000, startMs: 250, tookMs: 2000 }, exit: 0, output: 'Ada Example', errors: '', files: [], ...ended })
+  }
+  await program('one', 'python', {})
+  await program('two', 'python', { result: 'broke_off', limit: 'time', exit: null, times: { waitedMs: 0, startMs: 250, tookMs: 60_000 } })
+  await program('three', 'javascript', { result: 'refused', refusal: 'not_allowed', way: null, limits: null, times: null, exit: null })
+  await counter().sendAll()
+  await sender().sendOnce()
+  const [python, javascript] = ['python', 'javascript'].map((language) => ({ area: 'finance', package: 'refunds', 'code.language': language }))
+  expect(values('nexgile.code.calls')).toEqual(expect.arrayContaining([[{ ...python, result: 'done' }, 1], [{ ...python, result: 'broke_off', 'error.type': 'time' }, 1], [{ ...javascript, result: 'refused', 'error.type': 'not_allowed' }, 1]]))
+  expect(values('nexgile.code.duration')).toEqual([[python, 62]])
+  expect(values('nexgile.code.start.duration')).toEqual([[python, 1.5]])
+  expect(JSON.stringify(receiver.got)).not.toContain('Ada')
+})
+
 describe('how things stand', () => {
   test('is read when it is sent: open runs, what waits and for how long, unknown results, troubles, late schedules and the watch', async () => {
     const now = w.clock.now()

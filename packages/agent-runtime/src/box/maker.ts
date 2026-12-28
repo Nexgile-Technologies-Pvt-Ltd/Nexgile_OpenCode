@@ -1,5 +1,5 @@
 /** What makes the containers: a Docker Engine or a Kubernetes cluster. The keeper of the boxes needs no more of it than this. */
-import type { BoxLimits, BoxWay } from './types.ts'
+import type { BoxLimits, BoxWay } from '../contracts/index.ts'
 
 /** Why no box can be made here, in words for whoever installed it. */
 export class NoBox extends Error {

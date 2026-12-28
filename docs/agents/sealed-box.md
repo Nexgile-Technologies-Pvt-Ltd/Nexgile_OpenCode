@@ -54,6 +54,26 @@ The image has these packages for Python, each with its number and the digest of 
 
 At each start and once a day, the service lets a program of ours try to get out: to the internet, to where a cloud machine asks for its rights, to the socket of Docker, to other processes, to rights that it does not have. When only one of these ways is open, no code runs, and the service says which one it was. So a cluster whose network does not keep its rules, or a runtime that is only called gVisor, is found before it does harm.
 
+## Allow it in an area
+
+Code runs in an area only when three things are so. Whatever is missing, a program is refused with the reason, and never runs without a box.
+
+1. The settings of the Runtime name the service ([install it](#install-it)).
+2. The settings of the area turn the part on: `features: [sealed_box]` ([runtime.md](runtime.md#new-parts-of-an-area)).
+3. An administrator of the area has allowed it, with a reason: `PUT /api/v1/areas/<area>/box` with `{ "isOn": true, "reason": "For the sums of the month" }`. A key cannot do it. Nobody has allowed it at the beginning.
+
+Who allowed it, who forbade it again, when and why stands in the record of the area (`code.turned_on`, `code.turned_off`). Forbidding it holds from the next program on; one that is at work comes to its end. `GET /api/v1/areas/<area>/box` says to administrators, operators and auditors whether code may run, how strong the walls are, what the trial from the inside found, how many boxes are at work, and how many programs of the area came to a limit today.
+
+## A program in a run
+
+A program that a run needs has the same protection as an action, although it changes nothing outside:
+
+- **A stop** holds it. A [stop](stops.md) of the run, the workflow, the agent, the release or the area lets no new program begin, and the run goes on by itself when the stop is taken away. One that ends the run takes the box away at once.
+- **The rules for content** ([content-checks.md](content-checks.md)) look at everything that it prints and writes, as at every text from outside. When a program may reach a site, they also look at its text and its files before it begins, because it could send them out. What a rule hides has a sign in its place. A picture or another file that is no text goes through, and the record says that nobody has looked into it.
+- **The record** has the whole program, the names, sizes and digests of its files, how it ended, and what it printed. Who may not see personal data sees only that it ran and how it ended.
+- **After a stop in the middle** of the Runtime the run goes on: a program whose end is written down does not run again, and one whose answer was lost runs once more in a new box.
+- **When all boxes are at work**, it waits for one, at most for an hour. When the service does not answer, it waits for five minutes. Then it is refused. When its box breaks, it gets another one, three times.
+
 ## Install it
 
 The service is the program of the Runtime with another command, `boxes serve`, and has settings of its own. It has no database and knows neither areas nor cases. Give it a machine or a pod of its own: whoever reaches a Docker Engine is an administrator of its machine, and the Runtime must not be that.

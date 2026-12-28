@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { frameOf } from '../frames.ts'
 import { BoxKeeper, type KeeperOptions } from '../keeper.ts'
-import type { BoxCall, BoxEnd } from '../types.ts'
-import { type Behave, callOf, LIMITS, MadeUpMaker, prints, until } from './made-up-boxes.ts'
+import type { BoxCall, BoxEnd } from '../../contracts/boxes.ts'
+import { type Behave, callOf, LIMITS, MadeUpMaker, prints, until } from '../testing/index.ts'
 
 const keepers: BoxKeeper[] = []
 afterEach(() => Promise.all(keepers.splice(0).map((keeper) => keeper.stop())))

@@ -5,7 +5,7 @@
  *
  * To try another one, add it here.
  */
-import type { BoxLanguage, BoxLimit, BoxLimits } from '../../../packages/agent-runtime/src/box/types.ts'
+import type { BoxLanguage, BoxLimit, BoxLimits } from '../../../packages/agent-runtime/src/contracts/index.ts'
 
 const MB = 1024 * 1024
 

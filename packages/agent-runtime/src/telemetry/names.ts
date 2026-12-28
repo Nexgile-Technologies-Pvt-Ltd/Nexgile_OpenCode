@@ -47,6 +47,11 @@ export const OUR = {
   step: 'nexgile.step',
   stepKind: 'nexgile.step.kind',
   toolKind: 'nexgile.tool.kind',
+  /** Of a program in a sealed box. The three times are seconds: for a free box, until its first line, and of the program itself. */
+  codeLanguage: 'nexgile.code.language',
+  codeWaited: 'nexgile.code.waited',
+  codeStarted: 'nexgile.code.started',
+  codeTook: 'nexgile.code.took',
   /** The agent that asked, for what an agent does as its helper. */
   calledBy: 'nexgile.agent.called_by',
   /** Of the time of a tool, how many seconds it waited for a person. */
@@ -71,6 +76,11 @@ export const NUMBERS = {
   /** From the request to the answer, without the wait for a person. */
   toolDuration: 'nexgile.tool.duration',
   refusals: 'nexgile.tool.refusals',
+  codeCalls: 'nexgile.code.calls',
+  /** Of the program itself. */
+  codeDuration: 'nexgile.code.duration',
+  /** From the call to the first line of the program. */
+  codeStart: 'nexgile.code.start.duration',
   approvals: 'nexgile.approvals.ended',
   approvalDuration: 'nexgile.approval.duration',
   modelCalls: 'nexgile.model.calls',
@@ -95,10 +105,11 @@ export const NUMBERS = {
 /** Labels that only numbers have. */
 export const LABELS = { state: 'nexgile.state', code: 'nexgile.code', receiver: 'nexgile.receiver', tokenType: 'gen_ai.token.type' } as const
 
-const [ofWork, ofTool, ofModel] = [
+const [ofWork, ofTool, ofModel, ofCode] = [
   [OUR.package, OUR.workflow],
   [OUR.package, AI.tool, OUR.toolKind],
   [OUR.package, AI.provider, AI.requestModel],
+  [OUR.package, OUR.codeLanguage],
 ]
 
 /** Which attributes a number may have. Charts and alerts of `infra/observability` are checked against this. */
@@ -109,6 +120,9 @@ export const ATTRIBUTES_OF: Readonly<Record<(typeof NUMBERS)[keyof typeof NUMBER
   [NUMBERS.toolCalls]: [OUR.area, ...ofTool, OUR.result],
   [NUMBERS.toolDuration]: [OUR.area, ...ofTool],
   [NUMBERS.refusals]: [OUR.area, ...ofTool, LABELS.code],
+  [NUMBERS.codeCalls]: [OUR.area, ...ofCode, OUR.result, ERROR_TYPE],
+  [NUMBERS.codeDuration]: [OUR.area, ...ofCode],
+  [NUMBERS.codeStart]: [OUR.area, ...ofCode],
   [NUMBERS.approvals]: [OUR.area, OUR.package, OUR.result],
   [NUMBERS.approvalDuration]: [OUR.area, OUR.package],
   [NUMBERS.modelCalls]: [OUR.area, ...ofModel, ERROR_TYPE],
@@ -129,7 +143,7 @@ export const ATTRIBUTES_OF: Readonly<Record<(typeof NUMBERS)[keyof typeof NUMBER
   [NUMBERS.unsentAge]: [LABELS.receiver],
 }
 
-const COUNTED: ReadonlySet<string> = new Set([NUMBERS.runsFinished, NUMBERS.stepsFinished, NUMBERS.toolCalls, NUMBERS.refusals, NUMBERS.approvals, NUMBERS.modelCalls, NUMBERS.modelTokens, NUMBERS.modelCost])
+const COUNTED: ReadonlySet<string> = new Set([NUMBERS.runsFinished, NUMBERS.stepsFinished, NUMBERS.toolCalls, NUMBERS.refusals, NUMBERS.codeCalls, NUMBERS.approvals, NUMBERS.modelCalls, NUMBERS.modelTokens, NUMBERS.modelCost])
 
 /** The name that Prometheus gives a number or an attribute that comes to it over OpenTelemetry. A duration has `_bucket`, `_count` and `_sum` behind it. */
 export const inPrometheus = (name: string): string => `${name.replaceAll('.', '_')}${isInSeconds(name) ? '_seconds' : ''}${COUNTED.has(name) ? '_total' : ''}`

@@ -15,6 +15,8 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'helper.asked', v: 1, step: 'check-order/clerk/1', helper: 'clerk', input: { customer: 'Ada Example', note: 'Has asked twice.' }, handsOver: ['customer'] },
   { type: 'rule.decided', v: 1, step: 'decide', rule: 'refund-allowed', by: 'table', row: 'over-250', person: null, input: { customer: 'Ada Example', amount: '300.00' }, output: { allowed: true, letter: 'Dear Ada Example' } },
   { type: 'memory.used', v: 1, step: 'decide', does: 'recall', memory: 'memory-1', entries: ['3.1'], refused: null, input: { words: 'the parcels of Ada Example' }, output: { texts: ['Ada Example wants no parcels on Mondays.'] } },
+  { type: 'code.asked', v: 1, step: 'add-up', requestKey: 'add-up', language: 'python', writtenBy: 'agent', program: "print('Ada Example')", files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }], sites: ['prices.acme.test'] },
+  { type: 'code.ended', v: 1, step: 'add-up', requestKey: 'add-up', result: 'broke_off', limit: 'time', refusal: null, way: 'gvisor', limits: { seconds: 60, memory: 536_870_912, processes: 64, disk: 104_857_600, output: 1_048_576, files: 100 }, times: { waitedMs: 0, startMs: 240, tookMs: 60_000 }, exit: null, output: 'Ada Example', errors: 'Ada Example is missing', files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }] },
   {
     type: 'sources.compared', v: 1, step: 'decide', result: 'decided', person: 'person-4',
     sources: [

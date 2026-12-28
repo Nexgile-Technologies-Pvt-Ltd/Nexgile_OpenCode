@@ -4,7 +4,7 @@ import { frameOf } from '../frames.ts'
 import { BoxKeeper } from '../keeper.ts'
 import { RemoteBoxes } from '../remote.ts'
 import { FRAMES, serveBoxes } from '../service.ts'
-import { callOf, LIMITS, MadeUpMaker, prints, until } from './made-up-boxes.ts'
+import { callOf, LIMITS, MadeUpMaker, prints, until } from '../testing/index.ts'
 
 const KEY = 'made-up-key-of-a-test-0123456789abcdef'
 const open: Array<() => unknown> = []

@@ -1,7 +1,7 @@
 /** Boxes that are none: they speak as the first program of a box does, and do what the test says. */
 import { FrameReader, frameOf } from '../frames.ts'
 import { type BoxMaker, NoBox, type OpenBox } from '../maker.ts'
-import type { BoxCall, BoxLimits, BoxWay } from '../types.ts'
+import type { BoxCall, BoxLimits, BoxWay } from '../../contracts/boxes.ts'
 
 export const LIMITS: BoxLimits = { seconds: 1, memory: 1e8, processes: 8, disk: 1_000_000, output: 1000, files: 3 }
 export const callOf = (program: string, more: Partial<BoxCall> = {}): BoxCall => ({ language: 'python', program, files: [], sites: [], limits: LIMITS, writtenBy: 'people', ...more })

@@ -9,7 +9,7 @@
  */
 
 import { z } from 'zod'
-import { type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
+import { BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
 import { LEFT_OUT } from '../contracts/documents.ts'
 import { CONTENT_GAPS, CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES } from '../contracts/content.ts'
 
@@ -54,6 +54,11 @@ const document = z.strictObject({
   why: z.enum(LEFT_OUT).nullable(),
   approval: z.strictObject({ owner: name, until: z.iso.date(), holdsFor: z.record(name, z.array(name).max(100)) }).nullable(),
 })
+/** A program has at most 256 KB (`MOST_PROGRAM`), and what it prints as much as the service of the boxes allows: 64 MB at most. */
+const program = z.string().max(300_000)
+const printed = z.string().max(70_000_000)
+const codeFiles = z.array(z.strictObject({ name, bytes: count, digest: name })).max(10_000)
+const milliseconds = z.number().min(0)
 const decision = z.strictObject({
   person: name,
   answer: z.enum(['yes', 'no']),
@@ -138,6 +143,37 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       sources: personal(z.array(z.strictObject({ key: name, version: name, title: words, address: words.nullable(), changedAt: time.nullable(), owner: name, until: z.iso.date().nullable(), holdsFor: z.record(name, z.array(name).max(100)) })).max(1_000)),
       fields: personal(z.array(z.strictObject({ field: name, value: json, said: z.array(z.strictObject({ source: name, value: json, quote: words, stands: z.enum(['holds', 'wider', 'other_is_right', 'open']) })).max(1_000) })).max(1_000)),
       notUsed: personal(z.array(z.strictObject({ title: words, address: words, version: name, changedAt: time.nullable(), why: z.enum(LEFT_OUT) })).max(1_000)),
+    }),
+  },
+  'code.asked': {
+    1: z.strictObject({
+      type: z.literal('code.asked'),
+      v: v1,
+      step: name,
+      requestKey: name,
+      language: z.enum(BOX_LANGUAGES),
+      writtenBy: z.enum(['people', 'agent']),
+      program: personal(program),
+      files: personal(codeFiles),
+      sites: z.array(name).max(100),
+    }),
+  },
+  'code.ended': {
+    1: z.strictObject({
+      type: z.literal('code.ended'),
+      v: v1,
+      step: name,
+      requestKey: name,
+      result: z.enum(['done', 'failed', 'broke_off', 'lost', 'refused']),
+      limit: z.enum(BOX_LIMITS).nullable(),
+      refusal: z.enum(CODE_REFUSALS).nullable(),
+      way: z.enum(BOX_WAYS).nullable(),
+      limits: z.strictObject({ seconds: count, memory: count, processes: count, disk: count, output: count, files: count }).nullable(),
+      times: z.strictObject({ waitedMs: milliseconds, startMs: milliseconds, tookMs: milliseconds }).nullable(),
+      exit: z.int().nullable(),
+      output: personal(printed),
+      errors: personal(printed),
+      files: personal(codeFiles),
     }),
   },
   'model.called': {

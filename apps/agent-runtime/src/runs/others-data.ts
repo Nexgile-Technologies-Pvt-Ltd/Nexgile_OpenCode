@@ -86,6 +86,9 @@ export async function othersDataOf(runtime: Runtime, area: string, runId: string
         case 'rule.decided':
         // what an agent wanted to keep can hold what it has read
         case 'memory.used':
+        // and so can a program with its files, and what it says about them
+        case 'code.asked':
+        case 'code.ended':
           return isAll(number) || !free.has(event.step)
         // the documents that the person may read, and what they say
         case 'sources.compared':

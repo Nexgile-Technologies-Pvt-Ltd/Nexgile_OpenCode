@@ -2003,6 +2003,101 @@ export interface ApiRoutes {
     }
     answer: null
   }
+  /** The sealed boxes in which code runs: whether an administrator has allowed it in this area, what a program in a box can do, how strong its walls are, and how many boxes are at work. */
+  'box.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      switch: {
+        isOn: boolean
+        reason: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      service: "there" | "none" | "silent"
+      state: {
+        way: "gvisor" | "container" | null
+        why: string | null
+        limits: {
+          seconds: number
+          memory: number
+          processes: number
+          disk: number
+          output: number
+          files: number
+        }
+        atWork: number
+        most: number
+        waiting: number
+        startMs: number | null
+        trials: Array<{
+          about: "network" | "files" | "secrets" | "rights"
+          what: string
+          refused: boolean
+        }>
+        triedAt: string | null
+      } | null
+      brokenOff: Array<{
+        limit: "time" | "memory" | "processes" | "disk" | "output" | "files"
+        times: number
+      }>
+    }
+  }
+  /** Allows that code of packages and agents runs in this area, or forbids it again. It holds from the next program on; one that is at work comes to its end. Who did it and why stands in the record of the area. */
+  'box.set': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      isOn: boolean
+      reason: string
+    }
+    answer: {
+      switch: {
+        isOn: boolean
+        reason: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      service: "there" | "none" | "silent"
+      state: {
+        way: "gvisor" | "container" | null
+        why: string | null
+        limits: {
+          seconds: number
+          memory: number
+          processes: number
+          disk: number
+          output: number
+          files: number
+        }
+        atWork: number
+        most: number
+        waiting: number
+        startMs: number | null
+        trials: Array<{
+          about: "network" | "files" | "secrets" | "rights"
+          what: string
+          refused: boolean
+        }>
+        triedAt: string | null
+      } | null
+      brokenOff: Array<{
+        limit: "time" | "memory" | "processes" | "disk" | "output" | "files"
+        times: number
+      }>
+    }
+  }
   /** The reads and actions whose tool is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new tool. */
   'tools.list_changes': {
     params: {
@@ -4578,6 +4673,8 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'memory.correct': { method: 'PUT', path: '/api/v1/areas/{area}/memory/{memory}/entries/{number}', roles: ['operator'] },
   'memory.delete_entry': { method: 'POST', path: '/api/v1/areas/{area}/memory/{memory}/entries/{number}/delete', roles: ['operator'] },
   'memory.delete': { method: 'POST', path: '/api/v1/areas/{area}/memory/{memory}/delete', roles: ['operator'] },
+  'box.get': { method: 'GET', path: '/api/v1/areas/{area}/box', roles: ['administrator', 'operator', 'auditor'] },
+  'box.set': { method: 'PUT', path: '/api/v1/areas/{area}/box', roles: ['administrator'] },
   'tools.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes', roles: ['*'] },
   'tools.get_change': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}', roles: ['*'] },
   'tools.confirm_change': { method: 'POST', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },

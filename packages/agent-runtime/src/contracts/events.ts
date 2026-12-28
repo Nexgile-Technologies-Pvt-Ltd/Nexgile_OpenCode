@@ -1,3 +1,4 @@
+import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } from './boxes.ts'
 import type { ApprovalDecision } from './approvals.ts'
 import type { ContentFinding, ContentGap, ContentMark, ContentPlace } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
@@ -20,6 +21,8 @@ export type RunEvent =
   | RuleDecided
   | MemoryUsed
   | SourcesCompared
+  | CodeAsked
+  | CodeEnded
   | ModelCalled
   | ActionAsked
   | ActionDone
@@ -189,6 +192,52 @@ interface SourcesCompared {
     }>
   }>
   notUsed: Array<Pick<SourceDocument, 'title' | 'address' | 'version' | 'changedAt'> & { why: LeftOut }>
+}
+
+/** A file that goes into a sealed box or comes out of it. The digest tells whether a file is the same one, and lets nobody guess what is in it: it goes with the personal data. */
+export interface CodeFile {
+  name: string
+  bytes: number
+  digest: string
+}
+
+/** A program is to run in a sealed box (SBX-1). Exactly one `code.ended` with the same `requestKey` follows. */
+interface CodeAsked {
+  type: 'code.asked'
+  v: 1
+  step: string
+  requestKey: string
+  language: BoxLanguage
+  /** `people`: it stands in the package, and somebody has read it. `agent`: a model wrote it just now. */
+  writtenBy: 'people' | 'agent'
+  /** The whole text. A model writes what it has read into it, so it is personal data of the case. */
+  program: string
+  files: CodeFile[]
+  /** The hosts that it may reach. Empty: no network at all. */
+  sites: string[]
+}
+
+interface CodeEnded {
+  type: 'code.ended'
+  v: 1
+  step: string
+  requestKey: string
+  /** `failed`: it ended with an error of its own. `broke_off`: it came to a limit. `lost`: the box died. `refused`: nothing ran. */
+  result: 'done' | 'failed' | 'broke_off' | 'lost' | 'refused'
+  /** The one that it came to, or null. */
+  limit: BoxLimit | null
+  /** Why it was refused, or null. */
+  refusal: CodeRefusal | null
+  /** In what kind of box it ran, or null. */
+  way: BoxWay | null
+  /** What it had at most, or null when nothing ran. */
+  limits: BoxLimits | null
+  times: BoxTimes | null
+  /** The number with which it ended; 0 is no error. Null: it did not end by itself. */
+  exit: number | null
+  output: string
+  errors: string
+  files: CodeFile[]
 }
 
 interface ModelCalled {
@@ -467,6 +516,8 @@ export const RUN_EVENTS = {
   'rule.decided': [1],
   'memory.used': [1],
   'sources.compared': [1],
+  'code.asked': [1],
+  'code.ended': [1],
   'model.called': [1],
   'action.asked': [1],
   'action.done': [1, 2, 3],

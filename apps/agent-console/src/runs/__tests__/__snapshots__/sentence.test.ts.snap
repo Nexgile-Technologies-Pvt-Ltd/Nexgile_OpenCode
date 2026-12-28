@@ -160,6 +160,108 @@ exports[`every event has a sentence in every language en 1`] = `
     With: text Ada Example wants letters on paper."
 ,
   
+"code.asked: The program of the step “add-up” is to run in a sealed box.
+    (waiting)
+    Program: print("Ada Example")"
+,
+  
+"code.asked: The agent “Letter reader” wrote a program and asked to run it in a sealed box.
+    (waiting)
+    Program: print("Ada Example")
+    Files: Ada Example.csv
+    Sites that it may reach: prices.acme.test"
+,
+  
+"code.ended: The program ended.
+    (good)
+    Result: Ada Example
+    Files that it wrote: Ada Example.csv
+    It took: 1.3 s"
+,
+  
+"code.ended: The program ended with an error of its own.
+    (bad)
+    Result: Ada Example
+    Errors: Ada Example is missing
+    It took: 1.3 s"
+,
+  
+"code.ended: The box broke before the program was done, so there is no result.
+    (bad)"
+,
+  
+"code.ended: The program was broken off: it took too long.
+    (bad)
+    Result: Ada Example
+    It took: 1.3 s"
+,
+  
+"code.ended: The program was broken off: it needed more memory than it may have.
+    (bad)
+    Result: Ada Example
+    It took: 1.3 s"
+,
+  
+"code.ended: The program was broken off: it began too many processes.
+    (bad)
+    Result: Ada Example
+    It took: 1.3 s"
+,
+  
+"code.ended: The program was broken off: it wrote more than it may.
+    (bad)
+    Result: Ada Example
+    It took: 1.3 s"
+,
+  
+"code.ended: The program was broken off: it printed more than it may.
+    (bad)
+    Result: Ada Example
+    It took: 1.3 s"
+,
+  
+"code.ended: The program was broken off: it wrote too many files.
+    (bad)
+    Result: Ada Example
+    It took: 1.3 s"
+,
+  
+"code.ended: The program did not run: this area has no sealed boxes.
+    (bad)"
+,
+  
+"code.ended: The program did not run: no administrator has allowed code in this area.
+    (bad)"
+,
+  
+"code.ended: The program did not run: a check of the content did not let it through.
+    (bad)"
+,
+  
+"code.ended: The program did not run: the time of the run was over.
+    (bad)"
+,
+  
+"code.ended: The program did not run: there was no box in which it could run.
+    (bad)"
+,
+  
+"code.ended: The program did not run: the boxes of this server are not strong enough for code that an agent has written.
+    (bad)"
+,
+  
+"code.ended: The program did not run: no box became free in time.
+    (bad)"
+,
+  
+"code.ended: The program did not run: it asked for more than the server allows.
+    (bad)"
+,
+  
+"code.ended: The program did not run: the service of the boxes did not take the call.
+    (bad)"
+,
+  
 "sources.compared: The approved sources were compared, and they say clearly what holds.
     (plain)
     What holds: days 14
@@ -789,6 +891,108 @@ exports[`every event has a sentence in every language de 1`] = `
 "memory.used: „Letter reader“ wollte etwas für spätere Fälle behalten, und nichts wurde behalten: jemand hatte den Eintrag 3.1 inzwischen geändert.
     (plain)
     Mit: text Ada Example wants letters on paper."
+,
+  
+"code.asked: Das Programm des Schritts „add-up“ soll in einer abgeschlossenen Box laufen.
+    (waiting)
+    Programm: print("Ada Example")"
+,
+  
+"code.asked: Der Agent „Letter reader“ hat ein Programm geschrieben und will es in einer abgeschlossenen Box laufen lassen.
+    (waiting)
+    Programm: print("Ada Example")
+    Dateien: Ada Example.csv
+    Seiten, die es erreichen darf: prices.acme.test"
+,
+  
+"code.ended: Das Programm ist fertig.
+    (good)
+    Ergebnis: Ada Example
+    Dateien, die es geschrieben hat: Ada Example.csv
+    Es dauerte: 1,3 s"
+,
+  
+"code.ended: Das Programm endete mit einem eigenen Fehler.
+    (bad)
+    Ergebnis: Ada Example
+    Fehler: Ada Example is missing
+    Es dauerte: 1,3 s"
+,
+  
+"code.ended: Die Box ging kaputt, bevor das Programm fertig war. Es gibt kein Ergebnis.
+    (bad)"
+,
+  
+"code.ended: Das Programm wurde abgebrochen: es hat zu lange gedauert.
+    (bad)
+    Ergebnis: Ada Example
+    Es dauerte: 1,3 s"
+,
+  
+"code.ended: Das Programm wurde abgebrochen: es hat mehr Speicher gebraucht, als es haben darf.
+    (bad)
+    Ergebnis: Ada Example
+    Es dauerte: 1,3 s"
+,
+  
+"code.ended: Das Programm wurde abgebrochen: es hat zu viele Prozesse gestartet.
+    (bad)
+    Ergebnis: Ada Example
+    Es dauerte: 1,3 s"
+,
+  
+"code.ended: Das Programm wurde abgebrochen: es hat mehr geschrieben, als es darf.
+    (bad)
+    Ergebnis: Ada Example
+    Es dauerte: 1,3 s"
+,
+  
+"code.ended: Das Programm wurde abgebrochen: es hat mehr ausgegeben, als es darf.
+    (bad)
+    Ergebnis: Ada Example
+    Es dauerte: 1,3 s"
+,
+  
+"code.ended: Das Programm wurde abgebrochen: es hat zu viele Dateien geschrieben.
+    (bad)
+    Ergebnis: Ada Example
+    Es dauerte: 1,3 s"
+,
+  
+"code.ended: Das Programm lief nicht: dieser Bereich hat keine abgeschlossenen Boxen.
+    (bad)"
+,
+  
+"code.ended: Das Programm lief nicht: niemand mit der Rolle Administrator hat Code in diesem Bereich erlaubt.
+    (bad)"
+,
+  
+"code.ended: Das Programm lief nicht: eine Prüfung des Inhalts hat es nicht durchgelassen.
+    (bad)"
+,
+  
+"code.ended: Das Programm lief nicht: die Zeit des Laufs war vorbei.
+    (bad)"
+,
+  
+"code.ended: Das Programm lief nicht: es gab keine Box, in der es laufen konnte.
+    (bad)"
+,
+  
+"code.ended: Das Programm lief nicht: die Boxen dieses Servers sind nicht stark genug für Code, den ein Agent geschrieben hat.
+    (bad)"
+,
+  
+"code.ended: Das Programm lief nicht: keine Box wurde rechtzeitig frei.
+    (bad)"
+,
+  
+"code.ended: Das Programm lief nicht: es hat mehr verlangt, als der Server erlaubt.
+    (bad)"
+,
+  
+"code.ended: Das Programm lief nicht: der Dienst der Boxen hat den Aufruf nicht angenommen.
+    (bad)"
 ,
   
 "sources.compared: Die freigegebenen Quellen wurden verglichen, und sie sagen klar, was gilt.

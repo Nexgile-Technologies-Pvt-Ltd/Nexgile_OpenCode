@@ -101,6 +101,22 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       const text = event.result === 'decided' && event.person !== null ? sentence('runs.story.sourcesByPerson', { who: words.person(event.person) }) : sentence(texts[event.result])
       return say(event.result === 'conflict' ? 'waiting' : event.result === 'not_known' ? 'bad' : 'plain', text, ...sourceFacts(event, words))
     }
+    case 'code.asked': {
+      const agent = 'id' in actor ? words.agent(actor.id) : ''
+      const text = event.writtenBy === 'agent' ? sentence('runs.story.codeAskedByAgent', { agent }) : sentence('runs.story.codeAsked', { step: words.step(event.step) })
+      return say('waiting', text, fact('runs.fact.program', event.program), filesFact('runs.fact.files', event.files, words), fact('runs.fact.sites', event.sites.length > 0 ? event.sites : null))
+    }
+    case 'code.ended': {
+      const said = [fact('runs.fact.output', event.output), fact('runs.fact.errors', event.errors), filesFact('runs.fact.newFiles', event.files, words), fact('runs.fact.took', event.times === null ? null : words.t('runs.code.seconds', { seconds: Math.round(event.times.tookMs / 100) / 10 }))]
+      switch (event.result) {
+        case 'done': return say('good', sentence('runs.story.codeDone'), ...said)
+        case 'failed': return say('bad', sentence('runs.story.codeFailed'), ...said)
+        case 'broke_off': return say('bad', sentence('runs.story.codeBrokeOff', { why: words.t(`runs.code.limit.${event.limit ?? 'time'}`) }), ...said)
+        case 'lost': return say('bad', sentence('runs.story.codeLost'))
+        case 'refused': return say('bad', sentence('runs.story.codeRefused', { why: words.t(`runs.code.refusal.${event.refusal ?? 'no_box'}`) }))
+      }
+      return missing(event)
+    }
     case 'model.called': {
       const model = event.model ? event.model.model : words.t('runs.story.modelRole', { role: words.quoted(event.role) })
       return event.failure === null ? say('plain', sentence('runs.story.modelAnswered', { model })) : say('bad', sentence('runs.story.modelFailed', { model, code: event.failure }))
@@ -206,6 +222,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
 function missing(event: never): never {
   throw new Error(`There is no sentence for ${JSON.stringify(event)}`)
 }
+
+const filesFact = (label: TextKey, files: ReadonlyArray<{ name: string }>, words: Words): Fact | null => words.fact(label, files.length === 0 ? null : files.map(({ name }) => name))
 
 const bound = (words: Words) => ({ fact: words.fact.bind(words), facts: words.facts.bind(words), sentence: words.sentence.bind(words) })
 

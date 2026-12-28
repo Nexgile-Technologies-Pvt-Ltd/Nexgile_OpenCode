@@ -2,13 +2,12 @@
  * Looks after the boxes of one machine or one cluster (SBX-1): some wait warm, so many are at work at the same time, and the others stand in
  * a line. It runs nothing before its own trial from the inside has found every way out closed (`probe.ts`), and tries that again each day.
  */
-import type { Clock } from '../contracts/index.ts'
+import type { Boxes, BoxCall, BoxEnd, BoxLimits, BoxState, BoxTimes, BoxTrial, Clock } from '../contracts/index.ts'
 import { type BoxMaker, NoBox } from './maker.ts'
 import { whyNoName } from './names.ts'
 import { type ProbePlace, PROBE_PLACES, probeAnswer, probeCall } from './probe.ts'
 import { BoxSession, GRACE_MS, type SessionEnd } from './session.ts'
 import { SITE, type SitesOptions } from './sites.ts'
-import type { Boxes, BoxCall, BoxEnd, BoxLimits, BoxState, BoxTimes, BoxTrial } from './types.ts'
 
 export interface KeeperOptions {
   maker: BoxMaker

@@ -1,6 +1,6 @@
 /** Every event has its sentence in every language, and the sentence never holds a value of the case. */
 import { describe, expect, test } from 'bun:test'
-import type { Actor, ContentGapKind, ContentKind, ContentMarkKind, ContentPlace, LeftOut, Refusal, RunEvent, RunEventType } from '@nexgile/agent-runtime/contracts'
+import type { Actor, BoxLimit, CodeRefusal, ContentGapKind, ContentKind, ContentMarkKind, ContentPlace, LeftOut, Refusal, RunEvent, RunEventType } from '@nexgile/agent-runtime/contracts'
 import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/index.ts'
 import { sentenceOf } from '../sentence.ts'
 import { NO_NAMES } from '../types.ts'
@@ -11,7 +11,7 @@ import { NAMES, views, wordsFor } from './made-up.ts'
 type EventName = { [T in RunEventType]: `${T} v${Extract<RunEvent, { type: T }>['v']}` }[RunEventType]
 const all = <K extends string>(names: Record<K, true>): K[] => Object.keys(names) as K[]
 const EVENT_NAMES = all<EventName>({
-  'run.started v1': true, 'step.started v1': true, 'step.finished v1': true, 'step.finished v2': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'memory.used v1': true, 'sources.compared v1': true, 'model.called v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.refused v1': true, 'action.refused v2': true,
+  'run.started v1': true, 'step.started v1': true, 'step.finished v1': true, 'step.finished v2': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'memory.used v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'model.called v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.refused v1': true, 'action.refused v2': true,
   'action.failed v1': true, 'action.failed v2': true, 'action.unknown v1': true, 'action.unknown v2': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.asked v2': true, 'approval.asked v3': true, 'approval.said v1': true, 'approval.decided v1': true, 'approval.decided v2': true, 'question.asked v1': true, 'question.answered v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true, 'run.finished v2': true,
 })
 const REFUSALS = all<Refusal>({ stopped: true, cannot_undo: true, not_valid: true, not_named: true, no_access: true, not_approved: true, outdated: true, bad_input: true, content: true, not_allowed: true, not_the_writer: true, key_reused: true, approval_refused: true, data_changed: true, over_limit: true, unavailable: true })
@@ -52,6 +52,11 @@ const compared = (result: string, person: string | null = null): RunEvent => ({
   ],
   notUsed: LEFT_OUT.map((why) => ({ title: 'An old letter to Ada Example', address: 'https://acme.test/old', version: '1.0', changedAt: null, why })),
 }) as RunEvent
+const letterReader: Actor = { kind: 'agent', id: 'letter-reader' }
+const program = (more: object): RunEvent => ({ type: 'code.asked', v: 1, step: 'add-up', requestKey: 'add-up', language: 'python', writtenBy: 'people', program: 'print("Ada Example")', files: [], sites: [], ...more }) as RunEvent
+const LIMITS = all<BoxLimit>({ time: true, memory: true, processes: true, disk: true, output: true, files: true })
+const CODE_REFUSALS = all<CodeRefusal>({ not_here: true, not_allowed: true, content: true, overdue: true, no_box: true, too_weak: true, busy: true, too_large: true, bad_call: true })
+const ended = (result: string, more: object = {}): RunEvent => ({ type: 'code.ended', v: 1, step: 'add-up', requestKey: 'add-up', result, limit: null, refusal: null, way: 'gvisor', limits: null, times: { waitedMs: 0, startMs: 240, tookMs: 1260 }, exit: 0, output: 'Ada Example', errors: '', files: [], ...more }) as RunEvent
 const called = (more: object): RunEvent => ({ type: 'model.called', v: 1, step: 'read-letter', role: 'reasoning', model: { connection: 'models', model: 'model-a', version: null }, usage: null, costUsd: '0.004', failure: null, ...more }) as RunEvent
 
 /** The requests that the events below speak of. */
@@ -71,6 +76,10 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   rule({}), rule({ row: 'small' }), rule({ row: 'otherwise' }), rule({ by: 'expressions', row: null }), rule({ by: 'person', row: null, person: 'person-3' }),
   ...[[], ['3.1'], ['3.1', '4.2']].map((entries): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, memory({ does: 'recall', memory: entries.length > 0 ? 'memory-1' : null, entries, input: { words: 'letters' }, output: { texts: entries.map((entry) => `Ada Example ${entry}`) } })]),
   ...[{}, { refused: 'known' }, ...(['not_there', 'full', 'hidden', 'marked', 'of_a_person'] as const).map((refused) => ({ refused, memory: null, entries: [] })), { refused: 'changed' }].map((more): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, memory(more)]),
+  program({}), [letterReader, program({ writtenBy: 'agent', files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }], sites: ['prices.acme.test'] })],
+  ended('done', { files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }] }), ended('failed', { exit: 1, errors: 'Ada Example is missing' }), ended('lost', { exit: null, output: '' }),
+  ...LIMITS.map((limit) => ended('broke_off', { limit, exit: null })),
+  ...CODE_REFUSALS.map((refusal) => ended('refused', { refusal, way: null, times: null, exit: null, output: '' })),
   compared('decided'), compared('decided', 'person-3'), compared('conflict'), compared('not_known'), compared('not_compared'),
   called({}), called({ failure: 'rate_limited', costUsd: null }), called({ model: null, failure: 'no_model' }),
   asked('pay'), asked('pay', { agentId: 'letter-reader', forPerson: 'person-1' }), asked('pay', read), asked('pay', { ...read, agentId: 'letter-reader' }),
@@ -142,7 +151,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
 const events = views(WAYS)
 
 /** The fields that the Runtime marks as personal, wherever they are (`record/event-schemas.ts`), and how they come without their value. */
-const EMPTY: Record<string, unknown> = { input: {}, output: null, reason: '', title: '', answer: null, decisions: [], saw: null, where: '', words: '', sources: [], fields: [], notUsed: [], documents: [] }
+const EMPTY: Record<string, unknown> = { input: {}, output: null, reason: '', title: '', answer: null, decisions: [], saw: null, where: '', words: '', sources: [], fields: [], notUsed: [], documents: [], program: '', files: [], errors: '' }
 /** The event as somebody without the right to the data gets it. */
 function emptied(event: RunEvent): RunEvent {
   // the answer to a question is a value of the case, and a yes or a no is not
@@ -172,7 +181,7 @@ describe('every event has a sentence in every language', () => {
 
   test('a missing text is found: without any one of them, some sentence cannot be made', () => {
     // what stands in a fact or a word of the pages is not a sentence
-    const keys = Object.keys(LOCALES.de).filter((key) => /^runs\.(story|content\.(kind|mark|gap))\./.test(key))
+    const keys = Object.keys(LOCALES.de).filter((key) => /^runs\.(story|content\.(kind|mark|gap)|code)\./.test(key))
     const ofTheStory = /^runs\.story\.(rounds_|items|loop|branches|helper$|helpers|item$|round$|chosen|stepOpen)/
     const notFound: string[] = []
     for (const key of keys) {

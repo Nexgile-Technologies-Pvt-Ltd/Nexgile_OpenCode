@@ -7,7 +7,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import { BadFrame, fileFrames, frameOf, FrameReader } from './frames.ts'
 import { type BoxKeeper, MOST_PROGRAM } from './keeper.ts'
-import { BOX_LANGUAGES, type BoxCall, type BoxEnd } from './types.ts'
+import { BOX_LANGUAGES, type BoxCall, type BoxEnd } from '../contracts/index.ts'
 
 /** The type of what goes to the service and comes back: frames (`frames.ts`). */
 export const FRAMES = 'application/x-nexgile-box'

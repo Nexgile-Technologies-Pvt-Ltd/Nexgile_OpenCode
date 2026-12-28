@@ -4,7 +4,7 @@ import { BadFrame, fileFrames, frameOf, FrameReader } from './frames.ts'
 import type { OpenBox } from './maker.ts'
 import { whyNoName } from './names.ts'
 import { SiteLines, type SitesOptions } from './sites.ts'
-import { BOX_LIMITS, type BoxCall, type BoxFile, type BoxLimit } from './types.ts'
+import { BOX_LIMITS, type BoxCall, type BoxFile, type BoxLimit } from '../contracts/index.ts'
 
 const Line = z.int().min(1)
 const Said = z.discriminatedUnion('is', [

@@ -1,6 +1,7 @@
 /** What the routes and the parts of the program share. */
 import type { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
+import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/contracts'
@@ -48,6 +49,8 @@ export interface Runtime {
   readonly pages: PageDesk
   /** What agents remember, for the people who look after it. */
   readonly memory: MemoryDesk
+  /** Whether code may run in an area, and the only way for it to run: in a sealed box. */
+  readonly code: CodeDesk
   /** The accounts of people in these systems, for what is done in their name. */
   readonly personAccess: PersonAccess
   /** The only way to a business system, for runs (`act`) and for an operator who takes something back (`undo`). */

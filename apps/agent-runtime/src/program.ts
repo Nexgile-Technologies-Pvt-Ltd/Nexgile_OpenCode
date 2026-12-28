@@ -3,6 +3,8 @@
  * other way round, so that the port answers as long as something still works.
  */
 import { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
+import { RemoteBoxes } from '@nexgile/agent-runtime/box'
+import { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock, ModelClient } from '@nexgile/agent-runtime/contracts'
 import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, hidesInNames, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
 import { pause, systemClock } from '@nexgile/agent-runtime/clock'
@@ -30,6 +32,7 @@ import { connectorsInWorld, createConnectors, createPersonAccess, createSecrets,
 import { countingPart } from './counting.ts'
 import { createEngine, enginePart } from './engine-part.ts'
 import { createDoor } from './door-part.ts'
+import { hasFeature } from './features.ts'
 import { createGateway } from './gateway-part.ts'
 import { keyCaller } from './http/caller.ts'
 import { requestHandler } from './http/handler.ts'
@@ -296,6 +299,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const hidesInName = hidesInNames(policyOf)
     const { part: inbox, approvals, questions } = createInbox({ settings, store, record, engine, content, log, clock })
     const stops = new StoredStops({ store, record, clock })
+    const code = new CodeDesk({ store, clock, record, content, stops, boxes: settings.boxes && new RemoteBoxes({ ...settings.boxes, fetch: network.fetch }), isHere: (area) => hasFeature(settings, area, 'sealed_box') })
     const releases = createReleases({ settings, store, clock, inTest: options.inTest }, closing.signal)
     const tape = recording && new Tape({ store, log, path: tapeIn(recording.folder), play })
     const vendors = await createModels({ settings, env, network, store, stops, releases, clock, machineClock, log })
@@ -341,7 +345,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
     const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, door: doorPart, channels: channelsPart, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, pages: approvedPages, personAccess, tools, sources, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
-    const runtime: Runtime = { settings, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), record, recordCheck, engine, secrets, keptSecrets: new KeptSecrets({ store, clock, keys: settings.encryptionKeys }), connectors, personAccess, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, content, stops, switches, installation, recoveries, identities, releases, network, models, starts, eventDoor, workflows, workers, door, channels, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
+    const runtime: Runtime = { settings, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), code, record, recordCheck, engine, secrets, keptSecrets: new KeptSecrets({ store, clock, keys: settings.encryptionKeys }), connectors, personAccess, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, content, stops, switches, installation, recoveries, identities, releases, network, models, starts, eventDoor, workflows, workers, door, channels, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

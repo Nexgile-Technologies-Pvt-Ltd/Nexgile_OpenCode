@@ -16401,6 +16401,690 @@
         ]
       }
     },
+    "/api/v1/areas/{area}/box": {
+      "get": {
+        "operationId": "box.get",
+        "summary": "The sealed boxes in which code runs: whether an administrator has allowed it in this area, what a program in a box can do, how strong its walls are, and how many boxes are at work.",
+        "description": "Needs the role administrator or operator or auditor in the area. Only where the area has \"sealed_box\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "switch": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "isOn": {
+                              "type": "boolean"
+                            },
+                            "reason": {
+                              "type": "string"
+                            },
+                            "by": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": [
+                            "isOn",
+                            "reason",
+                            "by",
+                            "at"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "service": {
+                      "type": "string",
+                      "enum": [
+                        "there",
+                        "none",
+                        "silent"
+                      ]
+                    },
+                    "state": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "way": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "gvisor",
+                                    "container"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "why": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "limits": {
+                              "type": "object",
+                              "properties": {
+                                "seconds": {
+                                  "type": "number"
+                                },
+                                "memory": {
+                                  "type": "number"
+                                },
+                                "processes": {
+                                  "type": "number"
+                                },
+                                "disk": {
+                                  "type": "number"
+                                },
+                                "output": {
+                                  "type": "number"
+                                },
+                                "files": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "seconds",
+                                "memory",
+                                "processes",
+                                "disk",
+                                "output",
+                                "files"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "atWork": {
+                              "type": "number"
+                            },
+                            "most": {
+                              "type": "number"
+                            },
+                            "waiting": {
+                              "type": "number"
+                            },
+                            "startMs": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "trials": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "about": {
+                                    "type": "string",
+                                    "enum": [
+                                      "network",
+                                      "files",
+                                      "secrets",
+                                      "rights"
+                                    ]
+                                  },
+                                  "what": {
+                                    "type": "string"
+                                  },
+                                  "refused": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "about",
+                                  "what",
+                                  "refused"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "triedAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "way",
+                            "why",
+                            "limits",
+                            "atWork",
+                            "most",
+                            "waiting",
+                            "startMs",
+                            "trials",
+                            "triedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "brokenOff": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "limit": {
+                            "type": "string",
+                            "enum": [
+                              "time",
+                              "memory",
+                              "processes",
+                              "disk",
+                              "output",
+                              "files"
+                            ]
+                          },
+                          "times": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "limit",
+                          "times"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "switch",
+                    "service",
+                    "state",
+                    "brokenOff"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "administrator",
+          "operator",
+          "auditor"
+        ],
+        "x-feature": "sealed_box"
+      },
+      "put": {
+        "operationId": "box.set",
+        "summary": "Allows that code of packages and agents runs in this area, or forbids it again. It holds from the next program on; one that is at work comes to its end. Who did it and why stands in the record of the area.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"sealed_box\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "isOn": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "isOn",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "switch": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "isOn": {
+                              "type": "boolean"
+                            },
+                            "reason": {
+                              "type": "string"
+                            },
+                            "by": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": [
+                            "isOn",
+                            "reason",
+                            "by",
+                            "at"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "service": {
+                      "type": "string",
+                      "enum": [
+                        "there",
+                        "none",
+                        "silent"
+                      ]
+                    },
+                    "state": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "way": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "gvisor",
+                                    "container"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "why": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "limits": {
+                              "type": "object",
+                              "properties": {
+                                "seconds": {
+                                  "type": "number"
+                                },
+                                "memory": {
+                                  "type": "number"
+                                },
+                                "processes": {
+                                  "type": "number"
+                                },
+                                "disk": {
+                                  "type": "number"
+                                },
+                                "output": {
+                                  "type": "number"
+                                },
+                                "files": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "seconds",
+                                "memory",
+                                "processes",
+                                "disk",
+                                "output",
+                                "files"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "atWork": {
+                              "type": "number"
+                            },
+                            "most": {
+                              "type": "number"
+                            },
+                            "waiting": {
+                              "type": "number"
+                            },
+                            "startMs": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "trials": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "about": {
+                                    "type": "string",
+                                    "enum": [
+                                      "network",
+                                      "files",
+                                      "secrets",
+                                      "rights"
+                                    ]
+                                  },
+                                  "what": {
+                                    "type": "string"
+                                  },
+                                  "refused": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "about",
+                                  "what",
+                                  "refused"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "triedAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "way",
+                            "why",
+                            "limits",
+                            "atWork",
+                            "most",
+                            "waiting",
+                            "startMs",
+                            "trials",
+                            "triedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "brokenOff": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "limit": {
+                            "type": "string",
+                            "enum": [
+                              "time",
+                              "memory",
+                              "processes",
+                              "disk",
+                              "output",
+                              "files"
+                            ]
+                          },
+                          "times": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "limit",
+                          "times"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "switch",
+                    "service",
+                    "state",
+                    "brokenOff"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": "sealed_box"
+      }
+    },
     "/api/v1/areas/{area}/tool-changes": {
       "get": {
         "operationId": "tools.list_changes",

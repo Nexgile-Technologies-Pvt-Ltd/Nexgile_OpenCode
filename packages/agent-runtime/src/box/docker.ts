@@ -7,7 +7,7 @@
 import { connect, type Socket } from 'node:net'
 import { type BoxMaker, BOX_USER, GVISOR_THREADS, type MakerOptions, memoryOf, NoBox, type OpenBox, OWN_PROCESSES, TEMPORARY } from './maker.ts'
 import { SECCOMP } from './seccomp.ts'
-import type { BoxWay } from './types.ts'
+import type { BoxWay } from '../contracts/index.ts'
 
 const API = '/v1.44'
 const LABEL = 'nexgile.agent-box'

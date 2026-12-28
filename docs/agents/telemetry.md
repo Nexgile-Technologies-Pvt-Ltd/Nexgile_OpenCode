@@ -54,6 +54,7 @@ A **case** is one trace. In it there is one span for each run, and below it:
 | `step <id>` | A step, with the time for which it waited | `nexgile.step` with its places in loops, `nexgile.step.kind`, `nexgile.result` |
 | `chat <model>` | A call of a model. It begins with the last thing before it in the same step | `gen_ai.*`, `nexgile.role`, `nexgile.cost.usd` |
 | `execute_tool <tool>` | A read or an action through the gateway, with the wait for an approval | `gen_ai.tool.name`, `gen_ai.agent.name`, `nexgile.tool.kind`, `nexgile.result` |
+| `code <language>` | A program in a [sealed box](sealed-box.md), with its wait for a box | `nexgile.code.language`, `nexgile.result`, and in seconds `nexgile.code.waited` for a free box, `nexgile.code.started` until its first line and `nexgile.code.took` of the program itself |
 | `settled` | From an unknown result to the time at which it was known what had happened | `nexgile.result` |
 | `approval`, `question` | From the question to the answer of a person | `nexgile.result`, `nexgile.role` (`person` when one person was asked, and not a role) |
 
@@ -70,7 +71,7 @@ All of them have `nexgile.area`, `nexgile.package`, `nexgile.workflow`, `nexgile
 
 Ids, counts, times, cost, codes, and names that stand in the package. **Never** what goes in or out of a step, the words of an error, the title or the reason of an approval, a person, or the key of the case, which can be an email address. The id of a trace is a hash with a secret of the installation. A name or a code that looks like a sentence or an address is sent as `_OTHER`.
 
-An administrator can let the traces of one area hold what goes in and out, for 31 days at most. Then the spans of that time have `nexgile.input` and `nexgile.output`, and `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result` for tools, with at most 8,000 characters each. They do it on the page **People and keys** of the [Console](console.md) or with `PUT /api/v1/areas/<area>/telemetry/content`, and take it back in the same place. Who did it, until when and why stands in the record of the area (`telemetry.content_on`, `telemetry.content_off`). What the collector has got stays there, also after a deletion in the Runtime.
+An administrator can let the traces of one area hold what goes in and out, for 31 days at most. Then the spans of that time have `nexgile.input` and `nexgile.output`, and `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result` for tools. The text of a program in a sealed box is its input, with at most 8,000 characters each. They do it on the page **People and keys** of the [Console](console.md) or with `PUT /api/v1/areas/<area>/telemetry/content`, and take it back in the same place. Who did it, until when and why stands in the record of the area (`telemetry.content_on`, `telemetry.content_off`). What the collector has got stays there, also after a deletion in the Runtime.
 
 ## Numbers
 
@@ -85,6 +86,8 @@ Once a minute all numbers go out, those of all areas together. The attribute `ne
 | `nexgile.tool.calls` | Reads and actions through the gateway, those that it refused too | `nexgile.package`, `gen_ai.tool.name`, `nexgile.tool.kind`, `nexgile.result` |
 | `nexgile.tool.refusals` | What the gateway refused | As above, with `nexgile.code` in place of the result |
 | `nexgile.tool.duration` | From the request to the answer, without the wait for a person | `nexgile.package`, `gen_ai.tool.name`, `nexgile.tool.kind` |
+| `nexgile.code.calls` | Programs in [sealed boxes](sealed-box.md), those that were refused too | `nexgile.package`, `nexgile.code.language`, `nexgile.result`, and `error.type` with the limit that one came to or why it was refused |
+| `nexgile.code.duration`, `nexgile.code.start.duration` | Of the program itself, and from its call to its first line with the wait for a free box | `nexgile.package`, `nexgile.code.language` |
 | `nexgile.approvals.ended`, `nexgile.approval.duration` | Approvals, from the question to the answer | `nexgile.package`; the first also `nexgile.result` |
 | `nexgile.model.calls`, `nexgile.model.duration` | Calls of models | `nexgile.package`, `gen_ai.provider.name`, `gen_ai.request.model`; the first also `error.type` |
 | `nexgile.model.tokens` | Tokens | As above, with `gen_ai.token.type` `input` or `output` |

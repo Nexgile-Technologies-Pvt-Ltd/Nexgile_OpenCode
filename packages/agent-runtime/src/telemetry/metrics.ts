@@ -31,6 +31,14 @@ export function countsOf(span: Span, count: (name: string, labels: Attributes, v
     count(NUMBERS.toolCalls, { ...ofTool, ...pick(OUR.result) }, 1)
     if (has[OUR.result] === 'refused') count(NUMBERS.refusals, { ...ofTool, [LABELS.code]: has[ERROR_TYPE] }, 1)
     else count(NUMBERS.toolDuration, ofTool, Math.max(0, seconds - Number(has[OUR.waited] ?? 0)), true)
+  } else if (OUR.codeLanguage in has) {
+    const ofCode = pick(OUR.package, OUR.codeLanguage)
+    count(NUMBERS.codeCalls, { ...ofCode, ...pick(OUR.result, ERROR_TYPE) }, 1)
+    // a program that was refused has no times
+    if (has[OUR.codeTook] !== null) {
+      count(NUMBERS.codeDuration, ofCode, Number(has[OUR.codeTook]), true)
+      count(NUMBERS.codeStart, ofCode, Number(has[OUR.codeWaited]) + Number(has[OUR.codeStarted]), true)
+    }
   } else if (AI.requestModel in has) {
     const ofModel = pick(OUR.package, AI.provider, AI.requestModel)
     count(NUMBERS.modelCalls, { ...ofModel, ...pick(ERROR_TYPE) }, 1)

@@ -82,7 +82,7 @@ function contentOf({ store, keys }: TracesOptions, areaId: string, run: RunOfEve
   return async (event) => {
     caseKey ??= store.inArea(areaId, (tx) => readCaseKey(keys, tx, { areaId, ...run }), 'telemetry.case-key')
     try {
-      const { input, output } = (await openRow(store, { areaId, ...run }, event, await caseKey)).event as { input?: Json; output?: Json }
+      const { program, input = program, output } = (await openRow(store, { areaId, ...run }, event, await caseKey)).event as { input?: Json; output?: Json; program?: Json }
       return { ...(input === undefined ? {} : { input }), ...(output === undefined ? {} : { output }) }
     } catch {
       // The bytes are lost, which the check of the record says. The span goes without them

@@ -59,6 +59,9 @@ export interface BoxTimes {
 /** Why no program was run. Nothing has happened. */
 export const BOX_REFUSALS = ['no_box', 'too_weak', 'busy', 'too_large', 'bad_call'] as const
 export type BoxRefusal = (typeof BOX_REFUSALS)[number]
+/** The same for a program of a run, with the reasons that this Runtime itself has: no part `sealed_box`, no switch, the rules for content, no time left. */
+export const CODE_REFUSALS = ['not_here', 'not_allowed', 'content', 'overdue', ...BOX_REFUSALS] as const
+export type CodeRefusal = (typeof CODE_REFUSALS)[number]
 
 export type BoxEnd =
   /** It came to its end by itself, with an error when `code` is not 0. `files`: those that are new or changed. */
@@ -68,8 +71,14 @@ export type BoxEnd =
   | { kind: 'lost'; message: string; times: BoxTimes }
   | { kind: 'refused'; code: BoxRefusal; message: string }
 
-/** Runs a program in a box. It rejects only when the signal ends it. */
 export interface Boxes {
+  /**
+   * Runs a program in a new box and throws the box away. Whatever goes wrong is an answer.
+   *
+   * - Repeat: it runs again, in another box. The same program with the same files gives the same, unless it asks for the time or a random number.
+   * - Restart: a call whose answer was lost is made again. Nothing outside of the box has changed, so nothing happens twice.
+   * - Cancel: the box is taken away with everything in it, and the promise rejects with the reason of `signal`. It rejects for nothing else.
+   */
   run(call: BoxCall, signal?: AbortSignal): Promise<BoxEnd>
 }
 

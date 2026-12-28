@@ -275,6 +275,16 @@ export class Runs {
         if (does === 'recall') return entries.length === 0 ? 'looks into its memory, which is empty' : `remembers ${entries.length === 1 ? '1 entry' : `${entries.length} entries`} from earlier cases`
         return refused === null ? `keeps for later cases, as entry ${entries[0]}: ${input.text}` : `wanted to keep something for later cases, and nothing was kept (${refused})`
       }
+      case 'code.asked':
+        return `runs a program in ${event.language === 'python' ? 'Python' : 'JavaScript'} in a sealed box`
+      case 'code.ended': {
+        const { result, limit, refusal, output: printed, errors, files } = event as unknown as { result: string; limit: string | null; refusal: string | null; output: string; errors: string; files: Array<{ name: string }> }
+        const wrote = files.length === 0 ? '' : ` and wrote ${files.map(({ name }) => name).join(', ')}`
+        if (result === 'done') return `the program ended${wrote}${printed.trim() === '' ? '' : `: ${valueText(printed.trim())}`}`
+        if (result === 'refused') return `the program did not run (${refusal})`
+        if (result === 'lost') return 'the box of the program broke'
+        return `the program ${limit === null ? 'ended with an error' : `was broken off (${limit})`}${errors.trim() === '' ? '' : `: ${valueText(errors.trim())}`}`
+      }
       case 'action.asked':
         return `${event.tool.kind} ${event.tool.id} with ${valueText(event.input)}`
       case 'action.done': {

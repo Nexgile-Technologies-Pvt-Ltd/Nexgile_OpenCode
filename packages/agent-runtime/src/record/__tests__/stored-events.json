@@ -858,6 +858,69 @@
       },
       "private": "AAHoAPMmlZy0NJrsmIRtv17/I5h+7EBtNws9JeMgcmpJpeW6rlA4pEIpog/B5vAP7kH2oMakXBL26sGpx++CN4EHoiVQP4hifxFqwGJSS+JnLop0wIvmmuAcQLG3/TA7cpaZa9x3s5mykIYt+L5L1aNWKu20CvRmo7Msxcdha8RlHLo99i80Ko50QnBg0A==",
       "digest": "12e4b2a2de990370442d104b9ef13e02f52b5c55a1f37f1ac35a549dd47df5ea"
+    },
+    {
+      "number": 35,
+      "key": "example-35",
+      "at": "2026-12-04T10:00:35.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "code.asked",
+      "v": 1,
+      "previousDigest": "12e4b2a2de990370442d104b9ef13e02f52b5c55a1f37f1ac35a549dd47df5ea",
+      "details": {
+        "type": "code.asked",
+        "v": 1,
+        "step": "add-up",
+        "requestKey": "add-up",
+        "language": "python",
+        "writtenBy": "agent",
+        "sites": [
+          "prices.acme.test"
+        ]
+      },
+      "private": "AAE+e1k8Ind8qCwK78ii/9KX1iasn5Q2Id5ZYo6RM1eHex3p68ogTfceTh9S8g6Gq4svCpRBSGHz44U/rF/DARBi54Yps+rMqcpULi6xO7yy171QmwBIKVgirFfcOCd7AsWc5Cy2mAxzonYkPnnhtsaL9JGIKJliur2d2Q9cye+GEJFk/ch+rLxCN4BkzV/pcdgqQTfIeUCmMYy/bi4Ocjo9dG2xBYYDL7KoAQlxzeer6mJnvn2M/PqehaQ=",
+      "digest": "08d35123200e5750dfca540bebbdfeabd39c89caa9a5bbcc30f21f3db6561003"
+    },
+    {
+      "number": 36,
+      "key": "example-36",
+      "at": "2026-12-04T10:00:36.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "code.ended",
+      "v": 1,
+      "previousDigest": "08d35123200e5750dfca540bebbdfeabd39c89caa9a5bbcc30f21f3db6561003",
+      "details": {
+        "type": "code.ended",
+        "v": 1,
+        "step": "add-up",
+        "requestKey": "add-up",
+        "result": "broke_off",
+        "limit": "time",
+        "refusal": null,
+        "way": "gvisor",
+        "limits": {
+          "seconds": 60,
+          "memory": 536870912,
+          "processes": 64,
+          "disk": 104857600,
+          "output": 1048576,
+          "files": 100
+        },
+        "times": {
+          "waitedMs": 0,
+          "startMs": 240,
+          "tookMs": 60000
+        },
+        "exit": null
+      },
+      "private": "AAHoi6gOBKmyIppL4isveKcxzAOERS33t7xnG7lD37JktATUEW3ItSMUgzFP+Q25Ijlq3dF/9xrI6Yf358Ge5AoUgLbadCuFKv//h80ZAgGbvBGFiAKy3C/mq9/QB/7jEbbTcInRehDuYpJEtCotrkOFhZp9a9hJDkZ7lEQ8MY3oczPtaTrCZyZDscFiMgitk2gyyS377+MBxM4eGwgcYxZER2CJbtYxPhtPT2sxFMJnU3i32oG74v9FwcHiebApxO6bgg2P74n2Pe0+zlRRYLzMjog=",
+      "digest": "41b41e99bd8ca3fd18e5921da5543716f1bd80af234d0d311e16c215d1fbdddc"
     }
   ]
 }

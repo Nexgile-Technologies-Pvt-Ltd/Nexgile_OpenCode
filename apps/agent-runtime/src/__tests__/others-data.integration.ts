@@ -157,6 +157,20 @@ test('a rule shows no values before its step says on what it rests', async () =>
   expect((await told(run, who.operator)).slice(1)).toEqual(['rule.decided not other_person', 'step.finished not other_person'])
 })
 
+test('a program can hold what an agent has read for a person, and what it printed too, so neither shows its values before the step says on what it rests', async () => {
+  const codeOf = (key: string, text: string): RunEvent[] => [
+    { type: 'code.asked', v: 1, step: key, requestKey: key, language: 'python', writtenBy: 'agent', program: text, files: [], sites: [] },
+    { type: 'code.ended', v: 1, step: key, requestKey: key, result: 'done', limit: null, refusal: null, way: 'gvisor', limits: null, times: null, exit: 0, output: text, errors: '', files: [] },
+  ]
+  const run = await recordedRun(program, { release, isOver: false, events: [started] })
+  const mail = await readBefore(program, run, { text: MAIL }, { tool: 'get-mail', forPerson: who.ivan.id, receipt: `mail-${run}` })
+  await addEvents(program, await scopeOf(program, run), [...codeOf('free', 'x'), ...codeOf('not', MAIL)])
+  expect((await told(run, who.operator)).slice(1)).toEqual(['code.asked free other_person', 'code.ended free other_person', 'code.asked not other_person', 'code.ended not other_person'])
+  await addEvents(program, await scopeOf(program, run), [step('free', null, []), step('not', null, [mail])])
+  expect((await told(run, who.operator)).slice(1)).toEqual(['code.asked not other_person', 'code.ended not other_person', 'step.finished not other_person'])
+  expect(await wholeOf([`/runs/${run}/events`, `/runs/${run}/export`], who.operator)).not.toContain(MAIL)
+})
+
 test('what an agent wanted to keep can hold what it has read for a person, so it shows no values before its step says on what it rests', async () => {
   const remembers = (key: string, text: string): RunEvent => ({ type: 'memory.used', v: 1, step: key, does: 'remember', memory: null, entries: [], refused: 'of_a_person', input: { text }, output: {} })
   const run = await recordedRun(program, { release, isOver: false, events: [started] })

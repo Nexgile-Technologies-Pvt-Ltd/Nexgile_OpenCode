@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import { BadFrame, FrameReader } from './frames.ts'
 import { FRAMES, framesOfCall } from './service.ts'
-import { BOX_LIMITS, BOX_REFUSALS, BOX_TRIAL_KINDS, BOX_WAYS, type BoxCall, type Boxes, type BoxEnd, type BoxState } from './types.ts'
+import { BOX_LIMITS, BOX_REFUSALS, BOX_TRIAL_KINDS, BOX_WAYS, type BoxCall, type Boxes, type BoxEnd, type BoxState } from '../contracts/index.ts'
 import { whyNoName } from './names.ts'
 
 /** How long the way there and back may take, beside the program itself and its place in the line. */
