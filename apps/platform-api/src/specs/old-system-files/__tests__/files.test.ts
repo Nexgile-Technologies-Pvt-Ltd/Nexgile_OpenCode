@@ -107,6 +107,23 @@ describe('Excel', () => {
     expect(second!.A).toBe('short')
   })
 
+  test('a time is one that Excel can count with, yes and no are that, and what is empty has no cell', () => {
+    const sheet = { name: 'One', columns: ['A', 'B', 'C', 'D', 'E', 'F'].map((title) => ({ title, width: 10 })), rows: [[new Date('2026-12-01T10:00:00.000Z'), true, false, 0, null, '']] }
+    const xml = strFromU8(unzipSync(writeExcel({ title: 'x', at: new Date(0), goesOn: '', sheets: [sheet] }))['xl/worksheets/sheet1.xml']!)
+    // 46,357 days after the last one of 1899, and ten hours
+    expect(xml).toContain('<row r="2"><c r="A2" s="3"><v>46357.416666667</v></c><c r="B2" s="1" t="b"><v>1</v></c><c r="C2" s="1" t="b"><v>0</v></c><c r="D2" s="1"><v>0</v></c></row>')
+  })
+
+  test('a table can be filtered, and its head stays while somebody scrolls; the overview has no head', () => {
+    const files = unzipSync(excel(data(12)))
+    const [overview, rules] = [1, 2].map((i) => strFromU8(files[`xl/worksheets/sheet${i}.xml`]!)) as [string, string]
+    expect(rules).toContain('<autoFilter ref="A1:Q13"/>')
+    expect(rules).toContain('state="frozen"')
+    expect(rules).toContain('<dimension ref="A1:Q13"/>')
+    expect(overview).not.toMatch(/autoFilter|frozen/)
+    expect(overview).toContain('<sheetData><row r="1"><c r="A1" s="4"')
+  })
+
   test('columns after Z', () => {
     expect([0, 25, 26, 51, 52, 701, 702].map(columnName)).toEqual(['A', 'Z', 'AA', 'AZ', 'BA', 'ZZ', 'AAA'])
   })
@@ -133,6 +150,8 @@ describe('Excel', () => {
       const rules = await sheet('Rules')
       for (const r of d.rules) for (const text of [r.id, inCell(r.text).replaceAll('"', '""')]) expect(rules).toContain(text)
       expect(await sheet('Overview')).toContain(d.check)
+      // when a rule was confirmed, as a time and not as a number of days
+      expect(rules).toContain(',2026-12-01 10:00:00,')
       for (const area of d.areas) expect(await sheet('Areas')).toContain(area.title)
       for (const name of ['Differences', 'Sample', 'Evidence']) expect((await sheet(name)).length).toBeGreaterThan(20)
       // a formula would show its result, or an error

@@ -32,7 +32,6 @@ const ROWS = 1_048_576
 const SIGNS = 32_767
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is taken out
-// eslint-disable-next-line no-control-regex
 const NO_XML = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g
 const ENTITY: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
 export const xml = (text: string): string => text.replace(NO_XML, '').replace(/[&<>"]/g, (c) => ENTITY[c]!)

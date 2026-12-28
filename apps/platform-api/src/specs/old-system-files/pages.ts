@@ -9,7 +9,6 @@ import type { Translate } from '../doc-files/words.ts'
 import type { DataDifference, DataRule, OldSystemData } from './form.ts'
 import { headLines, languageOf, minute, number, ruleName, shortCommit, slugOf, STILL, titleOf, Words } from './words.ts'
 
-// eslint-disable-next-line no-control-regex
 const CONTROLS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g
 const ENTITY: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 export const html = (text: string): string => text.replace(CONTROLS, '').replace(/[&<>"']/g, (c) => ENTITY[c]!)

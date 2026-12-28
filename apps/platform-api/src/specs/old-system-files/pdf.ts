@@ -23,7 +23,6 @@ export interface Volume {
   documents: Record<string, DocFileDocument>
 }
 
-// eslint-disable-next-line no-control-regex
 const CONTROLS = /[\u0000-\u0008\u000b-\u001f\u007f]/g
 const plain = (value: string, bold = false): JSONContent[] => {
   const words = value.replace(CONTROLS, '')
