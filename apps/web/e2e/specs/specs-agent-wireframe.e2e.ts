@@ -341,6 +341,17 @@ $('#go').addEventListener('click', () => show($('#password').value === 'right' ?
 </script></body></html>`
 }
 
+/** The chat stands open from the start in a window as wide as this one: its button would close it. */
+async function openChat(page: Page): Promise<void> {
+  const toggle = page.locator('[data-agent-drawer-toggle]')
+  await expect(toggle).toHaveAttribute('aria-expanded', /true|false/)
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') {
+    await toggle.click()
+    await expect(page.locator('[data-agent-drawer] [data-chat-question]')).toBeFocused()
+  }
+  await expect(page.locator('[data-agent-drawer] [data-chat-question]')).toBeVisible()
+}
+
 test('UX-2: with two screens attached in the chat box, the turn looks at both and the accepted wireframe draws their layout and colours, never their words', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(300_000)
   const held = gate()
@@ -358,8 +369,7 @@ test('UX-2: with two screens attached in the chat box, the turn looks at both an
     const question = 'Wireframe this requirement. Follow the look of these two screens of our reading app.'
     await openDocument(ana.page, team, target, 'requirements')
     const drawer = ana.page.locator('[data-agent-drawer]')
-    await ana.page.locator('[data-agent-drawer-toggle]').click()
-    await expect(drawer.locator('[data-chat-question]')).toBeFocused()
+    await openChat(ana.page)
     await drawer.locator('[data-chat-question]').fill(question)
     await drawer.locator('[data-chat-file-input]').setInputFiles(SCREENS)
     await expect(drawer.locator('[data-chat-chips] [data-chat-file="ready"]')).toHaveCount(2, { timeout: 90_000 })
@@ -546,7 +556,7 @@ test('UX-3: the Design system note from two screens, created once from the chat;
     const question = 'Save our design system from these two screens, so the next wireframes look like them.'
     await openDocument(ana.page, team, target, 'requirements')
     const drawer = ana.page.locator('[data-agent-drawer]')
-    await ana.page.locator('[data-agent-drawer-toggle]').click()
+    await openChat(ana.page)
     await drawer.locator('[data-chat-question]').fill(question)
     await drawer.locator('[data-chat-file-input]').setInputFiles(SCREENS)
     await expect(drawer.locator('[data-chat-chips] [data-chat-file="ready"]')).toHaveCount(2, { timeout: 90_000 })
