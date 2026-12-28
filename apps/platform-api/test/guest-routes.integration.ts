@@ -71,6 +71,7 @@ const ABOUT_THEMSELVES: Record<string, string> = {
 const LOOKED_AT: Record<string, string> = {
   'specs.collab.socket': 'takes the ticket of specs.collab.ticket, which guests get for their own documents (guests.integration.ts)',
   'workspaces.rpc': 'a WebSocket that asks for workspace.connect with inOrg() and says nothing of guests: refused like anybody outside (guests.integration.ts)',
+  'specs.cloudRuns.publicPicture': 'public: the first picture of a run in a pull request, for whoever has its address of 32 random bytes; the routes that would tell a guest the address answer them 404',
   'specs.feedback.publicForm': 'public: a feedback form for whoever has its link',
   'specs.feedback.publicSubmit': 'public: the same form sent in',
 }
