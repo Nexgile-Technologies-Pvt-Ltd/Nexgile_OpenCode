@@ -28,6 +28,15 @@ type Translate = (key: string, values?: Record<string, unknown>) => string
 /** How long typing settles before the block is read again. */
 export const DESIGN_BLOCK_PARSE_MS = 150
 
+/** The room in the card of a block for what is known of its component and is not in the text (MAP-5). */
+export interface CardRoom {
+  /** Tells one card from another. */
+  id: string
+  /** The name of the component (`designBlockNameKey`). */
+  key: string
+  element: HTMLElement
+}
+
 /** One editor's names: its cards' and the registry's other documents' (see the file comment). */
 export class BlockNames {
   readonly views = new Set<DesignBlockView>()
@@ -35,6 +44,8 @@ export class BlockNames {
   private users: ReadonlyMap<string, readonly string[]> = new Map()
   private pathOfName: ((name: string) => string | null) | null = null
   private navigate: ((path: string) => void) | null = null
+  private rooms: readonly CardRoom[] = []
+  private readonly hearRooms = new Set<(rooms: readonly CardRoom[]) => void>()
 
   /** The registry's names of the project's other documents (keys, with how many blocks define each), and who uses each name. */
   setRemote(keys: ReadonlyMap<string, number>, users: ReadonlyMap<string, readonly string[]> = new Map()): void {
@@ -79,6 +90,17 @@ export class BlockNames {
 
   refresh(): void {
     for (const v of this.views) v.showNames()
+    const rooms = [...this.views].flatMap((v) => (v.key === null ? [] : [{ id: v.id, key: v.key, element: v.room }]))
+    if (rooms.length === this.rooms.length && rooms.every((r, i) => r.id === this.rooms[i]!.id && r.key === this.rooms[i]!.key)) return
+    this.rooms = rooms
+    for (const hear of this.hearRooms) hear(rooms)
+  }
+
+  /** Tells the rooms of the cards that read, now and whenever they are others. Returns how to stop. */
+  onRooms(hear: (rooms: readonly CardRoom[]) => void): () => void {
+    this.hearRooms.add(hear)
+    hear(this.rooms)
+    return () => void this.hearRooms.delete(hear)
   }
 }
 
@@ -112,7 +134,12 @@ export function blockErrorText(error: DesignBlockError & { kind?: DesignBlockKin
   return error.line ? t('specs.designDocs.blocks.atLine', { line: error.line, text }) : text
 }
 
+let made = 0
+
 export class DesignBlockView implements NodeView {
+  readonly id = `block-${++made}`
+  /** What the page draws into the card (`CardRoom`). */
+  readonly room: HTMLElement
   dom: HTMLElement
   contentDOM: HTMLElement
   /** The parsed name's key, or null (none, or not readable). */
@@ -160,11 +187,13 @@ export class DesignBlockView implements NodeView {
     this.usedBy = document.createElement('p')
     this.usedBy.className = 'spec-design-block-used-by'
     this.usedBy.setAttribute('data-design-block-used-by', '')
+    this.room = document.createElement('div')
+    this.room.className = 'spec-design-block-room'
     this.errors = document.createElement('ul')
     this.errors.className = 'spec-design-block-errors'
     this.errors.setAttribute('aria-live', 'polite')
     this.errors.setAttribute('data-design-block-errors', '')
-    this.card.append(header, this.warning, this.body, this.usedBy, this.errors)
+    this.card.append(header, this.warning, this.room, this.body, this.usedBy, this.errors)
     const pre = document.createElement('pre')
     pre.setAttribute('data-type', 'spec-code')
     pre.setAttribute('data-info', String(node.attrs.info ?? ''))

@@ -45,7 +45,7 @@ export interface MapTreeProps {
 export function MapTree({ at, system, current, isWhole, hrefOf, onBox }: MapTreeProps) {
   const { t } = useTranslation()
   const boxRow = (box: DesignMapBox) => {
-    const state = box.state === 'differs' ? boxWords(t, { is: 'box', id: box.id, box, place: box.place, inside: null }).state : null
+    const state = box.state === 'differs' ? boxWords(t, { is: 'box', id: box.id, box, place: box.place, inside: null, marks: 0 }).state : null
     return (
       <Leaf key={box.id} icon={KIND_ICONS[box.kind]} words={box.name} href={hrefOf(box)} isCurrent={current === box.id} onGo={() => onBox(box)} data={{ 'data-map-tree-box': box.id }}
         {...(state ? { count: Math.max(1, box.differences), says: state.words } : {})} />

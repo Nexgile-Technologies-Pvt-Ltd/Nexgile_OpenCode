@@ -78,7 +78,7 @@ test.describe('what differs, and what is being built, on the map', () => {
     await test.step('the line: what must not be touched stands at the same box, with why, who found it, and the way to decide', async () => {
       await expect(first(page)).toHaveAttribute('data-map-first', 'difference')
       await expect(first(page)).toContainText('At midnight the old price list is still loaded and baskets lose their prices.')
-      await expect(first(page)).toContainText(/Found by Olivia Owner, .*2026\./)
+      await expect(first(page)).toContainText(/Found by Olivia Owner, [A-Z][^.]*\d\./)
       await expect(first(page).locator('[data-map-first-why]')).toHaveText(m('line.why'))
       await expect(first(page).locator('[data-map-first-decide]')).toHaveText(m('line.decide'))
     })

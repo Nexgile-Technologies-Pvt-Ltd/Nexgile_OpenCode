@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight, ChevronUp, Layers, Sparkles, SquareKanban } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronUp, CircleAlert, Layers, Sparkles, SquareKanban } from 'lucide-react'
 import { ShellLink } from '../components/parts'
 import { openSheet } from '../components/sheet-address'
 import { boxSheet } from './map-address'
@@ -55,7 +55,7 @@ export function MapList({ map, label, current, focus, isOpen, onPress, open, ite
 function Row({ map, item, isOpen, isCurrent, onPress }: { map: ShownMap; item: ShownItem; isOpen: boolean | null; isCurrent: boolean; onPress: MapListProps['onPress'] }) {
   const { t } = useTranslation()
   const { about } = map
-  const { name, line, state } = boxWords(t, item, about)
+  const { name, line, state, mark } = boxWords(t, item, about)
   const looked = item.is === 'box' ? lookedUp(t, item.box, about) : null
   const ties = tiesOf(map, item.id)
   const Icon = item.is === 'group' ? Layers : KIND_ICONS[item.box.kind]
@@ -75,6 +75,7 @@ function Row({ map, item, isOpen, isCurrent, onPress }: { map: ShownMap; item: S
           {item.is === 'box' && <span>{t(KIND_KEYS[item.box.kind])}</span>}
           {state && <span className="map-row-state" data-state={state.is}>{state.words}</span>}
           {looked && <span>{looked}</span>}
+          {mark !== null && <span className="map-row-mark" data-map-mark=""><CircleAlert aria-hidden="true" />{mark}</span>}
         </span>
         {arrows('to', ties.to, 'specs.designMap.list.to')}
         {arrows('from', ties.from, 'specs.designMap.list.from')}

@@ -263,10 +263,10 @@ describe('"do not touch"', () => {
     const clearing = pointAt(place('services/checkout/src/clearing.ts'))
     const orders = pointAt(place('services/checkout/src/orders.ts'))
     const nowhere = pointAt(place('scripts/release.sh'))
-    test('of a part: what lies in its code; of a piece with a document of its own: that document alone, and the component of its block', () => {
+    test('of a part: what lies in its code; of a piece with a document of its own: that document alone, and not once more at the block that describes it', () => {
       expect(beside([orders], { document: 'checkout-service' })).toEqual([{ isOfDocument: true, components: [], paths: ['services/checkout/src/orders.ts'] }])
       expect(beside([clearing], { document: 'checkout-service' })).toEqual([])
-      expect(beside([clearing], { document: 'clearing-job' })).toEqual([{ isOfDocument: true, components: ['ClearingJob'], paths: ['services/checkout/src/clearing.ts'] }])
+      expect(beside([clearing], { document: 'clearing-job' })).toEqual([{ isOfDocument: true, components: [], paths: ['services/checkout/src/clearing.ts'] }])
     })
     test('of a part whose document describes its pieces: each at its own component', () => {
       const docs = [doc('Checkout', 'service', 'Sells.', block('name: Prices', 'code: src/prices/'), block('name: Orders', 'code: src/orders/'), '[Its code](src/)')]
@@ -274,6 +274,11 @@ describe('"do not touch"', () => {
       expect(about('src/prices/sum.ts')).toEqual([[false, ['Prices']]])
       expect(about('src/orders/new.ts')).toEqual([[false, ['Orders']]])
       expect(about('src/index.ts')).toEqual([[true, []]])
+    })
+    test('one with places in the part and in a piece that its document describes stands at both', () => {
+      const docs = [doc('Checkout', 'service', 'Sells.', block('name: Prices', 'code: src/prices/'), '[Its code](src/)')]
+      const map = buildMap(inputOf(docs, { points: [pointAt(place('src/index.ts'), place('src/prices/sum.ts'))], repository: 'acme/shop' }))
+      expect(marksBeside(map, { documentId: documentId('whole-system') })).toMatchObject([{ isOfDocument: true, components: ['Prices'] }])
     })
     test('of another part, or of a decision: nothing', () => {
       expect(beside([clearing, orders, nowhere], { document: 'payment-gateway' })).toEqual([])

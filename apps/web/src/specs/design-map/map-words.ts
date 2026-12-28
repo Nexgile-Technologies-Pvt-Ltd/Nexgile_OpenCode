@@ -29,22 +29,27 @@ const MORE_KEYS: Readonly<Record<GroupKey, string>> = {
 /** Where only the state of a box is asked for. */
 export const STATE: MapAbout = { show: 'state', failed: [] }
 
+/** The sign at a box whose code must not be touched (MAP-5). */
+const signWords = (t: TFunction, count: number): string | null => (count === 0 ? null : t('specs.doNotTouch.sign', { count }))
+
 export function boxWords(t: TFunction, item: ShownItem, about: MapAbout = STATE): BoxWords {
-  if (item.is === 'group') return { name: t(MORE_KEYS[item.key], { count: item.count }), line: t(item.isOpen ? 'specs.designMap.more.close' : 'specs.designMap.more.open'), state: signOfGroup(t, item.hides, about) }
+  const mark = signWords(t, item.marks)
+  if (item.is === 'group') return { name: t(MORE_KEYS[item.key], { count: item.count }), line: t(item.isOpen ? 'specs.designMap.more.close' : 'specs.designMap.more.open'), state: signOfGroup(t, item.hides, about), mark }
   const { box } = item
-  return { name: box.name, line: box.line, state: signOf(t, box, about) }
+  return { name: box.name, line: box.line, state: signOf(t, box, about), mark }
 }
 
 /** What a box says to somebody who hears it: first the words that stand in it, as they stand there, then what it is and its arrows. */
 export function spokenWords(t: TFunction, map: ShownMap, item: ShownItem, locale: string): string {
   const { about } = map
-  const { name, line, state } = boxWords(t, item, about)
+  const { name, line, state, mark } = boxWords(t, item, about)
   const ties = tiesOf(map, item.id)
   const named = (list: typeof ties.to) => formatList(list.map(({ item: other, word }) => (word === null ? boxWords(t, other).name : t('specs.designMap.says.withWord', { name: boxWords(t, other).name, word }))), { locale })
   const sentences = [
     name,
     line,
     state?.words,
+    mark,
     item.is === 'box' ? lookedUp(t, item.box, about) : null,
     // the sign of the work is a link of its own beside the box; the box says that there is some
     item.is === 'box' && about.show !== 'work' && item.box.work[0] ? t('specs.designMap.says.work', { count: item.box.workCount, item: item.box.work[0].key, at: workWords(t, item.box.work[0]) }) : null,

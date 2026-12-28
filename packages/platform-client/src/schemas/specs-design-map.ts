@@ -331,7 +331,7 @@ export type DesignMarkPlace = z.infer<typeof DesignMarkPlace>
 export const DesignMark = DesignMapMark.omit({ boxes: true }).extend({
   /** It belongs to what the document as a whole is about; false when only to components of its blocks. */
   isOfDocument: z.boolean(),
-  /** The components of the document's blocks that it belongs to, by their names in the project's registry. */
+  /** The components of the document's blocks that it belongs to, by their names there. Not the one that the document itself is about. */
   components: z.array(z.string().max(64)).max(DESIGN_MAP_LIMITS.entries),
   /** The places in the code that the reader may see. */
   places: z.array(DesignMarkPlace).max(DESIGN_MAP_LIMITS.markPlaces),

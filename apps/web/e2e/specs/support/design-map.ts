@@ -19,7 +19,7 @@ export const drawn = (page: Page) =>
   map(page).evaluate((element) => ({
     boxes: [...element.querySelectorAll<SVGGElement>('[data-map-box]')].map((one) => {
       const text = (name: string) => [...one.querySelectorAll(`.${name}`)].map((l) => l.textContent).join(' ')
-      return { id: one.dataset.mapBox!, name: text('map-name'), line: text('map-line'), state: one.querySelector('.map-state')?.textContent ?? '' }
+      return { id: one.dataset.mapBox!, name: text('map-name'), line: text('map-line'), state: one.querySelector('.map-state')?.textContent ?? '', mark: one.querySelector('.map-mark text')?.textContent ?? '' }
     }),
     arrows: [...element.querySelectorAll<SVGGElement>('[data-map-arrow]')].map((one) => one.dataset.mapArrow!).sort(),
   }))
@@ -30,7 +30,7 @@ export const listed = (page: Page) =>
     return {
       boxes: rows.map((one) => {
         const [name, line] = [...one.querySelectorAll<HTMLElement>('.map-row-words > span')]
-        return { id: one.dataset.mapRow!, name: name!.textContent!, line: line!.className === 'map-row-facts' ? '' : line!.textContent!, state: one.querySelector('.map-row-state')?.textContent ?? '' }
+        return { id: one.dataset.mapRow!, name: name!.textContent!, line: line!.className === 'map-row-facts' ? '' : line!.textContent!, state: one.querySelector('.map-row-state')?.textContent ?? '', mark: one.querySelector('.map-row-mark')?.textContent ?? '' }
       }),
       arrows: rows.flatMap((one) => [...(one.querySelector('.map-row-arrows[data-ties="to"]')?.querySelectorAll<HTMLElement>('[data-map-row-arrow]') ?? [])].map((a) => `${one.dataset.mapRow}>${a.dataset.mapRowArrow}`)).sort(),
     }

@@ -250,6 +250,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   designMap: 'specs',
   // MAP-4: how each feature works inside, one lasting design for each
   featureDesigns: 'specs',
+  // MAP-5: what must not be touched, on the map, beside a design and where it is marked
+  doNotTouch: 'specs',
   editor: 'specs',
   members: 'specs',
   productDocs: 'specs',
