@@ -43,6 +43,14 @@ describe('a field that takes files', () => {
   test('says what it takes, and offers what fits: files of the tests, documents, one that somebody writes, and one from the computer', async () => {
     const page = show({ desk: desk(await keeps()) })
     for (const part of ['A PDF, up to 1.0 MB.', 'order.pdf (A broken lamp)', 'policy.pdf (Our policy)', 'Write one', 'From this computer', `keeps it for ${STUDIO_TRY_FILE_LIMITS.days} days`, 'Take none that is about a real person.']) expect(words(page), part).toContain(part)
+    // each below what it is: of the tests, a document, and one that somebody handed in
+    const groups = (of: string) => [...of.matchAll(/<optgroup label="([^"]*)">(.*?)<\/optgroup>/g)].map(([, label, all]) => [label, ...[...all!.matchAll(/<option value="([^"]*)"/g)].map(([, value]) => value)])
+    expect(groups(page)).toEqual([[t('studio.files.ofTests'), 'project:a'], [t('studio.files.ofDocuments'), 'project:documents/policy']])
+    expect(groups(show({ desk: desk(await keeps()), takes: { ...TAKES, types: null, maxBytes: 5 * MB } }))).toEqual([
+      [t('studio.files.ofTests'), 'project:a', 'project:b'], [t('studio.files.ofDocuments'), 'project:documents/policy'], [t('studio.files.handedIn'), `kept:${KEPT.id}`, `kept:${LETTER.id}`],
+    ])
+    // nothing is chosen yet, so there is no list of it
+    expect(page).not.toContain('<ul')
     // a picture is no PDF, and the letter that was handed in is too large for this field
     for (const other of ['lamp.png', 'damage', 'letter.pdf']) expect(words(page), other).not.toContain(other)
     expect(words(show({ desk: desk(await keeps()), takes: { ...TAKES, types: null, maxBytes: 5 * MB } }))).toMatch(/lamp\.png \(A photo\) .*damage <b>\.jpg \(2.0 MB, .*letter\.pdf \(2.0 MB, /)
@@ -64,8 +72,11 @@ describe('a field that takes files', () => {
     for (const part of ['from a computer, 2.0 MB', 'from the earlier try', 'made up', 'Nobody can read a text in it']) expect(words(page), part).toContain(part)
     // it is full, and the text is only that of a made-up one
     expect(page).not.toContain('data-give=')
-    expect(page.match(/data-change-file/g)).toHaveLength(2)
     expect(page.match(/data-remove-file/g)).toHaveLength(4)
+    const rows = page.split(/(?=<li [^>]*data-given=)/).slice(1).map((row) => ['data-change-file', 'aria-expanded="false"', 'data-no-text', '2.0 MB'].map((part) => row.includes(part)))
+    expect(rows).toEqual([[true, true, false, false], [true, true, true, false], [false, false, false, true], [false, false, false, false]])
+    // each of them is closed: its name and its text stand there when somebody opens it
+    expect(page).not.toMatch(/<textarea|<input[^>]*-name"/)
     expect(page).toContain('aria-label="Take out order.pdf"')
   })
   test('has room for more in a list, and takes several at once', async () => {

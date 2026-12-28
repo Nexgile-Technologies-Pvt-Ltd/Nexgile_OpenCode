@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Json, ObjectData } from '@nexgile/agent-spec/schema'
 import { STUDIO_TRY_FILE_LIMITS, StudioKeptFile } from '@nexgile/platform-client'
 import { EVERYTHING, MODEL } from '../../try/__tests__/made-up'
-import { asMadeUp, filesOfProject, fitting, isGiven, isList, isMadeUp, newName, problemOf, problemsIn, takesInField, toSend, withFileNames, withFiles, withGiven, withNames, withNumbers, withStandIns, withTexts, type GivenFile, type Takes } from '../given'
+import { asMadeUp, filesOfProject, fitting, isGiven, isList, isMadeUp, LONGEST_TEXT, newName, problemOf, problemsIn, takesInField, toSend, withFileNames, withFiles, withGiven, withNames, withNumbers, withStandIns, withTexts, type GivenFile, type Takes } from '../given'
 
 export const SHAPE: ObjectData = {
   type: 'object',
@@ -60,6 +60,9 @@ describe('the files of a project', () => {
       ['tests', 'A broken lamp', { name: 'damage.jpg' }], ['tests', 'A letter', PDF], ['documents', 'Our policy', { name: 'policy.md', text: 'Within 30 days.' }],
     ])
     expect(new Set(filesOfProject(model).map(({ key }) => key)).size).toBe(3)
+    // as long as the text of a made-up file can be, and one letter more
+    const long = (more: number) => ({ ...model, tests: {}, documents: { long: { ...MODEL.documents['refund-policy']!, body: 'x'.repeat(LONGEST_TEXT + more) } } }) as unknown as typeof MODEL
+    expect([0, 1].map((more) => filesOfProject(long(more)).length)).toEqual([1, 0])
   })
   test('a field gets those that fit, and a document as a file of a kind that it takes', () => {
     const one = (name: string, from: 'tests' | 'documents' = 'tests') => ({ key: name, from, title: 't', file: { name, text: 'a' } })
@@ -78,6 +81,7 @@ describe('what does not fit', () => {
     const why = (file: unknown, kept: readonly StudioKeptFile[] | null = [inStudio()]) => { const problem = problemOf(file, LETTER, kept); return problem && 'why' in problem ? problem.why : problem }
     expect([why(PDF), why({ name: 'photo.png' }), why(KEPT), why(EARLIER)]).toEqual([null, null, null, null])
     expect([why({ name: 'letter.docx', text: 'a' }), why({ name: 'letter' }), why(KEPT, [inStudio({ bytes: 1_001 })]), why(KEPT, [])]).toEqual(['kind', 'kind', 'too_large', 'gone'])
+    expect(why(KEPT, [inStudio({ bytes: 1_000 })])).toBeNull()
     expect(why({ name: 'a.docx', file: KEPT_ID })).toBe('kind')
     // as long as nobody knows the list, nothing is said about it
     expect(why(KEPT, null)).toBeNull()
@@ -130,6 +134,8 @@ describe('on the way to the service and back', () => {
   test('the numbers of a step get the names of their files', () => {
     const names = { fil_1: 'first.jpg' }
     expect(withNumbers(SHAPE, { letter: 'fil_1', title: 'fil_1' }, names)).toEqual({ letter: { name: 'first.jpg', number: 'fil_1' }, title: 'fil_1' })
+    // one whose name nobody knows stays as it is
+    for (const letter of ['fil_9', 'constructor', 7]) expect(withNumbers(SHAPE, { letter }, names)).toEqual({ letter })
     expect(withNames({ a: ['fil_1', 'constructor', 1], b: { c: 'fil_1' }, d: null }, names)).toEqual({ a: ['first.jpg', 'constructor', 1], b: { c: 'first.jpg' }, d: null })
     expect(withNames('fil_1', undefined)).toBe('fil_1')
     expect(withNames({ photos: ['fil_1', 'fil_1'], none: [], mixed: ['fil_1', 'x'] }, names)).toEqual({ photos: 'first.jpg, first.jpg', none: [], mixed: ['first.jpg', 'x'] })
