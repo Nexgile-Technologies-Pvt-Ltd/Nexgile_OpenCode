@@ -189,7 +189,8 @@ const KEPT = 100
 async function partsAt(env: FromCodeEnv, orgId: string, repo: ProjectRepository): Promise<FoundPart[]> {
   const ref = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
   const host = env.host(orgId, repo)
-  const tree = await defaultBranchTree(env, host, ref, repo, { cachedHead: true })
+  // somebody pressed "Update from the code", often right after a push: never the commit of half a minute ago
+  const tree = await defaultBranchTree(env, host, ref, repo)
   const key = `${repo.id} ${repo.fullName} ${tree.commitSha}`
   const known = kept.get(key)
   if (known) {

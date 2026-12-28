@@ -21,7 +21,7 @@ import { SHOP, type ShopDocument } from './shop-documents.ts'
 
 setDefaultTimeout(60_000)
 
-const NAMES = ['shop', 'claims', 'visits', 'visits-app', 'visits-deploy', 'empty', 'gone'] as const
+const NAMES = ['shop', 'claims', 'visits', 'visits-app', 'visits-deploy', 'empty', 'gone', 'growing'] as const
 type Name = (typeof NAMES)[number]
 const full = (name: Name) => `octo-org/${name}`
 const git = {} as Record<Name, string>
@@ -433,6 +433,17 @@ describe('update from the code', () => {
     const second = await update(p, P.editor)
     expect(second).toMatchObject({ suggested: [], waiting: first.suggested.length - 1, rejected: 1, isDocumentNew: false })
     expect(await suggestions(first.document!.id)).toHaveLength(waiting.length - 1)
+  })
+
+  test('a part that was pushed right after the last press is there with the next one', async () => {
+    const p = await x.project()
+    await connect(p, 'growing')
+    const part = (name: string) => ({ [`apps/${name}/package.json`]: JSON.stringify({ name, scripts: { start: 'node index.js' } }), [`apps/${name}/index.js`]: 'console.log(1)\n', [`apps/${name}/Dockerfile`]: 'FROM node\nCMD ["node", "index.js"]\n' })
+    await pushFiles('growing', part('basket'))
+    expect((await update(p, P.editor)).suggested.map((g) => g.name)).toEqual(['Basket'])
+    await pushFiles('growing', part('returns'))
+    const second = await update(p, P.editor)
+    expect([second.suggested.map((g) => g.name), second.waiting]).toEqual([['Returns'], 1])
   })
 
   test('two people press at the same moment, and one of them twice: one overview, one suggestion for each part', async () => {
