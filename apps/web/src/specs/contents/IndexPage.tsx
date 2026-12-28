@@ -20,6 +20,7 @@ import { SPECS_SELECT } from '../components/specs-styles'
 import { NewSpecDialog } from '../components/NewSpecDialog'
 import { NothingFound } from '../help/NothingFound'
 import { PlaceEmpty } from '../help/PlaceEmpty'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -99,6 +100,7 @@ const plain = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerC
 
 function Index({ org, project, folderId, client }: { org: CurrentOrg; project: SpecProjectDetail; folderId: string | null; client: SpecsClient }) {
   const { t } = useTranslation()
+  const documentName = useDocumentNames()
   const { state, reload } = useContents(client, org.orgId, project.id)
   const downloads = usePartDownloads({ orgId: org.orgId, projectId: project.id, projectKey: project.key })
   const [chosenDepth, setDepth] = useState<IndexDepth | null>(null)
@@ -141,7 +143,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
   const line = (row: PartRow) => {
     const docs = documents.get(row.key) ?? []
     const spec = row.item?.spec
-    const state = spec ? (spec.finished ? t('specs.contents.finished') : t(phaseWords(spec).key, phaseWords(spec).values)) : null
+    const state = spec ? (spec.finished ? t('specs.contents.finished') : t(phaseWords(spec).key, phaseWords(spec, documentName).values)) : null
     const showDocs = row.item !== undefined && (depth !== 'parts' || words.length > 0)
     return (
       <li key={row.key} style={{ paddingInlineStart: `calc(var(--index-step) * ${row.level - top})` }} className={`flex min-w-0 flex-col gap-0.5 ${row.folder ? (row.level === top ? 'pt-4 first:pt-0' : 'pt-2') : ''}`} data-index-row={row.key}>

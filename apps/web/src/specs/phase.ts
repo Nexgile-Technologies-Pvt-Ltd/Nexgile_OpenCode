@@ -42,6 +42,10 @@ export const DOCUMENT_NAME_KEYS = {
   tasks: 'specs.approvals.document.tasks',
 } as const satisfies Record<SpecDocKind, string>
 
+/** What a sentence calls a document of a spec. On the new screens it is the name on its tab (`hooks/useDocumentNames.ts`). */
+export type DocumentName = (kind: SpecDocKind) => string
+export const documentFileName: DocumentName = (kind) => SPEC_DOC_FILE_NAMES[kind]
+
 /** The workflow as `@nexgile/spec-model` reads it (the API's has the same fields). */
 export function workflowState(spec: Pick<Spec, 'workflow'>): SpecWorkflowState {
   return spec.workflow as SpecWorkflowState
@@ -55,11 +59,11 @@ export function phaseOf(spec: Pick<Spec, 'workflow'>): PhaseFilter {
 }
 
 /** The phase's words: "Waiting for requirements.md approval", "All phases approved", "No approval steps". */
-export function phaseWords(spec: Pick<Spec, 'workflow'>): Words {
+export function phaseWords(spec: Pick<Spec, 'workflow'>, documentName: DocumentName = documentFileName): Words {
   const phase = phaseOf(spec)
   if (phase === 'noGates') return { key: 'specs.project.noGates' }
   if (phase === 'allApproved') return { key: 'specs.project.allApproved' }
-  return { key: 'specs.project.phaseWaiting', values: { file: SPEC_DOC_FILE_NAMES[phase] } }
+  return { key: 'specs.project.phaseWaiting', values: { file: documentName(phase) } }
 }
 
 /** The flow's words, with the design level for Design-First ("Design-First (High-Level Design)"). */

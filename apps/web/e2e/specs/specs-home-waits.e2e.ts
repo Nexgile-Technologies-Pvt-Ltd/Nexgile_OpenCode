@@ -71,8 +71,8 @@ const suggestHourly = (team: SpecsTeam, design: string) =>
 
 /** What each button opens, and how the thing is done there by hand. */
 /** The question beside the document, with its **Approve** (PGE-2). */
-const approveOf = (page: Page, file: string) =>
-  page.getByRole('group', { name: en('specs.frame.alert.approve.title', { file }) }).getByRole('button', { name: en('specs.approvals.actions.approve'), exact: true })
+const approveOf = (page: Page, kind: 'requirements') =>
+  page.getByRole('group', { name: en('specs.frame.alert.approve.title', { file: en(`specs.approvals.document.${kind}`) }) }).getByRole('button', { name: en('specs.approvals.actions.approve'), exact: true })
 
 const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; does(page: Page): Promise<void> }>> = {
   urgent_fix: {
@@ -155,9 +155,9 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
     },
   },
   approval: {
-    opens: (page) => approveOf(page, 'requirements.md'),
+    opens: (page) => approveOf(page, 'requirements'),
     async does(page) {
-      await approveOf(page, 'requirements.md').click()
+      await approveOf(page, 'requirements').click()
       await page.locator('[data-approve-confirm]').click()
       await expect(page.locator('[data-approve-confirm]')).toHaveCount(0)
     },
@@ -285,7 +285,7 @@ test('in real documents the open comment, the passage that differs, the suggesti
   await expect(text.getByText('The job runs every').first()).toBeInViewport(soon)
 
   await press('approval', 'Saved basket')
-  await expect(approveOf(page, 'requirements.md')).toBeInViewport({ timeout: 20_000 })
+  await expect(approveOf(page, 'requirements')).toBeInViewport({ timeout: 20_000 })
 
   await test.step('a difference with the code: its question, with what each side says', async () => {
     const shop = await basketShop(team, fakeGithub, { [EDITOR]: 'editor' })

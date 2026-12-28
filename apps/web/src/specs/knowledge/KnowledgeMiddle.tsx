@@ -75,7 +75,7 @@ function Part({ id, title, children, action }: { id: string; title: string; chil
 
 const NEEDS_ORDER: readonly KnowledgeFileNeed[] = ['secret', 'unread', 'personal_data', 'old']
 
-export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSpecs, onCopies, onOnly, onAsk, onAgain, onDownload, adds }: {
+export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSpecs, takesRecordings, onCopies, onOnly, onAsk, onAgain, onDownload, adds }: {
   where: KnowledgeWhere
   data: KnowledgeTreeData
   /** The person sees a part of the project only: the files of that part, and nothing about the rest. */
@@ -84,6 +84,8 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
   partFiles: number | null
   copies: KnowledgeCopies | null
   hasOldSpecs: boolean
+  /** The organisation takes recordings of meetings. */
+  takesRecordings: boolean
   onCopies(): void
   /** Shows the files that need somebody for this reason. */
   onOnly(need: KnowledgeFileNeed): void
@@ -148,6 +150,7 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
         {isEmpty ? (
           <PlaceEmpty
             place="knowledge"
+            sentence={takesRecordings ? t('specs.help.empty.knowledge.sentenceRecordings') : undefined}
             ways={canManage ? [
               { label: t('specs.help.empty.knowledge.addFiles'), onPress: adds.onAddFiles },
               canConnect && { label: t('specs.help.empty.knowledge.connect'), href: knowledgeConnectPath(orgSlug, projectKey) },

@@ -14,6 +14,7 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
 import { shortName } from '../../shell/display'
+import { documentFileName, type DocumentName } from '../phase'
 import { specsProblem } from '../specs-errors'
 import { ROLE_KEYS, SkeletonRows, SpecsProblemNotice } from './parts'
 import { SPECS_CONTROL, SPECS_PANEL } from './SpecsScreen'
@@ -21,6 +22,8 @@ import { SPECS_CONTROL, SPECS_PANEL } from './SpecsScreen'
 export interface ActivityLookup {
   person(userId: string): string | null
   spec(specId: string): string | null
+  /** What a document of a spec is called; without it, its file. */
+  document?: DocumentName
 }
 
 export interface ActivityWords {
@@ -637,7 +640,7 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
     values.spec = shortName((specId && lookup.spec(specId)) || t('specs.project.activity.aSpec'))
   }
   const phase = entry.data.phase
-  if (typeof phase === 'string' && Object.hasOwn(SPEC_DOC_FILE_NAMES, phase)) values.file = SPEC_DOC_FILE_NAMES[phase as SpecDocKind]
+  if (typeof phase === 'string' && Object.hasOwn(SPEC_DOC_FILE_NAMES, phase)) values.file = (lookup.document ?? documentFileName)(phase as SpecDocKind)
   // a product, steering or feature document (SPC-08, DOC-1), named by its kind
   const aboutDocument = entry.verb.startsWith('specs.project_document.') || entry.verb === 'specs.steering.front_matter_changed'
   const docKey = typeof entry.data.kind === 'string' && Object.hasOwn(PROJECT_DOC_KEYS, entry.data.kind) ? PROJECT_DOC_KEYS[entry.data.kind] : undefined

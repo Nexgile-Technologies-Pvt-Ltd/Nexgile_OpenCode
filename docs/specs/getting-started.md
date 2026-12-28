@@ -202,7 +202,7 @@ project do not see them.
 | Step | It is ticked when | Where its button leads |
 | --- | --- | --- |
 | **Give it something to read** | | |
-| Add documents or a recording | the project has a file or a note that is being read or is ready | the button that chooses files, under [Knowledge](knowledge.md) |
+| Add documents ("or a recording", where the organisation takes [recordings](knowledge.md)) | the project has a file or a note that is being read or is ready | the button that chooses files, under [Knowledge](knowledge.md) |
 | Connect your code | a repository is connected. The step then says [how much of it is read](../cloud/connect-a-repository.md) | the choice of the repository in the project's settings. Whoever may not connect one reads who can |
 | **Build one change** | | |
 | Write a requirement | a spec has requirements or a bug report of its own, or approved ones | [**New change**](#say-what-you-want-to-build), with the cursor in "Say what you want to build". A spec that is begun opens, with a first sentence in the agent's box |
@@ -214,6 +214,9 @@ project do not see them.
   everybody within five seconds. A step that is undone, for example because the only file was deleted, opens again.
 - **Go on** stands beside the next step, which is the first one that is open. You may do the steps in another order.
 - **The first sentence in the agent's box** is yours to change. Nothing is sent before you press Send.
+- **The code and the agent's AI model belong to the organisation**, so two ways lead through its settings: **Connect GitHub or another Git
+  server**, and the AI connection. **Back to the project** above those pages leads back to the page you came from, also after the trip
+  to GitHub. It goes with the first page that is no setting.
 - **Close them** with the button in the corner or with `Escape`. They stay closed on every page until you open them again. That is
   kept for you and this project in this browser; your colleagues have their own.
 - **When there is little room,** the steps make place for the agent's panel in a window under 1,680 pixels, and for a side sheet as long as
@@ -384,7 +387,8 @@ out. The server is asked only what these things are now. What is gone, or what y
 
 ## Start with the agent
 
-A new project's home shows **Start with the agent** with a **Get started** button (GRN-1.3). The agent then walks
+A new project's home shows **Start with the agent** with a **Get started** button (GRN-1.3); on the new screens, where **Get started** is
+the name of the [six steps](#get-started-in-six-steps), it is **Plan the whole product with the agent** with **Start planning**. The agent then walks
 the team from what the project already knows to the first work items, one step at a time
 ([the Get started skill](skills.md#get-started)):
 
@@ -478,8 +482,8 @@ organisation admin installs the GitHub App first.
 With the new screens on, there is one door for a new change: **New change**, on the project's home, over the tree of a document, in the
 menu of a folder and on **Requirements** (editors and above). It opens `/o/<short name>/specs/<KEY>/new` (HLP-2):
 
-1. Say in one field what you want. Two sentences are enough; a pasted text of 5,000 words fits too. Add notes, pictures or a recording
-   with the paperclip, by dropping them or by pasting them: they go into the project's [Knowledge](knowledge.md), where everybody of the
+1. Say in one field what you want. Two sentences are enough; a pasted text of 5,000 words fits too. Add notes, pictures or documents, and
+   recordings where the organisation takes them, with the paperclip, by dropping them or by pasting them: they go into the project's [Knowledge](knowledge.md), where everybody of the
    project can read them, and are read before the agent answers.
 2. Press **Draft it with me**. The agent answers with one card, such as "I would make a requirement page Saved basket under Basket, for a
    feature", and says why. **Change** lets you give it another name, kind, folder or template. When the project has a page about it, the

@@ -245,7 +245,10 @@ describe('the card on the home', () => {
     expect([...html.matchAll(/data-waits-last=""/g)]).toHaveLength(2)
     expect(textOf(html)).toMatch(/You last worked on Page 1 ?, Page 2/)
     expect([html.includes('<ul'), html.includes('data-waits-walk'), html.includes('data-waits-all')]).toEqual([false, false, false])
-    expect(textOf(card({}))).not.toContain('You last worked on')
+    // who has not worked on anything here did nothing well yet
+    const first = textOf(card({}))
+    expect(first).toContain('Nothing waits for you yet. What people and agents need from you will stand here.')
+    expect(first).not.toMatch(/You last worked on|Well done/)
     const today = card({ waits: list([], { putOff: 2 }) })
     expect(textOf(today)).toContain('Nothing else waits for you today.')
     expect(textOf(today)).toContain('2 put off until tomorrow')

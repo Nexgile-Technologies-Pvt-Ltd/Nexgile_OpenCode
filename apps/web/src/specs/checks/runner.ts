@@ -35,10 +35,12 @@ import { createIdempotencyKey } from '@nexgile/platform-client'
 import { N } from '@nexgile/spec-editor'
 import type { SerializedLines } from '@nexgile/spec-editor/codec'
 import type { SpecCheckDocumentKind, SpecCheckFile, SpecCheckFinding, SpecChecksOptions } from '@nexgile/spec-model/checks'
+import { hasPlaceholder } from '@nexgile/spec-model/placeholders'
 import type { Term } from '@nexgile/spec-model/terms'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import { revealRange } from '../editor/reveal'
+import { isComment } from '../editor/nodes/RawBlockView'
 import { checkDecorationsKey, checkDecorationsPlugin, checkRange, clearCheckMarks, setCheckMarks, type CheckMark } from './CheckDecorations'
 import { knownStandard, loadStandard } from './id-style'
 import { placeFindings, placeLines } from './placement'
@@ -94,6 +96,8 @@ export interface SpecChecksDeps {
   refreshMs?: number
   /** How long the stored text may follow the last change (`STORED_AFTER_MS`). */
   storedAfterMs?: number
+  /** Nothing is underlined in a document that nobody has written yet: its headings alone are no mistake of anybody. The list has it all. */
+  quietUntilWritten?: () => boolean
   /** The anchor of a range for a suggestion (`collabAnchor` in the page; tests pass their own). */
   anchor?: typeof collabAnchor
   /** SCP-5: whether quality targets are on in the organisation. */
@@ -115,6 +119,27 @@ export class TextChanged extends Error {
 export function hasPendingDeletion(doc: ProseMirrorNode, from: number, to: number): boolean {
   const type = doc.type.schema.marks[N.suggestionDelete]
   return Boolean(type) && doc.rangeHasMark(from, to, type!)
+}
+
+/** The text of a block without what stands in backticks. */
+function wordsOf(block: ProseMirrorNode): string {
+  let words = ''
+  block.descendants((node) => {
+    if (node.isText && !node.marks.some((mark) => mark.type.spec.code)) words += node.text
+  })
+  return words
+}
+
+/** Whether there is any text but headings, comments, and the sentences of a template that still have a blank (`<trigger>`). */
+export function isWritten(doc: ProseMirrorNode): boolean {
+  let has = false
+  doc.descendants((node) => {
+    if (has || node.type.name === N.heading || node.type.name === N.frontMatter) return false
+    const text = node.isTextblock || node.type.name === N.rawBlock ? node.textContent.trim() : ''
+    has = text !== '' && !(node.type.name === N.rawBlock && isComment(text)) && !hasPlaceholder(wordsOf(node))
+    return !has
+  })
+  return has
 }
 
 /** The words of a finding: its own key when the checks word it, else the linter's sentence. */
@@ -307,7 +332,8 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     const ownShown = shown(placed, t, 'f-', (i) => placed[i]!.from !== null && placed[i]!.to !== null && placed[i]!.from! < placed[i]!.to!).map((f, i) =>
       f.replacement !== undefined && f.underlined && hasPendingDeletion(doc, placed[i]!.from!, placed[i]!.to!) ? { ...f, suggested: true } : f,
     )
-    const marks: CheckMark[] = ownShown.flatMap((f, i) => (f.underlined ? [{ id: f.id, from: placed[i]!.from!, to: placed[i]!.to!, severity: f.severity, code: f.code, text: f.text }] : []))
+    const isQuiet = deps.quietUntilWritten?.() === true && !isWritten(doc)
+    const marks: CheckMark[] = isQuiet ? [] : ownShown.flatMap((f, i) => (f.underlined ? [{ id: f.id, from: placed[i]!.from!, to: placed[i]!.to!, severity: f.severity, code: f.code, text: f.text }] : []))
     const criteria = (result.traceability?.criteria ?? []).filter((c) => c.file === target.kind)
     const places = placeLines(criteria.map((c) => c.line), { doc, ...serialized })
     const anchors: CriterionAnchor[] = criteria.flatMap((c, i) => (places[i] ? [{ id: c.id, pos: places[i]!.to }] : []))

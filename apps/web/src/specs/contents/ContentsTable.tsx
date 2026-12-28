@@ -16,6 +16,7 @@ import { nameProps } from '../../shell/display'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../components/parts'
 import { focusMenuButton, menuRow } from '../components/SpecMenu'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { phaseWords, TYPE_KEYS } from '../phase'
 import type { SpecsProblem } from '../specs-errors'
@@ -151,9 +152,10 @@ const DROP_CLASS: Record<PartZone, string> = { before: 'border-t-2 border-t-acce
 
 const Row = memo(function Row({ row, href, totals, mayEdit, mayCreate, mayAsk, mayDownload, partial, updated, tabStop, chosen, drop, on }: RowProps) {
   const { t } = useTranslation()
+  const documentName = useDocumentNames()
   const { folder, item } = row
   const spec = item?.spec
-  const words = spec ? phaseWords(spec) : null
+  const words = spec ? phaseWords(spec, documentName) : null
   const state = spec ? (spec.finished ? t('specs.contents.finished') : t(words!.key, words!.values)) : item?.document ? t(DOCUMENT_KIND_KEYS[item.document.kind]) : ''
   const work = folder ? (totals ? { done: totals.done, total: totals.items } : null) : (spec?.workItems ?? null)
   const count = !folder || !totals || partial ? '' : totals.specs === 0 && totals.documents > 0 ? t('specs.contents.count.documents', { count: totals.documents }) : totals.specs === 0 ? t('specs.contents.row.empty') : t('specs.contents.row.specs', { count: totals.specs })

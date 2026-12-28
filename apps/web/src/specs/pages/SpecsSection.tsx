@@ -41,6 +41,7 @@ import { PlaceEmpty } from '../help/PlaceEmpty'
 import { useAgentDrafts } from '../help/useAskAgent'
 import type { SpecsClient, useProjectSpecs } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { specPath, startChangePath } from '../paths'
 import { canCreateProject, projectAllows, seesLess } from '../permissions'
@@ -96,6 +97,7 @@ export interface SpecListProps {
 /** The spec list with its filters (unit tests render it with `react-dom/server`). */
 export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, actions, onNewSpec, onRetry, download, switcher, contents, whenEmpty }: SpecListProps) {
   const { t, i18n } = useTranslation()
+  const documentName = useDocumentNames()
   const newScreens = useNewScreens()
   const [type, setType] = useState<TypeFilter>('all')
   const [phase, setPhase] = useState<PhaseFilter | 'all'>('all')
@@ -173,7 +175,7 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, action
             <tbody className="max-md:block">
               {shown.map((spec) => {
                 const flow = flowWords(spec)
-                const words = phaseWords(spec)
+                const words = phaseWords(spec, documentName)
                 return (
                   <tr key={spec.id} className="border-t border-border max-md:mb-2 max-md:block max-md:rounded-md max-md:border max-md:p-3" data-spec-row={spec.slug}>
                     <th scope="row" className={`${cell} text-left font-medium`}>

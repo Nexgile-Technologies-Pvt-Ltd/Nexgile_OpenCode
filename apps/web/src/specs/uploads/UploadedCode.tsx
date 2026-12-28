@@ -110,7 +110,7 @@ export function UploadedCode({ orgId, orgSlug, projectId, projectKey, client, on
           ))}
         </ul>
       )}
-      {on && state.status === 'ready' && <UploadCode to={{ orgId, projectId }} client={client} label={t('specs.uploads.upload')} primary={items.length === 0} onSending={setSending} onChanged={() => void reload(true)} />}
+      {on && state.status === 'ready' && <UploadCode to={{ orgId, projectId }} client={client} label={t('specs.uploads.upload')} onSending={setSending} onChanged={() => void reload(true)} />}
       {deleting && (
         <DeleteUploadDialog
           orgId={orgId}

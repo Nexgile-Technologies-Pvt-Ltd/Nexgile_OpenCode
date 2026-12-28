@@ -44,7 +44,7 @@ import { holds } from '../support/waits.ts'
 import { en } from '../support/session-checks.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
 import { storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
@@ -289,11 +289,12 @@ test.describe('Get started with runner containers', () => {
 
     const ana = team.people[ANA]!.page
     await ana.goto(j.home)
-    await expect(button(ana)).toHaveText(en('specs.agent.getStarted.button'), { timeout: 60_000 })
-    // the checklist above has a "Get started" of its own: this button's name tells them apart
-    await expect(button(ana)).toHaveAccessibleName(en('specs.agent.getStarted.buttonLabel'))
-    await expect(ana.getByRole('button', { name: en('specs.agent.getStarted.buttonLabel'), exact: true })).toHaveCount(1)
-    await expect(block(ana)).toContainText(en('specs.agent.getStarted.title'))
+    await expect(button(ana)).toHaveText(en(HAS_NEW_SCREENS ? 'specs.agent.getStarted.planButton' : 'specs.agent.getStarted.button'), { timeout: 60_000 })
+    // the checklist above, and the menu of the new screens, have a "Get started" of their own: this button's name tells them apart
+    const name = en(HAS_NEW_SCREENS ? 'specs.agent.getStarted.planButton' : 'specs.agent.getStarted.buttonLabel')
+    await expect(button(ana)).toHaveAccessibleName(name)
+    await expect(ana.getByRole('button', { name, exact: true })).toHaveCount(1)
+    await expect(block(ana)).toContainText(en(HAS_NEW_SCREENS ? 'specs.agent.getStarted.planTitle' : 'specs.agent.getStarted.title'))
     await expect(block(ana).locator('[data-get-started-resumes]')).toHaveCount(0)
     await expectNoSeriousViolations(ana)
 

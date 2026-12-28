@@ -16,7 +16,7 @@ import { DEFAULT_APPROVAL_POLICY, type ApprovalStep, type NotificationItem, type
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { approvedNotice, focusInDocumentMenu, focusStep, inDocumentMenu, pressStep, stepAction, stepsOffered } from './support/document-actions.ts'
-import { clientOf, createSpec, expect, guardOf, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createSpec, documentCalled, expect, guardOf, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { inPanel, openPanel, showTab } from './support/side-panel.ts'
 
@@ -282,7 +282,7 @@ test('SGN-1.2: steps for one phase alone, a template to start from, and an appro
   await expect.poll(() => stepNames(settings)).toEqual(['Legal', 'Business'])
   // Business alone is not enough for the design: its own approvers, of one list
   await settings.locator('[data-policy-scope]').selectOption('design')
-  await expect(settings.locator('[data-policy-scope-note]')).toHaveText(en('specs.approvals.policy.scopeSame', { file: 'design.md' }))
+  await expect(settings.locator('[data-policy-scope-note]')).toHaveText(en('specs.approvals.policy.scopeSame', { file: documentCalled('design') }))
   await settings.locator('[data-policy-own="on"]').click()
   await settings.locator('[data-policy-use-list]').click()
   await settings.locator('[data-policy-required]').fill('2')
@@ -295,7 +295,7 @@ test('SGN-1.2: steps for one phase alone, a template to start from, and an appro
   await expect(dropped).toBeVisible()
   const adminName = (await approvalsOf(team, target.spec.id)).history.approvals[0]!.displayName!
   await expect(dropped).toContainText(adminName)
-  await expect(dropped).toContainText('requirements.md')
+  await expect(dropped).toContainText(documentCalled('requirements'))
   await expectNoSeriousViolations(owner)
   await owner.keyboard.press('Escape')
   await expect(dropped).toBeHidden()

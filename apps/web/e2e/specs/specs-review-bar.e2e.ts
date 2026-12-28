@@ -28,7 +28,7 @@ import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { approvedNotice } from './support/document-actions.ts'
 import { caretAtEndOf, editorSpec, lockDocument, openDocument, seedDocument, SPEC_NAME, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, createSpec, expect, HAS_NEW_SCREENS, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createSpec, documentCalled, expect, HAS_NEW_SCREENS, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const BEN = 'editor@acme.test'
@@ -206,7 +206,7 @@ test('roles: a Viewer and a Commenter step but cannot decide; an approved docume
   await acceptButton(owner).focus()
   await owner.keyboard.press('Enter')
   const ask = bar(owner).locator('[data-review-reopen="accept"]')
-  await expect(ask).toContainText(en('specs.suggestions.panel.reopenOnAccept', { file: 'requirements.md' }))
+  await expect(ask).toContainText(en('specs.suggestions.panel.reopenOnAccept', { file: documentCalled('requirements') }))
   await expect(ask.locator('[data-review-reopen-yes]')).toBeFocused()
   await owner.keyboard.press('Tab')
   await owner.keyboard.press('Enter')

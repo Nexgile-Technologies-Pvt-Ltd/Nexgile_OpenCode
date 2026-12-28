@@ -11,15 +11,17 @@ import { createElement } from 'react'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import { EditorState, TextSelection, type Plugin, type PluginKey, type Transaction } from '@tiptap/pm/state'
-import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
+import { N, parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
 import { serializeSpecDocWithLines } from '@nexgile/spec-editor/codec'
 import { proposeSuggestion } from '@nexgile/spec-editor/suggestions'
 import { runSpecChecks, type SpecChecksResult } from '@nexgile/spec-model/checks'
+import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
+import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { CHECK_WINDOW_MARGIN, checkDecorationsKey, checkDecorationsPlugin, checkRange, clearCheckMarks, findingsAt, setCheckMarks, visibleRange, windowFor, type CheckMark } from '../CheckDecorations'
 import { ChecksPanel, checksGroups } from '../ChecksPanel'
 import { comparable, lineContent, placeFindings, placeLines } from '../placement'
-import { startSpecChecks } from '../runner'
+import { isWritten, startSpecChecks } from '../runner'
 import { checksStore, EMPTY_CHECKS_VIEW } from '../store'
 import { forgetStandards } from '../id-style'
 import { documentScopeFor, resetDocumentScope } from '../../scope/document-scope'
@@ -535,6 +537,44 @@ describe('the checks of the open document', () => {
     await until(() => line13().length === 0)
     expect(performance.now() - started).toBeLessThan(1000)
     expect(checkDecorationsKey.getState(editor.state)!.decorations.find(at, at + typed.length)).toEqual([])
+  })
+
+  test('on the new screens nothing is underlined before somebody wrote a word; the list has the findings, and the first sentence brings the underlines', async () => {
+    const EMPTY = ['# Requirements Document: Visit reminders', '', '## Introduction', '', '<!-- Say what the feature is. -->', '', '## Requirements', ''].join('\n')
+    const underlines = (editor: ReturnType<typeof standIn>) => checkDecorationsKey.getState(editor.state)!.decorations.find().length
+    const start = (editor: ReturnType<typeof standIn>, quietUntilWritten?: () => boolean) => {
+      stop?.()
+      checksStore.update(DOCUMENT_ID, { status: 'idle' as never, findings: [] })
+      stop = startSpecChecks(editor as never, { orgId: 'o', specId: null, documentId: DOCUMENT_ID, kind: 'requirements' }, { client: createChecksClient({ createWorker: fakeWorker().create }), api: null, t, report: () => {}, debounceMs: 5, ...(quietUntilWritten ? { quietUntilWritten } : {}) })
+      return until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
+    }
+    const before = standIn(EMPTY)
+    await start(before)
+    expect(underlines(before)).toBeGreaterThan(0)
+    const editor = standIn(EMPTY)
+    await start(editor, () => true)
+    expect(underlines(editor)).toBe(0)
+    expect(checksStore.get(DOCUMENT_ID).findings.map((f) => f.code)).toContain('ANALYZE_STRUCTURE')
+    editor.view.dispatch(editor.state.tr.insert(editor.state.doc.content.size, editor.state.schema.nodes[N.paragraph]!.create(null, editor.state.schema.text('Patients forget their visits.'))))
+    await until(() => underlines(editor) > 0)
+  })
+
+  test('what counts as written: any text but headings, front matter, a comment and a sentence of the template with a blank', () => {
+    const doc = (...lines: string[]) => stateOf(lines.join('\n')).doc
+    expect(isWritten(doc('# Title', '', '## Part', ''))).toBe(false)
+    expect(isWritten(doc('# Title', '', '<!-- a note -->', ''))).toBe(false)
+    expect(isWritten(doc('---', 'language: de', '---', '# Titel', ''))).toBe(false)
+    expect(isWritten(doc('# Title', '', '- ', ''))).toBe(false)
+    for (const text of ['One word', '1. WHEN a THE SYSTEM SHALL b', '> quoted', '<!-- a --> and more <!-- b -->', '<b>bold</b>', '```\ncode\n```', '| a |\n|---|\n| b |']) expect([text, isWritten(doc('# Title', '', ...text.split('\n'), ''))]).toEqual([text, true])
+    for (const text of ['<What it is>', '1. WHEN <trigger> THEN THE <system> SHALL save it', '- As a **<role>**, I want it']) expect([text, isWritten(doc('# Title', '', text, ''))]).toEqual([text, false])
+    for (const text of ['`<trigger>` is a blank', 'less than < 5 kg and more than > 3 kg', 'See <https://example.test/a>']) expect([text, isWritten(doc('# Title', '', text, ''))]).toEqual([text, true])
+  })
+
+  test('the text a page starts with is nobody\'s, in every language', () => {
+    const start = (kind: 'requirements' | 'design' | 'bugfix', options: Parameters<typeof buildStarterDocument>[6], description?: string) =>
+      specSchema(kind).nodeFromJSON(parseSpecMarkdown(buildStarterDocument(kind, 'Visit reminders', description, kind === 'bugfix' ? 'bugfix' : 'feature', undefined, undefined, options), kind).doc)
+    for (const language of SPEC_LANGUAGES) for (const kind of ['requirements', 'design', 'bugfix'] as const) expect([language, kind, isWritten(start(kind, { language }))]).toEqual([language, kind, false])
+    expect(isWritten(start('requirements', {}, 'Patients forget their visits.'))).toBe(true)
   })
 
   test('AC15: a worker that throws takes the underlines away, says unavailable and reports ids and the error name; Retry shows the findings again', async () => {

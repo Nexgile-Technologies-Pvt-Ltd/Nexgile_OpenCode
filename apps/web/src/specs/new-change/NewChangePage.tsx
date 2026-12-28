@@ -408,7 +408,7 @@ function NewChange({ org, project, client }: OfProject) {
             ? (
                 <button type="button" disabled={isBusy} className="inline-flex min-h-9 min-w-0 items-center gap-2 rounded-md px-1.5 text-label-sm text-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 max-sm:min-h-11 pointer-coarse:min-h-11" onClick={files.choose} data-change-attach="">
                   <Paperclip aria-hidden="true" className="size-4 shrink-0" />
-                  {files.percent === null ? t('specs.newChange.files.add') : t('specs.newChange.files.sending', { percent: files.percent })}
+                  {files.percent === null ? t(files.takesRecordings ? 'specs.newChange.files.addRecording' : 'specs.newChange.files.add') : t('specs.newChange.files.sending', { percent: files.percent })}
                 </button>
               )
             : <span />}

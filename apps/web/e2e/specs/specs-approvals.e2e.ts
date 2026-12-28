@@ -16,7 +16,7 @@ import type { NotificationItem, SpecApprovals } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { approvedNotice, chooseMode, focusStep, inDocumentMenu, modesOffered, pressStep, stepsOffered } from './support/document-actions.ts'
-import { clientOf, expect, openInbox, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, documentCalled, expect, openInbox, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { collabStatus, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { commentsBeside, openPanel } from './support/side-panel.ts'
 
@@ -106,7 +106,7 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   await owner.keyboard.press('Enter')
   const dialog = owner.locator('[data-settings-dialog="approve-phase"]')
   await expect(dialog).toBeVisible()
-  await expect(dialog.locator('[data-approve-summary]')).toContainText('requirements.md')
+  await expect(dialog.locator('[data-approve-summary]')).toContainText(documentCalled('requirements'))
   await expectNoSeriousViolations(owner)
   // Escape leaves without approving
   await owner.keyboard.press('Escape')
@@ -252,7 +252,7 @@ test('AC6: on an approved document, rejecting a suggestion keeps the approval; a
 
   await owner.locator('[data-suggestion-accept]').first().click()
   const ask = owner.locator('[data-suggestions-reopen="accept"]')
-  await expect(ask).toContainText(en('specs.suggestions.panel.reopenOnAccept', { file: 'requirements.md' }))
+  await expect(ask).toContainText(en('specs.suggestions.panel.reopenOnAccept', { file: documentCalled('requirements') }))
   await expectNoSeriousViolations(owner)
   // nothing happened yet
   expect((await approvalsOf(team, target)).phases[0]!.state).toBe('approved')

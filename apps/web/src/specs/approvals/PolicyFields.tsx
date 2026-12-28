@@ -13,10 +13,10 @@ import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { APPROVAL_LIMITS, APPROVER_ROLES, EARLIER_APPROVALS, type ApproverRole, type EarlierApprovals, type SpecPhase } from '@nexgile/platform-client'
-import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { DangerButton, LOCKED, SecondaryButton } from '../../pages/page-parts'
 import { ROLE_KEYS } from '../components/parts'
 import { folded } from '../../shell/find-words'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import { SignaturePolicyFields } from '../signatures/SignatureFields'
 import { nameOf } from './model'
 import { draftHasSteps, freshStepId, listOfSteps, moveStep, remindersOk, removeStep, stepFaults, turnsOf, unfinishedScopes, type PolicyCandidate, type PolicyDraft, type RuleDraft, type RuleScope, type ShortRule, type StepDraft, type StepFault } from './policy-draft'
@@ -75,11 +75,12 @@ export interface PolicyFieldsProps {
 
 export function PolicyFields({ draft, onChange, candidates, phases, short, stepsAllowed, savedStepIds = [], openPoints = false, rehearsal = false, contracts = false, impact = false, signatures = false, plans = false, busy = false, peopleHint }: PolicyFieldsProps) {
   const { t, i18n } = useTranslation()
+  const documentName = useDocumentNames()
   const id = useId()
   const [scope, setScope] = useState<RuleScope>(null)
   const hasOwn = scope !== null && draft.phases[scope] !== undefined
   const rule = scope === null ? draft.rule : draft.phases[scope]
-  const file = scope === null ? '' : SPEC_DOC_FILE_NAMES[scope]
+  const file = scope === null ? '' : documentName(scope)
   const byPhase = stepsAllowed || Object.keys(draft.phases).length > 0
   // a rule that is not on the page keeps Save off, so the page says which
   const unfinished = unfinishedScopes(draft).filter((s) => s !== scope)
@@ -108,7 +109,7 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
             <option value="">{t('specs.approvals.policy.scopeAll')}</option>
             {phases.map((phase) => (
               <option key={phase} value={phase}>
-                {draft.phases[phase] ? t('specs.approvals.policy.scopeOwn', { file: SPEC_DOC_FILE_NAMES[phase] }) : SPEC_DOC_FILE_NAMES[phase]}
+                {draft.phases[phase] ? t('specs.approvals.policy.scopeOwn', { file: documentName(phase) }) : documentName(phase)}
               </option>
             ))}
           </select>
@@ -138,7 +139,7 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
         {unfinished.length > 0 && (
           <ul className="flex flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
             {unfinished.map((s) => (
-              <li key={s ?? ''}>{t('specs.approvals.policy.unfinished', { scope: s === null ? t('specs.approvals.policy.scopeAll') : SPEC_DOC_FILE_NAMES[s] })}</li>
+              <li key={s ?? ''}>{t('specs.approvals.policy.unfinished', { scope: s === null ? t('specs.approvals.policy.scopeAll') : documentName(s) })}</li>
             ))}
           </ul>
         )}
@@ -148,7 +149,7 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
           <ul className="flex flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
               {short.map((s, i) => (
                 <li key={i} data-policy-short-step={s.step ?? ''}>
-                  {s.scope !== null && `${SPEC_DOC_FILE_NAMES[s.scope]}: `}
+                  {s.scope !== null && `${documentName(s.scope)}: `}
                   {s.shared
                     ? t('specs.approvals.policy.short.shared', { step: s.step ?? '' })
                     : s.step === null
@@ -156,7 +157,7 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
                       : t('specs.approvals.policy.short.step', { people: s.people, step: s.step, required: s.required })}
                   {s.guests?.map((guest, at) => (
                     <span key={at} className="block" data-policy-short-guest="">
-                      {t('specs.approvals.policy.short.guest', { name: nameOf(guest.name, t('specs.approvals.someone')), files: formatList(guest.phases.map((phase) => SPEC_DOC_FILE_NAMES[phase]), { locale: i18n.language, type: 'disjunction' }) })}
+                      {t('specs.approvals.policy.short.guest', { name: nameOf(guest.name, t('specs.approvals.someone')), files: formatList(guest.phases.map(documentName), { locale: i18n.language, type: 'disjunction' }) })}
                     </span>
                   ))}
                 </li>
@@ -475,6 +476,7 @@ function WhoFields({ who, onChange, candidates, busy, peopleHint, compact = fals
 
 function PeopleList({ who, onChange, candidates, busy }: { who: Who; onChange(who: Who): void; candidates: readonly PolicyCandidate[] | null; busy: boolean }) {
   const { t } = useTranslation()
+  const documentName = useDocumentNames()
   const id = useId()
   const [find, setFind] = useState('')
   const someone = t('specs.approvals.someone')
@@ -500,7 +502,7 @@ function PeopleList({ who, onChange, candidates, busy }: { who: Who; onChange(wh
             <Check key={person.userId} checked={checked} disabled={busy || (!checked && (person.gone !== undefined || full))} onChange={(on) => onChange({ approverRoles: who.approverRoles, approvers: toggled(who.approvers, person.userId, on) })} data-policy-person={person.userId}>
               <span className="break-words">{nameOf(person.displayName, someone)}</span>
               {person.guest ? (
-                <span className="break-words text-foreground/70" data-policy-guest={person.guest.domain}> · {t('specs.approvals.policy.guest', { domain: person.guest.domain, files: person.guest.phases.map((phase) => SPEC_DOC_FILE_NAMES[phase]).join(', ') })}</span>
+                <span className="break-words text-foreground/70" data-policy-guest={person.guest.domain}> · {t('specs.approvals.policy.guest', { domain: person.guest.domain, files: person.guest.phases.map(documentName).join(', ') })}</span>
               ) : person.role && person.role !== 'guest' ? <span className="text-foreground/70"> · {t(ROLE_KEYS[person.role])}</span> : person.gone ? <span className="break-words text-foreground/70"> · {person.gone.guestDomain ? t('specs.approvals.policy.guestGone', { domain: person.gone.guestDomain }) : t('specs.approvals.policy.notEditor')}</span> : null}
             </Check>
           )

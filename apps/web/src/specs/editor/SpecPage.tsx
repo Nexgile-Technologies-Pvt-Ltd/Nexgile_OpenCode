@@ -47,11 +47,11 @@ import { ConnectedHere } from '../connections/ConnectedHere'
 import { useConnectionsAction } from '../connections/useConnectionsAction'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
+import { useNameWords } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { approverNames, documentStateWords, headerPhaseWords, stepsOf } from '../approvals/model'
-import { nameWords } from '../approvals/name-words'
 import { SpecApprovalsBar } from '../approvals/SpecApprovalsBar'
 import { PlainSteps, SpecLine } from '../approvals/SpecSteps'
 import { PartPlace } from '../contents/PartPlace'
@@ -132,6 +132,7 @@ export default function SpecPage({ projectKey, specSlug, documentKind, contractI
 
 function SpecView({ org, project, specSlug, documentKind, contractId, impact, plan, client, onRightsChanged }: { org: CurrentOrg; project: SpecProjectDetail; specSlug: string; documentKind: SpecDocKind | null; contractId: string | null; impact: boolean; plan: boolean; client: SpecsClient; onRightsChanged?: () => void }) {
   const { t, i18n } = useTranslation()
+  const words = useNameWords()
   const { session } = useSession()
   // SGN-7: with a role on a part of the project, what the page reads from all of it is not there
   const part = seesLess(project)
@@ -255,7 +256,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   // SPC-07: the bar's answer, shared with the bar and the Approvals tab (who approved this document, for the banner)
   const { state: approvals, reload: reloadApprovals } = useSpecApprovals(client, org.orgId, part ? null : ready?.id ?? null)
   const phaseStatus = approvals?.status === 'ready' && kind ? approvals.value.phases.find(p => p.phase === kind) : undefined
-  const approvedBy = phaseStatus?.state === 'approved' ? approverNames(phaseStatus.approvals, nameWords(t)) : []
+  const approvedBy = phaseStatus?.state === 'approved' ? approverNames(phaseStatus.approvals, words) : []
   /** An API contract cannot be added only because the design, which it belongs to, is approved. */
   const addLocked = contractsOn && !part && projectAllows(project, 'document.edit')
     && contracts.status === 'ready' && !contracts.value.mayEdit
@@ -303,11 +304,11 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   if (ready && documentKind && !summary) return <NotFoundPage />
   if (contractGone && !deletedHere) return <NotFoundPage />
 
-  const phase = ready && headerPhaseWords(ready, part ? { status: 'error' } : approvals)
-  const approvalSteps = !part && approvals?.status === 'ready' ? stepsOf(approvals.value, nameWords(t), session?.user.id) : []
+  const phase = ready && headerPhaseWords(ready, part ? { status: 'error' } : approvals, words.document)
+  const approvalSteps = !part && approvals?.status === 'ready' ? stepsOf(approvals.value, words, session?.user.id) : []
   // somebody with a part of the project does not read the approvals; the spec itself says whether tasks.md is approved
   const tasksStep = part
-    ? { state: ready?.workflow.approvals.tasks ? 'approved' as const : 'waiting' as const, actions: [], file: SPEC_DOC_FILE_NAMES.tasks }
+    ? { state: ready?.workflow.approvals.tasks ? 'approved' as const : 'waiting' as const, actions: [], file: words.document('tasks') }
     : approvalSteps.find(step => step.phase === 'tasks') ?? null
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.project.spec.loading')
   const flow = ready && flowWords(ready)

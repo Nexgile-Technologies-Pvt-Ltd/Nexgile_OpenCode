@@ -552,6 +552,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
             partFiles={list.found.state === 'ready' && !isFiltering(treeSearch.filter) ? list.found.files.length : null}
             copies={copies.data}
             hasOldSpecs={hasOldSpecs}
+            takesRecordings={uploads.recordingsOn}
             onCopies={actions.openCopies}
             onOnly={(only: KnowledgeFileNeed) => {
               treeSearch.setOpen(true)

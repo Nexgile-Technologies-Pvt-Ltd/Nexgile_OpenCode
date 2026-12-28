@@ -62,7 +62,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { pressStep } from './support/document-actions.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openInbox, openShown, openSpec, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, documentCalled, expect, HAS_NEW_SCREENS, openInbox, openShown, openSpec, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 import { homeSays, waitsAtHome, wayFromHome } from './support/waits.ts'
 import { openPanel } from './support/side-panel.ts'
 
@@ -297,10 +297,10 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   await expect(editor.page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'TS', 'dark-mode-toggle')}`)
   // exact: the document's own first line holds the name too, once it is there
   await expect(editor.page.getByRole('heading', { level: 1, name: 'Dark mode toggle', exact: true })).toBeVisible()
-  const waiting = en('specs.project.phaseWaiting', { file: 'requirements.md' })
-  expect(waiting).toBe('Waiting for requirements.md approval')
+  const waiting = en('specs.project.phaseWaiting', { file: documentCalled('requirements') })
+  expect(waiting).toBe(HAS_NEW_SCREENS ? 'Waiting for Requirements approval' : 'Waiting for requirements.md approval')
   // the page tells a document nobody wrote yet from one that waits for approval; the list below does not
-  await expect(editor.page.locator('[data-workflow-status]')).toHaveText(en('specs.approvals.bar.starter', { file: 'requirements.md' }))
+  await expect(editor.page.locator('[data-workflow-status]')).toHaveText(en('specs.approvals.bar.starter', { file: documentCalled('requirements') }))
   await expect(editor.page.locator('[data-document-tab="requirements"]')).toHaveAttribute('aria-current', 'page')
   await editor.page.locator('[data-breadcrumb-project]').click()
   const row = editor.page.locator('[data-spec-row="dark-mode-toggle"]')
@@ -585,7 +585,7 @@ test('Repositories: before a GitHub installation the empty state links to Git se
   await page.goto(specsPaths.settings(team.orgSlug, 'RP', 'repositories'))
   const empty = page.locator('[data-specs-empty="no-installation"]')
   await expect(empty).toContainText(en('specs.project.repositories.noInstallation'))
-  await expect(empty.getByRole('link', { name: en('specs.project.repositories.gitSettings') })).toHaveAttribute('href', `/o/${team.orgSlug}/settings/git`)
+  await expect(empty.getByRole('link', { name: en('specs.project.repositories.connectGit') })).toHaveAttribute('href', `/o/${team.orgSlug}/settings/git`)
   await shot(page, 'empty-no-installation')
   await expectNoSeriousViolations(page)
 
