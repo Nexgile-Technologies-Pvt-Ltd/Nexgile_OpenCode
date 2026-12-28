@@ -150,3 +150,42 @@ desk:
 - **Two people at once.** Intercom has no way to change a record only when nobody else has changed it. So a change writes its fields, whatever a colleague wrote into the same ones a moment before.
 - A deleted customer, company or ticket cannot be brought back.
 - **Starts** ask every five minutes. Intercom can call an address too, but signs its calls with SHA-1 only. An answer or a note of an agent changes a conversation as well: a workflow that starts with "A conversation was changed" and writes into the same conversation would start itself again. Let it start only for a state, a team or a colleague that its own work changes.
+
+## Salesforce
+
+```yaml
+crm:
+  kind: app
+  settings:
+    app: salesforce
+    sign_in: { program: { client_id: the-consumer-key } }  # or area, person
+    fields: { site: acme }                                 # acme in acme.my.salesforce.com, acme--test.sandbox for a sandbox
+  secret: { env: CRM_SECRET }
+```
+
+**Signing in.** An administrator of Salesforce makes an [external client app](https://trailhead.salesforce.com/content/learn/projects/build-integrations-with-external-client-apps/create-and-configure-an-external-client-app): in "Setup", "App Manager", "New External Client App". New "connected apps", which older guides describe, are turned off by Salesforce. The consumer key is the `client_id`, the consumer secret is the secret.
+
+| `sign_in` | Turn on in the app | Whose work it is |
+| --- | --- | --- |
+| `{ program: { client_id } }` | "Enable Client Credentials Flow". Then choose the account in its policies, under "Run As" | The account under "Run As". Give the agents one of their own, with the licence for integrations |
+| `{ area: { client_id } }`, `{ person: { client_id } }` | The address that the Console shows as the callback, "Require Secret for the Web Server Flow", and PKCE, which the Runtime always sends | Whoever agrees on the page of Salesforce: one administrator for the area, or each person |
+
+With the policies that Salesforce asks for since Winter '27, an agreement ends when nobody has used it for 30 days. Then the person agrees again.
+
+**Its rights.** The app needs the scope `api`, and for the second way also `refresh_token`. This scope opens everything that the account may do. So the account itself says what the agents see and change: its profile and its permission sets name the kinds of records, the records and each field. Give it what the chosen actions need, "API Enabled", and nothing for administrators.
+
+**What to know**
+
+- **A field that the account may not see** is missing in the answer, and the record of the run says so. A field that it may see and not change is refused before anything leaves. Somebody who takes a field away from the account needs to do nothing here: the Runtime asks for the list of fields again when Salesforce refuses a call.
+- **Your own rules hold.** Salesforce checks its validation rules, its required fields and its rules for doubles, also for the agents. The step says in the words of your rule what is wrong. With `allowDouble: true` a new record is made although another one looks the same. With `byRules: true` your rules for assignment say who gets a new case or lead.
+- **Forms (record types)** have choices and required fields of their own. `form` takes the name of one, and "List the forms of a kind of record" gives them. A name that is not there is refused, with those that are.
+- **Any kind of record**, also one that your company has made, has the five actions "… of any kind", with its API name, such as `Machine__c`. The field `only` in the settings of the connection holds a package to those that you name.
+- **An answer goes to the customer of the case**, or to the address from which the case came. The package cannot name another one. Salesforce keeps the mail at the case, and what the customer writes back comes there too when your company uses "Email-to-Case".
+- **A comment is no mail.** "Write a note" is for colleagues. "Write a comment for the customer" shows on your pages for customers, and sends something only when your company has set this up.
+- **An answer that was lost.** New records, files and tasks carry a key, and Salesforce makes only one record for it. A mail and a comment are found by their text. When the account has written another one to the same case since then, a person is asked and nothing is sent once more.
+- **Two people at once.** A change that follows a read is refused when somebody else was faster. Salesforce compares times to the second, so two changes in the same second are not noticed.
+- **The search** looks for words in the title or the name of a record, and for conditions on every field that can be searched. Long texts cannot. It knows a new record at once.
+- Files have at most 20 MB.
+- **A deleted record** lies in the recycle bin for 15 days. What belongs to it goes with it.
+- **Starts** ask every five minutes, and see only what the account may see.
+- **All programs of your company share the calls of a day.** How many there are goes by your edition and your licences, and stands in "Setup", "Company Information". When they are used up, the runs wait, and the operators hear it once. A start asks 288 times a day, and each action needs one to four calls.

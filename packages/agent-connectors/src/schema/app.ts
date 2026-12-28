@@ -74,13 +74,23 @@ const RightSchema = z.strictObject({
   includes: z.array(line(500)).max(20).describe('Smaller rights that this one has in it.').optional(),
 })
 
-/** What a code of a system can mean. `day_used_up`: it takes no more calls until its next day begins. */
-export const MEANINGS = ['not_allowed', 'not_found', 'sign_in_needed', 'too_many_calls', 'day_used_up', 'version_changed'] as const
+/**
+ * What a code of a system can mean. `day_used_up`: it takes no more calls until its next day begins. `still_running`: the same call came before with
+ * the same key, and is not done yet, so nobody knows how it ends.
+ */
+export const MEANINGS = ['not_allowed', 'not_found', 'sign_in_needed', 'too_many_calls', 'day_used_up', 'version_changed', 'still_running'] as const
 export type Meaning = (typeof MEANINGS)[number]
 const MeaningsSchema = z.record(line(200), z.enum(MEANINGS)).describe('What its codes mean here.')
 
 /** A bad status with a code that says more than the status: 403 for a day whose calls are used up. */
-const RefusalsSchema = z.strictObject({ code: PlaceSchema.describe('Where the code stands in the answer.'), codes: MeaningsSchema.refine((value) => Object.keys(value).length > 0, { error: 'Name at least one code.' }) })
+const RefusalsSchema = z.strictObject({
+  code: PlaceSchema.describe('Where the code stands in the answer.'),
+  codes: MeaningsSchema.refine((value) => Object.keys(value).length > 0, { error: 'Name at least one code.' }),
+  unless: z.array(z.strictObject({ code: line(200), says: line(200).describe('Words in the answer. Capitals do not count.'), means: z.enum(MEANINGS) })).max(10).describe('When one code means two things: the words that tell them apart.').optional(),
+  statuses: z.record(z.string().regex(/^4\d\d$/, 'A status is a number such as "409".'), z.enum(MEANINGS)).describe('What a status means here when its code says nothing.').optional(),
+  details: z.array(z.strictObject({ at: PlaceSchema.describe('Where they stand. "*" is each entry of a list, and each field of an object.'), says: line(500).describe('What a person reads of each one: "{fieldLabel}: {message}".') })).max(5).describe('Where the answer says more than in its first sentence, such as which field is wrong.').optional(),
+})
+export type Refusals = z.infer<typeof RefusalsSchema>
 
 /** A good status with a refusal in the answer. */
 const SaysNoSchema = z.strictObject({
@@ -126,7 +136,7 @@ const AnswerSchema = z.strictObject({
   next: NextSchema.optional(),
   size: SizeSchema.optional(),
   says_no: SaysNoSchema.optional(),
-  version: PlaceSchema.describe('Where the version of the record stands. Without it, in the header "ETag".').optional(),
+  version: z.union([PlaceSchema, z.strictObject({ http_date: PlaceSchema })]).describe('Where the version of the record stands. Without it, in the header "ETag". "http_date": it is the time of the last change, and the system takes it in "If-Unmodified-Since".').optional(),
 })
 export type AppAnswer = z.infer<typeof AnswerSchema>
 

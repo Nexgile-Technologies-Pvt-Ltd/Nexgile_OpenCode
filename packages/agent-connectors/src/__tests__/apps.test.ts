@@ -26,6 +26,10 @@ export function outputOf(action: ActionDescription, answer: Json, { settings = {
   return entry(how.value === undefined ? answer : (valueAt(answer, how.value, RUN) ?? null))
 }
 
+/** The Runtime writes a number that a package wants to be exact as a text. */
+const withDecimals = ({ properties }: ObjectData, entry: JsonObject): JsonObject =>
+  Object.fromEntries(Object.entries(entry).map(([name, value]) => [name, typeof value === 'number' && (properties[name] as { sent_as?: string } | undefined)?.sent_as === 'number' ? String(value) : value]))
+
 describe.each(appIds())('%s', (id) => {
   const app = readApp(id)
   const examples = readExamples(id)
@@ -74,7 +78,7 @@ describe.each(appIds())('%s', (id) => {
         // what a function sends is seen by the common list too
         if (start.ask.prepare === undefined) expect(difference(requestOf(app, start.ask.request, { input: withCodes(start.codes, example.input as JsonObject), run: RUN, settings }, size ? ask(size.as, size.most, size.in) : {}), example.ask.request)).toBeNull()
         const [entry] = listIn(example.ask.answer, start.ask.answer)!
-        expect(entryFrom(entry!, start, names)).toEqual(example.output as never)
+        expect(withDecimals(start.output, entryFrom(entry!, start, names) as JsonObject)).toEqual(example.output as never)
         const output = example.output as JsonObject
         expect(isChosen(start, example.input as JsonObject, output)).toBeTrue()
         expect([nameOfEntry(start, output), timeOfEntry(start, output)]).toEqual([expect.any(String), expect.any(Date)])

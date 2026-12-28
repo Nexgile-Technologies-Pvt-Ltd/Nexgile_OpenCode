@@ -13,6 +13,7 @@ import type { KindName, RecordKind } from './fields.ts'
 import * as freshdesk from './freshdesk.ts'
 import * as hubspot from './hubspot.ts'
 import * as intercom from './intercom.ts'
+import * as salesforce from './salesforce.ts'
 import * as zendesk from './zendesk.ts'
 
 export { fieldNameOf } from '../names.ts'
@@ -122,6 +123,6 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 /** By the id of the system, for those with `fields_of`. */
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = { freshdesk: freshdesk.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN }
-export const PREPARES: AppPrepares = { freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, zendesk: zendesk.PREPARE }
-export const FIELD_READERS: FieldReaders = { freshdesk: freshdesk.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, zendesk: zendesk.FIELDS }
+export const FUNCTIONS: AppFunctions = { freshdesk: freshdesk.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, salesforce: salesforce.RUN }
+export const PREPARES: AppPrepares = { freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, salesforce: salesforce.PREPARE, zendesk: zendesk.PREPARE }
+export const FIELD_READERS: FieldReaders = { freshdesk: freshdesk.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, salesforce: salesforce.FIELDS, zendesk: zendesk.FIELDS }

@@ -8,8 +8,8 @@ import type { PageAsk } from './request.ts'
 
 type Run = Partial<Record<RunName, string | null>>
 
-/** The value at a place. A step `*` gives one for each entry of a list. */
-export function valueAt(value: Json | undefined, place: Place, run: Run = {}): Json | undefined {
+/** The value at a place. A step `*` gives one for each entry of a list. `isLinked`: where the way leads through null, the value is null too, and not missing. */
+export function valueAt(value: Json | undefined, place: Place, run: Run = {}, isLinked = false): Json | undefined {
   let at: Json | undefined = value
   const steps = stepsOf(place)
   for (const [index, step] of steps.entries()) {
@@ -21,6 +21,7 @@ export function valueAt(value: Json | undefined, place: Place, run: Run = {}): J
         return inside === undefined || inside === null ? [] : [inside]
       })
     }
+    if (at === null && isLinked) return null
     const name = typeof step === 'string' && step.includes('${') ? filledLine(step, { run }) : String(step)
     at = (Array.isArray(at) && /^\d+$/.test(name)) || isObject(at) ? (Object.hasOwn(at, name) ? (at as JsonObject)[name] : undefined) : undefined
     if (at === undefined) return undefined
@@ -45,6 +46,7 @@ export const dayFrom = (value: Json): Json => (typeof value === 'number' ? Strin
 function from(source: Source, entry: Json, run: Run): Json | undefined {
   if (typeof source === 'string' || Array.isArray(source)) return valueAt(entry, source, run)
   if ('time' in source) return timeFrom(valueAt(entry, source.time, run))
+  if ('linked' in source) return valueAt(entry, source.linked, run, true)
   if ('plain' in source) {
     const value = valueAt(entry, source.plain, run)
     return typeof value === 'string' ? asText(value) : value

@@ -10,7 +10,7 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { listIn, nextPage, valueAt, withPage, withSettings } from '@nexgile/agent-connectors/calls'
 import { fieldNameOf } from '@nexgile/agent-connectors/run'
-import { type ActionDescription, type ActionExample, type AppAnswer, type AppDescription, type ExchangeExample, type Examples, type FileExample, isList, type Place, rightsOf, type SentExample } from '@nexgile/agent-connectors/schema'
+import { type ActionDescription, type ActionExample, type AppAnswer, type AppDescription, type ExchangeExample, type Examples, type FileExample, isList, type Place, rightsOf, type SentExample, stepsOf } from '@nexgile/agent-connectors/schema'
 import { asSent, attemptOf, bodyRead, difference, withAt, withRun } from '@nexgile/agent-connectors/testing'
 import { withOwn } from '@nexgile/agent-spec/apps'
 import { type AppConnector, type AppConnectorOptions, createAppConnector } from '../index.ts'
@@ -297,11 +297,16 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     }
 
     test.concurrent('each refusal says what it is, and a right that is missing has its name and where to get it', async () => {
-      const refusals = { 401: 'sign_in_needed', 403: 'not_allowed', 404: 'not_found', 409: 'server_refused', 412: 'version_changed', 422: 'server_refused' }
+      const refusals = { 401: 'sign_in_needed', 403: 'not_allowed', 404: 'not_found', 409: 'server_refused', 412: 'version_changed', 422: 'server_refused', ...app.refusals?.statuses }
       for (const [status, code] of Object.entries(refusals)) {
         if (example.takes?.includes(Number(status))) continue
         const { connector, seen } = connect(() => ({ status: Number(status), body: { message: `No. ${SECRET}` } }))
         const outcome = await askOf(connector, id, call())
+        // the same call came before and is not done yet
+        if (code === 'still_running') {
+          expect(outcome.kind).toBe(action.changes ? unclear : 'not_known')
+          continue
+        }
         expect(outcome).toMatchObject({ kind: 'refused', code })
         if (status === '403') {
           const { message } = outcome as { message: string }
@@ -363,6 +368,21 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         }
         // another code leaves the status its meaning
         expect(await askOf(connect(() => ({ status: 403, body: withAt(undefined, code, 'something-else') })).connector, id, call())).toMatchObject({ kind: 'refused', code: 'not_allowed' })
+      }, 30_000)
+
+      test.concurrent('the words beside a code can mean another thing, and a person reads which field is wrong', async () => {
+        const { code, unless = [], details = [] } = app.refusals!
+        for (const one of unless) {
+          const body = withAt(withAt(undefined, code, one.code), [...stepsOf(code).slice(0, -1), 'words'], `So it is: ${one.says.toUpperCase()}.`)
+          expect(await askOf(connect(() => ({ status: 403, body })).connector, id, call({ timeoutMs: 5_000 }))).toMatchObject({ kind: 'refused', code: one.means })
+        }
+        for (const { at, says } of details) {
+          const names = [...says.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1]!)
+          const place = stepsOf(at).map((step, index, all) => (step !== '*' ? step : index === all.length - 1 ? 0 : 'First'))
+          const body = names.reduce<Json | undefined>((value, name, index) => withAt(value, [...place, name], `word ${index}`), undefined)
+          const outcome = await askOf(connect(() => ({ status: 400, body })).connector, id, call())
+          expect((outcome as { message: string }).message).toContain(names.reduce((text, name, index) => text.replace(`{${name}}`, `word ${index}`), says))
+        }
       }, 30_000)
     }
 
@@ -538,7 +558,11 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     })
   } else if (app.fields_of) throw new Error('Write "fields_of" into the examples.')
 
-  startTests(app, examples, RUN, { connected, strict: (seen, example, at) => strict(app, addresses, at, seen, example) })
+  startTests(app, examples, RUN, {
+    // a function may ask first which fields there are
+    connected: (play) => connected((seen, count) => { const known = early({}, seen); return known ? { status: known.status, body: known.answer } : play(seen, count) }),
+    strict: (seen, example, at) => strict(app, addresses, at, seen, example),
+  })
 
   /** Without the place that leads to another page. */
   function withoutNext(answer: Json | undefined, { answer: how = {} }: ActionDescription): Json | undefined {

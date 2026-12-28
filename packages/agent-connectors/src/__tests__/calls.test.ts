@@ -120,6 +120,12 @@ describe('an answer', () => {
     const fields = { body: { plain: 'body' } }
     expect([{ body: '<p>1 &lt; 2 &amp;amp; 3<br>\nyes</p>' }, { body: null }, { body: 7 }, {}].map((one) => entryFrom(one as Json, { fields }, ['body']))).toEqual([{ body: '1 < 2 &amp; 3\nyes' }, { body: null }, { body: 7 }, {}])
   })
+  test('a value of a linked record: nobody linked is null, and one that nobody may see stays away', () => {
+    const fields = { name: { linked: 'Contact.Name' }, plain: 'Contact.Name' }
+    expect([{ Contact: { Name: 'Mia' } }, { Contact: null }, { Contact: {} }, { Contact: { Name: null } }, { Contact: 'Mia' }, {}].map((one) => entryFrom(one as Json, { fields }, ['name', 'plain']))).toEqual([
+      { name: 'Mia', plain: 'Mia' }, { name: null }, {}, { name: null, plain: null }, {}, {},
+    ])
+  })
   test('a day that comes as seconds is the day in UTC, and one that is a text stays', () => {
     expect([1_806_278_400, 1_806_278_400_000, '2027-03-29', null].map(dayFrom)).toEqual(['2027-03-29', '2027-03-29', '2027-03-29', null])
   })

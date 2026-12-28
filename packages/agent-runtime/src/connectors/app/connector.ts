@@ -171,7 +171,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     }
     return system.ask(request, take, {
       hasKey, ...(isRead && { isRead }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
-      means: (body) => meantBy(body, system.settings.app.refusals),
+      means: (body, status) => meantBy(body, status, refusals),
     })
   }
 
@@ -287,10 +287,20 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     return doneByFunction({ system, app: system.settings.app, action: { code, answer } }, call, given, own, 'read', false, MOST_FOUND)
   }
 
+  /**
+   * What we know of the fields can be a day old, and a no can come from that: somebody has hidden one, or added a choice. Then it is done once more
+   * with the fields of now. A change too, because a clear no means that nothing was changed.
+   */
+  async function withNewFields(call: Asker, once: () => Promise<ToolOutcome>): Promise<ToolOutcome> {
+    const outcome = await once()
+    if (!(outcome.kind === 'refused' || outcome.kind === 'not_sent') || !['bad_input', 'server_refused'].includes(outcome.code)) return outcome
+    return company.forgetOld(call) ? once() : outcome
+  }
+
   async function run(kind: 'read' | 'write', call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> {
     const operation = operationOf(kind, call.operation)
     const wanted = outputSchemaOf(call.outputSchema)
-    return through(kind, call, async (opened) => {
+    return withNewFields(call, () => through(kind, call, async (opened) => {
       const work = await prepared(kind, operation, call, opened)
       const { system, action, input } = work
       const hasKey = action.repeat === 'key' && call.key !== null
@@ -315,7 +325,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const { output, notes: ofNumbers } = outputFrom(shape, whole.entries[0]!, system.name)
         return { ...said, output, notes: [...early, ...notes, ...whole.notes, ...ofNumbers] }
       })
-    }, signal)
+    }, signal))
   }
 
   /** What the account may not do, before the system says no. */
@@ -466,7 +476,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       const operation = operationOf('write', call.operation)
       const wanted = outputSchemaOf(call.outputSchema)
       let found: { times: number } | null = null
-      const outcome = await through('read', call, async (opened) => {
+      const outcome = await withNewFields(call, () => through('read', call, async (opened) => {
         const nothing: Extract<ToolOutcome, { kind: 'done' }> = { kind: 'done', output: null, at: now().toISOString(), version: null, more: false, notes: [] }
         const { app, fields } = opened.settings
         const action = app.id === operation.app ? actionIn(app, operation, fields) : null
@@ -484,7 +494,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const whole = await withOwnFields(system, call, action, input, own, entries.slice(0, 1))
         const { output, notes: ofNumbers } = outputFrom(shape, whole.entries[0]!, system.name)
         return { ...nothing, output, at: at.toISOString(), notes: [...notes, ...whole.notes, ...ofNumbers] }
-      }, signal)
+      }, signal))
       if (outcome.kind === 'refused' && outcome.code === 'not_found') return { kind: 'not_found' }
       if (outcome.kind !== 'done') return { kind: 'not_known', code: outcome.code, message: outcome.message }
       const { times } = (found ?? {}) as { times?: number }
@@ -494,7 +504,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
 
     async happened({ areaId, connection, since, until, chosen, ...named }, signal): Promise<AskedForStart> {
       let found: Extract<AskedForStart, { ok: true }> | null = null
-      const outcome = await through('read', { areaId, connection, forPerson: null, timeoutMs: HAPPENED_MS }, async (opened) => {
+      const asker = { areaId, connection, forPerson: null, timeoutMs: HAPPENED_MS }
+      const outcome = await withNewFields(asker, () => through('read', asker, async (opened) => {
         const { app } = opened.settings
         const start = startOf(opened.settings, { connection, ...named })
         const problem = choiceProblem(opened.settings, { connection, start: named.start, chosen })
@@ -504,7 +515,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         return telling(system, start, async () => {
           const { request, answer, prepare, open_end: isOpen = false } = start.ask
           const run: Run = { since: atSecond(since), until: atSecond(until, 1) }
-          const given = await preparedFor(system, { areaId, connection, forPerson: null }, prepare, { input: withCodes(start.codes, input), run }, {}, 'read', new Set())
+          const given = await preparedFor(system, asker, prepare, { input: withCodes(start.codes, input), run }, {}, 'read', new Set())
           const listing: Listing = { request, answer: { ...answer, fields: answer.fields ?? start.fields }, output: { type: 'array', items: start.output }, codes: start.codes }
           const hasUntil = (prepare !== undefined && !isOpen) || referencesIn(request).some(([root, name]) => root === 'run' && name === 'until')
           const { entries, at, more } = await listed(system, listing, given, hasUntil ? MOST_HAPPENED : MOST_WITHOUT_UNTIL)
@@ -514,7 +525,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
           found = { ok: true, system: app.name, entries: wanted.sort(inOrder), more, hasUntil, unread: read.length - whole.length }
           return { kind: 'done', output: null, at: at.toISOString(), version: null, more, notes: [] }
         })
-      }, signal)
+      }, signal))
       if (outcome.kind !== 'done') return { ok: false, code: outcome.code, message: outcome.message }
       return found!
     },

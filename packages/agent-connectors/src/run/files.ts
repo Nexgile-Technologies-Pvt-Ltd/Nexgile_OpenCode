@@ -36,4 +36,13 @@ export async function* inParts(file: Pick<AppFile, 'size' | 'read'>, size: numbe
   if (from === 0 && filled === 0) yield { from, data: part }
 }
 
+/** A number of bytes that base64 writes without a rest, and few enough for one call. */
+const AT_ONCE = 3 * 8_192
+/** For a system that takes a file as a text within JSON. */
+export function base64Of(bytes: Uint8Array): string {
+  const parts: string[] = []
+  for (let at = 0; at < bytes.length; at += AT_ONCE) parts.push(btoa(String.fromCharCode(...bytes.subarray(at, at + AT_ONCE))))
+  return parts.join('')
+}
+
 const inMegabytes = (bytes: number): string => `${Math.ceil(bytes / 100_000) / 10} MB`

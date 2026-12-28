@@ -665,6 +665,41 @@ It follows these documents, read on 2026-12-28: [developers.intercom.com/docs/re
 | `POST /_dev/intercom/scopes` | { "person": "mia", "only_reads": true }: whether the app of this person has only the scopes for reading |
 | `POST /_dev/intercom/revoke` | { "person": "mia" }: the person makes a new token, and the old one ends |
 
+### Salesforce: the interface of data (REST), the one for people (UI API), and its sign-in
+
+`salesforce`, at `/fabrikam.my.salesforce.com`, `/login.salesforce.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A session that ended, or a token without the right "api" | 401 or 403 INVALID_SESSION_ID | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/api-rest/guide/errorcodes.html) |
+| A field that nobody has made, or that this account may not see | 400 INVALID_FIELD, with its name | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/api/guide/sforce-api-calls-concepts-core-data-objects.html) |
+| A question with a quote that is not escaped, or a value of another kind | 400 MALFORMED_QUERY or INVALID_FIELD | [developer.salesforce.com](https://developer.salesforce.com/docs/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql_select_quotedstringescapes.htm) |
+| A text that is too long, a choice that is not listed, a new record without a field that it needs | 400 STRING_TOO_LONG, INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST, REQUIRED_FIELD_MISSING | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/api/guide/sforce-api-calls-concepts-core-data-objects.html) |
+| A return without its serial number: a rule of the company for one form of a case | 400 FIELD_CUSTOM_VALIDATION_EXCEPTION | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/api/guide/sforce-api-calls-concepts-core-data-objects.html) |
+| A second contact with the same mail address | 400 with DUPLICATES_DETECTED inside, unless allowSaveOnDuplicate | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/user-interface/references/user-interface) |
+| A key against repeats that is used for another request | 422; 409 while the first one runs | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/user-interface/guide/ui-api-features-records-idempotent.html) |
+| A change of a record that somebody has changed since | 412, with If-Unmodified-Since | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/api-rest/guide/intro-rest-conditional-requests.html) |
+| A call when those of the day are used up | 403 REQUEST_LIMIT_EXCEEDED | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/salesforce-app-limits-cheatsheet/guide/salesforce-app-limits-platform-api.html) |
+| A signed statement for another audience, that ended, or for somebody who has not agreed | 400 invalid_grant | [help.salesforce.com](https://help.salesforce.com/s/articleView?id=sf.remoteaccess_oauth_jwt_flow.htm) |
+
+It does not play: login.salesforce.com as the place of the data: every company has its own address; SOSL, functions, groups and questions inside of a question; who may see which record: everybody sees all of them, and a field can be hidden; converting a lead, approvals, knowledge, orders, campaigns; messages that Salesforce sends by itself: whoever wants news asks for them; a sandbox.
+
+It follows these documents, read on 2026-12-28: [developer.salesforce.com/docs/platform/api-rest/guide/errorcodes.html](https://developer.salesforce.com/docs/platform/api-rest/guide/errorcodes.html), [developer.salesforce.com/docs/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql_select.htm](https://developer.salesforce.com/docs/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql_select.htm), [developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-describe.html](https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-describe.html), [developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-retrieve-patch.html](https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-retrieve-patch.html), [developer.salesforce.com/docs/platform/user-interface/references/user-interface](https://developer.salesforce.com/docs/platform/user-interface/references/user-interface), [developer.salesforce.com/docs/atlas.en-us.api_action.meta/api_action/actions_obj_email_simple.htm](https://developer.salesforce.com/docs/atlas.en-us.api_action.meta/api_action/actions_obj_email_simple.htm), [developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-case.html](https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-case.html), [help.salesforce.com/s/articleView?id=sf.remoteaccess_oauth_jwt_flow.htm](https://help.salesforce.com/s/articleView?id=sf.remoteaccess_oauth_jwt_flow.htm).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/salesforce/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "case"?: "<number or subject>", "files"?: [{ "name", "text" }] }: the customer sends a mail, for a new case or once more for one |
+| `POST /_dev/salesforce/make` | { "kind": "Machine__c", "fields": { "Name": "X-18" } }: an administrator makes a record, without a look at duplicates |
+| `POST /_dev/salesforce/change` | { "record": "<number, or number or subject of a case>", "fields": { "Status": "Closed" } }: a colleague changes a record in Salesforce |
+| `POST /_dev/salesforce/hide` | { "person": "mia", "field": "Case.Priority", "back"?: true }: an administrator takes the right to see this field away from somebody, or gives it back |
+| `POST /_dev/salesforce/add_field` | { "kind": "Case", "name": "Floor__c", "label"?: "Floor" }: an administrator adds a field for a text |
+| `POST /_dev/salesforce/certificate` | nothing: an administrator enters a certificate for the app, and the answer has its private key |
+| `POST /_dev/salesforce/day` | { "calls": 0 }: so many calls are left for today |
+| `POST /_dev/salesforce/still_running` | { "times": 1 }: so many times, a key that was used before is answered with "the first request is still running" |
+| `POST /_dev/salesforce/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/salesforce/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/salesforce/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
 <!-- end of services -->
 
 ## What this does not prove

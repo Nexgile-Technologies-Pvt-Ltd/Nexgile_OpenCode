@@ -6,6 +6,7 @@ export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDesc
   "freshdesk": () => import('./freshdesk.ts'),
   "hubspot": () => import('./hubspot.ts'),
   "intercom": () => import('./intercom.ts'),
+  "salesforce": () => import('./salesforce.ts'),
   "todoist": () => import('./todoist.ts'),
   "zendesk": () => import('./zendesk.ts'),
 }
@@ -14,6 +15,7 @@ export const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: Sho
   "freshdesk": () => import('./freshdesk.examples.ts'),
   "hubspot": () => import('./hubspot.examples.ts'),
   "intercom": () => import('./intercom.examples.ts'),
+  "salesforce": () => import('./salesforce.examples.ts'),
   "todoist": () => import('./todoist.examples.ts'),
   "zendesk": () => import('./zendesk.examples.ts'),
 }

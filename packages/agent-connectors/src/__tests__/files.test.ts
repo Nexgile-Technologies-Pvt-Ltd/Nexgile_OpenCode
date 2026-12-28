@@ -1,6 +1,7 @@
 /** Files in what a system gets: as they are, in a form, and in parts. */
 import { describe, expect, test } from 'bun:test'
 import { requestOf } from '../calls/index.ts'
+import { base64Of } from '../run/files.ts'
 import { BadInput, inParts, wholeOf } from '../run/index.ts'
 import type { AppRequest } from '../schema/index.ts'
 
@@ -12,6 +13,10 @@ const fileOf = (size: number, piece: number) => ({
     const all = bytesUpTo(size)
     for (let at = 0; at < size; at += piece) yield all.subarray(at, at + piece)
   },
+})
+
+test.each([0, 1, 2, 3, 24_575, 24_576, 24_577, 100_000])('%p bytes as a text in base64', (size) => {
+  expect(base64Of(bytesUpTo(size))).toBe(Buffer.from(bytesUpTo(size)).toString('base64'))
 })
 
 describe('in parts', () => {

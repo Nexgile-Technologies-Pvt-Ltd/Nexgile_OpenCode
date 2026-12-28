@@ -1,18 +1,18 @@
 /** From what a system of the catalogue answered to what the package gets, in the words of its description. */
 import { dayFrom, entryFrom, listIn, ownFieldsIn, refusalIn, timeFrom, valueAt } from '@nexgile/agent-connectors/calls'
-import { type ActionDescription, type AppAnswer, type AppDescription, entryOf, type Meaning, type OwnFields, type RunName, type SaysNo } from '@nexgile/agent-connectors/schema'
+import { type ActionDescription, type AppAnswer, type AppDescription, entryOf, type Meaning, type OwnFields, type RunName, type SaysNo, stepsOf } from '@nexgile/agent-connectors/schema'
 import { sharedFields } from '@nexgile/agent-spec/apps'
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
-import { failureOf, saidBy, usedUp } from '../http/answer.ts'
+import { failureOf, type Meant, saidBy, usedUp } from '../http/answer.ts'
 import { numbersFor } from '../numbers.ts'
 import { fitted } from '../output.ts'
 
 export type Run = Partial<Record<RunName, string | null>>
 
 /** What the codes of a system mean, as a status that every system has. */
-const STATUS: Record<Exclude<Meaning, 'day_used_up'>, number> = { not_allowed: 403, not_found: 404, sign_in_needed: 401, too_many_calls: 429, version_changed: 412 }
+const STATUS: Record<Exclude<Meaning, 'day_used_up'>, number> = { not_allowed: 403, not_found: 404, sign_in_needed: 401, too_many_calls: 429, version_changed: 412, still_running: 425 }
 
 /** A good status with a refusal behind it, as the failure that it is. Null: the system did what it was asked. */
 export function refusedBehind(answer: Json | undefined, no: SaysNo | undefined, run: Run, { system, headers, at, secrets }: { system: string; headers: Headers; at: Date; secrets: readonly string[] }): CallFailure | null {
@@ -29,11 +29,25 @@ export function refusedBehind(answer: Json | undefined, no: SaysNo | undefined, 
   return failureOf(status, { system, headers, now: at, words: said, said: meaning === null ? `(it answered ${status} for this)` : code === null || code === words ? '' : `("${/^[\w.-]{1,60}$/.test(code) ? code : 'a code of its own'}")` })
 }
 
-/** What a bad status means when the code in the answer says more than it. Null: the status says it all. */
-export function meantBy(answer: Json | undefined, refusals: AppDescription['refusals']): number | 'day_used_up' | null {
-  const code = refusals && answer !== undefined ? valueAt(answer, refusals.code) : undefined
-  const meaning = (typeof code === 'string' || typeof code === 'number') && Object.hasOwn(refusals!.codes, String(code)) ? refusals!.codes[String(code)]! : null
-  return meaning === null || meaning === 'day_used_up' ? meaning : STATUS[meaning]
+/** What a bad status means here, by the code in the answer and by what else the description knows of it, and which field is wrong. */
+export function meantBy(answer: Json | undefined, status: number, refusals: AppDescription['refusals']): Meant {
+  if (!refusals) return { as: null, words: null }
+  const { code: at, codes, unless = [], statuses = {}, details = [] } = refusals
+  const found = answer === undefined ? undefined : valueAt(answer, at)
+  const code = typeof found === 'string' || typeof found === 'number' ? String(found) : null
+  const said = code !== null && unless.some((one) => one.code === code) ? JSON.stringify(answer).toLowerCase() : ''
+  const other = unless.find((one) => one.code === code && said.includes(one.says.toLowerCase()))
+  const meaning = other?.means ?? (code !== null && Object.hasOwn(codes, code) ? codes[code]! : null) ?? (Object.hasOwn(statuses, String(status)) ? statuses[String(status)]! : null)
+  const line = (one: Json, says: string) => (entryFrom(one, { fields: { words: { text: says } } }, ['words']) as JsonObject).words
+  const words = answer === undefined ? [] : details.flatMap(({ at: place, says }) => valuesAt(answer, stepsOf(place)).map((one) => line(one, says))).filter((one) => typeof one === 'string')
+  return { as: meaning === null || meaning === 'day_used_up' ? meaning : STATUS[meaning], words: words.length === 0 ? null : [...new Set(words)].join(' ') }
+}
+/** Every value at a place. Here "*" is each field of an object too: some systems write what is wrong below the name of its field. */
+function valuesAt(value: Json, [step, ...rest]: ReadonlyArray<string | number>): Json[] {
+  if (step === undefined) return [value]
+  if (typeof value !== 'object' || value === null) return []
+  if (step === '*') return Object.values(value).slice(0, 20).flatMap((one) => valuesAt(one, rest))
+  return Object.hasOwn(value, String(step)) ? valuesAt((value as JsonObject)[String(step)]!, rest) : []
 }
 
 /** Where a system writes null for "nothing", a field that need not be there is left out. */
@@ -105,6 +119,10 @@ export function entryIn(answer: Json | undefined, how: AppAnswer, reading: Readi
 
 /** The version of the record that the answer is about. */
 export function versionIn(answer: Json | undefined, { version }: AppAnswer, headers: Headers, run: Run): string | null {
+  if (typeof version === 'object' && !Array.isArray(version)) {
+    const at = Date.parse(String(timeFrom(valueAt(answer, version.http_date, run))))
+    return Number.isNaN(at) ? null : new Date(at).toUTCString()
+  }
   const found = version === undefined ? undefined : valueAt(answer, version, run)
   return typeof found === 'string' || typeof found === 'number' ? String(found) : version === undefined ? headers.get('etag') : null
 }
