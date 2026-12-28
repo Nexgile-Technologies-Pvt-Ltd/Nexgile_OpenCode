@@ -754,6 +754,17 @@ describe('the job', () => {
     expect((await get(s, id)).files).toHaveLength(1)
   })
 
+  test('one is made at a time: the other waits, and is made after it', async () => {
+    const s = await system()
+    await asked(s, { forms: ['json'] })
+    await asked(s, { rules: 'differs', forms: ['json'] })
+    const states = async () => (await view(s)).publications.map((p) => p.state).toSorted()
+    expect(await make()).toEqual([null, null])
+    expect(await states()).toEqual(['ready', 'waiting'])
+    expect(await make()).toEqual([null])
+    expect(await states()).toEqual(['ready', 'ready'])
+  })
+
   test('three times in vain: it is told as failed, to who asked', async () => {
     const s = await system()
     const { id } = await asked(s, { forms: ['excel'] })
