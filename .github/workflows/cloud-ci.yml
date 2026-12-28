@@ -293,6 +293,10 @@ jobs:
           - image: agent-runtime
             dockerfile: infra/Dockerfile.agent-runtime
             tag: nexgile/agent-runtime:ci
+          # The sealed box in which that Runtime lets code run (SBX-1)
+          - image: agent-box
+            dockerfile: infra/agent-runtime/box/Dockerfile
+            tag: nexgile/agent-box:ci
     env:
       IMAGE: ${{ matrix.tag }}
 
@@ -339,6 +343,11 @@ jobs:
       - name: Install dependencies (release rules)
         run: bun install --frozen-lockfile --ignore-scripts
 
+      # SBX-1: the release rules try 60 ways out of a box, once in a container without rights and once in gVisor
+      - name: gVisor for the sealed box
+        if: ${{ matrix.image == 'agent-box' }}
+        run: sudo sh infra/agent-runtime/box/install-gvisor.sh
+
       # Not root, a HEALTHCHECK, the OCI source, revision and licenses labels, the size budget (infra/images.json).
       - name: Release rules
         env:
@@ -350,6 +359,9 @@ jobs:
           NEXGILE_IMAGE_RUNNER: nexgile/cloud-runner:ci
           NEXGILE_IMAGE_BACKUP: nexgile/backup:ci
           NEXGILE_IMAGE_AGENT_RUNTIME: nexgile/agent-runtime:ci
+          NEXGILE_IMAGE_AGENT_BOX: nexgile/agent-box:ci
+          # without it, the job would leave the attacks on gVisor out
+          NEXGILE_BOX_GVISOR: ${{ matrix.image == 'agent-box' && '1' || '' }}
         run: bun test ./infra/tests/
 
       # SHP-1: the chart in a cluster of three machines, which are containers here, with load and a replica that is killed. kind, kubectl

@@ -103,3 +103,8 @@ infra/
 !infra/dr/tables.json
 !infra/dr/cli.ts
 !infra/dr/env-file.ts
+# SBX-1: the first program of a sealed box, its list of packages and the program that writes down their licences
+# (infra/agent-runtime/box/Dockerfile)
+!infra/agent-runtime/box/inside.py
+!infra/agent-runtime/box/notices.py
+!infra/agent-runtime/box/packages.txt

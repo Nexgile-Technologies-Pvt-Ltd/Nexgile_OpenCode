@@ -1,0 +1,255 @@
+import { afterEach, describe, expect, test } from 'bun:test'
+import { frameOf } from '../frames.ts'
+import { BoxKeeper, type KeeperOptions } from '../keeper.ts'
+import type { BoxCall, BoxEnd } from '../types.ts'
+import { type Behave, callOf, LIMITS, MadeUpMaker, prints, until } from './made-up-boxes.ts'
+
+const keepers: BoxKeeper[] = []
+afterEach(() => Promise.all(keepers.splice(0).map((keeper) => keeper.stop())))
+
+const log: string[] = []
+async function keeperOf(maker: MadeUpMaker, more: Partial<KeeperOptions> = {}, works = true): Promise<BoxKeeper> {
+  log.length = 0
+  const keeper = new BoxKeeper({ maker, clock: { now: () => new Date() }, limits: LIMITS, most: 2, warm: 0, waitMs: 1000, againMs: 20, log: { info: (event) => log.push(event), warn: (event, details) => log.push(`${event}: ${details.why ?? ''}`) }, ...more })
+  keepers.push(keeper)
+  keeper.start()
+  if (works) await until(() => keeper.state.way !== null)
+  return keeper
+}
+/** What one box did that behaves so. */
+const endWith = async (behave: Behave, call: Partial<BoxCall> = {}): Promise<BoxEnd> => (await keeperOf(new MadeUpMaker(behave))).run(callOf('x', call))
+const textOf = (end: BoxEnd) => ('output' in end ? end.output : `${end.kind}: ${end.message}`)
+
+describe('one call', () => {
+  test('a new box for each, and none is left', async () => {
+    const maker = new MadeUpMaker(({ program, files, language }, box) => prints({ program: `${language} ${program} ${[...files].map(([name, bytes]) => `${name}=${bytes}`)}`, files, language, limits: LIMITS }, box))
+    const keeper = await keeperOf(maker)
+    const [first, second] = [await keeper.run(callOf('one', { files: [{ name: 'a.txt', bytes: Buffer.from('1') }, { name: 'empty', bytes: new Uint8Array(0) }] })), await keeper.run(callOf('two', { language: 'javascript' }))]
+    expect([first, second].map(textOf)).toEqual(['python one a.txt=1,empty=', 'javascript two '])
+    expect(first).toMatchObject({ kind: 'ended', code: 0, signal: null, errors: '', files: [] })
+    // the first one was the trial
+    expect(maker.made).toEqual(['box-1', 'box-2', 'box-3'])
+    expect(maker.open.size).toBe(0)
+  })
+
+  test('files come out, in pieces and empty ones too', async () => {
+    const end = await endWith((_, { say }) => {
+      say({ is: 'begun' })
+      say({ is: 'file', name: 'large' }, 'ab')
+      say({ is: 'file', name: 'large' }, 'cd')
+      say({ is: 'file', name: 'empty' })
+      say({ is: 'ended', code: 0, signal: null, broke: null })
+    })
+    expect(end.kind === 'ended' && end.files.map(({ name, bytes }) => [name, Buffer.from(bytes).toString()])).toEqual([['large', 'abcd'], ['empty', '']])
+  })
+
+  test('its own error is no error of the box', async () => {
+    const end = await endWith((_, { say }) => {
+      say({ is: 'begun' })
+      say({ is: 'output', of: 'err' }, 'line 3: no')
+      say({ is: 'ended', code: 1, signal: null, broke: null })
+    })
+    expect(end).toMatchObject({ kind: 'ended', code: 1, errors: 'line 3: no' })
+  })
+
+  test('who asked goes away: the box ends at once, and its place is free', async () => {
+    const maker = new MadeUpMaker((_, { say }) => say({ is: 'begun' }))
+    const keeper = await keeperOf(maker, { most: 1 })
+    const gone = new AbortController()
+    const running = keeper.run(callOf('x'), gone.signal)
+    await until(() => keeper.state.atWork === 1 && maker.open.size === 1)
+    gone.abort(new Error('stopped'))
+    await expect(running).rejects.toThrow('stopped')
+    await until(() => maker.open.size === 0)
+    maker.behave = prints
+    expect(textOf(await keeper.run(callOf('next')))).toBe('next')
+    await expect(keeper.run(callOf('x'), gone.signal)).rejects.toThrow('stopped')
+  })
+})
+
+describe('a box that lies, hangs or dies', () => {
+  const begun = frameOf({ is: 'begun' })
+  test.each<[string, Behave]>([
+    ['says something that is no frame', (_, { sayRaw }) => sayRaw(Buffer.concat([begun, Buffer.from('\xff\xff\xff\xffhello', 'latin1')]))],
+    ['says what no box says', (_, { sayRaw, say }) => (sayRaw(begun), say({ is: 'approved', by: 'ida' }))],
+    ['says that it ended with a word', (_, { sayRaw, say }) => (sayRaw(begun), say({ is: 'ended', code: 'fine', signal: null, broke: null }))],
+    ['gives a file that leads out of the folder', (_, { sayRaw, say }) => (sayRaw(begun), say({ is: 'file', name: '../../etc/cron.d/x' }, 'x'), say({ is: 'ended', code: 0, signal: null, broke: null }))],
+    ['dies in the middle', (_, { sayRaw, die }) => (sayRaw(begun), die())],
+  ])('%s: the call is lost, and nothing of it is believed', async (_, behave) => {
+    expect(await endWith(behave)).toMatchObject({ kind: 'lost', message: 'The box ended before the program was done.' })
+  })
+
+  test.each<[string, string, Behave]>([
+    ['output', 'more output than it may', (_, { say }) => (say({ is: 'begun' }), say({ is: 'output', of: 'out' }, 'x'.repeat(600)), say({ is: 'output', of: 'err' }, 'x'.repeat(600)))],
+    ['files', 'more files than it may', (_, { say }) => (say({ is: 'begun' }), [1, 2, 3, 4].forEach((name) => say({ is: 'file', name: `${name}` }, 'x')))],
+    ['disk', 'larger files than it may', (_, { say }) => (say({ is: 'begun' }), [1, 2, 3].forEach(() => say({ is: 'file', name: 'a' }, 'x'.repeat(400_000))))],
+  ])('%s: %s, and does not say so itself', async (limit, _, behave) => {
+    expect(await endWith(behave)).toMatchObject({ kind: 'broke_off', limit })
+  })
+
+  test('hangs: it is ended from outside', async () => {
+    const maker = new MadeUpMaker((_, { say }) => say({ is: 'begun' }))
+    const keeper = await keeperOf(maker)
+    expect(await keeper.run(callOf('x', { limits: { ...LIMITS, seconds: 0.05 } }))).toMatchObject({ kind: 'broke_off', limit: 'time' })
+    expect(maker.open.size).toBe(0)
+  }, 10_000)
+
+  test('was ended by the machine for its memory', async () => {
+    const maker = new MadeUpMaker((_, { say, die }) => (say({ is: 'begun' }), die()))
+    const keeper = await keeperOf(maker)
+    maker.outOfMemory = true
+    expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'broke_off', limit: 'memory' })
+  })
+
+  test('died before the program began: another box takes the call, once', async () => {
+    let deaths = 1
+    const maker = new MadeUpMaker((call, box) => (deaths-- > 0 ? box.die() : prints(call, box)))
+    const keeper = await keeperOf(maker)
+    expect(textOf(await keeper.run(callOf('again')))).toBe('again')
+    deaths = 5
+    expect((await keeper.run(callOf('never'))).kind).toBe('lost')
+    expect(deaths).toBe(3)
+  })
+})
+
+describe('calls that are none', () => {
+  test.each<[string, string, Partial<BoxCall>]>([
+    ['too_large', 'a limit above that of the server', { limits: { ...LIMITS, memory: 2e8 } }],
+    ['bad_call', 'a limit of nothing', { limits: { ...LIMITS, seconds: 0 } }],
+    ['bad_call', 'no limit', { limits: { ...LIMITS, seconds: Number.NaN } }],
+    ['too_large', 'a long program', { program: 'x'.repeat(300_000) }],
+    ['too_large', 'files that do not fit', { files: [{ name: 'a', bytes: new Uint8Array(1_000_001) }] }],
+    ['bad_call', 'a file out of the folder', { files: [{ name: '../a', bytes: new Uint8Array(1) }] }],
+    ['bad_call', 'a file twice', { files: [{ name: 'a', bytes: new Uint8Array(1) }, { name: 'a', bytes: new Uint8Array(1) }] }],
+    ['bad_call', 'another language', { language: 'bash' as 'python' }],
+    ['bad_call', 'a site with a way in it', { sites: ['https://example.com/'] }],
+  ])('%s: %s', async (code, _, call) => {
+    const maker = new MadeUpMaker()
+    const keeper = await keeperOf(maker)
+    expect(await keeper.run(callOf('x', call))).toMatchObject({ kind: 'refused', code })
+    expect(maker.made.length).toBe(1)
+  })
+})
+
+describe('the walls', () => {
+  test('code of an agent runs in gVisor alone', async () => {
+    const maker = new MadeUpMaker(prints, 'container')
+    const keeper = await keeperOf(maker)
+    expect(await keeper.run(callOf('x', { writtenBy: 'agent' }))).toMatchObject({ kind: 'refused', code: 'too_weak' })
+    expect(textOf(await keeper.run(callOf('x')))).toBe('x')
+    expect(textOf(await (await keeperOf(new MadeUpMaker())).run(callOf('x', { writtenBy: 'agent' })))).toBe('x')
+  })
+
+  test('a hole that the trial finds: no code runs, and it says which one it is', async () => {
+    const maker = new MadeUpMaker()
+    maker.hole = '/var/run/docker.sock'
+    const keeper = await keeperOf(maker, {}, false)
+    await until(() => maker.trials > 0 && keeper.state.trials.length > 0 && log.some((line) => line.startsWith('boxes_do')) === false && keeper.state.why!.includes('hole'))
+    expect(keeper.state).toMatchObject({ way: null, why: 'The walls of the box have a hole. From the inside it could reach or do: /var/run/docker.sock.' })
+    expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'refused', code: 'no_box' })
+    maker.hole = null
+    await until(() => keeper.state.way === 'gvisor')
+    expect(textOf(await keeper.run(callOf('x')))).toBe('x')
+  })
+
+  test('something that is called gVisor and is not: no code runs', async () => {
+    const maker = new MadeUpMaker()
+    maker.kernel = 'Linux version 6.8.0'
+    const keeper = await keeperOf(maker, {}, false)
+    await until(() => keeper.state.why !== 'The boxes are tried out just now.')
+    expect(keeper.state).toMatchObject({ way: null, why: 'The boxes are said to run in gVisor, and they do not.' })
+  })
+
+  test('the trial is made again each day', async () => {
+    const maker = new MadeUpMaker()
+    let now = Date.parse('2026-12-28T10:00:00Z')
+    const keeper = await keeperOf(maker, { clock: { now: () => new Date(now) } })
+    await Bun.sleep(80)
+    expect(maker.trials).toBe(1)
+    now += 86_400_000
+    maker.hole = 'example.com'
+    await until(() => keeper.state.way === null)
+    expect(log.at(-1)).toContain('example.com')
+  })
+
+  test('without Docker, code is refused with the reason, and goes on when it is there again', async () => {
+    const maker = new MadeUpMaker()
+    maker.broken = 'Docker does not answer.'
+    const keeper = await keeperOf(maker, {}, false)
+    await until(() => keeper.state.why === 'Docker does not answer.')
+    expect(await keeper.run(callOf('x'))).toEqual({ kind: 'refused', code: 'no_box', message: 'Docker does not answer.' })
+    maker.broken = null
+    await until(() => keeper.state.way !== null)
+    // it goes away while it works
+    maker.broken = 'Docker does not answer.'
+    expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'refused', code: 'no_box' })
+    expect(keeper.state.way).toBeNull()
+  })
+})
+
+describe('many calls', () => {
+  test('so many at the same time, the others in their order, and whoever waits too long hears it', async () => {
+    const go: Array<() => void> = []
+    const began: string[] = []
+    const maker = new MadeUpMaker(async (call, box) => {
+      began.push(call.program)
+      await new Promise<void>((resolve) => go.push(resolve))
+      prints(call, box)
+    })
+    const keeper = await keeperOf(maker, { waitMs: 300 })
+    const calls = ['1', '2', '3', '4'].map((name) => keeper.run(callOf(name, { limits: { ...LIMITS, seconds: 1 } })))
+    await until(() => began.length === 2)
+    expect(keeper.state).toMatchObject({ atWork: 2, most: 2, waiting: 2 })
+    go.shift()!()
+    await until(() => began.length === 3)
+    expect(began).toEqual(['1', '2', '3'])
+    // nobody ends, so the fourth gives up
+    expect(await calls[3]).toMatchObject({ kind: 'refused', code: 'busy' })
+    go.splice(0).forEach((next) => next())
+    expect((await Promise.all(calls.slice(0, 3))).map(textOf)).toEqual(['1', '2', '3'])
+    expect(keeper.state).toMatchObject({ atWork: 0, waiting: 0, startMs: expect.any(Number) })
+    expect(maker.open.size).toBe(0)
+  })
+
+  test('who waits and goes away leaves the line', async () => {
+    const maker = new MadeUpMaker((_, { say }) => say({ is: 'begun' }))
+    const keeper = await keeperOf(maker, { most: 1 })
+    const [first, second] = [new AbortController(), new AbortController()]
+    const calls = [keeper.run(callOf('1'), first.signal), keeper.run(callOf('2'), second.signal)]
+    await until(() => keeper.state.waiting === 1)
+    second.abort(new Error('gone'))
+    await expect(calls[1]).rejects.toThrow('gone')
+    expect(keeper.state).toMatchObject({ atWork: 1, waiting: 0 })
+    first.abort(new Error('gone'))
+    await expect(calls[0]).rejects.toThrow('gone')
+    expect(keeper.state.atWork).toBe(0)
+  })
+
+  test('warm boxes wait, each is used once, and one that died while it waited costs nobody a call', async () => {
+    const maker = new MadeUpMaker()
+    const keeper = await keeperOf(maker, { warm: 2 })
+    await until(() => maker.open.size === 2)
+    maker.startMs = 100
+    const from = performance.now()
+    expect(textOf(await keeper.run(callOf('fast')))).toBe('fast')
+    expect(performance.now() - from).toBeLessThan(80)
+    await until(() => maker.open.size === 2)
+    expect(new Set(maker.made).size).toBe(maker.made.length)
+    await keeper.stop()
+    expect(maker.open.size).toBe(0)
+  })
+
+  test('at the end of the service nothing is left, and whoever still waits hears it', async () => {
+    const maker = new MadeUpMaker((_, { say }) => say({ is: 'begun' }))
+    maker.left = 3
+    const keeper = await keeperOf(maker, { most: 1, warm: 1 })
+    expect(log[0]).toBe('boxes_of_before_taken_away')
+    const running = keeper.run(callOf('1'))
+    await until(() => keeper.state.atWork === 1)
+    await Bun.sleep(20)
+    await keeper.stop()
+    expect((await running).kind).toBe('lost')
+    expect(await keeper.run(callOf('2'))).toMatchObject({ kind: 'refused', code: 'no_box' })
+    expect(maker.open.size).toBe(0)
+  })
+})

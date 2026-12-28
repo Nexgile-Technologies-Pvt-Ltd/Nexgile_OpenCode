@@ -20,7 +20,7 @@ export const VENDOR = 'Nexgile Technologies Pvt Ltd'
 export const DEBIAN_SCRIPT = 'infra/notices/debian-packages.sh'
 const LABEL = 'org.opencontainers.image.'
 
-/** The app whose production install each image of infra/images.json lists (scripts/licenses/collect.ts CLOUD_ENTRIES). */
+/** The app whose production install each image of infra/images.json lists (scripts/licenses/collect.ts CLOUD_ENTRIES). One with `workspace: false` has none, and lists its programs itself. */
 export const IMAGE_APPS: Record<string, string> = { 'platform-api': 'apps/platform-api', 'knowledge-extract': 'apps/platform-api', 'cloud-runner': 'apps/cloud-runner', backup: 'apps/platform-api', 'agent-runtime': 'apps/agent-runtime' }
 
 const COLLECTOR = 'scripts/licenses'
@@ -37,6 +37,24 @@ function importsOf(name: string): string[] {
 
 /** A step that installs Debian packages: the listing must come after the last one. */
 const INSTALLS_DEBIAN = /\bapt-get\s+(install|upgrade|dist-upgrade)\b|\bapt\s+install\b|\bdpkg\s+-i\b|--with-deps\b/
+
+const stageOf = (instructions: Instruction[]): Instruction[] => {
+  const last = instructions.findLast(i => i.keyword === 'FROM')
+  return last ? instructions.filter(i => i.stage === last.stage && i.line >= last.line) : []
+}
+const labelsOf = (final: Instruction[]): Record<string, string> => Object.fromEntries(final.filter(i => i.keyword === 'LABEL').flatMap(i => [...labelPairs(i.args)]))
+
+/** The same for an image without a package of this repository: a stage of its own gathers our texts and its list. The built image shows what is in it. */
+export function ownNoticeDockerfileProblems(text: string): string[] {
+  const instructions = parseDockerfile(text)
+  const final = stageOf(instructions)
+  const from = final.map(i => (i.keyword === 'COPY' ? new RegExp(`--from=(\\S+)\\s+/licenses/?\\s+${NOTICE_DIR}/?$`).exec(i.args)?.[1] : undefined)).find(stage => stage !== undefined)
+  const copied = instructions.some(i => i.stage === from && i.keyword === 'COPY' && i.args === 'LICENSE NOTICE TRADEMARK.md /licenses/')
+  return [
+    ...(from === undefined ? [`the final stage does not copy /licenses to ${NOTICE_DIR}/`] : copied ? [] : [`the ${from} stage does not copy LICENSE, NOTICE and TRADEMARK.md to /licenses`]),
+    ...labelProblems(labelsOf(final)),
+  ]
+}
 
 /** The Dockerfile rules for the notices of the image of `app`. */
 export function noticeDockerfileProblems(text: string, app: string): string[] {
@@ -56,8 +74,7 @@ export function noticeDockerfileProblems(text: string, app: string): string[] {
       if (!new RegExp(`(^|\\s)${file.replace(/\./g, '\\.')}(\\s|$)`).test(copied)) problems.push(`the ${collect.stage} stage does not copy ${file}`)
     }
   }
-  const from = instructions.filter(i => i.keyword === 'FROM')
-  const final = from.length ? instructions.filter(i => i.stage === from[from.length - 1]!.stage && i.line >= from[from.length - 1]!.line) : []
+  const final = stageOf(instructions)
   const copy = final.find(i => i.keyword === 'COPY' && collect && new RegExp(`--from=${collect.stage}\\s+/licenses/?\\s+${NOTICE_DIR}/?$`).test(i.args))
   if (!copy) problems.push(`the final stage does not copy /licenses from the collector's stage to ${NOTICE_DIR}/`)
   const listing = final.find(i => i.keyword === 'RUN' && i.args.includes(`source=${DEBIAN_SCRIPT}`))
@@ -69,9 +86,7 @@ export function noticeDockerfileProblems(text: string, app: string): string[] {
     const later = final.filter((i: Instruction) => i.keyword === 'RUN' && i.line > listing.line && INSTALLS_DEBIAN.test(i.args))
     for (const step of later) problems.push(`line ${step.line} installs Debian packages after the listing (line ${listing.line}), so they would be missing from it`)
   }
-  const labels = new Map<string, string>()
-  for (const ins of final.filter(i => i.keyword === 'LABEL')) for (const [k, v] of labelPairs(ins.args)) labels.set(k, v)
-  problems.push(...labelProblems(Object.fromEntries(labels)))
+  problems.push(...labelProblems(labelsOf(final)))
   return problems
 }
 

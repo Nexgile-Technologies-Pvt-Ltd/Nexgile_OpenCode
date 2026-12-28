@@ -1,0 +1,102 @@
+/**
+ * A sealed box (SBX-1, #2072): one container for one program. It has no network, no rights, no secret and no setting of the Runtime, and it
+ * is thrown away after its call. docs/agents/sealed-box.md is the guide, docs/security/sealed-box-threat-model.md says what holds it.
+ *
+ * What a program does in a box changes nothing outside of it. So a call that was lost can be made again, and nothing happens twice.
+ */
+
+export const BOX_LANGUAGES = ['python', 'javascript'] as const
+export type BoxLanguage = (typeof BOX_LANGUAGES)[number]
+
+/** What a call can reach the end of. The same words stand in the record, in the Console and in the problem of a step. */
+export const BOX_LIMITS = ['time', 'memory', 'processes', 'disk', 'output', 'files'] as const
+export type BoxLimit = (typeof BOX_LIMITS)[number]
+
+/** How boxes are made here. `gvisor`: a kernel of its own stands between the program and the machine. `container`: only the kernel of the machine does. */
+export const BOX_WAYS = ['gvisor', 'container'] as const
+export type BoxWay = (typeof BOX_WAYS)[number]
+
+export interface BoxLimits {
+  seconds: number
+  /** In bytes, of the program with everything that it starts. */
+  memory: number
+  processes: number
+  /** In bytes, of everything that it writes. */
+  disk: number
+  /** In bytes, of what it prints and of its errors together. */
+  output: number
+  /** How many files may come out. */
+  files: number
+}
+
+export interface BoxFile {
+  /** In the folder of the program: `prices.csv`, `charts/may.png`. */
+  name: string
+  bytes: Uint8Array
+}
+
+export interface BoxCall {
+  language: BoxLanguage
+  /** The text of the program. It works in a folder with `files`. */
+  program: string
+  files: readonly BoxFile[]
+  /** The hosts that it may reach, `prices.example.com` or `*.example.com`, by https and http. Empty: it has no network at all. */
+  sites: readonly string[]
+  limits: BoxLimits
+  /** Whose program it is. That of a model runs in a box of the way `gvisor` alone. */
+  writtenBy: 'people' | 'agent'
+}
+
+export interface BoxTimes {
+  /** For a free place. */
+  waitedMs: number
+  /** From the free place to the first line of the program. */
+  startMs: number
+  /** Of the program itself. */
+  tookMs: number
+}
+
+/** Why no program was run. Nothing has happened. */
+export const BOX_REFUSALS = ['no_box', 'too_weak', 'busy', 'too_large', 'bad_call'] as const
+export type BoxRefusal = (typeof BOX_REFUSALS)[number]
+
+export type BoxEnd =
+  /** It came to its end by itself, with an error when `code` is not 0. `files`: those that are new or changed. */
+  | { kind: 'ended'; code: number | null; signal: number | null; output: string; errors: string; files: BoxFile[]; times: BoxTimes }
+  | { kind: 'broke_off'; limit: BoxLimit; output: string; errors: string; times: BoxTimes }
+  /** The box died or said what no box says. */
+  | { kind: 'lost'; message: string; times: BoxTimes }
+  | { kind: 'refused'; code: BoxRefusal; message: string }
+
+/** Runs a program in a box. It rejects only when the signal ends it. */
+export interface Boxes {
+  run(call: BoxCall, signal?: AbortSignal): Promise<BoxEnd>
+}
+
+/** One line of what was tried from the inside, by our own program, before anything else ran here. */
+export interface BoxTrial {
+  /** `network`, `files`, `secrets`, `rights`. */
+  about: BoxTrialKind
+  /** What it tried: `169.254.169.254`, `/etc/shadow`. */
+  what: string
+  refused: boolean
+}
+export const BOX_TRIAL_KINDS = ['network', 'files', 'secrets', 'rights'] as const
+export type BoxTrialKind = (typeof BOX_TRIAL_KINDS)[number]
+
+/** How the service that makes boxes is. */
+export interface BoxState {
+  /** Null: no code is run here, and `why` says for what reason. */
+  way: BoxWay | null
+  why: string | null
+  /** What a call may have at most. */
+  limits: BoxLimits
+  atWork: number
+  /** Boxes at the same time. */
+  most: number
+  waiting: number
+  /** 95 of 100 of the last boxes began within this time. Null: there was none yet. */
+  startMs: number | null
+  trials: BoxTrial[]
+  triedAt: string | null
+}

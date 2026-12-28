@@ -1,0 +1,175 @@
+/**
+ * `boxes serve` is the service that makes sealed boxes, a program of its own (SBX-1). `boxes state` and `boxes try` ask it as the Runtime does,
+ * so whoever installs it sees whether it works, and what a program of theirs does in a box, before anybody turns it on for an area.
+ */
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, dirname, extname, join } from 'node:path'
+import { parseArgs } from 'node:util'
+import { type BoxEnd, BoxKeeper, type BoxLanguage, type BoxLimit, type BoxMaker, type BoxState, DockerBoxes, KubernetesBoxes, RemoteBoxes, serveBoxes } from '@nexgile/agent-runtime/box'
+import { systemClock } from '@nexgile/agent-runtime/clock'
+import { type BoxesSettings, BOXES_SETTINGS, readBoxesSettings } from './boxes-settings.ts'
+import { errorWords, jsonLog, type Log } from './log.ts'
+import type { Output } from './main.ts'
+import { DEFAULT_SETTINGS, readSettings, SettingsError } from './settings.ts'
+
+export const BOXES_USAGE = `Usage: boxes serve [--settings <boxes.yaml>]
+                the service that makes sealed boxes, until it is told to stop
+       boxes check [--settings <boxes.yaml>]
+                reads its settings and says everything that is wrong with them
+       boxes state [--settings <runtime.yaml>]
+                asks the service that the settings of the Runtime name how it is
+       boxes try <program.py | program.js> [--file <file>]… [--site <host>]… [--out <folder>] [--settings <runtime.yaml>]
+                runs a program in a box. It finds the files in its folder, and what it writes there comes into <folder>`
+
+export type BoxesCommand =
+  | { what: 'serve' | 'check' | 'state'; settings?: string }
+  | { what: 'try'; settings?: string; program: string; language: BoxLanguage; files: string[]; sites: string[]; out: string | null }
+
+const LANGUAGES: Record<string, BoxLanguage> = { '.py': 'python', '.js': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript' }
+const text = { type: 'string' } as const
+const many = { type: 'string', multiple: true } as const
+
+/** Null: this is no such command. */
+export function readBoxesCommand(args: string[]): BoxesCommand | null {
+  const [what, ...rest] = args
+  try {
+    if (what === 'serve' || what === 'check' || what === 'state') {
+      const { settings } = parseArgs({ args: rest, options: { settings: text }, allowPositionals: false }).values
+      return settings === '' ? null : { what, ...(settings !== undefined && { settings }) }
+    }
+    if (what !== 'try') return null
+    const { values, positionals } = parseArgs({ args: rest, options: { settings: text, file: many, site: many, out: text }, allowPositionals: true })
+    const [program, ...more] = positionals
+    const language = program === undefined ? undefined : LANGUAGES[extname(program).toLowerCase()]
+    if (!program || !language || more.length > 0 || values.settings === '' || values.out === '') return null
+    return { what, program, language, files: values.file ?? [], sites: values.site ?? [], out: values.out ?? null, ...(values.settings !== undefined && { settings: values.settings }) }
+  } catch {
+    return null
+  }
+}
+
+function makerOf({ maker, image, name, limits, processors }: BoxesSettings, env: Record<string, string | undefined>): BoxMaker {
+  const common = { image, installation: name, limits, processors }
+  if (maker.kind === 'docker') return new DockerBoxes({ ...common, address: maker.address, gvisor: maker.gvisor })
+  const { NEXGILE_AGENTS_POD_NAME: pod, NEXGILE_AGENTS_POD_UID: uid } = env
+  const { namespace, runtimeClass, nodeSelector, tolerations, pullSecrets, requests } = maker
+  return new KubernetesBoxes({ ...common, namespace, runtimeClass, nodeSelector, tolerations, pullSecrets, ...(requests && { requests }), owner: pod && uid ? { name: pod, uid } : null })
+}
+
+/** Opens the port of the service and begins to try the boxes out. For tests and for `boxes serve`. */
+export function startBoxes(settings: BoxesSettings, env: Record<string, string | undefined>, log: Log = jsonLog()): { url: string; keeper: BoxKeeper; stop(): Promise<void> } {
+  const { limits, most, warm, waitMs, sitesInside, unreachable, listen, key } = settings
+  const keeper = new BoxKeeper({ maker: makerOf(settings, env), clock: systemClock, limits, most, warm, waitMs, sites: { inside: sitesInside }, places: unreachable, log })
+  let service: ReturnType<typeof serveBoxes>
+  try {
+    service = serveBoxes({ keeper, key, listen, onError: (error) => log.error('request_failed', errorWords(error)) })
+  } catch (error) {
+    const code = (error as { code?: unknown }).code
+    throw new SettingsError([{ field: 'listen', message: code === 'EADDRINUSE' ? `the port ${listen.port} is taken by another program` : `the program cannot listen there (${String(code ?? 'unknown error')})` }])
+  }
+  keeper.start()
+  return { url: service.url, keeper, stop: service.stop }
+}
+
+const LIMITS: Record<BoxLimit, string> = { time: 'took too long', memory: 'needed too much memory', processes: 'started too many processes', disk: 'wrote too much', output: 'printed too much', files: 'wrote too many files' }
+const WAYS = { gvisor: 'gVisor, a kernel of its own', container: 'a container without rights. Code that an agent has written does not run in it' }
+
+function sayState({ way, why, atWork, most, waiting, startMs, trials, triedAt }: BoxState): string[] {
+  const open = trials.filter(({ refused }) => !refused)
+  return [
+    way === null ? `No code is run here: ${why}` : `Boxes work. Their walls: ${WAYS[way]}.`,
+    `${atWork} of ${most} boxes at work, ${waiting} waiting.${startMs === null ? '' : ` 95 of 100 begin within ${startMs} ms.`}`,
+    ...(triedAt === null ? [] : [`Tried from the inside at ${triedAt}: ${trials.length - open.length} of ${trials.length} ways out are closed.${open.length === 0 ? '' : ` Open: ${open.map(({ what }) => what).join(', ')}`}`]),
+  ]
+}
+
+function sayEnd(end: BoxEnd): string {
+  switch (end.kind) {
+    case 'ended':
+      return end.code === 0 ? `It came to its end after ${end.times.tookMs} ms.` : `It ended with an error (${end.code === null ? `signal ${end.signal}` : `code ${end.code}`}).`
+    case 'broke_off':
+      return `It was broken off: it ${LIMITS[end.limit]}.`
+    case 'lost':
+    case 'refused':
+      return end.message
+  }
+}
+
+/** Runs the command; the answer is the exit code. */
+export async function boxesCommand(command: BoxesCommand, output: Output, env: Record<string, string | undefined>, untilStopped: () => AbortSignal): Promise<number> {
+  const path = command.settings ?? (command.what === 'serve' || command.what === 'check' ? env.NEXGILE_AGENTS_BOXES_SETTINGS || BOXES_SETTINGS : env.NEXGILE_AGENTS_SETTINGS || DEFAULT_SETTINGS)
+  try {
+    if (command.what === 'serve' || command.what === 'check') {
+      const settings = readBoxesSettings(path, env)
+      if (command.what === 'check') {
+        output.out(`${path}: every setting can be read.`)
+        return 0
+      }
+      const told = untilStopped()
+      const log = jsonLog()
+      const service = startBoxes(settings, env, log)
+      log.info('listening', { host: settings.listen.host, port: Number(new URL(service.url).port), boxes: settings.maker.kind })
+      if (!told.aborted) await new Promise((resolve) => told.addEventListener('abort', resolve, { once: true }))
+      await service.stop()
+      log.info('stopped')
+      return 0
+    }
+    const { boxes } = readSettings(path, env)
+    if (boxes === null) {
+      output.err(`${path}: "boxes" is missing, so this Runtime has no service that makes sealed boxes.`)
+      return 1
+    }
+    const remote = new RemoteBoxes(boxes)
+    const state = await remote.state()
+    if (state === null) {
+      output.err(`The service of the sealed boxes does not answer at ${boxes.address}, or does not take the key.`)
+      return 1
+    }
+    if ('program' in command) return await tryProgram(command, remote, state, output, untilStopped())
+    for (const line of sayState(state)) output.out(line)
+    return state.way === null ? 1 : 0
+  } catch (err) {
+    if (!(err instanceof SettingsError)) throw err
+    output.err(`${path}: ${err.problems.length === 1 ? 'a setting is' : `${err.problems.length} settings are`} wrong.\n${err.message}`)
+    return 2
+  }
+}
+
+async function tryProgram({ program, language, files, sites, out }: Extract<BoxesCommand, { what: 'try' }>, remote: RemoteBoxes, { limits }: BoxState, output: Output, signal: AbortSignal): Promise<number> {
+  const read = (file: string): Buffer | null => {
+    try {
+      return readFileSync(file)
+    } catch (err) {
+      output.err(`${file} cannot be read (${(err as NodeJS.ErrnoException).code ?? 'unknown error'}).`)
+      return null
+    }
+  }
+  const source = read(program)
+  const given = files.map((file) => ({ name: basename(file), bytes: read(file) }))
+  if (source === null || given.some(({ bytes }) => bytes === null)) return 2
+  let end: BoxEnd
+  try {
+    end = await remote.run({ language, program: source.toString('utf8'), files: given.map(({ name, bytes }) => ({ name, bytes: new Uint8Array(bytes!) })), sites, limits, writtenBy: 'people' }, signal)
+  } catch (err) {
+    if (!signal.aborted) throw err
+    return 1
+  }
+  if ('output' in end) {
+    if (end.output) output.out(end.output.trimEnd())
+    if (end.errors) output.err(end.errors.trimEnd())
+  }
+  const isGood = end.kind === 'ended' && end.code === 0
+  output.err(sayEnd(end))
+  if (end.kind === 'ended' && end.files.length > 0) {
+    if (out === null) output.err(`It wrote ${end.files.map(({ name }) => name).join(', ')}. With --out <folder> you get ${end.files.length === 1 ? 'it' : 'them'}.`)
+    else {
+      for (const { name, bytes } of end.files) {
+        const file = join(out, name)
+        mkdirSync(dirname(file), { recursive: true })
+        writeFileSync(file, bytes)
+        output.err(`${file} (${bytes.byteLength.toLocaleString('en')} bytes)`)
+      }
+    }
+  }
+  return isGood ? 0 : 1
+}

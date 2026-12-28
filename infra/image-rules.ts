@@ -27,6 +27,8 @@ export interface ImageEntry {
   /** Environment variable naming the image to test, and its default. */
   imageEnv: string
   defaultImage: string
+  /** False: it has no package of this repository in it, so nothing is installed for one (the sealed box, SBX-1). */
+  workspace?: false
   /** Budget in bytes (uncompressed, sum of the layers), or a RUN-02 style size record with its growth budget. */
   maxBytes?: number
   sizeRecord?: string
@@ -46,6 +48,7 @@ export function readImageList(path = IMAGES_PATH, root = ROOT): ImageEntry[] {
     if (raw.buildArgs !== undefined && !Object.entries(raw.buildArgs).every(([key, value]) => /^[A-Z][A-Z0-9_]*$/.test(key) && typeof value === 'string' && value !== '')) throw new Error(`${where}: "buildArgs" must be names in capitals with text values`)
     if (typeof raw.imageEnv !== 'string' || !/^NEXGILE_IMAGE_[A-Z0-9_]+$/.test(raw.imageEnv)) throw new Error(`${where}: "imageEnv" must be NEXGILE_IMAGE_<NAME>`)
     if (typeof raw.defaultImage !== 'string' || !raw.defaultImage.includes(':')) throw new Error(`${where}: "defaultImage" must be <repository>:<tag>`)
+    if (raw.workspace !== undefined && raw.workspace !== false) throw new Error(`${where}: "workspace" can only be false`)
     const hasMax = raw.maxBytes !== undefined
     const hasRecord = raw.sizeRecord !== undefined
     if (hasMax === hasRecord) throw new Error(`${where}: give exactly one of "maxBytes" and "sizeRecord"`)
@@ -76,10 +79,10 @@ function hidesFailure(args: string): boolean {
   return !/^(?:set -[a-z]*e|\[)/.test(script) && /;\s*\S/.test(script.replace(/^if [^;]*; then [^;]*; fi;/, ''))
 }
 
-/** The Dockerfile rules of one image. */
-export function dockerfileProblems(text: string, manifests: string[]): string[] {
+/** The Dockerfile rules of one image. `manifests` is null for one without a package of this repository. */
+export function dockerfileProblems(text: string, manifests: string[] | null): string[] {
   const instructions = parseDockerfile(text)
-  const problems = [...manifestProblems(instructions, manifests), ...safetyProblems(instructions)]
+  const problems = [...(manifests === null ? [] : manifestProblems(instructions, manifests)), ...safetyProblems(instructions)]
   for (const { keyword, args, line } of instructions) if (keyword === 'RUN' && hidesFailure(args)) problems.push(`line ${line}: a command of this RUN can fail and the build goes on: begin it with "set -eu;"`)
   const final = finalStage(instructions)
   const health = final.filter((i) => i.keyword === 'HEALTHCHECK').pop()

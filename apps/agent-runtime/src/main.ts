@@ -14,6 +14,7 @@
  *     bun run src/main.ts draft-map  drafts the business map from a SQL database, the OpenAPI file of a service or written procedures (draft-map.ts). It needs no settings and no Runtime
  *     bun run src/main.ts try-read   checks a connection to a database, an HTTP service or an MCP server, and tries a read of a package with it (try-read.ts). It needs no settings either
  *     bun run src/main.ts check-map  checks the business map of a package in a folder against its databases, its systems and past cases (check-map.ts). It needs no settings either
+ *     bun run src/main.ts boxes      the service that makes sealed boxes for code, a program of its own with settings of its own, and a try of it (boxes-command.ts)
  *     bun run src/main.ts try-models asks every model of the settings one short question (try-models.ts)
  *     bun run src/main.ts version    prints the version
  *
@@ -21,6 +22,7 @@
  * setting is wrong, and with 1 when something else is. docs/agents/runtime.md is the guide.
  */
 import { openingError, StoreError } from '@nexgile/agent-runtime/store'
+import { BOXES_USAGE, boxesCommand, readBoxesCommand } from './boxes-command.ts'
 import { draftMap } from './draft-map.ts'
 import { KEYS_USAGE, keysCommand, readKeysCommand } from './keys-command.ts'
 import { migrateDatabase, startProgram, type Program } from './program.ts'
@@ -40,7 +42,7 @@ export interface Output {
   err(text: string): void
 }
 
-const COMMANDS = 'run, check, migrate, record, stops, keys, recovery, studio, test, draft-map, check-map, try-read, try-models, version'
+const COMMANDS = 'run, check, migrate, record, stops, keys, recovery, studio, test, boxes, draft-map, check-map, try-read, try-models, version'
 
 /** In development nobody waits for the end of long work: an open run goes on at the next start. */
 const DEVELOPMENT_STOP_MS = 5_000
@@ -89,6 +91,12 @@ export async function main(args: string[], output: Output, env: Record<string, s
   if (command === 'version') {
     output.out(VERSION)
     return 0
+  }
+  if (command === 'boxes') {
+    const boxes = readBoxesCommand(rest)
+    if (boxes) return await boxesCommand(boxes, output, env, untilStopped)
+    output.err(BOXES_USAGE)
+    return 2
   }
   if (command === 'draft-map') return await draftMap(rest, output, env, untilStopped())
   // with the command line of the ADK, which the Runtime itself does not need

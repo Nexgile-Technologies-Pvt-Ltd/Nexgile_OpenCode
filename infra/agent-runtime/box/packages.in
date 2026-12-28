@@ -1,0 +1,7 @@
+numpy
+pandas
+matplotlib
+openpyxl
+xlsxwriter
+python-docx
+pypdf

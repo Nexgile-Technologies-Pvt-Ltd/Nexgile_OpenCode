@@ -17,7 +17,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseThirdPartyList, renderThirdPartyList } from '../../scripts/licenses/collect.ts'
-import { builtNoticeProblems, COLLECTOR_FILES, DEBIAN_SCRIPT, IMAGE_APPS, NOTICE_DIR, NOTICE_FILES, noticeDockerfileProblems, VENDOR } from '../image-notices.ts'
+import { builtNoticeProblems, COLLECTOR_FILES, DEBIAN_SCRIPT, IMAGE_APPS, NOTICE_DIR, NOTICE_FILES, noticeDockerfileProblems, ownNoticeDockerfileProblems, VENDOR } from '../image-notices.ts'
 import { readImageList, ROOT, SOURCE_URL } from '../image-rules.ts'
 
 const images = readImageList()
@@ -33,12 +33,13 @@ const LABELS = {
 
 describe('the Dockerfile of each image', () => {
   test('every image of infra/images.json has an app to list', () => {
-    expect(images.map(image => image.name).sort()).toEqual(Object.keys(IMAGE_APPS).sort())
+    expect(images.filter(image => image.workspace !== false).map(image => image.name).sort()).toEqual(Object.keys(IMAGE_APPS).sort())
   })
 
   for (const image of images) {
     test(`${image.dockerfile}: the collector's stage, ${NOTICE_DIR}, the Debian packages last, the four OCI labels`, () => {
-      expect(noticeDockerfileProblems(readFileSync(join(ROOT, image.dockerfile), 'utf8'), IMAGE_APPS[image.name]!)).toEqual([])
+      const text = readFileSync(join(ROOT, image.dockerfile), 'utf8')
+      expect(image.workspace === false ? ownNoticeDockerfileProblems(text) : noticeDockerfileProblems(text, IMAGE_APPS[image.name]!)).toEqual([])
     })
   }
 
@@ -104,6 +105,16 @@ describe('the Dockerfile rules on fixtures', () => {
       `label org.opencontainers.image.url is null, not ${SOURCE_URL}`,
       'label org.opencontainers.image.description is null, not one that names Nexgile',
     ])
+  })
+})
+
+describe('the Dockerfile rules of an image without a package of this repository', () => {
+  const box = readFileSync(join(ROOT, 'infra/agent-runtime/box/Dockerfile'), 'utf8')
+  test('our three texts, its own list, and the labels', () => {
+    expect(ownNoticeDockerfileProblems(box)).toEqual([])
+    expect(ownNoticeDockerfileProblems(box.replace('COPY LICENSE NOTICE TRADEMARK.md /licenses/', 'COPY LICENSE /licenses/'))).toEqual(['the python stage does not copy LICENSE, NOTICE and TRADEMARK.md to /licenses'])
+    expect(ownNoticeDockerfileProblems(box.replace(`/licenses/ ${NOTICE_DIR}/`, '/licenses/ /tmp/'))).toEqual([`the final stage does not copy /licenses to ${NOTICE_DIR}/`])
+    expect(ownNoticeDockerfileProblems(box.replace(VENDOR, 'Someone'))).toHaveLength(1)
   })
 })
 
@@ -206,12 +217,14 @@ describe.skipIf(!ENABLED)('the built images (NEXGILE_IMAGE_TESTS=1)', () => {
       const [config] = JSON.parse(inspected.stdout) as Array<{ Config?: { Labels?: Record<string, string> | null } }>
       const files: Record<string, string | null> = {}
       for (const file of NOTICE_FILES) {
-        const read = docker(['run', '--rm', '--network', 'none', '--entrypoint', 'cat', ref, `${NOTICE_DIR}/${file}`])
+        // the sealed box has no `cat`
+        const cat = entry.workspace === false ? ['/usr/local/bin/python3', ref, '-c', 'import sys; sys.stdout.write(open(sys.argv[1]).read())'] : ['cat', ref]
+        const read = docker(['run', '--rm', '--network', 'none', '--entrypoint', ...cat, `${NOTICE_DIR}/${file}`])
         files[file] = read.code === 0 ? read.stdout : null
         if (read.code === 0) console.log(`[image-notices] ${entry.name}: ${NOTICE_DIR}/${file} (${read.stdout.length} bytes)`)
       }
       const list = files['THIRD_PARTY_LICENSES.txt']
-      if (list) console.log(`[image-notices] ${entry.name}: ${parseThirdPartyList(list).length} npm packages, ${/^Debian packages: (\d+)$/m.exec(list)?.[1] ?? 0} Debian packages`)
+      if (list) console.log(`[image-notices] ${entry.name}: ${parseThirdPartyList(list).length} packages, ${/^Debian packages: (\d+)$/m.exec(list)?.[1] ?? 0} Debian packages`)
       const packages = entry.name === 'cloud-runner' ? ['@anthropic-ai/claude-agent-sdk'] : []
       expect(builtNoticeProblems({ files, labels: config?.Config?.Labels ?? {} }, repository, packages)).toEqual([])
     }, 120_000)

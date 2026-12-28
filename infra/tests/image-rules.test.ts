@@ -25,13 +25,14 @@ const SHA = '0123456789abcdef0123456789abcdef01234567'
 const DIGEST = `@sha256:${'c'.repeat(64)}`
 
 describe('infra/images.json', () => {
-  test('lists the API, extract, runner, backup and agent Runtime images, each with a Dockerfile, a variable and a budget', () => {
+  test('lists the API, extract, runner, backup and agent Runtime images and the sealed box, each with a Dockerfile, a variable and a budget', () => {
     expect(images.map((i) => [i.name, i.dockerfile, i.imageEnv, i.defaultImage])).toEqual([
       ['platform-api', 'infra/Dockerfile.api', 'NEXGILE_IMAGE_API', 'nexgile/platform-api:dev'],
       ['knowledge-extract', 'infra/Dockerfile.api', 'NEXGILE_IMAGE_EXTRACT', 'nexgile/knowledge-extract:dev'],
       ['cloud-runner', 'infra/Dockerfile.runner', 'NEXGILE_IMAGE_RUNNER', 'nexgile/cloud-runner:dev'],
       ['backup', 'infra/Dockerfile.backup', 'NEXGILE_IMAGE_BACKUP', 'nexgile/backup:dev'],
       ['agent-runtime', 'infra/Dockerfile.agent-runtime', 'NEXGILE_IMAGE_AGENT_RUNTIME', 'nexgile/agent-runtime:dev'],
+      ['agent-box', 'infra/agent-runtime/box/Dockerfile', 'NEXGILE_IMAGE_AGENT_BOX', 'nexgile/agent-box:dev'],
     ])
   })
 
@@ -51,6 +52,7 @@ describe('infra/images.json', () => {
       expect(write([{ ...ok, maxBytes: undefined }])).toThrow('exactly one of')
       expect(write([{ ...ok, maxBytes: -5 }])).toThrow('positive whole number')
       expect(write([{ ...ok, name: 'Platform API' }])).toThrow('lower case')
+      expect(write([{ ...ok, workspace: true }])).toThrow('"workspace" can only be false')
       for (const buildArgs of [{ office: 'x' }, { OFFICE: 1 }, { OFFICE: '' }]) expect(write([{ ...ok, buildArgs }])).toThrow('"buildArgs" must be')
     } finally {
       rmSync(dir, { recursive: true, force: true })
@@ -61,7 +63,7 @@ describe('infra/images.json', () => {
 describe('the Dockerfile of each image', () => {
   for (const image of images) {
     test(`${image.dockerfile}: manifests, digests, non-root numeric USER, HEALTHCHECK, OCI labels`, () => {
-      expect(dockerfileProblems(readFileSync(join(ROOT, image.dockerfile), 'utf8'), manifests)).toEqual([])
+      expect(dockerfileProblems(readFileSync(join(ROOT, image.dockerfile), 'utf8'), image.workspace === false ? null : manifests)).toEqual([])
     })
   }
 

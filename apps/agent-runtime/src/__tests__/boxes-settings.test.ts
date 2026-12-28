@@ -1,0 +1,113 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, describe, expect, test } from 'bun:test'
+import { readBoxesCommand } from '../boxes-command.ts'
+import { parseBoxesSettings } from '../boxes-settings.ts'
+import { main } from '../main.ts'
+import { parseSettings, SettingsError } from '../settings.ts'
+import { ENV, SOUND } from './sound-settings.ts'
+
+const KEY = 'made-up-key-of-a-test-0123456789abcdef'
+const env = { ...ENV, BOXES_KEY: KEY }
+const read = (text: string, more: Record<string, string> = {}) => parseBoxesSettings(text, { folder: '/etc/nexgile-agents', env: { ...env, ...more } })
+const problemsOf = (work: () => unknown): string[] => {
+  try {
+    work()
+  } catch (err) {
+    if (err instanceof SettingsError) return err.message.split('\n')
+    throw err
+  }
+  return []
+}
+const LEAST = `key: { env: BOXES_KEY }\nimage: registry.example.com/nexgile/agent-box@sha256:${'a'.repeat(64)}\n`
+
+describe('the settings of the box service', () => {
+  test('the least, with Docker and gVisor', () => {
+    expect(read(`${LEAST}docker: {}`)).toEqual({
+      listen: { host: '127.0.0.1', port: 4160 }, key: KEY, image: `registry.example.com/nexgile/agent-box@sha256:${'a'.repeat(64)}`,
+      maker: { kind: 'docker', address: 'unix:///var/run/docker.sock', gvisor: 'runsc' },
+      name: 'agents', most: 10, warm: 2, waitMs: 60_000, processors: 1,
+      limits: { seconds: 60, memory: 512 * 1024 * 1024, processes: 64, disk: 100 * 1024 * 1024, output: 1024 * 1024, files: 100 },
+      sitesInside: [], unreachable: [],
+    })
+  })
+
+  test('containers without rights have to be asked for', () => {
+    expect(read(`${LEAST}docker: { gvisor: false, address: "http://127.0.0.1:2375" }`).maker).toEqual({ kind: 'docker', address: 'http://127.0.0.1:2375', gvisor: null })
+  })
+
+  test('a cluster, in which each pod of the service has its own boxes', () => {
+    const settings = read(`${LEAST}kubernetes: { runtimeClass: sealed, nodeSelector: { boxes: "yes" }, tolerations: [{ key: boxes, operator: Exists }], pullSecrets: [registry], requests: { memoryMb: 100, processors: 0.25 } }\nlimits: { seconds: 5 }\nunreachable: [{ name: the database, host: db.example.com, port: 5432 }]\nsitesInside: ["*.acme.test"]`, { NEXGILE_AGENTS_POD_NAME: 'agents-boxes-7' })
+    expect(settings).toMatchObject({
+      name: 'agents-boxes-7', limits: { seconds: 5, files: 100 }, unreachable: [{ what: 'the database', host: 'db.example.com', port: 5432 }], sitesInside: ['*.acme.test'],
+      maker: { kind: 'kubernetes', namespace: null, runtimeClass: 'sealed', nodeSelector: { boxes: 'yes' }, tolerations: [{ key: 'boxes', operator: 'Exists' }], pullSecrets: ['registry'], requests: { memory: 100 * 1024 * 1024, processors: 0.25 } },
+    })
+  })
+
+  test.each<[string, string]>([
+    ['key: short-secret\nimage: a:b\ndocker: {}', 'key (line 1): is a secret, so it does not stand in this file: write { env: NAME } for a variable of the environment, or { file: /path } for a file'],
+    ['image: a:b\ndocker: {}', 'key: is missing'],
+    ['key: { env: SHORT }\nimage: a:b\ndocker: {}', 'key (line 1): is not at least 32 random characters: make it with "openssl rand -hex 32"'],
+    [`${LEAST}docker: {}\nkubernetes: {}`, 'docker (line 3): needs "docker" or "kubernetes", and not both: what makes the boxes'],
+    [LEAST, 'the file: needs "docker" or "kubernetes", and not both: what makes the boxes'],
+    ['key: { env: BOXES_KEY }\nimage: agent-box\ndocker: {}', 'image (line 2): is not the name of an image, such as registry.example.com/nexgile/agent-box@sha256:…'],
+    [`${LEAST}docker: { gvisor: true }`, 'docker.gvisor (line 3): is the name of the runtime in Docker, such as runsc, or false'],
+    [`${LEAST}docker: { address: /var/run/docker.sock }`, 'docker.address (line 3): is not where a Docker Engine is, such as unix:///var/run/docker.sock'],
+    [`${LEAST}docker: {}\nmost: 0`, 'most (line 4): has to be 1 or more'],
+    [`${LEAST}docker: {}\nlimits: { minutes: 1 }`, 'limits.minutes (line 4): is not a setting'],
+    [`${LEAST}docker: {}\nlimits: { memoryMb: 10 }`, 'limits.memoryMb (line 4): has to be 64 or more'],
+    [`${LEAST}docker: {}\nsitesInside: ["https://a.test/"]`, 'sitesInside.0 (line 4): is not a site, such as prices.example.com or *.example.com'],
+    [`${LEAST}docker: {}\nbox: 1`, 'box (line 4): is not a setting'],
+  ])('%s', (text, problem) => {
+    expect(problemsOf(() => read(text, { SHORT: 'short-secret' }))).toEqual([problem])
+    expect(problem).not.toContain('short-secret')
+  })
+})
+
+describe('"boxes" in the settings of the Runtime', () => {
+  const readRuntime = (boxes: string) => parseSettings(`${SOUND}${boxes}`, { folder: '/', env })
+
+  test('without it, there are none', () => {
+    expect(readRuntime('').boxes).toBeNull()
+    expect(readRuntime('boxes: null').boxes).toBeNull()
+  })
+
+  test('without encryption only on this machine, unless somebody says that the network is closed', () => {
+    expect(readRuntime('boxes: { address: "http://127.0.0.1:4160/", key: { env: BOXES_KEY } }').boxes).toEqual({ address: 'http://127.0.0.1:4160', key: KEY })
+    expect(readRuntime('boxes: { address: "https://boxes.acme.test", key: { env: BOXES_KEY } }').boxes?.address).toBe('https://boxes.acme.test')
+    expect(readRuntime('boxes: { address: "http://agents-boxes:4160", requireTls: false, key: { env: BOXES_KEY } }').boxes?.address).toBe('http://agents-boxes:4160')
+    expect(problemsOf(() => readRuntime('boxes: { address: "http://agents-boxes:4160", key: { env: BOXES_KEY } }'))[0]).toStartWith('boxes.address (line 32): has to begin with https://')
+    expect(problemsOf(() => readRuntime('boxes: { address: "https://ida:pw@boxes.acme.test", key: { env: BOXES_KEY } }')).join()).not.toContain('pw')
+    expect(problemsOf(() => readRuntime('boxes: { address: "https://boxes.acme.test" }'))).toEqual(['boxes.key (line 32): is missing'])
+  })
+})
+
+describe('the command "boxes"', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'boxes-command-'))
+  afterAll(() => rmSync(folder, { recursive: true, force: true }))
+  const run = async (...args: string[]) => {
+    const said: string[] = []
+    const code = await main(['boxes', ...args], { out: (text) => said.push(text), err: (text) => said.push(text) }, env)
+    return { code, said: said.join('\n') }
+  }
+
+  test('how it is written', () => {
+    expect(readBoxesCommand(['serve'])).toEqual({ what: 'serve' })
+    expect(readBoxesCommand(['try', 'a.py', '--file', 'b.csv', '--file', 'c.csv', '--site', 'a.test', '--out', 'here', '--settings', 's.yaml'])).toEqual({ what: 'try', program: 'a.py', language: 'python', files: ['b.csv', 'c.csv'], sites: ['a.test'], out: 'here', settings: 's.yaml' })
+    expect(readBoxesCommand(['try', 'a.MJS'])).toMatchObject({ language: 'javascript', files: [], sites: [], out: null })
+    for (const args of [[], ['go'], ['serve', 'x'], ['serve', '--settings', ''], ['serve', '--file', 'a'], ['try'], ['try', 'a.sh'], ['try', 'a.py', 'b.py'], ['try', 'a.py', '--out', '']]) expect([args, readBoxesCommand(args)]).toEqual([args, null])
+  })
+
+  test('says what is wrong, and that there are none', async () => {
+    writeFileSync(join(folder, 'boxes.yaml'), `${LEAST}docker: {}`)
+    writeFileSync(join(folder, 'wrong.yaml'), 'most: 0')
+    writeFileSync(join(folder, 'runtime.yaml'), SOUND)
+    writeFileSync(join(folder, 'away.yaml'), `${SOUND}boxes: { address: "http://127.0.0.1:9", key: { env: BOXES_KEY } }`)
+    expect(await run()).toMatchObject({ code: 2, said: expect.stringContaining('Usage: boxes serve') })
+    expect(await run('check', '--settings', join(folder, 'boxes.yaml'))).toMatchObject({ code: 0, said: expect.stringContaining('every setting can be read') })
+    expect(await run('serve', '--settings', join(folder, 'wrong.yaml'))).toMatchObject({ code: 2, said: expect.stringContaining('4 settings are wrong') })
+    expect(await run('state', '--settings', join(folder, 'runtime.yaml'))).toMatchObject({ code: 1, said: expect.stringContaining('"boxes" is missing') })
+    expect(await run('state', '--settings', join(folder, 'away.yaml'))).toMatchObject({ code: 1, said: expect.stringContaining('does not answer at http://127.0.0.1:9') })
+  })
+})

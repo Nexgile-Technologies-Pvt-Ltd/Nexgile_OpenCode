@@ -127,6 +127,12 @@ export interface StudioSettings {
   testDatabase: { url: string; ownerUrl: string } | null
 }
 
+/** The service that makes sealed boxes for code: another program, `nexgile-agent-runtime boxes serve`. */
+export interface BoxesLink {
+  address: string
+  key: string
+}
+
 export interface Settings {
   /** The file itself. Null: the settings came as a text. */
   file: string | null
@@ -149,6 +155,8 @@ export interface Settings {
   mail: MailSettings | null
   /** Nexgile Studio, and what it may order here: the list of releases, one try of a draft, the tests of a draft. Null: the Runtime calls nobody. */
   studio: StudioSettings | null
+  /** Null: there are no sealed boxes, and code is refused everywhere. */
+  boxes: BoxesLink | null
   /** The keys whose signature makes a release one that may run here, also those that are revoked. */
   releases: { keys: TrustedKey[] }
   telemetry: TelemetrySettings
@@ -186,7 +194,7 @@ export interface SettingsSource {
   env: Record<string, string | undefined>
 }
 
-const isLoopback = (host: string): boolean => host === 'localhost' || host === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(host)
+export const isLoopback = (host: string): boolean => host === 'localhost' || host === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(host)
 
 /** An address of the web without a name, a password, a query or a fragment; http only for this machine. */
 function webAddress(value: string): URL | null {
@@ -195,11 +203,11 @@ function webAddress(value: string): URL | null {
   return url.protocol === 'https:' || (url.protocol === 'http:' && isLoopback(url.hostname)) ? url : null
 }
 const NOT_WEB = 'has to begin with https://, and has no name, password, "?" or "#" in it (http:// only for 127.0.0.1 and localhost)'
-const Web = z.string().max(500).refine((value) => webAddress(value) !== null, NOT_WEB)
+export const Web = z.string().max(500).refine((value) => webAddress(value) !== null, NOT_WEB)
 
 /** One of the five roles, or one that a package names, as `role:finance-lead` without `role:`. */
 export const ROLE = /^[a-z0-9][a-z0-9-]{0,63}$/
-const LISTEN = /^(\[[0-9a-f:.]+\]|[a-z0-9][a-z0-9.-]*):(\d{1,5})$/i
+export const LISTEN = /^(\[[0-9a-f:.]+\]|[a-z0-9][a-z0-9.-]*):(\d{1,5})$/i
 const EMAIL = /^[^\s@]+@[^\s@]+$/
 
 /** Three, because who starts a run may not approve what it does, and an action can need the yes of two. */
@@ -240,10 +248,10 @@ const OWNER_URL = 'NEXGILE_AGENTS_DATABASE_OWNER_URL'
  */
 const withOneMeaning = (url: string): string => url.replace(/([?&]sslmode=)(?:prefer|require|verify-ca)(?=&|$)/, '$1verify-full')
 
-function schemas({ folder, env }: SettingsSource) {
+/** Reads `{ env: NAME }` or `{ file: path }`; its text. */
+export function secretsFrom({ folder, env }: Pick<SettingsSource, 'folder' | 'env'>) {
   const at = (path: string) => (isAbsolute(path) ? path : resolve(folder, path))
-  /** `{ env: NAME }` or `{ file: path }`; its text. */
-  const secret = (check?: (text: string) => string | null) =>
+  return (check?: (text: string) => string | null) =>
     z
       .custom<string | { env: string } | { file: string }>()
       .transform((value, ctx): string => {
@@ -269,6 +277,11 @@ function schemas({ folder, env }: SettingsSource) {
         const wrong = check?.(text)
         return wrong ? refuse(wrong) : text
       })
+}
+
+function schemas({ folder, env }: SettingsSource) {
+  const at = (path: string) => (isAbsolute(path) ? path : resolve(folder, path))
+  const secret = secretsFrom({ folder, env })
 
   const databaseUrl = secret((text) => (/^postgres(?:ql)?:$/.test(URL.parse(text)?.protocol ?? '') ? null : 'is not an address that begins with postgres://')).transform(withOneMeaning)
   const mailUrl = secret((text) => (isMailServer(text) ? null : 'is not an address that begins with smtps:// or smtp://. Write a character such as "#", "/" or "@" in the password as "%23", "%2F" or "%40"'))
@@ -326,7 +339,7 @@ function schemas({ folder, env }: SettingsSource) {
   type Target = { url?: string; requireTls: boolean; headers: Record<string, string>; ca?: string; certificate?: string; key?: string }
   const targetOf = ({ url, headers, ca, certificate, key }: Target): TargetSettings => ({ url: url!, headers, tls: { ...(ca ? { ca } : {}), ...(certificate ? { cert: certificate } : {}), ...(key ? { key } : {}) } })
   /** With `requireTls: false` also plain http to another machine, such as a collector in the same closed network. */
-  const isAddress = ({ url, requireTls }: Target) => url === undefined || webAddress(requireTls ? url : url.replace(/^http:/i, 'https:')) !== null
+  const isAddress = ({ url, requireTls }: Pick<Target, 'url' | 'requireTls'>) => url === undefined || webAddress(requireTls ? url : url.replace(/^http:/i, 'https:')) !== null
   const isPair = (v: Target) => (v.certificate === undefined) === (v.key === undefined)
   const NO_WEB_TARGET = `${NOT_WEB}. With "requireTls: false" it may be http:// to a machine in the same closed network`
   const NO_PAIR = 'needs "certificate" and "key" together'
@@ -490,6 +503,12 @@ function schemas({ folder, env }: SettingsSource) {
       })
       .nullish()
       .transform((v): StudioSettings | null => v ?? null),
+    boxes: z
+      .strictObject({ address: z.string().max(500), key: secret((key) => (/^[\x21-\x7e]{32,500}$/.test(key) ? null : 'is not at least 32 random characters: make it with "openssl rand -hex 32"')), requireTls: z.boolean().default(true) })
+      .refine(({ address, requireTls }) => isAddress({ url: address, requireTls }), { path: ['address'], message: NO_WEB_TARGET })
+      .transform(({ address, key }): BoxesLink => ({ address: address.replace(/\/+$/, ''), key }))
+      .nullish()
+      .transform((v) => v ?? null),
     releases: z
       .strictObject({ keys: z.array(trustedKey).max(100).default([]).refine((keys) => new Set(keys.map(({ name }) => name)).size === keys.length, 'has two keys with the same name') })
       .nullish()
@@ -604,8 +623,17 @@ function checkStudio({ studio, database }: Partial<Settings>, problem: (path: st
   } else if (database && databaseOf(studio.testDatabase.url) === databaseOf(database.url)) problem(['studio', 'testDatabase', 'url'], 'is the database of this Runtime. Tests take another one')
 }
 
-/** Reads the text of a settings file. Throws a `SettingsError` with everything that is wrong. */
-export function parseSettings(text: string, source: SettingsSource): Settings {
+interface ReadGroups {
+  /** As it stands in the file. */
+  given: Record<string, unknown>
+  /** The groups without a mistake. */
+  found: Record<string, unknown>
+  problems: SettingsProblem[]
+  problem(path: ReadonlyArray<PropertyKey>, message: string): void
+}
+
+/** Reads the text of a settings file, group by group. Throws when it is no file of settings at all; everything else that is wrong is in `problems`. */
+export function readGroups(text: string, known: Record<string, z.ZodType>): ReadGroups {
   const lines = new LineCounter()
   // YAML 1.2: "no" and "off" stay words, and a key that is there twice is an error
   const doc = parseDocument(text, { lineCounter: lines, prettyErrors: false })
@@ -622,9 +650,8 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new SettingsError([{ field: 'the file', message: 'has no settings' }])
 
   const given = value as Record<string, unknown>
-  const known = schemas(source)
   const problems: SettingsProblem[] = []
-  const problem = (path: ReadonlyArray<PropertyKey>, message: string) => problems.push({ field: path.map(String).join('.'), line: lineOf(doc, lines, path), message })
+  const problem = (path: ReadonlyArray<PropertyKey>, message: string) => void problems.push({ field: path.map(String).join('.'), line: lineOf(doc, lines, path), message })
   for (const name of Object.keys(given)) if (!(name in known)) problem([name], 'is not a setting')
 
   // each part for itself, so that a mistake in one does not hide those in another
@@ -644,6 +671,12 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
       }
     }
   }
+  return { given, found, problems, problem }
+}
+
+/** Reads the text of a settings file. Throws a `SettingsError` with everything that is wrong. */
+export function parseSettings(text: string, source: SettingsSource): Settings {
+  const { given, found, problems, problem } = readGroups(text, schemas(source))
   checkNames(given, problem)
   const settings = { file: source.file ?? null, folder: source.folder, ...found } as unknown as Settings
   checkDevelopment(given, settings, problem)
@@ -655,12 +688,15 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   return settings.development ? { ...settings, areas: settings.areas.map((area) => ({ ...area, forTests: true, connections: area.connections.map((one) => ({ ...one, forTests: true })) })) } : settings
 }
 
-export function readSettings(path: string, env: Record<string, string | undefined>): Settings {
-  let text: string
+/** The text of a file with settings. */
+export function settingsText(path: string): string {
   try {
-    text = readFileSync(path, 'utf8')
+    return readFileSync(path, 'utf8')
   } catch (err) {
     throw new SettingsError([{ field: path, message: `cannot be read (${(err as NodeJS.ErrnoException).code ?? 'unknown error'})` }])
   }
-  return parseSettings(text, { file: resolve(path), folder: dirname(resolve(path)), env })
+}
+
+export function readSettings(path: string, env: Record<string, string | undefined>): Settings {
+  return parseSettings(settingsText(path), { file: resolve(path), folder: dirname(resolve(path)), env })
 }
