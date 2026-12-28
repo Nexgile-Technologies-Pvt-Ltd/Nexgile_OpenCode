@@ -887,6 +887,12 @@
   "rule_checks": {
     "optional": true
   },
+  "rule_verdict_jobs": {
+    "optional": true
+  },
+  "rule_verdicts": {
+    "optional": true
+  },
   "rule_sightings": {
     "optional": true
   },

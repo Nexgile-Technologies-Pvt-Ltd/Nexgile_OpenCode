@@ -14,7 +14,7 @@ switch `specs.new_screens`). Without them the same address shows [the recovery r
 | **Read** | The code is read and cut into pieces | Programs and jobs | [Business or technical](business-or-technical.md#the-pieces) |
 | **Sort** | Agents say which code is about the business, and which only serves the machine | The part that is about the business, in percent of the lines | [Business or technical](business-or-technical.md) |
 | **Write** | An agent writes the rules down, area by area | Rules in plain words | [Long recovery runs](recovery-runs.md) |
-| **Check** | A second look reads the code again without knowing the text | Rules that both found | [Second look](second-look.md) |
+| **Check** | An agent that did not write a rule reads it beside its code. What is wrong is written again | Rules that agree with the code, and how many of them were written again or wait for a person | [Each rule checked](rule-verdicts.md), [Second look](second-look.md) |
 | **Compare** | The old handbook is compared with the rules | What the handbook says otherwise | [Old specs](old-specs.md) |
 | **Experts** | People who know the business confirm the rules | Rules that they confirmed | [Rules for experts](rule-checks.md) |
 | **Publish** | The result is handed on | | is still to come |
@@ -33,8 +33,11 @@ The numbers are the ones that the page of each step shows. Nothing is counted in
 ## What the page shows
 
 - **Seven cards in a row**, each with its one number, and one that says **Next**: what to do now, what it will cost, and one button.
-- **The work of the step you open**, below the cards. "Sort", "Write" and "Compare" can be started, stopped and paid for right there. "Check" and
-  "Experts" show what they found, and lead to the documents and the questions.
+- **The work of the step you open**, below the cards. "Sort", "Write", "Check" and "Compare" can be started, stopped and paid for right there.
+  "Experts" shows what they said, and leads to the questions.
+- **The rules that wait for a person**, in "Check": each text a rule had, what was said of it, and its lines of code. You take one of the texts, or keep the
+  rule as it was. Rules that wait in an earlier run have a link to it. Below stands the [second look](second-look.md), which finds what nobody
+  wrote down; it is no part of the number on the card once rules were checked.
 - **Questions one after the other.** Where the agents do not agree whether a piece of code is about the business, a person sees the code and what
   each agent said, and answers with one press. The next piece follows. "Later" puts it at the end.
 - **New documents hold the agent's text as suggestions**, and a rule counts once somebody accepts it. "Write" says how many documents wait for that.
@@ -67,7 +70,7 @@ When one step ends, the page offers the next one, with what it will cost. **No s
 who manages the project says **Go on by yourself up to $…** Then:
 
 - The steps start one after the other: the sorting, the recovery run and, once people have created the proposed documents and accepted or declined
-  their text, the comparison with the handbook.
+  their text, the check of the rules that no run checked yet, and the comparison with the handbook.
 - Together they never cost more than that amount, counted from that moment. Each gets what is left. A recovery run gets less by what one
   more area may cost, because it may finish the area it is at when its budget is spent.
 - They work as the person who allowed it, and only while that person still manages the project.

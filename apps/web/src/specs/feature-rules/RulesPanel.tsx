@@ -16,6 +16,7 @@
  * RUL-4: a rule that looks wrong becomes an open point, and says what was decided about it (RuleDecision.tsx).
  * RUL-6: **Second look** has an agent read the code once more and compares (second-look/).
  * RUL-8: the test cases of each rule, and what the runs on the old system showed (RuleTests.tsx).
+ * OLD-3: what an agent said that read the rule beside its code (RuleCode.tsx).
  */
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { LoadingStatus } from '../../shell/LoadingState'
@@ -43,6 +44,7 @@ import { changeStateKey, FILTER_KEYS, filterCounts, filterRules, ruleLabel, RULE
 import { NumberRules } from './NumberRules'
 import { ConfirmProblem, ConfirmRuleButton, mayConfirmRules, RuleCertaintyState, useConfirmRule, type ConfirmState } from './RuleCertainty'
 import { hasDecisionAction, RuleDecisionAction, RuleDecisionState, useRuleDecisions, type DecisionPlace, type RuleDecisions } from './RuleDecision'
+import { codeCounts, RuleCodeState } from './RuleCode'
 import { RuleTestsState, testedCounts } from './RuleTests'
 import { hasWhy, useRuleWhy, useWhyPanelId, WhyAnswer, WhyButton, type WhyProps } from './RuleWhy'
 import { rulesChanged } from './rule-list'
@@ -135,6 +137,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
         </>
       )}
       {rule.certainty && <RuleCertaintyState certainty={rule.certainty} marked={marked} date={date} />}
+      {rule.inText && rule.codeCheck && <RuleCodeState check={rule.codeCheck} place={place} date={date} />}
       {rule.decision && <RuleDecisionState decision={rule.decision} place={place} date={date} />}
       {rule.inText && rule.tests && <RuleTestsState ruleId={rule.id} tests={rule.tests} marked={tested} place={place} date={date} />}
       {rule.inText && ((rule.certainty && (marked || confirm)) || plans || rule.decision || hasDecisionAction(rule, decisions) || mayAsk) && (
@@ -207,6 +210,7 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
   const counts = filterCounts(all)
   const numbers = markedCounts(state.value)
   const tested = testedCounts(all)
+  const read = codeCounts(all)
   // without marks there is no such filter, also not one that was set before a confirmation was taken back
   const only = onlyNotConfirmed && numbers !== null
   const shown = only ? notConfirmed(filterRules(all, filter)) : filterRules(all, filter)
@@ -218,6 +222,7 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
   return (
     <section className="flex min-w-0 flex-col gap-3 text-label-sm" data-rules={shown.length} data-rules-filter={filter}>
       {numbers && <p className="font-medium" data-rules-counts="">{t(countsWords(numbers).key, countsWords(numbers).values)}</p>}
+      {read && <p data-rules-code={`${read.agree}/${read.checked}`}>{t('specs.rules.code.counts', { count: read.checked, agree: read.agree })}</p>}
       {tested && (
         <p data-rules-tested={tested.tested} data-rules-seen={tested.seen}>
           {t('specs.rules.tests.counts', { count: tested.rules, tested: tested.tested })}

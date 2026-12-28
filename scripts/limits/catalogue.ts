@@ -232,6 +232,7 @@ import { MAX_CONTRACT_DEPTH, MAX_CONTRACT_NODES } from '@nexgile/spec-model/cont
 import { DESIGN_BLOCK_LIMITS } from '@nexgile/spec-model/design-blocks'
 import { MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
 import { COMPARED_RULES_MAX } from '@nexgile/spec-model/rule-comparison'
+import { RULE_ROUNDS } from '@nexgile/spec-model/rule-verdicts'
 import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
 import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
 import { STANDARDS_LIMITS } from '@nexgile/spec-model/standards'
@@ -249,6 +250,8 @@ import { ASK_EVERY_MS } from '../../apps/platform-api/src/specs/frames/store.ts'
 import { MAKING_AT_ONCE } from '../../apps/platform-api/src/trackers/send/making.ts'
 import { STEER_WAIT_MS } from '../../apps/platform-api/src/specs/agent-chat/queue.ts'
 import { JOBS_AT_ONCE } from '../../apps/platform-api/src/specs/code-sorts/work.ts'
+import { RULES_PER_RUN } from '../../apps/platform-api/src/specs/rule-verdicts/collect.ts'
+import { BATCH_FILES, BATCH_RULES } from '../../apps/platform-api/src/specs/rule-verdicts/work.ts'
 import { AREA_TIMEOUT_MS, ROUNDS_PER_TRY } from '../../apps/platform-api/src/specs/recovery/work.ts'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
@@ -606,6 +609,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.oldSpecs.*', 'RUL-9'],
   ['specs.codeSorts.*', 'OLD-2'],
   ['specs.oldSystem.*', 'OLD-1'],
+  ['specs.ruleVerdicts.*', 'OLD-3'],
   ['specs.productMerges.*', 'RPL-8'],
   ['specs.comparisons.*', 'RPO-16'],
   ['specs.forks.*', 'RPO-15'],
@@ -1258,6 +1262,9 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Pairs of features that could be the same, the most alike first', key: 'look', limit: num(COMPARISON_LIMITS.pairs), window: '—', over: 'the others are left out', owner: 'RPO-16' },
       { what: 'Rules that one comparison of systems takes', key: 'comparison', limit: `${num(COMPARISON_LIMITS.rules)}, ${num(COMPARISON_LIMITS.ruleChars)} characters`, window: '—', over: reached('rules_per_feature_comparison'), owner: 'RPO-16' },
       { what: 'Comparisons of systems', key: 'organisation', limit: num(COMPARISON_LIMITS.perOrg), window: '—', over: reached('feature_comparisons_per_org'), owner: 'RPO-16' },
+      { what: 'Rules that one long run checks against the code', key: 'run', limit: num(RULES_PER_RUN), window: '—', over: 'a run that checks rules takes the first ones; the next run takes the others', owner: 'OLD-3' },
+      { what: 'Times an agent writes a rule again that does not say what its code does', key: 'rule', limit: num(RULE_ROUNDS), window: '—', over: 'a person decides, with every version', owner: 'OLD-3' },
+      { what: 'Rules of one agent job that checks them', key: 'job', limit: `${num(BATCH_RULES)}, of ${num(BATCH_FILES)} files`, window: '—', over: 'the next job takes the others', owner: 'OLD-3' },
       { what: 'Old systems', key: 'project', limit: num(OLD_SYSTEM_LIMITS.systems), window: '—', over: '409 `conflict` (`details.reason`: `too_many_systems`)', owner: 'OLD-1' },
       { what: 'Repositories of an old system', key: 'old system', limit: num(OLD_SYSTEM_LIMITS.repositories), window: '—', over: '400 `validation_failed`; without a choice the first ones by name are taken', owner: 'OLD-1' },
       { what: 'What the steps of an old system may cost that start by themselves', key: 'old system', limit: `the amount who allows it says, ${num(OLD_SYSTEM_LIMITS.autoMinUsd)} to ${num(OLD_SYSTEM_LIMITS.autoMaxUsd)} US dollars`, window: 'since somebody allowed it', over: 'no step starts by itself any more', owner: 'OLD-1' },

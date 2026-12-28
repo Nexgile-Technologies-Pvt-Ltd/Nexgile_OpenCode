@@ -641,6 +641,7 @@ describe('the registry', () => {
       'specs.codeSorts.create': 'specs.code_sorts',
       'specs.codeSorts.start': 'specs.code_sorts',
       'specs.codeSorts.decide': 'specs.code_sorts',
+      'specs.ruleVerdicts.decide': 'specs.rule_verdicts',
       'specs.testRuns.importResults': 'specs.rule_tests',
       'specs.testRuns.exportCases': 'specs.rule_tests',
       'specs.testAccounts.environments': 'specs.rule_tests',

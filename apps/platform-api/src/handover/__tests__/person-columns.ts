@@ -86,6 +86,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'code_sorts.created_by',
     'old_systems.created_by',
     'code_sort_pieces.decided_by',
+    'rule_verdicts.decided_by',
     'fork_comparisons.created_by',
     'project_forks.created_by',
     'feature_rules.confirmed_by',

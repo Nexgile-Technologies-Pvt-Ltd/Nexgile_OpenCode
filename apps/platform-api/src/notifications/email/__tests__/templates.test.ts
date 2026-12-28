@@ -107,6 +107,12 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const reason of RECOVERY_PAUSES) one('specs.recovery_run.paused', { ...SAMPLE_PAYLOADS['specs.recovery_run.paused'], reason }, ctx)
   one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], state: 'stopped', done: 1, failed: 1, documents: 1 }, ctx)
   one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], done: 2, failed: 0, documents: 0 }, ctx)
+  // OLD-3: a run that wrote rules and checked them, and one that only checks them
+  one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], rules: { agree: 40, person: 3 } }, ctx)
+  one('specs.recovery_run.budget_low', { ...SAMPLE_PAYLOADS['specs.recovery_run.budget_low'], kind: 'check' }, ctx)
+  one('specs.recovery_run.paused', { ...SAMPLE_PAYLOADS['specs.recovery_run.paused'], kind: 'check' }, ctx)
+  for (const state of ['done', 'stopped'] as const) one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], kind: 'check', state, done: 0, failed: 0, documents: 0, rules: { agree: 1, person: 1 } }, ctx)
+  one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], kind: 'check', done: 0, failed: 0, documents: 0, rules: { agree: 0, person: 0 } }, ctx)
   // RPL-9: data to delete, and another date of a closed system
   // IMP-11: each step of a plan to retire a feature, and a deputy of its approver
   for (const what of ['approved', 'refused', 'retired'] as const) one('specs.feature_retirement.changed', { ...SAMPLE_PAYLOADS['specs.feature_retirement.changed'], what }, ctx)

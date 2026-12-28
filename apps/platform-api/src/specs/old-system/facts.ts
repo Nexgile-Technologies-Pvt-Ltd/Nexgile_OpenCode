@@ -4,7 +4,7 @@
  * stand all the same (a savepoint for each).
  */
 import type { OrgTx } from '@nexgile/db'
-import type { FlagKey, OldSystemStep, OldSystemStepName, OldSystemStepOf } from '@nexgile/platform-client'
+import { OLD_SYSTEM_LIMITS, type FlagKey, type OldSystemStep, type OldSystemStepName, type OldSystemStepOf } from '@nexgile/platform-client'
 import type { Logger } from '../../observability/logger.ts'
 import { CODE_SORTS_FLAG } from '../code-sorts/events.ts'
 import { numbersOf } from '../code-sorts/service.ts'
@@ -17,6 +17,9 @@ import { readRepositories, readRun, type RunRow } from '../recovery/store.ts'
 import { sumDocuments } from '../recovery/work-store.ts'
 import { askedAbout } from '../rule-checks/read.ts'
 import { RULE_CHECKS_FLAG } from '../rule-checks/service.ts'
+import { countChecked } from '../rule-verdicts/marks.ts'
+import { openVerdicts } from '../rule-verdicts/store.ts'
+import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import { SECOND_LOOK_FLAG } from '../second-look/store.ts'
 import { checkStep, compareStep, expertsStep, nextOf, publishStep, readStep, sortStep, unavailable, writeStep, type Next, type Steps } from './steps.ts'
 import { comparedWith, countRulesOf, featuresOf, filesByLanguage, freeRepositories, listSystems, newestRunId, repositoriesOf, secondLooks, sortsWith, spentOn, textsToAccept, type SystemRepository, type SystemRow } from './store.ts'
@@ -37,6 +40,7 @@ export interface SystemFacts {
   /** What there is to go on with. */
   sorts: SortRow[]
   run: RunRow | null
+  checkRun: RunRow | null
   plan: PlanRow | null
   /** What the steps that cost money by themselves cost until now, and the second looks. */
   paidUsd: number
@@ -68,6 +72,8 @@ export async function factsOf(env: FactsEnv, tx: OrgTx, system: SystemRow): Prom
   for (const id of await sortsWith(tx, ids)) sorts.push((await readSort(tx, id))!)
   const runId = await newestRunId(tx, projectId, ids)
   const run = runId === null ? null : await readRun(tx, runId)
+  const checkRunId = await newestRunId(tx, projectId, ids, 'check')
+  const checkRun = checkRunId === null ? null : await readRun(tx, checkRunId)
   const plan = system.handbookId === null ? null : await readPlan(tx, system.handbookId, { projectId })
 
   const read = await one('read', async () => {
@@ -127,7 +133,15 @@ export async function factsOf(env: FactsEnv, tx: OrgTx, system: SystemRow): Prom
     const { withRules } = await rulesOfNow()
     const { costUsd, ...looks } = await secondLooks(tx, withRules)
     looksUsd = costUsd
-    return checkStep({ isOn: isOn(SECOND_LOOK_FLAG), features: withRules.length, looks })
+    const rules = isOn(RULE_VERDICTS_FLAG) ? await countChecked(tx, projectId, withRules) : null
+    return checkStep({
+      isOn: isOn(SECOND_LOOK_FLAG),
+      rules: rules && { ...rules, personIn: rules.personIn.slice(0, OLD_SYSTEM_LIMITS.runsNamed) },
+      run: checkRun && { id: checkRun.id, state: checkRun.state, pause: checkRun.pause },
+      isWriting: run?.state === 'running' && (await openVerdicts(tx, run.id)).open > 0,
+      features: withRules.length,
+      looks,
+    })
   })
   const compare = await one('compare', async () => compareStep({ isOn: isOn(OLD_SPECS_FLAG), plan: plan && { id: plan.id, name: plan.name, state: plan.state, pause: plan.pause, ...(await comparedWith(tx, plan.id)) } }))
   const experts = await one('experts', async () => expertsStep({ isOn: isOn(RULE_CHECKS_FLAG), ...(await askedAbout(tx, projectId, new Set(await features()))) }))
@@ -136,9 +150,10 @@ export async function factsOf(env: FactsEnv, tx: OrgTx, system: SystemRow): Prom
   return {
     repositories,
     steps,
-    next: ids.length === 0 ? null : nextOf(steps, { sort: isOn(CODE_SORTS_FLAG), write: isOn(RECOVERY_FLAG), compare: isOn(OLD_SPECS_FLAG) }),
+    next: ids.length === 0 ? null : nextOf(steps, { sort: isOn(CODE_SORTS_FLAG), write: isOn(RECOVERY_FLAG), check: isOn(RECOVERY_FLAG) && isOn(RULE_VERDICTS_FLAG), compare: isOn(OLD_SPECS_FLAG) }),
     sorts,
     run,
+    checkRun,
     plan,
     paidUsd: await spentOn(tx, projectId, ids, system.handbookId),
     looksUsd,

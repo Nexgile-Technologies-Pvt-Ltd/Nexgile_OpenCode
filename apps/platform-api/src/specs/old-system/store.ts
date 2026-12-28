@@ -3,7 +3,7 @@
  * has a query for. Whoever changes a system, or starts one of its steps by itself, holds its row.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OldSystemAutoError, OldSystemNumbers } from '@nexgile/platform-client'
+import type { OldSystemAutoError, OldSystemNumbers, RecoveryRunKind } from '@nexgile/platform-client'
 import { uuidArray } from '../work-items/rules.ts'
 
 export interface SystemRow {
@@ -203,10 +203,10 @@ export async function spentOn(tx: OrgTx, projectId: string, repositoryIds: reado
   return row!.usd
 }
 
-/** The newest recovery run that reads one of these repositories. */
-export async function newestRunId(tx: OrgTx, projectId: string, repositoryIds: readonly string[]): Promise<string | null> {
+/** The newest recovery run that writes the documents of one of these repositories, or (OLD-3) that checks rules: these are of the whole project. */
+export async function newestRunId(tx: OrgTx, projectId: string, repositoryIds: readonly string[], kind: RecoveryRunKind = 'write'): Promise<string | null> {
   const [row] = await tx.named('specs.old_system.newest_run')<{ id: string }>`
-    select id from recovery_runs where org_id = ${tx.orgId} and project_id = ${projectId} and (repository_ids is null or repository_ids && ${uuidArray(repositoryIds)}::uuid[]) order by created_at desc, id desc limit 1`
+    select id from recovery_runs where org_id = ${tx.orgId} and project_id = ${projectId} and kind = ${kind} and (repository_ids is null or repository_ids && ${uuidArray(repositoryIds)}::uuid[]) order by created_at desc, id desc limit 1`
   return row?.id ?? null
 }
 

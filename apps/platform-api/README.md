@@ -1213,6 +1213,26 @@ What people read about it: [docs/specs/business-or-technical.md](../../docs/spec
   `packages/spec-model/src/__tests__/code-kinds.test.ts`, `packages/shared/src/codebase-index/__tests__/code-pieces.test.ts`; how well
   real models do it: `bench/old-systems/`.
 
+**Each rule checked against its code (OLD-3, `src/specs/rule-verdicts/`, migration `0450_rule_verdicts.sql`).** What people read about
+it: [docs/specs/rule-verdicts.md](../../docs/specs/rule-verdicts.md). It is a part of the long recovery runs, whose routes make, start and
+stop a run of the kind `check`, too.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/recovery-runs/:runId/rules` | `specs.ruleVerdicts.list` | `specs.document.read` |
+| `POST …/rules/:verdictId/decision` | `specs.ruleVerdicts.decide` | `specs.document.edit` |
+
+- **How a rule goes on** is pure, in `packages/spec-model/src/rule-verdicts.ts`, with the prompts and how an answer is read; `course.ts` puts
+  it into rows. `collect.ts` takes the rules of proposals and of the project, `code.ts` reads what a rule is shown with
+  (`packages/shared/src/codebase-index/code-around.ts`), and `place.ts` brings the outcome into the proposal, a suggestion or an open point.
+- **The work** (`work.ts`) is called by each look at a run (`recovery/work.ts`) and starts agent jobs of the kinds `check_rules` and
+  `rewrite_rules` (`kind.ts`): the rules and their code are in the prompt, no tools, no checkout. They count in the run's budget and in the
+  day of the long runs, not in the day of the agent jobs.
+- **Nothing is read twice:** a rule is known by its words and by a digest of what its lines say (`evidence.ts`). `marks.ts` tells the
+  documents and the pages what was said last.
+- Kill switch `specs.rule_verdicts`. Tests: `rule-verdicts/__tests__/`, `packages/spec-model/src/__tests__/rule-verdicts.test.ts`,
+  `packages/shared/src/codebase-index/__tests__/code-around.test.ts`.
+
 **An old system on one page, with its seven steps (OLD-1, `src/specs/old-system/`, migration `0435_old_systems.sql`).** What people
 read about it: [docs/specs/old-systems.md](../../docs/specs/old-systems.md). All paths are under `/spec-projects/:projectId/old-system`.
 

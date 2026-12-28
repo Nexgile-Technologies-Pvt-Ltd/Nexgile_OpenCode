@@ -1,0 +1,112 @@
+/**
+ * OLD-3: what the last check says of the rules that stand in the documents: the mark at a rule, and the numbers of the project
+ * (old-system). A check is of the words and of the lines that a rule had then: with others it says so, or counts for nothing.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { RuleCodeCheck } from '@nexgile/platform-client'
+import { wordingKey } from '../rule-certainty.ts'
+import { codeKey, decidingLines, lastVerdict, rulesWithCode, type RuleWithCode } from './evidence.ts'
+import type { StoredVersion, VerdictState } from './store.ts'
+
+interface Outcome {
+  runId: string
+  wordingKey: string
+  beforeKey: string
+  codeKey: string
+  state: VerdictState
+  reason: string | null
+  checkedAt: Date | null
+  commit: string | null
+  /** The words that an agent wrote wait in the document as a suggestion. */
+  suggested: boolean
+  /** The open point that asks about it, while it waits for somebody. */
+  point: number | null
+  hasPoint: boolean
+  versions: StoredVersion[] | null
+}
+
+/** What was said of rules with these wordings, now or first, the last one first; without those that an agent has still to read. */
+const outcomesOf = (tx: OrgTx, projectId: string, keys: readonly string[], versions: boolean): Promise<Outcome[]> => {
+  const wanted = tx.fragment`any(${`{${[...new Set(keys)].join(',')}}`}::text[])`
+  return tx.named('specs.rule_verdicts.outcomes')<Outcome>`
+    select v.run_id as "runId", v.wording_key as "wordingKey", v.before_key as "beforeKey", v.code_key as "codeKey", v.state, v.reason, v.checked_at as "checkedAt", v.commit_sha as commit, s.id is not null as suggested, p.number as point, v.point_id is not null as "hasPoint",
+      case when ${versions} then v.versions end as versions
+    from rule_verdicts v left join spec_suggestions s on s.org_id = v.org_id and s.id = v.suggestion_id and s.status in ('pending', 'outdated')
+      left join open_points p on p.org_id = v.org_id and p.id = v.point_id and p.state in ('proposed', 'open')
+    where v.org_id = ${tx.orgId} and v.project_id = ${projectId} and (v.wording_key = ${wanted} or v.before_key = ${wanted}) and (v.checked_at is not null or v.state in ('person', 'decided', 'skipped'))
+    order by coalesce(v.decided_at, v.checked_at, v.updated_at) desc, v.id desc`
+}
+
+interface Marked {
+  rule: RuleWithCode
+  hasCode: boolean
+  last: { row: Outcome; isSame: boolean } | null
+}
+
+async function marked(tx: OrgTx, projectId: string, documentIds: readonly string[], versions: boolean): Promise<Marked[]> {
+  const rules = documentIds.length === 0 ? [] : await rulesWithCode(tx, projectId, documentIds)
+  const known = new Map<string, Outcome[]>()
+  for (const o of rules.length === 0 ? [] : await outcomesOf(tx, projectId, rules.map((r) => r.textKey), versions)) for (const key of new Set([o.wordingKey, o.beforeKey])) known.set(key, [...(known.get(key) ?? []), o])
+  return rules.map((rule) => {
+    const lines = decidingLines(rule.evidence)
+    return { rule, hasCode: lines.length > 0, last: known.has(rule.textKey) ? lastVerdict(known.get(rule.textKey)!, { textKey: rule.textKey, key: codeKey(lines) }) : null }
+  })
+}
+
+/** What the last check says of each rule in the text of a feature, by the rule's id. */
+export async function codeChecksOf(tx: OrgTx, projectId: string, documentId: string): Promise<Map<string, RuleCodeCheck>> {
+  return new Map(
+    (await marked(tx, projectId, [documentId], true)).flatMap(({ rule, last }): Array<[string, RuleCodeCheck]> => {
+      // of the texts that it had, the one that stands in the document
+      const read = last?.row.versions!.findLast((v) => v.verdict !== null && wordingKey(v.text) === rule.textKey)
+      if (!last || !read) return []
+      const { row } = last
+      return [[rule.id, { verdict: read.verdict!, says: read.says, why: read.why, at: read.at ?? row.checkedAt!.toISOString(), commit: row.commit, codeChanged: !last.isSame, suggested: row.suggested && row.wordingKey !== rule.textKey, point: row.point }]]
+    }),
+  )
+}
+
+/** The rules in the text of some features by what came of their check. */
+export interface CodeCheckCounts {
+  /** Those with lines of code: the others cannot be checked. */
+  withCode: number
+  /** The code bears them out; of them those that an agent wrote again, and those whose new words nobody accepted yet. */
+  agree: number
+  again: number
+  toAccept: number
+  /** A person has to say something, and in which runs, the one with the last check first. */
+  person: number
+  personIn: Array<{ runId: string; rules: number }>
+  /** A person did. */
+  decided: number
+  /** Agents may not read their code: a repository that whoever ran it may not open, or `.nexgileignore`. */
+  hidden: number
+  /** Nobody checked them as they are, with their code of now. */
+  left: number
+}
+
+export async function countChecked(tx: OrgTx, projectId: string, documentIds: readonly string[]): Promise<CodeCheckCounts> {
+  const n: CodeCheckCounts = { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0 }
+  const waiting: Outcome[] = []
+  for (const { rule, hasCode, last } of await marked(tx, projectId, documentIds, false)) {
+    if (!hasCode) continue
+    n.withCode++
+    const row = last?.isSame ? last.row : null
+    if (row?.state === 'agrees') {
+      const isIn = row.wordingKey === rule.textKey
+      // somebody turned the new words down: that was a decision
+      if (!isIn && !row.suggested) n.decided++
+      else {
+        n.agree++
+        if (row.wordingKey !== row.beforeKey) n.again++
+        if (!isIn) n.toAccept++
+      }
+    } else if (row?.state === 'decided' || (row?.state === 'person' && row.hasPoint && row.point === null)) n.decided++
+    else if (row?.state === 'person') waiting.push(row)
+    else if (row?.state === 'skipped' && (row.reason === 'hidden' || row.reason === 'no_access')) n.hidden++
+    else n.left++
+  }
+  const last = (runId: string) => Math.max(...waiting.filter((o) => o.runId === runId).map((o) => o.checkedAt?.getTime() ?? 0))
+  const personIn = [...Map.groupBy(waiting, (o) => o.runId)].map(([runId, rows]) => ({ runId, rules: rows.length })).toSorted((a, b) => last(b.runId) - last(a.runId))
+  return { ...n, person: waiting.length, personIn }
+}

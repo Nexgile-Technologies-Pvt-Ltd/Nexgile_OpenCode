@@ -350,6 +350,8 @@ describe('bun run db:migrate', () => {
       'rule_check_answers',
       'rule_checks',
       'rule_sightings',
+      'rule_verdict_jobs',
+      'rule_verdicts',
       'runner_capacity',
       'runner_credentials',
       'runner_deliveries',

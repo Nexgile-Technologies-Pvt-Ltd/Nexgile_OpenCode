@@ -33,6 +33,7 @@ import {
   type RecoveryRunSummary,
   type RecoveryShownMerge,
   type RecoveryTimeLeft,
+  type RuleVerdictCounts,
   type SplitRecoveryAreaBody,
   type UpdateRecoveryAreaBody,
 } from '@nexgile/platform-client'
@@ -41,7 +42,10 @@ import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activit
 import { projectRepositories } from '../design-docs/coverage.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
-import { estimateOf, MEASURED_FROM, timeLeftOf } from './estimate.ts'
+import { collectExisting } from '../rule-verdicts/collect.ts'
+import { countVerdicts, openVerdicts, verdictCosts } from '../rule-verdicts/store.ts'
+import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
+import { estimateOf, MEASURED_FROM, timeLeftOf, withChecks } from './estimate.ts'
 import { tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
 import { areaName } from './plan.ts'
 import { countCreated, enqueueWork, featureNames, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readJobs, readMerges, sumDocuments, withoutMachine, type DocumentRow } from './work-store.ts'
@@ -64,6 +68,8 @@ const iso = (at: Date | null) => at?.toISOString() ?? null
 /** What the person who reads may do on the project. */
 export interface RecoveryViewer {
   enabled: boolean
+  /** OLD-3: rules are checked against the code. */
+  mayCheck: boolean
   mayPlan: boolean
   maySetBudget: boolean
 }
@@ -81,10 +87,12 @@ const personJson = (p: { id: string; name: string | null } | null) => (p ? { id:
 
 type Counts = Awaited<ReturnType<typeof countAreas>>
 
-function summaryOf(run: RunRow, counts: Counts, names: Awaited<ReturnType<typeof peopleOf>>): RecoveryRunSummary {
+function summaryOf(run: RunRow, counts: Counts, names: Awaited<ReturnType<typeof peopleOf>>, rules: RuleVerdictCounts | undefined): RecoveryRunSummary {
   const of = (state: RecoveryAreaState) => counts.find((c) => c.runId === run.id && c.state === state) ?? { areas: 0, files: 0 }
   return {
     id: run.id,
+    ...(run.kind === 'write' ? {} : { kind: run.kind }),
+    ...(rules ? { rules } : {}),
     state: run.state,
     pause: run.pause,
     error: run.error,
@@ -104,7 +112,8 @@ function summaryOf(run: RunRow, counts: Counts, names: Awaited<ReturnType<typeof
 export async function runList(tx: OrgTx, runs: readonly RunRow[]): Promise<RecoveryRunSummary[]> {
   const names = await peopleOf(tx, runs.flatMap((r) => [r.createdBy, r.startedBy]))
   const counts = await countAreas(tx, runs.map((r) => r.id))
-  return runs.map((r) => summaryOf(r, counts, names))
+  const rules = await countVerdicts(tx, runs.map((r) => r.id))
+  return runs.map((r) => summaryOf(r, counts, names, rules.get(r.id)))
 }
 
 /** What the organisation's long runs may cost in a day (`limitUsd`), what of it is left today, and what one area may (work.ts). */
@@ -132,8 +141,9 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
   const failedFiles = counts.find((c) => c.state === 'failed')?.files ?? 0
   const going = run.state === 'planned' || run.state === 'running' || run.state === 'paused'
   const left = areas.waiting + areas.running
-  const estimate = going ? estimateOf({ spentUsd: run.spentUsd, ended: await readCosts(tx, run.id), left: { areas: left, files: files - filesDone - failedFiles } }) : null
-  const proposed = await sumDocuments(tx, run.id, RECOVERY_ENDED.includes(run.state))
+  const checks = { open: summary!.rules?.open ?? 0, ended: await verdictCosts(tx, run.id), only: run.kind === 'check' }
+  const estimate = going ? withChecks(estimateOf({ spentUsd: run.spentUsd, ended: await readCosts(tx, run.id), left: { areas: left, files: files - filesDone - failedFiles } }), run.spentUsd, checks) : null
+  const proposed = await sumDocuments(tx, run.id, RECOVERY_ENDED.includes(run.state), run.state === 'running')
   const { questions, mark } = await sumAreas(tx, run.id)
   return {
     ...summary!,
@@ -238,6 +248,8 @@ export async function said(tx: OrgTx, ctx: SpecsEventContext, actor: SpecsChange
 
 export async function createRun(db: Db, tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, viewer: RecoveryViewer, projectId: string, body: CreateRecoveryRunBody): Promise<RunRow> {
   if (body.budgetUsd !== undefined && !viewer.maySetBudget) throw new ApiError('forbidden', 'Only an owner or admin of the project says what a run may cost.')
+  const checks = body.kind === 'check'
+  if (checks && !viewer.mayCheck) throw new ApiError('feature_disabled', undefined, { details: { flag: RULE_VERDICTS_FLAG } })
   const connected = await projectRepositories(tx, projectId, PROJECT_REPOSITORIES_MAX)
   const chosen = body.repositoryIds ? [...new Set(body.repositoryIds.map((id) => id.toLowerCase()))] : null
   if (chosen?.some((id) => !connected.some((r) => r.id === id))) throw invalid('body.repositoryIds', 'names a repository that is not connected to this project')
@@ -247,6 +259,8 @@ export async function createRun(db: Db, tx: OrgTx, ctx: SpecsContext, actor: Spe
   const added = await insertRun(tx, {
     id,
     projectId,
+    // there is nothing to plan: its rules are known at once
+    ...(checks ? { kind: 'check', state: 'planned' } : {}),
     filesPerArea: body.filesPerArea ?? RECOVERY_LIMITS.filesPerArea,
     withCovered: body.withCovered ?? false,
     withTests: body.withTests ?? false,
@@ -260,7 +274,9 @@ export async function createRun(db: Db, tx: OrgTx, ctx: SpecsContext, actor: Spe
     const active = await readActiveRun(tx, projectId)
     throw refused('recovery_active', 'The project has a run that has not ended.', active ? { runId: active.id, state: active.state } : {})
   }
-  await createJobQueue(db).enqueue({ kind: RECOVERY_PLAN_JOB, payload: { runId: id }, dedupeKey: `specs-recovery-plan:${id}`, runAt: at, maxAttempts: RECOVERY_PLAN_ATTEMPTS }, tx)
+  if (!checks) await createJobQueue(db).enqueue({ kind: RECOVERY_PLAN_JOB, payload: { runId: id }, dedupeKey: `specs-recovery-plan:${id}`, runAt: at, maxAttempts: RECOVERY_PLAN_ATTEMPTS }, tx)
+  // nothing is stored of a run without work
+  else if ((await collectExisting(tx, { id, projectId }, at)) === 0) throw refused('recovery_no_rules', 'Every rule that has lines of code is checked already.')
   const run = (await readRun(tx, id))!
   await said(tx, ctx, actor, run, 'created', body.budgetUsd === undefined ? {} : { budget_usd: body.budgetUsd })
   return run
@@ -288,12 +304,17 @@ export async function setBudget(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
   return next
 }
 
-/** Refuses to let a run work that has no budget left or no area to work on. */
-async function mayWork(tx: OrgTx, run: RunRow): Promise<number> {
+/** Refuses to let a run work that has no budget left. */
+function hasBudget(run: RunRow): void {
   if (run.budgetUsd === null) throw refused('recovery_no_budget', 'An owner or admin of the project says first what the run may cost.')
   if (run.spentUsd >= run.budgetUsd) throw refused('recovery_budget_spent', 'The run has spent its budget.')
+}
+
+/** How many areas wait for a run; refuses to start one that has nothing to do. */
+async function areasToWorkOn(tx: OrgTx, run: RunRow): Promise<number> {
   const waiting = (await countAreas(tx, [run.id])).filter((c) => c.state === 'waiting' || c.state === 'running').reduce((n, c) => n + c.areas, 0)
-  if (waiting === 0) throw refused('recovery_no_areas', 'No area waits to be worked on.')
+  const { open } = await openVerdicts(tx, run.id)
+  if (waiting === 0 && open === 0) throw refused('recovery_no_areas', run.kind === 'check' ? 'No rule waits to be checked.' : 'No area waits to be worked on.')
   return waiting
 }
 
@@ -301,7 +322,8 @@ async function mayWork(tx: OrgTx, run: RunRow): Promise<number> {
 export async function startRun(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, ready: () => Promise<unknown>, projectId: string, runId: string): Promise<RunRow> {
   const run = await openRun(tx, projectId, runId)
   inState(run, 'start')
-  const areas = await mayWork(tx, run)
+  hasBudget(run)
+  const areas = await areasToWorkOn(tx, run)
   await ready()
   const at = new Date(ctx.now())
   const next: RunRow = { ...run, state: 'running', startedBy: actor.userId, startedAt: at }
@@ -324,7 +346,8 @@ export async function pauseRun(tx: OrgTx, ctx: SpecsContext & RecoveryNoticeEnv,
 export async function continueRun(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, ready: () => Promise<unknown>, projectId: string, runId: string): Promise<RunRow> {
   const run = await openRun(tx, projectId, runId)
   inState(run, 'continue')
-  await mayWork(tx, run)
+  // with nothing left to do, its next look ends it
+  hasBudget(run)
   await ready()
   const at = new Date(ctx.now())
   const next: RunRow = { ...run, state: 'running', pause: null, startedBy: actor.userId, failures: 0 }

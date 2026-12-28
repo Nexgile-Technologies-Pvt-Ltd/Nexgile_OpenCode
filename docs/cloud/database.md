@@ -1775,6 +1775,12 @@ The base tables:
   right in a folder. `area_hidden_files_of` keeps its rule and answers at once for who has no part of a project, which every question
   about knowledge files asks: 5 ms less for each. Expand only.
 - `0448_knowledge_pages_in_pages_index.sql` builds the unique index of `page_id` `concurrently`: a note is the page of one folder.
+- `0450_rule_verdicts.sql` (OLD-3, [../specs/rule-verdicts.md](../specs/rule-verdicts.md)) adds two tables on the tenant convention, with
+  `area_limit`, for the rules that agents read beside their code. `rule_verdicts`: a rule of a run, of a document that an area proposed or of
+  one of the project, with its words, the lines it rests on (their places and a digest of what they say, never the code), each text
+  that it had with what a reader said of it, and what is to happen with it. `rule_verdict_jobs`: the agent jobs, with the rules each reads.
+  `recovery_runs` gets `kind` (`write`, or `check` for a run that only checks), and `recovery_documents` gets `rules_from`, the proposal whose
+  rules were taken. Everything goes with the run, the document and the project; people are set to null. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

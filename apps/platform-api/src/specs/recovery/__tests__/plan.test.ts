@@ -3,7 +3,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { RECOVERY_LIMITS } from '@nexgile/platform-client'
-import { estimateOf, timeLeftOf, type TimedArea } from '../estimate.ts'
+import { ASSUMED_RULE, estimateOf, timeLeftOf, withChecks, type TimedArea } from '../estimate.ts'
 import { parentsFirst } from '../service.ts'
 import { planFiles } from '../jobs.ts'
 import type { TreeFile } from '../../design-docs/tree-cache.ts'
@@ -357,6 +357,34 @@ describe('the estimate (RPO-7.1)', () => {
       }
     }
     expect(held / asked).toBeGreaterThan(0.95)
+  })
+})
+
+describe('the estimate with the checks of the rules (OLD-3)', () => {
+  const none = { rules: 0, costUsd: 0 }
+  const area = (files: number, rate: number) => ({ files, costUsd: files * rate })
+  const written = estimateOf({ spentUsd: 6, ended: [area(100, 0.02), area(100, 0.02), area(100, 0.02)], left: { areas: 10, files: 1000 } })
+
+  test('a run without rules costs what it cost before', () => {
+    expect(withChecks(written, 6, { open: 0, ended: none })).toEqual(written)
+  })
+
+  test('before 20 rules are read each one that is left counts with the usual range', () => {
+    const nothing = estimateOf({ spentUsd: 0, ended: [], left: { areas: 0, files: 0 } })
+    expect(withChecks(nothing, 0, { open: 1000, ended: none, only: true })).toEqual({ lowUsd: 1000 * ASSUMED_RULE.low, highUsd: 1000 * ASSUMED_RULE.high, basis: 'assumed', areas: 0 })
+    expect(withChecks({ ...nothing, lowUsd: 0.5, highUsd: 0.5 }, 0.5, { open: 100, ended: { rules: 19, costUsd: 0.5 }, only: true })).toMatchObject({ lowUsd: 0.8, highUsd: 3.5, basis: 'assumed' })
+  })
+
+  test('after 20 rules it is what they cost, and no price is no measure', () => {
+    const spent = estimateOf({ spentUsd: 2, ended: [], left: { areas: 0, files: 0 } })
+    expect(withChecks(spent, 2, { open: 100, ended: { rules: 100, costUsd: 2 }, only: true })).toMatchObject({ lowUsd: 4, highUsd: 7, basis: 'measured' })
+    expect(withChecks({ ...spent, lowUsd: 0, highUsd: 0 }, 0, { open: 100, ended: { rules: 100, costUsd: 0 }, only: true })).toMatchObject({ lowUsd: 0.3, highUsd: 3, basis: 'assumed' })
+  })
+
+  test('the areas that are left bring rules too: as much more as the checks cost until now', () => {
+    // 6 for writing and 3 for checks: each area that is left costs half as much again
+    const e = withChecks({ ...written, lowUsd: 9 + 16, highUsd: 9 + 24 }, 9, { open: 10, ended: { rules: 30, costUsd: 3 } })
+    expect(e).toMatchObject({ lowUsd: 9 + 16 * 1.5 + 10 * 0.1, highUsd: 9 + 24 * 1.5 + 10 * 0.25, basis: 'measured' })
   })
 })
 

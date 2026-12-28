@@ -1,0 +1,208 @@
+/**
+ * OLD-3: where the outcome of a check goes. Nothing here changes a rule of a document: a person accepts it, or decides.
+ *
+ * - **Words that an agent wrote again and another one agreed to** (or that a person chose) go into the proposal, as long as
+ *   nobody created the document; into a document of the project as a suggestion on the rule's own line, with its lines of code.
+ * - **A rule that people confirmed** and that does not say what the code does becomes an open point (RUL-4), with what the
+ *   reader found on its other side.
+ *
+ * What cannot be written waits for a person, with the reason. One worker takes a rule on at a time (`takeToPlace`).
+ */
+import type { OrgTx } from '@nexgile/db'
+import { OPEN_POINT_LIMITS, REQUIREMENT_SOURCE_LIMITS } from '@nexgile/platform-client'
+import type { FeatureRule } from '@nexgile/spec-model/feature-rules'
+import { rulesWithValues } from '@nexgile/spec-model/rule-values'
+import { withRuleText } from '@nexgile/spec-model/rule-verdicts'
+import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
+import { ApiError } from '../../http/errors.ts'
+import type { DocumentProposal } from '../agent-chat/proposals.ts'
+import { readMessage } from '../agent-chat/store.ts'
+import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { cutText, knownRules, writeFindings, type Finding, type KnownRule } from '../feature-rechecks/findings.ts'
+import { syncFeatureRules } from '../feature-rules.ts'
+import { ruleWithCode } from '../open-points/behaviour.ts'
+import { createPoint, OpenPointExists } from '../open-points/service.ts'
+import { readPoint } from '../open-points/store.ts'
+import { wordingKey } from '../rule-certainty.ts'
+import { raisesPoints } from '../rule-checks/code-wrong.ts'
+import type { RuleVerdictsEnv } from './env.ts'
+import { agentJobOf, takeToPlace, writeVerdicts, type VerdictRow } from './store.ts'
+
+/** Rules placed in one go. */
+const AT_ONCE = 100
+
+export interface PlaceFor {
+  orgId: string
+  projectId: string
+  runId: string
+  /** As whom: the person the run works for, or the one who decided. */
+  userId: string
+}
+
+const placed = (row: VerdictRow, more: Partial<VerdictRow> = {}): VerdictRow => ({ ...row, toPlace: null, placeError: null, ...more })
+/** Its words are others by now: nothing that was read says anything of them. */
+const changedMeanwhile = (row: VerdictRow): VerdictRow => placed(row, { state: 'skipped', reason: 'changed_meanwhile', decidedBy: null, decidedAt: null })
+/** A person sees to it: the words are kept, and may be chosen again. */
+const waits = (row: VerdictRow, reason: 'not_placed' | 'created_meanwhile', error: string | null = null): VerdictRow => placed(row, { state: 'person', reason, placeError: error, decidedBy: null, decidedAt: null })
+
+/** Brings the outcome of checked rules where it belongs, until nothing of the run waits for that. */
+export async function placeVerdicts(env: RuleVerdictsEnv, p: PlaceFor): Promise<number> {
+  const inOrg = <T>(name: string, work: (tx: OrgTx) => Promise<T>) => env.db.withOrg(p.orgId, work, { userId: p.userId, name: `specs.rule_verdicts.${name}` })
+  let count = 0
+  for (;;) {
+    const rows = await inOrg('take', (tx) => takeToPlace(tx, p.runId, new Date(env.now()), AT_ONCE))
+    if (rows.length === 0) return count
+    count += rows.length
+    const later: VerdictRow[] = []
+    for (const row of rows) {
+      if (row.toPlace === 'point') await inOrg('point', async (tx) => writeVerdicts(tx, [await asPoint(env, tx, p, row)], new Date(env.now())))
+      else if (row.recoveryDocumentId === null) later.push(row)
+      else {
+        const next = await inOrg('proposal', (tx) => intoProposal(env, tx, row))
+        if (next) later.push(next)
+      }
+    }
+    for (const [documentId, of] of Map.groupBy(later, (r) => r.documentId!)) await asSuggestions(env, p, documentId, of, inOrg)
+  }
+}
+
+/** The words into the proposal. Answers the rule as one of the project when somebody created the document meanwhile, and the rule is in its text. */
+async function intoProposal(env: RuleVerdictsEnv, tx: OrgTx, row: VerdictRow): Promise<VerdictRow | null> {
+  const at = new Date(env.now())
+  const read = async () => (await tx.named('specs.rule_verdicts.proposal_of')<{ messageId: string; proposalId: string; documentId: string | null }>`
+    select message_id as "messageId", proposal_id as "proposalId", document_id as "documentId" from recovery_documents where org_id = ${tx.orgId} and id = ${row.recoveryDocumentId}`)[0]
+  const before = await read()
+  // whoever creates the document holds the answer first, too
+  const message = before && (await readMessage(tx, before.messageId, { lock: true }))
+  const doc = message && (await read())
+  const keep = async (next: VerdictRow) => {
+    await writeVerdicts(tx, [next], at)
+    return null
+  }
+  if (!doc) return keep(changedMeanwhile(row))
+  if (doc.documentId !== null) {
+    const rule = (await syncFeatureRules(tx, doc.documentId, at)) && (await ruleWithWords(tx, doc.documentId, row.beforeKey))
+    if (!rule) return keep(waits(row, 'created_meanwhile'))
+    return { ...row, recoveryDocumentId: null, documentId: doc.documentId, ruleId: rule }
+  }
+  const proposal = message!.proposals.find((p): p is DocumentProposal => p.id === doc.proposalId && p.kind === 'document')
+  const rules = proposal ? rulesWithValues(proposal.markdown) : []
+  const rule = ruleOf(rules, row)
+  const markdown = proposal && rule && withRuleText(proposal.markdown, rule, row.text)
+  if (!markdown) return keep(changedMeanwhile(row))
+  const anchors = new Map(sourceAnchorsOf(markdown, 'feature').map((a) => [a.id, a.text]))
+  const next: DocumentProposal = { ...proposal, markdown, ...(proposal.sources ? { sources: proposal.sources.map((s) => ({ ...s, anchorText: s.anchor === row.anchor ? (anchors.get(s.anchor) ?? s.anchorText) : s.anchorText })) } : {}) }
+  await tx.named('specs.rule_verdicts.proposal_write')`
+    update spec_agent_chat_messages set proposals = ${JSON.stringify(message!.proposals.map((p) => (p.id === proposal.id ? next : p)))}::text::jsonb where org_id = ${tx.orgId} and id = ${message!.id}`
+  return keep(placed(row))
+}
+
+/** The rule of the proposal: the one in its place, else the only one with its words (first ones, or those it was given before). */
+function ruleOf(rules: readonly FeatureRule[], row: VerdictRow): FeatureRule | null {
+  const keys = new Set(row.versions.map((v) => wordingKey(v.text)))
+  const there = rules[row.position]
+  if (there && keys.has(wordingKey(there.text))) return there
+  const same = rules.filter((r) => keys.has(wordingKey(r.text)))
+  return same.length === 1 ? same[0]! : null
+}
+
+async function ruleWithWords(tx: OrgTx, documentId: string, key: string): Promise<string | null> {
+  const rows = await tx.named('specs.rule_verdicts.rule_with_words')<{ id: string }>`
+    select id from feature_rules where org_id = ${tx.orgId} and document_id = ${documentId} and gone_at is null and text_key = ${key} order by position, id limit 1`
+  return rows[0]?.id ?? null
+}
+
+type InOrg = <T>(name: string, work: (tx: OrgTx) => Promise<T>) => Promise<T>
+
+/** The words as suggestions in a document of the project, each on its rule's own line. */
+async function asSuggestions(env: RuleVerdictsEnv, p: PlaceFor, documentId: string, rows: readonly VerdictRow[], inOrg: InOrg): Promise<void> {
+  const seen = await inOrg('document', async (tx) => {
+    const at = new Date(env.now())
+    const project = await findLiveProject(tx, p.projectId)
+    const mayWrite = project !== null && (await allowedSpecsActions(tx, { userId: p.userId }, project)).allowed.includes('document.suggest')
+    if (!(await syncFeatureRules(tx, documentId, at))) return null
+    const [document] = await tx.named('specs.rule_verdicts.document')<{ title: string; markdown: string; approved: boolean }>`
+      select title, markdown, lock = 'approved' as approved from spec_documents where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null and retired_at is null`
+    if (!document) return null
+    const rules = rulesWithValues(document.markdown)
+    return { document, mayWrite, jobId: await agentJobOf(tx, p.runId, rows[0]!.id), rules, known: await knownRules(tx, documentId, rules) }
+  })
+  const byRule = new Map<string, { line: number; rule: FeatureRule; known: KnownRule }>()
+  for (const rule of seen?.rules ?? []) {
+    const known = seen!.known.get(rule.line)
+    if (known) byRule.set(known.ruleId, { line: rule.line, rule, known })
+  }
+  const out: VerdictRow[] = []
+  const asked: Array<{ row: VerdictRow; finding: Finding }> = []
+  const rulesAt = new Map<number, KnownRule>()
+  const commits = new Map<string, string>()
+  for (const row of rows) {
+    const there = row.ruleId === null ? undefined : byRule.get(row.ruleId)
+    if (!there || there.known.key !== row.beforeKey) out.push(changedMeanwhile(row))
+    else if (seen!.document.approved) out.push(waits(row, 'not_placed', 'document_approved'))
+    else if (!seen!.mayWrite) out.push(waits(row, 'not_placed', 'forbidden'))
+    else {
+      rulesAt.set(there.line, there.known)
+      const [code, ...more] = row.code.map((c) => ({ repository: c.repository, path: c.path, from: c.from, to: c.to }))
+      for (const c of row.code) if (c.commit && !commits.has(c.repository)) commits.set(c.repository, c.commit)
+      asked.push({ row, finding: { verdict: 'changed', rule: there.rule, text: row.text, why: whyOf(row), code: code ?? null, more } })
+    }
+  }
+  if (asked.length > 0) {
+    const written = await writeFindings(env, {
+      job: { id: seen!.jobId ?? p.runId, orgId: p.orgId, projectId: p.projectId },
+      requestedBy: p.userId,
+      model: undefined,
+      document: { id: documentId, ...seen!.document },
+      rules: rulesAt,
+      findings: asked.map((a) => a.finding),
+      commits,
+    })
+    asked.forEach(({ row }, i) => {
+      const id = written.findings[i]?.suggestionId ?? null
+      out.push(id === null ? waits(row, 'not_placed', written.error ?? 'in_the_way') : placed(row, { suggestionId: id }))
+    })
+  }
+  await inOrg('placed', (tx) => writeVerdicts(tx, out, new Date(env.now())))
+}
+
+/** Why the rule got other words: what the last reader that did not agree said of the ones before. */
+function whyOf(row: VerdictRow): string {
+  const read = row.versions.findLast((v) => (v.verdict === 'wrong' || v.verdict === 'not_whole') && v.why !== '')
+  return read ? `${read.why} The code: ${read.says}` : ''
+}
+
+const span = (c: { path: string; from: number; to: number }) => `${c.path}:${c.from}${c.to > c.from ? `-${c.to}` : ''}`
+
+/** What the reader says of a rule, for the other side of a point. */
+export function statementOf(row: Pick<VerdictRow, 'versions' | 'code' | 'commitSha' | 'checkedAt'>): string {
+  const { says, why } = row.versions.at(-1)!
+  const from = `${cutText(row.code.map(span).join(', '), 400)}${row.commitSha ? `, commit ${row.commitSha.slice(0, 12)}` : ''}`
+  const [before, after] = [`A check against the code${row.checkedAt ? ` on ${row.checkedAt.toISOString().slice(0, 10)}` : ''} says: “`, `” (${from})`]
+  return `${before}${cutText([says, why].filter((s) => s !== '').join(' '), REQUIREMENT_SOURCE_LIMITS.quoteChars - before.length - after.length)}${after}`
+}
+
+/** Refusals that keep one point from being made, and nothing else. */
+const OWN: ReadonlySet<string> = new Set(['limit_reached', 'personal_data_refused', 'forbidden', 'validation_failed', 'feature_disabled', 'not_found', 'conflict'])
+
+/** A rule that people confirmed and the code does not bear out, as an open point; the one there is, when somebody asks about it already. */
+async function asPoint(env: RuleVerdictsEnv, tx: OrgTx, p: PlaceFor, row: VerdictRow): Promise<VerdictRow> {
+  if (!raisesPoints(env.points, p.orgId, p.userId)) return placed(row, { placeError: 'feature_disabled' })
+  const project = await findLiveProject(tx, p.projectId)
+  const rule = row.ruleId && project ? await ruleWithCode(tx, project.id, row.ruleId, new Date(env.now())) : null
+  if (!project || !rule || rule.textKey !== row.beforeKey) return changedMeanwhile(row)
+  if (!(await allowedSpecsActions(tx, { userId: p.userId }, project)).allowed.includes('document.suggest')) return placed(row, { placeError: 'forbidden' })
+  try {
+    const point = await createPoint(tx, env.points, { userId: p.userId }, { userId: p.userId, source: 'agent' }, project, {
+      body: { kind: 'behaviour', title: cutText(`Does the code say something else? ${rule.ref ?? rule.text}`, OPEN_POINT_LIMITS.titleChars), ruleId: rule.id, sides: [{ target: { kind: 'statement', statement: statementOf(row) } }] },
+      links: [],
+      state: 'proposed',
+    })
+    return placed(row, { pointId: point.id })
+  } catch (err) {
+    // both are found before anything was written
+    if (err instanceof OpenPointExists) return placed(row, { pointId: (await readPoint(tx, project.id, err.point.number))?.id ?? null })
+    if (err instanceof ApiError && OWN.has(err.code)) return placed(row, { placeError: err.code })
+    throw err
+  }
+}

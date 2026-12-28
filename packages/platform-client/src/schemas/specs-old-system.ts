@@ -24,6 +24,8 @@ export const OLD_SYSTEM_LIMITS = {
   nameChars: 120,
   /** Languages that an answer names, those with the most lines first; the others are one entry. */
   languages: 8,
+  /** Runs in which rules wait for a person that an answer names. */
+  runsNamed: 20,
   /** What the steps that start by themselves may cost, in US dollars. */
   autoMinUsd: 1,
   autoMaxUsd: 10_000,
@@ -55,7 +57,9 @@ export const OLD_SYSTEM_REASONS = [
   'areas_failed',
   /** Write: there are rules, and no recovery run wrote them. */
   'without_run',
-  /** Check: features that no second look has read. */
+  /** Check: rules wait for a person to decide; some were not read beside their code yet (OLD-3); features that no second look has read. */
+  'rules_to_decide',
+  'rules_left',
   'features_left',
   /** Compare: nobody said what to compare with; it waits for open points to be decided. */
   'no_handbook',
@@ -145,6 +149,25 @@ export const OldSystemWrite = step('write', {
   firstToAccept: z.strictObject({ kind: z.enum(['feature', 'system_design']), name: z.string().max(200) }).nullable(),
 })
 export const OldSystemCheck = step('check', {
+  /** OLD-3: its rules with lines of code, by what came of reading them beside these; null while that is off. */
+  rules: z
+    .strictObject({
+      withCode: Count,
+      agree: Count,
+      /** Of `agree`: an agent wrote them again, and those whose new words nobody accepted yet. */
+      again: Count,
+      toAccept: Count,
+      person: Count,
+      decided: Count,
+      /** Agents may not read their code. */
+      hidden: Count,
+      left: Count,
+      /** The runs in which rules wait for a person, the one with the last check first. */
+      personIn: z.array(z.strictObject({ runId: Id, rules: Count })).max(L.runsNamed),
+    })
+    .nullable(),
+  /** The newest run that only checks rules. */
+  runId: Id.nullable(),
   /** Its features with rules, and those that a second look has read. */
   features: Count,
   looked: Count,
@@ -182,7 +205,7 @@ export type OldSystemNumbers<N extends OldSystemStepName> = NonNullable<OldSyste
  * `continue`: a run that paused goes on where it was.
  */
 export const OldSystemNext = z.strictObject({
-  step: z.enum(['sort', 'write', 'compare']),
+  step: z.enum(['sort', 'write', 'check', 'compare']),
   action: z.enum(['plan', 'start', 'continue']),
   /** The sorting, the recovery run or the comparison; null with `plan`. */
   id: Id.nullable(),

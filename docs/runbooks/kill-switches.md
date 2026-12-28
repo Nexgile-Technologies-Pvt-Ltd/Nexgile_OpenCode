@@ -816,6 +816,17 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
   person starts it again; that also reads what was pushed meanwhile. Guide:
   [../specs/business-or-technical.md](../specs/business-or-technical.md).
 
+### specs.rule_verdicts
+
+- **When**: checking rules against the code (OLD-3) misbehaves: the agents cost more than they should, call right rules wrong or wrong
+  ones right, or write words that nobody wants.
+- **What stops**: nobody starts a run that checks rules or says which words a rule keeps (403 `feature_disabled`). A long recovery run
+  goes on and writes documents as it did before, without checking them. What an agent at work answers then is not used, although it was
+  paid for. The rules in a document show no mark.
+- **What stays**: what was found can be read on the page of the run. Suggestions and open points that came of it stay.
+- **Command and back on**: `kill specs.rule_verdicts`, then `set specs.rule_verdicts --enabled true`. The rules that were left are
+  checked by the next run. Guide: [../specs/rule-verdicts.md](../specs/rule-verdicts.md).
+
 ### specs.gitlab_code
 
 - **When**: reading the files of GitLab repositories (RPO-2.1) goes wrong: link checks give wrong statuses for them, their
