@@ -51,6 +51,29 @@ describe('parseAdminArgs', () => {
     expect(parseAdminArgs(['beta', 'waitlist', '--pending'])).toEqual({ kind: 'beta.waitlist', pending: true })
   })
 
+  test('private-area: whose, of which organisation, and for a hand-over from whom, to whom and why', () => {
+    const list = ['private-area', 'list', '--org', 'acme', '--user', 'pia@acme.test']
+    expect(parseAdminArgs(list)).toEqual({ kind: 'private-area.list', org: 'acme', user: 'pia@acme.test' })
+    const give = { org: 'acme', project: 'SHOP', from: 'pia@acme.test', to: 'eddie@acme.test' }
+    const args = (over: Partial<Record<keyof typeof give, string | null>> = {}, tail = [...WHY, ...OP]) => ['private-area', 'hand-over', ...Object.entries({ ...give, ...over }).flatMap(([name, value]) => (value === null ? [] : [`--${name}`, value])), ...tail]
+    expect(parseAdminArgs(args())).toEqual({ kind: 'private-area.hand-over', ...give, reason: 'incident 42', operator: 'ops@nexgile.test' })
+    expect(usage(['private-area'])).toBe('name a private-area command (list, hand-over)')
+    expect(usage(['private-area', 'read', '--org', 'acme'])).toBe('unknown private-area command "read"')
+    expect(usage(['private-area', 'list', '--org', 'acme'])).toBe('private-area list needs --user <email>')
+    expect(usage(['private-area', 'list', '--user', 'pia@acme.test'])).toBe('private-area list needs --org <slug>')
+    expect(usage([...list, 'pia'])).toBe('private-area list takes options only')
+    // the reason belongs to what changes something
+    expect(usage([...list, ...WHY])).toContain('--reason')
+    for (const [name, what] of [['org', 'slug'], ['project', 'key'], ['from', 'email'], ['to', 'email']] as const) {
+      expect(usage(args({ [name]: null }))).toBe(`private-area hand-over needs --${name} <${what}>`)
+      expect(usage(args({ [name]: '  ' }))).toBe(`private-area hand-over needs --${name} <${what}>`)
+    }
+    expect(usage(args({ to: 'eddie' }))).toBe('--to needs an email address')
+    expect(usage(args({}, OP))).toBe('a hand-over needs --reason "<text>"')
+    expect(usage(args({}, ['--reason', 'x'.repeat(201), ...OP]))).toBe('--reason is longer than 200 characters')
+    expect(usage(args({}, WHY))).toBe('a change needs --operator <email>')
+  })
+
   test('a flag change without --reason, or without --operator, is refused', () => {
     expect(usage(['flags', 'kill', 'cloud.tasks.start', ...OP])).toBe('a flag change needs --reason "<text>"')
     expect(usage(['flags', 'kill', 'cloud.tasks.start', '--reason', '   ', ...OP])).toBe('a flag change needs --reason "<text>"')

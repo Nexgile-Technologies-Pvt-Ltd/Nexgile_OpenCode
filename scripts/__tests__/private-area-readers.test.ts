@@ -28,6 +28,12 @@ const SEES_EVERY_AREA: Record<string, string> = {
   'specs/org-knowledge-project.ts': 'gives the key of an area to a project of people that asks for it; the area gets another, and nothing is answered',
   'knowledge/files.ts': 'the space in use, for the limits',
   'knowledge/object-class.ts': 'the class of an object whose upload ends; nothing of it is answered',
+  'knowledge/labels/store.ts': 'takes a deleted label from every file that has it; how many of them are private is not said',
+  'knowledge/readers/objects.ts': 'finds the stored files of private areas, to leave them out of what is exported for others',
+  // what becomes of an area without its person
+  'specs/jobs.ts': 'deletes for good what was deleted 30 days ago, also in an area, and the areas of a project with it',
+  'specs/private-areas/hand-over.ts': 'gives the area of somebody who left to a colleague, by support (`private-area hand-over`)',
+  'specs/private-areas/leaving.ts': 'notes since when its person has had no role on the project, and deletes the area 30 days later',
   'knowledge/recordings/store.ts': 'how many recordings of the organisation wait, for the limit: the same number for everyone',
 }
 

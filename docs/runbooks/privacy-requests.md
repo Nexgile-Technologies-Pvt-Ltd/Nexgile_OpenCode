@@ -8,7 +8,7 @@ alerts: [PrivacyDeletionOverdue, PrivacyDeletionStepFailing, PrivacyExportsFaili
 Status: Draft (OPS-07, #383). This page covers the alerts of the deletion and export jobs (`PrivacyDeletionOverdue`,
 `PrivacyDeletionStepFailing`, `PrivacyExportsFailing`, infra/observability/alerts/privacy.yaml) and how support handles
 a privacy request that arrives by email: deleting an account, "what do you hold about me", an external submitter's
-feedback, and content inside an organisation.
+feedback, what somebody who left kept for themselves, and content inside an organisation.
 
 What we hold, why and for how long is in [data-inventory.md](../privacy/data-inventory.md). We promise that data a
 person or an organisation asks us to delete is gone from every live store within 30 days of the request, and from the
@@ -192,7 +192,8 @@ Answer from the inventory: the `personal` rows of [data-inventory.md](../privacy
 own export (`POST /api/v1/me/export`; the account's privacy tab once OPS-07 M3 adds it), which has their account,
 sign-in identities, sign-in sessions (when, from which address and browser, never a token), memberships of every
 organisation, notification settings, notifications and the apps they allowed to act for them (OAuth grants, with each
-app's name), and the feedback they sent from their account, a token or an MCP client (`feedback.json`); its
+app's name), the feedback they sent from their account, a token or an MCP client (`feedback.json`), and what they
+keep for themselves in projects (`private-area.json`, [Only you](../specs/private-area.md#exports)); its
 `manifest.json` says what is not in it yet (comments, saved views, attachments and agent chats, as the issues that
 add them land). The rows marked
 `personal export` in the inventory are exactly what it holds. What they wrote inside an organisation belongs to that
@@ -222,6 +223,34 @@ address (IP) is never stored. To remove them sooner, for a deletion request:
 4. Reply that their name and email are gone. What they wrote stays with the organisation that runs the form (its
    owners can be asked to remove it, as for content inside an organisation below). A member's feedback goes with their
    account's deletion: the items stay and show "Deleted user" (the `feedback.person` step).
+
+### Hand-over of private pages
+
+Somebody left a project or the company, and a colleague needs what they had kept under **Only you** ([a private area](../specs/private-area.md#when-somebody-leaves)). It
+closes at once and is deleted 30 days later. Nobody in the organisation can open it, and neither do you: you give it to a person without reading it.
+
+1. An **owner** of the organisation asks in writing, from the address of their account. They say whose pages, from which project, who gets them, and that they may
+   have them: these are the person's own notes, and the organisation answers for that. Ask them to ask the person first where they can.
+2. See what is there. The list has the project, the number of files and the dates, never a name of a file:
+
+   ```sh
+   bun run admin private-area list --org <slug> --user <email>
+   ```
+
+   - `has a role on the project`: nothing to hand over. The person publishes what the others need.
+   - `the project waits to be deleted`: an owner restores the project first.
+   - Nothing listed: they kept nothing, or the 30 days are over. Then only a backup has it, and we do not restore one for this.
+3. Give it to the colleague. They must be a member with more than the view-only role:
+
+   ```sh
+   bun run admin private-area hand-over --org <slug> --project <key> --from <email> --to <email> --reason "<ticket>" --operator <your email>
+   ```
+
+   The colleague finds a private project **Private pages from** and the project's name, with all pages, versions, comments and files, and is its Owner. Nobody else sees it.
+4. Tell the owner that it is done. The organisation's audit log has `specs.private_area.handed_over` with your address and the ticket.
+
+It cannot be undone with a command. If it went to the wrong person, remove them from that project and make the right person its Owner, at once, and treat it as a
+[possible breach](security-incident.md).
 
 ### Content inside an organisation
 

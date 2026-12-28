@@ -21,6 +21,8 @@
  *   bun run admin delete --user <email> --reason "<ticket>" --operator <email>
  *   bun run admin restore --user <email> --reason "<ticket>" --operator <email>
  *   bun run admin feedback-find --email <address> [--erase --reason "<ticket>" --operator <email>]
+ *   bun run admin private-area list --org <slug> --user <email>
+ *   bun run admin private-area hand-over --org <slug> --project <key> --from <email> --to <email> --reason "<ticket>" --operator <email>
  *   bun run admin oauth revoke-client --client <client id> [--disable] --reason "<text>" --operator <email>
  *   bun run admin oauth enable-client --client <client id> --reason "<text>" --operator <email>
  *   bun run admin knowledge reconvert --org <slug> | --all [--yes]
@@ -44,7 +46,9 @@
  * account uses the address. `feedback-find` (SAG-05, feedback/privacy.ts) prints the ids of the feedback items whose outsider
  * submitter gave that email address (any case), one `<organisation id> <item id>` line each, and writes nothing; with
  * `--erase` (and `--reason`, the ticket, and `--operator`) it removes the name and email from them and writes
- * `feedback.submitter_erased` in each organisation. `oauth revoke-client` (HND-06, docs/runbooks/oauth.md) revokes every live grant of an OAuth
+ * `feedback.submitter_erased` in each organisation. `private-area` (KNW-3, specs/private-areas/hand-over.ts, docs/runbooks/privacy-requests.md) lists
+ * what a person keeps for themselves (the project, the number of files and the dates, never a name), and gives the area of somebody who left the
+ * project to a colleague, as a private project; it writes `specs.private_area.handed_over`. `oauth revoke-client` (HND-06, docs/runbooks/oauth.md) revokes every live grant of an OAuth
  * client and its tokens, and with `--disable` turns the client off (not Nexgile's own client); `oauth enable-client`
  * turns it back on. Both need `--reason` and `--operator` and write `oauth.client_changed` (and `oauth.grant_revoked`
  * per grant). `knowledge reconvert` (DRD-1, knowledge/reconvert.ts, docs/runbooks/specs-knowledge.md) prints how many
@@ -91,6 +95,7 @@ import { KNOWLEDGE_CONVERTER_VERSION } from '../knowledge/reading-report.ts'
 import { planReconvert, RECONVERT_BATCH, ReconvertOrgNotFound, startReconvert } from '../knowledge/reconvert.ts'
 import { changeClient } from '../modules/oauth/grants.ts'
 import { markedRuntimes, setTestRuntime, TestRuntimeError } from '../studio/runtimes/ours.ts'
+import { HandOverRefused, handOverPrivateArea, listPrivateAreas } from '../specs/private-areas/hand-over.ts'
 import { checkStartDate, describeList, sendNotice, SubprocessorNoticeError } from '../legal/subprocessor-list.ts'
 
 /** Longest `--reason` of the oauth commands (it is kept in the audit row's details). */
@@ -113,6 +118,8 @@ export const ADMIN_USAGE = `Usage: bun run admin <command>
   delete --user <email> --reason "<ticket>" --operator <email>
   restore --user <email> --reason "<ticket>" --operator <email>
   feedback-find --email <address> [--erase --reason "<ticket>" --operator <email>]
+  private-area list --org <slug> --user <email>
+  private-area hand-over --org <slug> --project <key> --from <email> --to <email> --reason "<ticket>" --operator <email>
   breach-notice --org <id> [--org <id>...] --incident <reference> --detected <ISO time> --data <personal,customer-content,credential>
       --operator <email> [--send]
   oauth revoke-client --client <client id> [--disable] --reason "<text>" --operator <email>
@@ -153,6 +160,8 @@ export type AdminCommand =
   | { kind: 'delete'; email: string; reason: string; operator: string }
   | { kind: 'restore'; email: string; reason: string; operator: string }
   | { kind: 'feedback-find'; email: string; erase: { reason: string; operator: string } | null }
+  | { kind: 'private-area.list'; org: string; user: string }
+  | { kind: 'private-area.hand-over'; org: string; project: string; from: string; to: string; reason: string; operator: string }
   | { kind: 'breach-notice'; orgIds: string[]; incident: string; detectedAt: Date; data: BreachDataKind[]; operator: string; send: boolean }
   | { kind: 'oauth.revoke-client'; clientId: string; disable: boolean; reason: string; operator: string }
   | { kind: 'oauth.enable-client'; clientId: string; reason: string; operator: string }
@@ -259,6 +268,22 @@ function parseKnowledge(command: string | undefined, args: readonly string[]): A
   return { kind: 'knowledge.reconvert', org: org ?? null, yes: o.flags.has('yes') }
 }
 
+/** `private-area list` and `private-area hand-over` (KNW-3). */
+function parsePrivateArea(command: string | undefined, args: readonly string[]): AdminCommand {
+  if (command !== 'list' && command !== 'hand-over') throw new AdminUsageError(command ? `unknown private-area command "${command.slice(0, 40)}"` : 'name a private-area command (list, hand-over)')
+  const o = readOptions(args, command === 'list' ? { org: 'one', user: 'one' } : { org: 'one', project: 'one', from: 'one', to: 'one', reason: 'one', operator: 'one' })
+  if (o.positional.length > 0) throw new AdminUsageError(`private-area ${command} takes options only`)
+  const need = (name: string, what: string): string => {
+    const value = o.one.get(name)?.trim()
+    if (!value) throw new AdminUsageError(`private-area ${command} needs --${name} <${what}>`)
+    if (what === 'email' && (!EMAIL.test(value) || value.length > 320)) throw new AdminUsageError(`--${name} needs an email address`)
+    return value
+  }
+  const org = need('org', 'slug')
+  if (command === 'list') return { kind: 'private-area.list', org, user: need('user', 'email') }
+  return { kind: 'private-area.hand-over', org, project: need('project', 'key'), from: need('from', 'email'), to: need('to', 'email'), reason: requireReason(o.one, 'a hand-over', 200), operator: requireOperator(o.one) }
+}
+
 /** `breach-notice` (OPS-07, docs/runbooks/data-breach.md step 4): organisations by id, the incident, its time and data. */
 function parseBreachNotice(args: readonly string[]): AdminCommand {
   const o = readOptions(args, { org: 'many', incident: 'one', detected: 'one', data: 'one', operator: 'one', send: 'flag' })
@@ -301,6 +326,7 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
     }
     return { kind: 'feedback-find', email, erase: { reason: requireReason(o.one, 'erasing a submitter', 200), operator: requireOperator(o.one) } }
   }
+  if (area === 'private-area') return parsePrivateArea(command, rest)
   if (area === 'delete' || area === 'restore') {
     const o = readOptions(argv.slice(1), { user: 'one', reason: 'one', operator: 'one' })
     if (o.positional.length > 0) throw new AdminUsageError(`${area} takes options only`)
@@ -602,7 +628,7 @@ export async function runAdmin(argv: readonly string[], env: Record<string, stri
   try {
     return await execute(cmd, db, config, logger, io, options.now)
   } catch (e) {
-    if (e instanceof FlagChangeError || e instanceof BetaChangeError || e instanceof SuspensionTargetNotFound || e instanceof DeleteTargetNotFound || e instanceof BreachNoticeOrgNotFound || e instanceof SubprocessorNoticeError || e instanceof TestRuntimeError) {
+    if (e instanceof FlagChangeError || e instanceof BetaChangeError || e instanceof SuspensionTargetNotFound || e instanceof DeleteTargetNotFound || e instanceof BreachNoticeOrgNotFound || e instanceof HandOverRefused || e instanceof SubprocessorNoticeError || e instanceof TestRuntimeError) {
       io.err(`admin: ${e.message}; nothing was changed`)
       return 1
     }
@@ -774,6 +800,21 @@ async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger
       const changed = await eraseFeedbackSubmitter(db, audit, cmd.email, cmd.erase)
       io.out(`${changed} feedback ${changed === 1 ? 'item' : 'items'}: name and email removed`)
       logger.info("An outsider's name and email were removed from feedback items", { event: 'feedback.submitter_erased', items: changed })
+      return 0
+    }
+    case 'private-area.list': {
+      const areas = await listPrivateAreas({ db, auditSink: audit, now: now ? () => now().getTime() : Date.now }, cmd)
+      for (const a of areas) {
+        const state = a.waits ? 'the project waits to be deleted' : a.leftAt ? `no role since ${a.leftAt.toISOString()}, deleted after ${a.deletedAfter!.toISOString()}` : 'has a role on the project'
+        io.out(`${a.projectKey}\t${a.files} ${a.files === 1 ? 'file' : 'files'}\t${state}`)
+      }
+      io.out(`${areas.length} private ${areas.length === 1 ? 'area' : 'areas'} found`)
+      return 0
+    }
+    case 'private-area.hand-over': {
+      const given = await handOverPrivateArea({ db, auditSink: audit, now: now ? () => now().getTime() : Date.now }, cmd)
+      io.out(`handed over: project ${given.key} (${given.projectId}), ${given.files} ${given.files === 1 ? 'file' : 'files'}; its Owner is now ${cmd.to}`)
+      logger.info('A private area was handed over', { event: 'specs.private_area.handed_over', project_id: given.projectId, files: given.files })
       return 0
     }
     case 'delete': {

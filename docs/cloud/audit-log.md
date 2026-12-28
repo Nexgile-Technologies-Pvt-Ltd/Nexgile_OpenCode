@@ -428,6 +428,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.project.updated` | `spec_project` | `fields` |  | A spec project's name, description, visibility or key changed (which fields; never their text). |
 | `specs.project.archived` | `spec_project` | `specs` |  | A spec project was deleted (archived); it is purged after 30 days. |
 | `specs.project.restored` | `spec_project` | `specs` |  | An archived spec project was restored before its purge date, with its specs, members and settings (SPJ-2). |
+| `specs.private_area.handed_over` | `spec_project` | `project_id`, `from_user_id`, `to_user_id`, `files`, `reason` |  | Support gave what somebody who left a project (`project_id`) had kept there for themselves (`from_user_id`) to a colleague (`to_user_id`), as an owner of the organisation asked in writing (KNW-3). The target is the private project it became, whose Owner is the colleague. |
 | `specs.project.deleted` | `spec_project` | `specs`, `documents` |  | An archived spec project was purged with its specs, documents, versions and activity. |
 | `specs.area_member.changed` | `user` | `project_id`, `role`, `areas`, `added` |  | A person was given a role on parts of a spec project only (SGN-7), or their role or their parts changed. `areas`: how many features they were given. |
 | `specs.area_member.removed` | `user` | `project_id` |  | The role of a person on parts of a spec project was taken away. |

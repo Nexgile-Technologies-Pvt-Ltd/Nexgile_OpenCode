@@ -251,7 +251,8 @@ export async function deleteLabel(tx: OrgTx, ctx: Pick<KnowledgeContext, 'audit'
   if (!label.added) throw conflict('label_of_source', 'A label that a source sent stays; give it another rule.')
   const files = (await filesOf(tx)).get(labelId) ?? 0
   if (files > 0) throw conflict('label_in_use', 'Files have this label.', { files })
-  await tx.readFilesAs('platform', () => tx.named('knowledge.labels.forget')`update knowledge_files set label_id = null, label_set_by = null, label_set_at = null where org_id = ${tx.orgId} and label_id = ${labelId}`)
+  // KNW-3: also from what somebody keeps for themselves, which is not counted above: that it is there is not said
+  await tx.openPrivateAreas(() => tx.readFilesAs('platform', () => tx.named('knowledge.labels.forget')`update knowledge_files set label_id = null, label_set_by = null, label_set_at = null where org_id = ${tx.orgId} and label_id = ${labelId}`))
   await tx.named('knowledge.labels.delete')`delete from knowledge_labels where org_id = ${tx.orgId} and id = ${labelId}`
   await record(tx, ctx, actor, 'specs.knowledge.label_deleted', { type: 'knowledge_label', id: labelId }, { origin: label.origin, rule: label.rule })
 }

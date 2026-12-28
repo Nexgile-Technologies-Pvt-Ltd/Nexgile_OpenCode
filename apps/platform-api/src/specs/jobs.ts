@@ -10,6 +10,8 @@
  *   which goes with the first purge after no release holds it any more. An archived project takes its releases with it.
  *   SGN-11: a spec with a signature, an API contract that was signed with one, and the project of either stay as they are,
  *   deleted: what was signed is kept with its signature (signatures/keep.ts). Requests to sign go a day after they ended.
+ *   KNW-3: the private areas of people who left go 30 days later (private-areas/leaving.ts), and those of an archived project with it.
+ *   The stored bytes of the knowledge files that went are deleted in the same run (knowledge/stored-files.ts).
  *   OPS-07 owns the retention policy and may change the period (`SPECS_RETENTION_DAYS`).
  *
  * The purge finds due rows across organisations with the system role (`retention.sweep`, read only) and deletes
@@ -18,10 +20,13 @@
  */
 import { isDbUnavailable, type Db, type OrgTx } from '@nexgile/db'
 import type { JobRegistry } from '../jobs/registry.ts'
+import { deleteUnnamedFiles } from '../knowledge/stored-files.ts'
+import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { deleteInParts } from '../privacy/in-parts.ts'
 import { registerSpecsActivityJobs } from './activity.ts'
 import { forgetApis } from './api-callers/store.ts'
 import { forgetTrees } from './design-docs/tree-store.ts'
+import { areasIn, deletePrivateArea, sweepPrivateAreas } from './private-areas/leaving.ts'
 import { keepHeldVersions, stillKept } from './releases/hold.ts'
 import { forgetTexts } from './restricted/held.ts'
 import { forgetRequests, signedContract, signedProject, signedSpec } from './signatures/keep.ts'
@@ -112,17 +117,23 @@ export async function purgeSpecs(db: Db, nowMs: number, opts: { batch?: number; 
 
 class NoLongerDue extends Error {}
 
+/** Whether the project may go, with its row held until the end of the transaction: so nobody restores it meanwhile, and after its date nobody can. */
+async function isProjectDue(tx: OrgTx, id: string, cutoff: Date): Promise<boolean> {
+  const due = await tx.named('specs.purge.project_due')`select 1 from spec_projects p where p.org_id = ${tx.orgId} and p.id = ${id} and p.archived_at <= ${cutoff} and not ${signedProject(tx)} for no key update`
+  return due.length > 0
+}
+
 /** False when the project is no longer due: somebody restored it, or it is gone. */
 async function purgeProject(db: Db, orgId: string, id: string, cutoff: Date, rows?: number): Promise<boolean> {
   try {
+    // KNW-3: they would go with its last statement, however much they have
+    for (const areaId of await areasIn(db, orgId, id)) await deletePrivateArea(db, orgId, areaId, (tx) => isProjectDue(tx, id, cutoff), rows)
     await deleteInParts<void, OrgTx>(
       (fn) =>
         db.withOrg(
           orgId,
           async (tx) => {
-            // Held until the end of the transaction, so nobody restores it meanwhile; and after its date nobody can
-            const due = await tx.named('specs.purge.project_due')`select 1 from spec_projects p where p.org_id = ${orgId} and p.id = ${id} and p.archived_at <= ${cutoff} and not ${signedProject(tx)} for no key update`
-            if (due.length === 0) throw new NoLongerDue()
+            if (!(await isProjectDue(tx, id, cutoff))) throw new NoLongerDue()
             return fn(tx)
           },
           { name: 'specs.purge' },
@@ -158,12 +169,13 @@ function purgeTogether(db: Db, orgId: string, due: readonly Due[], cutoff: Date)
       if (specs.length + documents.length > 0) await forgetApis(tx)
       return { specs: specs.length, documents: documents.length, kept }
     },
-    { name: 'specs.purge' },
+    // KNW-3: a page that its person deleted, or published, in their private area too
+    { name: 'specs.purge', privateAreas: 'platform' },
   )
 }
 
-/** The specs jobs of the worker role: the subscribers' kinds and `specs.purge`. */
-export function registerSpecsJobs(registry: JobRegistry): void {
+/** The specs jobs of the worker role: the subscribers' kinds and `specs.purge`. `objects`: where the bytes of knowledge files are. */
+export function registerSpecsJobs(registry: JobRegistry, deps: { objects?: Pick<ObjectsService, 'delete'> } = {}): void {
   registerSpecsActivityJobs(registry)
   if (!registry.has(SPECS_PURGE_JOB)) {
     registry.register(SPECS_PURGE_JOB, {
@@ -171,13 +183,16 @@ export function registerSpecsJobs(registry: JobRegistry): void {
       schedule: { everySeconds: SPECS_PURGE_EVERY_SECONDS },
       maxAttempts: 3,
       async handler(_payload, ctx) {
+        const areas = await sweepPrivateAreas(ctx.db, ctx.now().getTime())
         const purged = await purgeSpecs(ctx.db, ctx.now().getTime())
+        const files = deps.objects ? await deleteUnnamedFiles(ctx.db, deps.objects, ctx.now().getTime()) : 0
         await forgetRequests(ctx.db, ctx.now().getTime())
         // TRC-9: texts from restricted files that nobody decided on, and what programs were given
         await forgetTexts(ctx.db, ctx.now().getTime())
-        ctx.log.info('Specs purge done', { event: 'specs.purge', specs_deleted: purged.specs, projects_deleted: purged.projects, documents_deleted: purged.documents, documents_kept: purged.kept, failed: purged.failed.length })
-        for (const { orgId, kind, id, error } of purged.failed) ctx.log.warn(`A deleted ${kind} could not be deleted for good`, { event: 'specs.purge.failed', org_id: orgId, kind, id, err: error })
-        if (purged.failed.length > 0) throw new Error(`${purged.failed.length} projects, specs and documents could not be deleted for good`, { cause: purged.failed[0]!.error })
+        ctx.log.info('Specs purge done', { event: 'specs.purge', specs_deleted: purged.specs, projects_deleted: purged.projects, documents_deleted: purged.documents, documents_kept: purged.kept, private_areas_left: areas.left, private_areas_deleted: areas.deleted, files_deleted: files, failed: purged.failed.length + areas.failed.length })
+        const failed = [...areas.failed, ...purged.failed]
+        for (const { orgId, kind, id, error } of failed) ctx.log.warn(`A deleted ${kind} could not be deleted for good`, { event: 'specs.purge.failed', org_id: orgId, kind, id, err: error })
+        if (failed.length > 0) throw new Error(`${failed.length} projects, specs and documents could not be deleted for good`, { cause: failed[0]!.error })
       },
     })
   }

@@ -14,7 +14,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { AUDIT_EXPORT_COLUMNS } from '../audit/export-stream.ts'
-import { objectIsReadable } from '../knowledge/readers/objects.ts'
+import { objectIsReadable, withoutPrivateObjects } from '../knowledge/readers/objects.ts'
 import { redactExportValue } from './export-archive.ts'
 import type { ExportPartContext } from './export-job.ts'
 import { SPEC_TABLE_FILES } from './export-spec-tables.ts'
@@ -276,11 +276,11 @@ export const TABLE_FILES: Record<string, TableFile> = {
       'expires_at',
       'verifying_since',
     ],
-    page: (tx, after, limit) => tx.named('privacy.export_t_objects')<Row>`
+    page: (tx, after, limit) => withoutPrivateObjects(tx, (isOfOthers) => tx.named('privacy.export_t_objects')<Row>`
       select o.id, o.org_id, o.owner_user_id, o.class, o.bucket, o.key, o.workspace_id, o.owner_ref, case when ${objectIsReadable(tx)} then o.file_name end as file_name, o.content_type, o.size_bytes, o.sha256,
         o.version_id, o.etag, o.state, o.reject_reason, o.created_by, o.created_at, o.ready_at, o.expires_at, o.verifying_since
-      from objects o where o.org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or o.id > ${afterId(after)}::uuid)
-      order by o.id limit ${limit}`,
+      from objects o where o.org_id = ${tx.orgId} and ${isOfOthers} and (${afterId(after)}::uuid is null or o.id > ${afterId(after)}::uuid)
+      order by o.id limit ${limit}`),
   },
   storage_usage: {
     columns: ['org_id', 'bytes', 'updated_at'],
@@ -488,6 +488,12 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     notifications: ['id', 'org_id', 'user_id', 'type', 'payload', 'resource_type', 'resource_id', 'dedupe_key', 'created_at', 'read_at', 'archived_at', 'actor_id', 'actor_name'],
     // legal-acceptances.json (OPS-14)
     legal_acceptances: ['user_id', 'document', 'version', 'accepted_at'],
+    // private-area.json and private-area/ (KNW-3, knowledge/private/export.ts): what the person keeps for themselves
+    spec_projects: ['private_of'],
+    knowledge_files: ['id', 'org_id', 'kind', 'name', 'description', 'status', 'created_at', 'updated_at'],
+    knowledge_versions: ['content_type', 'size_bytes'],
+    knowledge_folders: ['name'],
+    spec_documents: ['markdown'],
     // oauth-grants.json (HND-06's part, modules/oauth/export.ts): the person's grants, each with its app's name and kind
     oauth_grants: ['id', 'user_id', 'client_id', 'scopes', 'resources', 'created_at', 'last_used_at', 'revoked_at', 'revoked_reason', 'last_client_info', 'identity_provider_id', 'identity_provider_until'],
     oauth_clients: ['kind', 'client_name'],

@@ -10,7 +10,7 @@ ready for the others. Why it is built this way: [ADR 0036](../adr/0036-private-a
   somebody with a role on a part of the project only, and a service token have none.
 - Nobody else sees that it is there: not an Owner or Admin of the organisation, not an Owner of the project, not support. Its addresses
   answer 404 to them, as something that does not exist does.
-- When the project is read only, so is the area. When the project is deleted, so is the area.
+- When the project is read only, so is the area. What becomes of it when its person or the project goes: [below](#when-somebody-leaves).
 
 ## What works in it
 
@@ -82,6 +82,35 @@ the answer that ends a chat which broke off, and for a service token. Such an ar
 | It writes into a private page | It is there at once. Marks of restricted files it read stay with the page and go along when it is published |
 
 Somebody who shares such a chat is asked first, as for a restricted file: the people it is shared with can read what the answers say, and not the page.
+
+## When somebody leaves
+
+An area closes at the moment its person has no role on the project any more, whether they left the project or the organisation, or became a guest of
+it. Less of a role than before is still one.
+
+| What happens | What becomes of the area |
+|---|---|
+| They have a role again within 30 days | Everything is as it was, at the same addresses |
+| 30 days go by | It is deleted for good: pages, versions, comments, files and their stored bytes |
+| Their account is deleted | The same, on the day after the account's 7 days |
+| A colleague needs something of it | Support gives them the area, on the written request of an owner of the organisation, within those 30 days |
+| The project is deleted | It waits with the project and comes back with it, or goes with it for good. The 30 days count on meanwhile |
+
+The daily job `specs.purge` looks at every area (`spec_projects.private_left_at` says since when its person is gone) and logs how many it closed and
+deleted. An area that cannot be deleted keeps no other from it, and is tried again. The same job deletes the stored bytes of every knowledge file
+that no version names any more, so also those of a deleted project.
+
+Support does not read an area. What is given to a colleague becomes a project of its own, **Private pages from** and the name of the project, which only
+they see until they let others in. The organisation's audit log says who got it from whom (`specs.private_area.handed_over`). The steps are in
+[the runbook](../runbooks/privacy-requests.md#hand-over-of-private-pages). It is refused while the person still has a role: they can publish it themselves.
+
+## Exports
+
+- A person's own export (**Download my data** on the Privacy tab of their account) has `private-area.json` and the folder `private-area/` with the text of each page and the current version of each
+  file, from every organisation they belong to. What looks like a credential in a page is `[REDACTED]`, as in every export. An area in a project where they have no role any
+  more is closed to them, so the export only says that there is one.
+- The export of an organisation has nothing of any area, that of the person who asks for it neither: no file, no name, no size, and not that it is there. Only the
+  organisation's audit log is in it as it is ([what the numbers say](#what-the-numbers-say)).
 
 ## The rule in the database
 

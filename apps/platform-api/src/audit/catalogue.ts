@@ -1533,6 +1533,19 @@ export const AUDIT_ACTIONS = {
     description: 'An archived spec project was restored before its purge date, with its specs, members and settings (SPJ-2).',
     sample: { specs: 3 },
   },
+  'specs.private_area.handed_over': {
+    targetType: 'spec_project',
+    details: z.strictObject({
+      project_id: Uuid,
+      from_user_id: Uuid,
+      to_user_id: Uuid,
+      files: Count,
+      /** The support ticket (`bun run admin private-area hand-over --reason`). */
+      reason: z.string().max(200),
+    }),
+    description: 'Support gave what somebody who left a project (`project_id`) had kept there for themselves (`from_user_id`) to a colleague (`to_user_id`), as an owner of the organisation asked in writing (KNW-3). The target is the private project it became, whose Owner is the colleague.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_user_id: '01a2273d-97a2-7000-9e62-918f72541c92', to_user_id: '01a2273d-97a2-7000-9e62-918f72541c93', files: 4, reason: 'SUP-1204' },
+  },
   'specs.project.deleted': {
     targetType: 'spec_project',
     details: z.strictObject({ specs: Count, documents: Count }),

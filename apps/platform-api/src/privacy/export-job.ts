@@ -13,10 +13,13 @@
  *   audit-log.jsonl                                 PLT-10's export of the organisation's sealed audit rows
  *   objects/<class>/<objectId>-<file name>          objects of lasting classes that the person who asked may read (SRC-6)
  *
+ * What people keep for themselves in their private areas (KNW-3) is in none of these, that of the person who asks neither: it is
+ * theirs, and in their own archive.
+ *
  * A person's archive, `nexgile-export-personal-<yyyy-mm-dd>.zip`: manifest.json, profile.json, identities.json,
  * sign-in-sessions.json (never a token or its hash), memberships.json (every organisation they belong to),
- * notification-preferences.json and notifications.json (theirs, from every organisation), and oauth-grants.json (HND-06's
- * part, the apps they allowed to act for them).
+ * notification-preferences.json and notifications.json (theirs, from every organisation), oauth-grants.json (HND-06's
+ * part, the apps they allowed to act for them), and private-area.json with private-area/ (KNW-3: what they keep for themselves).
  *
  * Which table columns each kind carries is `EXPORTED_COLUMNS` (export-tables.ts), held equal to the data inventory's
  * "Exported" column by a test.
@@ -39,13 +42,13 @@
  * `privacy_exports_total{result="failed"}` (alert `PrivacyExportsFailing`); the job itself is then done.
  */
 import type { Db, Tx } from '@nexgile/db'
-import { errorText } from '@nexgile/db'
+import { errorText, withoutPrivateArea } from '@nexgile/db'
 import type { PlatformConfig } from '../config.ts'
 import { startAuditExport, AUDIT_EXPORT_MAX_ROWS } from '../audit/export-stream.ts'
 import type { AuditMetrics, AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
-import { objectIsReadable } from '../knowledge/readers/objects.ts'
+import { objectIsReadable, withoutPrivateObjects } from '../knowledge/readers/objects.ts'
 import { textArray } from '../modules/oauth/clients.ts'
 import type { RunnerCallDeps } from '../modules/runners/call-runner.ts'
 import { RunnerCallError } from '../modules/runners/call-runner.ts'
@@ -414,9 +417,9 @@ export async function objectsPart(ctx: ExportPartContext): Promise<void> {
   if (lasting.length > 0) {
     const rows = await ctx.db.withOrg(
       ctx.orgId!,
-      (tx) => tx.named('privacy.export_objects')<{ id: string; class: string; file_name: string; closed: boolean }>`
-        select o.id, o.class, o.file_name, not ${objectIsReadable(tx)} as closed from objects o where o.org_id = ${tx.orgId} and o.state = 'ready' and o.class = any(${textArray(lasting)}::text[])
-        order by o.class, o.created_at, o.id`,
+      (tx) => withoutPrivateObjects(tx, (isOfOthers) => tx.named('privacy.export_objects')<{ id: string; class: string; file_name: string; closed: boolean }>`
+        select o.id, o.class, o.file_name, not ${objectIsReadable(tx)} as closed from objects o where o.org_id = ${tx.orgId} and o.state = 'ready' and o.class = any(${textArray(lasting)}::text[]) and ${isOfOthers}
+        order by o.class, o.created_at, o.id`),
       { name: 'privacy.export_objects', files: { userId: ctx.userId } },
     )
     for (const r of rows) {
@@ -733,7 +736,7 @@ export async function runExport(deps: ExportDeps, rawPayload: Record<string, unk
     for (const [name, fn] of parts) {
       if (job.signal.aborted) throw new Error('the job was taken over by another worker')
       const t0 = deps.now()
-      await fn(ctx)
+      await (row.kind === 'org' ? withoutPrivateArea(() => fn(ctx)) : fn(ctx))
       log.info('Export part done', { event: 'privacy.export.part', part: name, duration_ms: deps.now() - t0 })
     }
     const manifest = {
