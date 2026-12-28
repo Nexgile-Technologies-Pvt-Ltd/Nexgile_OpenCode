@@ -18,7 +18,7 @@ export interface SettingButtonProps {
   me: string
   setting: Setting
   /** What waits for another administrator in this area. */
-  proposals: readonly Proposal[]
+  proposals: ReadonlyArray<Pick<Proposal, 'name' | 'reason'> & { by: { id: string } }>
   /** When the page heard last what holds. */
   at: number | null
   /** Asks for everything on the page that a change can change. */

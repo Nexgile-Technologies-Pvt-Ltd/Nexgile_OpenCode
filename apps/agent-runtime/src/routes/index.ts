@@ -52,6 +52,7 @@ import { repeatRunRoutes } from './repeat-runs.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
 import { runPictureRoutes } from './run-picture.ts'
 import { runRoutes } from './runs.ts'
+import { scheduleRoutes } from './schedules.ts'
 import { signInRoutes } from './sign-in.ts'
 import { sourceRoutes } from './sources.ts'
 import { startRoutes } from './starts.ts'
@@ -115,6 +116,7 @@ export const ROUTES: readonly Route[] = [
   ...checkRoutes,
   ...toolRoutes,
   ...startRoutes,
+  ...scheduleRoutes,
   ...fileRoutes,
   ...filePageRoutes,
   ...fileVersionRoutes,

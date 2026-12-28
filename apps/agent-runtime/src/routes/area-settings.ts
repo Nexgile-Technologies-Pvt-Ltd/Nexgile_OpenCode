@@ -37,7 +37,7 @@ const Change = z.object({
 const Difference = z.object({ path: z.array(z.string()), /** Missing: it was not there. */ before: Value.optional(), after: Value.optional() })
 const Differences = { differences: z.array(Difference), /** There are more than the list has. */ more: z.boolean() }
 
-const Setting = z.object({
+export const Setting = z.object({
   name: z.string(),
   /** What holds in the area, as the settings file writes it. Null: nothing. The rules of the organisation can make it stricter: `area.get` says what the two are together. */
   value: Value,
@@ -102,8 +102,9 @@ const between = (before: Json | undefined, after: Json | undefined): z.input<z.Z
   return { differences, more: isCut }
 }
 
-async function settingsIn(runtime: Runtime, area: string): Promise<Array<z.input<typeof Setting>>> {
-  const all = runtime.settingsDesk.list(area)
+const settingsIn = (runtime: Runtime, area: string): Promise<Array<z.input<typeof Setting>>> => settingsToSee(runtime, area, runtime.settingsDesk.list(area))
+
+export async function settingsToSee(runtime: Runtime, area: string, all: ReturnType<Runtime['settingsDesk']['list']>): Promise<Array<z.input<typeof Setting>>> {
   const names = await namesIn(runtime, area, peopleIn(all.flatMap(({ change }) => (change ? [change.row] : []))))
   return all.map(({ name, how, isLocked, second, forRuns, value, file, change }) => {
     const isSet = change !== null && change.not === null && change.row.value !== null

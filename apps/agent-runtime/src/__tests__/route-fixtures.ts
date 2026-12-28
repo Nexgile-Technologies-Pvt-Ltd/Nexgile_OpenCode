@@ -26,6 +26,7 @@ import { activeLetters, keep } from './letters.ts'
 import { FIRST_STEP, orderThatIsDone, ordersIn } from './orders.ts'
 import { seenThere, TEAMS, teamsThere } from './made-up-channels.ts'
 import { failedTestRun } from './test-runs.ts'
+import { NIGHTLY, nightsIn, SCHEDULES } from './schedule-things.ts'
 import { HOOK, hookIn, sentCall } from './webhook-things.ts'
 import { OFFERED, WORKER_CONNECTION } from './worker-calls.ts'
 
@@ -594,6 +595,14 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // the settings of the area name nobody who may read what others say
   'conversations.read': { who: 'any_role', keys: false, status: 403, request: async (program) => ({ path: `/api/v1/areas/finance/all-conversations/${await conversationOf(program)}/messages` }) },
   'conversations.read_summary': { who: 'any_role', keys: false, status: 403, request: async (program) => ({ path: `/api/v1/areas/finance/all-conversations/${await conversationOf(program)}/summary` }) },
+  'schedules.list': { who: EVERY_ROLE, status: 200, request: at(SCHEDULES) },
+  'schedules.choices': { who: ['administrator'], status: 200, request: at(`${SCHEDULES}/choices`) },
+  'schedules.look': { who: ['administrator'], status: 200, request: async () => ({ path: `${SCHEDULES}/look`, body: { name: 'nights_returns_nightly', value: { at: ['0 7 * * *'] } } }) },
+  'schedules.get': { who: EVERY_ROLE, status: 200, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}` }) },
+  'schedules.history': { who: EVERY_ROLE, status: 200, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}/starts` }) },
+  'schedules.pause': { who: ['operator', 'administrator'], status: 200, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}/pause` }) },
+  'schedules.go_on': { who: ['operator', 'administrator'], status: 200, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}/go-on`, body: {} }) },
+  'schedules.start': { who: ['operator', 'administrator'], status: 201, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}/start` }) },
   'starts.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/starts') },
   'starts.form': {
     who: 'any_role',

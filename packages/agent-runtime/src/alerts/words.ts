@@ -48,7 +48,7 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
     case 'score': return `The score${whose(about)} is ${text('score')}, which is under ${when.under}`
     case 'connection_away': return `The connection "${about.connection}" ${found.refused === true ? 'does not take our sign-in' : 'does not answer'}`
     case 'approval_waits': return `${many(number('waiting'), 'approval')} for "${about.role}" ${number('waiting') === 1 ? 'waits' : 'wait'}, the first one for ${lasting(at.getTime() - Date.parse(text('oldest')))}`
-    case 'schedule_late': return `The schedule "${about.schedule}" did not start its run`
+    case 'schedule_late': return `The schedule "${found.title ?? about.schedule}" did not start its run`
     case 'queue_long': return `${many(number('runs'), 'run')} wait for their turn`
     case 'ends_soon': {
       const until = found.until === null ? null : new Date(text('until'))

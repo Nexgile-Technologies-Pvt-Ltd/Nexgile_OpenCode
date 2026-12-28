@@ -1,0 +1,90 @@
+/** What would come of a schedule, for a form before somebody saves it and for the check when they do (FLW-1, #2062): its next times, with what each of them begins. */
+import { evaluate, type ExprValues } from '@nexgile/agent-spec/expr'
+import { type AgentPackage, checkData } from '@nexgile/agent-spec/schema'
+import type { Json, JsonObject } from '../contracts/index.ts'
+import { filePlaces } from '../files/index.ts'
+import { CannotRun, nameOfCase } from '../interpreter/index.ts'
+import { type AreaSchedule, isOwnSchedule, placeOfSchedule } from '../schedules/index.ts'
+import type { TriggerRow } from '../store/index.ts'
+import { caseOfPlanned, checkedStart, type CheckedStart, inputOfPlanned, triggerOf } from './checked-start.ts'
+import { packageSettings, scheduleOf, whyNotByClock } from './rows.ts'
+import { type PlannedTime, plannedTimes } from './schedule.ts'
+
+/** Times that a form shows. */
+const NEXT = 5
+
+/** `path`: the place in the setting, such as `['input', 'day']`. The words are for whoever fills in the form, and repeat no value. */
+export interface ScheduleProblem {
+  path: Array<string | number>
+  message: string
+}
+export interface ScheduleLook {
+  problems: ScheduleProblem[]
+  /** The next times that start, and between them those that are left out. */
+  next: PlannedTime[]
+  /** What the first of them begins with, and the key of its case. */
+  first: { input: JsonObject; caseKey: string } | null
+  /** The first two are the same case, so the second one starts nothing. */
+  isSameCase: boolean
+}
+
+const WHY = {
+  no_such_workflow: 'No active release of this area has this workflow.',
+  only_by_events: 'This workflow begins only when another system tells something: nobody can write down what it brings along.',
+  needs_person: 'This workflow does something in the name of a person or with the rights of a person, and nobody is there when the clock starts it.',
+} as const
+const none = (path: ScheduleProblem['path'], message: string): ScheduleLook => ({ problems: [{ path, message }], next: [], first: null, isSameCase: false })
+
+/** `key`: of the setting. `value`: null for a schedule of the package as it is. `pkg`: null when no release of it is active. */
+export function lookAtSchedule(pkg: AgentPackage | null, key: string, value: AreaSchedule | null, now: Date): ScheduleLook {
+  const place = placeOfSchedule(key)
+  const workflow = pkg && Object.hasOwn(pkg.workflows, place.workflow) ? pkg.workflows[place.workflow]! : null
+  if (!pkg || !workflow) return none([], WHY.no_such_workflow)
+  let settings: JsonObject = {}
+  if (isOwnSchedule(key)) {
+    const why = whyNotByClock(pkg, place.workflow)
+    if (why) return none([], WHY[why])
+  } else {
+    const trigger = workflow.triggers.find(({ id }) => id === place.name)
+    if (trigger?.kind !== 'schedule') return none([], 'No active release of this area has this schedule.')
+    settings = packageSettings(trigger, workflow.time_zone, pkg)
+  }
+  const row = { id: place.id, settings, byArea: value as JsonObject | null }
+  const next = plannedTimes(scheduleOf(row), now, NEXT)
+  const starts = next.filter(({ leftOut }) => !leftOut)
+  if (starts.length === 0) return { ...none(value?.at || next.length === 0 ? ['at'] : ['leaveOut'], next.length === 0 ? 'No day has this time.' : 'Every day with this time is left out, so nothing would ever start.'), next }
+  const start = opened(pkg, place.workflow)
+  if (!start) return none([], 'This version of the Runtime cannot read the workflow.')
+  const [first, second] = starts.slice(0, 2).map(({ at }, n) => beginning(start, row, at, n))
+  if ('problems' in first!) return { problems: first.problems, next, first: null, isSameCase: false }
+  const isSameCase = second !== undefined && !('problems' in second) && second.caseKey === first!.caseKey && starts[1]!.at.getTime() - starts[0]!.at.getTime() < start.keepMs
+  return { problems: [], next, first: first!, isSameCase }
+}
+
+/** `n`: which of the starts it is. Each run has an id of its own, and a case that is named after it is a new one each time. */
+function beginning(start: CheckedStart, row: Pick<TriggerRow, 'id' | 'settings' | 'byArea'>, at: Date, n: number): { input: JsonObject; caseKey: string } | { problems: ScheduleProblem[] } {
+  const trigger = triggerOf(start, row)
+  if (!trigger) return { problems: [{ path: [], message: 'No active release of this area has this schedule.' }] }
+  const run: NonNullable<ExprValues['run']> = { id: `00000000-0000-7000-8000-00000000000${n}`, caseId: null, startedAt: at.toISOString(), timeZone: start.workflow.time_zone }
+  const made = inputOfPlanned(trigger, row, run, at)
+  if (!made.ok) return { problems: [{ path: ['input'], message: `The input cannot be made: ${made.problem.message}` }] }
+  const problems = checkData(start.workflow.input, made.value)
+  if (problems.length > 0) return { problems: problems.map(({ path, message }) => ({ path: ['input', ...path], message })) }
+  const input = made.value as JsonObject
+  const files = filePlaces(start.workflow.input, input as Json)
+  if (files.length > 0) return { problems: files.map(({ path }) => ({ path: ['input', ...path], message: 'is a file, and the clock has none to give' })) }
+  const own = caseOfPlanned(row, at)
+  if (own !== null) return { input, caseKey: own }
+  const key = evaluate(trigger.key, { input, run })
+  const caseKey = key.ok ? nameOfCase(key.value) : ''
+  return caseKey === '' ? { problems: [{ path: isOwnSchedule(row.id.replaceAll('.', '_')) ? ['case'] : ['input'], message: 'The key of the case is empty. Give the fields that it is made of a value, or make each start a case of its own.' }] } : { input, caseKey }
+}
+
+function opened(pkg: AgentPackage, workflow: string): CheckedStart | null {
+  try {
+    return checkedStart(pkg, workflow)
+  } catch (error) {
+    if (error instanceof CannotRun) return null
+    throw error
+  }
+}

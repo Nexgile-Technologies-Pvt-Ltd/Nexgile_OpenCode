@@ -81,6 +81,7 @@ export { listBelow, listRepeatsOf, listSameWork, listStarters, repeatsOfRuns } f
 export * from './run-news.ts'
 export * from './run-search.ts'
 export * from './runs.ts'
+export * from './schedules.ts'
 export * from './search.ts'
 export { MOST_NUMBERS, vectorSizeOf } from './vector-indexes.ts'
 export * from './sources.ts'

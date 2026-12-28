@@ -212,6 +212,12 @@ const ALERT_PARTS = ['alerts', 'budgets', 'connections', 'quality', 'settings', 
 for (const id of ['penny', 'ducat', 'thaler', 'tuppence', 'moidore']) BUDGET_AREAS[id] = { parts: ALERT_PARTS }
 BUDGET_AREAS.groat = { parts: ALERT_PARTS, settings: '    twoPeople: [alerts]\n' }
 BUDGET_AREAS.sixpence = { parts: ALERT_PARTS, settings: '    locked: [alerts]\n    alerts: { runs-fail: { when: { kind: runs_failed, percent: 5 }, tell: [{ by: email, roles: [operator] }] } }\n' }
+// and those of the schedules (FLW-1): the normal way, a new one, what an operator does, who may what, what goes wrong, a telephone, where two people have to agree, where only the file may, with a thousand of the file, and with none yet. The buttons are pressed in `metronome`
+const SCHEDULE_PARTS = ['alerts', 'budgets', 'schedules', 'settings']
+for (const id of ['sundial', 'pendulum', 'hourglass', 'clepsydra', 'stopwatch', 'cuckoo', 'carillon', 'metronome']) BUDGET_AREAS[id] = { parts: SCHEDULE_PARTS }
+BUDGET_AREAS.belltower = { parts: SCHEDULE_PARTS, settings: '    twoPeople: [schedules]\n' }
+BUDGET_AREAS.meridian = { parts: SCHEDULE_PARTS, settings: `    locked: [schedules]\n    schedules: { orders_returns__ofthefil: { title: Of the file, at: ["0 7 * * *"], timeZone: Europe/Berlin, input: { order: { time: day } } } }\n` }
+BUDGET_AREAS.almucantar = { parts: SCHEDULE_PARTS, settings: `    schedules: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`orders_returns__${String(i + 1).padStart(8, 'a')}`, { title: `Counter number ${i + 1}`, at: [`${i % 60} 3 1 1 *`], timeZone: 'Asia/Tokyo', input: { order: { time: 'day' } } }])))}\n` }
 BOOKING_AREAS.push(...Object.keys(BUDGET_AREAS))
 /** Says no to a refund above 500 and asks a person above 100. */
 const exportControl = await companyServer(({ tool, value }) => {
@@ -1114,6 +1120,23 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (!heldSince) return
     await program!.runtime.switches.set(area, { covers: 'area', id: null, form: 'pause', reason: 'For a test' }, { kind: 'person', id: 'person-1' })
     await installation.owner`update triggers set next_at = ${new Date(heldSince)} where area_id = ${area} and kind = 'schedule'`
+  },
+  /** The time of a schedule has come: now, or since `at`. */
+  async due({ area, schedule, at = new Date().toISOString() }: { area: string; schedule: string; at?: string }) {
+    const moved = await installation.owner`update triggers set next_at = ${new Date(at)} where area_id = ${area} and id = ${schedule} returning id`
+    if (moved.length !== 1) throw new Error(`There is no ${schedule} in ${area}`)
+  },
+  /** It was paused so many hours ago. */
+  async pausedSince({ area, schedule, hours }: { area: string; schedule: string; hours: number }) {
+    await installation.owner`update triggers set paused_at = now() - make_interval(hours => ${hours}::int) where area_id = ${area} and id = ${schedule}`
+  },
+  /** What became of its times on so many days before today. The last one of them was left out, the one before was missed three times, and all others were left out too. */
+  async pastTimes({ area, schedule, count }: { area: string; schedule: string; count: number }) {
+    await installation.owner`delete from schedule_starts where area_id = ${area} and trigger_id = ${schedule}`
+    await installation.owner`insert into schedule_starts (area_id, id, trigger_id, planned_at, at, outcome, why, times)
+      select ${area}, 'past-' || ${schedule} || i, ${schedule}, date_trunc('day', now()) - i * interval '1 day', date_trunc('day', now()) - i * interval '1 day' + interval '2 seconds',
+        case i when 2 then 'missed' else 'left_out' end, case i when 2 then 'late' else 'running' end, case i when 2 then 3 else 1 end
+      from generate_series(1, ${count}::int) i`
   },
   /** A release whose workflow begins with each task that is finished in the made-up Todoist, over the connection `with-key` (it works) or `to-dos` (an administrator has to connect it). */
   async appStarts({ area, connections = ['with-key', 'to-dos'] }: { area: string; connections?: string[] }) {

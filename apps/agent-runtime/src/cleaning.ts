@@ -5,7 +5,7 @@
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { deleteOldObservations } from '@nexgile/agent-runtime/observations'
-import { deleteOldAgentDays, deleteOldGroupRoles, deleteOldKept, deleteOldMemory, deleteOldMemoryDeletions, deleteOldRefusals, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
+import { deleteOldAgentDays, deleteOldGroupRoles, deleteOldKept, deleteOldMemory, deleteOldMemoryDeletions, deleteOldRefusals, deleteOldScheduleStarts, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -28,6 +28,8 @@ const KEEP_STUDIO_DAYS_MS = 400 * DAY
 
 /** What was refused to agents of other platforms: whoever comes again after this is counted anew. */
 const KEEP_REFUSALS_MS = 30 * DAY
+/** What became of each time of a schedule: one that comes once a year shows the last one. */
+const KEEP_SCHEDULE_STARTS_MS = 400 * DAY
 /** What workflows have kept, after its end. */
 const KEEP_KEPT_MS = DAY
 
@@ -50,6 +52,7 @@ export function cleaning({ settings, store, clock, log }: { settings: Settings; 
       // a run that is still going on holds on to what it found when it began
       kept += await store.inArea(id, (tx) => deleteOldKept(tx, before(KEEP_KEPT_MS)), 'cleaning')
       refusals += await store.inArea(id, (tx) => deleteOldRefusals(tx, before(KEEP_REFUSALS_MS)), 'cleaning')
+      await store.inArea(id, (tx) => deleteOldScheduleStarts(tx, before(KEEP_SCHEDULE_STARTS_MS)), 'cleaning')
       eventNames += await store.inArea(id, (tx) => deleteOldTriggerEvents(tx, before(KEEP_EVENT_NAMES_MS)), 'cleaning')
     }
     let observations = 0

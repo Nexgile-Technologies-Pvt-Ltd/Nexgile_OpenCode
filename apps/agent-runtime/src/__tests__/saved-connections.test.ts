@@ -69,7 +69,7 @@ describe('a value from a page', () => {
   })
 
   test('where a name leads is asked before it is saved', async () => {
-    const look = async (settings: { [name: string]: Json }, lines?: string) => (await kind(lines).look!('finance', taken(mcp(settings, settings.sign_in ? { secret: 'stored' } : {}), lines))).map(({ path, message }) => `${path.join('.')}: ${message}`)
+    const look = async (settings: { [name: string]: Json }, lines?: string) => (await kind(lines).look!('finance', taken(mcp(settings, settings.sign_in ? { secret: 'stored' } : {}), lines), null)).map(({ path, message }) => `${path.join('.')}: ${message}`)
     expect(await look({})).toEqual([])
     expect(await look({ url: 'https://inside.example.com/mcp' })).toEqual([expect.stringMatching(/^settings\.url: leads into the network/)])
     expect(await look({ sign_in: oauth({ token_url: 'https://gone.example.com/token' }) })).toEqual([expect.stringMatching(/^settings\.sign_in\.oauth\.token_url: leads to a host that nobody knows here/)])
@@ -295,7 +295,7 @@ test('a service that signs in and that only the company\'s proxy knows is taken'
   const settings = settingsWith()
   const own = connectionsKind(settings, systemClock, serverRules(settings, async () => [], (host) => host === 'login.example.com'))
   const value = taken(mcp({ sign_in: oauth() }, { secret: 'stored' }))
-  expect((await own.look!('finance', value)).map(({ path }) => path.join('.'))).toEqual(['settings.url'])
+  expect((await own.look!('finance', value, null)).map(({ path }) => path.join('.'))).toEqual(['settings.url'])
 })
 
 describe('another way needs a second administrator', () => {
