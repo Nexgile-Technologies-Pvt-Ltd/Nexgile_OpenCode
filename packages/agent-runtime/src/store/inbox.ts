@@ -558,8 +558,12 @@ export interface DecisionOfRun extends Pick<DecisionRow, 'person' | 'answer' | '
 export async function listDecisionsOfRun(tx: AreaTx, runId: string): Promise<DecisionOfRun[]> {
   return all(await sqlOf(tx)<DecisionOfRun>`
     select coalesce(d.approval_id, d.question_id) as about, coalesce('outside:' || d.outside_id, d.person_id) as person, d.answer, d.reason, d.wanted, d.role, d.as_stand_in as "asStandIn", d.at
-    from decisions d where d.area_id = ${tx.area} and (d.approval_id in (select id from approvals where area_id = ${tx.area} and run_id = ${runId}) or d.question_id in (select id from questions where area_id = ${tx.area} and run_id = ${runId}))
-    order by d.at, d.id`)
+    from (
+      -- each by its own index: with "or" between them, PostgreSQL reads the decisions of all runs
+      select one.* from approvals a cross join lateral (select * from decisions where area_id = ${tx.area} and approval_id = a.id offset 0) one where a.area_id = ${tx.area} and a.run_id = ${runId}
+      union all
+      select one.* from questions q cross join lateral (select * from decisions where area_id = ${tx.area} and question_id = q.id offset 0) one where q.area_id = ${tx.area} and q.run_id = ${runId}
+    ) d order by d.at, d.id`)
 }
 
 /** Who said yes and who said no to each of these approvals, in the order of time. */
