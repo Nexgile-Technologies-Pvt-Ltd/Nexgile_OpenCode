@@ -7,7 +7,7 @@ const keyOf = ({ settings, secret }: Client): string => createHash('sha256').upd
 
 export class Tokens {
   private readonly known = new Map<string, GivenTokens>()
-  private readonly asked = new Map<string, Promise<string>>()
+  private readonly asked = new Map<string, Promise<GivenTokens>>()
 
   constructor(
     private readonly fetch: Fetch,
@@ -15,10 +15,10 @@ export class Tokens {
   ) {}
 
   /** A token that holds. Calls at the same moment share one question. `refused`: this one was not accepted. */
-  of(client: Client, refused: string | null = null): Promise<string> {
+  of(client: Client, refused: string | null = null): Promise<Pick<GivenTokens, 'access' | 'scope'>> {
     const key = keyOf(client)
     const token = this.known.get(key)
-    if (token && token.access !== refused && this.now().getTime() < token.renewAt) return Promise.resolve(token.access)
+    if (token && token.access !== refused && this.now().getTime() < token.renewAt) return Promise.resolve(token)
     let asked = this.asked.get(key)
     if (!asked) {
       // it belongs to nobody alone: a call that is canceled takes it from no other
@@ -26,7 +26,7 @@ export class Tokens {
         .then((fresh) => {
           this.forgetEnded()
           this.known.set(key, fresh)
-          return fresh.access
+          return fresh
         })
         .finally(() => this.asked.delete(key))
       asked.catch(() => {})

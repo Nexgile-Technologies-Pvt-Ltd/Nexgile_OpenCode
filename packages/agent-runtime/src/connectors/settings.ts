@@ -1,6 +1,5 @@
 /** What the settings of connections have in common: the address of a system, and what a person reads who has to repair them. */
 import { z } from 'zod'
-import type { Json, JsonObject } from '../contracts/index.ts'
 import { isHeaderValue } from './access.ts'
 
 const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/
@@ -34,13 +33,8 @@ export type TokenServiceSettings = z.infer<typeof TokenServiceSchema>
 export const PersonSignInSchema = TokenServiceSchema.extend({
   authorize_url: addressSchema('https://login.example.com/oauth2/authorize').describe('The page on which a person agrees.'),
 })
-export type PersonSignIn = z.infer<typeof PersonSignInSchema>
-
-/** Where the settings say this, or null: everybody uses one account, or none. */
-export function personSignInOf({ sign_in }: { sign_in?: unknown }): PersonSignIn | null {
-  const found = PersonSignInSchema.safeParse((sign_in as { person?: unknown } | null | undefined)?.person)
-  return found.success ? found.data : null
-}
+/** `extra`: more for the address of the page, which only the catalogue of ready connections names. */
+export type PersonSignIn = z.infer<typeof PersonSignInSchema> & { extra?: Readonly<Record<string, string>> }
 
 /** Every address in what a connection says about its sign-in, with its place. */
 export function signInAddresses(signIn: unknown): Array<[string[], string]> {
@@ -48,16 +42,6 @@ export function signInAddresses(signIn: unknown): Array<[string[], string]> {
   return Object.entries(signIn).flatMap(([way, given]) =>
     typeof given === 'object' && given !== null ? Object.entries(given as Record<string, unknown>).flatMap(([name, value]) => (name.endsWith('_url') && typeof value === 'string' ? [[['sign_in', way, name], value] as [string[], string]] : [])) : [],
   )
-}
-
-/** The same connection to another copy of the system. A service for access tokens that is a part of the system is there too. */
-export function settingsAt(settings: JsonObject, url: string): JsonObject {
-  const { url: before, sign_in: signIn } = settings
-  if (typeof before !== 'string' || typeof signIn !== 'object' || signIn === null || Array.isArray(signIn)) return { ...settings, url }
-  const [from, to] = [before, url].map((one) => one.replace(/\/+$/, '')) as [string, string]
-  const moved = ([name, value]: [string, Json]): [string, Json] => [name, name.endsWith('_url') && typeof value === 'string' && value.startsWith(`${from}/`) ? to + value.slice(from.length) : value]
-  const ways = Object.entries(signIn).map(([way, given]): [string, Json] => [way, typeof given === 'object' && given !== null && !Array.isArray(given) ? Object.fromEntries(Object.entries(given).map(moved)) : given])
-  return { ...settings, url, sign_in: Object.fromEntries(ways) }
 }
 
 function addressProblem(value: string, example: string): string | null {

@@ -20,7 +20,8 @@ import {
 } from '../../store/index.ts'
 import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY, whyNoSettings } from '../failure.ts'
 import { Gate } from '../http/gate.ts'
-import { type PersonSignIn, personSignInOf } from '../settings.ts'
+import type { PersonSignIn } from '../settings.ts'
+import { addressOf, personSignInOf } from '../sign-in.ts'
 import { askForTokens, type GivenTokens, lifeOf, TokenRefused } from '../token-service.ts'
 
 /** So long a run waits for a person, who is reminded once in the middle of it. */
@@ -119,9 +120,9 @@ export class PersonAccess {
   async begin(areaId: string, connection: string, { state, challenge }: { state: string; challenge: string }): Promise<string | null> {
     const found = await this.deps.store.inArea(areaId, (tx) => findIn(tx, connection), 'person_access.begin')
     if (!found) return null
-    const { authorize_url, client_id, scope, audience } = found.signIn
+    const { authorize_url, client_id, scope, audience, extra } = found.signIn
     const url = new URL(authorize_url)
-    const asks = { response_type: 'code', client_id, redirect_uri: this.deps.redirectUri, scope, audience, state, code_challenge: challenge, code_challenge_method: 'S256' }
+    const asks = { ...extra, response_type: 'code', client_id, redirect_uri: this.deps.redirectUri, scope, audience, state, code_challenge: challenge, code_challenge_method: 'S256' }
     for (const [name, value] of Object.entries(asks)) if (value !== undefined) url.searchParams.set(name, value)
     return url.href
   }
@@ -366,4 +367,4 @@ async function findIn(tx: AreaTx, connection: string): Promise<Found | null> {
   return row && signIn && { row, signIn }
 }
 
-const fingerprint = ({ row, signIn }: Found): string => createHash('sha256').update(JSON.stringify([row.kind, row.settings.url ?? null, signIn.token_url, signIn.client_id])).digest('hex')
+const fingerprint = ({ row, signIn }: Found): string => createHash('sha256').update(JSON.stringify([row.kind, addressOf(row.settings), signIn.token_url, signIn.client_id])).digest('hex')

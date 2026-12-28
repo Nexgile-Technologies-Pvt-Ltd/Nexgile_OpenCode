@@ -5,11 +5,12 @@
 import type { ToolConnector } from '../contracts/index.ts'
 import { confirmedToolDigests, getConnection, getPersonInArea, type ConnectionRow, type Store } from '../store/index.ts'
 import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFile, type HttpConnector, isBelow } from './http/index.ts'
+import { type AppConnector, createAppConnector } from './app/index.ts'
 import type { PersonAccess } from './person/index.ts'
 import { createMcpConnector, type McpConnector, type McpConnectorOptions } from './mcp/index.ts'
 import { createServiceNowConnector } from './servicenow/index.ts'
-import { personSignInOf, settingsAt } from './settings.ts'
 import { createSharePointConnector } from './sharepoint/index.ts'
+import { personSignInOf, settingsAt } from './sign-in.ts'
 import { createSqlConnector, type SqlConnector } from './sql/index.ts'
 
 export interface ConnectorsParts {
@@ -39,6 +40,8 @@ export interface Connectors {
   inspectDatabase: SqlConnector['inspect']
   /** For the page of a connection: whether it works, question by question. It tries to write, which has to be refused. */
   testDatabase: SqlConnector['test']
+  /** For the page of a ready connection: whose account it has, and which rights are missing. It changes nothing. */
+  accountOf: AppConnector['account']
   /** For the watch: all tools that a server offers now. */
   lookAtTools: McpConnector['look']
   /** For the watch: what a database says about the tables, columns and queries that entries rest on. */
@@ -54,7 +57,7 @@ export interface Connectors {
   close(): Promise<void>
 }
 
-export { personSignInOf, settingsAt } from './settings.ts'
+export { personSignInOf, settingsAt } from './sign-in.ts'
 export { databaseForms, type DatabaseForm, type FormField } from './sql/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
@@ -74,7 +77,7 @@ export function connectorsOf({ store, secretOf, people, toolChanged, fetch, docu
     addressOf: async (areaId, person) => (await store.inArea(areaId, (tx) => getPersonInArea(tx, person), 'connectors.person'))?.email ?? null,
     now,
   })
-  const connectionsOf = (kind: 'http' | 'mcp' | 'servicenow' | 'sharepoint') => async (areaId: string, name: string, forPerson: string | null) => {
+  const connectionsOf = (kind: 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'app') => async (areaId: string, name: string, forPerson: string | null) => {
     const row = await rowOf(areaId, name)
     if (row?.kind !== kind) return null
     const { settings } = row
@@ -97,7 +100,8 @@ export function connectorsOf({ store, secretOf, people, toolChanged, fetch, docu
     fetch,
     now,
   })
-  const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp], ['servicenow', servicenow], ['sharepoint', sharepoint]])
+  const app = createAppConnector({ connectionOf: connectionsOf('app'), fetch, now })
+  const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp], ['servicenow', servicenow], ['sharepoint', sharepoint], ['app', app]])
   return {
     async of(areaId, connection) {
       const row = await rowOf(areaId, connection)
@@ -105,6 +109,7 @@ export function connectorsOf({ store, secretOf, people, toolChanged, fetch, docu
     },
     inspectDatabase: sql.inspect,
     testDatabase: sql.test,
+    accountOf: app.account,
     lookAtTools: mcp.look,
     lookAtDatabase: sql.look,
     descriptionOf: http.description,

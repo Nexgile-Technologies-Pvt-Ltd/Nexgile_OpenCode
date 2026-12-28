@@ -3,11 +3,13 @@
  * key, its limits, its approval and its check with their expressions read and checked. It is made once for a release and kept,
  * because the content behind a digest never changes.
  */
+import { ALL_FACTS } from '@nexgile/agent-connectors/all'
+import { actionOf, appOf } from '@nexgile/agent-spec/apps'
 import type { CheckedExpression, CheckedTemplate, CheckedValue } from '@nexgile/agent-spec/expr'
 import { checkPlace, type Place, placesOfAction } from '@nexgile/agent-spec/places'
 import {
   type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, type Read, type SumLimit,
-  type ToolKind, toolOf, useOf, walkSteps,
+  isAppCall, type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
 import { createOwnDocuments, OWN_DOCUMENTS } from '../connectors/own-documents/index.ts'
 import type { Counts, JsonObject, ToolConnector, ToolRef } from '../contracts/index.ts'
@@ -20,7 +22,7 @@ interface Tool {
   /** The business object that it is about. */
   object: string | null
   input: ObjectData
-  connection: { name: string; kind: ConnectionKind; access: 'person' | 'itself' }
+  connection: { name: string; kind: ConnectionKind; access: 'person' | 'itself'; /** Of a ready connection: which system of the catalogue. */ app?: string }
   /** What the connector gets as `operation`. */
   operation: JsonObject
   /** Itself and what it rests on: each of them has to be approved and valid. */
@@ -58,6 +60,8 @@ export interface PreparedAction extends Tool {
   action: Action
   output: ObjectData | null
   key: CheckedTemplate[]
+  /** Whether the system gets the key, and so does the same work once. */
+  takesKey: boolean
   limits: PreparedLimit[]
   /** Null: the package needs none. */
   approval: { asks: NeededApproval; when: CheckedExpression | 'always' } | null
@@ -187,7 +191,7 @@ export class PreparedRelease {
   private connection(name: string): Tool['connection'] {
     const connection = own(this.pkg.connections?.connections ?? {}, name)
     if (!connection) throw new BrokenPackage(`There is no connection "${name}" in the package.`)
-    return { name, kind: connection.kind, access: connection.access }
+    return { name, kind: connection.kind, access: connection.access, ...(connection.app !== undefined && { app: connection.app }) }
   }
 
   private makeRead(id: string): PreparedRead | null {
@@ -203,7 +207,7 @@ export class PreparedRelease {
       use: useOf(read),
       connection: this.connection(read.connection),
       own: this.ownConnections.includes(read.connection) ? this.ownDocuments : null,
-      operation: read.call as Read['call'] & JsonObject,
+      operation: operationFor(this.connection(read.connection), read.call as Read['call'] & JsonObject),
       entries: [this.entry('read', id, read), ...(read.object === undefined ? [] : [this.entry('object', read.object, own(this.pkg.objects, read.object))])],
     }
   }
@@ -230,14 +234,24 @@ export class PreparedRelease {
       output: action.output ?? null,
       connection: this.connection(action.connection),
       // where the key goes is a part of how the system is called, and the connector puts it there
-      operation: { ...(action.call as JsonObject), key_sent_as: action.key_sent_as },
+      operation: { ...operationFor(this.connection(action.connection), action.call as JsonObject), key_sent_as: action.key_sent_as },
       entries: [this.entry('action', id, action), this.entry('object', action.object, own(this.pkg.objects, action.object)), this.entry('read', look.id, own(this.pkg.reads, look.id))],
       key: action.key.map((_, index) => at(`key.${index}`, 'template')),
+      takesKey: takesKey(action, this.connection(action.connection)),
       limits,
       approval: needsApproval(action.approval) ? { asks: action.approval, when: action.approval.when === 'always' ? 'always' : at('approval.when', 'expression') } : null,
       check: { read: look, with: action.check.with ? at('check.with', 'value') : null, expect: at('check.expect', 'expression'), times: action.check.times === undefined ? null : at('check.times', 'expression'), lateMs: late },
     }
   }
+}
+
+/** A ready connection has to hear which system the package means: two systems can have an action of the same name. */
+const operationFor = ({ app }: Tool['connection'], call: JsonObject): JsonObject => (app === undefined ? call : { ...call, app })
+
+/** The system can tell a repeat by our key. A function of a worker always gets it, and one attempt is one call of it. Of a ready connection the catalogue knows it. */
+function takesKey({ call, key_sent_as }: Action, { kind, app }: Tool['connection']): boolean {
+  if (kind === 'worker') return true
+  return kind === 'app' ? isAppCall(call) && actionOf(appOf(ALL_FACTS, app), call)?.takesKey === true : key_sent_as !== 'none'
 }
 
 /** Whether an answer of this shape can have a field with this name, however deep. */

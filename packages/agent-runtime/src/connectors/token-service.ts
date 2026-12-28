@@ -17,6 +17,8 @@ export interface GivenTokens {
   access: string
   /** With it, the next one is asked for. Null: the service gave none, or none that is new. */
   refresh: string | null
+  /** What the service says that the token may do. Null: it says nothing, and then it is what was asked for (RFC 6749, 5.1). */
+  scope?: string | null
   /** A token is renewed a while before its end. */
   renewAt: number
   endsAt: number
@@ -88,7 +90,7 @@ export async function askForTokens({ settings, secret, system }: Client, grant: 
     // whatever became of this question, the call itself has not left
     throw failure.kind === 'not_sent' ? failure : failed(failure.message, failure.mayPass)
   }
-  const { access_token, refresh_token, token_type, expires_in, error } = (typeof answer === 'object' && answer !== null ? answer : {}) as Record<string, unknown>
+  const { access_token, refresh_token, token_type, expires_in, scope, error } = (typeof answer === 'object' && answer !== null ? answer : {}) as Record<string, unknown>
   if (status !== 200 || typeof error === 'string') {
     const code = typeof error === 'string' && /^[a-z_]{1,60}$/.test(error) ? error : null
     if (code === 'temporarily_unavailable') throw failed(`${service} says that it cannot answer now (HTTP ${status}, ${code}).`, true)
@@ -100,7 +102,7 @@ export async function askForTokens({ settings, secret, system }: Client, grant: 
   if (typeof access_token !== 'string' || !isHeaderValue(access_token) || (token_type !== undefined && String(token_type).toLowerCase() !== 'bearer')) throw failed(`${service} gave an answer without an access token that can be used.`)
   // some services write the number as a text
   const seconds = Number(expires_in ?? USUAL_LIFE_S)
-  return { access: access_token, refresh: typeof refresh_token === 'string' && refresh_token !== '' ? refresh_token : null, ...lifeOf(Number.isFinite(seconds) ? Math.max(0, seconds) : USUAL_LIFE_S, at) }
+  return { access: access_token, refresh: typeof refresh_token === 'string' && refresh_token !== '' ? refresh_token : null, scope: typeof scope === 'string' ? scope : null, ...lifeOf(Number.isFinite(seconds) ? Math.max(0, seconds) : USUAL_LIFE_S, at) }
 }
 
 /** When a token that holds for so many seconds is renewed, and when it ends. */

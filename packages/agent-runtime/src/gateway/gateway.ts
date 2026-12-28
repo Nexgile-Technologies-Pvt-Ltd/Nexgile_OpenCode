@@ -914,7 +914,7 @@ export class Gateway implements ActionGateway {
     const limits = countedFor(p.request, tool).map(({ limit, agent }) => this.useOf(p, limit, values, agent))
     // Two models that are compared may each do the same work, and nobody else notices it
     const own = run.isTry ? [`try ${request.scope.caseId}`, ...key] : key
-    return { scope: request.scope, requestKey: request.requestKey, actionId: tool.id, key: own, input: value, keyIsSent: takesKey(tool), limits }
+    return { scope: request.scope, requestKey: request.requestKey, actionId: tool.id, key: own, input: value, keyIsSent: tool.takesKey, limits }
   }
 
   /** What a person sees of the key: as the true one, with signs in place of hidden values. */
@@ -1039,7 +1039,7 @@ export class Gateway implements ActionGateway {
     const known = new Map(connectionsOf(tool).map((name) => [name, accounts[name] ?? name]))
     const asking = (signal: AbortSignal): Asking => ({ scope, requestKey, accounts: known, onlyForTests: run.isTry, signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer) })
     const timeZone = release.workflow(run.workflowId)?.timeZone ?? run.timeZone
-    const callOf = (a: LedgerAttempt) => ({ input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: takesKey(tool) ? a.sentKey : null, expectVersion: version })
+    const callOf = (a: LedgerAttempt) => ({ input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: tool.takesKey ? a.sentKey : null, expectVersion: version })
     return {
       answerWithinMs: writeWithinMs(tool) + TO_WRITE_MS,
       call: (a, signal) => this.systems.write(asking(signal), tool, callOf(a)),
@@ -1232,9 +1232,6 @@ function wordsOf(changes: readonly Change[], searches: ReadonlyMap<string, strin
     ...(gone.length > 0 ? [`This is not there any more, or cannot be read any more: ${list(gone)}.`] : []),
   ].join(' ')
 }
-
-/** The system can tell a repeat by our key. A function of a worker always gets it, and one attempt is one call of it, however often it is asked for. */
-const takesKey = ({ action, connection }: PreparedAction): boolean => action.key_sent_as !== 'none' || connection.kind === 'worker'
 
 /** Where a tool goes: its own connection, and the one with which an action is looked at. */
 const connectionsOf = (tool: PreparedTool, access?: 'person'): string[] =>

@@ -42,3 +42,5 @@ export function difference({ method, path, query, headers, body }: Pick<MadeRequ
   const sent = bodyRead(body, headers['content-type'] ?? '')
   return same(sent ?? null, example.body ?? null) ? null : `What is sent is ${JSON.stringify(sent ?? null)}, and the example has ${JSON.stringify(example.body ?? null)}.`
 }
+
+export { withAt } from './change.ts'

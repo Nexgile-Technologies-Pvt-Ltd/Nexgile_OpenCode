@@ -5,12 +5,12 @@
 import { z } from 'zod'
 import { fillFromInput } from '@nexgile/agent-spec/expr'
 import { sentAs } from '@nexgile/agent-spec/places'
-import { HttpActionCallSchema, HttpReadCallSchema, KeySentAsSchema, pathFields } from '@nexgile/agent-spec/schema'
+import { HttpActionCallSchema, HttpReadCallSchema, KeyPlaceSchema, pathFields } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, ToolCall } from '../../contracts/index.ts'
 import { isHeaderValue } from '../access.ts'
 import { CallFailure } from '../failure.ts'
 
-const WriteOperationSchema = z.strictObject({ ...HttpActionCallSchema.shape, key_sent_as: KeySentAsSchema.optional() })
+const WriteOperationSchema = z.strictObject({ ...HttpActionCallSchema.shape, key_sent_as: KeyPlaceSchema.optional() })
 export type Operation = z.infer<typeof HttpReadCallSchema> | z.infer<typeof WriteOperationSchema>
 
 export function operationOf(way: 'read' | 'write', operation: JsonObject): Operation {
@@ -27,7 +27,6 @@ export interface HttpRequest {
 }
 
 type Bad = (message: string, code?: string) => CallFailure
-
 
 /** Without the sign-in, which is only known right before the call. */
 export function requestOf(way: 'read' | 'write', operation: Operation, { input, key, expectVersion }: Pick<ToolCall, 'input' | 'key' | 'expectVersion'>, base: string): HttpRequest {
@@ -118,7 +117,7 @@ function written(body: Json, headers: Headers, bad: Bad): string {
 }
 
 /** The last look before a request leaves: it goes to the system of the settings and nowhere else, whatever was put into it. */
-function checked(url: string, base: string): string {
+export function checked(url: string, base: string): string {
   const [made, own] = [new URL(url), new URL(base)]
   const before = own.pathname.replace(/\/+$/, '')
   if (made.origin !== own.origin || made.username !== '' || made.password !== '' || made.hash !== '' || !made.pathname.startsWith(`${before}/`)) throw new TypeError('The request would leave the address of the connection.')

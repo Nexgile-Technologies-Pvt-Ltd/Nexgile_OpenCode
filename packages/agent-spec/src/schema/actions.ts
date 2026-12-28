@@ -92,8 +92,12 @@ export const CheckSchema = z
   .meta({ id: 'Check' })
 export type Check = z.infer<typeof CheckSchema>
 
+const NO_KEY = z.literal('none')
+const KEY_PLACES = [z.strictObject({ header: HeaderNameSchema.describe('A header of the request.') }), z.strictObject({ field: z.string().min(1).max(200).describe('A field of what is sent.') })] as const
+/** For a request that the package writes itself: every way but `connection`. */
+export const KeyPlaceSchema = z.union([NO_KEY, ...KEY_PLACES])
 export const KeySentAsSchema = z
-  .union([z.literal('none'), z.literal('connection'), z.strictObject({ header: HeaderNameSchema.describe('A header of the request.') }), z.strictObject({ field: z.string().min(1).max(200).describe('A field of what is sent.') })], {
+  .union([NO_KEY, z.literal('connection'), ...KEY_PLACES], {
     error: 'Say how the system gets the key: { header: Idempotency-Key }, { field: correlation_id }, connection for a ready connection (kind "app"), or none. With "none" a lost answer is never repeated by the program.',
   })
   .describe('How the system gets the key, so that it can tell a repeat from a new order. With "none" nothing is repeated by the program. "connection": a ready connection (kind "app") knows how its system gets the key, and whether it takes one.')
