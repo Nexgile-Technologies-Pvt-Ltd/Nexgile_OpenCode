@@ -2,10 +2,10 @@
 
 An organisation's owners and admins can add the company's AI keys once and share them with the organisation's cloud
 workspaces, and set the rules every cloud workspace follows: which models may be used, which MCP servers may start,
-the permissions new sessions start with, and whether members may add their own AI connections. This page is for
-those admins, and for whoever runs the platform. The issue is WEB-17 (#459); a workspace's own connections are
-[ai-connections.md](ai-connections.md) (WEB-06), and which providers work in the cloud is
-[`docs/cloud-providers.md`](../cloud-providers.md) (RUN-11).
+the permissions new sessions start with, whether anything may run with Bypass permissions, and whether members may add
+their own AI connections. This page is for those admins, and for whoever runs the platform. The issue is WEB-17 (#459);
+a workspace's own connections are [ai-connections.md](ai-connections.md) (WEB-06), and which providers work in the cloud
+is [`docs/cloud-providers.md`](../cloud-providers.md) (RUN-11).
 
 ## Who can do what
 
@@ -68,10 +68,11 @@ their next call. When it was the policy's default connection, the default is cle
 | Allowed models | not managed, or up to 100 globs (`*` any characters) of up to 200 characters; empty: none | the model pickers list only matching models; the engine refuses others |
 | Allowed MCP servers | not managed, or up to 100 globs on the server's name, `url:` or `command:`; empty: none | the engine starts only matching servers |
 | Default permissions | not managed, or one of the engine's permission levels (`safe`, `ask`, `accept-edits`, `guarded`, `allow-all`) | new sessions start with them; a person may choose another level in a chat, and the small chats behind **Add Source** and the other **Add** and **Edit** buttons of the settings start with Bypass permissions, as they are there to make that one change. The steps of a task or a workflow run with nobody at hand to answer, so they start with Bypass permissions too, unless **Permissions** in the task's form (`defaults.permissionMode` in its `task.yaml`) says otherwise |
+| Sessions may run with Bypass permissions | yes (default) or no | with no, nobody can choose the level, and whatever asks for it (an open or saved chat, a project, a task, an automation, the small chats and the steps above) runs in Auto, where a reviewer model checks each action that reaches outside the session's folders. Where nobody is at hand to answer, what the reviewer blocks is refused and the agent looks for another way. The default permissions cannot be Bypass permissions then |
 | Members may add their own AI connections | yes (default) or no | with no, nobody adds a connection in a workspace (set up, save of a new one, duplicate: "Your organisation only allows its shared AI connections."); the workspace's existing ones stay and can still be changed or deleted |
 | Default shared connection | none, or a shared connection's slug | a workspace whose default is unset, gone or a shared connection uses it; a workspace's own default stays |
 
-The first three reach a workspace as its managed settings (Settings > Enterprise), the way an organisation's policies
+The first four reach a workspace as its managed settings (Settings > Enterprise), the way an organisation's policies
 reach a desktop computer. A list given twice keeps one of each entry.
 
 **The list of MCP servers is about the servers people add.** The agent in Specs (**Ask the agent**, and the agent jobs
@@ -141,7 +142,8 @@ without the ends of the keys.
   limit's words.
 - **Policies**: each allowed list is off (not managed) or a list, one glob a line, with how many entries it holds and
   a warning when it is empty (nothing allowed); "Test a model id" says whether the allowed-models list lets a model id
-  through (`isModelAllowed`, as the engine checks it). Then the default permissions, "Members may add their own AI
+  through (`isModelAllowed`, as the engine checks it). Then the default permissions, "Sessions may run with
+  Bypass permissions" (turned off, a default of Bypass permissions becomes Auto), "Members may add their own AI
   connections in their workspaces" and the default shared connection. Save says the change applies to running
   workspaces within a minute. While nobody has saved the policies yet and nothing was changed, the button says **Keep the
   defaults**: pressing it says that somebody looked at them, which finishes that step of the [setup](setup.md).
@@ -311,7 +313,7 @@ The settings of platform-api (none of them in the repository; [secrets-and-keys.
 | `PUT /api/v1/orgs/:orgId/ai-connections/:connectionId/key` | `secret.org.manage` | `{ apiKey }` |
 | `DELETE /api/v1/orgs/:orgId/ai-connections/:connectionId` | `secret.org.manage` | 204 |
 | `GET /api/v1/orgs/:orgId/ai-policy` | `org.read` | `{ policy }`, version 0 and `updatedAt: null` before the first save |
-| `PUT /api/v1/orgs/:orgId/ai-policy` | `org.update` | `{ expectedVersion, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections, defaultConnectionSlug }`, all of them (`null`: not managed) |
+| `PUT /api/v1/orgs/:orgId/ai-policy` | `org.update` | `{ expectedVersion, allowedModels, allowedMcpServers, defaultPermissionMode, allowBypassPermissions, allowWorkspaceConnections, defaultConnectionSlug }`, all of them (`null`: not managed) but `allowBypassPermissions`, which stays as it is when it is left out. `allow-all` as the default while `allowBypassPermissions` is `false` answers 400 |
 | `GET /api/v1/orgs/:orgId/agent-limits` | `org.update` | `{ agentLimits: { own, defaults, min, max, today, version, updatedAt } }`; `own` has null where the standard holds |
 | `PUT /api/v1/orgs/:orgId/agent-limits` | `org.update` | `{ expectedVersion, own }`, all seven numbers (`null`: the standard); one out of bounds is 400 `validation_failed` at `body.own.<name>` |
 

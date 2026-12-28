@@ -34,6 +34,7 @@ import {
   connectionFormOf,
   connectionProblems,
   createBody,
+  defaultPermissionModes,
   emptyConnectionForm,
   keyHint,
   LAST_ERROR_KEYS,
@@ -51,6 +52,7 @@ import {
   reloadedPolicyForm,
   slugFromName,
   updateBody,
+  withBypassPermissions,
   withPreset,
   workspaceSlugOf,
   type ConnectionForm,
@@ -95,7 +97,7 @@ function stored(change: Partial<AiConnection> = {}): AiConnection {
 }
 
 function policy(change: Partial<AiPolicy> = {}): AiPolicy {
-  return { allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowWorkspaceConnections: true, defaultConnectionSlug: null, version: 0, updatedAt: null, ...change }
+  return { allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowBypassPermissions: true, allowWorkspaceConnections: true, defaultConnectionSlug: null, version: 0, updatedAt: null, ...change }
 }
 
 describe('the page and who may change it', () => {
@@ -374,13 +376,13 @@ describe("what the models of the organisation's own server can do and cost (#117
 describe('the policy form', () => {
   test('off is not managed (null), on with an empty list allows nothing ([])', () => {
     const f = policyFormOf(policy())
-    expect(policyBody(f, 0)).toEqual({ expectedVersion: 0, allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowWorkspaceConnections: true, defaultConnectionSlug: null })
+    expect(policyBody(f, 0)).toEqual({ expectedVersion: 0, allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowBypassPermissions: true, allowWorkspaceConnections: true, defaultConnectionSlug: null })
     expect(policyBody({ ...f, limitModels: true, models: '' }, 0).allowedModels).toEqual([])
     expect(policyBody({ ...f, limitMcpServers: true, mcpServers: 'url:https://mcp.example.com/*\n' }, 4).allowedMcpServers).toEqual(['url:https://mcp.example.com/*'])
-    const stored = policy({ allowedModels: ['gpt-4.1*'], defaultPermissionMode: 'ask', allowWorkspaceConnections: false, defaultConnectionSlug: 'acme-openai', version: 4 })
+    const stored = policy({ allowedModels: ['gpt-4.1*'], defaultPermissionMode: 'ask', allowBypassPermissions: false, allowWorkspaceConnections: false, defaultConnectionSlug: 'acme-openai', version: 4 })
     const round = policyFormOf(stored)
-    expect(round).toEqual({ limitModels: true, models: 'gpt-4.1*', limitMcpServers: false, mcpServers: '', permissionMode: 'ask', allowWorkspaceConnections: false, defaultConnectionSlug: 'acme-openai' })
-    expect(policyBody(round, stored.version)).toMatchObject({ expectedVersion: 4, allowedModels: ['gpt-4.1*'], defaultPermissionMode: 'ask', allowWorkspaceConnections: false, defaultConnectionSlug: 'acme-openai' })
+    expect(round).toEqual({ limitModels: true, models: 'gpt-4.1*', limitMcpServers: false, mcpServers: '', permissionMode: 'ask', allowBypassPermissions: false, allowWorkspaceConnections: false, defaultConnectionSlug: 'acme-openai' })
+    expect(policyBody(round, stored.version)).toMatchObject({ expectedVersion: 4, allowedModels: ['gpt-4.1*'], defaultPermissionMode: 'ask', allowBypassPermissions: false, allowWorkspaceConnections: false, defaultConnectionSlug: 'acme-openai' })
   })
 
   test('Save is offered only after a change', () => {
@@ -390,6 +392,7 @@ describe('the policy form', () => {
     expect(policyChanged({ ...policyFormOf(stored), models: 'gpt-4.1*\nclaude-*' }, stored)).toBe(true)
     expect(policyChanged({ ...policyFormOf(stored), limitModels: false }, stored)).toBe(true)
     expect(policyChanged({ ...policyFormOf(stored), allowWorkspaceConnections: false }, stored)).toBe(true)
+    expect(policyChanged({ ...policyFormOf(stored), allowBypassPermissions: false }, stored)).toBe(true)
   })
 
   test('Reload after somebody else saved first shows their change and keeps the edits, in a list the changes of both', () => {
@@ -402,12 +405,30 @@ describe('the policy form', () => {
       allowedModels: ['gpt-4.1*', 'claude-*', 'mistral-*'],
       allowedMcpServers: ['docs'],
       defaultPermissionMode: 'ask',
+      allowBypassPermissions: true,
       allowWorkspaceConnections: true,
       defaultConnectionSlug: 'acme-openai',
     })
     expect(reloadedPolicyForm(policyFormOf(before), before, theirs)).toEqual(policyFormOf(theirs))
     // they switched the list off that this person left alone
     expect(policyBody(reloadedPolicyForm({ ...policyFormOf(before), permissionMode: 'safe' }, before, policy({ version: 2 })), 2)).toMatchObject({ allowedModels: null, defaultPermissionMode: 'safe' })
+  })
+
+  test('Bypass permissions turned off is no default either: Auto takes its place, and the select no longer has it', () => {
+    const f = { ...policyFormOf(policy()), permissionMode: 'allow-all' as const }
+    expect(defaultPermissionModes(f)).toEqual(['safe', 'ask', 'accept-edits', 'guarded', 'allow-all'])
+    const off = { ...f, ...withBypassPermissions(f, false) }
+    expect([off.allowBypassPermissions, off.permissionMode]).toEqual([false, 'guarded'])
+    expect(defaultPermissionModes(off)).toEqual(['safe', 'ask', 'accept-edits', 'guarded'])
+    expect(policyProblems(off, [])).toEqual({})
+    // Any other default stays, and turning it on again changes nothing else
+    expect(withBypassPermissions({ ...f, permissionMode: 'ask' }, false)).toEqual({ allowBypassPermissions: false })
+    expect(withBypassPermissions(off, true)).toEqual({ allowBypassPermissions: true })
+    // One admin made it the default while the other turned it off: the form names the problem and still shows the level
+    const before = policy({ version: 1 })
+    const merged = reloadedPolicyForm({ ...policyFormOf(before), allowBypassPermissions: false }, before, policy({ defaultPermissionMode: 'allow-all', version: 2 }))
+    expect(policyProblems(merged, []).defaultPermissionMode?.key).toBe('web.settings.ai.permissionModeForbidden')
+    expect(defaultPermissionModes(merged)).toContain('allow-all')
   })
 
   test('the default shared connection must be one of the organisation\'s', () => {

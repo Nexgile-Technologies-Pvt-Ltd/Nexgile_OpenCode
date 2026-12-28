@@ -11,10 +11,10 @@
  *   `deleteLlmCredentials`; never `deleteLlmProfile`, which hands a deleted profile's key to a profile sharing its
  *   sign-in. The organisation's default connection becomes the workspace's when the workspace has none of its own: no
  *   default, one that no longer exists, or an `org-` one (read before any change).
- * - **Policy.** `{ allowedModels, allowedMcpServers, defaultPermissionMode }` (the managed ones only) go to the policy
- *   file, mode 0600 (`/run/nexgile/managed-settings.json`, the runner's tmpfs, hidden from every sandbox and refused to
- *   the agents' file tools; `<config>/managed-settings.json` where `/run/nexgile` is not writable), which the engine
- *   reads through `NEXGILE_MANAGED_SETTINGS_FILE`; then `refreshManagedSettings()`, so `managedSettings:changed`
+ * - **Policy.** `{ allowedModels, allowedMcpServers, defaultPermissionMode, allowBypassPermissions }` (the managed ones
+ *   only) go to the policy file, mode 0600 (`/run/nexgile/managed-settings.json`, the runner's tmpfs, hidden from every
+ *   sandbox and refused to the agents' file tools; `<config>/managed-settings.json` where `/run/nexgile` is not
+ *   writable), which the engine reads through `NEXGILE_MANAGED_SETTINGS_FILE`; then `refreshManagedSettings()`, so `managedSettings:changed`
  *   reaches open tabs at once. `allowWorkspaceConnections` and the `org-` slugs answer RUN-11's
  *   `cloud-workspace:get-provider-policy` and drive the channel guard (`channels.ts`).
  * - **Kept.** What was applied (version and policy, never a key) is kept in `<config>/org-ai-settings.json`, so a
@@ -58,6 +58,7 @@ export interface ManagedPolicyFile {
   allowedModels?: string[]
   allowedMcpServers?: string[]
   defaultPermissionMode?: string
+  allowBypassPermissions?: false
 }
 
 /** What the runner keeps between starts (no key). */
@@ -150,6 +151,7 @@ export function managedPolicyFile(policy: RunnerAiPolicy): ManagedPolicyFile {
     ...(policy.allowedModels ? { allowedModels: [...policy.allowedModels] } : {}),
     ...(policy.allowedMcpServers ? { allowedMcpServers: [...policy.allowedMcpServers] } : {}),
     ...(policy.defaultPermissionMode ? { defaultPermissionMode: policy.defaultPermissionMode } : {}),
+    ...(policy.allowBypassPermissions === false ? { allowBypassPermissions: false } : {}),
   }
 }
 

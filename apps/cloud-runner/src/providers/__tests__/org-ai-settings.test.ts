@@ -137,6 +137,9 @@ describe('managedPolicyFile', () => {
   it('holds only the managed keys; an empty list stays a list (nothing allowed)', () => {
     expect(managedPolicyFile({ allowWorkspaceConnections: false, defaultConnectionSlug: 'org-a' })).toEqual({})
     expect(managedPolicyFile({ allowedModels: ['gpt-4.1*'], allowedMcpServers: [], defaultPermissionMode: 'safe', allowWorkspaceConnections: true })).toEqual({ allowedModels: ['gpt-4.1*'], allowedMcpServers: [], defaultPermissionMode: 'safe' })
+    // Bypass permissions: only that they are forbidden is a rule
+    expect(managedPolicyFile({ allowBypassPermissions: false, allowWorkspaceConnections: true })).toEqual({ allowBypassPermissions: false })
+    expect(managedPolicyFile({ allowBypassPermissions: true, allowWorkspaceConnections: true })).toEqual({})
   })
 
   it("is on the runner's tmpfs where it can be written, else beside the config", () => {

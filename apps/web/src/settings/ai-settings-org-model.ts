@@ -508,15 +508,25 @@ export interface PolicyForm {
   mcpServers: string
   /** '' : not managed. */
   permissionMode: AiPermissionMode | ''
+  /** Off: nothing runs with Bypass permissions, so it cannot be the default either. */
+  allowBypassPermissions: boolean
   allowWorkspaceConnections: boolean
   /** '' : none. */
   defaultConnectionSlug: string
 }
 
-export type PolicyField = 'allowedModels' | 'allowedMcpServers' | 'defaultConnectionSlug'
+export type PolicyField = 'allowedModels' | 'allowedMcpServers' | 'defaultPermissionMode' | 'defaultConnectionSlug'
 export type PolicyProblems = Partial<Record<PolicyField, FieldProblem>>
 
-export const PERMISSION_MODES: readonly AiPermissionMode[] = AI_PERMISSION_MODES
+/** The levels the default can be set to: Bypass permissions only while it may be used, or while it is what is set. */
+export function defaultPermissionModes(form: Pick<PolicyForm, 'permissionMode' | 'allowBypassPermissions'>): readonly AiPermissionMode[] {
+  return AI_PERMISSION_MODES.filter(mode => mode !== 'allow-all' || form.allowBypassPermissions || form.permissionMode === 'allow-all')
+}
+
+/** Turning Bypass permissions off takes it away as the default too: new sessions then start in Auto, what it becomes anyway. */
+export function withBypassPermissions(form: PolicyForm, allowed: boolean): Partial<PolicyForm> {
+  return { allowBypassPermissions: allowed, ...(!allowed && form.permissionMode === 'allow-all' ? { permissionMode: 'guarded' as const } : {}) }
+}
 
 export function policyFormOf(policy: AiPolicy): PolicyForm {
   return {
@@ -525,6 +535,7 @@ export function policyFormOf(policy: AiPolicy): PolicyForm {
     limitMcpServers: policy.allowedMcpServers !== null,
     mcpServers: linesText(policy.allowedMcpServers),
     permissionMode: policy.defaultPermissionMode ?? '',
+    allowBypassPermissions: policy.allowBypassPermissions,
     allowWorkspaceConnections: policy.allowWorkspaceConnections,
     defaultConnectionSlug: policy.defaultConnectionSlug ?? '',
   }
@@ -552,6 +563,10 @@ export function policyProblems(form: PolicyForm, connectionSlugs: readonly strin
     const problem = globListProblem(linesOf(form.mcpServers))
     if (problem) problems.allowedMcpServers = problem
   }
+  // Two people at once: one set it as the default, the other forbade it
+  if (!form.allowBypassPermissions && form.permissionMode === 'allow-all') {
+    problems.defaultPermissionMode = { key: 'web.settings.ai.permissionModeForbidden' }
+  }
   if (form.defaultConnectionSlug && !connectionSlugs.includes(form.defaultConnectionSlug)) {
     problems.defaultConnectionSlug = { key: 'web.settings.ai.defaultConnectionUnknown' }
   }
@@ -564,6 +579,7 @@ export function policyBody(form: PolicyForm, expectedVersion: number): PutAiPoli
     allowedModels: form.limitModels ? linesOf(form.models) : null,
     allowedMcpServers: form.limitMcpServers ? linesOf(form.mcpServers) : null,
     defaultPermissionMode: form.permissionMode || null,
+    allowBypassPermissions: form.allowBypassPermissions,
     allowWorkspaceConnections: form.allowWorkspaceConnections,
     defaultConnectionSlug: form.defaultConnectionSlug || null,
   }
@@ -576,6 +592,7 @@ export function policyChanged(form: PolicyForm, stored: AiPolicy): boolean {
     sameNullableList(body.allowedModels ?? null, stored.allowedModels)
     && sameNullableList(body.allowedMcpServers ?? null, stored.allowedMcpServers)
     && (body.defaultPermissionMode ?? null) === stored.defaultPermissionMode
+    && body.allowBypassPermissions === stored.allowBypassPermissions
     && body.allowWorkspaceConnections === stored.allowWorkspaceConnections
     && (body.defaultConnectionSlug ?? null) === stored.defaultConnectionSlug
   )

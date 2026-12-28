@@ -221,6 +221,8 @@ export const AiPolicy = z.strictObject({
   allowedMcpServers: AiPolicyList.nullable(),
   /** The permission mode new sessions start in; null: not managed. */
   defaultPermissionMode: z.enum(AI_PERMISSION_MODES).nullable(),
+  /** False: nothing in the workspaces runs with Bypass permissions (`allow-all`); what asks for it gets Auto (`guarded`). */
+  allowBypassPermissions: z.boolean(),
   /** Whether members may add their own AI connections in their workspaces. */
   allowWorkspaceConnections: z.boolean(),
   /** The shared connection a workspace without a default connection uses (its slug, without `org-`). */
@@ -236,6 +238,8 @@ export const PutAiPolicyBody = z.strictObject({
   allowedModels: AiPolicyList.nullable(),
   allowedMcpServers: AiPolicyList.nullable(),
   defaultPermissionMode: z.enum(AI_PERMISSION_MODES).nullable(),
+  /** Left out: it stays as it is (a client of before it existed does not undo it). */
+  allowBypassPermissions: z.boolean().optional(),
   allowWorkspaceConnections: z.boolean(),
   defaultConnectionSlug: AiConnectionSlug.nullable(),
 })

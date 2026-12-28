@@ -291,14 +291,24 @@ describe.skipIf(!platformModeRunnable)('organisation AI settings on a running ru
   step('a new key and policy arrive at the next heartbeat: managedSettings:changed is pushed, the old key leaves the store, a new chat uses the new key, another MCP server is refused', async () => {
     const owner = await connect(runner!, platform)
     const from = owner.events.length
+    // A chat that runs with Bypass permissions, which the new policy forbids
+    const bypass = (await owner.invoke<{ id: string }>('sessions:create', wsId, { workingDirectory: 'none', permissionMode: 'allow-all' })).id
+    const levelOf = async (id: string) => (await owner.invoke<{ permissionMode: string }>('sessions:getPermissionModeState', id)).permissionMode
+    expect(await levelOf(bypass)).toBe('allow-all')
     const at = performance.now()
-    platform.setAiSettings(settings(2, { connections: [connection({ apiKey: KEY_2 })], policy: { allowedModels: ['fake-*', 'gpt-4.1*'], allowedMcpServers: ['url:https://mcp.example.com/*'], defaultPermissionMode: 'ask', allowWorkspaceConnections: false, defaultConnectionSlug: SLUG } }))
+    platform.setAiSettings(settings(2, { connections: [connection({ apiKey: KEY_2 })], policy: { allowedModels: ['fake-*', 'gpt-4.1*'], allowedMcpServers: ['url:https://mcp.example.com/*'], defaultPermissionMode: 'ask', allowBypassPermissions: false, allowWorkspaceConnections: false, defaultConnectionSlug: SLUG } }))
     await until('version 2', async () => (await providerPolicy(owner)).aiSettingsVersion === 2)
     const ms = Math.round(performance.now() - at)
     console.log(`[web-17] a new key and policy applied ${ms} ms after the platform changed them (heartbeat every 1.5 s at this time scale; 30 s in production)`)
     expect(ms).toBeLessThan(10_000)
     const changed = await until('managedSettings:changed', () => owner.events.slice(from).find(e => e.channel === 'managedSettings:changed' && JSON.stringify(e.args).includes('gpt-4.1*')))
-    expect((changed.args?.[0] as { settings: Record<string, unknown> }).settings).toEqual({ allowedModels: ['fake-*', 'gpt-4.1*'], allowedMcpServers: ['url:https://mcp.example.com/*'], defaultPermissionMode: 'ask' })
+    expect((changed.args?.[0] as { settings: Record<string, unknown> }).settings).toEqual({ allowedModels: ['fake-*', 'gpt-4.1*'], allowedMcpServers: ['url:https://mcp.example.com/*'], defaultPermissionMode: 'ask', allowBypassPermissions: false })
+    // Bypass permissions: the open chat went on in Auto, a new one that asks for it gets Auto, and choosing it is refused
+    await until('the open chat in Auto', async () => (await levelOf(bypass)) === 'guarded')
+    const asked = (await owner.invoke<{ id: string }>('sessions:create', wsId, { workingDirectory: 'none', permissionMode: 'allow-all' })).id
+    expect(await levelOf(asked)).toBe('guarded')
+    expect(await refusal(owner.invoke('sessions:command', asked, { type: 'setPermissionMode', mode: 'allow-all' })))
+      .toMatchObject({ message: expect.stringContaining('Your organisation does not allow Bypass permissions') })
     // The engine's own check: an MCP server outside the list is not contacted. The source is marked tested on disk,
     // since only a tested one is ever reached.
     const other = await owner.invoke<{ slug: string }>('sources:create', wsId, { name: 'Other MCP', type: 'mcp', mcp: { transport: 'http', url: 'https://mcp.other.example.org/mcp', authType: 'none' } })

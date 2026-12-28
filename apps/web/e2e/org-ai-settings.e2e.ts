@@ -475,6 +475,7 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
     await expect(page.locator('[data-ai-policy="allowedModels"]')).toHaveText('gpt-4.1*')
     await expect(page.locator('[data-ai-policy="allowedMcpServers"]')).toHaveText('url:https://mcp.example.com/*')
     await expect(page.locator('[data-ai-policy="defaultPermissionMode"]')).toHaveText(en('mode.askToEdit'))
+    await expect(page.locator('[data-ai-policy="allowBypassPermissions"]')).toHaveText(en('web.settings.ai.yes'))
     await expect(page.locator('[data-ai-policy="allowWorkspaceConnections"]')).toHaveText(en('web.settings.ai.no'))
     await expect(page.locator('[data-ai-policy="defaultConnectionSlug"]')).toHaveText('Acme OpenAI')
     await expect(page.getByText(en('web.settings.ai.policiesReadOnly'))).toBeVisible()
@@ -513,6 +514,32 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
     } finally {
       await request.dispose()
     }
+  })
+
+  test('an admin forbids Bypass permissions: it is no default any more either, and the page says so after a reload; axe at 1280 and 390 px', async ({ page, org }) => {
+    test.setTimeout(120_000)
+    await openAiPage(page, org)
+    const level = page.locator('[data-ai-policy-field="defaultPermissionMode"]')
+    const bypass = page.locator('[data-ai-policy-field="allowBypassPermissions"]')
+    const levels = () => level.locator('option').allInnerTexts()
+    await expect(bypass).toBeChecked()
+    expect(await levels()).toContain(en('mode.execute'))
+    await level.selectOption('allow-all')
+
+    // Turned off: new sessions start in Auto instead, and the select no longer has the level
+    await bypass.uncheck()
+    await expect(level).toHaveValue('guarded')
+    expect(await levels()).not.toContain(en('mode.execute'))
+    await expect(page.getByText(en('web.settings.ai.allowBypassPermissionsHint'))).toBeVisible()
+    await axeAtBothWidths(page)
+    await policySave(page).click()
+    await expect(page.getByText(en('web.settings.ai.policySaved'))).toBeVisible()
+    await shot(page, 'policy-bypass-forbidden')
+    await page.reload()
+    await expect(bypass).not.toBeChecked()
+    await expect(level).toHaveValue('guarded')
+    const client = platformClient(page.request)
+    expect((await client.call('ai.policy.get', { params: { orgId: org.id } })).policy).toMatchObject({ version: 1, allowBypassPermissions: false, defaultPermissionMode: 'guarded' })
   })
 
   test('two admins save the policies at once: the second gets version_conflict with their edits kept, the stored policy is the first admin\'s, and Reload shows it', async ({ page, browser, org, addMember, consoleGuard }) => {
@@ -695,6 +722,9 @@ test.describe('in a running workspace (WEB-17)', () => {
     await send(page, 'Hello from the organisation connection')
     await expect(answer(page, reply)).toBeVisible({ timeout: 90_000 })
     expect(model.requests.length).toBeGreaterThan(0)
+    await page.getByRole('button', { name: /^Permissions:/ }).click()
+    await page.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
+    await expect(page.getByRole('button', { name: 'Permissions: Bypass permissions', exact: true })).toBeVisible()
 
     // The policies reach the workspace: its open Settings > Enterprise shows them. Measured on the page alone: a call
     // to the runner from the test would open a client, and a new client makes the runner beat at once.
@@ -706,6 +736,7 @@ test.describe('in a running workspace (WEB-17)', () => {
     await policyText(admin, 'allowedModels').fill('gpt-4.1*')
     await policyToggle(admin, 'allowedMcpServers').check()
     await policyText(admin, 'allowedMcpServers').fill('url:https://mcp.example.com/*')
+    await admin.locator('[data-ai-policy-field="allowBypassPermissions"]').uncheck()
     await policySave(admin).click()
     await expect(admin.getByText(en('web.settings.ai.policySaved'))).toBeVisible()
     const saved = Date.now()
@@ -718,7 +749,8 @@ test.describe('in a running workspace (WEB-17)', () => {
     // Settings > Enterprise: the values with the cloud's source text
     await expect(enterprise.getByTestId('managed-setting-allowedMcpServers')).toHaveText('url:https://mcp.example.com/*')
     // Each managed value says where it comes from: the organisation, never the runner's policy file
-    await expect(enterprise.getByText(en('cloud.enterprise.source'), { exact: true })).toHaveCount(2)
+    await expect(enterprise.getByTestId('managed-setting-allowBypassPermissions')).toHaveText(en('settings.enterprise.managed.bypassForbidden'))
+    await expect(enterprise.getByText(en('cloud.enterprise.source'), { exact: true })).toHaveCount(3)
     await expect(enterprise.getByText(/managed-settings\.json/)).toHaveCount(0)
     // The page names the organisation as the source, never the desktop's MDM or Group Policy
     await expect(enterprise.getByText(en('cloud.enterprise.managedDescription'), { exact: true })).toBeVisible()
@@ -727,6 +759,13 @@ test.describe('in a running workspace (WEB-17)', () => {
     await expectNoSeriousViolations(page)
     await page.keyboard.press('Escape')
     await expect(enterprise).toHaveCount(0)
+    // The open chat ran with Bypass permissions: it goes on in Auto, and the level is gone from its picker
+    await expect(page.getByRole('button', { name: 'Permissions: Auto', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: /^Permissions:/ }).click()
+    await expect(page.getByRole('option', { name: /^Auto(?![a-z])/ })).toBeVisible()
+    await expect(page.getByRole('option', { name: /^Bypass permissions(?![a-z])/ })).toHaveCount(0)
+    await shot(page, 'workspace-permissions-organisation')
+    await page.keyboard.press('Escape')
     const managed = await runnerCall(page, target, 'managedSettings:get')
     expect(managed.kind === 'result' ? (managed.result as { settings?: { allowedModels?: string[] } }).settings?.allowedModels : managed).toEqual(['gpt-4.1*'])
 

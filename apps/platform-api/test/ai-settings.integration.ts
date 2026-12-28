@@ -607,7 +607,7 @@ describe('the last error a workspace reported', () => {
 // ---- the policy ----
 
 describe('the policy', () => {
-  const unmanaged = { allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowWorkspaceConnections: true, defaultConnectionSlug: null }
+  const unmanaged = { allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowBypassPermissions: true, allowWorkspaceConnections: true, defaultConnectionSlug: null }
 
   test('before it is saved: nothing managed, workspace connections allowed, version 0', async () => {
     const o = await newOrg()
@@ -620,7 +620,7 @@ describe('the policy', () => {
   test('PUT saves it whole (admins and owners), repeats in a list once, records what changed; the same policy again changes nothing', async () => {
     const o = await newOrg()
     await created(o.owner, o.org.id, { slug: 'main' })
-    const put = { expectedVersion: 0, allowedModels: ['deepseek-*', 'deepseek-*', 'gpt-4.1'], allowedMcpServers: ['github', 'url:https://mcp.example.com/*'], defaultPermissionMode: 'ask', allowWorkspaceConnections: false, defaultConnectionSlug: 'main' }
+    const put = { expectedVersion: 0, allowedModels: ['deepseek-*', 'deepseek-*', 'gpt-4.1'], allowedMcpServers: ['github', 'url:https://mcp.example.com/*'], defaultPermissionMode: 'ask', allowBypassPermissions: false, allowWorkspaceConnections: false, defaultConnectionSlug: 'main' }
     const res = await app.call(o.admin, 'PUT', policyPath(o.org.id), put)
     expect([res.status, res.headers.get('cache-control')]).toEqual([200, 'no-store'])
     expect(res.body.policy).toEqual({ ...put, expectedVersion: undefined, allowedModels: ['deepseek-*', 'gpt-4.1'], version: 1, updatedAt: new Date(w.clock.now).toISOString() })
@@ -631,18 +631,20 @@ describe('the policy', () => {
     const rows = await auditOf(o.org.id, 'ai_policy.updated')
     expect(rows.map((r) => [r.actor_id, r.target_type, r.target_id, r.details])).toEqual([
       [o.admin.userId, 'organization', o.org.id, {
-        changed: ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_workspace_connections', 'default_connection_slug'],
+        changed: ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug'],
         allowed_models: ['deepseek-*', 'gpt-4.1'],
         allowed_mcp_servers: ['github', 'url:https://mcp.example.com/*'],
         default_permission_mode: 'ask',
+        allow_bypass_permissions: false,
         allow_workspace_connections: false,
         default_connection_slug: 'main',
       }],
       [o.owner.userId, 'organization', o.org.id, {
-        changed: ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_workspace_connections', 'default_connection_slug'],
+        changed: ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug'],
         allowed_models: null,
         allowed_mcp_servers: null,
         default_permission_mode: null,
+        allow_bypass_permissions: true,
         allow_workspace_connections: true,
         default_connection_slug: null,
       }],
@@ -663,6 +665,25 @@ describe('the policy', () => {
     expect((await app.call(o.owner, 'PUT', policyPath(o.org.id), { ...unmanaged, expectedVersion: 1, allowedModels: Array.from({ length: 101 }, (_, i) => `m${i}`) })).status).toBe(400)
     expect((await app.call(o.editor, 'PUT', policyPath(o.org.id), { ...unmanaged, expectedVersion: 1 })).status).toBe(403)
     expect((await app.call(o.owner, 'GET', policyPath(o.org.id))).body.policy.version).toBe(1)
+  })
+
+  test('Bypass permissions forbidden: never the default beside it, a client that does not know the switch keeps it, and a runner hears it', async () => {
+    const o = await newOrg()
+    const r = await runningWorkspace(o.org.id, o.owner)
+    const contradiction = ['body.defaultPermissionMode web.settings.ai.permissionModeForbidden']
+    const { allowBypassPermissions: _, ...older } = unmanaged
+    expect(issuesOf(await app.call(o.owner, 'PUT', policyPath(o.org.id), { ...unmanaged, expectedVersion: 0, allowBypassPermissions: false, defaultPermissionMode: 'allow-all' }))).toEqual([400, 'validation_failed', contradiction])
+    expect((await app.call(o.owner, 'PUT', policyPath(o.org.id), { ...unmanaged, expectedVersion: 0, defaultPermissionMode: 'allow-all' })).body.policy).toMatchObject({ defaultPermissionMode: 'allow-all', allowBypassPermissions: true, version: 1 })
+    expect((await rc('GET', 'ai-settings', r.session)).body.policy).toEqual({ defaultPermissionMode: 'allow-all', allowWorkspaceConnections: true })
+    const before = (await rc('POST', 'heartbeat', r.session, heartbeat())).body.aiSettingsVersion
+
+    expect((await app.call(o.admin, 'PUT', policyPath(o.org.id), { ...unmanaged, expectedVersion: 1, allowBypassPermissions: false, defaultPermissionMode: 'guarded' })).body.policy).toMatchObject({ allowBypassPermissions: false, version: 2 })
+    // The runner hears of it at its next heartbeat
+    expect((await rc('POST', 'heartbeat', r.session, heartbeat())).body.aiSettingsVersion).toBe(before + 1)
+    expect((await rc('GET', 'ai-settings', r.session)).body.policy).toEqual({ defaultPermissionMode: 'guarded', allowBypassPermissions: false, allowWorkspaceConnections: true })
+    // A client of before the switch existed: it stays off, and the level is refused as the default for it too
+    expect((await app.call(o.owner, 'PUT', policyPath(o.org.id), { ...older, expectedVersion: 2, allowedModels: ['gpt-4.1*'] })).body.policy).toMatchObject({ allowBypassPermissions: false, allowedModels: ['gpt-4.1*'], version: 3 })
+    expect(issuesOf(await app.call(o.owner, 'PUT', policyPath(o.org.id), { ...older, expectedVersion: 3, defaultPermissionMode: 'allow-all' }))).toEqual([400, 'validation_failed', contradiction])
   })
 
   test('deleting the default connection clears the default and raises the policy version', async () => {

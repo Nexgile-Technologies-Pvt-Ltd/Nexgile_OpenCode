@@ -90,6 +90,7 @@ interface PolicyRow {
   allowed_models: string[] | null
   allowed_mcp_servers: string[] | null
   default_permission_mode: AiPermissionMode | null
+  allow_bypass_permissions: boolean
   allow_workspace_connections: boolean
   default_connection_slug: string | null
   version: number
@@ -131,11 +132,12 @@ function connectionOf(r: ConnectionRow, workspaceIds: string[], showKey: boolean
 }
 
 function policyOf(r: PolicyRow | undefined): AiPolicy {
-  if (!r) return { allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowWorkspaceConnections: true, defaultConnectionSlug: null, version: 0, updatedAt: null }
+  if (!r) return { allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowBypassPermissions: true, allowWorkspaceConnections: true, defaultConnectionSlug: null, version: 0, updatedAt: null }
   return {
     allowedModels: r.allowed_models,
     allowedMcpServers: r.allowed_mcp_servers,
     defaultPermissionMode: r.default_permission_mode,
+    allowBypassPermissions: r.allow_bypass_permissions,
     allowWorkspaceConnections: r.allow_workspace_connections,
     defaultConnectionSlug: r.default_connection_slug,
     version: Number(r.version),
@@ -148,7 +150,14 @@ function policyOf(r: PolicyRow | undefined): AiPolicy {
  * switch of Nexgile's model makes such a row in an organisation that never saved a policy (ACC-5, `putHostedModel`).
  */
 function holdsNoPolicy(p: AiPolicy): boolean {
-  return p.allowedModels === null && p.allowedMcpServers === null && p.defaultPermissionMode === null && p.allowWorkspaceConnections && p.defaultConnectionSlug === null
+  return (
+    p.allowedModels === null &&
+    p.allowedMcpServers === null &&
+    p.defaultPermissionMode === null &&
+    p.allowBypassPermissions &&
+    p.allowWorkspaceConnections &&
+    p.defaultConnectionSlug === null
+  )
 }
 
 function versionConflict(currentVersion: number): ApiError {
@@ -164,7 +173,7 @@ const columns = (tx: OrgTx) =>
 /** The organisation's AI policy (the defaults before its first change), in the caller's transaction. */
 export async function readAiPolicy(tx: OrgTx): Promise<AiPolicy> {
   const rows = await tx.named('ai_settings.policy_get')<PolicyRow>`
-    select allowed_models, allowed_mcp_servers, default_permission_mode, allow_workspace_connections, default_connection_slug, version, updated_at
+    select allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, version, updated_at
     from org_ai_policies where org_id = ${tx.orgId}`
   return policyOf(rows[0])
 }
@@ -396,8 +405,13 @@ export class AiSettingsService {
       allowedModels: uniqueList(body.allowedModels),
       allowedMcpServers: uniqueList(body.allowedMcpServers),
       defaultPermissionMode: body.defaultPermissionMode,
+      allowBypassPermissions: body.allowBypassPermissions ?? current.allowBypassPermissions,
       allowWorkspaceConnections: body.allowWorkspaceConnections,
       defaultConnectionSlug: body.defaultConnectionSlug,
+    }
+    // New sessions cannot start with the level that nothing may run with
+    if (!next.allowBypassPermissions && next.defaultPermissionMode === 'allow-all') {
+      refuseIssues([{ path: 'body.defaultPermissionMode', message: 'web.settings.ai.permissionModeForbidden' }])
     }
     const sameList = (a: readonly string[] | null, b: readonly string[] | null) => (a === null || b === null ? a === b : a.length === b.length && a.every((v, i) => v === b[i]))
     const details: AuditDetailsOf<'ai_policy.updated'> = { changed: [] }
@@ -413,6 +427,10 @@ export class AiSettingsService {
       details.changed.push('default_permission_mode')
       details.default_permission_mode = next.defaultPermissionMode
     }
+    if (next.allowBypassPermissions !== current.allowBypassPermissions) {
+      details.changed.push('allow_bypass_permissions')
+      details.allow_bypass_permissions = next.allowBypassPermissions
+    }
     if (next.allowWorkspaceConnections !== current.allowWorkspaceConnections) {
       details.changed.push('allow_workspace_connections')
       details.allow_workspace_connections = next.allowWorkspaceConnections
@@ -425,15 +443,16 @@ export class AiSettingsService {
 
     const now = new Date(this.o.now())
     const [row] = await tx.named('ai_settings.policy_put')<PolicyRow>`
-      insert into org_ai_policies (org_id, allowed_models, allowed_mcp_servers, default_permission_mode, allow_workspace_connections, default_connection_slug,
-        version, updated_by, updated_at)
+      insert into org_ai_policies (org_id, allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections,
+        default_connection_slug, version, updated_by, updated_at)
       values (${tx.orgId}, ${textList(next.allowedModels)}::text[], ${textList(next.allowedMcpServers)}::text[], ${next.defaultPermissionMode},
-        ${next.allowWorkspaceConnections}, ${next.defaultConnectionSlug}, 1, ${actor.userId}, ${now})
+        ${next.allowBypassPermissions}, ${next.allowWorkspaceConnections}, ${next.defaultConnectionSlug}, 1, ${actor.userId}, ${now})
       on conflict (org_id) do update set allowed_models = excluded.allowed_models, allowed_mcp_servers = excluded.allowed_mcp_servers,
-        default_permission_mode = excluded.default_permission_mode, allow_workspace_connections = excluded.allow_workspace_connections,
-        default_connection_slug = excluded.default_connection_slug, version = org_ai_policies.version + 1, updated_by = excluded.updated_by,
+        default_permission_mode = excluded.default_permission_mode, allow_bypass_permissions = excluded.allow_bypass_permissions,
+        allow_workspace_connections = excluded.allow_workspace_connections, default_connection_slug = excluded.default_connection_slug, version = org_ai_policies.version + 1, updated_by = excluded.updated_by,
         updated_at = excluded.updated_at
-      returning allowed_models, allowed_mcp_servers, default_permission_mode, allow_workspace_connections, default_connection_slug, version, updated_at`
+      returning allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, version,
+        updated_at`
     await this.bump(tx, now)
     await this.audit(tx, actor, 'ai_policy.updated', { type: 'organization', id: tx.orgId }, details)
     return policyOf(row)
@@ -514,6 +533,7 @@ export class AiSettingsService {
       ...(p.allowedModels !== null ? { allowedModels: p.allowedModels } : {}),
       ...(p.allowedMcpServers !== null ? { allowedMcpServers: p.allowedMcpServers } : {}),
       ...(p.defaultPermissionMode !== null ? { defaultPermissionMode: p.defaultPermissionMode } : {}),
+      ...(p.allowBypassPermissions ? {} : { allowBypassPermissions: false }),
       allowWorkspaceConnections: p.allowWorkspaceConnections,
       ...(p.defaultConnectionSlug !== null && listed.has(p.defaultConnectionSlug) ? { defaultConnectionSlug: `${ORG_CONNECTION_SLUG_PREFIX}${p.defaultConnectionSlug}` } : {}),
     }

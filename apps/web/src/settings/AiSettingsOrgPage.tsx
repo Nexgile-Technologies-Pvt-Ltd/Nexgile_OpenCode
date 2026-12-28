@@ -57,12 +57,12 @@ import {
   aiPageControls,
   aiProblem,
   atConnectionLimit,
+  defaultPermissionModes,
   hasProblems,
   keyHint,
   linesOf,
   modelIdVerdict,
   orgPresetOptions,
-  PERMISSION_MODES,
   policyBody,
   policyChanged,
   policyFormOf,
@@ -70,8 +70,10 @@ import {
   policyProblems,
   presetLabel,
   PROVIDER_TYPE_KEYS,
+  withBypassPermissions,
   workspaceSlugOf,
   type AiProblem,
+  type PolicyField,
   type PolicyForm,
 } from './ai-settings-org-model'
 
@@ -384,6 +386,7 @@ function PolicyReadOnly({ policy, connections }: { policy: AiPolicy; connections
     ['allowedModels', t('web.settings.ai.allowedModels'), list(policy.allowedModels)],
     ['allowedMcpServers', t('web.settings.ai.allowedMcpServers'), list(policy.allowedMcpServers)],
     ['defaultPermissionMode', t('web.settings.ai.permissionMode'), policy.defaultPermissionMode ? t(PERMISSION_LEVEL_LABEL_KEYS[policy.defaultPermissionMode]) : t('web.settings.ai.notManaged')],
+    ['allowBypassPermissions', t('web.settings.ai.allowBypassPermissions'), policy.allowBypassPermissions ? t('web.settings.ai.yes') : t('web.settings.ai.no')],
     ['allowWorkspaceConnections', t('web.settings.ai.allowWorkspaceConnections'), policy.allowWorkspaceConnections ? t('web.settings.ai.yes') : t('web.settings.ai.no')],
     ['defaultConnectionSlug', t('web.settings.ai.defaultConnection'), connectionName(policy.defaultConnectionSlug, connections) ?? t('web.settings.ai.none')],
   ]
@@ -475,7 +478,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
     }
   }
 
-  const fieldProblem = (field: 'allowedModels' | 'allowedMcpServers' | 'defaultConnectionSlug') => {
+  const fieldProblem = (field: PolicyField) => {
     const local = touched ? problems[field] : undefined
     const found = local ?? problem?.fieldReasons?.[field]
     return found ? t(found.key, found.values) : null
@@ -555,14 +558,15 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
             value={form.permissionMode}
             disabled={busy}
             onChange={event => change({ permissionMode: event.target.value as PolicyForm['permissionMode'] })}
-            className={`${SELECT} ${INPUT} border-border`}
-            aria-describedby={`${id}-mode-hint`}
+            className={`${SELECT} ${INPUT} ${fieldProblem('defaultPermissionMode') ? 'border-destructive' : 'border-border'}`}
+            aria-describedby={`${id}-mode-hint${fieldProblem('defaultPermissionMode') ? ` ${id}-mode-error` : ''}`}
             data-ai-policy-field="defaultPermissionMode"
           >
             <option value="">{t('web.settings.ai.permissionModeNotSet')}</option>
-            {PERMISSION_MODES.map(mode => <option key={mode} value={mode}>{t(PERMISSION_LEVEL_LABEL_KEYS[mode])}</option>)}
+            {defaultPermissionModes(form).map(mode => <option key={mode} value={mode}>{t(PERMISSION_LEVEL_LABEL_KEYS[mode])}</option>)}
           </select>
           <p id={`${id}-mode-hint`} className="text-label-sm text-tertiary">{t('web.settings.ai.permissionModeHint')}</p>
+          {fieldProblem('defaultPermissionMode') && <p id={`${id}-mode-error`} className="text-label-sm text-destructive">{fieldProblem('defaultPermissionMode')}</p>}
         </div>
         <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-default`} className="text-label-sm font-medium">{t('web.settings.ai.defaultConnection')}</label>
@@ -582,6 +586,19 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
           <p id={`${id}-default-hint`} className="text-label-sm text-tertiary">{t('web.settings.ai.defaultConnectionHint')}</p>
           {fieldProblem('defaultConnectionSlug') && <p id={`${id}-default-error`} className="text-label-sm text-destructive">{fieldProblem('defaultConnectionSlug')}</p>}
         </div>
+      </div>
+      <div className="flex flex-col gap-2">
+        <label className="flex cursor-pointer items-center gap-3 text-label-sm font-medium">
+          <SettingsSwitch
+            checked={form.allowBypassPermissions}
+            disabled={busy}
+            aria-describedby={`${id}-bypass-hint`}
+            onChange={event => change(withBypassPermissions(form, event.target.checked))}
+            data-ai-policy-field="allowBypassPermissions"
+          />
+          {t('web.settings.ai.allowBypassPermissions')}
+        </label>
+        <p id={`${id}-bypass-hint`} className="text-label-sm text-tertiary">{t('web.settings.ai.allowBypassPermissionsHint')}</p>
       </div>
       <div className="flex flex-col gap-2">
         <label className="flex cursor-pointer items-center gap-3 text-label-sm font-medium">

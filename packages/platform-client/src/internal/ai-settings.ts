@@ -60,6 +60,8 @@ export const RunnerAiPolicy = z.object({
   allowedModels: z.array(AiPolicyGlob).max(AI_POLICY_LIST_MAX).optional(),
   allowedMcpServers: z.array(AiPolicyGlob).max(AI_POLICY_LIST_MAX).optional(),
   defaultPermissionMode: z.enum(AI_PERMISSION_MODES).optional(),
+  /** Sent only when it is false: nothing runs with Bypass permissions. */
+  allowBypassPermissions: z.boolean().optional(),
   allowWorkspaceConnections: z.boolean(),
   defaultConnectionSlug: OrgConnectionWorkspaceSlug.optional(),
 })

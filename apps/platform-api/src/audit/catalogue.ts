@@ -522,7 +522,7 @@ const AiSlug = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
 export const STUDIO_WRITERS_MAX = 100
 const AiGlobs = z.array(z.string().max(AI_POLICY_GLOB_MAX)).max(AI_POLICY_LIST_MAX).nullable()
 const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 'models', 'default_model', 'model_details', 'workspace_scope', 'workspaces'] as const
-const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_workspace_connections', 'default_connection_slug'] as const
+const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug'] as const
 
 /** ONT-6: an entry of a business map as a file of a package names it. */
 const MapEntryName = z.string().max(80).regex(/^(object|link|read|rule|action)\/.{1,64}$/)
@@ -5950,6 +5950,7 @@ export const AUDIT_ACTIONS = {
       allowed_models: AiGlobs.optional(),
       allowed_mcp_servers: AiGlobs.optional(),
       default_permission_mode: z.enum(AI_PERMISSION_MODES).nullable().optional(),
+      allow_bypass_permissions: z.boolean().optional(),
       allow_workspace_connections: z.boolean().optional(),
       default_connection_slug: AiSlug.nullable().optional(),
     }),

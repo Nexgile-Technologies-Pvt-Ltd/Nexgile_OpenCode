@@ -1310,8 +1310,8 @@ does, open chats on a changed connection get its new routing and re-resolve its 
 again once that is done (it can wait for a provider's own model list). A chat whose Pi process is already
 running keeps the key it started with until that process restarts; new chats use the new key at once.
 
-**Policies.** `allowedModels`, `allowedMcpServers` and `defaultPermissionMode` (only those the organisation manages)
-are written as JSON to `/run/nexgile/managed-settings.json` (mode 0600, the runner's tmpfs; the config folder's
+**Policies.** `allowedModels`, `allowedMcpServers`, `defaultPermissionMode` and `allowBypassPermissions` (only those the
+organisation manages; the last one only when it is `false`) are written as JSON to `/run/nexgile/managed-settings.json` (mode 0600, the runner's tmpfs; the config folder's
 `managed-settings.json` where `/run/nexgile` is not writable, a development runner), and `NEXGILE_MANAGED_SETTINGS_FILE`
 points the engine at it before the engine loads, so it is the engine's only managed source (the image has no
 `/etc/nexgile/managed-settings.json`, RUN-02; a different value set from outside is replaced, with

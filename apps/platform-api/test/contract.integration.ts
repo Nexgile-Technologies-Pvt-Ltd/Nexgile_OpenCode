@@ -404,7 +404,7 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const o = await newOrg('ai-policy')
     return o.c.call('ai.policy.put', {
       params: { orgId: o.orgId },
-      body: { expectedVersion: 0, allowedModels: ['gpt-4.1*'], allowedMcpServers: ['url:https://mcp.example.com/*'], defaultPermissionMode: 'ask', allowWorkspaceConnections: false, defaultConnectionSlug: null },
+      body: { expectedVersion: 0, allowedModels: ['gpt-4.1*'], allowedMcpServers: ['url:https://mcp.example.com/*'], defaultPermissionMode: 'ask', allowBypassPermissions: false, allowWorkspaceConnections: false, defaultConnectionSlug: null },
     })
   },
   // ACC-5: whether Nexgile's own model is offered (here not: the process has no platform key).
