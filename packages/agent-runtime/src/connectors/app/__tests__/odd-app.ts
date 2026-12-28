@@ -9,6 +9,10 @@ const both = (text: string) => ({ en: text, de: text })
 const words = { en: [], de: [] }
 const docs = 'https://docs.odd.example.test/api'
 const text = { type: 'string' } as const
+/** People choose fields by their titles. Here each field is called like its name. */
+const named = (data: any): any => (data.items ? { ...data, items: named(data.items) } : { ...data, properties: Object.fromEntries(Object.entries<object>(data.properties).map(([name, field]) => [name, { ...field, title: name }])) })
+const withTitles = <T extends { input: object; output: object }>(one: T): T => ({ ...one, input: named(one.input), output: named(one.output) })
+const allWithTitles = <T extends { input: object; output: object }>(all: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(all).map(([name, one]) => [name, withTitles(one)]))
 const entry = { type: 'object', properties: { id: text, name: text, note: text, amount: { type: 'string', format: 'decimal', sent_as: 'number' }, state: { type: 'string', enum: ['open', 'closed'] } }, required: ['id'] } as const
 const list = { type: 'array', items: entry } as const
 const about = (title: string) => ({ version: '1', title: both(title), words, docs })
@@ -41,7 +45,7 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
   },
   rights_page: 'https://admin.odd.example.test/rights',
   account: { request: { method: 'GET', path: '/me' }, name: 'user.name', id: 'user.id' },
-  actions: {
+  actions: allWithTitles({
     'pages-by-link': { ...reads('Find by a link'), input: search, output: list, codes, request: { method: 'GET', path: '/by-link', query: { q: '${input.text}' } }, answer: { list: 'value', next: { link: ['@odd.next'] }, size: { as: '$top', most: 50 }, fields: { note: 'inner.note' } } },
     'pages-by-header': { ...reads('Find by a header'), input: search, output: list, request: { method: 'GET', path: '/by-header' + '/{text}' }, answer: { next: { link_header: true } } },
     'pages-by-number': { ...reads('Find by a number'), input: search, output: list, request: { method: 'GET', path: '/by-number', query: { q: '${input.text}' } }, answer: { list: 'items', next: { page: 'page', first: 1 }, size: { as: 'per_page', most: 5 } } },
@@ -75,8 +79,8 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
       request: { method: 'PUT', path: '/notes', as: 'text', headers: { 'X-Mark': '${run.attempt}' }, body: '${input.text}' }, look: { request: { method: 'GET', path: '/notes/found', query: { mark: '${run.attempt}' } }, answer: { value: 'note' } },
     },
     'add-file': { ...changes('Add a file'), repeat: 'key', input: { type: 'object', properties: { name: text, text }, required: ['name', 'text'] }, output: { type: 'object', properties: { id: text }, required: ['id'] }, code: 'add-file', answer: { fields: { id: 'file.id' } } },
-  },
-  starts: {
+  }),
+  starts: allWithTitles({
     'record-changed': {
       ...about('A record was changed'), right: 'records.read', input: { type: 'object', properties: { state: { type: 'string', enum: ['open', 'closed'] } } }, output: { type: 'object', properties: { ...entry.properties, changedAt: { type: 'string', format: 'date-time' } }, required: ['id', 'changedAt'] },
       codes, only: { state: 'state' }, fields: { changedAt: 'changed.at' },
@@ -92,8 +96,8 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
       ...about('A note came'), right: [], input: { type: 'object', properties: {} }, output: { type: 'object', properties: { id: text, cameAt: { type: 'string', format: 'date-time' } }, required: ['id', 'cameAt'] },
       ask: { every: '1h', id: '{id}', time: 'cameAt', request: { method: 'GET', path: '/notes', query: { since: '${run.since}' } }, answer: { next: { link_header: true } } },
     },
-  },
-  older: { 'delete-record': [{ ...changes('Delete a record'), version: '2', repeat: 'never', input: { type: 'object', properties: { id: text }, required: ['id'] }, output: { type: 'object', properties: {} }, request: { method: 'POST', path: '/records/{id}/delete' } }] },
+  }),
+  older: { 'delete-record': [withTitles({ ...changes('Delete a record'), version: '2', repeat: 'never', input: { type: 'object', properties: { id: text }, required: ['id'] }, output: { type: 'object', properties: {} }, request: { method: 'POST', path: '/records/{id}/delete' } })] },
 })
 
 export const ODD_FUNCTIONS: AppFunctions = {
