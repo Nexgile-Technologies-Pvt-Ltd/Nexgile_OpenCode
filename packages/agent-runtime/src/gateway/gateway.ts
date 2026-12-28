@@ -23,6 +23,7 @@
  * A read goes through 1 to 6, and what it saw is kept. A person with the role of an operator can take an action back
  * (`undo`): that is an action of its own, and it goes through the same checks.
  */
+import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import { answeredBy, ANSWERS_QUESTION, howToAnswer } from '@nexgile/agent-spec/a2a'
@@ -134,6 +135,8 @@ interface Passage extends Asked {
   back?: Back
   /** Of a write: why nobody was asked what the system wanted to know. */
   notAsked?: string
+  /** A person looks at what an approval rests on, and waits for the answer. */
+  isLook?: true
 }
 
 interface Who {
@@ -277,7 +280,7 @@ export class Gateway implements ActionGateway {
       const by = { kind: 'workflow', id: run.workflowId } as const
       const { own, others } = await this.accountsOf(areaId, release, by)
       const request: ActionRequest = { scope, requestKey, tool: { kind: 'action', id: actionId }, input, agentId: null, forPerson: null, observationIds, ...(seenBy && { seenBy }) }
-      const passage: Passage = { request, undoes: null, by, shown: input, run, release, signal, first: null, accounts: new Map([...others, ...own]) }
+      const passage: Passage = { request, undoes: null, by, shown: input, run, release, signal, first: null, accounts: new Map([...others, ...own]), isLook: true }
       await this.stop(passage, tool)
       const result = await this.compared(passage, tool, { ...this.asking(passage), note: async () => {} }, null, await this.documentReads(passage))
       return result.kind === 'same' ? { kind: 'same' } : result
@@ -304,7 +307,7 @@ export class Gateway implements ActionGateway {
     } catch (err) {
       if (err instanceof WorkerMissing) {
         if (p.undoes === null) await this.noteAsked(p)
-        return { kind: 'needs_worker', waitId: err.waitId, ...(err.isAtWork && { isAtWork: true as const }) }
+        return { kind: 'needs_worker', waitId: err.waitId, ...(err.isAtWork && { isAtWork: true as const }), ...(err.broken !== undefined && { broken: err.broken }) }
       }
       if (err instanceof SystemAsks) {
         await this.noteAsked(p)
@@ -359,6 +362,7 @@ export class Gateway implements ActionGateway {
       // it ended between our look and the call
       if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(p.accounts.get(tool.connection.name)!, request.forPerson!)
       if (seen.code === NO_WORKER) await this.worker(p, tool, input.value, true)
+      await this.repaired(p, tool, seen.code)
       if (seen.code === HELD_BACK) await this.stop(p, tool)
       if (seen.code === ASKS_BACK && (await this.isAnswered(p, tool, back))) return this.read(p)
       if (seen.kind === 'not_sent' && seen.code === SETTINGS_AWAY) throw notNow(seen.message)
@@ -596,9 +600,33 @@ export class Gateway implements ActionGateway {
       if (forbidden !== null) throw new Refused('no_access', forbidden, { connection: connection.name })
       if (p.release.ownConnections.includes(connection.name) || (p.run.isTry && p.release.hasStandIn(connection.name))) continue
       const why = await this.systems.whyNot(this.asking(p), connection, used.filter((one) => one.connection.name === connection.name).map(({ operation, kind }) => ({ operation, way: kind === 'read' ? ('read' as const) : ('write' as const) })))
-      if (why?.isThere === false) throw notNow(why.message)
+      if (why?.isThere === false) {
+        await this.untilRepaired(p, connection, { isMissing: true })
+        throw notNow(why.message)
+      }
       if (why) throw new Refused('no_access', why.message, { connection: connection.name })
+      await this.untilRepaired(p, connection, { isMissing: false })
     }
+  }
+
+  /**
+   * The system refuses the sign-in of a connection, or the settings do not have it: the run waits until somebody has repaired it, and asks for the same
+   * again. As with the account of a person, this is before anybody is asked for an approval, and before the key is taken. `code`: what a call has
+   * just said. A person who waits for the answer hears it at once, and so do a chat, a try and an agent of another kit.
+   */
+  private async untilRepaired(p: Passage, { name, kind }: PreparedTool['connection'], wanted: { isMissing: boolean; code?: string }): Promise<void> {
+    const { scope, requestKey, accessKey } = p.request
+    const { repairs } = this.parts
+    const connection = p.accounts.get(name)
+    if (!repairs || connection === undefined || p.release.baseConnections.has(name) || p.release.ownConnections.includes(name)) return
+    if (p.undoes !== null || p.isLook || p.run.isTry || accessKey !== undefined || chatAgentOf(p.run.workflowId) !== null) return
+    const waitId = await repairs.wait(scope.areaId, { connection, kind, ...wanted }, { runId: scope.runId, requestKey })
+    if (waitId !== null) throw new WorkerMissing(waitId, false, name)
+  }
+
+  /** The same after a call. What a system says to the account of one person is about that person alone. */
+  private async repaired(p: Passage, tool: PreparedTool, code: string, forPerson = p.request.forPerson): Promise<void> {
+    if (personOf(tool, forPerson) === null) await this.untilRepaired(p, tool.connection, { isMissing: false, code })
   }
 
   /**
@@ -904,6 +932,9 @@ export class Gateway implements ActionGateway {
         }
         if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(p.accounts.get(again.connection.name)!, observation.forPerson!)
         if (seen.code === NO_WORKER) await this.worker(p, again, question, true)
+        await this.repaired(p, again, seen.code, observation.forPerson)
+        // nobody has looked: that says nothing about the data
+        if (isSignInRefused(seen.code)) throw this.noAnswer(again.id, seen.code)
         // the system says no, or the area lets nobody of this package use it any more
         if (seen.kind === 'refused' || seen.code === 'no_access') return null
         if (seen.code === TOO_MANY_CALLS) throw notNow(seen.message)
@@ -970,6 +1001,8 @@ export class Gateway implements ActionGateway {
       return seen.document.why === 'draft' ? null : seen.document
     }
     if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(connection, reader!)
+    await this.repaired(p, tool, seen.code, reader)
+    if (isSignInRefused(seen.code)) throw this.noAnswer(tool.id, seen.code)
     if (seen.kind === 'refused' || seen.code === 'no_access') return null
     if (seen.code === TOO_MANY_CALLS) throw notNow(seen.message)
     throw this.noAnswer(tool.id, seen.code)
@@ -1250,6 +1283,8 @@ export class Gateway implements ActionGateway {
     const { code, message } = attempt.problem ?? { code: 'failed', message: 'It did not happen.' }
     // no worker had a place for it: nothing happened, and the same request makes a new attempt when one is free
     if (tool && code === NO_WORKER) await this.worker(p, tool, input, true)
+    // the same after its sign-in was refused: a new attempt when somebody has repaired the connection
+    if (tool && isOwn(p, attempt)) await this.repaired(p, tool, code)
     if (tool && code === HELD_BACK) await this.stop(p, tool)
     // it asked something, and it has done nothing: the same request makes a new attempt with the answer. `not_there`: an older system cannot say
     // by itself that it has done nothing, and a look has shown it

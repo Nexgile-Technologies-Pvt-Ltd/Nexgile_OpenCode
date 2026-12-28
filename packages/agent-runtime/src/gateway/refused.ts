@@ -44,14 +44,18 @@ export class SystemAsks extends Error {
   }
 }
 
-/** No action worker is there, or free, that can do it. That is no refusal: the run waits for one. `isAtWork`: an agent of another platform is at work, and the run waits for its end. */
+/**
+ * No action worker is there, or free, that can do it. That is no refusal: the run waits for one. `isAtWork`: an agent of another platform is at work, and
+ * the run waits for its end. `broken`: the connection that somebody has to repair first, as the package calls it.
+ */
 export class WorkerMissing extends Error {
   override readonly name = 'WorkerMissing'
   constructor(
     readonly waitId: string,
     readonly isAtWork = false,
+    readonly broken?: string,
   ) {
-    super(isAtWork ? 'The other agent is not done yet' : 'No action worker is there that can do it')
+    super(broken !== undefined ? `The connection "${broken}" has to be repaired first` : isAtWork ? 'The other agent is not done yet' : 'No action worker is there that can do it')
   }
 }
 
