@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { stringify } from 'yaml'
 import { lookAt, readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
-import { STEP_KINDS } from '@nexgile/agent-spec/schema'
+import { STEP_KINDS, type PackageNote } from '@nexgile/agent-spec/schema'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { arrange } from '../arrange'
 import { factsInWords, kindAbout, kindWord, rowsOf, searchText, startWords, titlesOf, type Context } from '../facts'
@@ -56,11 +56,23 @@ const nothing = () => {}
 const html = (node: React.ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
 const details = (shown: typeof refund, id: string) => html(<StepDetails step={shown.step(id)} context={shown.context} files={shown.files} path={shown.path} onClose={nothing} />)
 const drawPicture = ({ picture, context }: { picture: Picture; context: Context }, open: string | null = null, found: string[] = [], words: ReadonlyMap<string, string> = new Map()) =>
-  html(<PictureView picture={picture} context={context} words={words} arrangement={arrange(picture)} zoom={1} onZoom={nothing} active={null} open={open} found={new Set(found)} onActive={nothing} onOpen={nothing} />)
+  html(<PictureView picture={picture} context={context} words={words} arrangement={arrange(picture)} zoom={1} onZoom={nothing} active={null} open={open} found={new Set(found)} notes={null} onPlace={null} onActive={nothing} onOpen={nothing} />)
 const drawList = ({ picture, context }: { picture: Picture; context: Context }, open: string | null = null, words: ReadonlyMap<string, string> = new Map()) =>
   html(<ListView picture={picture} context={context} words={words} open={open} found={new Set()} onActive={nothing} onOpen={nothing} renderDetails={(step) => <i data-inside={step.id} />} />)
 const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map(([, value]) => value!)
 const plain = (text: string) => text.replaceAll('\u00a0', ' ')
+
+describe('notes in the list of steps (FLW-8)', () => {
+  const note = (id: string, at: object) => ({ id, text: `About ${id}`, at: { workflow: 'refund', ...at }, by: 'Mia', on: '2026-12-28' }) as PackageNote
+  const draw = (notes: PackageNote[] | undefined) =>
+    html(<ListView picture={refund.picture} context={refund.context} words={new Map()} open={null} found={new Set()} onActive={nothing} onOpen={nothing} renderDetails={() => null} notes={notes} onNote={nothing} />)
+  test('stand below their step, and the ones at a free place and without their step at the end', () => {
+    const shown = draw([note('free', { x: 1, y: 2 }), note('gone', { step: 'was-here' }), note('invoice', { step: 'invoice' }), note('letter', { step: 'read-letter' })])
+    expect(all(shown, /data-(?:step|note-row|free-notes)="([^"]+)"/g).filter((one) => ['read-letter', 'letter', 'invoice', 'decide', '2', 'free', 'gone'].includes(one))).toEqual(['read-letter', 'letter', 'invoice', 'invoice', 'decide', '2', 'free', 'gone'])
+    expect(plain(shown)).toContain('The step “was-here” is gone')
+  })
+  test('without one the list is what it was', () => expect(draw([])).toBe(draw(undefined)))
+})
 
 describe('the picture and the list', () => {
   test('have the same steps in the same order, with the same facts', () => {

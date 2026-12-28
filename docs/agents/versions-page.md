@@ -45,6 +45,9 @@ A sign that nobody sees is written out, here, in the files and on the pages of t
 only look the same are told apart, and a sentence that is hidden in an instruction is there to be seen. The [check](checks.md#signs-that-nobody-sees)
 refuses a package with such signs.
 
+What people did with the [notes on the picture](notes.md), such as "Olivia Owner answered a note at the step “Look at the invoice”", stands below all of it in lines of its
+own (switch `studio.gaps.flw`). It is no change of what an agent does.
+
 The search wants every typed word: in the sentence, in its place, in the name of the file or in the name of the person.
 
 ## In the picture

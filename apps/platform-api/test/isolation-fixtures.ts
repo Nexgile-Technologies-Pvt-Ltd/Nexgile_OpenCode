@@ -6681,6 +6681,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.versions.files': studioProjectFixture({ params: { version: '1' } }),
   'studio.versions.file': studioProjectFixture({ params: { version: '1' }, query: { path: 'agents/secret-of-a.yaml' } }),
   'studio.versions.package': studioProjectFixture({ params: { version: '1' } }),
+  'studio.notes.people': studioProjectFixture({ query: { q: 'a' } }),
   'studio.versions.download': studioProjectFixture({ params: { version: '1' }, query: { as: 'zip' } }),
   'studio.versions.restore': studioProjectFixture({ params: { version: '1' }, body: { base: 2 } }),
   'studio.versions.compare': studioProjectFixture({ query: { from: '1', to: '2' } }),

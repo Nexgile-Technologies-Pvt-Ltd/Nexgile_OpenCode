@@ -31,11 +31,11 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
  * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
  * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.lock.asked', 'studio.lock.ended', 'studio.release.decided', 'studio.release.waits'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.release.decided', 'studio.release.waits'])
 
 /** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), and the one about agents of nobody only where the list says who answers for them (LIB-1). */
-export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean } | null | undefined): readonly T[] {
-  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioLib === false && type === 'studio.agents.nobody'))
+export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean } | null | undefined): readonly T[] {
+  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioLib === false && type === 'studio.agents.nobody'))
 }
 
 /** Email only: no in-app default, so no in-app switch (PLT-12's `invitation.received`). */
@@ -291,6 +291,7 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   },
   'studio.lock.asked': (payload, words) => studioLockDetail('asked', payload, words),
   'studio.lock.ended': (payload, words) => studioLockDetail('ended', payload, words),
+  'studio.note.named': ({ actorName }, { somebody }) => ({ key: 'web.notifications.inbox.noteNamed', values: { actorName: personName(actorName, somebody) } }),
   'studio.release.waits': (payload, words) => studioReleaseDetail('waits', payload, words),
   'studio.release.decided': (payload, words) => studioReleaseDetail(payload.what, payload, words),
   'studio.agents.nobody': ({ count, personName: name }, { somebody }) => typeof count === 'number' ? { key: 'web.notifications.inbox.agentsOfNobody', values: { count, name: personName(name, somebody) } } : null,

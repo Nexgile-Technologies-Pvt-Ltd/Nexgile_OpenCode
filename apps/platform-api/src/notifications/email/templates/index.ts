@@ -714,6 +714,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.access.let_in': (data, ctx) => studioLetInEmail(data, ctx),
   'studio.lock.asked': (data, ctx) => studioLockEmail('asked', data, ctx),
   'studio.lock.ended': (data, ctx) => studioLockEmail('ended', data, ctx),
+  'studio.note.named': (data, ctx) => studioNoteEmail(data, ctx),
   'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx, data.kind === 'declined' ? data.connectionName : undefined),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -1342,6 +1343,19 @@ function studioLetInEmail(data: NotificationPayload<'studio.access.let_in'>, ctx
     heading: subject,
     paragraphs: [{ key: `${P}.studio.access.let_in.${data.may}`, params }, { key: `${P}.studio.access.let_in.body`, params }],
     action: { label: { key: `${P}.studio.access.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}/members` },
+    reason: reason(ctx),
+  }
+}
+
+/** FLW-8: that a note on a picture names the recipient. Its words are read beside the picture. */
+function studioNoteEmail(data: NotificationPayload<'studio.note.named'>, ctx: RenderContext): EmailBody {
+  const params = { name: data.name, actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.studio.note.subject`, params } : { key: `${P}.studio.note.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.note.body` }],
+    action: { label: { key: `${P}.studio.note.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}?note=${enc(data.noteId)}` },
     reason: reason(ctx),
   }
 }

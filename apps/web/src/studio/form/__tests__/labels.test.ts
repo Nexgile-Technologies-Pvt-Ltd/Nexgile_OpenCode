@@ -8,7 +8,8 @@ import { choiceWord, fieldWord, wayWord } from '../labels'
 
 setupI18n()
 const { t } = i18n
-const PARTS = (Object.keys(PACKAGE_PARTS) as PartName[]).filter((part) => part !== 'policies')
+/** Policies have a page of their own, and so has a note at its picture (../../notes): nobody fills in a form of their fields. */
+const PARTS = (Object.keys(PACKAGE_PARTS) as PartName[]).filter((part) => part !== 'policies' && part !== 'notes')
 
 /** Each place of the format: the names on the way to it, and which kind of group it stands in. */
 interface Place {

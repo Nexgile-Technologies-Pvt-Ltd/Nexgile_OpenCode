@@ -15,6 +15,7 @@
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
 import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, STUDIO_LOCK_PARTS, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -1479,6 +1480,16 @@ export const NOTIFICATION_TYPES = {
     owner: 'ORG-4',
     payload: z.strictObject({ projectId: Id, name: Display, actorName: Display.nullable(), part: z.enum(STUDIO_LOCK_PARTS) }),
     defaults: { inApp: true, email: true },
+    resource: ofStudioProject,
+  },
+  // FLW-8 (#2069): a note on a picture of a project, or an answer to one, names the recipient. Never its words: they are read beside the
+  // picture. Batched: several notes are often written at one sitting.
+  'studio.note.named': {
+    category: 'agents',
+    owner: 'FLW-8',
+    payload: z.strictObject({ projectId: Id, noteId: z.string().max(PACKAGE_LIMITS.id), name: Display, actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    batch: true,
     resource: ofStudioProject,
   },
   // LIB-1 (#2076): somebody who answered for agents left: to the Owners and Admins, once. How many agents, never which ones.

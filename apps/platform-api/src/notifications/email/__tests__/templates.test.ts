@@ -194,6 +194,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const detail of ['full', 'minimal'] as const) {
     one('studio.release.waits', { ...SAMPLE_PAYLOADS['studio.release.waits'], actorName: null }, { ...ctx, detail })
     for (const what of ['approved', 'refused', 'signed', 'taken_back'] as const) one('studio.release.decided', { ...SAMPLE_PAYLOADS['studio.release.decided'], what }, { ...ctx, detail })
+    one('studio.note.named', { ...SAMPLE_PAYLOADS['studio.note.named'], actorName: null }, { ...ctx, detail })
     one('studio.agents.nobody', SAMPLE_PAYLOADS['studio.agents.nobody'], { ...ctx, detail })
     for (const part of ['project', 'folder', 'file'] as const) {
       for (const type of ['studio.lock.asked', 'studio.lock.ended'] as const) one(type, { ...SAMPLE_PAYLOADS[type], part, actorName: part === 'folder' ? null : 'Ada Admin' }, { ...ctx, detail })

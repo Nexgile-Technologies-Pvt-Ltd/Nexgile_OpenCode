@@ -18,6 +18,7 @@ const NONE: StepTitles = new Map()
 export const COLUMNS: StepTitles = { columns: new Map() }
 const columnsOf = (titles: StepTitles): ReadonlyMap<string, string> | null => (typeof titles === 'object' && 'columns' in titles ? titles.columns : null)
 const parsed = (source: string, titles: StepTitles) => parseExpression(source, { inRows: columnsOf(titles) !== null })
+export const titleOfStep = (titles: StepTitles, step: string): string | undefined => (titles === 'action' || 'columns' in titles ? undefined : titles.get(step))
 
 const COMPARE = {
   '==': 'studio.words.compare.is', '!=': 'studio.words.compare.isNot', '<': 'studio.words.compare.less', '<=': 'studio.words.compare.atMost',

@@ -5,6 +5,7 @@
  */
 import type { FileProblem } from '@nexgile/agent-spec/files'
 import type { Conflict, JoinedPackage, TextFiles } from '@nexgile/agent-spec/merge'
+import type { NewlyNamed } from '@nexgile/agent-spec/notes'
 import { ApiError } from '../../http/errors.ts'
 import { ChecksStopped, ChecksUnavailable, createThreadRunner, type RunnerWorker } from '../../specs/checks/runner.ts'
 import type { AgentSays } from '../agents/says.ts'
@@ -56,6 +57,8 @@ export interface PackageReading {
   shelve(task: ShelveTask): Promise<Shelved | null>
   /** The package in an archive that a program sent, checked (OPN-1). */
   receive(task: ReceiveTask): Promise<Received>
+  /** The people whom these notes name now and did not name before. Nobody when that takes too long. */
+  named(task: { before: Texts; after: Texts }): Promise<NewlyNamed[]>
   /** The files of agents in which each of them reads a skill from now on. */
   letRead(task: LetReadTask): Promise<LetRead>
   close(): void
@@ -135,6 +138,7 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
       return run({ task: 'propose', ...task }, size(task.package) + changed, 'process')
     },
     shelve: (task) => run({ task: 'shelve', ...task }, size(task.files), 'process'),
+    named: async (task) => (await run({ task: 'named', ...task }, size(task.before) + size(task.after))) ?? [],
     async letRead({ files, skill }) {
       const answer: LetRead = { files: [], broken: [] }
       for (const part of partsOf(files.map(([path, content]) => ({ path, content })))) {

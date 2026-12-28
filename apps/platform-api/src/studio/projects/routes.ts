@@ -17,11 +17,12 @@ import { compareProject } from '../comparison/service.ts'
 import { studioEnv } from '../env.ts'
 import { locksNow } from '../locks/check.ts'
 import { lockJson } from '../locks/store.ts'
+import { tellNamed } from '../notes/people.ts'
 import { copyProject } from './copy.ts'
 import { downloadVersion } from './download.ts'
 import { bringBackProject, createProject, deleteProject, knownVersion, openProject, restoreVersion, saveVersion, updateProject, type StudioActor } from './service.ts'
 import { keepVersions, listSittings } from './sittings.ts'
-import { changesOf, filesOf, goneBefore, listProjects, listVersions, projectJson, readFiles, versionJson } from './store.ts'
+import { changesOf, countOpenNotes, filesOf, goneBefore, listProjects, listVersions, projectJson, readFiles, versionJson } from './store.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
 /** Answers with all files of a package, or made of them. */
@@ -58,6 +59,7 @@ export function standingIn(ctx: RequestContext): ProjectStanding {
 
 export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PROJECT_ROUTES> {
   const env = studioEnv(deps)
+  const hasNotes = (orgId: string, userId: string) => deps.flags.isEnabled('studio.gaps.flw', { orgId, userId })
   /** A version of a project that is not deleted. */
   const readable = async (ctx: RequestContext, projectId: string, version: number) => {
     const { tx } = orgScope(ctx)
@@ -71,8 +73,11 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       rateLimit: READS,
       audit: null,
       async handle(ctx, { query: { deleted, limit, cursor } }) {
-        const { rows, next } = await listProjects(orgScope(ctx).tx, deleted === 'true' ? goneBefore(deps.now()) : null, { limit, after: decodeCursor(cursor) })
-        return { projects: rows.map(projectJson), limit: L.projects, nextCursor: next }
+        const { tx, orgId } = orgScope(ctx)
+        const { rows, next } = await listProjects(tx, deleted === 'true' ? goneBefore(deps.now()) : null, { limit, after: decodeCursor(cursor) })
+        const notes = deleted !== 'true' && hasNotes(orgId, actorOf(ctx).userId) ? await countOpenNotes(tx) : new Map<string, number>()
+        const projects = rows.map(projectJson).map((project) => ({ ...project, ...(notes.has(project.id) && { openNotes: notes.get(project.id)! }) }))
+        return { projects, limit: L.projects, nextCursor: next }
       },
     },
     'studio.projects.create': {
@@ -146,7 +151,13 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       authz: EDIT,
       rateLimit: SAVES,
       audit: OWN_ROWS,
-      handle: (ctx, { params, body }) => saveVersion(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, body),
+      async handle(ctx, { params, body }) {
+        const { tx, orgId } = orgScope(ctx)
+        const actor = actorOf(ctx)
+        const saved = await saveVersion(env, tx, actor, params.projectId, body)
+        if (hasNotes(orgId, actor.userId)) await tellNamed(deps, tx, actor, params.projectId, saved, body.files)
+        return saved
+      },
     },
     'studio.versions.get': {
       authz: VIEW,

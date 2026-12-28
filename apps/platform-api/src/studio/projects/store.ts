@@ -67,6 +67,19 @@ const projectsWith = (tx: OrgTx) => tx.fragment`
 export const goneBefore = (nowMs: number): Date => new Date(nowMs - L.deletedDays * DAY_MS)
 
 /**
+ * How many open notes stand on the pictures of each project (FLW-8). A note is closed when its file has a field `closed` at its edge, or in
+ * a file that somebody wrote in one pair of braces, anywhere in it. The page of a project reads the notes themselves.
+ */
+export async function countOpenNotes(tx: OrgTx): Promise<Map<string, number>> {
+  const rows = await tx.named('studio.projects.open_notes')<{ id: string; n: number }>`
+    select p.id, notes.n from studio_projects p cross join lateral (
+      select count(*)::int as n from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is null and f.path >= 'notes/' and f.path < 'notes0'
+        and f.content !~ '(^|\\n)["'']?closed["'']?[ \\t]*:' and not (f.content ~ '^\\s*\\{' and f.content ~ '[{,]\\s*["'']?closed["'']?\\s*:')) notes
+    where p.org_id = ${tx.orgId} and p.deleted_at is null and notes.n > 0`
+  return new Map(rows.map(({ id, n }) => [id, n]))
+}
+
+/**
  * The organisation's projects, or with `deletedSince` the ones that somebody deleted since then: the last changed first. With `limit` a page
  * of them, and `next` is where the page after it begins. A project that somebody changes meanwhile comes to the front.
  */

@@ -144,5 +144,6 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'studio.access.let_in', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.studio.access.let_in.title' },
   { type: 'studio.lock.asked', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.studio.lock.asked.title' },
   { type: 'studio.lock.ended', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.studio.lock.ended.title' },
+  { type: 'studio.note.named', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.studio.note.named.title' },
   { type: 'studio.agents.nobody', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.studio.agents.nobody.title' },
 ]

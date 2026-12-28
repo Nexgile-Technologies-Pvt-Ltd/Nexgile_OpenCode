@@ -86,6 +86,7 @@ import { subprocessorListHandlers } from './legal/subprocessor-handlers.ts'
 import { mcpHandlers } from './mcp/route.ts'
 import { studioAccessHandlers } from './studio/access/routes.ts'
 import { studioLockHandlers } from './studio/locks/routes.ts'
+import { studioNoteHandlers } from './studio/notes/routes.ts'
 import { studioAssistantHandlers } from './studio/assistant/routes.ts'
 import { studioAgentHandlers } from './studio/agents/routes.ts'
 import { studioStoreHandlers } from './studio/store/routes.ts'
@@ -193,6 +194,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioAccessHandlers(deps),
       ...studioLockHandlers(deps),
       ...studioPipelineHandlers(deps),
+      ...studioNoteHandlers(),
       ...studioAssistantHandlers(deps),
       ...studioDocumentHandlers(deps),
       ...studioStoreHandlers(deps),

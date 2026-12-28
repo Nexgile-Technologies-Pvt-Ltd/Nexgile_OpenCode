@@ -183,6 +183,8 @@ export const StudioProject = z.strictObject({
   may: z.enum(STUDIO_PROJECT_RIGHTS).optional(),
   /** What is locked in it (ORG-4). Only the answer about one project has it, and only while something is locked. */
   locks: z.array(StudioLock).max(STUDIO_LOCK_LIMITS.open).optional(),
+  /** Notes on its pictures that nobody has closed (FLW-8). Only the list of projects says it, and only when there is one. */
+  openNotes: Count.optional(),
 })
 export type StudioProject = z.infer<typeof StudioProject>
 

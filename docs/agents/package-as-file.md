@@ -3,8 +3,6 @@
 A project can go to a colleague, to another organisation or into a drawer without Git: you save it as one file, and somebody else takes that
 file in. Nothing gets lost on the way. **What is taken in again is the same, byte for byte.**
 
-> The route for a program is there. The pages that this guide describes are being built (FLW-8, #2069).
-
 This page is for the people who build. It needs the switch `studio.gaps.flw`. The other ways are a [copy inside one organisation](projects.md),
 [Git](git.md), and a [release](release.md), which is signed, runs in a Runtime and has no notes in it.
 

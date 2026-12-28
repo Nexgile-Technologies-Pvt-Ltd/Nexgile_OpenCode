@@ -44,22 +44,29 @@ interface Block {
 /** Lists whose items are one value each: a row of a decision table with one side's condition and the other's result is nobody's row. */
 const WHOLE_ITEMS = new Set(['rows'])
 
+/**
+ * How two people change one field of a file at once and are both right. `grows`: each puts something behind the items of a list, and the list
+ * gets both. `once`: each says that the same thing is done, and the one who was first has done it.
+ */
+export type Together = Readonly<Record<string, 'grows' | 'once'>>
+
 export type JoinedText = { text: string } | { places: Place[] }
 
 /** What two changes do not agree about, and what to do there. */
 interface Clashes {
   places: Place[]
   prefer?: Side
+  together: Together
 }
 
-export function joinYaml(base: string, theirs: string, mine: string, prefer?: Side): JoinedText {
+export function joinYaml(base: string, theirs: string, mine: string, prefer?: Side, together: Together = {}): JoinedText {
   const eol = lineEnd(base, theirs, mine)
   const b = readBlocks(base, eol)
   const t = readBlocks(theirs, eol)
   const m = readBlocks(mine, eol)
   if (!b || !t || !m) return { places: [{ path: [], what: 'file' }] }
   const places: Place[] = []
-  const joined = join([], b, t, m, { places, prefer })
+  const joined = join([], b, t, m, { places, prefer, together })
   if (places.length > 0 && !prefer) return { places }
   if (!joined) return { places: [{ path: [], what: 'file' }] }
   const text = write(joined)
@@ -199,7 +206,18 @@ function join(path: string[], b: Block | undefined, t: Block | undefined, m: Blo
   }
   const inside = t.kind !== 'value' && t.kind === m.kind && t.inline === m.inline
   if (inside && (b?.kind === t.kind || (t.kind === 'list' && (!b || empty(b.value))))) return joinChildren(path, b, t, m, clashes)
-  return joinValue(path, b, t, m, clashes)
+  return (path.length === 1 && joinTogether(clashes.together[path[0]!], b, t, m)) || joinValue(path, b, t, m, clashes)
+}
+
+/** Undefined where one of them did something else too, such as another text for an item that was there. */
+function joinTogether(how: Together[string] | undefined, b: Block | undefined, t: Block, m: Block): Block | undefined {
+  if (how === 'once') return b ? undefined : t
+  if (how !== 'grows' || !Array.isArray(t.value) || !Array.isArray(m.value) || (b && !Array.isArray(b.value))) return undefined
+  const was = b ? (b.value as Json[]) : []
+  // Without a list before, both begin with the line of its name
+  const before = b ? b.text : t.text.slice(0, t.text.indexOf('\n') + 1)
+  if (![t, m].every(({ text, value }) => text.startsWith(before) && equal((value as Json[]).slice(0, was.length), was))) return undefined
+  return { ...t, ...VALUE, text: t.text + m.text.slice(before.length), value: [...t.value, ...m.value.slice(was.length)] }
 }
 
 /** Two changes that do not go together. */

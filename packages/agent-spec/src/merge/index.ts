@@ -7,9 +7,10 @@
  * say something that makes no sense together, for example a step that uses a rule the other person deleted. That is what the check of a
  * package is for.
  */
+import { isNotePath } from '../schema/package.ts'
 import { joinSequences, type SequenceConflict, type Side } from './sequence.ts'
 import { paragraphs, statementName, statements } from './text-files.ts'
-import { joinYaml, type JoinedText, type Json, type Place } from './yaml-file.ts'
+import { joinYaml, type JoinedText, type Json, type Place, type Together } from './yaml-file.ts'
 
 export type { Json, Place }
 export { joinOrAsk, type HalfJoined, type Undecided } from './decide.ts'
@@ -57,9 +58,12 @@ export function joinPackages(base: TextFiles, theirs: TextFiles, mine: TextFiles
   return conflicts.length > 0 ? { kind: 'conflict', conflicts } : { kind: 'joined', files, both }
 }
 
+/** Two people who answer the same question at the same moment said two things, and neither has to choose. */
+const OF_NOTES: Together = { answers: 'grows', closed: 'once' }
+
 /** Two changes of one file, by its kind. A file of a kind that this package does not know is one piece. With `prefer`, only a file that cannot be read has places. */
 export function joinTexts(file: string, base: string, theirs: string, mine: string, prefer?: Side): JoinedText {
-  if (/\.ya?ml$/i.test(file)) return joinYaml(base, theirs, mine, prefer)
+  if (/\.ya?ml$/i.test(file)) return joinYaml(base, theirs, mine, prefer, isNotePath(file) ? OF_NOTES : undefined)
   if (/\.cedar$/i.test(file)) return joinPieces(statements, statementName, base, theirs, mine, prefer)
   if (/\.md$/i.test(file)) return joinMarkdown(base, theirs, mine, prefer)
   return { places: [{ path: [], what: 'file' }] }

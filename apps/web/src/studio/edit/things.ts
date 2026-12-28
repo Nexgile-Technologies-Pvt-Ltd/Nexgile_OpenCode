@@ -35,6 +35,10 @@ export function titleOfThing(files: PackageFiles, thing: Thing): string {
   return typeof value === 'object' && value !== null && typeof value.title === 'string' && value.title !== '' ? value.title : thing.id
 }
 
+/** "Actions", "Business objects": the things of one kind. */
+export const partsWord = (t: TFunction, part: PartName): string =>
+  part === 'manifest' ? partWord(t, part) : part === 'connections' || part === 'models' ? t(`studio.edit.parts.${part}`) : t(`studio.code.kinds.${part}`)
+
 /** "Action", "Business object": the kind of a thing in a word. */
 export const partWord = (t: TFunction, part: PartName): string =>
   part === 'connections' ? t('studio.form.label.connection') : part === 'models' ? t('studio.form.label.model') : t(`studio.code.newFile.kinds.${part}`)

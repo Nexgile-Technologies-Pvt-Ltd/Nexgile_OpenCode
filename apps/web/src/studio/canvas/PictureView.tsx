@@ -3,9 +3,11 @@
  *
  * One step at a time can be reached with Tab. The arrow keys go to the others (`moveFrom`), and Enter opens the side page.
  */
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, TriangleAlert } from 'lucide-react'
+import type { PictureWithNotes, PlaceOnPicture } from '../notes/model'
+import { NoteCards, NoteLinesToSteps, type NotesOnPicture } from '../notes/NoteCards'
 import type { Arrangement, Box, PlacedLane, PlacedStep, Point } from './arrange'
 import { factsInWords, kindWord, laneWords, startWords, type Context } from './facts'
 import { isWrong, nameOfStep, type Picture, type PictureLane } from './picture'
@@ -137,12 +139,16 @@ function StartPill({ onClick, style, children }: { onClick?(): void; style: CSSP
   return <button type="button" onClick={onClick} title={t('studio.edit.openWorkflow')} className={`${look} outline-none hover:bg-[var(--surface-sunken)] focus-visible:ring-2 focus-visible:ring-accent`} style={style} data-canvas-start="">{children}<span className="sr-only">{t('studio.edit.openWorkflow')}</span></button>
 }
 
-export function PictureView({ picture, context, words, arrangement, zoom, onZoom, active, open, found, onActive, onOpen, places: inserts, onInsert, onStart }: StepsViewProps & { arrangement: Arrangement; zoom: number; onZoom(zoom: number): void }) {
+export function PictureView({ picture, context, words, arrangement, zoom, onZoom, active, open, found, onActive, onOpen, places: inserts, onInsert, onStart, notes, onPlace }: StepsViewProps & {
+  arrangement: Arrangement; zoom: number; onZoom(zoom: number): void; notes: { of: PictureWithNotes; on: NotesOnPicture } | null; /** A press on a free place chooses it. */ onPlace: ((at: PlaceOnPicture) => void) | null
+}) {
   const { t } = useTranslation()
   const hint = useId()
   const arrow = useId()
   const room = useRef<HTMLDivElement>(null)
-  const { width, height, start, steps, lanes, lines } = arrangement
+  const sheet = useRef<HTMLDivElement>(null)
+  const { start, steps, lanes, lines } = arrangement
+  const { width, height } = notes?.of ?? arrangement
   const current = active ?? picture.steps[0]?.key ?? null
   const held = useHeldKey()
 
@@ -242,7 +248,7 @@ export function PictureView({ picture, context, words, arrangement, zoom, onZoom
   }, [zoomAt, isPulling])
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.altKey || event.ctrlKey || event.metaKey) return
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
     if (event.key === '+' || event.key === '-') {
       event.preventDefault()
       return zoomAt(nextZoom(zoom, event.key === '+' ? 1 : -1))
@@ -258,7 +264,10 @@ export function PictureView({ picture, context, words, arrangement, zoom, onZoom
   }
 
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
+  /** The hand moved the picture: the click that comes after it chooses no place. */
+  const hasMoved = useRef(false)
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    hasMoved.current = false
     // A finger scrolls by itself, and a card is there to be pressed
     if (event.pointerType !== 'mouse' || event.button !== 0 || (event.target as Element).closest('button')) return
     const box = event.currentTarget
@@ -269,10 +278,16 @@ export function PictureView({ picture, context, words, arrangement, zoom, onZoom
   }
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const from = drag.current
+    if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 4) hasMoved.current = true
     if (from) event.currentTarget.scrollTo(from.left - (event.clientX - from.x), from.top - (event.clientY - from.y))
   }
   const onPointerUp = () => {
     drag.current = null
+  }
+  const onClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (!onPlace || !sheet.current || hasMoved.current || (event.target as Element).closest('button')) return
+    const { left, top } = sheet.current.getBoundingClientRect()
+    onPlace({ x: (event.clientX - left) / (zoom * pixel()), y: (event.clientY - top) / (zoom * pixel()) })
   }
 
   const places = useMemo(() => new Map(lanes.flatMap(({ lane }) => (lane.steps[0] && lane.kind !== 'body' ? [[lane.steps[0].key, laneWords(context, lane, lane === picture.failure)] as const] : []))), [lanes, context, picture])
@@ -318,13 +333,15 @@ export function PictureView({ picture, context, words, arrangement, zoom, onZoom
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-      className="relative min-h-0 min-w-0 flex-1 cursor-grab touch-pan-x touch-pan-y overflow-auto overscroll-contain bg-sunken [background-image:radial-gradient(var(--border)_1px,transparent_1px)] [background-size:1.25rem_1.25rem] active:cursor-grabbing"
+      onClick={onClick}
+      className="relative min-h-0 min-w-0 flex-1 cursor-grab data-placing:cursor-crosshair touch-pan-x touch-pan-y overflow-auto overscroll-contain bg-sunken [background-image:radial-gradient(var(--border)_1px,transparent_1px)] [background-size:1.25rem_1.25rem] active:cursor-grabbing"
       data-canvas-picture=""
       data-zoom={zoom}
+      data-placing={onPlace ? '' : undefined}
     >
       <p id={hint} className="sr-only">{t('studio.canvas.keys')}</p>
       <div className="relative mx-auto" style={{ width: rem(width * zoom), height: rem(height * zoom) }}>
-        <div className="absolute start-0 top-0 origin-top-left" dir="ltr" style={{ width: rem(width), height: rem(height), transform: `scale(${zoom})`, left: 0 }}>
+        <div ref={sheet} className="absolute start-0 top-0 origin-top-left" data-canvas-sheet="" dir="ltr" style={{ width: rem(width), height: rem(height), transform: `scale(${zoom})`, left: 0 }}>
           {/* Below its head, which is the card of the step */}
           {steps.map(({ step, frame, y, height: head }) => frame && (
             <div key={step.key} aria-hidden="true" className={`absolute rounded-b-xl border border-t-0 bg-[color-mix(in_srgb,var(--fg-base)_3%,transparent)] ${step.known === 'each' || step.known === 'repeat' ? 'border-dashed' : ''} border-[color:var(--border-control)]`} style={{ ...at(frame), top: rem(y + head), height: rem(frame.y + frame.height - y - head) }} data-frame={step.id} />
@@ -342,6 +359,7 @@ export function PictureView({ picture, context, words, arrangement, zoom, onZoom
               <path key={key} d={linePath(points)} fill="none" stroke={kind === 'flow' ? 'var(--border-control)' : 'var(--destructive-solid)'} strokeWidth={1.75} strokeDasharray={kind === 'flow' ? undefined : '5 4'} markerEnd={`url(#${arrow}-${kind})`} data-line={kind} />
             ))}
           </svg>
+          {notes && <NoteLinesToSteps of={notes.of} open={notes.on.open} />}
           <StartPill onClick={onStart} style={at(start)}>
             <span className="flex items-center justify-center gap-1.5 text-[0.75rem] font-medium text-accent"><START_ICON aria-hidden="true" className="size-4" />{t('studio.canvas.start.word')}</span>
             <span dir="auto" className="text-[0.8125rem] whitespace-pre-line text-foreground" style={{ ...clamp(2), lineHeight: rem(17) }} title={starts.join('\n')}>{starts.length > 2 ? t('studio.canvas.start.more', { first: starts[0], count: starts.length - 1 }) : starts.join('\n')}</span>
@@ -357,6 +375,7 @@ export function PictureView({ picture, context, words, arrangement, zoom, onZoom
             const point = pointOf(place)
             return point && <InsertButton key={place.key} place={place} onInsert={onInsert} tabIndex={place.after === current || (current === null && place.after === null) ? 0 : -1} className="absolute" style={{ left: rem(point.x - INSERT / 2), top: rem(point.y - INSERT / 2), transform: zoom < 1 ? `scale(${1 / zoom})` : undefined }} />
           })}
+          {notes && <NoteCards of={notes.of} on={notes.on} arrangement={arrangement} zoom={zoom} room={room} />}
           {held !== null && [picture.main, ...lanes.map(({ lane }) => lane)].flatMap((lane) => [null, ...lane.steps.map(({ key }) => key)].map((after) => pullMark(lane, after)))}
         </div>
       </div>

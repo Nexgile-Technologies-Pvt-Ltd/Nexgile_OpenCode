@@ -32,6 +32,8 @@ import { isKey } from '../code/keys'
 import { LINE } from '../code/notes'
 import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
+import { workflowOfNote } from '../notes/model'
+import { useNotes } from '../notes/use-notes'
 import { studioProjectPath } from '../paths'
 import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
@@ -66,7 +68,7 @@ interface Question {
   after(): void
 }
 
-export default function EditWorkflows({ project, version, files: saved, findings: first, onReload, history, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
+export default function EditWorkflows({ project, version, files: saved, findings: first, onReload, history, asFile, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const choice = useId()
@@ -81,7 +83,8 @@ export default function EditWorkflows({ project, version, files: saved, findings
 
   const query = new URLSearchParams(useShellSearch())
   const workflows = useMemo(() => workflowsOf(files), [files])
-  const wantedFlow = query.get('workflow')
+  const wantedNote = asFile ? query.get('note') : null
+  const wantedFlow = query.get('workflow') ?? workflowOfNote(files, wantedNote)
   const shown = workflows.find(({ id }) => id === wantedFlow) ?? workflows[0]
   const shownId = shown?.id
   // The step of another workflow is not opened
@@ -90,8 +93,8 @@ export default function EditWorkflows({ project, version, files: saved, findings
   // A title that is being typed is not said letter by letter
   const savedWorkflows = useMemo(() => workflowsOf(saved), [saved])
   useNameInTitle(savedWorkflows.find(({ id }) => id === shownId)?.title ?? shown?.title ?? null)
-  const go = useCallback((place: { workflow?: string; step?: string | null; thing?: Thing | null }) => {
-    navigateShell(studioProjectPath(org.slug, project.id, 'picture', { workflow: place.workflow, step: place.step, thing: place.thing && nameOfThing(place.thing) }), { replace: true })
+  const go = useCallback((place: { workflow?: string; step?: string | null; thing?: Thing | null; note?: string | null }) => {
+    navigateShell(studioProjectPath(org.slug, project.id, 'picture', { workflow: place.workflow, step: place.step, thing: place.thing && nameOfThing(place.thing), note: place.note }), { replace: true })
   }, [org.slug, project.id])
   const tries = useMemo<TriesOf | null>(() => (offersData ? { client, orgId: org.orgId, projectId: project.id, hrefOf: (tryId) => studioProjectPath(org.slug, project.id, 'try', queryOf({ open: tryId })) } : null), [offersData, client, org.orgId, org.slug, project.id])
   const hrefOfLine = useCallback((file: string, line?: number) => studioProjectPath(org.slug, project.id, 'code', { file, line: line === undefined ? null : String(line) }), [org.slug, project.id])
@@ -99,6 +102,8 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const picture = useMemo(() => pictureOf(path, lookAt(files, path)?.value, findings), [files, path, findings])
   const context = useMemo(() => contextOf(t, model, picture, files), [t, model, picture, files])
   const notThere = useNotThere(query, workflows, shown, () => picture.steps)
+  const notesOf = useNotes({ client, projectId: project.id, files, model, workflows, workflow: shownId, picture, noteId: wantedNote, editing, asFile, go })
+  const closeNotes = notesOf?.closePage
   const thing = thingOfName(wantedThing)
   const [panel, setPanel] = useState<Panel | null>(null)
   /** Where the person came from, the last one at the end. */
@@ -117,11 +122,13 @@ export default function EditWorkflows({ project, version, files: saved, findings
   })
 
   const openStep = useCallback((step: string | null) => {
+    closeNotes?.()
     setPanel(null)
     setTrail([])
     go({ workflow: shownId, step })
-  }, [go, shownId])
+  }, [go, shownId, closeNotes])
   const openThing = (next: Thing, from: Thing | null = null) => {
+    closeNotes?.()
     setTrail(from ? [...trail, from] : [])
     setPanel(null)
     wanted.current = { heading: true }
@@ -134,6 +141,8 @@ export default function EditWorkflows({ project, version, files: saved, findings
     go({ workflow: shownId })
   }
   const openPanel = (next: Panel) => {
+    closeNotes?.()
+    if (wantedNote !== null) go({ workflow: shownId, step: wantedStep, thing })
     wanted.current = { heading: true }
     setPanel(next)
   }
@@ -408,7 +417,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
     <InCode hrefOf={hrefOfLine}>
       {shown
         ? (
-            <WorkflowCanvas ref={canvas} key={shown.id} files={files} model={model} path={path} findings={findings} step={wantedStep} onStep={openStep} editing={canvasEditing}>
+            <WorkflowCanvas ref={canvas} key={shown.id} files={files} model={model} path={path} findings={findings} step={wantedStep} onStep={openStep} editing={canvasEditing} notes={notesOf?.canvas}>
               {workflows.length > 1 && (
                 <div className="flex min-w-0 items-center gap-2">
                   <label htmlFor={choice} className="shrink-0 text-label-sm font-medium">{t('studio.canvas.workflow')}</label>

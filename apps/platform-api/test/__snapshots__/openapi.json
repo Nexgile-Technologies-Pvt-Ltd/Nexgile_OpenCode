@@ -56031,6 +56031,11 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          "openNotes": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -56496,6 +56501,11 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "openNotes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -57106,6 +57116,11 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "openNotes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -57555,6 +57570,11 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "openNotes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -58031,6 +58051,11 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "openNotes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -95599,6 +95624,11 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "openNotes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
