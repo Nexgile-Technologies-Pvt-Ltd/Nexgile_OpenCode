@@ -14,7 +14,7 @@ import type { Page } from '@playwright/test'
 import type { CloudRun } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { ago, ALL_DONE, answerCloudRuns, AT_TESTS, BUILT, cloudRunAnswer, PLANNED, PULL_REQUEST, readyRun, runStep, triedLine, triedOut, withTry, type RunPlace } from './support/cloud-run-answers.ts'
+import { ago, ALL_DONE, answerCloudRuns, AT_TESTS, BUILT, checkedStep, cloudRunAnswer, leftOver, PLANNED, PULL_REQUEST, readyRun, runStep, triedLine, triedOut, withCheck, withTry, type RunPlace } from './support/cloud-run-answers.ts'
 import { clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const KEY = 'SHOP'
@@ -107,6 +107,33 @@ test('what a run says, in the item and on its page, whatever became of it', asyn
       run: cloudRunAnswer(at, { status: 'queued', heldBy: 'active_runs', threadState: null, threadId: null, startedAt: null, spentUsd: null, steps: ['plan', 'build', 'tests', 'pull_request'].map((name) => runStep(name as 'plan', 'waits')) }),
       inBox: ['Watch', 'Stop'], onPage: ['Plan', 'Builder'], never: ['nder a minute'],
     },
+    {
+      what: 'a second agent checks it for the second time', title: 'Cowork builds this', chip: 'Running',
+      run: cloudRunAnswer(at, { steps: withCheck([PLANNED, BUILT, runStep('tests', 'waits'), runStep('pull_request', 'waits')], checkedStep({ state: 'running', endedAt: null, activeSince: ago(1), numbers: { rounds: 1, findings: 1, left: 1 }, summary: null })) }),
+      inBox: ['Now: a second agent checks the work'], onPage: ['Now: a second agent checks the work', 'Second agent'], never: ['Left for you'],
+    },
+    {
+      what: 'the builder puts right what the second agent found', title: 'Cowork builds this', chip: 'Running', at: 'build',
+      run: cloudRunAnswer(at, { steps: withCheck([PLANNED, runStep('build', 'running', { seconds: 720, activeSince: ago(1), numbers: { files: 6, added: 180, removed: 32 } }), runStep('tests', 'waits'), runStep('pull_request', 'waits')], checkedStep({ state: 'waits', numbers: { rounds: 1, findings: 1, left: 1 }, summary: null })) }),
+      inBox: ['Now: the builder puts right what the second agent found'], onPage: ['Now: the builder puts right what the second agent found'], never: ['Left for you'],
+    },
+    {
+      what: 'three checks, and something that stops it is left', title: 'Cowork built this', chip: 'Ready for you',
+      run: readyRun(at, {
+        steps: withCheck(ALL_DONE, checkedStep({ state: 'failed', reason: 'findings_left', numbers: { rounds: 3, findings: 2, left: 1 }, summary: 'Found that a failed merge emptied the basket. After 3 checks one finding is left for you.' })),
+        left: leftOver({ lines: [
+          { weight: 'stops', criterion: 3, place: 'src/basket/merge.ts:41', text: 'The basket is emptied before the merge is known to have worked. The server answers 500: the basket is gone.' },
+          { weight: 'should', rule: 'Names of days', text: 'A week is not named. <img src=x onerror=alert(1)>' },
+        ], more: 2 }),
+      }),
+      inBox: ['After 3 checks one finding is left for you.', 'See what was done'],
+      onPage: ['3 rounds', 'After 3 checks one finding is left for you.', 'Left for you', 'Put right before you merge, "Done when" line 3', 'The server answers 500: the basket is gone.', 'src/basket/merge.ts:41', 'Should be put right, Names of days', '<img src=x', '2 more had no room here.', 'Read pull request 219'],
+    },
+    {
+      what: 'nobody checked it, and no pull request was wanted', title: 'Cowork is finished', chip: 'Finished',
+      run: readyRun(at, { prUrl: null, steps: withCheck([...ALL_DONE.slice(0, 3), runStep('pull_request', 'not_possible', { reason: 'not_wanted' })], checkedStep({ state: 'not_possible', reason: 'check_budget', numbers: {}, summary: null })), left: leftOver({ notChecked: 'budget', lines: [] }) }),
+      inBox: ['See what was done'], onPage: ['No second agent checked it: the budget was used up.', 'No second agent checked this change: the budget was used up before. Read it with more care.'],
+    },
   ]
   await openShown(page, team, item, page.locator('[data-item-title]'))
   await expect(box(page)).toHaveCount(0)
@@ -155,6 +182,13 @@ test('what a run says, in the item and on its page, whatever became of it', asyn
   await openShown(page, team, pageOf(answers.runs[0]!), page.locator('[data-run-done-when]'))
   expect(await page.locator('[data-run-done-when] [data-run-tried]').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-run-tried')))).toEqual(['holds', 'holds', 'holds'])
   await page.screenshot({ path: testInfo.outputPath('page-tried.png') })
+  // The one of CWK-3: what the second agent found, and under Done when what is left for the person
+  answers.runs = [readyRun(at, { steps: withCheck(withTry()), tries: [triedOut()], left: leftOver() })]
+  await openShown(page, team, pageOf(answers.runs[0]!), page.locator('[data-run-left-for-you]'))
+  await expect(page.locator('[data-run-step=check]')).toContainText('Found that a failed merge emptied the basket. The builder fixed it, then nothing was found.')
+  const [when, left] = await Promise.all(['[data-run-done-when]', '[data-run-left-for-you]'].map((part) => page.locator(part).boundingBox()))
+  expect(left!.y).toBeGreaterThan(when!.y + when!.height)
+  await page.screenshot({ path: testInfo.outputPath('page-checked.png') })
   // whoever reads the page finds the way back
   await page.locator('[data-run-item]').click()
   await expect(page).toHaveURL(new RegExp(`${item}$`))
@@ -314,7 +348,7 @@ test('every width, the zoom of 200 %, a finger, the keyboard alone and less moti
   const { team, at, item, pageOf } = await anItem(browser, specsTeam, page)
   const long = 'Reisekostenabrechnungsgenehmigungsverfahren'.repeat(3)
   const run = cloudRunAnswer(at, { branch: `nexgile/${long}`, workspaceName: long, repository: `acme-dev/${'very-long-name-'.repeat(6)}`, steps: AT_TESTS.map((s) => (s.step === 'plan' ? { ...s, summary: long } : s)) })
-  const ready = readyRun(at, { round: 2, changes: [{ round: 2, text: long, askedBy: at.userId, askedByName: long.slice(0, 80), at: ago(30) }], steps: [...ALL_DONE, ...withTry({ state: 'failed', reason: 'does_not_hold', numbers: { lines: 2, held: 1, findings: 1 }, summary: long }).slice(1).map((s) => ({ ...s, round: 2 }))], tries: [triedOut({ round: 2, lines: [triedLine(1), triedLine(2, 'does_not_hold', { text: long, sentence: long, second: 3725 })], extras: [{ what: long, result: 'holds', sentence: long, second: 61 }], refused: [`${'very-long-name-'.repeat(4)}.example.com`, 'cdn.example.com'] })] })
+  const ready = readyRun(at, { round: 2, changes: [{ round: 2, text: long, askedBy: at.userId, askedByName: long.slice(0, 80), at: ago(30) }], steps: [...ALL_DONE, ...withTry({ state: 'failed', reason: 'does_not_hold', numbers: { lines: 2, held: 1, findings: 1 }, summary: long }).slice(1).map((s) => ({ ...s, round: 2 }))], left: leftOver({ lines: [{ weight: 'stops', rule: long, place: `src/${long}.ts:41`, text: long }, { weight: 'note', text: 'A word.' }], more: 3 }), tries: [triedOut({ round: 2, lines: [triedLine(1), triedLine(2, 'does_not_hold', { text: long, sentence: long, second: 3725 })], extras: [{ what: long, result: 'holds', sentence: long, second: 61 }], refused: [`${'very-long-name-'.repeat(4)}.example.com`, 'cdn.example.com'] })] })
   const answers = await answerCloudRuns(page, [run])
   // 640 is what 1280 pixels are at the zoom of 200 %
   for (const width of [1440, 1280, 640, 390, 320]) {

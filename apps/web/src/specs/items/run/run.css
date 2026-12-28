@@ -172,7 +172,8 @@
 .run-step[data-state=failed] .run-step-icon { background: var(--destructive-tint); color: var(--destructive-text); }
 .run-step[data-state=failed] .run-step-reason { color: var(--destructive-text); }
 .run-step-state { display: inline-flex; flex: none; padding-block-start: .125rem; }
-.run-tried {
+.run-tried,
+.run-left-line {
   display: flex;
   min-width: 0;
   align-items: flex-start;
@@ -194,6 +195,10 @@
   color: var(--text-secondary);
   font-size: var(--fs-label-sm);
   font-variant-numeric: tabular-nums;
+}
+.run-left-line {
+  & > svg { flex: none; margin-block-start: .125rem; color: var(--text-secondary); }
+  &:is([data-run-left-line=stops], [data-run-not-checked]) > svg { color: var(--info-text); }
 }
 .run-change {
   margin: 0;

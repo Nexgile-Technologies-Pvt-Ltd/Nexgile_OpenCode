@@ -69,6 +69,35 @@ export const runCheckSchema = z.object({
 })
 export type RunCheck = z.infer<typeof runCheckSchema>
 
+/** How much of what is left is kept and told. */
+export const RUN_LEFT_LIMITS = { lines: 20, textChars: 600, placeChars: 400, ruleChars: 200 } as const
+
+/** Something that the checks of a round left for the person. */
+export const runLeftLineSchema = z.object({
+  weight: z.enum(RUN_FINDING_WEIGHTS),
+  /** The number of the "Done when" line it is about, else the rule. */
+  criterion: z.number().int().min(1).max(200).optional(),
+  rule: line(RUN_LEFT_LIMITS.ruleChars).optional(),
+  /** `src/basket.ts:41` */
+  place: line(RUN_LEFT_LIMITS.placeChars).optional(),
+  text: line(RUN_LEFT_LIMITS.textChars),
+})
+export type RunLeftLine = z.infer<typeof runLeftLineSchema>
+
+/** Why nobody checked the change. `ended`: the run was over before. */
+export const RUN_NOT_CHECKED = ['budget', 'no_answer', 'unreadable', 'ended'] as const
+
+/** What the checks of a round left when the thread reported, for the pull request and the run's page. */
+export const runLeftSchema = z.object({
+  at: z.string(),
+  /** Only when no check came to an answer. */
+  notChecked: z.enum(RUN_NOT_CHECKED).optional(),
+  lines: z.array(runLeftLineSchema).max(RUN_LEFT_LIMITS.lines),
+  /** How many more there are than `lines`. */
+  more: z.number().int().min(1).optional(),
+})
+export type RunLeft = z.infer<typeof runLeftSchema>
+
 /** What one check came to. */
 export type RunCheckResult =
   | { state: 'checked'; findings: RunFinding[]; files: number; filesRead: number; notRead: string[] }

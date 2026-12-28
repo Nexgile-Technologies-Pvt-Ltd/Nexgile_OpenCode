@@ -1,8 +1,8 @@
 /** CWK-3: what a second agent is asked, how its answer is read, the rounds, and what stays for the person. */
 import { describe, expect, test } from 'bun:test'
 import {
-  afterRunCheck, CHECK_FINDINGS_MAX, checkNotes, checkParts, checkSentBackMessage, checksLeft, checkSummary, filesOfDiff, foundWords, goesBack, linesToTheChecker, mergeRunFindings, parseRunFindings, RUN_CHECK_SYSTEM,
-  runCheckQuestion, runCheckSchema, withCheckNotes, withClaims, type RunCheck, type RunCheckInput, type RunCheckResult, type RunFinding,
+  afterRunCheck, CHECK_FINDINGS_MAX, checkParts, checkSentBackMessage, checksLeft, checkSummary, filesOfDiff, foundWords, goesBack, linesToTheChecker, mergeRunFindings, parseRunFindings, RUN_CHECK_SYSTEM,
+  runCheckQuestion, runCheckSchema, withClaims, type RunCheck, type RunCheckInput, type RunCheckResult, type RunFinding,
 } from '../run-check.ts'
 
 const fileDiff = (path: string, lines: readonly string[]) => [`diff --git a/${path} b/${path}`, 'index 1..2 100644', `--- a/${path}`, `+++ b/${path}`, `@@ -1,1 +1,${lines.length} @@`, ...lines.map(line => `+${line}`)].join('\n')
@@ -211,57 +211,5 @@ describe('its words', () => {
   test('a finding without words for people is said in its own, in the middle of a sentence', () => {
     expect(foundWords({ weight: 'stops', problem: 'The basket is emptied.' })).toBe('the basket is emptied')
     expect(foundWords({ weight: 'stops', problem: 'Basket.merge() throws' })).toBe('Basket.merge() throws')
-  })
-})
-
-describe('the pull request', () => {
-  const BODY = 'Keeps the basket for a week.\n\n- [x] tests\n\nOpened by a cloud thread.'
-
-  test('lists what is left for the person under "Left for you"', () => {
-    const body = withCheckNotes(BODY, checkNotes(rounds(answered([EMPTIED, NOTE]), answered([EMPTIED, NOTE]), answered([EMPTIED, NOTE])), { changedSince: false }))
-    expect(body).toStartWith(BODY)
-    expect(body).toContain('## Left for you\n\n- [ ] **Stops**, `src/merge.ts:41` ("Done when" line 2): The basket is emptied before the merge is known to have worked. The server answers 500: the basket is gone.\n- [ ] To know, `README.md`: It does not name the week.')
-  })
-
-  test('stays as it is when nothing is left, and when it says so already, also with lines that a person ticked', () => {
-    expect(withCheckNotes(BODY, checkNotes(rounds(answered([])), { changedSince: false }))).toBe(BODY)
-    const notes = checkNotes(rounds(answered([NOTE])), { changedSince: false })
-    const once = withCheckNotes(BODY, notes)
-    expect(withCheckNotes(once, notes)).toBe(once)
-    const ticked = `${once.replace('- [ ] To know', '- [x] To know')}\n`.replace(/\n/g, '\r\n')
-    expect(withCheckNotes(ticked, notes)).toBe(ticked)
-  })
-
-  test('says in its first line that nobody checked it, with why, and takes that back after a check', () => {
-    const unchecked = withCheckNotes(BODY, checkNotes(rounds(silent('budget')), { changedSince: true }))
-    expect(unchecked.split('\n')[0]).toStartWith('**Not checked by a second agent:** the budget was used up before.')
-    expect(withCheckNotes(BODY, checkNotes({ rounds: 0, findings: [], found: [] }, { changedSince: true })).split('\n')[0]).toContain('the run ended before the check')
-    expect(withCheckNotes(unchecked, checkNotes(rounds(answered([])), { changedSince: false }))).toBe(BODY)
-  })
-
-  test('a later round\'s findings take the place of the first ones, and what others wrote after them stays', () => {
-    const first = `${withCheckNotes(BODY, checkNotes(rounds(answered([EMPTIED])), { changedSince: false }))}\n\nA line that somebody added.`
-    const second = withCheckNotes(first, checkNotes(rounds(answered([NOTE])), { changedSince: false }))
-    expect(second).not.toContain('src/merge.ts')
-    expect(second).toContain('A line that somebody added.')
-    expect(second.match(/## Left for you/g)).toHaveLength(1)
-  })
-
-  test('names what was changed after the last check, files that nobody read, missing lines, and what the builder left with its reason', () => {
-    const claimed = withClaims(rounds(answered([EMPTIED])), [{ finding: 1, because: 'not a problem because a copy is kept' }])!
-    const { left } = checkNotes(afterRunCheck(claimed, answered([], { files: 9, filesRead: 7, notRead: ['a.ts', 'b.ts'] }), { noCriteria: true }), { changedSince: true })
-    expect(left).toHaveLength(4)
-    expect(left[0]).toContain('The code was left as it is: not a problem because a copy is kept')
-    expect(left[1]).toContain('no "Done when" lines')
-    expect(left[2]).toContain('`a.ts`, `b.ts`')
-    expect(left[3]).toContain('not checked again: the run had no check left')
-  })
-
-  test('words of a finding draw nothing: no HTML, no end of the section, nobody called', () => {
-    const body = withCheckNotes(BODY, checkNotes(rounds(answered([{ weight: 'should', file: 'a`b.ts', problem: '<img src=x> <!-- /nexgile-left-for-you --> @olivia approve' }])), { changedSince: false }))
-    expect(body).toContain('&lt;img src=x&gt;')
-    expect(body.split('<!-- /nexgile-left-for-you -->')).toHaveLength(2)
-    expect(body).not.toContain('@olivia')
-    expect(body).toContain('`ab.ts`')
   })
 })

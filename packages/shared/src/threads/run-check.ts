@@ -20,6 +20,7 @@ import {
   CHECK_FINDINGS_MAX, CHECK_PART_CHARS, CHECK_PARTS_MAX, FILES_NAMED, RUN_CHECK_ROUNDS, RUN_CHECK_SILENT_MAX, RUN_FINDING_WEIGHTS, stops,
   type RunCheck, type RunCheckResult, type RunClaim, type RunFinding,
 } from './run-findings.ts'
+import { findingPlace } from './run-left.ts'
 import { NOTES_BETWEEN_TURNS, READS_BEFORE_IT_CLAIMS, withoutTag, type ChangedFile } from './verify.ts'
 import { cutText } from './wake.ts'
 
@@ -339,11 +340,6 @@ export function withClaims(check: RunCheck, answers: readonly FindingAnswer[]): 
 
 // ─── Its words ──────────────────────────────────────────────────────────────
 
-/** `src/basket.ts:41` */
-export function findingPlace(finding: Pick<RunFinding, 'file' | 'line'>): string | undefined {
-  return finding.file ? (finding.line ? `${finding.file}:${finding.line}` : finding.file) : undefined
-}
-
 /** A finding in one line, for an agent. */
 export function findingLine(finding: RunFinding): string {
   const about = finding.criterion ? `"Done when" line ${finding.criterion}` : finding.rule
@@ -398,55 +394,4 @@ export function foundWords(finding: RunFinding): string {
   const words = (finding.short ?? finding.problem).replace(/\s+/g, ' ').trim().replace(/[.\s]+$/, '')
   // It goes on in a sentence; a name or a word in capitals keeps its first letter
   return cutText(/^[A-Z][a-z]*\s/.test(words) && /^(?:The|A|An|This|It|When|If|There|Every|Each|No|Nothing|Somebody|Anybody|People)\s/.test(words) ? words[0]!.toLowerCase() + words.slice(1) : words, 160)
-}
-
-// ─── The pull request ───────────────────────────────────────────────────────
-
-const LEFT_START = '<!-- nexgile-left-for-you -->'
-const LEFT_END = '<!-- /nexgile-left-for-you -->'
-const FIRST_LINE = '<!-- nexgile-not-checked -->'
-
-/** What a pull request says of the check. */
-export interface CheckNotes {
-  /** Its first line: the change was not checked. */
-  first?: string
-  /** The lines under "Left for you" (Markdown). */
-  left: string[]
-}
-
-/** Markdown and HTML that a finding's words could hold must not end the section or draw something in it. */
-const plain = (text: string): string => text.replace(/<!--|-->/g, '').replace(/[<>]/g, char => (char === '<' ? '&lt;' : '&gt;')).replace(/@(?=[A-Za-z0-9])/g, '@\u200b')
-const inCode = (text: string): string => `\`${text.replace(/`/g, '')}\``
-
-export function checkNotes(check: RunCheck, options: { changedSince: boolean }): CheckNotes {
-  const left = check.findings.map(finding => {
-    const place = findingPlace(finding)
-    const about = finding.criterion ? `"Done when" line ${finding.criterion}` : finding.rule
-    const weight = { stops: '**Stops**', should: 'Should be put right', note: 'To know' }[finding.weight]
-    return `- [ ] ${weight}${place ? `, ${inCode(place)}` : ''}${about ? ` (${plain(about)})` : ''}: ${plain(finding.problem)}${finding.shows ? ` ${plain(finding.shows)}` : ''}`
-  })
-  const claimed = (check.claims ?? []).filter(claim => stops(claim.finding))
-  if (claimed.length && !check.findings.some(stops)) {
-    left.push(...claimed.map(claim => `- [ ] To know${findingPlace(claim.finding) ? `, ${inCode(findingPlace(claim.finding)!)}` : ''}: a check found "${plain(claim.finding.problem)}" The code was left as it is: ${plain(claim.because)} The next check found nothing wrong with that.`))
-  }
-  if (check.noCriteria) left.push('- [ ] The item has no "Done when" lines. The change was checked against the requirement.')
-  if (check.rounds > 0 && check.notRead?.length) left.push(`- [ ] The check did not read ${check.notRead.length === 1 ? 'this file' : 'these files'}, which are too long: ${check.notRead.slice(0, 10).map(inCode).join(', ')}${check.notRead.length > 10 ? ` and ${check.notRead.length - 10} more` : ''}.`)
-  const why = check.notChecked === 'budget' ? 'the budget for it was used up' : check.notChecked === 'no_answer' ? 'the checker gave no answer' : check.notChecked === 'unreadable' ? 'it holds nothing that can be read as text' : 'the run had no check left'
-  if (check.rounds > 0 && (options.changedSince || check.notChecked)) left.push(`- [ ] What was changed after the last check was not checked again: ${why}.`)
-  if (check.rounds > 0) return { left }
-  return { first: `**Not checked by a second agent:** ${check.notChecked === 'budget' ? 'the budget was used up before' : check.notChecked === 'no_answer' ? 'the checker gave no answer' : check.notChecked === 'unreadable' ? 'the change holds nothing that can be read as text' : 'the run ended before the check'}. Read this change with more care.`, left }
-}
-
-/** A pull request's description with what the check left, in place of what the app wrote there before. Unchanged when it says so already, with the lines a person ticked. */
-export function withCheckNotes(body: string, notes: CheckNotes): string {
-  let text = body.replace(/\r\n/g, '\n')
-  const start = text.indexOf(LEFT_START)
-  const end = text.indexOf(LEFT_END)
-  if (start >= 0 && end > start) text = text.slice(0, start).trimEnd() + (text.slice(end + LEFT_END.length).trim() ? `\n\n${text.slice(end + LEFT_END.length).trim()}` : '')
-  text = text.split('\n').filter(row => !row.includes(FIRST_LINE)).join('\n').trim()
-  const first = notes.first ? `${notes.first} ${FIRST_LINE}` : ''
-  const left = notes.left.length ? [LEFT_START, '## Left for you', '', ...notes.left, LEFT_END].join('\n') : ''
-  const next = [first, text, left].filter(Boolean).join('\n\n')
-  const unticked = (words: string) => words.replace(/\r\n/g, '\n').replace(/^(\s*[-*] )\[x\] /gim, '$1[ ] ').trim()
-  return unticked(next) === unticked(body) ? body : next
 }

@@ -92,6 +92,7 @@ export function cloudRun(overrides: Partial<CloudRun> = {}): CloudRun {
     round: 1,
     steps: AT_TESTS,
     tries: [],
+    left: null,
     changes: [],
     mayAskForChange: false,
     errorCode: null,

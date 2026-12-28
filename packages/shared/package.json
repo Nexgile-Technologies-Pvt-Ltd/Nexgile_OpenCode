@@ -156,6 +156,7 @@
     "./threads/run-steps": "./src/threads/run-steps.ts",
     "./threads/run-steps-prompt": "./src/threads/run-steps-prompt.ts",
     "./threads/run-check": "./src/threads/run-check.ts",
+    "./threads/run-left": "./src/threads/run-left.ts",
     "./threads/test-output": "./src/threads/test-output.ts",
     "./threads/try-out": "./src/threads/try-out.ts",
     "./threads/try-out-prompt": "./src/threads/try-out-prompt.ts",

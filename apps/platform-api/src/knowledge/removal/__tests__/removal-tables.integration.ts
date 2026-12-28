@@ -352,7 +352,7 @@ describe('what the report reads', () => {
     spec_work_item_shared_chats: '',
     work_item_events: 'source field source_ref',
     work_item_runs: 'base_branch source mode forced_waits story_id waits_for held_by status status_sync thread_id runner_project_id branch pr_url thread_state sync_key error_code error_message enabled_source_slugs',
-    work_item_run_steps: 'step state reason numbers',
+    work_item_run_steps: 'step state reason numbers told_key',
     work_item_run_tries: 'state kind refused told_key',
     work_item_run_changes: '',
     work_item_status_proposals: 'proposed_status verdict base_commit state',

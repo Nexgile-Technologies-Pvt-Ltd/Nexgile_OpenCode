@@ -1,7 +1,7 @@
 /** CWK-2: the steps a run's thread keeps: one at work at a time, time only while it works, costs that add up, and `done` only for what the app saw. */
 import { describe, expect, test } from 'bun:test'
 import {
-  beginRunRound, beginRunStep, countTestRun, endRunStep, judgeRunStep, restRunSteps, resumeRunSteps, runStepAtWork, runStepOf, spendOnRunStep, threadRunStepsSchema, tryWithinBytes, waitAgain, workItemThreadSteps, workItemThreadStepsKey, workItemThreadTry,
+  beginRunRound, beginRunStep, countTestRun, endRunStep, judgeRunStep, restRunSteps, resumeRunSteps, runStepAtWork, runStepOf, spendOnRunStep, threadRunStepsSchema, tryWithinBytes, waitAgain, withinBytes, workItemThreadSteps, workItemThreadStepsKey, workItemThreadTry,
   type RunStepFacts, type RunTests, type ThreadRunSteps,
 } from '../run-steps.ts'
 import type { TryOut } from '../try-out.ts'
@@ -243,5 +243,34 @@ describe('what the platform is told', () => {
     expect(workItemThreadStepsKey(workItemThreadSteps(thread, new Date(at(13)))!)).toBe(workItemThreadStepsKey(told))
     expect(workItemThreadSteps({ id: 'thr_1', runSteps: r }, new Date())).toBeNull()
     expect(workItemThreadSteps({ id: 'thr_1', workItem: { runId: 'run_1' } }, new Date())).toBeNull()
+  })
+
+  test('CWK-3: what the checks left, only while the thread has reported and nothing goes on', () => {
+    const r = first()
+    const tell = () => workItemThreadSteps({ id: 'thr_1', workItem: { runId: 'run_1' }, runSteps: r }, new Date(at(12)))!
+    r.left = { at: at(12), lines: [{ weight: 'stops', text: 'It is gone.' }] }
+    expect(tell().left).toBeUndefined()
+    const before = workItemThreadStepsKey(tell())
+    r.ended = true
+    expect(tell().left).toEqual(r.left)
+    expect(workItemThreadStepsKey(tell())).not.toBe(before)
+    resumeRunSteps(r, at(20))
+    expect(tell().left).toBeUndefined()
+    // what cannot be read as such is dropped alone
+    expect(threadRunStepsSchema.parse({ ...r, left: { lines: 'all' } }).left).toBeUndefined()
+  })
+
+  test('CWK-3: a report that is too long loses words of what was left, then its last lines, and the plan only what has no room beside it', () => {
+    const told = { ...workItemThreadSteps({ id: 'thr_1', workItem: { runId: 'run_1' }, runSteps: first() }, new Date(at(12)))!, plan: 'p'.repeat(3_000), left: { at: at(12), lines: Array.from({ length: 20 }, () => ({ weight: 'note' as const, text: 't'.repeat(600) })) } }
+    const size = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length
+    expect(withinBytes(told, 100_000)).toBe(told)
+    for (const max of [16_000, 8_192, 4_000]) {
+      const cut = withinBytes(told, max)
+      expect(size(cut)).toBeLessThanOrEqual(max)
+      expect(cut.steps).toEqual(told.steps)
+      expect(cut.left!.lines.length + (cut.left!.more ?? 0)).toBe(20)
+    }
+    const noRoom = withinBytes({ ...told, left: undefined }, 2_000)
+    expect(noRoom.plan).toEndWith('[The plan is longer.]')
   })
 })

@@ -1835,6 +1835,9 @@ The base tables:
   each round, with a result, a sentence and the second of the recording for each "Done when" line; gone with its run. Expand only.
 - `0468_studio_tables_orders.sql` (DAT-4, [../agents/connect-studio.md](../agents/connect-studio.md)) adds the order `tables`: a connected Runtime lists,
   drafts and checks what is in a test database.
+- `0469_work_item_run_steps_left.sql` (CWK-3, [../specs/run-in-cloud.md](../specs/run-in-cloud.md#the-second-agent-checks)) adds `left_over` and
+  `told_key` to `work_item_run_steps`: on the row of the step `check` of each round, what the second agent's checks left for the person, and which
+  of it the pull request says. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

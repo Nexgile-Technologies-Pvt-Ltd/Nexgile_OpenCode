@@ -12,13 +12,15 @@
  *   last try found not to), and a pull request that this run has. A pull request the runner found a moment before its change arrives makes the step wait
  *   for it (`awaits_pull_request`), and `pullRequestCame` finishes the step.
  * - The plan is a comment on the item, once (`posted_at`).
+ * - What the checks of the second agent left for the person comes when the thread has reported (`left_over`): the run's page lists it, and its
+ *   pull request says it (`pull-request-text.ts`).
  * - A run that was stopped or failed keeps its steps as they were then; what was at work is `stopped` or `failed` (`closeSteps`), and later reports
  *   only bring what it cost and counted. Work that goes on after its workspace came back is active again, and so are its steps.
  *
  * Summaries are masked for secret shapes here too; they are never logged.
  */
 import type { OrgTx } from '@nexgile/db'
-import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEPS, CloudRunStepNumbers, type CloudRunStatus, type CloudRunStepName, type CloudRunStepReason, type CloudRunStepState } from '@nexgile/platform-client'
+import { CLOUD_RUN_LEFT_LIMITS, CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEPS, CloudRunStepNumbers, type CloudRunLeft, type CloudRunStatus, type CloudRunStepName, type CloudRunStepReason, type CloudRunStepState } from '@nexgile/platform-client'
 import type { WorkItemThreadStepsData } from '@nexgile/platform-client/internal'
 import { workItemSyncText } from '@nexgile/shared/threads/work-items'
 import type { z } from 'zod'
@@ -97,6 +99,25 @@ export function stepText(text: string | null | undefined): string | null {
   const line = text?.replace(/\s+/g, ' ').trim()
   return line ? workItemSyncText(line, CLOUD_RUN_STEP_LIMITS.summaryChars) : null
 }
+/** What the checks left, as it is kept: masked, each of its texts one line. */
+function keptLeft({ at, notChecked, lines, more }: NonNullable<RunStepsInput['left']>): CloudRunLeft {
+  const text = (words: string | undefined, max: number) => (words ? workItemSyncText(words.replace(/\s+/g, ' ').trim(), max) : '')
+  return {
+    at,
+    ...(notChecked ? { notChecked } : {}),
+    lines: lines.map((line) => {
+      const [rule, place] = [text(line.rule, CLOUD_RUN_LEFT_LIMITS.ruleChars), text(line.place, CLOUD_RUN_LEFT_LIMITS.placeChars)]
+      return {
+        weight: line.weight,
+        ...(line.criterion ? { criterion: line.criterion } : {}),
+        ...(rule ? { rule } : {}),
+        ...(place ? { place } : {}),
+        text: text(line.text, CLOUD_RUN_LEFT_LIMITS.textChars) || '…',
+      }
+    }),
+    ...(more ? { more } : {}),
+  }
+}
 const reasonOf = (code: string | undefined): CloudRunStepReason | null => ((CLOUD_RUN_STEP_REASONS as readonly string[]).includes(code ?? '') ? (code as CloudRunStepReason) : null)
 
 /** The plan as a comment on the item, in the name of the run. False when the item did not take it (it looks like a secret, or the discussion is full). */
@@ -148,6 +169,10 @@ export async function applyRunSteps(env: HandoffEnv, tx: OrgTx, workspaceId: str
       await tx.named('handoff.steps.posted')`update work_item_run_steps set posted_at = ${now} where org_id = ${tx.orgId} and run_id = ${run.id} and round = ${run.round} and step = 'plan'`
     }
   }
+  // also of a run that was stopped: what stands open is what somebody has to look at then
+  const row = rows.get('check')
+  if (input.left && row && asksForCheck(run)) await tx.named('handoff.steps.left')`
+    update work_item_run_steps set left_over = ${keptLeft(input.left)}::jsonb, updated_at = ${now} where org_id = ${tx.orgId} and run_id = ${run.id} and round = ${run.round} and step = 'check'`
   await tx.named('handoff.steps.not_here')`
     update work_item_run_steps set state = 'not_possible', reason = 'not_set_up', updated_at = ${now}
     where org_id = ${tx.orgId} and run_id = ${run.id} and round = ${run.round} and state = 'waits' and step = any(${textArray(WHERE_IT_CAN.filter((name) => !input.steps.some((told) => told.step === name)))}::text[])`

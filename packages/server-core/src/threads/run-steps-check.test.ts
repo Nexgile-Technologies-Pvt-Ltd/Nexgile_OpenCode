@@ -1,9 +1,10 @@
 /**
  * CWK-3: a second agent checks the change of a cloud run: when it is asked, what goes back to the builder and what the builder may answer,
- * when it ends, what it may cost, and what the step and the pull request say. The run is that of `run-steps.test.ts`.
+ * when it ends, what it may cost, what the step says, and what the platform is told of what is left. The run is that of `run-steps.test.ts`.
  */
 import { describe, expect, it } from 'bun:test'
 import { getThreadReportCallbacks } from '@nexgile/shared/agent'
+import { workItemThreadSteps } from '@nexgile/shared/threads/run-steps'
 import type { StartWorkItemThreadRequest } from '@nexgile/shared/threads/work-items'
 import { agent, chats, github, INPUT, PASS, service, settled, slug, start, states, step, thread, told, useRunOfSteps, write } from './__fixtures__/run-of-steps'
 import type { Asked } from './threads.test-support'
@@ -35,6 +36,11 @@ describe('a second agent checks (CWK-3)', () => {
     agent.openPr()
     await agent.finish()
     await settled()
+  }
+  /** What the platform is told of what the checks left, and with it that the thread writes nothing into the pull request itself. */
+  const left = () => {
+    expect(github.body).toBe('Keeps the basket for a week.')
+    return workItemThreadSteps(thread(), new Date())!.left
   }
   const tested = async () => {
     await agent.bash('bun test', PASS)
@@ -69,7 +75,11 @@ describe('a second agent checks (CWK-3)', () => {
     expect(await tested()).toStartWith('Recorded: tests is done. Now commit')
     await publish()
     expect(states()).toEqual({ plan: 'done', build: 'done', check: 'done', tests: 'done', pull_request: 'done' })
-    expect(github.body).toBe('Keeps the basket for a week.')
+    expect(left()).toEqual({ at: expect.any(String), lines: [] })
+    // At most one report every two seconds; nothing of it before the thread has reported, for more may come of it until then
+    while (!told.at(-1)!.left) await Bun.sleep(50)
+    expect(told.at(-1)!.left).toEqual(left())
+    for (const steps of told) expect([steps.steps.some(row => row.state === 'waits' || row.state === 'running') && !!steps.left, steps.left?.lines ?? []]).toEqual([false, []])
     expect(chats.asked).toHaveLength(2)
 
     // Not a word of the builder, in either: neither what it said nor what it noted
@@ -105,10 +115,11 @@ describe('a second agent checks (CWK-3)', () => {
     expect(chats.asked).toHaveLength(3)
     expect(states()).toMatchObject({ check: 'failed: findings_left', tests: 'done', pull_request: 'done' })
     expect(step('check').summary).toBe('Found that a failed merge emptied the basket. After 3 checks one finding is left for you.')
-    expect(github.body).toStartWith('Keeps the basket for a week.\n\n<!-- nexgile-left-for-you -->\n## Left for you')
-    expect(github.body).toContain('- [ ] **Stops**, `src/basket.ts:1` ("Done when" line 2): The basket is emptied too early.')
-    expect(github.body).toContain('- [ ] Should be put right, `src/basket.ts:2`: A week is not named.')
-    expect(github.body).toContain('What was changed after the last check was not checked again')
+    expect(left()!.lines).toEqual([
+      { weight: 'stops', criterion: 2, place: 'src/basket.ts:1', text: 'The basket is emptied too early. The server answers 500: it is gone.' },
+      { weight: 'should', place: 'src/basket.ts:2', text: 'A week is not named.' },
+      { weight: 'note', text: 'What was changed after the last check was not checked again: the run had no check left.' },
+    ])
   })
 
   it('"not a problem because …" goes to the next checker as a claim, and nothing else of the builder', async () => {
@@ -124,7 +135,7 @@ describe('a second agent checks (CWK-3)', () => {
     expect(step('check').summary).toBe('Found that a failed merge emptied the basket. The builder said why that is no problem, and the next check found nothing.')
     await tested()
     await publish()
-    expect(github.body).toContain('The code was left as it is: not a problem because the caller keeps a copy')
+    expect(left()!.lines).toMatchObject([{ weight: 'note', place: 'src/basket.ts:1', text: expect.stringContaining('The code was left as it is: not a problem because the caller keeps a copy') }])
   })
 
   it('what changes while the tests are put right is checked again when they pass, and sends the build back when it is wrong', async () => {
@@ -172,7 +183,7 @@ describe('a second agent checks (CWK-3)', () => {
     expect(states()).toEqual({ plan: 'done', build: 'done', check: 'done', tests: 'done', pull_request: 'done' })
   })
 
-  it('no usable answer twice: "not checked", never "all right", and the pull request says so first', async () => {
+  it('no usable answer twice: "not checked", never "all right", and the platform is told so', async () => {
     chats.checker = () => 'Looks good to me!'
     await built()
     expect(await agent.report('build')).toContain('could not check the change this time')
@@ -181,7 +192,7 @@ describe('a second agent checks (CWK-3)', () => {
     await publish()
     expect(states()).toMatchObject({ check: 'not_possible: not_checked', tests: 'done', pull_request: 'done' })
     expect(step('check').summary).toBe('Not checked: the checker gave no answer.')
-    expect(github.body.split('\n')[0]).toStartWith('**Not checked by a second agent:** the checker gave no answer.')
+    expect(left()).toEqual({ at: expect.any(String), notChecked: 'no_answer', lines: [] })
   })
 
   it('no model can be asked (no key, its limit is used up): the run goes on, and says that nobody checked', async () => {
@@ -221,7 +232,7 @@ describe('a second agent checks (CWK-3)', () => {
     expect(chats.asked).toHaveLength(3)
     expect(thread().runSteps!.checkSpentUsd).toBe(1.5)
     expect(states()).toMatchObject({ check: 'not_possible: check_budget' })
-    expect(github.body.split('\n')[0]).toStartWith('**Not checked by a second agent:** the budget was used up before.')
+    expect(left()).toMatchObject({ notChecked: 'budget', lines: [] })
     expect(thread().budget!.spentUsd).toBe(1.5)
   })
 
@@ -238,6 +249,7 @@ describe('a second agent checks (CWK-3)', () => {
     expect(aborted).toBe(true)
     expect(states()).toEqual({ plan: 'done', build: 'done', check: 'stopped', tests: 'waits', pull_request: 'waits' })
     expect(thread().runSteps!.check).toBeUndefined()
+    expect(left()).toEqual({ at: expect.any(String), notChecked: 'ended', lines: [] })
   })
 
   it('stopped while the change is checked at the end of the thread: it is stopped, and not sent back', async () => {
@@ -267,10 +279,11 @@ describe('a second agent checks (CWK-3)', () => {
     }
     await tested()
     await publish()
-    expect(github.body).toContain('Left for you')
+    expect(left()!.lines[0]).toMatchObject({ weight: 'stops' })
     const result = await start({ check: true, change: { round: 2, text: 'Keep it for eight days', askedBy: 'Olivia Owner' } })
     expect(result).toMatchObject({ ok: true, round: 2 })
     expect(states()).toEqual({ build: 'running', check: 'waits', tests: 'waits', pull_request: 'waits' })
+    expect(left()).toBeUndefined()
     expect(chats.sent.at(-1)!.note).toContain('build, a check by a second agent, tests and pull request')
     await agent.edit('src/basket.ts', 'export const days = 8\n')
     expect(await agent.report('build')).toContain('found nothing that stops it')
@@ -281,7 +294,7 @@ describe('a second agent checks (CWK-3)', () => {
     await agent.finish()
     await settled()
     expect(states()).toEqual({ build: 'done', check: 'done', tests: 'done', pull_request: 'done' })
-    expect(github.body).toBe('Keeps the basket for a week.')
+    expect(left()!.lines).toEqual([])
   })
 
   it('the platform says it for each round: a change that it does not ask to check has no such step', async () => {
@@ -298,7 +311,7 @@ describe('a second agent checks (CWK-3)', () => {
     expect(chats.asked).toHaveLength(1)
   })
 
-  it('an item without "Done when" lines: the requirement is checked, and the step and the pull request say that lines are missing', async () => {
+  it('an item without "Done when" lines: the requirement is checked, and the step and what is left say that lines are missing', async () => {
     chats.checker = () => says()
     await start({ check: true, input: { ...INPUT, acceptance: [], specDocuments: [{ kind: 'requirements', markdown: '# Kept baskets\n\nFor a week.' }] } })
     await agent.read()
@@ -309,7 +322,7 @@ describe('a second agent checks (CWK-3)', () => {
     expect(step('check').summary).toContain('The item has no "Done when" lines, so the requirement was checked.')
     await tested()
     await publish()
-    expect(github.body).toContain('The item has no "Done when" lines.')
+    expect(left()!.lines).toMatchObject([{ weight: 'note', text: expect.stringContaining('The item has no "Done when" lines.') }])
   })
 
   it('a build that changed nothing is checked by nobody', async () => {
@@ -319,11 +332,14 @@ describe('a second agent checks (CWK-3)', () => {
     await agent.report('plan')
     await agent.report('build', 'not_possible', 'There is nothing to change.')
     await agent.finish()
+    await settled()
     expect(chats.asked).toHaveLength(0)
     expect(states()).toMatchObject({ build: 'not_possible: nothing_changed', check: 'not_possible: nothing_changed' })
+    // That nobody checked it says nothing: there is no change
+    expect(left()).toEqual({ at: expect.any(String), lines: [] })
   })
 
-  it('what the platform is told has the numbers of the check, and none of its findings but the summary', async () => {
+  it('while the run goes on the platform is told the numbers of the check, and none of its findings but the summary', async () => {
     chats.checker = honest
     await built()
     await agent.report('build')
