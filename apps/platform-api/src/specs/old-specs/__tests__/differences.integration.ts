@@ -1083,6 +1083,22 @@ describe('the runs that look for the rules in the files', () => {
     expect(await decided(s, id, { outcome: 'handbook', differences: ids, reason: 'The board.' })).toEqual({ decided: ids, others: [] })
   })
 
+  test('old files of more than four million characters: the last ones are named, and nothing of them is read', async () => {
+    scripted.answer = reader()
+    const s = await insurance()
+    const shelf = Array.from({ length: 9_000 }, (_, i) => `The archive keeps shelf ${i} for paper of the kind ${i % 7}, with a green lid and a label that somebody wrote by hand.`).join('\n\n')
+    for (let i = 1; i <= 5; i++) await add(s, `a-${i}.docx`, `# Archive ${i}\n\n${shelf}\n`)
+    await add(s, 'z.docx', handbook('Handbook', ['fee']))
+    const { id } = await plan(s)
+    await w.t.admin`update old_spec_files set state = 'done', version = 1, characters = 1000, compared_at = now() where plan_id = ${id}`
+    await started(s, id)
+    await settle()
+    const { prompt } = requests.find((r) => isRulesPrompt(r.prompt) && r.prompt.includes('a-1.docx'))!
+    expect(prompt).toMatch(/name="z\.docx" shown="nothing"/)
+    expect(prompt).toMatch(/name="a-5\.docx" shown="(passages|nothing)"/)
+    expect(prompt).not.toContain(SAYS.fee.text)
+  })
+
   test('where no bug can be filed, somebody says that the handbook is right: the decision is kept, without a bug', async () => {
     const s = await compared(['fee', 'letters', 'bonus'])
     on['specs.tests'] = false
