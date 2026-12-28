@@ -44351,6 +44351,7 @@
   "studio.try.step.models_other": "{{count}} questions to models: {{read}} tokens read, {{written}} written.",
   "studio.try.step.nothing": "There is nothing to show for this step.",
   "studio.try.step.output": "Output",
+  "studio.try.step.pinned": "Pinned answer",
   "studio.try.step.place": "{{title}} ({{place}})",
   "studio.try.step.rule": "The rule “{{rule}}” decided.",
   "studio.try.step.ruleOtherwise": "The rule “{{rule}}” decided. No row of its table fits, so the last line counts.",
