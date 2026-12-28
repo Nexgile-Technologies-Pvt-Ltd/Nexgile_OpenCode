@@ -193,6 +193,7 @@ describe("prefix registry", () => {
       "studio.edit.questions.ask.*": "apps/web/src/studio/edit/FourQuestions.tsx",
       "studio.edit.allow.*": "apps/web/src/studio/edit/AllowIt.tsx",
       "studio.texts.question.*": "apps/web/src/studio/texts/ProjectTextsDialog.tsx",
+      "studio.words.mail.*": "apps/web/src/studio/words.ts",
       "studio.form.type.*": "apps/web/src/studio/form/ValueChoice.tsx",
       "studio.code.kinds.*": "apps/web/src/studio/code/FileList.tsx",
       "studio.code.mark.*": "apps/web/src/studio/code/FileList.tsx",
