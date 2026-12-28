@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type Block, blocksOf, type Inline, inlineOf, wordsOf } from '../markdown.ts'
+import { type Block, blocksOf, type Inline, inlineOf, wordsOf } from '../index.ts'
 
 /** A short way to write what comes out: `<b>`, `<i>`, `<s>`, `<code>` and `[1]`. */
 const shortInline = (parts: readonly Inline[]): string => parts.map((part) => {

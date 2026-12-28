@@ -23,6 +23,8 @@ import { useGap } from '../gaps'
 import type { ProjectViewProps } from '../project/views'
 import { useKept } from '../tests/use-kept'
 import { useIsApart } from '../units/Belongs'
+import { ChatPage } from './chat/ChatPage'
+import { TwoWays } from './chat/Setup'
 import { placeOf, queryOf, type TryPlace } from './place'
 import { NotForRole, ReadBefore, StartForm, type Before, type StartFormProps } from './StartForm'
 import { stepToBeginAt } from './start'
@@ -37,7 +39,11 @@ export default function TryView({ project, version, read, mayEdit, onReload, cli
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const search = useShellSearch()
-  const place = useMemo(() => placeOf(search), [search])
+  const hasChat = useGap('cht', org.orgId)
+  const place = useMemo(() => {
+    const named = placeOf(search)
+    return hasChat ? named : { ...named, chat: null }
+  }, [search, hasChat])
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   const hrefOf = useCallback((to: Partial<TryPlace>) => studioProjectPath(org.slug, project.id, 'try', queryOf(to)), [org.slug, project.id])
 
@@ -50,7 +56,7 @@ export default function TryView({ project, version, read, mayEdit, onReload, cli
     moving.current = null
   }, [])
   // The person may have gone on by the time of the answer
-  const isStillThere = useStillAt(`${place.open} ${place.again} ${place.step}`)
+  const isStillThere = useStillAt(`${place.open} ${place.again} ${place.step} ${place.chat}`)
   const onStarted = useCallback<StartFormProps['onStarted']>(([first], focus) => {
     if (!isStillThere()) return
     moving.current = focus
@@ -66,10 +72,21 @@ export default function TryView({ project, version, read, mayEdit, onReload, cli
   const kept = useMemo(() => (hasFiles ? new KeptFiles(client, params) : null), [client, hasFiles, params])
   const { model } = read.package
   const desk = useMemo(() => kept && deskOf(kept, model), [kept, model])
+  if (place.chat !== null) {
+    return (
+      <FileDeskContext.Provider value={desk}>
+        <ChatPage
+          {...shared} chatId={place.chat} orgSlug={org.slug} read={read} version={version} mayEdit={mayEdit} mayManageRuntimes={roleAllows(org.role, 'studio.runtime.manage')} isApart={isApart} desk={desk}
+          onArrived={onArrived} onReload={onReload} onTestMade={onTestMade}
+        />
+      </FileDeskContext.Provider>
+    )
+  }
   return (
     <FileDeskContext.Provider value={desk}>
       <div className={SCROLLS} data-keeps-place="page" data-try-view={place.open ? 'try' : place.again ? 'again' : 'all'}>
         <div className={PAGE_STACK}>
+          {hasChat && place.open === null && place.again === null && <TwoWays now="case" hrefOf={hrefOf} onMove={onMove} />}
           {(place.open !== null || place.again !== null) && <p><ShellLink href={hrefOf({})} onClick={onMove} className={LINK} data-try-back="">{t('studio.try.back')}</ShellLink></p>}
           {place.open !== null ? <TryPage key={place.open} {...shared} tryId={place.open} read={read} version={version} mayEdit={mayEdit} onArrived={onArrived} onTestMade={onTestMade} />
           : <Start key={`${place.again} ${place.step}`} {...shared} isApart={isApart} place={place} read={read} version={version} mayEdit={mayEdit} orgSlug={org.slug} mayManageRuntimes={roleAllows(org.role, 'studio.runtime.manage')} onStarted={onStarted} onArrived={onArrived} />}

@@ -1,7 +1,7 @@
 /**
  * The text of an agent, taken apart: paragraphs, headings, lists, tables and code, with words in bold and the signs of the sources. It is text from outside, so
  * whatever it says it is, only words come out of it: a link stands there with the whole address to which it leads and is none, a picture is its description, and HTML
- * is the letters of which it is made. The page draws from these parts and from nothing else.
+ * is the letters of which it is made. The page for employees and the chat of Studio draw from these parts and from nothing else.
  */
 
 export type Inline =

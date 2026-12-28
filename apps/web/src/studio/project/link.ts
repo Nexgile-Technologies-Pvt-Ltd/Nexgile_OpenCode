@@ -7,7 +7,7 @@ const isVersion = (text: string) => /^[1-9]\d{0,8}$/.test(text)
 const NAMED: Readonly<Partial<Record<ProjectView, Readonly<Record<string, (text: string) => boolean>>>>> = {
   map: { entry: isEntry },
   assistant: { chat: isId },
-  try: { open: isId, again: isId },
+  try: { open: isId, again: isId, chat: (text) => text === 'new' || isId(text) },
   tests: { set: isId },
   versions: { from: isVersion, to: isVersion },
   releases: { release: isId },

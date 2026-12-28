@@ -1,0 +1,131 @@
+/** What was said with one model, and what its last answer cost (CHT-6). Up to three of these stand side by side. */
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Paperclip } from 'lucide-react'
+import type { PackageModel } from '@nexgile/agent-spec/files'
+import type { TrySource } from '@nexgile/agent-spec/studio-link'
+import type { StudioTryMessageFile } from '@nexgile/platform-client'
+import { FOCUS } from '../../changes/parts'
+import type { StudioClient } from '../../home-store'
+import { dollars } from '../../runtimes/runtime-words'
+import { wordsOfTool } from '../steps'
+import { AnswerView } from './AnswerView'
+import { numbersOf } from './chat-words'
+import { SourceDialog } from './SourceDialog'
+import { answerIn, isOpenTry, toolOf, unnamedIn, type TurnOfModel } from './talk'
+
+export interface ColumnProps {
+  client: StudioClient
+  params: { orgId: string; projectId: string }
+  model: PackageModel
+  title: string
+  role: string | null
+  turns: readonly TurnOfModel[]
+  /** The message that is on its way to this model. */
+  sending: { text: string; files: readonly StudioTryMessageFile[] } | null
+  error: unknown
+  mayEdit: boolean
+  /** Sends a message once more, to this model alone. Null: not now. */
+  onAgain: ((turn: TurnOfModel) => void) | null
+  onAsked(tryId: string): void
+  /** On a narrow screen one column shows at a time. */
+  isShown: boolean
+}
+
+const PILL = 'inline-flex min-h-6 shrink-0 items-center rounded-full px-2 text-label-sm font-medium'
+
+/** While somebody reads the end, it stays in view when more comes. */
+function useFollow(what: unknown) {
+  const end = useRef<HTMLDivElement>(null)
+  const isAtEnd = useRef(true)
+  useEffect(() => {
+    if (!end.current) return
+    const watch = new IntersectionObserver(([entry]) => { isAtEnd.current = entry!.isIntersecting }, { rootMargin: '0px 0px 160px 0px' })
+    watch.observe(end.current)
+    return () => watch.disconnect()
+  }, [])
+  useIsomorphicLayout(() => {
+    if (isAtEnd.current) end.current?.scrollIntoView({ block: 'nearest' })
+  }, [what])
+  return end
+}
+/** A page that is made without a browser has no layout. */
+const useIsomorphicLayout = typeof document === 'undefined' ? useEffect : useLayoutEffect
+
+export function Column({ client, params, model, title, role, turns, sending, error, mayEdit, onAgain, onAsked, isShown }: ColumnProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [source, setSource] = useState<TrySource | null>(null)
+  const [isTold, setTold] = useState(false)
+  const last = turns.at(-1)?.answer ?? null
+  const answer = last?.seen ? answerIn(last.seen) : null
+  const isOver = last !== null && !isOpenTry(last.try)
+  const unnamed = answer && isOver && last.try.state === 'done' ? unnamedIn(answer) : []
+  const named = answer?.sources.length ?? 0
+  const all = turns.reduce((sum, one) => sum + Number(one.answer.try.costUsd ?? 0), 0)
+  const end = useFollow(`${turns.length} ${answer?.text.length} ${answer?.asks.length} ${sending !== null} ${isShown}`)
+  const open = useCallback((one: TrySource) => setSource(one), [])
+  const pill = unnamed.length > 0
+    ? <button type="button" aria-expanded={isTold} onClick={() => setTold(!isTold)} className={`${PILL} bg-kind-differs-tint text-kind-differs hover:underline ${FOCUS}`} data-sources-missing={unnamed.length}>{t('studio.try.chat.source.missing', { count: unnamed.length })}</button>
+    : named > 0 && isOver && <span className={`${PILL} bg-success-tint text-[color:var(--success-text)]`} data-sources={named}>{t('studio.try.chat.source.count', { count: named })}</span>
+  return (
+    <section
+      aria-labelledby={id} data-chat-column={role ?? ''} data-column-shown={isShown || undefined}
+      className={`min-w-0 flex-col rounded-lg border border-border bg-background min-[60rem]:flex min-[70rem]:min-h-0 ${isShown ? 'flex' : 'hidden'}`}
+    >
+      <header className="flex min-w-0 flex-col gap-0.5 px-4 pt-3 pb-2">
+        <div className="flex min-w-0 items-start justify-between gap-2">
+          <h3 id={id} dir="auto" className="min-w-0 font-semibold wrap-anywhere">{title}</h3>
+          {pill}
+        </div>
+        {last && answer && (
+          <p className="text-label-sm text-secondary" data-column-numbers="">
+            {numbersOf(t, last, answer)}{turns.length > 1 && all > 0 && ` · ${t('studio.try.chat.inAll', { cost: dollars(all) })}`}
+          </p>
+        )}
+        {isTold && unnamed.length > 0 && (
+          <div className="mt-1 rounded-md bg-sunken p-2 text-label-sm" data-sources-told="">
+            <p>{t('studio.try.chat.source.missingAbout')}</p>
+            <ul className="list-disc ps-5">{unnamed.map((tool) => <li key={tool.key} dir="auto" className="wrap-anywhere">{wordsOfTool(model, tool).title}</li>)}</ul>
+          </div>
+        )}
+      </header>
+      {/* The keyboard reaches what scrolls */}
+      <div tabIndex={0} role="group" aria-labelledby={id} className={`flex min-w-0 flex-1 flex-col gap-3 rounded-b-lg px-4 pb-4 min-[70rem]:min-h-0 min-[70rem]:overflow-y-auto ${FOCUS} focus-visible:ring-inset`} data-chat-said="">
+        {turns.map((turn, index) => {
+          const isLast = index === turns.length - 1
+          const before = turns[index - 1]?.answer.try.version
+          const { version, state } = turn.answer.try
+          return (
+            <div key={turn.group} className="flex min-w-0 flex-col gap-3" data-chat-turn={turn.turn}>
+              {before !== undefined && before !== version && <p className="flex items-center gap-2 text-label-sm text-secondary before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border" data-version-from={version}>{t('studio.try.chat.fromVersion', { version })}</p>}
+              <Message text={turn.text} files={turn.files} />
+              <AnswerView
+                client={client} params={params} model={model} one={turn.answer} error={error} isLast={isLast} mayEdit={mayEdit} onSource={open} onAsked={onAsked}
+                onAgain={isLast && onAgain && !isOpenTry(turn.answer.try) && state !== 'done' ? () => onAgain(turn) : null}
+              />
+            </div>
+          )
+        })}
+        {sending && <><Message text={sending.text} files={sending.files} /><p role="status" className="text-secondary" data-chat-sending="">{t('studio.try.chat.sending')}</p></>}
+        <div ref={end} aria-hidden="true" />
+      </div>
+      {source && <SourceDialog source={source} tool={toolOf(source, turns.flatMap(({ answer: one }) => (one.seen ? [answerIn(one.seen)] : [])))} model={model} onClose={() => setSource(null)} />}
+    </section>
+  )
+}
+
+function Message({ text, files }: { text: string; files: readonly StudioTryMessageFile[] }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex max-w-[85%] min-w-0 flex-col gap-1.5 self-end rounded-xl bg-fill-selected px-3 py-2" data-chat-message="">
+      <span className="sr-only">{t('studio.try.chat.you')} </span>
+      {text !== '' && <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">{text}</p>}
+      {files.length > 0 && (
+        <ul role="list" aria-label={t('studio.try.chat.files.label')} className="flex min-w-0 flex-wrap gap-1.5">
+          {files.map(({ name }, index) => <li key={index} className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border border-border bg-background px-2 text-label-sm"><Paperclip aria-hidden="true" className="size-3.5 shrink-0" /><bdi className="truncate">{name}</bdi></li>)}
+        </ul>
+      )}
+    </div>
+  )
+}

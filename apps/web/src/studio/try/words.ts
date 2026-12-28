@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import type { TryAsk, TryStep, TryTool, TryValue } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_TRY_LIMITS, type StudioTry, type StudioTryLook, type StudioTryState } from '@nexgile/platform-client'
-import { formatBytes, formatDateTime, formatNumber } from '../../format'
+import { activeLanguage, formatBytes, formatDateTime, formatNumber, numberFormat } from '../../format'
 import { codeOf, detailsOf, detailString, reasonOf, statusOf } from '../../shell/errors'
 import { studioProblem, type StudioProblem } from '../studio-errors'
 import { timeWords } from '../release/words'
@@ -49,6 +49,9 @@ const HOUR = 3_600_000
 /** "2.5 s", "12 min", and "3.4 h" for a try that waited for a person. */
 export const tookWords = (t: TFunction, ms: number): string => (ms < 2 * HOUR ? timeWords(t, ms) : t('studio.try.step.hours', { number: formatNumber(Math.round(ms / (HOUR / 10)) / 10) }))
 
+/** What often takes a part of a second, such as a program or a request to a system: in seconds that would be none. */
+export const ranWords = (t: TFunction, ms: number): string => (ms < 1000 ? numberFormat(activeLanguage(), { style: 'unit', unit: 'millisecond' }).format(Math.round(ms)) : tookWords(t, ms))
+
 /** Why nothing came of a try. `message` is the sentence of the Runtime, which knows what does not fit. */
 const FAILURES: Readonly<Record<string, string>> = {
   not_allowed: 'studio.try.failure.notAllowed', area_unknown: 'studio.try.failure.areaUnknown', area_not_for_tests: 'studio.try.failure.areaNotForTests',
@@ -62,11 +65,12 @@ const REASONS: Readonly<Record<string, string>> = {
   runtime_not_connected: 'studio.try.refused.notConnected', runtime_silent: 'studio.try.refused.silent', runtime_too_old: 'studio.try.failure.tooOld', order_not_taken: 'studio.try.failure.notAllowed',
   area_unknown: 'studio.try.failure.areaUnknown', area_not_for_tests: 'studio.try.failure.areaNotForTests', too_many_orders: 'studio.try.refused.tooMany', model_unknown: 'studio.try.refused.modelUnknown',
   try_not_over: 'studio.try.refused.notOver', nothing_to_go_on_from: 'studio.try.refused.nothingBefore', other_place: 'studio.try.refused.otherPlace', other_start: 'studio.try.refused.otherStart',
-  try_not_running: 'studio.try.refused.notRunning', try_over: 'studio.try.refused.over', files_not_taken: 'studio.files.wrong.notTaken', file_gone: 'studio.files.wrong.goneHere',
+  try_not_running: 'studio.try.refused.notRunning', chat_not_taken: 'studio.try.refused.noChat', chat_went_on: 'studio.try.refused.chatWentOn', chat_busy: 'studio.try.refused.chatBusy', other_models: 'studio.try.refused.otherModels',
+  try_over: 'studio.try.refused.over', files_not_taken: 'studio.files.wrong.notTaken', file_gone: 'studio.files.wrong.goneHere',
 }
 const LIMITS: Readonly<Record<string, string>> = {
   studio_order_bytes: 'studio.try.refused.tooLarge', studio_try_answers: 'studio.try.refused.mostAnswers', studio_try_answer_bytes: 'studio.try.refused.answerTooLarge',
-  studio_test_runtime_open: 'studio.try.refused.oursOpen', studio_test_runtime_day: 'studio.try.refused.oursDay',
+  studio_chat_messages: 'studio.try.refused.mostMessages', studio_test_runtime_open: 'studio.try.refused.oursOpen', studio_test_runtime_day: 'studio.try.refused.oursDay',
 }
 
 export function tryProblem(t: TFunction, error: unknown): StudioProblem | { text: string } {

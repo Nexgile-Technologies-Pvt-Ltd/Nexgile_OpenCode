@@ -1,0 +1,84 @@
+/** What one model made of a message (CHT-6): its words with the sources, what it looked up and did, whom it asks, and why there is no answer. */
+import { memo, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { PackageModel } from '@nexgile/agent-spec/files'
+import type { TrySource } from '@nexgile/agent-spec/studio-link'
+import { SecondaryButton } from '../../../pages/page-parts'
+import { Problem, Reading } from '../../changes/parts'
+import type { StudioClient } from '../../home-store'
+import { useOnce } from '../../once'
+import { Ask } from '../Asks'
+import { CodeRuns } from '../CodeRuns'
+import { Memory, Tool } from '../StepCard'
+import type { Say } from '../use-saying'
+import { failureWords } from '../words'
+import { AnswerText } from './AnswerText'
+import { numbersOf } from './chat-words'
+import { answerIn, isOpenTry, type SeenAnswer } from './talk'
+
+export interface AnswerViewProps {
+  client: StudioClient
+  params: { orgId: string; projectId: string }
+  model: PackageModel
+  one: SeenAnswer
+  /** Why the page could not read it. */
+  error: unknown
+  /** The last answer of its column: the numbers of any other stand below it, and those of the last one in the head of the column. */
+  isLast: boolean
+  mayEdit: boolean
+  /** Null: nobody can send the message again now. */
+  onAgain: (() => void) | null
+  onSource(source: TrySource): void
+  onAsked(tryId: string): void
+}
+
+export const AnswerView = memo(function AnswerView({ client, params, model, one, error, isLast, mayEdit, onAgain, onSource, onAsked }: AnswerViewProps) {
+  const { t } = useTranslation()
+  const { try: tried, seen } = one
+  const tryId = tried.id
+  const once = useOnce()
+  const say = useCallback<Say>(async (what) => {
+    const { number } = await once(what, (idempotencyKey) => client.call('studio.tries.say', { params: { ...params, tryId }, body: { what } }, { idempotencyKey }))
+    onAsked(tryId)
+    return number
+  }, [client, params, tryId, once, onAsked])
+  if (!seen) {
+    return error === null
+      ? <Reading text={t(tried.state === 'waiting' ? 'studio.try.page.notTaken' : 'studio.try.chat.reading', { runtime: tried.runtime.name })} />
+      : <Problem error={error} onRetry={() => onAsked(tryId)} />
+  }
+  const answer = answerIn(seen)
+  const isWritten = isOpenTry(tried)
+  const { failure, result, said, steps } = seen
+  const problem = result?.problem ?? null
+  const open = answer.asks.filter(({ state }) => state === 'open')
+  const [memory, code] = [steps.flatMap((step) => step.memory ?? []), steps.flatMap((step) => step.code ?? [])]
+  const has = answer.text !== '' || open.length > 0
+  return (
+    <div className="flex min-w-0 flex-col gap-2" data-answer={tryId} data-answer-state={tried.state}>
+      {answer.text !== '' && <AnswerText text={answer.text} sources={answer.sources} isWritten={isWritten && open.length === 0} onSource={onSource} />}
+      {answer.by === 'area' && <p className="text-label-sm text-secondary" data-by-area="">{t('studio.try.chat.byArea')}</p>}
+      {isWritten && !has && <Reading text={t(tried.state === 'waiting' ? 'studio.try.page.notTaken' : 'studio.try.chat.thinks', { runtime: tried.runtime.name })} />}
+      {answer.asks.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={mayEdit && tried.state === 'running' ? say : null} />)}
+      {failure && (
+        <div className="flex min-w-0 flex-col gap-1 rounded-md border border-destructive/40 p-2" data-answer-failure={failure.reason}>
+          <p className="text-destructive">{failureWords(t, failure)}</p>
+          {failure.message && <p dir="auto" className="text-label-sm wrap-anywhere">{failure.message}</p>}
+        </div>
+      )}
+      {problem && !failure && <p dir="auto" className="rounded-md border border-destructive/40 p-2 text-destructive wrap-anywhere" data-answer-problem={problem.code}>{problem.message}</p>}
+      {tried.state === 'stopped' && !failure && <p className="text-secondary" data-answer-stopped="">{t(answer.text === '' ? 'studio.try.chat.stoppedBefore' : 'studio.try.chat.stopped')}</p>}
+      {!isWritten && !has && !failure && !problem && tried.state === 'done' && <p className="text-secondary" data-answer-empty="">{t('studio.try.chat.empty')}</p>}
+      {answer.tools.length + memory.length > 0 && (
+        <ul role="list" className="flex min-w-0 flex-col gap-1 text-secondary" aria-label={t('studio.try.step.tools')}>
+          {answer.tools.map((tool) => <Tool key={tool.key} tool={tool} model={model} files={answer.files} />)}
+          {memory.map((used, index) => <Memory key={index} used={used} />)}
+        </ul>
+      )}
+      <CodeRuns runs={code} />
+      {(answer.leftOut > 0 || seen.isCut) && <p className="text-secondary">{t('studio.try.chat.leftOut')}</p>}
+      {!isLast && !isWritten && <p className="text-label-sm text-secondary" data-answer-numbers="">{numbersOf(t, one, answer)}</p>}
+      {onAgain && <SecondaryButton onClick={onAgain} className="w-fit" data-send-again="">{t('studio.try.chat.sendAgain')}</SecondaryButton>}
+    </div>
+  )
+})

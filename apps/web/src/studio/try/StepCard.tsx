@@ -26,7 +26,7 @@ import { Refused, Shown } from './parts'
 import { fieldsOfStep, isOfInterest, needsSomebody, tookMs, wordsOfRule, wordsOfTool, type StepName } from './steps'
 import type { SaidToTry } from './try-store'
 import { useSaying, type Say } from './use-saying'
-import { lineOf, memoryWhy, modelWords, STEP_STATES, stepTitle, TOOL_STATES, tookWords } from './words'
+import { lineOf, memoryWhy, modelWords, ranWords, STEP_STATES, stepTitle, TOOL_STATES, tookWords } from './words'
 
 const ICONS: Readonly<Record<TryStep['state'], LucideIcon>> = { running: LoaderCircle, waiting: Hourglass, done: CircleCheck, failed: CircleAlert, skipped: CircleSlash, canceled: CircleSlash, taken_over: Redo2 }
 
@@ -144,7 +144,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id 
   )
 }
 
-function Tool({ tool, model, files }: { tool: TryTool; model: PackageModel; files: TryStep['files'] }) {
+export function Tool({ tool, model, files }: { tool: TryTool; model: PackageModel; files: TryStep['files'] }) {
   const { t } = useTranslation()
   const words = wordsOfTool(model, tool)
   const Icon = iconOf(tool.kind)
@@ -153,7 +153,7 @@ function Tool({ tool, model, files }: { tool: TryTool; model: PackageModel; file
     <li className="min-w-0" data-try-tool={tool.id} data-tool-state={tool.state}>
       <details open={isBad || undefined} className="rounded-md bg-sunken px-2 py-1.5">
         <summary className={SUMMARY}>
-          <Icon aria-hidden="true" className="me-1 inline size-3.5 text-secondary" /><span dir="auto" className="wrap-anywhere">{words.title}</span> <span className={`text-label-sm font-normal ${isBad ? 'text-destructive' : 'text-secondary'}`}>{t(TOOL_STATES[tool.state])}</span>
+          <Icon aria-hidden="true" className="me-1 inline size-3.5 text-secondary" /><span dir="auto" className="wrap-anywhere">{words.title}</span> <span className={`text-label-sm font-normal ${isBad ? 'text-destructive' : 'text-secondary'}`}>{tool.ms === undefined ? t(TOOL_STATES[tool.state]) : isBad ? `${t(TOOL_STATES[tool.state])} · ${ranWords(t, tool.ms)}` : ranWords(t, tool.ms)}</span>
         </summary>
         <div className="mt-2 flex min-w-0 flex-col gap-2">
           {tool.problem && <p dir="auto" className="text-destructive wrap-anywhere">{tool.problem.message}</p>}
@@ -166,7 +166,7 @@ function Tool({ tool, model, files }: { tool: TryTool; model: PackageModel; file
 }
 
 /** What an agent looked for in its memory, or kept in it. */
-function Memory({ used }: { used: TryMemory }) {
+export function Memory({ used }: { used: TryMemory }) {
   const { t } = useTranslation()
   const isRefused = used.refused !== null && used.refused !== 'known'
   const title = used.does === 'recall'
