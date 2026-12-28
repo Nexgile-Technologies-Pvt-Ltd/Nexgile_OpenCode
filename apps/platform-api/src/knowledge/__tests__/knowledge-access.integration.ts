@@ -316,7 +316,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   list_feedback_themes: { none: NO_KNOWLEDGE },
   get_feedback_item: { none: NO_KNOWLEDGE },
   get_feedback_theme: { none: NO_KNOWLEDGE },
-  list_document_comments: { none: MADE_HERE },
+  list_document_comments: { shows: () => ({ organisation: place.slug, document: place.requirements }) },
   list_test_cases: { none: MADE_HERE },
   get_test_case: { none: MADE_HERE },
   get_code_coverage: { none: NO_KNOWLEDGE },
@@ -334,7 +334,8 @@ const TOOLS: Record<string, Entry<Args>> = {
   update_work_item_status: { none: NO_KNOWLEDGE },
   link_pull_request: { none: NO_KNOWLEDGE },
   add_comment: { none: MADE_HERE },
-  comment_on_document: { none: MADE_HERE },
+  // RVW-1: a finding names the place that says something else, which may be the file
+  comment_on_document: { about: 'plan', ask: (t) => ({ organisation: place.slug, document: place.requirements, quote: quoted, body: `The plan says otherwise (${requestId()})`, kind: 'contradicts', other: { fileId: t.id, quote: SAID } }), reader: 'needs_person' },
   propose_work_items: { none: MADE_HERE },
   propose_rename: { none: NO_KNOWLEDGE },
   propose_structure: { none: 'divides the specification into folders; knowledge files are not in them' },
@@ -555,6 +556,7 @@ beforeAll(async () => {
   await made(`${org()}/work-items/${place.item}/knowledge-links`, { fileId: open.twin })
   place.openPoint = (await made(inProject('/open-points'), { title: 'Does the depot move?', sides: [{ target: { kind: 'knowledge', fileId: planId, quote: SAID } }, { target: { kind: 'knowledge', fileId: open.twin, quote: SHARED[0] } }] })).point.number
 
+  await made(`${org()}/documents/${place.requirements}/comment-threads`, { anchor: { type: 'quote', quote: quoted }, body: 'Another month?', kind: 'contradicts', other: { type: 'file', fileId: planId, quote: SAID } })
   await made(`${org()}/documents/${place.requirements}/past-versions`, { version: '0.9', datedOn: '2025-03-01', author: 'Ada Example', approvedBy: null, approvedOn: null, meaning: null, fileId: planId, url: null })
   await made(inProject('/demand-lists'), { name: 'Tender', fileIds: [planId] })
   await made(`${org()}/standards`, { fileId: policyId })
@@ -1039,7 +1041,7 @@ describe('files with a confidentiality label', () => {
   ]
 
   /** The tools that name a file as a source of something: what they say when it is not there for the agent. */
-  const PROPOSES: Record<string, string> = { suggest_spec_change: 'source_refused', propose_document: 'source_refused', propose_open_point: 'source_refused', propose_move: 'not_found', check_platform_upgrade: 'invalid_input' }
+  const PROPOSES: Record<string, string> = { suggest_spec_change: 'source_refused', comment_on_document: 'source_refused', propose_document: 'source_refused', propose_open_point: 'source_refused', propose_move: 'not_found', check_platform_upgrade: 'invalid_input' }
 
   beforeAll(async () => {
     await w.t.admin`insert into knowledge_labels (id, org_id, name, origin, rule) values (${label}, ${A}, 'Falkensee label', 'microsoft', 'search_only')`
