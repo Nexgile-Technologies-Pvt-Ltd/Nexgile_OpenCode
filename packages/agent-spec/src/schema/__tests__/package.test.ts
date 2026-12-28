@@ -100,7 +100,7 @@ test('every text and every list has a maximum', () => {
     }
   }
   // What a business system holds at the start of a test is free data: it is as large as the file may be, 200,000 values.
-  expect(open).toEqual(['start.finance.orders (list)', 'start.desk.incident (list)', 'start.ledgerly.customers (list)'])
+  expect(open).toEqual(['start.finance.orders (list)', 'start.desk.incident (list)', 'start.ledgerly.customers (list)', 'start.ledgerly.invoices (list)', 'start.ledgerly.invoices (list)'])
 })
 
 describe('a package as a whole', () => {

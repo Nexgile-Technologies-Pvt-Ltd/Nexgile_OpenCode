@@ -468,7 +468,7 @@ test('a workflow with the most steps is checked quickly', () => {
 // --- helpers of the test of the list -----------------------------------------------------------------------------------------------------
 
 function files(value: AgentPackage): Array<[string, unknown]> {
-  const folders = { workflows: 'workflows', reads: 'ontology/reads', rules: 'ontology/rules', actions: 'ontology/actions', objects: 'ontology/objects', tests: 'tests' } as const
+  const folders = { workflows: 'workflows', reads: 'ontology/reads', rules: 'ontology/rules', actions: 'ontology/actions', objects: 'ontology/objects', tests: 'tests', judges: 'judges' } as const
   return Object.entries(folders).flatMap(([part, folder]) => Object.entries(value[part as keyof typeof folders]).map(([id, content]): [string, unknown] => [`${folder}/${id}.yaml`, content]))
 }
 
