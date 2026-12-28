@@ -12,6 +12,7 @@ import { fieldOfKind, isOfBases, isOfContentRules, isOfOtherKind } from '../form
 import { followsOf } from '../ready/systems'
 import { ABOUT_RIGHTS } from './AllowIt'
 import { CalculateRow } from './CalculateRow'
+import { WriteFilesRow } from './WriteFilesRow'
 import { isAboutMail, MailPreview } from './MailPreview'
 import type { Editing } from './use-editing'
 
@@ -31,6 +32,8 @@ export interface ThingFormProps extends Pick<FieldFormProps, 'first' | 'last' | 
 
 const NEXT_TO_LAST = ['description'] as const
 const CALCULATE: StepPath = ['calculate']
+const WRITE_FILES: StepPath = ['write_files']
+const WRITTEN = ['kinds', 'templates', 'language']
 const LIMITS = ['seconds', 'memory_mb'] as const
 export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onRenamed, first = ['title'], last = NEXT_TO_LAST, opened, isHidden, asksWay }: ThingFormProps) {
   const { t } = useTranslation()
@@ -58,20 +61,26 @@ export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onR
     if (done && own.length === 1 && own[0] === (part === 'skills' ? 'name' : 'id') && typeof value === 'string') onRenamed(value)
     return done !== null
   }
-  const calculates = part === 'agents' && path.length === 0 ? (lookAt(files, file)?.value as { calculate?: Json } | null | undefined)?.calculate : undefined
-  const isCalculating = (at: StepPath) => part === 'agents' && at.length === 1 && at[0] === 'calculate'
+  const agent = part === 'agents' && path.length === 0 ? (lookAt(files, file)?.value as { calculate?: Json; write_files?: Json } | null | undefined) : undefined
+  const [calculates, writes] = [agent?.calculate, agent?.write_files]
+  const hasOwnRow = (at: StepPath) => part === 'agents' && at.length === 1 && (at[0] === 'calculate' || at[0] === 'write_files')
   /** Among the tools of an agent, where nobody has to look for it. */
   const calculateRow = () => (
     <CalculateRow value={calculates} disabled={isLocked} problem={problems.get('calculate') ?? null} onSet={(value) => void onSet(['calculate'], value, t('studio.edit.calculate'))}>
       <ThingForm editing={editing} file={file} path={CALCULATE} title={t('studio.edit.calculate')} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} opened={LIMITS} />
     </CalculateRow>
   )
+  const writesRow = () => (
+    <WriteFilesRow value={writes} disabled={isLocked} problem={problems.get('write_files') ?? null} onSet={(value) => void onSet(['write_files'], value, t('studio.edit.writes'))}>
+      <ThingForm editing={editing} file={file} path={WRITE_FILES} title={t('studio.edit.writes')} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} opened={WRITTEN} />
+    </WriteFilesRow>
+  )
   return (
     <FieldForm
       field={field} title={title} files={files} file={file} part={part} titles={titles} hasConnections={hasConnections} hasBases={hasBases} hasFiles={hasFiles} systems={systems} disabled={isLocked} first={first} last={[...last, 'id']} opened={kind === undefined ? opened : [...(opened ?? []), ...fieldOfKind(kind)]} onSet={onSet} onOpen={onOpen} onNew={onNew} asksWay={asksWay}
       // What the package has shows in any case: it holds, whatever is offered here
-      isHidden={(at, one) => (isHidden?.(at, one) ?? false) || isCalculating(at) || (one.value === undefined && ((!hasMails && isAboutMail(part, at, path)) || (!hasBases && isOfBases(part, at, call)) || (!hasContentRules && isOfContentRules(part, at)) || (kind !== undefined && isOfOtherKind(at.at(-1), kind))))}
-      below={(at, one) => (part === 'agents' && at.join('.') === 'tools' ? (hasScripts || calculates !== undefined) && calculateRow() : one.value !== undefined && hasMails && at.at(-1) === 'mail' && isAboutMail(part, at, path) && <MailPreview model={editing.model} file={file} path={at} />)}
+      isHidden={(at, one) => (isHidden?.(at, one) ?? false) || hasOwnRow(at) || (one.value === undefined && ((!hasMails && isAboutMail(part, at, path)) || (!hasBases && isOfBases(part, at, call)) || (!hasContentRules && isOfContentRules(part, at)) || (kind !== undefined && isOfOtherKind(at.at(-1), kind))))}
+      below={(at, one) => (part === 'agents' && at.join('.') === 'tools' ? <>{(hasScripts || calculates !== undefined) && calculateRow()}{(hasFiles || writes !== undefined) && writesRow()}</> : one.value !== undefined && hasMails && at.at(-1) === 'mail' && isAboutMail(part, at, path) && <MailPreview model={editing.model} file={file} path={at} />)}
       problemAt={(at) => (at.length > path.length ? (problems.get(at.join('.')) ?? null) : null)}
     />
   )

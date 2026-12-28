@@ -4,7 +4,7 @@
  */
 import { isUndoKey, type ApprovalRequest, type Json, type JsonObject } from '@nexgile/agent-runtime/contracts'
 import { limitsLeft, type LimitLeft } from '@nexgile/agent-runtime/ledger'
-import { stepDue, type MayDecide } from '@nexgile/agent-runtime/people'
+import { filesShown, stepDue, type MayDecide } from '@nexgile/agent-runtime/people'
 import {
   getApproval, getPersonInArea, getRunFacts, listApprovalsOfRequest, listDecisions, listQuestionsAbout, listRuns, namesOfIds,
   type ApprovalRow, type DecisionRow, type Kept, type PersonInArea, type QuestionRow,
@@ -66,7 +66,7 @@ export const ApprovalView = z.object({
   inputFields: Fields,
   /** The data on which it rests. */
   seen: z.array(Seen.extend({ questionFields: Fields, fields: Fields })),
-  /** The files with which the run began. Whoever reads the values here can open them (`files.content`). */
+  /** The files with which the run began and those that were written in it: the last version of each, and the one that the action gets. Whoever reads the values here can open them (`files.content`). */
   files: z.array(FileBehind),
   /** It rests on so many more answers. The record of the run has all of them. */
   seenLeftOut: z.int(),
@@ -200,7 +200,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   const view: Omit<ApprovalView, 'trueValues'> = {
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
     limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOf(action?.input), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut,
-    files: shows ? found.files : [],
+    files: request ? filesShown(found.files, request.input) : [],
     askedBy: row.rule, checks: (request?.checks ?? []).map(({ check, reason, isAway }) => ({ name: check, reason: shows ? reason : null, isAway: isAway === true })), hasOpenDocuments: request?.hasOpenDocuments ?? false, isCalculated: request?.isCalculated ?? false, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,

@@ -28,6 +28,7 @@ from nexgile_adk import (
     document,
     fact,
     facts,
+    fill_template,
     form,
     found_by,
     limit,
@@ -51,6 +52,7 @@ from nexgile_adk import (
     testing,
     thing,
     workflow,
+    write_files,
 )  # fmt: skip
 from nexgile_adk.expr import decimal, is_missing, length, none_of
 
@@ -292,6 +294,8 @@ by_function = action(
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
 
+letter = template("everything.docx", Path("../../../../packages/agent-spec/fixtures/v1/everything/templates/everything.docx"))
+
 helper = agent(
     "helper",
     description="Looks and acts.",
@@ -304,6 +308,18 @@ helper = agent(
     skills=[skill("tidy-desk", "How to keep a desk tidy.", "Put things back.\n")],
     memory=memory("How the order is packed.", about="orderId", keep="90d"),
     calculate=calculate(seconds=60, memory_mb=512),
+    write_files=write_files(
+        kinds=["docx", "csv"],
+        templates=[
+            fill_template(
+                letter,
+                lambda c: f"Order {c.input.orderId} in {c.run.case_id}",
+                lambda c: {"orderId": c.input.orderId, "lines": ["a", "b"]},
+                as_="pdf",
+            )
+        ],
+        language="de",
+    ),
     input=data.object(
         {
             "orderId": data.text(title="Number", description="The number of the order.", min=1, max=20),
@@ -347,7 +363,6 @@ helper = agent(
 count = script(
     "count", 'def run(input):\n    return input.get("a", 0) + 1\n', input={"a": data.integer(optional=True)}, output=data.integer(), seconds=5, memory_mb=128
 )  # fmt: skip
-letter = template("everything.docx", Path("../../../../packages/agent-spec/fixtures/v1/everything/templates/everything.docx"))
 count_again = script(
     "count-again", "export const run = ({ a = 0 }) => a + 1\n", language="javascript", input={"a": data.integer(optional=True)}, output=data.integer()
 )  # fmt: skip

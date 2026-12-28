@@ -1,6 +1,6 @@
 /**
- * Files that the Runtime writes from data (FIL-4), for a step `write-file` of a workflow. A program fills a template of the package, or makes the file
- * out of a text or a list, and nobody but the package says what stands in it. Each file belongs to its case. One with the name of an earlier file of the
+ * Files that the Runtime writes from data (FIL-4), for a step `write-file` of a workflow and for an agent. A program fills a template of the package, or
+ * makes the file out of a text or a list, and no model writes the file itself. Each file belongs to its case. One with the name of an earlier file of the
  * case is the next version of it, and the earlier one stays as it was: whoever said yes to a version said it to these bytes.
  */
 import type { LookKind } from '@nexgile/agent-spec/file-templates'
@@ -26,6 +26,8 @@ export interface WrittenBy {
   by: { kind: 'workflow' | 'agent'; id: string }
   /** The step with its places in the loops around it, without the number of an attempt. */
   step: string
+  /** The call of its tool with which an agent writes the file: it can write the same one again and again. Left out: a step writes one file. */
+  requestKey?: string
 }
 
 export interface FileToWrite {
@@ -111,7 +113,7 @@ export class StoredWrittenFiles implements WrittenFiles {
     if (!made.ok) return refused('file_not_written', made.message)
     const { bytes } = made
     const digest = sha256(bytes)
-    const id = idFrom('file', [areaId, runId, by.step, name, digest])
+    const id = idFrom('file', [areaId, runId, callOf(by), name, digest])
     const known = await store.inArea(areaId, async (tx) => {
       const last = (await getFile(tx, id)) ?? (await lastWritten(tx, { caseId, name }))
       return last?.digest === digest && last.state === 'ready' ? last : null
@@ -133,7 +135,7 @@ export class StoredWrittenFiles implements WrittenFiles {
     if (!printed.ok && !((isTrial || isTest) && printed.why === 'not_here')) return refused('pdf_not_made', `${WHY_NO_PDF[printed.why]} “${from.name}” is there, in the same case.`, printed.why !== 'not_here')
     const bytes = printed.ok ? printed.pdf : new TextEncoder().encode(standsIn(from))
     const digest = sha256(bytes)
-    return this.keep(by, { id: idFrom('file', [areaId, runId, by.step, name, digest, from.id]), name, template: from.template, digest, bytes, madeFrom: from.id, told: printed.ok ? null : 'text' })
+    return this.keep(by, { id: idFrom('file', [areaId, runId, callOf(by), name, digest, from.id]), name, template: from.template, digest, bytes, madeFrom: from.id, told: printed.ok ? null : 'text' })
   }
 
   /** A document without a template of the package has the look of the company. */
@@ -159,7 +161,7 @@ export class StoredWrittenFiles implements WrittenFiles {
     const parts: FilePart[] = []
     for (let at = 0; at < bytes.length; at += PART_BYTES) parts.push(await this.parts.write(areaId, row, at, bytes.subarray(at, at + PART_BYTES)))
     const kept = await store.inArea(areaId, (tx) => addWrittenFile(tx, {
-      ...row, name, type: found.type, size: bytes.length, digest, hasPassword: false, parts, lookedBy: found.lookedBy, givenBy: by.by, addedAt: clock.now(), runId, caseId, step: by.step, requestKey: by.step, template, madeFrom, told,
+      ...row, name, type: found.type, size: bytes.length, digest, hasPassword: false, parts, lookedBy: found.lookedBy, givenBy: by.by, addedAt: clock.now(), runId, caseId, step: by.step, requestKey: callOf(by), template, madeFrom, told,
     }, most), 'files.written')
     // no row names these bytes
     if (kept.kind === 'too_many' || kept.file.id !== id) await store.objects.deleteUnder(folderOfFile(areaId, id))
@@ -178,7 +180,8 @@ const standsIn = ({ name, digest }: FileRow): string =>
   `No program that makes a PDF is set up here. In a try and in a test, this text stands in for the PDF of “${name}” (SHA-256 ${digest}). A real run needs the service for files of Office programs.`
 
 const refused = (code: NotWritten['code'], message: string, again = false): NotWritten => ({ kind: 'refused', code, message, again })
-const writtenBy = ({ scope: { runId }, step }: WrittenBy, file: FileRow): FileWritten => ({ kind: 'written', file, isNew: file.runId === runId && file.step === step })
+const callOf = ({ step, requestKey = step }: WrittenBy): string => requestKey
+const writtenBy = (by: WrittenBy, file: FileRow): FileWritten => ({ kind: 'written', file, isNew: file.runId === by.scope.runId && file.requestKey === callOf(by) })
 
 /** Signs that the name of a file cannot have on every system. */
 const NOT_IN_A_NAME = /[\\/:*?"<>|\u0000-\u001f]+/g

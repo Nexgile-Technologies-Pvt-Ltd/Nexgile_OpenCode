@@ -425,7 +425,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
   let { retries } = begun.value
   for (let attempt = 1, failures = 0; ; attempt++) {
     const key = attempt === 1 ? name.key : `${name.key}/attempt-${attempt}`
-    const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests, ...run.seen(rests), startedAt: start.startedAt, ...(start.repeats && { origin: start.repeats.origin }), ...(start.trial?.model !== undefined && { model: start.trial.model }), ...pinnedReads(start) })
+    const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests, ...run.seen(rests), startedAt: start.startedAt, ...(start.repeats && { origin: start.repeats.origin }), ...(start.trial && { isTrial: true as const }), ...(start.trial?.model !== undefined && { model: start.trial.model }), ...pinnedReads(start) })
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
     const result = await runAgentStep({ ...request, ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), budgets, until: frame.deadline, allowed: run.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })

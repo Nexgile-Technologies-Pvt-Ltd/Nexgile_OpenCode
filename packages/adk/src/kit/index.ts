@@ -3,6 +3,7 @@
  * (docs/agents/package-format.md), and the check, the signature and the Runtime work on those files as on any other package.
  * A first agent, step by step: docs/agents/kit-typescript.md.
  */
+export type { TemplateOfAgent, WriteFilesSpec } from './agent-files.ts'
 export { agent, document, facts, policy } from './agent.ts'
 export type { AgentEntry, AgentSpec, ConnectionSpec, Contents, ModelSpec, PackageDescription, PackageSpec, SkillEntry } from './agent.ts'
 export { deadline } from './asks.ts'

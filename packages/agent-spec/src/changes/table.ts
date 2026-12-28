@@ -456,6 +456,18 @@ const AGENT: Shape = {
     memory: { as: 'group', optional: true, shape: { name: 'agent.memory', fields: { about: value(more(level((field) => (field === undefined ? 1 : 0))), optional), what: text, keep: time(more(duration)) } } },
     // code of a model runs from then on. More time or more memory gives it no more rights
     calculate: { as: 'group', optional: true, risk: gives(), shape: { name: 'agent.calculate', fields: { seconds: value(), memory_mb: value(neutral, optional) } } },
+    // people get files that a model has written from then on, and nothing leaves by it
+    write_files: {
+      as: 'group', optional: true, risk: gives(),
+      shape: {
+        name: 'agent.write_files',
+        fields: {
+          kinds: { as: 'set', one: neutral, optional: true },
+          templates: { as: 'items', covers: ['template', 'name', 'with', 'as'], like: (one) => one.template as string, one: neutral, optional: true },
+          language: value(neutral, optional),
+        },
+      },
+    },
     input: { as: 'data', in: 'input', optional: true },
     output: { as: 'data', in: 'output' },
     chat: {

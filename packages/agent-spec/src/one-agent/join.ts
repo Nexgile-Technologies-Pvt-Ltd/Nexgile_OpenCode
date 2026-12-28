@@ -13,15 +13,15 @@ export interface Share {
 
 const once = <T>(lists: ReadonlyArray<readonly T[] | undefined>): T[] => [...new Set(lists.flatMap((list) => list ?? []))]
 
-/** `more`: tools that no agent has, because a step of the workflow used them. */
-export function toolsOf(agents: readonly Agent[], more: readonly string[]): Pick<Agent, 'tools' | 'mode' | 'knows' | 'skills' | 'calculate'> {
+/** `more`: tools that no agent has, because a step of the workflow used them. `first`: the agent that does the work of all, when its input stays as it is. */
+export function toolsOf(agents: readonly Agent[], more: readonly string[], first?: Agent): Pick<Agent, 'tools' | 'mode' | 'knows' | 'skills' | 'calculate' | 'write_files'> {
   // the values of a prompt come from the input of its own agent, which this one does not have. So it reads the prompt with a tool
   const tools = once([...agents.map((agent) => agent.tools), more, ...agents.map(promptReadsOf)])
   const knows = once(agents.map((agent) => agent.knows))
   const skills = once(agents.map((agent) => agent.skills))
   if (tools.length > PACKAGE_LIMITS.tools) throw new Impossible('too_many_tools', `Together they use ${tools.length} tools, and one agent has at most ${PACKAGE_LIMITS.tools}.`)
   if (knows.length > PACKAGE_LIMITS.tools) throw new Impossible('too_long', `Together they are told about ${knows.length} entries of the business map, and one agent about at most ${PACKAGE_LIMITS.tools}.`)
-  return { tools, mode: tools.some((ref) => ref.startsWith('action:')) ? 'act' : 'read', ...(knows.length > 0 && { knows }), ...(skills.length > 0 && { skills }), ...calculatesOf(agents) }
+  return { tools, mode: tools.some((ref) => ref.startsWith('action:')) ? 'act' : 'read', ...(knows.length > 0 && { knows }), ...(skills.length > 0 && { skills }), ...calculatesOf(agents), ...writesOf(agents, first) }
 }
 /** One of them calculates with code, so this one does, with the largest limits. Without a limit for the memory, that of the server holds. */
 function calculatesOf(agents: readonly Agent[]): Pick<Agent, 'calculate'> {
@@ -29,6 +29,19 @@ function calculatesOf(agents: readonly Agent[]): Pick<Agent, 'calculate'> {
   if (all.length === 0) return {}
   const memory = all.flatMap(({ memory_mb }) => memory_mb ?? [])
   return { calculate: { seconds: Math.max(...all.map(({ seconds }) => seconds)), ...(memory.length === all.length && { memory_mb: Math.max(...memory) }) } }
+}
+
+/** All files that one of them writes. A template that is filled from the input of its own agent cannot be: another one has another input. */
+function writesOf(agents: readonly Agent[], first: Agent | undefined): Pick<Agent, 'write_files'> {
+  const all = agents.flatMap(({ write_files }) => write_files ?? [])
+  if (all.length === 0) return {}
+  const templates = agents.flatMap((agent) => (agent.write_files?.templates ?? []).map((one) => ({ agent, one })))
+  const foreign = templates.find(({ agent, one }) => agent !== first && JSON.stringify([one.name, one.with ?? {}]).includes('${'))
+  if (foreign) throw new Impossible('own_code', `The agent "${foreign.agent.id}" fills the template "${foreign.one.template}" from its own input, and one agent for all has another input.`)
+  const twice = templates.find(({ one }, index) => templates.findIndex((other) => other.one.template === one.template) < index)
+  if (twice) throw new Impossible('own_code', `Several agents fill the template "${twice.one.template}", each in its own way.`)
+  const [kinds, language] = [once(all.map((one) => one.kinds)), all.find((one) => one.language !== undefined)?.language]
+  return { write_files: { ...(kinds.length > 0 && { kinds }), ...(templates.length > 0 && { templates: templates.map(({ one }) => one) }), ...(language !== undefined && { language }) } }
 }
 
 /** The limits of all of them together. `calls`: how many calls of tools come from steps. */

@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
+import { wordsOf } from '@nexgile/agent-spec/files'
 import type { Agent, AgentPackage } from '@nexgile/agent-spec/schema'
+import { p, wordFile } from '@nexgile/file-readers/testing/word-file'
 import { packageWith } from '../../interpreter/__tests__/made-up.ts'
 import { agentProblem, type AgentRequestInput, agentRequests } from '../index.ts'
 import { DEFAULTS, inDollars, toolNames } from '../from-package.ts'
@@ -115,6 +117,54 @@ describe('what is not in use', () => {
     expect(text).toContain('# Business rules that hold')
     expect(text).toContain('"at_most": "5000.00"')
     expect(text).not.toContain('# Not in use')
+  })
+})
+
+describe('the files that an agent writes', () => {
+  const LETTER = wordsOf(wordFile({ body: p('{{day}}, to {{who}} about {{invoice}}') + p('{{free letter}}') + p('{{free ending}}') }))
+  const withLetter = (write_files: Agent['write_files'], more: (pkg: AgentPackage) => void = () => {}): AgentPackage => changed({ write_files }, (pkg) => {
+    pkg.templates = { 'letter.docx': LETTER }
+    more(pkg)
+  })
+  const FILES: Agent['write_files'] = { kinds: ['md'], templates: [{ template: 'letter.docx', name: 'Letter ${input.invoiceId}', with: { who: 'Example GmbH', invoice: '${input.invoiceId}', day: '${run.startedAt}' }, as: 'pdf' }], language: 'de' }
+
+  test('a program fills a template from the input of the case, and the free places that nobody names are left for the agent', () => {
+    const { agent } = requestFor(input(withLetter(FILES), { input: { invoiceId: 'R-1', letter: 'x' }, startedAt: '2027-02-28T23:30:00Z' }))
+    expect(agent.writes).toEqual({
+      kinds: ['md'], language: 'de',
+      templates: [{
+        id: 'letter.docx', kind: 'docx', words: LETTER, as: 'pdf', free: ['letter', 'ending'],
+        given: { name: 'Letter R-1', data: { who: 'Example GmbH', invoice: 'R-1', day: '2027-02-28T23:30:00Z' }, type: { kind: 'object', fields: { who: { type: expect.objectContaining({ kind: 'text' }) }, invoice: { type: { kind: 'text', most: 40 } }, day: { type: { kind: 'time' } }, letter: { type: { kind: 'text' } }, ending: { type: { kind: 'text' } } } } },
+      }],
+    })
+    expect(instructionsOf(withLetter(FILES))).not.toContain('Writing files')
+    expect(requestFor(input(packageWith())).agent.writes).toBeUndefined()
+  })
+
+  test('a free place that the package fills is not for the agent, and without "as" the file stays what the template is', () => {
+    const [template] = requestFor(input(withLetter({ templates: [{ template: 'letter.docx', name: 'Letter', with: { who: 'a', invoice: 'b', ending: '${input.letter}' } }] }))).agent.writes!.templates
+    expect(template).toMatchObject({ as: 'docx', free: ['letter'], given: { data: { ending: 'I want my money back.' } } })
+  })
+
+  test('what is missing in a case is no end of the step: the template says why it cannot be filled', () => {
+    const pkg = withLetter({ templates: [{ template: 'letter.docx', name: 'Letter ${input.invoiceId}', with: { who: 'to ${input.invoiceId}' } }] })
+    const given = (value: Record<string, string>) => requestFor(input(pkg, { input: value })).agent.writes!.templates[0]!.given
+    expect(given({ letter: 'x' })).toMatch(/^Its name cannot be written: .*input\.invoiceId/)
+    expect(given({ invoiceId: 'R-1', letter: 'x' })).toMatchObject({ name: 'Letter R-1', data: { who: 'to R-1' } })
+    const values = withLetter({ templates: [{ template: 'letter.docx', name: 'Letter', with: { who: 'to ${input.invoiceId}' } }] })
+    expect(requestFor(input(values, { input: { letter: 'x' } })).agent.writes!.templates[0]!.given).toMatch(/^What a program puts in cannot be read: .*input\.invoiceId/)
+  })
+
+  test('a try is one for a helper too, and a release without the template cannot run', () => {
+    const pkg = withLetter({ kinds: ['md'] }, ({ agents }) => {
+      agents.other = { ...agents['letter-reader']!, id: 'other', write_files: FILES }
+      agents['letter-reader']!.team = { helpers: [{ agent: 'other' }] }
+    })
+    const asked = requestFor(input(pkg, { isTrial: true }))
+    const helper = asked.agent.team!.helpers[0]!.requestFor({ key: 'a', input: { invoiceId: 'R-9' }, observationIds: [] })
+    expect([asked.isTrial, helper.isTrial, helper.agent.writes!.templates[0]!.given]).toMatchObject([true, true, { name: 'Letter R-9' }])
+    expect(requestFor(input(pkg))).not.toHaveProperty('isTrial')
+    expect(agentProblem(withLetter(FILES, (one) => void (one.templates = {})), 'letter-reader')).toBe('agents/letter-reader.yaml: the release has no template "letter.docx".')
   })
 })
 

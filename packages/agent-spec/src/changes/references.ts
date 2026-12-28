@@ -35,6 +35,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     agent.knows?.forEach((ref, index) => add(PART_OF[ref.slice(0, ref.indexOf(':')) as 'object' | 'rule'], ref.slice(ref.indexOf(':') + 1), ['knows', index]))
     agent.skills?.forEach((skill, index) => add('skills', skill, ['skills', index]))
     agent.prompts?.forEach(({ read }, index) => add('reads', read, ['prompts', index, 'read']))
+    agent.write_files?.templates?.forEach(({ template }, index) => add('templates', template, ['write_files', 'templates', index, 'template']))
     agent.team?.helpers.forEach((helper, index) => {
       add('agents', helper.agent, ['team', 'helpers', index, 'agent'])
       helper.hands_over?.forEach((object, at) => add('objects', object, ['team', 'helpers', index, 'hands_over', at]))

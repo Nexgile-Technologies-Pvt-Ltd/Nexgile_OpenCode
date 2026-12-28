@@ -1854,7 +1854,7 @@ template and compares its places with the shape of the data, so a wrong name sho
 
 ### TEMPLATE_BROKEN
 
-A template, or a text with places in it, has a mistake. Nobody could fill it. Every run would fail at the step that uses it.
+A template, or a text with places in it, has a mistake. Nobody could fill it. No run would get a file of it.
 
 `workflows/claim-delivery.yaml`, where `-` is wrong and `+` is right:
 
@@ -1870,7 +1870,7 @@ A template, or a text with places in it, has a mistake. Nobody could fill it. Ev
 
 ### PLACE_NOT_FILLED
 
-A place has a name that the step does not give, or a value that does not fit there, such as a list. The file would not be written. A letter with "{{amount}}" in it never leaves the company.
+A place has a name that the step or the agent does not give, or a value that does not fit there, such as a list. The file would not be written. A letter with "{{amount}}" in it never leaves the company.
 
 `workflows/claim-delivery.yaml`, where `-` is wrong and `+` is right:
 
@@ -1880,12 +1880,12 @@ A place has a name that the step does not give, or a value that does not fit the
  wish: ${steps.sentence.output.value}
 ```
 
-- **The check says:** In templates/claim.docx, in “…send the missing parts until {{answer_by}}, or write us a credit note of {{to…”: {{answer_by}}: the step gives no "answer_by". There are "order", "day", "delivered", "supplier", "lines", "total", "wish".
+- **The check says:** In templates/claim.docx, in “…send the missing parts until {{answer_by}}, or write us a credit note of {{to…”: {{answer_by}}: the data have no "answer_by". There are "order", "day", "delivered", "supplier", "lines", "total", "wish".
 - **Repair:** Add the value to "with" of the step "letter" in line 79 of workflows/claim-delivery.yaml, or take the place out of templates/claim.docx.
 
 ### PLACE_MAY_BE_EMPTY
 
-**A warning.** The value for a place can be missing. Then the file is not written and the step fails, because a sentence with a hole in it says something else.
+**A warning.** The value for a place can be missing. Then the file is not written, because a sentence with a hole in it says something else.
 
 `workflows/claim-delivery.yaml`, where `-` is wrong and `+` is right:
 
@@ -1901,7 +1901,7 @@ A place has a name that the step does not give, or a value that does not fit the
 
 ### VALUE_NOT_PLACED
 
-**A warning.** A step gives a value that no place of the file uses. Somebody has forgotten the place, or thinks that the file says something that it does not say.
+**A warning.** A step or an agent gives a value that no place of the file uses. Somebody has forgotten the place, or thinks that the file says something that it does not say.
 
 `workflows/claim-delivery.yaml`, where `-` is wrong and `+` is right:
 
@@ -1954,12 +1954,12 @@ A list cannot become a table: its entries have no fields, a column names a field
  language: en
 ```
 
-- **The check says:** No step uses the template "week.pptx".
-- **Repair:** Take the file templates/week.pptx away, or name it in a step of the kind "write-file".
+- **The check says:** No step and no agent uses the template "week.pptx".
+- **Repair:** Take the file templates/week.pptx away, or name it in a step of the kind "write-file" or in "write_files" of an agent.
 
 ### FILE_NAME_CHANGED
 
-**A warning.** A file would get another name than the step says. Whoever looks for the file does not find it under that name.
+**A warning.** A file would get another name than the package says. Whoever looks for the file does not find it under that name.
 
 `workflows/claim-delivery.yaml`, where `-` is wrong and `+` is right:
 

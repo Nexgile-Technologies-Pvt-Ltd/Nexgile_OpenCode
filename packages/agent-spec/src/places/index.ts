@@ -590,11 +590,20 @@ const placesOfSkill = ({ message, data }: Extract<Action['call'] | Read['call'],
 const textsIn = (values: Readonly<Record<string, string>>, path: PlacePath, types: ExprTypes): Place[] =>
   Object.entries(values).map(([name, text]) => ({ form: 'template', path: [...path, name], text, types, result: ONE_VALUE, mayLack: true }))
 
-/** What an agent gives to the prompts in its instructions. */
-export function placesOfAgent({ prompts = [], input }: Pick<Agent, 'prompts' | 'input'>): Place[] {
-  const types: ExprTypes = { input: input ? typeOfData(input) : { kind: 'object', fields: {} }, hasNoRun: true }
-  return prompts.flatMap(({ with: given = {} }, index) => textsIn(given, ['prompts', index, 'with'], types))
+/** What an agent gives to the prompts in its instructions, and to the templates that it fills. */
+export function placesOfAgent({ prompts = [], write_files, input }: Pick<Agent, 'prompts' | 'write_files' | 'input'>): Place[] {
+  const types = typesForFilesOf({ input })
+  return [
+    // a server is asked with these, and it is told nothing of the run
+    ...prompts.flatMap(({ with: given = {} }, index) => textsIn(given, ['prompts', index, 'with'], { ...types, hasNoRun: true })),
+    ...(write_files?.templates ?? []).flatMap(({ name, with: given = {} }, index): Place[] => [
+      { form: 'template', path: ['write_files', 'templates', index, 'name'], text: name, types, result: ONE_VALUE },
+      { form: 'value', path: ['write_files', 'templates', index, 'with'], value: given as Json, types },
+    ]),
+  ]
 }
+/** What the name of a file and the places of a template can be filled with when an agent writes it: its input and the run, such as the day on which it began. */
+export const typesForFilesOf = ({ input }: Pick<Agent, 'input'>): ExprTypes => ({ input: input ? typeOfData(input) : { kind: 'object', fields: {} } })
 
 export function placesOfRead(read: Read): Place[] {
   const { call } = read

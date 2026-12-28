@@ -1,5 +1,6 @@
 /** Equal small approvals that a person can decide at once, because the package says so (`approval.together`). */
 import type { ApprovalRequest, JsonObject } from '@nexgile/agent-runtime/contracts'
+import { filesShown } from '@nexgile/agent-runtime/people'
 import { listApprovalsAlike, listDecisions, listRuns, type ApprovalRow, type PersonInArea } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id, RunNames, runNames, Time } from '../http/fields.ts'
@@ -61,7 +62,7 @@ export async function alikeOf(runtime: Runtime, area: string, person: PersonInAr
     reason: first.request.together,
     approvals: await Promise.all(shown.map(async ({ row, request }): Promise<AlikeLine> => {
       const { title, input } = (await withTrueValues(runtime, { area, caseId: row.caseId }, { title: row.title, input: request.input })).view
-      return { id: row.id, title, amount: row.amount, input: inOrder(schemaOf(request), input) as JsonObject, inputFields: fieldsOf(schemaOf(request)), files: files.get(row.runId) ?? [], until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, run: row.runId, ...runNames(runs.get(row.runId)) }
+      return { id: row.id, title, amount: row.amount, input: inOrder(schemaOf(request), input) as JsonObject, inputFields: fieldsOf(schemaOf(request)), files: filesShown(files.get(row.runId) ?? [], request.input), until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, run: row.runId, ...runNames(runs.get(row.runId)) }
     })),
   }
 }

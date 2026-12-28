@@ -40,6 +40,17 @@ function ask(files: PackageFiles, path: string, from: string | RegExp, to: strin
 }
 const checkedWith = (files: PackageFiles, path: string, now: string) => checkPackage(new Map(files).set(path, bytes(now))).findings.map(({ file, line, message }) => `${file}:${line} ${message}`)
 
+describe('files that an agent writes', () => {
+  const HELPER = 'agents/helper.yaml'
+  test('the templates of the package, and the input of the agent for their places', () => {
+    expect(ask(everything, HELPER, '- { template: everything.docx, name', '- { template: §, name').labels).toEqual(['everything.docx'])
+    expect(ask(everything, HELPER, 'with: { orderId: "${input.orderId}"', 'with: { orderId: "${input.§}"').labels).toEqual(expect.arrayContaining(['input', 'input.orderId', 'input.photo']))
+    expect(ask(everything, HELPER, 'name: "Order ${input.orderId} in ${run.caseId}"', 'name: "Order ${§}"').labels).toEqual(expect.arrayContaining(['input.orderId', 'run.id', 'run.caseId', 'run.startedAt']))
+    // a list that is half written stops nothing
+    expect(ask(everything, HELPER, 'templates:\n    - { template: everything.docx', 'templates:\n    - §\n    - { template: everything.docx').labels).toEqual(expect.arrayContaining(['template', 'name']))
+  })
+})
+
 describe('fields', () => {
   test('a new step begins with what it needs, and a kind that is chosen brings its own fields', () => {
     const first = ask(refund, REFUND, '\n  - id: decide', '\n  - §\n  - id: decide')

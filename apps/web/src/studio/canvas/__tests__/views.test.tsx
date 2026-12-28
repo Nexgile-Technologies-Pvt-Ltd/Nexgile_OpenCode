@@ -64,6 +64,15 @@ const drawList = ({ picture, context }: { picture: Picture; context: Context }, 
 const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map(([, value]) => value!)
 const plain = (text: string) => text.replaceAll('\u00a0', ' ')
 
+test('a step with an agent that writes files says which ones (FIL-4)', () => {
+  const at = 'agents/letter-reader.yaml'
+  const files = fixture('refund')
+  const said = (agent: string) => plain(details(look(new Map(files).set(at, new TextEncoder().encode(agent)), 'refund'), 'read-letter').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '))
+  const text = new TextDecoder().decode(files.get(at))
+  expect(said(text)).not.toContain('Writes files')
+  expect(said(`${text}write_files: { kinds: [pdf], templates: [{ template: claim.docx, name: "Claim \${input.letter}" }] }\n`)).toMatch(/Writes files a PDF and claim\.docx, called “Claim .+”/)
+})
+
 describe('notes in the list of steps (FLW-8)', () => {
   const note = (id: string, at: object) => ({ id, text: `About ${id}`, at: { workflow: 'refund', ...at }, by: 'Mia', on: '2026-12-28' }) as PackageNote
   const draw = (notes: PackageNote[] | undefined) =>

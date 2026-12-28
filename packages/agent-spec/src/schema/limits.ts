@@ -41,6 +41,8 @@ export const PACKAGE_LIMITS = {
   skillFileText: 1_400_000,
   /** Templates of files that steps and agents write. */
   templates: 100,
+  /** Those that one agent fills: each is a tool of its own. */
+  templatesOfAgent: 20,
   /** Characters of a document that a step has itself, as Markdown. */
   writtenContent: 100_000,
   /** Characters of its licence and of what it needs, and entries of what its author keeps beside it. */

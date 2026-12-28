@@ -6,6 +6,7 @@
 
 import type { Json } from '../contracts/index.ts'
 import { calculateRules } from './calculate-step.ts'
+import { type WritingTools, writingRules } from './write-step.ts'
 import { markAsData } from './data-text.ts'
 import type { RuleStanding } from './own-tools.ts'
 
@@ -67,6 +68,8 @@ export interface PromptParts {
   remembers?: { recall: string; remember: string; about: string | null; what: string }
   /** The name of the tool that runs its programs. */
   calculates?: string
+  /** The names of the tools that write files. */
+  writing?: WritingTools
   /** Some of its tools are other agents. */
   hasHelpers?: boolean
   /** It answers a person in a conversation, in words. */
@@ -124,6 +127,7 @@ export function buildInstructions(parts: PromptParts): string {
   if (parts.skills.length > 0) sections.push(knowHow(parts.skills, parts.skillTool, parts.programTool ?? null))
   if (parts.remembers) sections.push(memoryRules(parts.remembers))
   if (parts.calculates !== undefined) sections.push(calculateRules(parts.calculates, parts.isChat ?? false))
+  if (parts.writing) sections.push(writingRules(parts.writing, parts.isChat ?? false))
   if (parts.writtenNames.length > 0) {
     const names = parts.writtenNames.map(({ written, name }) => `- ${written} is the tool "${name}".`)
     sections.push(`# Names of your tools\n\n${names.join('\n')}`)

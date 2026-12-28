@@ -22,17 +22,22 @@ export const FileBehind = z.object({
   /** The name of the person or of the access key; the start, when an event brought it. Null: nobody knows it any more, or an agent or a step has made it. */
   givenBy: z.string().nullable(),
   madeBy: MadeBy.nullable(),
+  /** Of a file that the Runtime has written: one with the same name in the same case is its next version. Null for every other file. */
+  version: z.int().nullable(),
+  /** The version that has come after it. It is here all the same when the action gets exactly this one. */
+  newer: Id.nullable(),
   /** The program that found no virus in it. Null: nobody has looked for viruses. */
   lookedBy: z.string().nullable(),
   ...SeenInList,
 })
 export type FileBehind = z.input<typeof FileBehind>
 
+/** With every version of what was written: `filesShown` says which of them somebody sees who decides about one action. */
 export async function filesBehind(tx: AreaTx, runId: string): Promise<FileBehind[]> {
   const files = await listFilesBehind(tx, runId)
   const giver = await giversOf(tx, files)
   const seen = await seenInList(tx, files)
-  return files.map((file) => ({ id: file.id, name: file.name, type: file.type, size: file.size, givenBy: giver(file), madeBy: makerOf(file), lookedBy: file.lookedBy, ...seen(file) }))
+  return files.map((file) => ({ id: file.id, name: file.name, type: file.type, size: file.size, givenBy: giver(file), madeBy: makerOf(file), version: file.version, newer: file.newer, lookedBy: file.lookedBy, ...seen(file) }))
 }
 
 type Given = Pick<FileRow, 'givenBy'>

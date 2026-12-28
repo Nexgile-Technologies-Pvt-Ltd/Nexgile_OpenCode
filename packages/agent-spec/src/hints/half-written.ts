@@ -2,7 +2,9 @@
  * What a half-written file says, in the shape that the list of places (`../places`) needs. A field with a wrong value is left out, so that
  * the rest of the file still says which steps and which fields there are.
  */
+import type { TemplateOfAgent } from '../schema/agents.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
+import type { Json } from '../schema/values.ts'
 import { COLUMN_TYPES, type ColumnType, type DataResult, type KeptValue, type Step, type TableColumn, type Workflow } from '../schema/workflows.ts'
 import { isFields } from './json-schema.ts'
 
@@ -11,6 +13,10 @@ const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? v
 const fieldsOf = (value: unknown): Fields => (isFields(value) ? value : {})
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '')
 const texts = (value: unknown): string[] => listOf(value).filter((one) => typeof one === 'string')
+
+/** The templates that an agent fills. */
+export const templatesOf = (value: unknown): TemplateOfAgent[] =>
+  listOf(fieldsOf(value).templates).map(fieldsOf).map(({ name, with: given }) => ({ template: '', name: textOf(name), with: fieldsOf(given) as Record<string, Json> }))
 
 /** The fields of these names that are texts. */
 const onlyTexts = (value: Fields, ...names: string[]): Record<string, string> => Object.fromEntries(names.flatMap((name) => (typeof value[name] === 'string' ? [[name, value[name]]] : [])))

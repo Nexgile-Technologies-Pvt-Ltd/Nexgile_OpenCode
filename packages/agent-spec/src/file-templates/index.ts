@@ -13,7 +13,7 @@ import { fillWord, readWord } from './word.ts'
 import { type RowsToWrite, writeCsv, writePlain, writeSheet, writeSlides, writeWordText } from './write.ts'
 
 export { type Content, readContent } from './content.ts'
-export { checkPlaces, type PlaceFinding, unusedNames, type Writing } from './data.ts'
+export { checkPlaces, freeNames, type PlaceFinding, unusedNames, withTexts, type Writing } from './data.ts'
 export type { RowsToWrite } from './write.ts'
 export { asPlainMarkdown, blocksOf, plainLines, type Block, type Words } from './markdown.ts'
 export type { Place, TemplateProblem } from './pieces.ts'

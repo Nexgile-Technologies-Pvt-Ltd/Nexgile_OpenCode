@@ -9,6 +9,7 @@ export function checkChats(known: Known, add: Add): void {
     checkActions(known, agent, add)
     checkMemories(known, agent, add)
     checkPromptValues(agent, add)
+    checkTemplateValues(agent, add)
   }
 }
 
@@ -44,6 +45,19 @@ function checkPromptValues({ id, prompts = [] }: Agent, add: Add): void {
         fix: `Write a fixed text for "${name}" ${HERE}, or take "chat" out. Or make a second agent for conversations, without this value.`,
       })
     }
+  }
+}
+
+/** The same holds for a template that an agent fills. */
+function checkTemplateValues({ id, write_files }: Agent, add: Add): void {
+  for (const [index, { template, name, with: given = {} }] of (write_files?.templates ?? []).entries()) {
+    const field = name.includes('${') ? ['name'] : Object.entries(given).flatMap(([one, value]) => (JSON.stringify(value).includes('${') ? [['with', one]] : []))[0]
+    if (field === undefined) continue
+    add({
+      code: 'CHAT_WITHOUT_INPUT', file: filePath('agents', id), path: ['write_files', 'templates', index, ...field],
+      message: `People can talk with the agent "${id}", and ${field.length === 1 ? 'the name of the file' : `"${field[1]}"`} for the template "${template}" comes from its input. Nobody gives an input in a conversation, so the file could not be written.`,
+      fix: `Write a fixed ${field.length === 1 ? 'name' : `value for "${field[1]}"`} ${HERE}, or a place in the template that the agent fills itself: {{free ${field.at(-1)!}}}. Or make a second agent for conversations, without this template.`,
+    })
   }
 }
 

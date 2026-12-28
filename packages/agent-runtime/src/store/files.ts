@@ -247,11 +247,12 @@ export async function countMadeFiles(tx: AreaTx, { runId, step }: { runId: strin
   return one(await sqlOf(tx)<{ count: number }>`select count(*)::int as count from files where area_id = ${tx.area} and run_id = ${runId} and step = ${step} and newer is null`)!.count
 }
 
-/** What agents have made in these runs and what the Runtime has written there, the oldest first, without those in whose place there is a newer one. */
+/** What agents have made in these runs and what the Runtime has written there, the oldest first, without those in whose place the same run has put a newer one. */
 export async function listMadeFiles(tx: AreaTx, runIds: readonly string[]): Promise<FileRow[]> {
   if (runIds.length === 0) return []
   return all(await sqlOf(tx)<Row>`
-    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) and step is not null and newer is null and state <> 'gone'
+    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) and step is not null and state <> 'gone'
+      and not exists (select 1 from files n where n.area_id = ${tx.area} and n.id = files.newer and n.run_id = files.run_id)
     order by added_at, id`).map(fromRow)
 }
 
@@ -287,11 +288,12 @@ export async function listFilesOfRuns(tx: AreaTx, runIds: readonly string[]): Pr
 /**
  * What a person who decides something in this run may look at: the files with which it began and those that its agents have made, the oldest first. Of one that another run has started,
  * those of that run which its own input names, so a package can keep a file from an approver. An input so large that it lies in the object store names none.
+ * Versions that have a newer one are here too: `filesShown` leaves out those of which nobody asks.
  */
 export async function listFilesBehind(tx: AreaTx, runId: string): Promise<FileRow[]> {
   return all(await sqlOf(tx)<Row>`
     with recursive ${runFamily(tx, runId)}
-    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id in (select id from family) and state <> 'gone' and newer is null
+    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id in (select id from family) and state <> 'gone'
       and (run_id = ${runId} and step is not null or exists (select 1 from runs r where r.area_id = ${tx.area} and r.id = ${runId} and (r.parent_run_id is null or strpos(r.input::text, files.id) > 0)))
     order by added_at, id`).map(fromRow)
 }

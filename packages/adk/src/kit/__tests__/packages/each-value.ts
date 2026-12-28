@@ -141,6 +141,7 @@ export const keeper = agent('keeper', {
   model: 'main',
   mode: 'read',
   tools: [hasPart],
+  writeFiles: { kinds: ['docx', 'xlsx', 'pptx', 'pdf', 'md', 'txt', 'csv'] },
   input: PART_ID,
   output: { there: 'boolean' },
   chat: { openTo: [role('employee')], timeZone: 'UTC', keep: '1d', maxTurns: 5, budget: { money: money('0.50', 'EUR') }, history: { older: 'left_out' }, examples: ['Is the part there?'] },

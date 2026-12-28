@@ -19,9 +19,17 @@ export function usedInWords({ t, language }: Texts, answer: Pick<AnswerMessage, 
     code: tools.filter(({ tool, state }) => tool.kind === 'code' && state === 'read').length,
     // a long file is opened several times
     files: new Set(tools.flatMap(({ tool, state }) => (tool.kind === 'file' && state === 'read' ? [tool.id] : []))).size,
+    written: tools.filter(({ tool, state }) => tool.kind === 'write' && state === 'read').length,
   }
-  const words = (['read', 'documents', 'files', 'code', 'done'] as const).flatMap((name) => (counts[name] === 0 ? [] : [t(`chat.used.${name}`, { count: counts[name] })]))
+  const words = (['read', 'documents', 'files', 'code', 'written', 'done'] as const).flatMap((name) => (counts[name] === 0 ? [] : [t(`chat.used.${name}`, { count: counts[name] })]))
   return words.length === 0 ? t('chat.used.steps', { count: tools.length }) : new Intl.ListFormat(language, { type: 'unit', style: 'long' }).format(words)
+}
+
+/** What a tool is called in its line. The Runtime has English words for those that no package names. */
+export function toolTitle({ t }: Texts, { tool, title }: Pick<Part<'tool'>, 'tool' | 'title'>): string {
+  if (tool.kind === 'code') return t('chat.tool.calculates')
+  if (tool.kind === 'write') return tool.id === 'write-file' ? t('chat.tool.writes') : t('chat.tool.fills', { template: visible(tool.id) })
+  return visible(title)
 }
 
 /** What stands beside the number of a source. The Runtime has English words for what no system has said. */

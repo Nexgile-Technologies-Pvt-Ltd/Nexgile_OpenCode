@@ -9085,7 +9085,7 @@ export interface ApiRoutes {
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write"
             id: string
           }
           title: string
@@ -9184,7 +9184,7 @@ export interface ApiRoutes {
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write"
             id: string
           }
           title: string
@@ -9412,7 +9412,7 @@ export interface ApiRoutes {
         turn: number
         call: string
         tool: {
-          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file"
+          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write"
           id: string
         }
         title: string
@@ -9422,7 +9422,7 @@ export interface ApiRoutes {
         turn: number
         call: string
         tool: {
-          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file"
+          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write"
           id: string
         }
         title: string
@@ -9435,7 +9435,7 @@ export interface ApiRoutes {
         turn: number
         call: string
         tool: {
-          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file"
+          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write"
           id: string
         }
         title: string
@@ -9588,7 +9588,7 @@ export interface ApiRoutes {
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write"
             id: string
           }
           title: string
@@ -9687,7 +9687,7 @@ export interface ApiRoutes {
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write"
             id: string
           }
           title: string
@@ -9896,7 +9896,7 @@ export interface ApiRoutes {
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write"
             id: string
           }
           title: string
@@ -9995,7 +9995,7 @@ export interface ApiRoutes {
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write"
             id: string
           }
           title: string
@@ -11101,6 +11101,8 @@ export interface ApiRoutes {
           step: string
           template: string | null
         } | null
+        version: number | null
+        newer: string | null
         lookedBy: string | null
         read: {
           why: string | null
@@ -11384,6 +11386,8 @@ export interface ApiRoutes {
             step: string
             template: string | null
           } | null
+          version: number | null
+          newer: string | null
           lookedBy: string | null
           read: {
             why: string | null
@@ -11642,6 +11646,8 @@ export interface ApiRoutes {
             step: string
             template: string | null
           } | null
+          version: number | null
+          newer: string | null
           lookedBy: string | null
           read: {
             why: string | null
@@ -11898,6 +11904,8 @@ export interface ApiRoutes {
             step: string
             template: string | null
           } | null
+          version: number | null
+          newer: string | null
           lookedBy: string | null
           read: {
             why: string | null
@@ -12132,6 +12140,8 @@ export interface ApiRoutes {
             step: string
             template: string | null
           } | null
+          version: number | null
+          newer: string | null
           lookedBy: string | null
           read: {
             why: string | null

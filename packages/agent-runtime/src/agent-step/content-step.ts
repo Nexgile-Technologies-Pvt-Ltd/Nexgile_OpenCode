@@ -161,13 +161,13 @@ export function whyFileHeld(file: string, note: ContentNote): string {
   return `The rules of the area do not let ${file} in${what === '' ? '' : `: ${what}`}.`
 }
 
-/** Why an answer of the agent does not get out, for its model, which may write it again, and for the person who looks at the run. Null: it does. */
-export function whyAnswerHeld(note: ContentNote): string | null {
+/** Why an answer of the agent, or a file that it writes, does not get out, for its model, which may write it again, and for the person who looks at the run. Null: it does. */
+export function whyAnswerHeld(note: ContentNote, what: 'answer' | 'file' = 'answer'): string | null {
   if (note.verdict === 'pass') return null
-  if (note.refusedBy) return note.refusedBy.forPeople ? `The check "${note.refusedBy.name}" does not let this answer out.` : `The answer does not get out: ${note.refusedBy.reason}`
-  const what = [counted(note, 'refuse'), counted(note, 'ask')].filter((part) => part !== '').join(', ')
-  if (what !== '') return `The answer holds what the area does not let out: ${what}.`
-  return 'The answer could not be checked, and the area lets nothing out without that.'
+  if (note.refusedBy) return note.refusedBy.forPeople ? `The check "${note.refusedBy.name}" does not let this ${what} out.` : `The ${what} does not get out: ${note.refusedBy.reason}`
+  const holds = [counted(note, 'refuse'), counted(note, 'ask')].filter((part) => part !== '').join(', ')
+  if (holds !== '') return `The ${what} holds what the area does not let out: ${holds}.`
+  return `The ${what} could not be checked, and the area lets nothing out without that.`
 }
 
 /** Why what comes in does not get in: for the person who sent it. */

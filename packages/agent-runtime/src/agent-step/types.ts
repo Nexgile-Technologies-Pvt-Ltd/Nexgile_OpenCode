@@ -40,6 +40,8 @@ import type { CodeDesk } from '../code/index.ts'
 import type { StepMemory } from './memory-step.ts'
 import type { StepCalculate } from './calculate-step.ts'
 import type { Calculations } from '../calculations/index.ts'
+import type { StepWrites } from './write-step.ts'
+import type { WrittenFiles } from '../written-files/index.ts'
 
 /** A read or an action that the agent's file names. */
 export interface StepTool {
@@ -146,6 +148,8 @@ export interface AgentStepRequest {
     calculate?: StepCalculate
     /** One of its tools gives files, so it may open them. */
     opensFiles?: true
+    /** It may write files into the case. */
+    writes?: StepWrites
     /** The agents that it may ask, and how many of them work side by side. */
     team?: { helpers: readonly StepHelper[]; atOnce: number }
     /** The names of tools as the instructions write them, where the model knows them by another one. */
@@ -206,6 +210,8 @@ export interface AgentStepRequest {
   budgets?: readonly SharedBudget[]
   /** The agent that asked, when this one works as its helper. */
   calledBy?: string
+  /** Somebody tries a draft, as `FileToPrint.isTrial` says it. */
+  isTrial?: true
   /** For a helper: what others of its team ask a person too. */
   sameQuestions?: SameQuestions
 }
@@ -237,6 +243,8 @@ export interface AgentStepServices {
   calculations?: Calculations
   /** The sealed boxes, for the programs of skills. Without them such a program can be read, and does not run. */
   code?: CodeDesk
+  /** Makes the files that an agent writes, and keeps them for the case. Left out: none is written, and the model hears it. */
+  writtenFiles?: WrittenFiles
   /** Hears of what went wrong beside the work, such as an answer that could not be shown while it came. The work goes on. */
   onProblem?(what: 'answer_not_shown', error: unknown): void
 }

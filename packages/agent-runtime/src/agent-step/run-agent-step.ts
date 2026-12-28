@@ -32,6 +32,7 @@ import { answerFile, calculate, calculateTool, fileOfAnswer, type FirstFolder, f
 import { askPerson, checkForModel, type CheckedRequest, kindsWith, whyAnswerHeld, whyFileHeld, whyHeld } from './content-step.ts'
 import { markAsData } from './data-text.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
+import { LONGEST_TOOL_NAME } from './from-package.ts'
 import { MOST_FILES, MOST_OF_ALL_FILES, mostOf, placeOf, readEvent, textOfFile } from './input-files.ts'
 import { asMoney, emptyUse, moneyToBillionths, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
 import { type AnswerReader, betweenParts, LiveAnswer } from './live-answer.ts'
@@ -48,6 +49,7 @@ import { PROGRAM_WORDS, programInput, readInput, readSkill, runSkillProgram } fr
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
 import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
+import { filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools } from './write-step.ts'
 import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, StepTool } from './types.ts'
 
 /** How often the model may repair an answer that does not fit the output schema. */
@@ -87,10 +89,11 @@ interface Offered {
   ref: ToolRef | null
   helper?: StepHelper
   documents?: StepTool['documents']
-  /** Its calls work in one folder, so they run one after the other. */
   calculates?: true
   /** It gives the text of a file that another tool has brought. */
   opensFiles?: true
+  /** Its calls work in the folder of the programs, or write versions of a file, so they run one after the other. */
+  inOrder?: true
   /** As people call it. */
   title?: string
   call: (key: string, input: JsonObject, observationIds: string[]) => Promise<ToolOutcome>
@@ -174,6 +177,8 @@ class AgentStep {
   private folder: FolderFile[] = []
   /** The answers of reads that lie there. */
   private answersInFolder = 0
+  /** The files that it has written and that lie there, by their names. */
+  private readonly writtenInFolder = new Map<string, string>()
 
   constructor(
     readonly request: AgentStepRequest,
@@ -201,12 +206,13 @@ class AgentStep {
     const calculates = agent.calculate && this.freeName('calculate', '-with-code')
     if (calculates !== undefined) this.offer(this.calculateTool(calculates, agent.calculate!))
     if (agent.opensFiles) this.offer(this.fileTool(this.freeName('open-file', '-of-case')))
+    const writing = agent.writes && this.offerWriting(agent.writes)
     const skillTool = this.freeName(SKILL_TOOL, '-text')
     const programs = programInput(agent.skills)
     const programTool = programs && this.freeName(PROGRAM_TOOL, '-of-text')
     if (agent.skills.length > 0) this.offer(this.skillTool(skillTool, programTool))
     if (programs && programTool) this.offer(this.programTool(programTool, programs))
-    this.parts = { ...agent, ...request, skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(calculates !== undefined && { calculates }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
+    this.parts = { ...agent, ...request, skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(calculates !== undefined && { calculates }), ...(writing && { writing }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
   }
 
   /** The first messages, with the text of the files that the input names. */
@@ -639,8 +645,8 @@ class AgentStep {
 
   /** A read or an action of the package may have this name already. */
   private freeName(wanted: string, more: string): string {
-    let name = wanted
-    while (this.tools.has(name)) name += more
+    let name = wanted.slice(0, LONGEST_TOOL_NAME)
+    for (let times = 1; this.tools.has(name); times++) name = `${wanted.slice(0, LONGEST_TOOL_NAME - more.length * times)}${more.repeat(times)}`
     return name
   }
 
@@ -653,7 +659,7 @@ class AgentStep {
     const { ctx, calculations, record } = this.services
     const { key: step, scope, workflowId, agent, calledBy, until = null } = this.request
     return {
-      ref: null, name, ...calculateTool(of), calculates: true,
+      ref: null, name, ...calculateTool(of), calculates: true, inOrder: true,
       call: (key, input) => this.told(key, CALCULATE, CALCULATED, async () => {
         if (!calculations) return { kind: 'told', text: NO_BOX, isError: true, receipt: null, ms: 0 }
         const leftMs = agent.limits.activeMs - this.use.activeMs
@@ -670,6 +676,37 @@ class AgentStep {
     return {
       ref: null, name, ...fileTool(chat !== undefined), opensFiles: true,
       call: (key, input) => this.told(key, { kind: 'file', id: String(input.file) }, FILE, () => openFile({ ctx, files, content, record, scope, actor: this.actor, key, input, forChecks: { about: this.about, ...this.forModels } })),
+    }
+  }
+
+  private offerWriting({ kinds, templates }: StepWrites): WritingTools {
+    const writes = kinds.length === 0 ? null : this.freeName('write-file', '-of-case')
+    if (writes !== null) this.offer(this.writingTool(writes, writeTool(kinds), 'write-file', WRITES_FILE, (input) => ownFile(kinds, input)))
+    const fills = templates.map((template) => {
+      const name = this.freeName(`fill-${stemOf(template)}`, `-${template.kind}`)
+      this.offer(this.writingTool(name, fillTool(template), template.id, template.id, (input) => filledFile(template, input)))
+      return { name, template: template.id }
+    })
+    return { writes, fills }
+  }
+
+  private writingTool(name: string, tool: Pick<Offered, 'description' | 'input'>, id: string, title: string, wantedOf: (input: JsonObject) => Wanted): Omit<Offered, 'check'> {
+    const { ctx, writtenFiles, content, record, stops } = this.services
+    const { key: step, scope, workflowId, agent, calledBy, time: { timeZone }, isTrial = false, until = null } = this.request
+    const { language } = agent.writes!
+    return {
+      ref: null, name, ...tool, inOrder: true,
+      call: (key, input) => this.told(key, { kind: 'write', id }, title, async () => {
+        const { outcome, files } = await writeFile({
+          ctx, writtenFiles, content, record, stops, scope, actor: this.actor, workflowId, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), step, key, wanted: wantedOf(input),
+          ...(language !== undefined && { language }), timeZone, isTrial, forChecks: { about: this.about, ...this.forModels }, until,
+        })
+        if (!this.calculates || files.length === 0) return outcome
+        const now = withWritten(this.folder, files, this.writtenInFolder)
+        this.folder = now.files
+        const lies = tellFolder(now)
+        return lies === null || outcome.kind !== 'told' ? outcome : { ...outcome, text: `${outcome.text}\nFor your programs, it lies in their folder:\n${lies}` }
+      }),
     }
   }
 
@@ -794,20 +831,20 @@ class AgentStep {
     return outcomes
   }
 
-  /** The calls of the agent's own tools, each a branch of its own, and its programs one after the other in one. `timesOf`: of the branches, when all are done. */
+  /** The calls of the agent's own tools, each a branch of its own, and its programs and files one after the other in one. `timesOf`: of the branches, when all are done. */
   private ownCalls(batch: ReadonlyArray<{ tool: Offered; input: JsonObject; key: string }>, indexes: readonly number[], observationIds: string[], outcomes: ToolOutcome[]): { branches: Array<() => Promise<void>>; timesOf(): number[] } {
     const call = async (index: number) => {
       const { tool, input, key } = batch[index]!
       outcomes[index] = await tool.call(key, input, observationIds)
     }
-    const programs = indexes.filter((index) => batch[index]!.tool.calculates)
-    const others = indexes.filter((index) => !batch[index]!.tool.calculates)
+    const inOrder = indexes.filter((index) => batch[index]!.tool.inOrder)
+    const others = indexes.filter((index) => !batch[index]!.tool.inOrder)
     const oneAfterTheOther = async () => {
-      for (const index of programs) await call(index)
+      for (const index of inOrder) await call(index)
     }
     return {
-      branches: [...others.map((index) => () => call(index)), ...(programs.length > 0 ? [oneAfterTheOther] : [])],
-      timesOf: () => [...others.map((index) => outcomes[index]!.ms), ...(programs.length > 0 ? [programs.reduce((sum, index) => sum + outcomes[index]!.ms, 0)] : [])],
+      branches: [...others.map((index) => () => call(index)), ...(inOrder.length > 0 ? [oneAfterTheOther] : [])],
+      timesOf: () => [...others.map((index) => outcomes[index]!.ms), ...(inOrder.length > 0 ? [inOrder.reduce((sum, index) => sum + outcomes[index]!.ms, 0)] : [])],
     }
   }
 
@@ -1161,6 +1198,10 @@ class AgentStep {
   }
 }
 
+/** What a person reads while the agent writes a file in its own words. */
+const WRITES_FILE = 'Write a file'
+/** `claim` for `claim.docx`. */
+const stemOf = ({ id }: StepTemplate): string => id.slice(0, id.lastIndexOf('.'))
 const NO_BOX = 'No program was run: there is no sealed box on this server. Go on without it. Say which numbers you could not calculate, and do not guess them.'
 const NOT_WANTED = { kind: 'failed', code: 'not_wanted', message: 'The person who asked has stopped this answer.', attemptId: null } as const
 /** For what the person who waits does not read: it only ends when they want no more. */

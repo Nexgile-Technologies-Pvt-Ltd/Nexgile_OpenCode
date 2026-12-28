@@ -277,6 +277,7 @@ export const helper = agent('helper', {
   knows: [order, mayClose],
   skills: [tidyDesk],
   memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d' }, calculate: { seconds: 60, memoryMb: 512 },
+  writeFiles: { kinds: ['docx', 'csv'], templates: ({ input, run }) => [{ template: letter, name: `Order ${input.orderId} in ${run.caseId}`, with: { orderId: input.orderId, lines: ['a', 'b'] }, as: 'pdf' }], language: 'de' },
   input: fields(
     {
       orderId: text({ title: 'Number', description: 'The number of the order.', minLength: 1, maxLength: 20 }),

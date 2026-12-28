@@ -1,6 +1,8 @@
-# Files that a workflow writes
+# Files that a workflow or an agent writes
 
 A letter to a supplier, a table with the differences, a protocol: many tasks end with a file. A program writes it from the data of the run, so an amount in the letter is the amount of the run, and no model types it.
+
+A [step](#the-step) writes a file that is always due. An [agent](#files-that-an-agent-writes) writes one when its task needs it.
 
 The code that fills a template is `packages/agent-spec/src/file-templates`. It is pure, so the check of a package, Studio, the Console and the Runtime use the same one.
 
@@ -105,6 +107,73 @@ w.action("send", send_claim, {"letter": letter.output.file})
 ```
 
 A whole package with such steps is [`supplier-claims`](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/tree/main/packages/agent-spec/fixtures/v1/supplier-claims).
+
+## Files that an agent writes
+
+An agent with `write_files` has a tool that writes a file, and one for each template that it may fill. It says what stands in the file, and a program makes it.
+
+```yaml
+# agents/claims-clerk.yaml
+write_files:
+  kinds: [docx, xlsx]           # in its own words
+  templates:
+    - template: claim.docx      # a tool of its own: fill-claim
+      name: Letter to ${input.supplier}
+      with: { order: "${input.order}", day: "${run.startedAt}" }
+      as: pdf
+  language: en
+```
+
+| Field | What the agent may do |
+| --- | --- |
+| `kinds` | The tool `write-file`: a text in Markdown as a document of Word, slides, a PDF, Markdown or plain text, and one table as a sheet of Excel or a CSV file |
+| `templates` | A tool for each template, at most 20. A program fills the places from `with`, out of the input of the agent and the run. The agent writes only the places that begin with `free` and that `with` does not name |
+| `language` | Nothing. It says how numbers and days are written |
+
+So whoever makes the template decides what a model writes freely, and nothing else in the file comes from it. The check of the package says which place has no value: a place without `free` needs one in `with`. A [helper](teams.md) gets its input from the agent that asks it, so there the values of `with` come from a model too. Values that have to be right belong into a step of the workflow.
+
+What an agent writes gets into the same case, with the same versions, and into the record as `file.written`, with the agent and whoever called it. People open it with the run, with an approval and with a question. In a chat, it stands below the answer. For the agent:
+
+- **It hears the number of the file,** and hands it to an action or a read that takes a file. When that needs a yes, the yes is for this version. Another one, written afterwards, needs its own.
+- **It writes a next version by writing the file once more with the same name.** The same words make none.
+- **Its programs find the file in their folder,** when it also [calculates with code](calculate.md).
+- **It hears why a file was not written,** and can write it in another way: a kind that is not allowed, a row with too many cells, an amount that is none, a PDF that could not be made. It never says that a file is there when none is.
+
+A file is held to the same rules as an answer to a person. A [stop](stops.md) of the agent, or of the one that asked it, holds it before it is written. The [rules for the content](content-checks.md) look at every word of the model first, and what they do not let out is in no file. A sign that stands for a hidden value becomes the value in the file, and stays a sign in its name. An amount in a file that an agent wrote is said by nobody: money that a [program has worked out](calculate.md) waits for a person all the same.
+
+Each call counts for `max_tool_calls`. A text has at most 500,000 characters, a table 5,000 rows and 100 columns. While the program for viruses or the service for PDFs is away, the agent waits for up to five minutes, and then hears that there is no file.
+
+```ts
+const clerk = agent('claims-clerk', {
+  // role, instructions, input, output and limits as always
+  writeFiles: {
+    kinds: ['docx', 'xlsx'],
+    templates: ({ input, run }) => [{ template: claimLetter, name: `Letter to ${input.supplier}`, with: { order: input.order, day: run.startedAt }, as: 'pdf' }],
+    language: 'en',
+  },
+})
+```
+
+```python
+clerk = agent(
+    "claims-clerk",
+    # role, instructions, input, output and limits as always
+    write_files=write_files(
+        kinds=["docx", "xlsx"],
+        templates=[
+            fill_template(
+                claim_letter,
+                lambda c: f"Letter to {c.input.supplier}",
+                lambda c: {"order": c.input.order, "day": c.run.started_at},
+                as_="pdf",
+            )
+        ],
+        language="en",
+    ),
+)
+```
+
+A Runtime from before this field refuses a package that has it, and names it.
 
 ## A template
 

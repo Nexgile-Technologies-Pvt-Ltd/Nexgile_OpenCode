@@ -560,21 +560,21 @@ export const CODES = codes({
   TEMPLATE_BROKEN: {
     group: 'written', severity: 'error',
     says: 'A template, or a text with places in it, has a mistake.',
-    why: 'Nobody could fill it. Every run would fail at the step that uses it.',
+    why: 'Nobody could fill it. No run would get a file of it.',
   },
   PLACE_NOT_FILLED: {
     group: 'written', severity: 'error',
-    says: 'A place has a name that the step does not give, or a value that does not fit there, such as a list.',
+    says: 'A place has a name that the step or the agent does not give, or a value that does not fit there, such as a list.',
     why: 'The file would not be written. A letter with "{{amount}}" in it never leaves the company.',
   },
   PLACE_MAY_BE_EMPTY: {
     group: 'written', severity: 'warning',
     says: 'The value for a place can be missing.',
-    why: 'Then the file is not written and the step fails, because a sentence with a hole in it says something else.',
+    why: 'Then the file is not written, because a sentence with a hole in it says something else.',
   },
   VALUE_NOT_PLACED: {
     group: 'written', severity: 'warning',
-    says: 'A step gives a value that no place of the file uses.',
+    says: 'A step or an agent gives a value that no place of the file uses.',
     why: 'Somebody has forgotten the place, or thinks that the file says something that it does not say.',
   },
   WRONG_COLUMNS: {
@@ -589,7 +589,7 @@ export const CODES = codes({
   },
   FILE_NAME_CHANGED: {
     group: 'written', severity: 'warning',
-    says: 'A file would get another name than the step says.',
+    says: 'A file would get another name than the package says.',
     why: 'Whoever looks for the file does not find it under that name.',
   },
 })

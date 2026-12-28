@@ -73741,7 +73741,8 @@
                                                 "skill",
                                                 "memory",
                                                 "code",
-                                                "file"
+                                                "file",
+                                                "write"
                                               ]
                                             },
                                             "id": {
@@ -74429,7 +74430,8 @@
                                                 "skill",
                                                 "memory",
                                                 "code",
-                                                "file"
+                                                "file",
+                                                "write"
                                               ]
                                             },
                                             "id": {
@@ -76346,7 +76348,8 @@
                                       "skill",
                                       "memory",
                                       "code",
-                                      "file"
+                                      "file",
+                                      "write"
                                     ]
                                   },
                                   "id": {
@@ -76406,7 +76409,8 @@
                                       "skill",
                                       "memory",
                                       "code",
-                                      "file"
+                                      "file",
+                                      "write"
                                     ]
                                   },
                                   "id": {
@@ -76487,7 +76491,8 @@
                                       "skill",
                                       "memory",
                                       "code",
-                                      "file"
+                                      "file",
+                                      "write"
                                     ]
                                   },
                                   "id": {
@@ -77621,7 +77626,8 @@
                                                 "skill",
                                                 "memory",
                                                 "code",
-                                                "file"
+                                                "file",
+                                                "write"
                                               ]
                                             },
                                             "id": {
@@ -78309,7 +78315,8 @@
                                                 "skill",
                                                 "memory",
                                                 "code",
-                                                "file"
+                                                "file",
+                                                "write"
                                               ]
                                             },
                                             "id": {
@@ -79899,7 +79906,8 @@
                                                 "skill",
                                                 "memory",
                                                 "code",
-                                                "file"
+                                                "file",
+                                                "write"
                                               ]
                                             },
                                             "id": {
@@ -80587,7 +80595,8 @@
                                                 "skill",
                                                 "memory",
                                                 "code",
-                                                "file"
+                                                "file",
+                                                "write"
                                               ]
                                             },
                                             "id": {
@@ -89498,6 +89507,31 @@
                               }
                             ]
                           },
+                          "version": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "newer": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "lookedBy": {
                             "type": [
                               "string",
@@ -89620,6 +89654,8 @@
                           "size",
                           "givenBy",
                           "madeBy",
+                          "version",
+                          "newer",
                           "lookedBy",
                           "read",
                           "recognised",
@@ -91515,6 +91551,31 @@
                                   }
                                 ]
                               },
+                              "version": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "newer": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "lookedBy": {
                                 "type": [
                                   "string",
@@ -91637,6 +91698,8 @@
                               "size",
                               "givenBy",
                               "madeBy",
+                              "version",
+                              "newer",
                               "lookedBy",
                               "read",
                               "recognised",
@@ -93331,6 +93394,31 @@
                                   }
                                 ]
                               },
+                              "version": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "newer": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "lookedBy": {
                                 "type": [
                                   "string",
@@ -93453,6 +93541,8 @@
                               "size",
                               "givenBy",
                               "madeBy",
+                              "version",
+                              "newer",
                               "lookedBy",
                               "read",
                               "recognised",
@@ -95128,6 +95218,31 @@
                                   }
                                 ]
                               },
+                              "version": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "newer": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "lookedBy": {
                                 "type": [
                                   "string",
@@ -95250,6 +95365,8 @@
                               "size",
                               "givenBy",
                               "madeBy",
+                              "version",
+                              "newer",
                               "lookedBy",
                               "read",
                               "recognised",
@@ -96748,6 +96865,31 @@
                                     }
                                   ]
                                 },
+                                "version": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "newer": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200,
+                                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "lookedBy": {
                                   "type": [
                                     "string",
@@ -96870,6 +97012,8 @@
                                 "size",
                                 "givenBy",
                                 "madeBy",
+                                "version",
+                                "newer",
                                 "lookedBy",
                                 "read",
                                 "recognised",

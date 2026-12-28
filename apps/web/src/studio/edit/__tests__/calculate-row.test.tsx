@@ -8,6 +8,7 @@ import { readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import type { Json } from '@nexgile/agent-spec/schema'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { CalculateRow } from '../CalculateRow'
+import { SwitchRow, type SwitchRowProps } from '../SwitchRow'
 import { ThingForm } from '../ThingForm'
 import type { Editing } from '../use-editing'
 import { example } from './examples'
@@ -85,6 +86,10 @@ test('a press puts nothing but the switch into the file, and the next one takes 
     let button: ReturnType<typeof find> = null
     const Probe = () => {
       const made = CalculateRow({ value, disabled: false, problem: null, onSet: (next) => pressed.push(next), children: null })
+      return SwitchRowProbe(made.props as SwitchRowProps)
+    }
+    const SwitchRowProbe = (props: SwitchRowProps) => {
+      const made = SwitchRow(props)
       button = find(made)
       return made
     }

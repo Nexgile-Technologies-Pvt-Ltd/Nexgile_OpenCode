@@ -64,9 +64,9 @@ ${more}
   ]
 }
 
-export function packageWith(...workflows: Array<[path: string, text: string]>): AgentPackage {
+export function packageWith(...workflows: Array<[path: string, content: string | Uint8Array]>): AgentPackage {
   const files = new Map<string, Uint8Array>(filesOf(EXAMPLE))
-  for (const [path, text] of [...Object.entries(MORE), ...workflows]) files.set(path, new TextEncoder().encode(text))
+  for (const [path, content] of [...Object.entries(MORE), ...workflows]) files.set(path, typeof content === 'string' ? new TextEncoder().encode(content) : content)
   const result = readPackage(files)
   if (!result.ok) throw new Error(result.problems.map(({ file, line, message }) => `${file}:${line} ${message}`).join('\n'))
   return result.package.model

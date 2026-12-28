@@ -184,6 +184,104 @@
           "additionalProperties": false,
           "description": "The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. It gets the tool \"calculate\" for it. The files of its input are inside, and charts and tables that a program writes become files of the case."
         },
+        "write_files": {
+          "type": "object",
+          "properties": {
+            "kinds": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "docx",
+                  "xlsx",
+                  "pptx",
+                  "pdf",
+                  "md",
+                  "txt",
+                  "csv"
+                ]
+              },
+              "description": "The kinds of files that it writes in its own words, with the tool \"write-file\": a text as \"docx\", \"pdf\", \"pptx\", \"md\" or \"txt\", and a table as \"xlsx\" or \"csv\"."
+            },
+            "templates": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "template": {
+                    "type": "string",
+                    "maxLength": 69,
+                    "description": "A file in templates/: \"claim.docx\". The agent gets a tool for it, \"fill-claim\"."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10000,
+                    "description": "What the file is called, without its ending: \"Letter to ${input.supplier}\". When the agent writes it once more in the same case, that is the next version of it."
+                  },
+                  "with": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                      "maxLength": 64
+                    },
+                    "additionalProperties": {},
+                    "description": "What a program fills the places with, out of the input of the agent and the run: { invoice: \"${input.invoice}\", day: \"${run.startedAt}\" }. The agent cannot change it. A place such as {{free letter}} that is not named here is what the agent writes."
+                  },
+                  "as": {
+                    "type": "string",
+                    "enum": [
+                      "docx",
+                      "xlsx",
+                      "pptx",
+                      "pdf",
+                      "md",
+                      "txt",
+                      "csv"
+                    ],
+                    "description": "\"pdf\" for a PDF of it. Without it, the file stays what the template is."
+                  }
+                },
+                "required": [
+                  "template",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "description": "The templates that it fills, each with a tool of its own."
+            },
+            "language": {
+              "type": "string",
+              "enum": [
+                "en",
+                "de",
+                "de-AT",
+                "de-CH",
+                "fr",
+                "es",
+                "it",
+                "nl",
+                "pl",
+                "pt",
+                "cs",
+                "hu",
+                "ro",
+                "da",
+                "sv",
+                "nb",
+                "fi",
+                "tr"
+              ],
+              "description": "How numbers and dates are written in these files: \"de\" for 1.234,50 and 28.12.2026. Without it, they stand there as in the data: 1234.50 and 2026-12-28."
+            }
+          },
+          "additionalProperties": false,
+          "description": "The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. In one case, a file with the name of an earlier one is the next version of it. The area has to work with files."
+        },
         "input": {
           "description": "What a step gives to the agent. Without it, the agent gets only its instructions.",
           "$ref": "#/$defs/ObjectData"
