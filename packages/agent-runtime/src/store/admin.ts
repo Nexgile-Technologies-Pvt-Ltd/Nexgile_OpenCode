@@ -188,6 +188,12 @@ export async function findSignIn(tx: AdminTx, tokenHash: string, now: Date): Pro
 }
 
 /** Notes that a session was used; or, with `checked`, what the sign-in service said when it was asked again. */
+/** Which of these sessions are not over. That a page stays open is no use of a session, so nothing is written down. */
+export async function openSignIns(tx: AdminTx, ids: readonly string[], now: Date): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`select id from sign_ins where id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))) and ended_at is null and ends_at > ${now}`
+  return rows.map(({ id }) => id)
+}
+
 export async function touchSignIn(tx: AdminTx, signInId: string, seen: { at: Date; checked?: { groups: readonly string[]; refreshToken: Uint8Array | null } }): Promise<boolean> {
   const sql = sqlOf(tx)
   if (!seen.checked) await sql`update people set last_seen_at = ${seen.at} from sign_ins s where s.id = ${signInId} and people.id = s.person_id and people.last_seen_at < ${seen.at}`
@@ -301,6 +307,13 @@ export async function areasWithStarts(tx: AdminTx, now: Date): Promise<string[]>
       or exists (select 1 from starts s where s.area_id = a.id and s.begun_at is null and s.given_at is null)
       or exists (select 1 from starts s where s.area_id = a.id and s.begun_at is not null and s.given_at is null)
     order by a.id`).map((row) => row.id)
+}
+
+/** Whose time to ask has come, in all areas that are open. Those that wait longest come first. */
+export async function dueAppStarts(tx: AdminTx, now: Date, limit: number): Promise<Array<{ areaId: string; triggerId: string }>> {
+  return all(await sqlOf(tx)<{ areaId: string; triggerId: string }>`
+    select s.area_id as "areaId", s.trigger_id as "triggerId" from app_starts s join areas a on a.id = s.area_id
+    where s.next_at <= ${now} and a.closed_at is null order by s.next_at, s.area_id, s.trigger_id limit ${limit}`)
 }
 
 /**
@@ -662,6 +675,14 @@ export async function endChannelWork(tx: AdminTx, at: Date): Promise<number> {
   const messages = await sql`update channel_messages set state = 'ended', result = 'restored', content = null, key_id = null, next_at = null, ended_at = ${at} where state in ('waits', 'sending') returning 1 as ok`
   await sql`update channel_offers set ended_at = ${at} where ended_at is null`
   return events.length + messages.length
+}
+
+/**
+ * What people outside have open in a browser is closed, and no code of that time counts: a link that somebody took back since the backup would
+ * be good again. Whoever has a link asks for a new code.
+ */
+export async function closeOutsidePages(tx: AdminTx): Promise<number> {
+  return (await sqlOf(tx)`update outside_people set code_hash = null, session_hash = null, session_until = null where code_hash is not null or session_hash is not null returning 1 as ok`).length
 }
 
 /**

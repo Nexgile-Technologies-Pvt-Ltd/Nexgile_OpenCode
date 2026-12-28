@@ -15,6 +15,8 @@
  *
  * DFT-2: a comment that marks a difference between code and documents says how that stands and leads to it.
  *
+ * RVW-4: a finding with an offered change has the button that takes it, and says what settled it, with the way back.
+ *
  * Where guests read the document, a thread says whether they read it too. Its author and moderators keep it for members,
  * or show it to guests, which asks first: what was written before is then theirs to read.
  */
@@ -35,7 +37,10 @@ import { CommentMarkdown } from './markdown'
 import { CommentComposer, type SendAgain } from './MentionPicker'
 import { commentAuthor, commentBadge, draftKey, type DraftStore, type MentionCandidate } from './model'
 import { NotAProblemButton, NotAProblemForm } from './NotAProblem'
+import { changeWords, OfferActions, SettledLine, WaitingLine } from './OfferActions'
+import { mainChange } from './offers'
 import { DifferenceLine, OpenDifference } from './OpenDifference'
+import type { Offers } from './useOffers'
 
 export interface ThreadViewProps {
   thread: SpecCommentThread
@@ -94,6 +99,8 @@ export interface ThreadFinding {
   onKind(kind: FindingKind | null): void
   /** Resolves it as not a problem, with the reason; answers the key of a sentence when that failed. */
   onNotAProblem(reason: string): Promise<string | null>
+  /** RVW-4: what the person may do with the change that it offers. */
+  offers: Offers | null
 }
 
 function When({ at, now }: { at: string; now: number }) {
@@ -370,6 +377,32 @@ function AudienceButton({ membersOnly, busy, onAudience }: { membersOnly: boolea
   )
 }
 
+/** RVW-4: the change that an open finding offers: what it does, and its button. */
+function OfferedHere({ thread, name, offers, isGone }: { thread: SpecCommentThread; name: string | null; offers: Offers; isGone: boolean }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const change = isGone || !name ? null : mainChange(thread)
+  if (!change && thread.suggestion?.status !== 'pending') return null
+  return (
+    <div className="flex flex-col gap-1.5" data-thread-offer="">
+      {change && !offers.isOld(thread, change) && (
+        <p className="text-label-sm wrap-anywhere">
+          {t('specs.comments.offers.offered')} {changeWords(change, t)}
+        </p>
+      )}
+      <WaitingLine finding={thread} offers={offers} />
+      {offers.isApproved && offers.maySuggest && (
+        <p id={id} className="text-label-sm text-foreground/80">
+          {t('specs.comments.offers.approved')}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-1.5">
+        <OfferActions finding={thread} name={name ?? t('specs.comments.thread.heading')} offers={offers} isGone={isGone} hintId={offers.isApproved ? id : undefined} />
+      </div>
+    </div>
+  )
+}
+
 export function ThreadView(props: ThreadViewProps) {
   const { t } = useTranslation()
   const { thread } = props
@@ -444,6 +477,7 @@ export function ThreadView(props: ThreadViewProps) {
           <span aria-hidden="true">{RATING_KEYS[thread.agentRating].mark}</span> {t(RATING_KEYS[thread.agentRating].rated, { name: thread.ratedByName ?? t('specs.comments.deletedUser') })}
         </p>
       )}
+      {props.finding?.offers && <SettledLine finding={thread} offers={props.finding.offers} />}
       {props.error !== null && (
         <div data-comment-error={props.error}>
           <Notice>
@@ -471,6 +505,7 @@ export function ThreadView(props: ThreadViewProps) {
           <CommentItem key={c.id} comment={c} props={props} editing={editing === c.id} onEditing={(on) => setEditing(on ? c.id : null)} />
         ))}
       </ol>
+      {props.finding?.offers && <OfferedHere thread={thread} name={props.finding.name} offers={props.finding.offers} isGone={removed} />}
       {props.guestsRead && (
         <p className="text-label-sm text-foreground/70" data-comment-readers={thread.membersOnly ? 'members' : 'all'}>
           {t(thread.membersOnly ? 'specs.comments.audience.badgeHint' : 'specs.comments.audience.threadRead')}

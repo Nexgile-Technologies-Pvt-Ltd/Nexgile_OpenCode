@@ -3,7 +3,7 @@ import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { describe, expect, test } from 'bun:test'
 import type { ExprCode } from '../../expr/index.ts'
 import { pathText } from '../../schema/index.ts'
-import { EXAMPLES, filesWith, SAFETY_EXAMPLES } from '../examples/index.ts'
+import { EXAMPLE_APPS, EXAMPLES, filesWith, SAFETY_EXAMPLES } from '../examples/index.ts'
 import { NEVER_IN_A_CHECK } from '../expressions.ts'
 import { checkPackage, CODES, EXPRESSION_CODES, FILE_CODES } from '../index.ts'
 import { good } from './helpers.ts'
@@ -12,7 +12,7 @@ describe('a package with one mistake has one finding', () => {
   for (const example of EXAMPLES) {
     const { code, name, base, at } = example
     test(`${code}: ${name}`, () => {
-      const { ok, findings, rest, errors, warnings } = checkPackage(filesWith(good(base), example, example.changes), { cedar })
+      const { ok, findings, rest, errors, warnings } = checkPackage(filesWith(good(base), example, example.changes), { cedar, apps: EXAMPLE_APPS })
       expect(findings.map((finding) => ({ code: finding.code, file: finding.file }))).toEqual([{ code, file: at.file }])
       const [finding] = findings
       if (at.path !== undefined) expect(pathText(finding!.path)).toBe(at.path)
@@ -34,7 +34,7 @@ test('what the page shows as the repair leaves no finding', () => {
   expect(repaired.length).toBeGreaterThan(5)
   for (const example of repaired) {
     const files = filesWith(filesWith(good(example.base), example, example.changes), example, example.repair!)
-    expect([example.code, checkPackage(files, { cedar }).findings]).toEqual([example.code, []])
+    expect([example.code, checkPackage(files, { cedar, apps: EXAMPLE_APPS }).findings]).toEqual([example.code, []])
   }
 })
 

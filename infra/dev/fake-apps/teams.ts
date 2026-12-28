@@ -675,7 +675,6 @@ export function createTeams(around: Around): TeamsService {
     if (body.isGroup === true || channel !== undefined) {
       const place = places.get(String(channel))
       if (!place || place.scope !== 'channel') throw new No(404, 'ConversationNotFound', 'Conversation not found.')
-      if (!place.installed) throw new No(403, 'BotNotInConversationRoster', 'The bot is not part of the conversation roster.')
       if (!isRecord(body.activity)) throw bad('Incorrect conversation creation parameters: a new thread in a channel begins with an activity')
       const answer = send(place.id, body.activity, null, false)
       const id = (answer.body as { id?: string }).id

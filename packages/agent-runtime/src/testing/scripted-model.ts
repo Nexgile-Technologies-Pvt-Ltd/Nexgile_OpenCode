@@ -1,20 +1,32 @@
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
-import type { Decimal, JsonObject, ModelAnswer, ModelClient, ModelFailure, ModelName, ModelRequest, ModelUsage } from '../contracts/index.ts'
+import type { Decimal, JsonObject, ModelAnswer, ModelClient, ModelFailure, ModelName, ModelRequest, ModelUsage, ModelWatch } from '../contracts/index.ts'
 import { perMillion, sum } from '../models/decimal.ts'
 import { fromPi, toPi } from '../models/messages.ts'
 import { mustBeTaken } from './vendor-rules.ts'
+
+export interface ScriptedCall {
+  name: string
+  input: JsonObject
+  callId?: string
+  inputProblem?: string
+}
 
 export type ScriptedAnswer =
   /** A text, and nothing more to do. */
   | string
   | {
       text?: string
-      calls?: Array<{ name: string; input: JsonObject; callId?: string; inputProblem?: string }>
+      calls?: ScriptedCall[]
       /** The answer was cut at `maxOutputTokens`. */
       cut?: boolean
     }
+  /**
+   * Comes piece by piece to whoever reads it while it is written. A function between the pieces is waited for. `everyMs`: so long after each
+   * piece. `breaks`: the vendor ends it behind them with this failure.
+   */
+  | { pieces: ReadonlyArray<string | ((signal?: AbortSignal) => unknown)>; everyMs?: number; breaks?: ModelFailure; calls?: ScriptedCall[]; cut?: boolean }
   | { fails: ModelFailure; message?: string; retryAfterMs?: number }
 
 /** Makes an answer from the request. `place` counts from 0: how often the model has answered in these messages. */
@@ -53,20 +65,26 @@ export class ScriptedModel implements ModelClient {
     return { kind: 'cost', usd: this.costOf(JSON.stringify([request.instructions, request.messages, request.tools]).length, request.maxOutputTokens)! }
   }
 
-  async call(request: ModelRequest, signal?: AbortSignal): Promise<ModelAnswer> {
+  async call(request: ModelRequest, signal?: AbortSignal, watch?: ModelWatch): Promise<ModelAnswer> {
     signal?.throwIfAborted()
     this.requests.push(structuredClone(request))
     mustBeTaken(request)
     const place = request.messages.filter(({ role }) => role === 'assistant').length
     const next = typeof this.script === 'function' ? this.script : this.script[place]
     if (next === undefined) throw new Error(`The script of the made-up model has no answer ${place + 1}`)
-    const said = typeof next === 'function' ? await untilAborted(Promise.resolve(next(structuredClone(request), place, signal)), signal) : next
+    const said = typeof next === 'function' ? await this.think(() => next(structuredClone(request), place, signal), signal, watch) : next
     if (typeof said === 'object' && 'fails' in said) {
       const { fails: code, message = `Made up: ${code}.`, retryAfterMs = null } = said
-      return { kind: 'failed', code, message, retryAfterMs, model: NAME, usage: null, costUsd: '0', tries: [{ connection: NAME.connection, model: NAME.model, failure: code }] }
+      return this.failed(code, message, retryAfterMs)
     }
 
-    const { text = '', calls = [], cut = false } = typeof said === 'string' ? { text: said } : said
+    const { calls = [], cut = false } = typeof said === 'string' ? {} : said
+    const { text, isEnough } = await this.write(typeof said === 'string' ? [said] : 'pieces' in said ? said.pieces : [said.text ?? ''], typeof said === 'object' && 'everyMs' in said ? said.everyMs : undefined, signal, watch)
+    if (isEnough) {
+      const usage: ModelUsage = { input: Math.ceil(JSON.stringify(request.messages).length / 4), output: Math.ceil(text.length / 4), cacheRead: 0, cacheWrite: 0, estimated: true }
+      return { kind: 'answer', message: { role: 'assistant', text, toolCalls: [], vendor: null }, ended: 'enough', model: NAME, usage, costUsd: this.costOf(usage.input, usage.output), tries: [{ connection: NAME.connection, model: NAME.model, failure: null }] }
+    }
+    if (typeof said === 'object' && 'breaks' in said && said.breaks) return this.failed(said.breaks)
     const parts = [
       ...(text === '' ? [] : [fauxText(text)]),
       ...calls.map(({ name, input, callId, inputProblem }, at) => ({ ...fauxToolCall(name, input, { id: callId ?? `call-${place + 1}-${at + 1}` }), ...(inputProblem === undefined ? {} : { argumentsError: inputProblem }) })),
@@ -91,14 +109,53 @@ export class ScriptedModel implements ModelClient {
     }
   }
 
+  private failed(code: ModelFailure, message = `Made up: ${code}.`, retryAfterMs: number | null = null): ModelAnswer {
+    return { kind: 'failed', code, message, retryAfterMs, model: NAME, usage: null, costUsd: '0', tries: [{ connection: NAME.connection, model: NAME.model, failure: code }] }
+  }
+
+  /** What the script says to this request. Nothing yet, when whoever reads it wants no more before that. */
+  private async think(next: () => ScriptedAnswer | Promise<ScriptedAnswer>, signal?: AbortSignal, watch?: ModelWatch): Promise<ScriptedAnswer> {
+    try {
+      return await untilAborted(Promise.resolve(next()), endOf(signal, watch))
+    } catch (error) {
+      signal?.throwIfAborted()
+      if (!watch?.enough.aborted) throw error
+      return ''
+    }
+  }
+
+  /** `isEnough`: whoever reads it wanted no more. */
+  private async write(pieces: ReadonlyArray<string | ((signal?: AbortSignal) => unknown)>, everyMs: number | undefined, signal?: AbortSignal, watch?: ModelWatch): Promise<{ text: string; isEnough: boolean }> {
+    const ends = endOf(signal, watch)
+    let text = ''
+    try {
+      for (const piece of pieces) {
+        ends.throwIfAborted()
+        if (typeof piece === 'function') await untilAborted(Promise.resolve(piece(signal)), ends)
+        else {
+          text += piece
+          watch?.text(piece)
+          if (everyMs !== undefined) await untilAborted(Bun.sleep(everyMs), ends)
+        }
+      }
+      return { text, isEnough: watch?.enough.aborted ?? false }
+    } catch (error) {
+      signal?.throwIfAborted()
+      if (!watch?.enough.aborted) throw error
+      return { text, isEnough: true }
+    }
+  }
+
   private costOf(input: number, output: number): Decimal | null {
     return this.prices && sum([perMillion(this.prices.input, input), perMillion(this.prices.output, output)])
   }
 }
 
-function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return work
+const endOf = (signal?: AbortSignal, watch?: ModelWatch): AbortSignal => AbortSignal.any([signal, watch?.enough].filter((one) => one !== undefined))
+
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason)
     const end = () => reject(signal.reason)
     signal.addEventListener('abort', end, { once: true })
     void work.then(resolve, reject).finally(() => signal.removeEventListener('abort', end))

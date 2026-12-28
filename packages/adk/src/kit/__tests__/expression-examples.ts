@@ -5,7 +5,7 @@
  *
  * One entry per line, in this form, because the test reads the code of each entry from this file.
  */
-import { date, dateTime, decimal, list, oneOf, type Shape } from '../data.ts'
+import { date, dateTime, decimal, list, oneOf, optional, type Shape } from '../data.ts'
 import type { ObjectExpr } from '../expr.ts'
 
 /** The input that all examples speak about: a letter about an invoice. */
@@ -27,10 +27,20 @@ export const INPUT = {
   sentAt: dateTime(),
   tags: list('text'),
   prices: list('decimal'),
+  // texts of other programs: a day, a time and an amount as people in Germany write them, base64, JSON and a table
+  writtenDay: 'text',
+  writtenTime: 'text',
+  writtenAmount: 'text',
+  encoded: 'text',
+  answer: 'text',
+  table: 'text',
+  lines: list({ part: 'text', plant: 'text', price: 'decimal', note: optional('text') }),
+  stock: list({ number: 'text', pieces: 'integer' }),
+  customer: { id: 'text', country: 'text' },
 } satisfies Shape
 
 /** A value for each field, so that the format can work each example out. */
-export const VALUES = { invoiceId: 'INV-7', letter: 'I want a refund, please.', pieces: '12', quoted: '19.90', status: 'paid', amount: '612.40', fee: '4.90', count: 3, paid: true, urgent: false, due: '2027-03-31', bought: '2027-01-31', paidAt: '2027-03-01T09:30:00Z', sentAt: '2027-03-02T10:00:00Z', tags: ['urgent', 'new'], prices: ['1.50', '2.50'] }
+export const VALUES = { invoiceId: 'INV-7', letter: 'I want a refund, please.', pieces: '12', quoted: '19.90', status: 'paid', amount: '612.40', fee: '4.90', count: 3, paid: true, urgent: false, due: '2027-03-31', bought: '2027-01-31', paidAt: '2027-03-01T09:30:00Z', sentAt: '2027-03-02T10:00:00Z', tags: ['urgent', 'new'], prices: ['1.50', '2.50'], writtenDay: '01.02.2027', writtenTime: '01.02.2027 09:30', writtenAmount: '1.234,50', encoded: 'cmVmdW5k', answer: '{"ok": true}', table: 'part;Unit price\nA-1;1.50', lines: [{ part: 'A-1', plant: 'North', price: '612.40' }, { part: 'B-2', plant: 'South', price: '1.50' }], stock: [{ number: 'A-1', pieces: 3 }], customer: { id: 'C-7', country: 'DE' } }
 
 export type Example = readonly [method: string, code: (input: ObjectExpr<typeof INPUT>) => unknown]
 
@@ -48,6 +58,16 @@ export const EXAMPLES: readonly Example[] = [
   ['TextExpr.length', (input) => input.letter.length().atMost(2000)],
   ['TextExpr.asInteger', (input) => input.pieces.asInteger().above(10)],
   ['TextExpr.asDecimal', (input) => input.quoted.asDecimal().above('9.99')],
+  ['TextExpr.asDate', (input) => input.writtenDay.asDate('dd.MM.yyyy').below(input.due)],
+  ['TextExpr.asMoment', (input) => input.writtenTime.asMoment('dd.MM.yyyy HH:mm', { zone: 'Europe/Berlin' }).below(input.sentAt)],
+  ['TextExpr.asNumberIn', (input) => input.writtenAmount.asNumberIn('de').above('500')],
+  ['TextExpr.asJson', (input) => input.answer.asJson()],
+  ['TextExpr.asRows', (input) => input.table.asRows('part, price = Unit price: decimal', { separator: ';' }).length().above(0)],
+  ['TextExpr.base64Encoded', (input) => input.letter.base64Encoded()],
+  ['TextExpr.base64Decoded', (input) => input.encoded.base64Decoded().contains('refund')],
+  ['TextExpr.urlEncoded', (input) => input.letter.urlEncoded()],
+  ['TextExpr.urlDecoded', (input) => input.invoiceId.urlDecoded().is('INV-7')],
+  ['TextExpr.hashed', (input) => input.letter.hashed()],
   ['IntegerExpr.is', (input) => input.count.is(3)],
   ['IntegerExpr.isNot', (input) => input.count.isNot(0)],
   ['IntegerExpr.oneOf', (input) => input.count.oneOf(1, 2, 3)],
@@ -62,6 +82,7 @@ export const EXAMPLES: readonly Example[] = [
   ['IntegerExpr.times', (input) => input.count.times(2).below(100)],
   ['IntegerExpr.times', (input) => input.count.times(input.fee).atMost('50.00')],
   ['IntegerExpr.dividedBy', (input) => input.count.dividedBy(4).above('0.5')],
+  ['IntegerExpr.writtenIn', (input) => input.count.writtenIn('de', 2)],
   ['DecimalExpr.is', (input) => input.fee.is('0.00')],
   ['DecimalExpr.isNot', (input) => input.fee.isNot('0.00')],
   ['DecimalExpr.oneOf', (input) => input.fee.oneOf('4.90', '9.90')],
@@ -75,6 +96,7 @@ export const EXAMPLES: readonly Example[] = [
   ['DecimalExpr.dividedBy', (input) => input.amount.dividedBy(input.count).atMost('250.00')],
   ['DecimalExpr.rounded', (input) => input.amount.dividedBy('3').rounded(2).above('200.00')],
   ['DecimalExpr.asDecimal', (input) => input.amount.asDecimal().above('500')],
+  ['DecimalExpr.writtenIn', (input) => input.amount.writtenIn('de', 2)],
   ['BooleanExpr.is', (input) => input.paid.is(true)],
   ['BooleanExpr.and', (input) => input.paid.and(input.amount.above('500'))],
   ['BooleanExpr.or', (input) => input.urgent.or(input.amount.above('500'))],
@@ -85,14 +107,38 @@ export const EXAMPLES: readonly Example[] = [
   ['DateExpr.below', (input) => input.bought.below('2027-02-01')],
   ['DateExpr.atLeast', (input) => input.due.atLeast('2027-01-01')],
   ['DateExpr.atMost', (input) => input.due.atMost('2027-12-31')],
+  ['DateExpr.plus', (input) => input.due.plus(1, 'months').above(input.bought)],
+  ['DateExpr.monthStart', (input) => input.due.monthStart().is('2027-03-01')],
+  ['DateExpr.monthEnd', (input) => input.due.monthEnd().is('2027-03-31')],
+  ['DateExpr.written', (input) => input.due.written('d. MMMM yyyy', { language: 'de' })],
   ['TimeExpr.is', (input) => input.paidAt.is('2027-03-01T09:30:00Z')],
   ['TimeExpr.isNot', (input) => input.paidAt.isNot(input.sentAt)],
   ['TimeExpr.above', (input) => input.sentAt.above(input.paidAt)],
   ['TimeExpr.below', (input) => input.paidAt.below('2027-04-01T00:00:00Z')],
   ['TimeExpr.atLeast', (input) => input.paidAt.atLeast('2027-03-01T00:00:00Z')],
   ['TimeExpr.atMost', (input) => input.paidAt.atMost(input.sentAt)],
+  ['TimeExpr.plus', (input) => input.paidAt.plus(1, 'months').above(input.sentAt)],
+  ['TimeExpr.monthStart', (input) => input.paidAt.monthStart().is('2027-03-01')],
+  ['TimeExpr.monthEnd', (input) => input.paidAt.monthEnd().is('2027-03-31')],
+  ['TimeExpr.written', (input) => input.paidAt.written('dd.MM.yyyy HH:mm', { zone: 'Europe/Berlin' })],
   ['ListExpr.contains', (input) => input.tags.contains('urgent')],
   ['ListExpr.length', (input) => input.tags.length().above(0)],
   ['ListExpr.smallest', (input) => input.prices.smallest().atLeast('1.00')],
   ['ListExpr.largest', (input) => input.prices.largest().atMost('100.00')],
+  ['ListExpr.where', (input) => input.lines.where('note').length().is(0)],
+  ['ListExpr.where', (input) => input.lines.where('price', '>', '100').length().above(0)],
+  ['ListExpr.where', (input) => input.tags.where('!=', 'new').length().above(0)],
+  ['ListExpr.sorted', (input) => input.prices.sorted('down').first(3)],
+  ['ListExpr.sortedBy', (input) => input.lines.sortedBy('price', 'down').first(10)],
+  ['ListExpr.first', (input) => input.tags.first(2).contains('urgent')],
+  ['ListExpr.unique', (input) => input.lines.unique('part').length().above(1)],
+  ['ListExpr.pick', (input) => input.lines.pick('price').largest().above('100')],
+  ['ListExpr.sum', (input) => input.lines.sum('price').above('500')],
+  ['ListExpr.joined', (input) => input.tags.joined(', ')],
+  ['ListExpr.mergedWith', (input) => input.lines.mergedWith(input.stock, 'part = number', 'left')],
+  ['ListExpr.groupedBy', (input) => input.lines.groupedBy('plant').length().atMost(5)],
+  ['ListExpr.sumsBy', (input) => input.lines.sumsBy('plant', 'price').pick('price').largest().above('500')],
+  ['ListExpr.inChunks', (input) => input.lines.inChunks(100).length().atMost(50)],
+  ['ListExpr.flattened', (input) => input.lines.groupedBy('plant').flattened('items')],
+  ['ListExpr.asCsv', (input) => input.lines.asCsv('part = Part number, price', { separator: ';', language: 'de' })],
 ]

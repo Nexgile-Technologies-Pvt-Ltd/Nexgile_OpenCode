@@ -21,6 +21,7 @@ import { PictureOfBoth, sideOf, type OneSide } from '../changes/InPicture'
 import { Sentences, talkOf } from '../changes/InWords'
 import { FOCUS, LINK, Reading } from '../changes/parts'
 import { placesOf } from '../changes/places'
+import { useApps } from '../project/apps'
 import type { Doing } from './assistant-store'
 import { assistantProblem } from './words'
 
@@ -54,6 +55,7 @@ export interface DraftProps {
   onAsk(text: string): void
 }
 
+const NO_FILES: PackageFiles = new Map()
 function layOver(before: PackageFiles, files: readonly StudioDraftFile[]): PackageFiles {
   const after = new Map(before)
   const encoder = new TextEncoder()
@@ -135,7 +137,9 @@ export function Draft({ draft, before, place, pathOf, mapPath, isWriting, doing,
   const failed = problem === null ? null : assistantProblem(problem)
   const isBusy = doing !== null || isWriting
 
-  const sides = useMemo(() => before && { before: withoutWaiting(before), after: withoutWaiting(sideOf(layOver(before.files, files))) }, [before, files])
+  const laid = useMemo(() => (before ? layOver(before.files, files) : NO_FILES), [before, files])
+  const apps = useApps(laid)
+  const sides = useMemo(() => before && { before: withoutWaiting(before), after: withoutWaiting(sideOf(laid, apps)) }, [before, laid, apps])
   const titles = useMemo(() => sides && stepTitles(sides.after.read.package.model), [sides])
   const talk = useMemo(() => talkOf({ versions: [], touched: comparison?.touched ?? [] }, pathOf), [comparison, pathOf])
   const sideNames = useMemo(() => ({ before: t('studio.changes.version', { version }), after: t('studio.assistant.draft.name') }), [t, version])

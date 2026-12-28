@@ -20,8 +20,9 @@ import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { specDownload } from './support/spec-download.ts'
+import { ARCHIVE_WORDS, specDownload } from './support/spec-download.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 
 const FIXTURE = join(import.meta.dirname, '..', '..', '..', '..', 'infra', 'dev', 'fixtures', 'specs-demo', '.nexgile', 'specs', 'demo')
@@ -75,7 +76,7 @@ test('export names the changed files, import first resolves them, the pull reque
   await expect(row.locator('[data-repo-status="neverSynced"]')).toHaveText(en('specs.repo.status.neverSynced'))
 
   // Export: never synced, so the repository's three files count as changed there
-  await row.locator(`[data-repo-export="${repo.fullName}"]`).click()
+  await (await inDocumentMenu(page, `[data-repo-export="${repo.fullName}"]`)).click()
   const exporting = dialog(page, 'spec-export')
   await expect(exporting).toBeVisible()
   await expect(exporting.locator('[data-export-base]')).toHaveValue('main')
@@ -110,7 +111,7 @@ test('export names the changed files, import first resolves them, the pull reque
   expect(await storedMarkdown(team, requirementsId)).toBe(readFileSync(join(FIXTURE, 'requirements.md'), 'utf8'))
 
   // Export again: a pull request
-  await row.locator(`[data-repo-export="${repo.fullName}"]`).click()
+  await (await inDocumentMenu(page, `[data-repo-export="${repo.fullName}"]`)).click()
   await exporting.locator('[data-export-start]').click()
   const done = exporting.locator('[data-export-done]')
   await expect(done).toBeVisible({ timeout: 60_000 })
@@ -141,7 +142,7 @@ test('export names the changed files, import first resolves them, the pull reque
   const tasks = await storedMarkdown(team, tasksId)
   expect(tasks).toBe(TASKS)
   await fakeGithub.pushCommit(repo.fullName, { '.nexgile/specs/demo/tasks.md': tasks.replace('- [ ] 1. Build', '- [x] 1. Build') }, 'Conductor: task 1 done')
-  await row.locator(`[data-repo-import="${repo.fullName}"]`).click()
+  await (await inDocumentMenu(page, `[data-repo-import="${repo.fullName}"]`)).click()
   await importing.locator('[data-import-preview]').click()
   await expect(importing.locator('[data-import-file=".nexgile/specs/demo/tasks.md"]')).toHaveAttribute('data-import-status', 'tasks_status_only')
   await importing.locator('[data-import-apply]').click()
@@ -196,12 +197,12 @@ test('an Editor may export but not import; a Viewer may only download', async ({
   const editor = team.people['editor@acme.test']!.page
   await openSpec(editor, team, 'RR', 'demo', 'requirements')
   const editorRow = editor.locator(`[data-repo-row="${repo.fullName}"]`)
-  await expect(editorRow.locator(`[data-repo-export="${repo.fullName}"]`)).toBeVisible()
-  await expect(editorRow.locator(`[data-repo-import="${repo.fullName}"]`)).toHaveCount(0)
+  await expect.poll(() => isInDocumentMenu(editor, `[data-repo-export="${repo.fullName}"]`)).toBe(true)
+  expect(await isInDocumentMenu(editor, `[data-repo-import="${repo.fullName}"]`)).toBe(false)
 
   const viewer = team.people['viewer@acme.test']!.page
   await openSpec(viewer, team, 'RR', 'demo', 'requirements')
   await expect(viewer.locator(`[data-repo-row="${repo.fullName}"]`)).toBeVisible()
-  await expect(viewer.locator('[data-repo-export], [data-repo-import]')).toHaveCount(0)
-  await expect(await specDownload(viewer)).toHaveText(en('specs.repo.download.specZip'))
+  expect(await isInDocumentMenu(viewer, '[data-repo-export], [data-repo-import]')).toBe(false)
+  expect(ARCHIVE_WORDS).toContain(await (await specDownload(viewer)).innerText())
 })

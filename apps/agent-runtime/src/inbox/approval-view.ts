@@ -15,11 +15,13 @@ import { Id, Time } from '../http/fields.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
 import { packageOf } from '../runs/packages.ts'
 import type { Runtime } from '../runtime.ts'
+import { FileBehind, filesBehind } from './begun-with.ts'
 import { differences, type Difference } from './changes.ts'
 import { dataBehind, Seen } from './data-behind.ts'
 import { Fields, fieldsOf, inOrder } from './fields.ts'
+import { nameOfOutside, OutsideView, outsideView } from './outside-view.ts'
 import { RunOf, runOf } from './run-of.ts'
-import { mayDecideNow, seesAll, Sight, sightOf } from './sight.ts'
+import { mayCare, mayDecideNow, seesAll, Sight, sightOf } from './sight.ts'
 import { TrueValues, withTrueValues } from './true-values.ts'
 
 /** Values of a case, in the form in which the action or the system has them. */
@@ -62,6 +64,8 @@ export const ApprovalView = z.object({
   inputFields: Fields,
   /** The data on which it rests. */
   seen: z.array(Seen.extend({ questionFields: Fields, fields: Fields })),
+  /** The files with which the run began. Whoever reads the values here can open them (`files.content`). */
+  files: z.array(FileBehind),
   /** It rests on so many more answers. The record of the run has all of them. */
   seenLeftOut: z.int(),
   /** The rule or the action of the package that asks for people, and its condition. */
@@ -97,6 +101,8 @@ export const ApprovalView = z.object({
   hasMoreChanges: z.boolean(),
   questions: z.array(z.object({ id: Id, text: z.string(), askedBy: z.string(), askedAt: Time, state: z.enum(['open', 'answered', 'over', 'withdrawn']), to: z.array(z.string()), role: z.string().nullable(), answer: z.string().nullable(), answeredBy: z.string().nullable(), answeredAt: Time.nullable() })),
   decisions: z.array(Decision),
+  /** People outside the company who were asked too. The answer of one of them is enough, beside the people here whom it needs. Empty while the values are not `shown`. */
+  outside: z.array(OutsideView),
   run: RunOf,
   you: z.object({
     may: z.boolean(),
@@ -116,6 +122,7 @@ interface Found {
   person: PersonInArea
   decisions: DecisionRow[]
   questions: QuestionRow[]
+  files: FileBehind[]
   /** Everything that this request of the run asked for, the newest first. */
   all: ApprovalRow[]
   decisionsOf: Map<string, DecisionRow[]>
@@ -147,7 +154,7 @@ async function find(runtime: Runtime, area: string, personId: string, id: string
     const questions = await listQuestionsAbout(tx, id)
     const ids = [...(row.handedOverBy === null ? [] : [row.handedOverBy]), ...questions.flatMap(({ toPeople }) => toPeople ?? [])]
     return {
-      row, person, all, decisionsOf, decisions: decisionsOf.get(id) ?? [], questions, run: await runOf(tx, run, person), release: facts.release.digest, valuesDeleted: facts.valuesDeleted,
+      row, person, all, decisionsOf, decisions: decisionsOf.get(id) ?? [], questions, files: await filesBehind(tx, row.runId), run: await runOf(tx, run, person), release: facts.release.digest, valuesDeleted: facts.valuesDeleted,
       names: (await namesOfIds(tx, { people: [...new Set(ids)] })).people,
     }
   }, 'inbox.approval')
@@ -175,17 +182,19 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   const before = shows && earlier[0] ? await load(earlier[0].request) : null
   const pack = await packageOf(runtime, area, found.release)
   const action = pack && Object.hasOwn(pack.actions, request?.actionId ?? '') ? pack.actions[request!.actionId] : undefined
+  const outside = await runtime.store.inArea(area, (tx) => outsideView(tx, { kind: 'approval', id, isOpen: row.state === 'open' }, request?.outside, runtime.outside.parts.isOn(area) && (may.may || mayCare(person))), 'inbox.outside')
   const { changes, hasMore: hasMoreChanges } = request && before ? changesOf(before, (await dataBehind(runtime, area, row.runId, before.observationIds, person)).seen, request, seen) : { changes: [], hasMore: false }
 
   const decisionsOf = (rows: readonly DecisionRow[]): z.input<typeof Decision>[] =>
     rows.flatMap(({ person: by, personName, answer, reason, wanted, role, at, saw }) =>
       answer === 'yes' || answer === 'no'
-        ? [{ person: personName, isMine: by === personId, answer, reason: shows ? reason : null, wanted: shows ? (wanted as JsonObject | null) : null, role, at, saw: shows ? saw : '' }]
+        ? [{ person: nameOfOutside(outside, by) ?? personName, isMine: by === personId, answer, reason: shows ? reason : null, wanted: shows ? (wanted as JsonObject | null) : null, role, at, saw: shows ? saw : '' }]
         : [])
 
   const view: Omit<ApprovalView, 'trueValues'> = {
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
     limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOf(action?.input), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut,
+    files: shows ? found.files : [],
     askedBy: row.rule, hasOpenDocuments: request?.hasOpenDocuments ?? false, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
@@ -197,6 +206,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
       answer: shows && q.answer ? textOf(q.answer) : null, answeredBy: q.answeredBy?.name ?? null, answeredAt: q.answeredBy ? q.endedAt : null,
     })),
     decisions: decisionsOf(found.decisions),
+    outside,
     run,
     you: rightsOf(row, may, found.decisions.some((d) => d.person === personId && d.answer === 'yes')),
     names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,

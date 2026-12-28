@@ -10,7 +10,7 @@ import { watchPart } from '../watch-part.ts'
 
 test('tools are looked at once an hour and sources once a minute, a failure is written down, and the end stops a look on its way', async () => {
   const clock = new ManualClock()
-  const seen = { identities: 0, keys: 0, pages: 0, access: 0, tools: [] as boolean[], sources: 0 }
+  const seen = { identities: 0, keys: 0, pages: 0, access: 0, ready: 0, tools: [] as boolean[], sources: 0 }
   const warned: Array<[string, unknown]> = []
   let fails = true
   let isAborted = false
@@ -21,6 +21,7 @@ test('tools are looked at once an hour and sources once a minute, a failure is w
     accessKeys: { round: async () => void seen.keys++ },
     pages: { round: async () => void seen.pages++ },
     personAccess: { round: async () => void seen.access++ } as unknown as PersonAccess,
+    readyConnections: { round: async () => void seen.ready++ },
     tools: { round: async (_: string, { isStart }: { isStart: boolean }) => (seen.tools.push(isStart), { looked: 0, changed: 0, failed: 0 }) } as unknown as ToolWatch,
     sources: {
       round: async (area: string, signal: AbortSignal) => {
@@ -35,7 +36,7 @@ test('tools are looked at once an hour and sources once a minute, a failure is w
   })
   await part.start()
   await clock.advance(3 * 3_600_000)
-  expect(seen).toEqual({ identities: 4, keys: 4, pages: 4, access: 4, tools: [true, false, false, false], sources: 181 })
+  expect(seen).toEqual({ identities: 4, keys: 4, pages: 4, access: 4, ready: 4, tools: [true, false, false, false], sources: 181 })
   expect(warned).toHaveLength(181)
   expect(warned[0]).toEqual(['sources_not_looked_at', expect.objectContaining({ area: 'finance' })])
   // the log never gets the text of an error
@@ -59,7 +60,7 @@ test('agents are asked once a minute whether they answer, in the areas that have
     return {
       clock, asked, warned,
       part: watchPart({
-        settings: { areas, studio } as unknown as Settings, identities: none as unknown as Identities, accessKeys: none as never, pages: none as never, personAccess: none as unknown as PersonAccess, tools: none as unknown as ToolWatch, sources: none as unknown as SourceWatch,
+        settings: { areas, studio } as unknown as Settings, identities: none as unknown as Identities, accessKeys: none as never, pages: none as never, personAccess: none as unknown as PersonAccess, readyConnections: { round: async () => {} }, tools: none as unknown as ToolWatch, sources: none as unknown as SourceWatch,
         signs: {
           round: async (area) => {
             asked.push(area)

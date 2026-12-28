@@ -11,8 +11,9 @@ import { readCondition, readResult } from '../tables/cell-text.ts'
 import type { TableColumn } from '../tables/columns.ts'
 import type { DraftRow, TableDraft } from '../tables/draft.ts'
 import { cellOf, type FeelKind, readLiteral, readTests, resultOf, valueIn } from './feel.ts'
+import { decodeXml } from '../xml/letters.ts'
 import { OWN, OWN_CELLS } from './own.ts'
-import { readXml, type XmlElement } from './xml.ts'
+import { attributeOf, readXml, type XmlElement } from '../xml/read.ts'
 
 /** Something that a person has to know before the table counts. */
 export type DmnNote =
@@ -52,21 +53,9 @@ export type DmnRead = { ok: true; tables: DmnTable[]; left: DmnLeft[] } | { ok: 
 /** Far more than 1,000 rows need. */
 export const MOST_DMN_BYTES = 10 * 1024 * 1024
 
-const decode = (bytes: Uint8Array): string | null => {
-  const [one, two] = bytes
-  const start = new TextDecoder('latin1').decode(bytes.subarray(0, 200))
-  const said = one === 0xff && two === 0xfe ? 'utf-16le' : one === 0xfe && two === 0xff ? 'utf-16be' : (/^\s*<\?xml[^>]*?encoding\s*=\s*["']([\w.:-]+)["']/.exec(start.replace(/^\u00ef\u00bb\u00bf/, ''))?.[1] ?? 'utf-8')
-  try {
-    return new TextDecoder(said as "utf-8", { fatal: true }).decode(bytes)
-  } catch {
-    // letters that this name does not have, or a name that nobody knows
-    return null
-  }
-}
-
 export function readDmn(file: Uint8Array | string): DmnRead {
   if ((typeof file === 'string' ? file.length : file.byteLength) > MOST_DMN_BYTES) return { ok: false, why: 'too_large' }
-  const text = typeof file === 'string' ? file : decode(file)
+  const text = typeof file === 'string' ? file : decodeXml(file)
   if (text === null) return { ok: false, why: 'letters' }
   const xml = readXml(text)
   if (!xml.ok) return xml
@@ -85,7 +74,7 @@ export function readDmn(file: Uint8Array | string): DmnRead {
   return { ok: true, tables, left }
 }
 
-const attribute = (of: XmlElement | undefined, name: string): string => of?.attributes.get(name)?.trim() ?? ''
+const attribute = (of: XmlElement | undefined, name: string): string => (of && attributeOf(of, name)?.trim()) ?? ''
 const oneLine = (text: string): string => text.replaceAll(/\s+/g, ' ').trim()
 const cut = (text: string, most: number): string => (characterCount(text) <= most ? text : `${[...text].slice(0, most - 1).join('').trimEnd()}…`)
 

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { ObjectDataSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, TitleSchema, reference, text } from './text.ts'
-import { DurationSchema, MoneySchema, TimeZoneSchema } from './values.ts'
+import { DurationSchema, MoneySchema, TemplateSchema, TimeZoneSchema } from './values.ts'
 
 /** The kinds of tools an agent can be given: a read, an action or a rule of the business map. */
 export const TOOL_KINDS = ['read', 'action', 'rule'] as const
@@ -31,6 +31,27 @@ const BudgetSchema = z.strictObject({
   money: MoneySchema.describe('What the calls of models may cost in one step.'),
   tokens: z.int().min(1).max(PACKAGE_LIMITS.tokens).describe('Tokens of one step, read and written.').optional(),
 })
+
+/** A prompt that a read of an MCP server names (docs/agents/mcp.md#prompts). */
+const PromptsSchema = z
+  .array(
+    z.strictObject({
+      read: IdSchema.describe('A read whose "call" names a "prompt".'),
+      with: z.record(FieldNameSchema, TemplateSchema).describe('A text for each value of the prompt: "${input.customer}". The agent gets it as data beside its instructions, and the server never sees it.').optional(),
+    }),
+  )
+  .min(1)
+  .max(PACKAGE_LIMITS.promptsOfAgent)
+  .superRefine((prompts, ctx) => {
+    const seen = new Set<string>()
+    prompts.forEach(({ read }, index) => {
+      if (seen.has(read)) ctx.addIssue({ code: 'custom', message: `"${read}" stands here twice.`, path: [index, 'read'] })
+      seen.add(read)
+    })
+  })
+
+/** The reads of the prompts of an agent, as its file would name a tool. */
+export const promptReadsOf = ({ prompts = [] }: Pick<Agent, 'prompts'>): string[] => prompts.map(({ read }) => `read:${read}`)
 
 /** Several agents on one piece of work: this one asks its helpers, and each of them answers it. A helper has no helpers. */
 export const TeamSchema = z.strictObject({
@@ -115,6 +136,7 @@ export const AgentSchema = z
       .describe('Each tool by its name: "read:get-invoice", "action:book-refund" or "rule:refund-limit". An empty list is possible.'),
     knows: z.array(KnowledgeRefSchema).max(PACKAGE_LIMITS.tools).superRefine(noneTwice).describe('Objects and rules that the agent is told about: "object:invoice".').optional(),
     skills: z.array(IdSchema).max(PACKAGE_LIMITS.skills).superRefine(noneTwice).describe('Names of folders in skills/.').optional(),
+    prompts: PromptsSchema.describe('Prompts of MCP servers that belong to the instructions. Each is the one that its read pins, so a server cannot change what the agent has to do.').optional(),
     memory: MemorySchema.describe('What the agent remembers from one case for the next one. It gets the tools "recall" and "remember" for it.').optional(),
     input: ObjectDataSchema.describe('What a step gives to the agent. Without it, the agent gets only its instructions.').optional(),
     output: ObjectDataSchema.describe('The shape of the answer. An answer of another shape is refused.'),

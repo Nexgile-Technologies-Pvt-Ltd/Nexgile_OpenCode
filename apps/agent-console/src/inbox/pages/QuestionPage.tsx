@@ -12,6 +12,7 @@ import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { roleName, type Question } from '../words.ts'
 import { AnswerForm } from './AnswerForm.tsx'
+import { AskedOutside } from './AskedOutside.tsx'
 import { CaseLine, Section, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 import { LongText, OutsideBox, Values } from './Values.tsx'
 
@@ -31,7 +32,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
           <Standing view={view} times={times} />
           {view.connects !== null && <Connect area={place.area.id} connection={view.connects} />}
           {view.text && (
-            <OutsideBox source={t('inbox.question.text')} note={view.about ? t('inbox.question.from', { who: visible(view.about.askedBy) }) : t('inbox.fromOutside')}>
+            <OutsideBox source={t('inbox.question.text')} note={view.about ? t('inbox.question.from', { who: visible(view.about.askedBy) }) : view.system !== null ? t('inbox.question.fromSystem', { system: visible(view.system) }) : t('inbox.fromOutside')}>
               <LongText text={view.text} />
             </OutsideBox>
           )}
@@ -56,6 +57,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
           {view.state === 'answered' && view.values === 'shown' && <Answered view={view} times={times} />}
           {view.state === 'open' && view.you.why !== null && view.you.why !== 'closed' && <Notice>{t(`inbox.problem.${view.you.why}`)}</Notice>}
           {view.you.asStandIn && view.you.may && view.role && <p className="text-label break-words">{t('inbox.decide.standIn', { role: roleName(texts, view.role) })}</p>}
+          <AskedOutside area={place.area.id} outside={view.outside} times={times} refresh={known.refresh} at={known.at} />
           <AnswerForm place={place} view={view} at={known.at} refresh={known.refresh} />
           <p className="text-label text-secondary">{t('runs.head.zone', { zone: times.timeZone })}</p>
           <Ways place={place} id={id} />
@@ -97,6 +99,7 @@ function Standing({ view, times }: { view: Question; times: Times }) {
 function Answered({ view, times }: { view: Question; times: Times }) {
   const { t } = useTexts()
   const fields = fieldsOf(view.form, view.details)
+  if (view.system !== null && view.answer === null) return <Notice>{t('inbox.question.declined', { system: visible(view.system) })}</Notice>
   // without its files: where the number of one stands, `Values` has the file
   const answer = readAnswer(fields, view.answer, [], (at) => times.moment(at))
   return (

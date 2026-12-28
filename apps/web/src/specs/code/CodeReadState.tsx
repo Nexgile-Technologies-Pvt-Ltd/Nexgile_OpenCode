@@ -116,7 +116,7 @@ function WhatWasLeftOut({ repository: r, connectHref, mayRead }: { repository: C
   const files = r.leftOut?.files ?? 0
   return (
     <details className="min-w-0 text-label-sm" data-code-read-left-out={files}>
-      <summary className="w-fit max-w-full cursor-pointer rounded-sm py-0.5 font-medium text-accent outline-none wrap-anywhere focus-visible:ring-2 focus-visible:ring-accent max-sm:py-3 pointer-coarse:py-3">
+      <summary className="w-fit max-w-full cursor-pointer rounded-sm py-0.5 font-medium text-accent outline-none wrap-anywhere focus-visible:ring-2 focus-visible:ring-accent max-sm:py-3.5 pointer-coarse:py-3.5">
         {files > 0 ? t('specs.codeRead.leftOut', { count: files, n: formatNumber(files, { locale: i18n.language || 'en' }) }) : t('specs.codeRead.leftOutOther')}
         <span id={id} className="sr-only">{` ${t('specs.codeRead.leftOutRows', { repository: r.fullName })}`}</span>
       </summary>

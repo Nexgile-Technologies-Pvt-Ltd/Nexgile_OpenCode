@@ -1,0 +1,15 @@
+id: auditor-says-no
+title: A no of the auditor is enough
+workflow: month-report
+start:
+  sales:
+    reports:
+      - { month: 2026-12, approvals: 41, total: "18200.00", state: draft }
+input: { month: 2026-12, report: { name: report.pdf, text: The approvals of December. } }
+answers:
+  - { step: ready, by: role:finance-lead, value: { sure: ready } }
+  - { step: publish, by: outside, answer: "no", reason: Two approvals have no reason. }
+expect:
+  state: failed
+  actions:
+    - { action: publish-report, times: 0 }

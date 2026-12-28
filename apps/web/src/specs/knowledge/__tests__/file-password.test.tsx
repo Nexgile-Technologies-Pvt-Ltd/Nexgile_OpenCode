@@ -7,7 +7,7 @@ import { KNOWLEDGE_LOCKED_REASONS, PlatformApiError, type KnowledgeFile } from '
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { fileStatusKey } from '../../agent/chat/references'
 import { FilePassword, FilePasswordForm, type FilePasswordFormProps } from '../FilePassword'
-import { FileRow } from '../KnowledgePanel'
+import { FileRow } from '../FileRow'
 import { isLocked, knowledgeProblem, reasonWords } from '../model'
 
 const none = () => undefined

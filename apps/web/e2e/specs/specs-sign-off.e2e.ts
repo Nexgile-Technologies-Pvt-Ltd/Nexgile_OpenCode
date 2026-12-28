@@ -11,7 +11,7 @@ import type { SpecApprovals } from '@nexgile/platform-client'
 import { NEEDS_LOCAL_STACK, localStack } from '../support/notifications.ts'
 import { atProvider, pressOnProvider } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
-import { runDocumentAction } from './support/document-actions.ts'
+import { pressStep, runDocumentAction, stepsOffered } from './support/document-actions.ts'
 import { savedPdf, savedWord } from './support/document-files.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
 import { closeGuests, letIn, newAddress } from './support/specs-guests.ts'
@@ -92,7 +92,7 @@ test('#863: Legal, then Security, then a customer without a seat sign one docume
   const security = team.people[people.security]!.page
   await openDocument(security, team, target, 'requirements')
   await expect(phase(security).locator('[data-step-waits]')).toContainText('Legal')
-  await expect(phase(security).locator('[data-step-action="approve"]')).toHaveCount(0)
+  await expect.poll(() => stepsOffered(security, 'requirements')).not.toContain('approve')
   await guest.page.reload()
   await expect(guest.page.locator('[data-guest-signing]')).toBeVisible({ timeout: 30_000 })
   await expect(guest.page.locator('[data-guest-approve]')).toHaveCount(0)
@@ -103,7 +103,7 @@ test('#863: Legal, then Security, then a customer without a seat sign one docume
     [security, people.security, MEANINGS.security, 2],
   ] as const) {
     await openDocument(page, team, target, 'requirements')
-    await phase(page).locator('[data-step-action="approve"]').click()
+    await pressStep(page, 'requirements', 'approve')
     const approve = dialogOf(page, 'approve-phase')
     await approve.locator(`[data-sign-meaning="${meaning}"]`).check()
     await approve.locator('[data-approve-confirm]').click()

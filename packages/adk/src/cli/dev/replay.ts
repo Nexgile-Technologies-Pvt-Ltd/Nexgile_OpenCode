@@ -2,11 +2,14 @@
  * `--replay`: starts the runs of a recording again, one after the other. The Runtime gives the answers of the models and of the business
  * systems. Here the people of the recording answer, and each run is compared with what it did then.
  */
-import { filledIn, MISFIT, nameOfFile, ordered, outcomeOf, ownValues, type RecordedAnswer, type RecordedRun, type RecordedStep, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { APPS } from '@nexgile/agent-connectors/all'
+import { exampleSettings } from '@nexgile/agent-connectors/settings'
+import { filledIn, isOfInput, MISFIT, nameOfFile, ordered, outcomeOf, ownValues, type RecordedAnswer, type RecordedRun, type RecordedStep, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
+import type { AgentPackage, Connection } from '@nexgile/agent-spec/schema'
 import { CommandError } from '../exit.ts'
 import { count } from '../text.ts'
 import type { Person } from './people.ts'
+import { giveFile } from './input-files.ts'
 import type { Place } from './place.ts'
 import { startRun, type Event, type Hear, type Waiting } from './runs.ts'
 import { modelRoles, type DevFile } from './settings.ts'
@@ -15,19 +18,31 @@ import { givenIn, innerNameIn, tapeOf, Traces, type Trace } from './traces.ts'
 /** Nothing listens there, and nobody goes there. */
 const NOWHERE = 'http://127.0.0.1:9'
 const PLACEHOLDERS: Record<string, unknown> = {
+  app: { kind: 'app', test: true, secret: { env: 'NEXGILE_DEV_KEY' } },
   http: { kind: 'http', settings: { url: NOWHERE, sign_in: 'none' } },
   mcp: { kind: 'mcp', settings: { url: `${NOWHERE}/mcp`, sign_in: 'none' } },
   sql: { kind: 'sql', settings: { system: 'postgresql', host: '127.0.0.1', port: 9, database: 'none', user: 'none', tls: 'off' }, secret: { env: 'NEXGILE_DEV_KEY' } },
   worker: { kind: 'worker' },
 }
 
+/** Of a ready connection, the settings have to fit the system that the package names. */
+function placeholderOf({ kind, app }: Connection): unknown {
+  if (kind !== 'app' || app === undefined || !Object.hasOwn(APPS, app)) return PLACEHOLDERS[kind]
+  return { ...(PLACEHOLDERS.app as object), settings: { ...exampleSettings(APPS[app]!), made_up: NOWHERE } }
+}
+
 /** What a package needs, without a key and without an address: every answer comes from the recording. */
-export function settingsOfReplay({ settings: { time_zone, content, exchange_rates } }: Recording, name: string, pkg: AgentPackage | null): DevFile {
-  const connections = Object.entries(pkg?.connections?.connections ?? {}).flatMap(([connection, { kind }]) => (Object.hasOwn(PLACEHOLDERS, kind) ? [[connection, PLACEHOLDERS[kind]] as const] : []))
+export function settingsOfReplay({ settings: { time_zone, content, exchange_rates }, runs }: Recording, name: string, pkg: AgentPackage | null): DevFile {
+  const connections = Object.entries(pkg?.connections?.connections ?? {}).flatMap(([name, connection]) => (Object.hasOwn(PLACEHOLDERS, connection.kind) ? [[name, placeholderOf(connection)] as const] : []))
+  const features = [
+    ...(connections.some(([, one]) => (one as { kind: string }).kind === 'app') ? ['connections'] : []),
+    ...(runs.some(({ files }) => files?.some(isOfInput)) ? ['files'] : []),
+  ]
   const value = {
     timeZone: time_zone,
     ...(content === undefined ? {} : { content }),
     connections: Object.fromEntries(connections),
+    ...(features.length > 0 && { features }),
     models: {
       ...(exchange_rates === undefined ? {} : { exchangeRates: exchange_rates }),
       connections: { recorded: { kind: 'openai-compatible', address: `${NOWHERE}/v1`, key: 'none' } },
@@ -109,7 +124,7 @@ export class Replay {
     const { tell } = this.options
     const ended = Promise.withResolvers<Trace | null>()
     // what this run asks is answered once it is known which one it is
-    const starting = startRun(this.starterOf(of), pkg, of.workflow, of.input).then((id) => {
+    const starting = this.begin(pkg, of).then((id) => {
       this.played.set(id, { files: of.files ?? [], answers: [...of.people], events: [...of.events], isTelling: false, end: ended.resolve })
       return id
     })
@@ -132,6 +147,14 @@ export class Replay {
     const other = trace.misfit ?? difference(of, outcomeOf(trace, this.startOf(trace), trace.inner, givenIn(tapeOf(this.options.place), trace.id)))
     tell(`${trace.name}: ${other === null ? `as in the recording, ${count(of.steps.length, 'step')}.` : `not as in the recording. ${other}`}`)
     return other === null
+  }
+
+  /** The files first: in the input stand the numbers that they get now. */
+  private async begin(pkg: AgentPackage, of: RecordedRun): Promise<string> {
+    const starter = this.starterOf(of)
+    const numbers: Record<string, string> = {}
+    for (const { name, file, type, base64 } of (of.files ?? []).filter(isOfInput)) numbers[nameOfFile(name)] = await giveFile(starter, { name: file, type, bytes: new Uint8Array(Buffer.from(base64, 'base64')) })
+    return startRun(starter, pkg, of.workflow, filledIn(of.input, numbers))
   }
 
   /** Whoever started a run may not approve what it does. When the clock or an event did, it is one who said nothing in it. */

@@ -294,10 +294,8 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
     if (type !== 'fileAttachment') throw outlook(400, 'ErrorInvalidRequest', 'The made-up service takes a file only: an item or a link is not played here.')
     if (typeof given.contentBytes !== 'string' || !/^[A-Za-z0-9+/\s]*={0,2}\s*$/.test(given.contentBytes)) throw outlook(400, 'ErrorInvalidRequest', "'contentBytes' is the file in base64.")
     const bytes = Buffer.from(given.contentBytes, 'base64')
-    if (bytes.byteLength >= DIRECT) throw tooLarge()
     return file(given.name, bytes, typeof given.contentType === 'string' ? given.contentType : typeOf(given.name), given.isInline === true, typeof given.contentId === 'string' ? given.contentId : null)
   }
-  const tooLarge = () => outlook(413, 'ErrorAttachmentSizeLimitExceeded', 'The attachment is 3 MB or larger. Use an upload session: createUploadSession.')
   const file = (name: string, bytes: Uint8Array, contentType: string, isInline = false, contentId: string | null = null): Attachment => ({ id: `${newId().slice(0, 40)}BEgAQA=`, kind: 'fileAttachment', name, contentType, bytes, isInline, contentId, modified: nowText(), item: null })
 
   function fresh(owner: Owner, folder: string): Mail {

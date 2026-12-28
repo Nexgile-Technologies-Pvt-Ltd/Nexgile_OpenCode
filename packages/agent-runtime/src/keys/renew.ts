@@ -13,8 +13,8 @@ import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../
 import { openSecret, sealSecret, type SealedPlace, type SealedSecret } from '../secrets/stored.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import {
-  type AdminTx, type AreaTx, type CallPart, type EncryptedChannelText, getStudioLink, type KeyUse, listAreas, putAccount, putCaseKeys, putChannelText, putEncryptedCall, putEncryptedSessions, putFileKey, putHiddenValues, putSettingSeal, putStoredSecret, renewStudioKey, type Store,
-  takeAccounts, takeCaseKeys, takeChannelTexts, takeEncryptedCalls, takeEncryptedSessions, takeFileKeys, takeHiddenValues, takeSealedSettings, takeStoredSecrets,
+  type AdminTx, type AreaTx, type CallPart, type EncryptedChannelText, getStudioLink, type KeyUse, listAreas, putAccount, putAreaAccount, putCaseKeys, putChannelText, putEncryptedCall, putEncryptedSessions, putFileKey, putHiddenValues, putOutsideLink, putSettingSeal, putStoredSecret, renewStudioKey, type Store,
+  takeAccounts, takeAreaAccounts, takeCaseKeys, takeChannelTexts, takeEncryptedCalls, takeEncryptedSessions, takeFileKeys, takeHiddenValues, takeOutsideLinks, takeSealedSettings, takeStoredSecrets,
 } from '../store/index.ts'
 
 export interface RenewOptions {
@@ -102,6 +102,10 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
       cursor: ({ connection, personId }) => ({ connection, personId }), id: ({ connection, personId }) => `${personId} at ${connection}`, put: each(putAccount),
       anew: (row) => ({ ...row, ...anew(['access', areaId, row.connection, row.personId], row) }),
     })
+    await inArea(areaId, 'account', (tx, after: string | null) => takeAreaAccounts(tx, { ...from, after: after ?? '' }), {
+      cursor: ({ connection }) => connection, id: ({ connection }) => `the area at ${connection}`, put: each(putAreaAccount),
+      anew: (row) => ({ ...row, ...anew(['area_access', areaId, row.connection], row) }),
+    })
     await inArea(areaId, 'worker_call', (tx, after: string | null) => takeEncryptedCalls(tx, { ...from, after: after ?? '' }), {
       cursor: ({ id }) => id, id: ({ id }) => id, put: each(putEncryptedCall),
       anew: ({ id, parts }) => ({ id, parts: Object.fromEntries(Object.entries(parts).map(([part, sealed]) => [part, anew(['worker_call', areaId, id, part as CallPart], sealed)])) }),
@@ -122,6 +126,10 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
         if (checkSeal(keys, areaId, row) !== 'right') throw new CannotDecrypt('The Runtime has not made this change')
         return { ...row, ...sealSetting(keys, areaId, row) }
       },
+    })
+    await inArea(areaId, 'outside_link', (tx, after: string | null) => takeOutsideLinks(tx, { ...from, after: after ?? '' }), {
+      cursor: ({ id }) => id, id: ({ id }) => id, put: each(putOutsideLink),
+      anew: (row) => ({ ...row, ...anew(['outside_link', areaId, row.id], row) }),
     })
   }
 

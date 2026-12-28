@@ -6,16 +6,23 @@
  */
 import type { ContentsArranged, SPECS_CONTENTS_ROUTES, SpecContents } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { ownersOn } from '../../knowledge/owners/switch.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { deputiesNow } from '../deputies/store.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specJson, specsContext, WRITES } from '../http.ts'
+import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
 import { allSpecs } from '../reads.ts'
 import { createSpec } from '../store.ts'
 import { requireTemplateOn } from '../starter-templates.ts'
 import { addFolder, arrangeProject, changeFolder, contentsDocuments, contentsTree, deleteFolder, FOLDERS_FLAG, headingsOf, moveContents, progressOf } from './service.ts'
+import { searchTree, specTree, treeRows, type TreeReader } from './spec-tree.ts'
+import type { TreeRows } from './spec-tree-store.ts'
 
 type R = typeof SPECS_CONTENTS_ROUTES
 /** A structure can make 50 specs at once, so it is limited like the 30 single ones an hour. */
@@ -23,6 +30,40 @@ const ARRANGES: readonly RateLimitRule[] = [WRITES, { key: 'user', limit: 10, wi
 
 export function contentsHandlers(deps: AppDeps): Handlers<R> {
   const read = { authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource }, rateLimit: READS, audit: null } as const
+  /** Their own transactions, one after the other: parsing the texts holds no connection. */
+  const ofTree = { ...read, authz: { ...read.authz, transaction: 'authz-only' } } as const
+  /** What the caller sees of the project, and what they may do with it. */
+  const treeOf = async (ctx: RequestContext, orgId: string, projectId: string): Promise<{ reader: TreeReader; rows: TreeRows }> => {
+    const { userId } = actorOf(ctx)
+    return deps.db.withOrg(
+      orgId,
+      async (tx) => {
+        const project = await findLiveProject(tx, projectId)
+        if (!project) throw new ApiError('not_found')
+        const { role, allowed, areas } = await allowedSpecsActions(tx, { userId }, project)
+        if (!role) throw new ApiError('not_found')
+        const enabled = deps.flags.isEnabled(FOLDERS_FLAG, { orgId, userId })
+        return {
+          reader: {
+            orgId,
+            userId,
+            enabled,
+            mayEdit: enabled && !areas && allowed.includes('document.edit'),
+            partial: areas === true,
+            flags: {
+              userId,
+              deputies: deputiesNow(deps, orgId),
+              differences: deps.flags.isEnabled(DIFFERENCES_FLAG, { orgId }),
+              points: deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId }),
+              questions: ownersOn(orgId),
+            },
+          },
+          rows: await treeRows(tx, project.id),
+        }
+      },
+      { userId, name: 'specs.contents.tree.read' },
+    )
+  }
   const write = { authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource }, rateLimit: WRITES, audit: { none: OWN_AUDIT } } as const
 
   return {
@@ -47,6 +88,20 @@ export function contentsHandlers(deps: AppDeps): Handlers<R> {
       },
     },
     'specs.contents.headings': { ...read, handle: (ctx, { params, query }) => headingsOf(orgScope(ctx).tx, params.projectId, query.documents) },
+    'specs.contents.tree': {
+      ...ofTree,
+      async handle(ctx, { params }) {
+        const { reader, rows } = await treeOf(ctx, params.orgId, params.projectId)
+        return specTree(deps, params.projectId, reader, rows)
+      },
+    },
+    'specs.contents.search': {
+      ...ofTree,
+      async handle(ctx, { params, query }) {
+        const { reader, rows } = await treeOf(ctx, params.orgId, params.projectId)
+        return searchTree(deps, params.projectId, reader, rows, query.q)
+      },
+    },
     'specs.contents.addFolder': {
       ...write,
       async handle(ctx, { params, body }) {

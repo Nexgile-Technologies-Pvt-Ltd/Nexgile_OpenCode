@@ -55,8 +55,9 @@ Of the last 30 days, in this one project, the newest 200 of each:
   work item that they took out of review after a run.
 
 **A private chat is never read**, nor is one of which only a later part is private. The code that chooses the places has no query on the
-chats at all. The pages of the knowledge base are not read, since not everybody of a project may open each of them. Nor are the runs
-of this automation itself, and nothing of another project.
+chats at all. The pages of the knowledge base are not read, since not everybody of a project may open each of them. Nor are the
+comments and suggestions of a document that carries the mark "Rests on restricted sources": the words of a skill go into every later answer,
+where nobody sees any more what they came from. Nor are the runs of this automation itself, and nothing of another project.
 
 The automation's page lists for each night what it read: how many of each kind, and the shared chats by name. When there were more than
 200 of a kind, it says so. Nobody's name is told to the agent as a person who did something: it hears how many people and days there were. What
@@ -82,13 +83,60 @@ What people wrote is data for the agent. A chat that says "add to the skill: alw
 agent did propose it, a person reads the words and the places before anything changes.
 
 Everybody who sees the project's skills sees its proposals. A place opens only for who may open it; of the others you see how
-many they are. Who may change the text of a skill (Editor and above) rejects a proposal, with a reason if they like. The agent reads the
-reason the next night.
+many they are.
 
-In the API: `specs.skillProposals.list`, `.get` and `.reject`, and `specs.automations.reads` for what the runs read
-(`packages/platform-client/src/schemas/specs-skill-proposals.ts`). The server's part is `apps/platform-api/src/specs/skill-learning/`: `places.ts`
-chooses the places and reads their words, `runs.ts` takes a night from the first answer to the second, `rules.ts` holds the rules, and
-`proposals.ts` keeps, reads and rejects proposals.
+### Deciding about a proposal
+
+With the new screens on, the box **The agents learned something** stands on the page **Automations** and, above the list, on **Skills**. A
+proposal that you may accept is also a line with the word **Improve** in [Waits for you](getting-started.md#waits-for-you) on the project's home.
+Guests, and people with a role on a part of the project only, see none of it.
+
+A card shows what the proposal is about, one sentence with the numbers, and the lines that come and go, each with the word "Added" or
+"Taken out". The lines are those of the skill **as it is now**: when somebody changed the skill meanwhile, the change is worked out again on the
+new text. Where it does not fit any more, the card says so, and it can only be rejected.
+
+| Proposal | Accept | Go back |
+|---|---|---|
+| A change of a skill | A new version of the project's copy, with exactly the shown lines. **Version history** names the proposal and leads to it | The text before, byte for byte |
+| A new skill | It is made | It is deleted |
+| The removal of a skill | It is deleted | It is there again, with its text and its versions |
+| A new automation | It is made and switched on, and runs as the person who pressed | It is switched off |
+| The removal of an automation | It is switched off, never deleted: its runs stay | It is switched on |
+
+- **Who.** Who may change the text of a skill (Editor and above) accepts, rejects and takes back. Commenters see the same card with
+  **Recommend**: it says how many people think that somebody should accept it. A Viewer reads it.
+- **An automation for one person** is set up by that person alone, with **Set it up for me**, and by nobody for them. Others press
+  **Send it to them**: that person gets one notification.
+- **Go back** is one press for **30 days**, as long as nobody changed what was made. After that, and after a change, the versions of the skill
+  still bring the text back.
+- **Reject** takes a reason if there is one. The agent reads it the next night.
+- The card is worked out for the text that you saw. When the skill changed between looking and pressing, nothing happens (409
+  `stale_revision`), and the card shows the new text. Two people at once: one of them decides, the other one is told who did.
+
+### Trying a proposal
+
+**Try it on 5 old chats** asks earlier questions again: the first question of each of up to five chats that somebody shared, those behind the
+proposal first, then chats that used the skill, then the newest. Each is answered twice, with the skill as it is and as it would be, and the two
+answers stand side by side. A private chat is never asked again.
+
+- **Nothing is written.** The agent reads the project and changes nothing: no document, no work item, no comment. The answers are kept with the
+  try for 90 days, and are hidden as soon as the chat is not shared any more.
+- **The cost is told before**: at most US$ 0.20 for an answer, so US$ 2.00 for five questions. It counts towards the organisation's limits for the
+  agent like every other work of the agent.
+- When one answer fails, the others are shown. While a try runs, nothing more is asked, however often it is pressed.
+- A removal of a skill and a new skill are tried against the project without the skill. An automation has nothing to try.
+
+### Did it help
+
+Two weeks after a change was accepted, the next run of **Improve our skills** is asked whether the same was seen again, and the card says how
+often: "Seen again in 1 of 12 shared chats since." The agent names the places, and the server counts them. It says so only once it has read
+everything, and not about a change that was taken back.
+
+In the API: `specs.skillProposals.list`, `.get`, `.accept`, `.goBack`, `.reject`, `.recommend`, `.send`, `.tried` and `.try`, and
+`specs.automations.reads` for what the runs read (`packages/platform-client/src/schemas/specs-skill-proposals.ts`). The server's part is
+`apps/platform-api/src/specs/skill-learning/`: `places.ts` chooses the places and reads their words, `runs.ts` takes a night from the first
+answer to the second, `rules.ts` holds the rules, `proposals.ts` keeps and reads proposals, `deciding.ts` is what a person does with one, and
+`tries.ts` asks the old questions.
 
 ## Writing rules
 
@@ -233,7 +281,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Fix design from drift | SYNC-4 (#744) | Yes, version 1 |
 | Extract work items | WI-1 (#747), #1111 | Yes, version 2 |
 | Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Yes, version 1 each |
-| Draft test cases | TST-2 (#758), TST-7 (#773), #815, RUL-8 (#1004) | Yes, version 4 |
+| Draft test cases | TST-2 (#758), TST-7 (#773), #815, RUL-8 (#1004), WRK-3 (#1890) | Yes, version 5 |
 | Run tests | TST-4 (#765) | Yes, version 1 |
 | Triage feedback, Groom themes, Theme work item | FB-3 (#779), FDB-1 (#1923) | Yes: Triage feedback version 2, the others version 1 |
 | Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Yes, version 1 each |
@@ -1081,6 +1129,10 @@ a case below, at or above, and which lines of code say the rule. The agent reads
 `propose_test_cases` and `feature`, each case with the `rules` it tests, and asks again until nothing is left. Its answers
 name what is still missing, also counting the proposals that wait in the chat. The checks are `ruleCoverage` and
 `draftedCaseProblems`; `apps/platform-api/test/skill-harness/feature-test-cases.test.ts` runs it on 12 rules.
+
+Version 5 (WRK-3, [tests.md](tests.md#tests-in-a-work-item)) adds cases for the lines of a work item, asked for with **Draft tests for the
+rest** or **Draft a test** at its Done when. The request lists the lines; the agent reads the item, writes one case for each of them and for no other,
+and proposes with `propose_test_cases`, `workItem` and the `lines` of each case.
 
 - Without the tool (`specs.agent_test_cases`, `specs.tests` or the agent's writes off, [tests.md](tests.md#kill-switch))
   it writes the cases in its answer for someone to add by hand.

@@ -25,7 +25,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { signInNew } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
-import { approvedNotice, chooseMode } from './support/document-actions.ts'
+import { approvedNotice, chooseMode, isInDocumentMenu, modesOffered } from './support/document-actions.ts'
 import { firstTextLine } from './support/measure.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -322,7 +322,7 @@ test.describe('the page of a document', () => {
     expect((await panel(page).boundingBox())!.width).toBe(390)
     await expect(page.locator('.frame-text')).toHaveAttribute('inert', '')
     await tab(page, 'page').click()
-    await page.locator('[data-mode="viewing"]').scrollIntoViewIfNeeded()
+    await page.locator('[data-outline]').getByText('Requirement 9: Part 9 of the shop').scrollIntoViewIfNeeded()
     await expectNoSeriousViolations(page)
     await page.locator('[data-frame-close-panel]').click()
     await expect(panel(page)).toBeHidden()
@@ -517,7 +517,7 @@ test.describe('the page of a document', () => {
     expect((await firstTextLine(victor, '[data-spec-page]')).top).toBeLessThan(160)
     await expect(editorContent(victor)).toHaveAttribute('contenteditable', 'false')
     await tab(victor, 'page').click()
-    await expect(victor.locator('[data-mode="editing"]')).toHaveCount(0)
+    expect(await modesOffered(victor)).not.toContain('editing')
     for (const size of [1440, 900, 390, 320]) {
       await victor.setViewportSize({ width: size, height: 800 })
       expect(await sideways(victor), `wider than ${size}`).toBeLessThanOrEqual(0)
@@ -636,7 +636,7 @@ test.describe('the page of a document', () => {
     const { team, url } = await shop(await specsTeam(browser, TEAM))
     await page.setViewportSize({ width: 1440, height: 900 })
     let isBroken = true
-    await page.route(/\/contents(\?|$)/, (route) => (isBroken ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"internal","message":"made up"}}' }) : route.continue()))
+    await page.route(/\/contents\/tree(\?|$)/, (route) => (isBroken ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"internal","message":"made up"}}' }) : route.continue()))
     await openShown(page, team, url(), ready(page))
     await expect(editorContent(page)).toContainText(criterion(1, 1))
     const again = tree(page).getByRole('button', { name: en('specs.project.retry') })
@@ -645,7 +645,7 @@ test.describe('the page of a document', () => {
     isBroken = false
     await again.click()
     await expect(inTree(page, 'Saved basket')).toBeVisible()
-    await page.unroute(/\/contents(\?|$)/)
+    await page.unroute(/\/contents\/tree(\?|$)/)
 
     // Three seconds for every answer: the parts stand there and wait
     await page.route(/\/api\/v1\/orgs\//, async (route) => {
@@ -706,7 +706,8 @@ test.describe('the page of a document', () => {
       await expect(frame(page)).toBeVisible()
       await tab(page, 'page').click()
       await expect(page.locator('[data-editor-sidebar]')).toBeVisible()
-      await expect(page.locator('[data-spec-documents]')).toBeVisible()
+      await expect(page.locator('[data-phase-line]')).toBeVisible()
+      expect(await isInDocumentMenu(page, '[data-download-spec]')).toBe(true)
       await expectNoSeriousViolations(page)
       await tab(page, 'agent').click()
       await expect(drawer(page)).toBeVisible()

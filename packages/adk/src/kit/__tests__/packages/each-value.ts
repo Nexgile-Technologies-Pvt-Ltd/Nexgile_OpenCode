@@ -4,7 +4,7 @@
  * The types of the kit are written by hand. That this file compiles shows that they take each value that the format takes.
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
-import { action, agent, agentPackage, date, dateTime, email, file, judge, link, list, money, object, read, role, rule, testCase, time, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, date, dateTime, email, file, judge, link, list, money, object, read, role, rule, sql, testCase, time, workflow } from '@nexgile/adk'
 import { JUDGE_LANGUAGES, READY_JUDGES } from '@nexgile/agent-spec/schema'
 
 const LEAD = role('store-lead')
@@ -14,7 +14,7 @@ const PART_ID = { partId: 'text' } as const
 
 export const part = object('part', {
   key: ['partId'],
-  fields: { partId: 'text', boughtOn: date(), seenAt: dateTime(), opensAt: time(), mail: email(), sheet: file(), count: 'integer', spare: 'boolean' },
+  fields: { partId: 'text', boughtOn: date(), seenAt: dateTime(), opensAt: time(), mail: email(), sheet: file(), counted: sql({ database: 'mysql' }), moved: sql({ database: 'mariadb' }), sold: sql({ database: 'oracle' }), count: 'integer', spare: 'boolean' },
   state: 'draft',
   ...OWNED,
   source: { ...FOUND, foundBy: { method: 'key' } },
@@ -135,7 +135,11 @@ export const store = workflow(
     w.action('put', putPart, with_, { onFailure: 'stop' })
     w.action('drop', dropPart, with_, { onFailure: 'continue' })
     w.action('note', notePart, with_)
-    w.ask('ask', { to: LEAD, question: 'Is the part there?', form: [{ id: 'there', label: 'There', kind: 'choice', options: [{ value: 'yes', label: 'Yes' }] }], deadline: '1d' })
+    w.ask('ask', {
+      to: LEAD, question: 'Is the part there?', form: [{ id: 'there', label: 'There', kind: 'choice', options: [{ value: 'yes', label: 'Yes' }] }], deadline: '1d',
+      mail: { texts: { en: { subject: 'Is the part there?', text: 'Please look.', fields: { there: { label: 'Is it there?', help: 'In your store.', options: { yes: 'Yes, it is' } } } } }, allow: ['amount', 'person', 'text'] },
+      outside: { people: [{ email: 'store@partner.test' }], files: ['${input.photo}'] },
+    })
     w.end('stored')
   },
 )

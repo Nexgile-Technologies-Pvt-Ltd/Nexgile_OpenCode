@@ -2064,7 +2064,8 @@ describe('stories of a spec', () => {
     const t = await returns()
     const saved = { ...cfg }
     try {
-      const asked = Number(((await w.t.admin`select count(distinct coalesce(request_id, id))::int as n from work_item_runs where requested_by = ${P.dana.userId} and source = 'person' and created_at > ${new Date(w.clock.now - 3_600_000)}`) as Array<{ n: number }>)[0]!.n)
+      // the hour before now, as the limit counts it: a test above made runs on the next day
+      const asked = Number(((await w.t.admin`select count(distinct coalesce(request_id, id))::int as n from work_item_runs where requested_by = ${P.dana.userId} and source = 'person' and created_at > ${new Date(w.clock.now - 3_600_000)} and created_at <= ${new Date(w.clock.now)}`) as Array<{ n: number }>)[0]!.n)
       cfg.activePerOrg = 1
       cfg.personRunsPerHour = asked + 1
       const res = await start(P.dana, s.specId, ['1', '2', '3'])

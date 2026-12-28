@@ -10,8 +10,7 @@
  *   stands on another page is read in a tab of its own.
  * - `goToProjectTab(page, id)`: presses this one, wherever it stands.
  * - `expectProjectTab(page, id)` and `expectNoProjectTab(page, id)`: whether the person has it.
- *
- * The tab of the open page is always in the row: `[data-project-tab="…"][aria-current="page"]` finds it.
+ * - `expectOpenTab(page, id)`: the page says that it belongs to this one: by its tab, which is always in the row, or in the menu.
  */
 import type { Locator, Page } from '@playwright/test'
 import { closeMenu } from '../../support/menu.ts'
@@ -33,6 +32,8 @@ const sideMenu = (page: Page) => page.locator('nav[data-project-menu]')
 const phoneLine = (page: Page) => page.locator('[data-project-menu-open]')
 /** What is new in the menu, or a way to other places: none of them was a tab. */
 const NO_TABS = new Set(['home', 'tools', 'getStarted'])
+/** The three tabs that Requirements holds. */
+const REQUIREMENTS = new Set(['specs', 'features', 'product'])
 
 async function openMore(page: Page): Promise<void> {
   if ((await menu(page).count()) > 0) return
@@ -105,7 +106,7 @@ async function goToPlace(page: Page, id: string): Promise<void> {
   const inMenu = (place: string) => sideMenu(page).locator(`[data-place="${place}"]`)
   await openSideMenu(page)
   if ((await inMenu(id).count()) > 0) return inMenu(id).click()
-  const isRequirement = id === 'features' || id === 'product'
+  const isRequirement = REQUIREMENTS.has(id)
   await inMenu(isRequirement ? 'specs' : 'tools').click()
   await page.locator(isRequirement ? `[data-requirements-nav-link="${id}"]` : `[data-tool="${id}"] a`).click({ timeout: 30_000 })
 }
@@ -116,4 +117,13 @@ export async function expectProjectTab(page: Page, id: string, timeout = 15_000)
 
 export async function expectNoProjectTab(page: Page, id: string, timeout = 15_000): Promise<void> {
   await expect(async () => expect(await ids(page), `the project has no tab ${id}`).not.toContain(id)).toPass({ timeout })
+}
+
+/** On the new screens Features and Product are marked in the links of Requirements; a page of one of them, a feature for one, only in the menu. */
+export async function expectOpenTab(page: Page, id: string): Promise<void> {
+  const [mark, place] = (await isNew(page))
+    ? [page.locator(`nav[data-project-menu] [data-place="${REQUIREMENTS.has(id) ? 'specs' : id}"]`), page.locator(`[data-requirements-nav-link="${id}"]`)]
+    : [row(page).locator(`[data-project-tab="${id}"]`), null]
+  await expect(mark).toHaveAttribute('aria-current', 'page')
+  if (place && (await place.count()) > 0) await expect(place).toHaveAttribute('aria-current', 'page')
 }

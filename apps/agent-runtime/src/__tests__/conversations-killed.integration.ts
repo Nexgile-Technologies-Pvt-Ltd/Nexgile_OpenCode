@@ -1,6 +1,7 @@
 /**
  * Conversations (#1983) in the real program, as processes of their own: they are stopped and killed again and again while people write, two of
- * them work at once, and their database goes away. No message is lost, none is answered twice, and no refund is booked twice.
+ * them work at once, and their database goes away. No message is lost, none is answered twice, and no refund is booked twice. Whoever reads an
+ * answer while it is written (#1984) has all of it at its end, and nothing twice.
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { type Proxy, startProxy } from '@nexgile/agent-runtime/testing'
@@ -8,6 +9,7 @@ import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { helpdeskIn, HelpdeskWorld, type Says, wordsOf } from './helpdesk.ts'
 import { killAll, killProcess, startProcess, type OwnProcess } from './own-process.ts'
+import { TalkWindow } from './talk-window.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
 setDefaultTimeout(180_000)
@@ -141,20 +143,90 @@ test('two programs work at once, and are killed at random places while 50 refund
   expect(world.refunds.map(({ invoiceId }) => invoiceId).toSorted()).toEqual(invoices.toSorted())
 })
 
-test('the database is away for 20 seconds in the middle of an answer: it goes on by itself, and is there once', async () => {
+/** A page that stays open on this conversation, at whichever program there is. */
+function pageOn(who: TestCaller, conversation: string): TalkWindow {
+  const page = new TalkWindow(() => ({ url: [...running][Math.floor(Math.random() * running.size)]!.url }), who, `/api/v1/areas/finance/conversations/${conversation}/events?after=0`)
+  void page.stay()
+  return page
+}
+async function untilOver(page: TalkWindow): Promise<void> {
+  for (const last = Date.now() + 90_000; !page.isOver(); await Bun.sleep(100)) if (Date.now() > last) throw new Error(`The page has heard of no end: ${JSON.stringify(page.types())}`)
+}
+
+test('two programs are killed at random places while 50 answers are written and read: each page has the whole answer at its end, and nothing twice', async () => {
+  let written = 0
+  // each time that a model is asked it writes something else
+  world.script = () => ({ pieces: [`Answer ${++written}: `, ...Array.from({ length: 30 }, (_, n) => `word${n} `), 'end.'], everyMs: 60 })
+  const { result, falls } = await whileFalling(2, ['SIGKILL'], 15_000, () => Promise.all(Array.from({ length: 50 }, async (_, n) => {
+    const who = people[n % 10]!
+    await Bun.sleep(Math.random() * 12_000)
+    const conversation = await begin(who, `Question ${n}`)
+    const page = pageOn(who, conversation)
+    const messages = await answered(who, conversation)
+    await untilOver(page)
+    page.close()
+    return { page, messages }
+  })))
+  expect(falls).toBeGreaterThan(5)
+  for (const { page, messages } of result) {
+    expect(messages.map(({ state }) => state)).toEqual([undefined, 'answered'])
+    expect(wordsOf(messages[1])).toMatch(/^Answer \d+: (?:word\d+ ){30}end\.$/)
+    expect(page.text()).toBe(wordsOf(messages[1])!)
+    expect(page.types()).toEqual(['turn.began', 'turn.ended answered'])
+  }
+})
+
+test('two programs are killed while people stop their answers: each one ends, no word comes behind that, and no run stays open', async () => {
+  world.script = () => ({ pieces: Array.from({ length: 200 }, (_, n) => `word${n} `), everyMs: 50 })
+  const { result, falls } = await whileFalling(2, ['SIGKILL', 'SIGTERM'], 12_000, () => Promise.all(Array.from({ length: 30 }, async (_, n) => {
+    const who = people[n % 10]!
+    await Bun.sleep(Math.random() * 6_000)
+    const conversation = await begin(who, `Question ${n}`)
+    const page = pageOn(who, conversation)
+    await Bun.sleep(Math.random() * 4_000)
+    const { turns } = await ask(who, 'POST', `/conversations/${conversation}/stop`, {})
+    const messages = await messagesOf(who, conversation)
+    await untilOver(page)
+    return { who, conversation, page, turns, messages }
+  })))
+  expect(falls).toBeGreaterThan(3)
+  const program = await start()
+  for (const last = Date.now() + 60_000; ; await Bun.sleep(500)) {
+    const [{ n }] = (await t.owner`select count(*)::int as n from runs where ended_at is null`) as [{ n: number }]
+    if (n === 0) break
+    if (Date.now() > last) throw new Error(`${n} runs are still open`)
+  }
+  for (const { who, conversation, page, messages } of result) {
+    expect(page.types()).toEqual(['turn.began', 'turn.ended stopped'].slice(page.types().length === 1 ? 1 : 0))
+    const [, answer] = await messagesOf(who, conversation)
+    // what was there at that moment is what is there now
+    expect([answer.state, wordsOf(answer)]).toEqual(['stopped', wordsOf(messages[1])])
+    expect(page.text()).toBe(wordsOf(answer) ?? '')
+    page.close()
+  }
+  await end(program, 'SIGTERM')
+})
+
+test('the database is away for 30 seconds in the middle of an answer: it goes on by itself, is there once, and the page that reads it has no hole', async () => {
+  const text = Array.from({ length: 30 }, (_, n) => `word${n}`).join(' ')
   let asked = 0
-  world.script = async () => (asked++, await Bun.sleep(1_500), 'It is paid.')
+  world.script = () => (asked++ === 0 ? { pieces: text.match(/\S+ ?/g)!, everyMs: 100 } : 'It is paid.')
   const program = await start()
   const conversation = await begin(people[0]!, 'Is INV-1 paid?')
-  while (asked === 0) await Bun.sleep(10)
+  const page = new TalkWindow(() => program, people[0]!, `/api/v1/areas/finance/conversations/${conversation}/events`)
+  void page.stay()
+  while (!page.text().includes('word5')) await Bun.sleep(10)
   await line.fault('not_reachable')
   // who writes in the meantime is told so, and the same request gets through later
   const answer = await call({ url: program.url } as Program, people[0]!, 'POST', `/api/v1/areas/finance/conversations/${conversation}/messages`, { text: 'Are you there?' })
   expect(answer.status).toBe(503)
   const later = ask(people[0]!, 'POST', `/conversations/${conversation}/messages`, { text: 'And INV-2?' })
-  await Bun.sleep(20_000)
+  await Bun.sleep(30_000)
   await line.fault('none')
   await later
-  expect((await answered(people[0]!, conversation)).map(wordsOf)).toEqual(['Is INV-1 paid?', 'It is paid.', 'And INV-2?', 'It is paid.'])
+  expect((await answered(people[0]!, conversation)).map(wordsOf)).toEqual(['Is INV-1 paid?', text, 'And INV-2?', 'It is paid.'])
+  while (!page.isOver(2)) await Bun.sleep(20)
+  expect([page.text(), page.text(2), page.types().at(-1)]).toEqual([text, 'It is paid.', 'turn.ended answered'])
+  page.close()
   await end(program, 'SIGTERM')
 })

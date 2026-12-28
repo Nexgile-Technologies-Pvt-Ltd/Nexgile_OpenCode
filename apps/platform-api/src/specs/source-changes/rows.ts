@@ -26,7 +26,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { REQUIREMENT_SOURCE_LIMITS, type KnowledgeWithdrawalReason, type RequirementSource, type RequirementSourceChange, type SourceChangeState } from '@nexgile/platform-client'
 import { textKey } from '@nexgile/spec-model'
-import { replacesIt } from '../../knowledge/files.ts'
+import { replacesIt } from '../../knowledge/needs.ts'
 import { sourcesDue } from '../../knowledge/version-texts.ts'
 import { asksNow } from '../../knowledge/withdrawals/store.ts'
 import { asksOfShared } from '../shared-requirements/open.ts'

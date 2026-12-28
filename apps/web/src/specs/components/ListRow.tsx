@@ -69,7 +69,7 @@ const isPlain = (event: MouseEvent) => event.button === 0 && !event.metaKey && !
 type Beside = { sideOffset: number; alignOffset: number } | null
 
 interface RowMenuProps {
-  row: RowWords
+  row: Pick<RowWords, 'id' | 'name' | 'href' | 'actions'>
   isBusy: boolean
   tabIndex: number
   menu: Omit<ReturnType<typeof useScrollableMenu>, 'root'> & { root: { open: boolean; onOpenChange(isOpen: boolean): void } }
@@ -77,7 +77,7 @@ interface RowMenuProps {
   onRun(action: RowAction): void
 }
 
-function RowMenu({ row, isBusy, tabIndex, menu, beside, onRun }: RowMenuProps) {
+export function RowMenu({ row, isBusy, tabIndex, menu, beside, onRun }: RowMenuProps) {
   const { t } = useTranslation()
   const { actions = [], href } = row
   const close = () => menu.root.onOpenChange(false)
@@ -151,6 +151,32 @@ function RowMenu({ row, isBusy, tabIndex, menu, beside, onRun }: RowMenuProps) {
   )
 }
 
+/**
+ * The menu of a row and where it opens: at its button, or at the pointer for the right button anywhere on the row
+ * (`onContextMenu` of the row). `isOff`: the row has no menu, or waits.
+ */
+export function useRowMenu(isOff = false) {
+  const menu = useScrollableMenu()
+  const [beside, setBeside] = useState<Beside>(null)
+  const showMenu = (isOpen: boolean, where: Beside = null) => {
+    if (isOpen) {
+      // The list then knows which row somebody is at, also when the menu was opened by a press
+      menu.trigger.current?.focus({ preventScroll: true })
+      setBeside(where)
+    }
+    menu.root.onOpenChange(isOpen)
+  }
+  const onContextMenu = (event: MouseEvent<HTMLElement>) => {
+    // Shift leaves the browser its own menu; what is inside the open menu is drawn elsewhere on the page
+    if (isOff || event.shiftKey || !event.currentTarget.contains(event.target as Node)) return
+    event.preventDefault()
+    const button = menu.trigger.current!.getBoundingClientRect()
+    // The key for menus has no place of its own: the menu stands at the button then
+    showMenu(true, event.button === 2 ? { sideOffset: event.clientY - button.bottom + 2, alignOffset: event.clientX - button.left + 2 } : null)
+  }
+  return { menu: { ...menu, root: { ...menu.root, onOpenChange: (isOpen: boolean) => showMenu(isOpen) } }, beside, onContextMenu }
+}
+
 export interface ListRowProps {
   row: RowWords
   /** Undefined: nothing can be chosen in this list. */
@@ -169,27 +195,10 @@ const nothing = () => {}
 
 export const ListRow = memo(function ListRow({ row, isChosen, isChoosing = false, isBusy = false, problem = null, stop = null, onChoose = nothing, onRun = nothing }: ListRowProps) {
   const { t } = useTranslation()
-  const menu = useScrollableMenu()
-  const [beside, setBeside] = useState<Beside>(null)
   const withMenu = hasMenu(row)
+  const { menu, beside, onContextMenu } = useRowMenu(!withMenu || isBusy)
   const { chips = [], facts = [], second, onOpen } = row
-  const showMenu = (isOpen: boolean, where: Beside = null) => {
-    if (isOpen) {
-      // The list then knows which row somebody is at, also when the menu was opened by a press
-      menu.trigger.current?.focus({ preventScroll: true })
-      setBeside(where)
-    }
-    menu.root.onOpenChange(isOpen)
-  }
 
-  const openHere = (event: MouseEvent<HTMLDivElement>) => {
-    // Shift leaves the browser its own menu; what is inside the open menu is drawn elsewhere on the page
-    if (!withMenu || isBusy || event.shiftKey || !event.currentTarget.contains(event.target as Node)) return
-    event.preventDefault()
-    const button = menu.trigger.current!.getBoundingClientRect()
-    // The key for menus has no place of its own: the menu stands at the button then
-    showMenu(true, event.button === 2 ? { sideOffset: event.clientY - button.bottom + 2, alignOffset: event.clientX - button.left + 2 } : null)
-  }
   const name = {
     tabIndex: stop === 'name' ? 0 : -1,
     className: `block min-w-0 truncate rounded-sm text-start font-medium text-foreground ${FOCUS} after:absolute after:inset-0 after:content-['']`,
@@ -201,7 +210,7 @@ export const ListRow = memo(function ListRow({ row, isChosen, isChoosing = false
     <>
       <div
         className={`group/row relative flex h-8 min-w-0 items-center gap-2 border-b border-border ps-2.5 pe-1 text-label-sm pointer-coarse:h-10 [li:last-child>&]:border-b-0 ${isChosen ? 'bg-accent-tint' : 'hover:bg-fill-hover has-data-[state=open]:bg-fill-hover'}`}
-        onContextMenu={openHere}
+        onContextMenu={onContextMenu}
         aria-busy={isBusy || undefined}
       >
         {(row.symbol || isChosen !== undefined) && (
@@ -240,7 +249,7 @@ export const ListRow = memo(function ListRow({ row, isChosen, isChoosing = false
         </span>
         {chips.map((chip, n) => <span key={`chip ${n}`} className={`shrink-0 overflow-hidden rounded-md *:max-w-32 *:truncate @2xl:*:max-w-48 ${n === 1 ? 'hidden @lg:block' : 'block'}`} data-row-chip="">{chip}</span>)}
         {facts.map((fact, n) => <span key={`fact ${n}`} className={`hidden max-w-48 shrink-0 truncate text-secondary tabular-nums ${n === 1 ? '@3xl:block' : '@xl:block'}`} data-row-fact="">{fact}</span>)}
-        {withMenu && <RowMenu row={row} isBusy={isBusy} tabIndex={stop === 'menu' ? 0 : -1} menu={{ ...menu, root: { ...menu.root, onOpenChange: showMenu } }} beside={beside} onRun={(action) => onRun(row, action)} />}
+        {withMenu && <RowMenu row={row} isBusy={isBusy} tabIndex={stop === 'menu' ? 0 : -1} menu={menu} beside={beside} onRun={(action) => onRun(row, action)} />}
       </div>
       {problem && !problem.silent && <p role="alert" className="px-2.5 pb-1.5 text-label-sm text-destructive wrap-anywhere" data-row-problem={problem.key}>{t(problem.key, problem.values)}</p>}
     </>

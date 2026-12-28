@@ -5,7 +5,7 @@
 import type { Json } from '../contracts/json.ts'
 import { all, one, sqlOf, type AreaTx } from './internal.ts'
 import type { StarterKind } from './runs.ts'
-import { fromColumns, type Kept } from './values.ts'
+import { fromColumns, type Kept, readPassedOn } from './values.ts'
 
 export interface NewStart {
   runId: string
@@ -106,28 +106,30 @@ export interface StartToGive {
   input: Kept
   content: Json | null
   createdAt: Date
+  passOn: Record<string, string> | null
 }
 
 /** Runs that nobody has given to the engine: those of `runIds`, or those that were let in before `before`, the oldest first. */
 export async function listStartsToGive(tx: AreaTx, which: { runIds: readonly string[] } | { before: Date; limit: number }): Promise<StartToGive[]> {
-  interface Raw extends Omit<StartToGive, 'input' | 'content' | 'startedBy'> {
+  interface Raw extends Omit<StartToGive, 'input' | 'content' | 'startedBy' | 'passOn'> {
     kind: StarterKind
     starter: string
     content: string | null
     input: string | null
     input_digest: string | null
     input_size: string | null
+    passed_on: string | null
   }
   const runIds = 'runIds' in which ? JSON.stringify(which.runIds) : null
   const { before, limit } = 'before' in which ? which : { before: null, limit: null }
   const rows = await sqlOf(tx)<Raw>`
     select s.run_id as "runId", r.case_id as "caseId", r.workflow, l.digest as "releaseDigest", r.started_by_kind as kind, r.started_by as starter, s.for_person as "forPerson", s.content::text as content,
-      r.created_at as "createdAt", r.input::text as input, r.input_digest, r.input_size
+      r.created_at as "createdAt", r.input::text as input, r.input_digest, r.input_size, r.passed_on::text as passed_on
     from starts s join runs r on r.area_id = s.area_id and r.id = s.run_id join releases l on l.area_id = r.area_id and l.id = r.release_id
     where s.area_id = ${tx.area} and s.begun_at is not null and s.given_at is null and (${before}::timestamptz is null or s.begun_at <= ${before}) and (${runIds}::text is null or s.run_id = any(array(select jsonb_array_elements_text(${runIds ?? '[]'}::text::jsonb))))
     order by s.begun_at, s.run_id limit ${limit}`
-  return rows.map(({ kind, starter, content, input, input_digest: digest, input_size: size, ...row }) => ({
-    ...row, startedBy: { kind, id: starter }, content: content === null ? null : (JSON.parse(content) as Json), input: fromColumns(`runs/${row.runId}`, input, digest, size)!,
+  return rows.map(({ kind, starter, content, input, input_digest: digest, input_size: size, passed_on: passOn, ...row }) => ({
+    ...row, startedBy: { kind, id: starter }, content: content === null ? null : (JSON.parse(content) as Json), input: fromColumns(`runs/${row.runId}`, input, digest, size)!, passOn: readPassedOn(passOn),
   }))
 }
 

@@ -11,6 +11,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
+import { useAgentWorks } from '../agent/chat/AgentWorks'
 import { agentShortcutLabel, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { guestMayAsk, useAgentReadiness } from '../agent/readiness'
 import { searchPath } from '../paths'
@@ -21,12 +22,14 @@ import type { PageBarActions } from './PageBar'
 export function useSearchAndAgent(org: CurrentOrg, project: Pick<SpecProjectDetail, 'id' | 'key'>): PageBarActions {
   const { t } = useTranslation()
   const drawer = useAgentDrawer()
+  const isAgentSeen = drawer.open && !drawer.folded
+  const works = useAgentWorks({ orgId: org.orgId, projectId: project.id }) && !isAgentSeen
   const mayAsk = guestMayAsk(org.guest, useAgentReadiness(org.guest ? platform : null, org.orgId, project.id))
   const openSearch = () => navigateShell(searchPath(org.slug, `project:${project.key} `))
   // The search box of the screens of before listens for its keys itself; here the button stands for it
   useSearchShortcut(openSearch)
   return [
     { id: 'search', label: t('specs.search.box.label'), icon: Search, shortcut: searchShortcutLabel(isMac), onSelect: openSearch },
-    mayAsk && { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open && !drawer.folded, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: from => toggleAgentDrawer({ from }) },
+    mayAsk && { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), goesOn: works ? t('specs.agent.chat.helpers.works') : undefined, expanded: isAgentSeen, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: from => toggleAgentDrawer({ from }) },
   ]
 }

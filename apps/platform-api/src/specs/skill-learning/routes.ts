@@ -1,35 +1,51 @@
 /**
- * LRN-4: the routes of the proposals of **Improve our skills** and of what its runs read
+ * LRN-4 and LRN-5: the routes of the proposals of **Improve our skills** and of what its runs read
  * (`packages/platform-client/src/schemas/specs-skill-proposals.ts`).
  *
  * Everybody who sees the project's skills reads its proposals (`specs.document.read` on the project); a person with a role on a part of it, a
- * guest and anybody of another organisation gets 404. Whoever may change a skill's text rejects one (`specs.document.edit`). What a run read
- * is read like the automation itself (`automations.read`). The kill switch `specs.skill_learning` stops the runs, not the reading and deciding.
+ * guest and anybody of another organisation gets 404. Whoever may change a skill's text decides about one and tries it (`specs.document.edit`);
+ * what accepting one needs beyond that is checked with the proposal (deciding.ts: a new automation is for the person it is for). Who may
+ * comment recommends one. What a run read is read like the automation itself (`automations.read`). The kill switch `specs.skill_learning` stops
+ * the runs, not the reading and deciding.
  */
 import type { SPECS_SKILL_PROPOSAL_ROUTES } from '@nexgile/platform-client'
 import { automationResource } from '../../automations/authz.ts'
-import { AUTOMATION_READS, found } from '../../automations/routes.ts'
+import { AUTOMATION_READS, envOf as automationsEnv, found } from '../../automations/routes.ts'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
-import { allowedSpecsActions } from '../authz.ts'
-import { actorOf, OWN_AUDIT, projectResource, READS, WRITES } from '../http.ts'
-import { getProject } from '../store.ts'
-import { listProposals, proposalJson, rejectProposal } from './proposals.ts'
+import { agentJobsEnvOf } from '../agent-jobs/env.ts'
+import { configuredAgentJobsEnv, type AgentJobsEnv } from '../agent-jobs/service.ts'
+import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
+import { versionsEnv } from '../versions/routes.ts'
+import { acceptProposal, recommendProposal, rejectProposal, sendProposal, takeBack, type Asked, type DecidingEnv } from './deciding.ts'
+import { listProposals, proposalJson, proposalReader } from './proposals.ts'
 import { learningReads } from './runs.ts'
+import { registerSkillTryKind, startTry, tryView } from './tries.ts'
+
+type Where = { orgId: string; projectId: string; proposalId: string }
 
 export function skillProposalHandlers(deps: AppDeps): Handlers<typeof SPECS_SKILL_PROPOSAL_ROUTES> {
-  /** Whether the caller may decide: they may change the text of the project's skills. */
-  const mayDecide = async (ctx: RequestContext, projectId: string): Promise<boolean> => {
-    const { tx } = orgScope(ctx)
-    const project = await getProject(tx, projectId)
-    if (!project) return false
-    const { allowed } = await allowedSpecsActions(tx, { userId: actorOf(ctx).userId }, { id: project.id, orgId: project.orgId, visibility: project.visibility })
-    return allowed.includes('document.edit')
-  }
-  const read = async (ctx: RequestContext, projectId: string, id: string) =>
-    proposalJson(orgScope(ctx).tx, projectId, id, { userId: actorOf(ctx).userId, canDecide: await mayDecide(ctx, projectId) })
+  registerSkillTryKind()
+  let own: AgentJobsEnv | null = null
+  // main.ts configures the process's environment (with the worker's); an app built without it uses its own deps
+  const jobs = (): AgentJobsEnv => configuredAgentJobsEnv() ?? (own ??= agentJobsEnvOf(deps))
+  const envOf = (ctx: RequestContext): DecidingEnv => ({
+    db: deps.db,
+    audit: deps.auditSink,
+    now: deps.now,
+    versions: versionsEnv(deps),
+    specs: specsContext(deps, ctx),
+    automations: automationsEnv(deps, ctx),
+    notifier: deps.notifier,
+  })
+  const asked = (ctx: RequestContext, { orgId, projectId, proposalId }: Where): Asked => ({ orgId, projectId, id: proposalId, actor: actorOf(ctx) })
+  const readerOf = (ctx: RequestContext, projectId: string) => proposalReader(orgScope(ctx).tx, projectId, actorOf(ctx).userId, new Date(deps.now()))
+  const read = async (ctx: RequestContext, { projectId, proposalId }: Where) => proposalJson(orgScope(ctx).tx, projectId, proposalId, await readerOf(ctx, projectId))
+  /** After a change that ran in transactions of its own. */
+  const readAgain = ({ orgId, projectId, id, actor }: Asked) =>
+    deps.db.withOrg(orgId, async (tx) => proposalJson(tx, projectId, id, await proposalReader(tx, projectId, actor.userId, new Date(deps.now()))), { userId: actor.userId, name: 'specs.skill_proposals.read_back' })
 
   return {
     'specs.skillProposals.list': {
@@ -37,7 +53,7 @@ export function skillProposalHandlers(deps: AppDeps): Handlers<typeof SPECS_SKIL
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        return listProposals(orgScope(ctx).tx, params.projectId, query, await mayDecide(ctx, params.projectId))
+        return listProposals(orgScope(ctx).tx, params.projectId, query, await readerOf(ctx, params.projectId))
       },
     },
 
@@ -46,7 +62,30 @@ export function skillProposalHandlers(deps: AppDeps): Handlers<typeof SPECS_SKIL
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        return read(ctx, params.projectId, params.proposalId)
+        return read(ctx, params)
+      },
+    },
+
+    'specs.skillProposals.accept': {
+      // a change of a skill runs in transactions of its own around SPC-06's restore, as an update of a built-in skill does
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const a = asked(ctx, params)
+        await acceptProposal(envOf(ctx), a, body.revision)
+        return readAgain(a)
+      },
+    },
+
+    'specs.skillProposals.goBack': {
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const a = asked(ctx, params)
+        await takeBack(envOf(ctx), a)
+        return readAgain(a)
       },
     },
 
@@ -55,26 +94,48 @@ export function skillProposalHandlers(deps: AppDeps): Handlers<typeof SPECS_SKIL
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
+        await rejectProposal(orgScope(ctx).tx, envOf(ctx), asked(ctx, params), body.reason ?? null)
+        return read(ctx, params)
+      },
+    },
+
+    'specs.skillProposals.recommend': {
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        await recommendProposal(orgScope(ctx).tx, envOf(ctx), asked(ctx, params), body.recommend)
+        return read(ctx, params)
+      },
+    },
+
+    'specs.skillProposals.send': {
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        await sendProposal(orgScope(ctx).tx, envOf(ctx), asked(ctx, params))
+        return read(ctx, params)
+      },
+    },
+
+    'specs.skillProposals.tried': {
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return tryView(orgScope(ctx).tx, jobs(), params.projectId, params.proposalId, actorOf(ctx).userId)
+      },
+    },
+
+    'specs.skillProposals.try': {
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
-        const actor = actorOf(ctx)
-        const rejected = await rejectProposal(tx, params.projectId, params.proposalId, actor.userId, body.reason ?? null, new Date(deps.now()))
-        if (rejected) {
-          await deps.auditSink.record(
-            {
-              action: 'specs.skill_proposal.rejected',
-              orgId: tx.orgId,
-              actor: { type: 'user', id: actor.userId },
-              target: { type: 'skill_proposal', id: rejected.id },
-              outcome: 'success',
-              details: { project_id: params.projectId, kind: rejected.kind, with_reason: body.reason !== undefined } as never,
-              requestId: actor.meta?.requestId ?? null,
-              ip: actor.meta?.ip ?? null,
-              userAgent: actor.meta?.userAgent ?? null,
-            },
-            tx,
-          )
-        }
-        return read(ctx, params.projectId, params.proposalId)
+        await startTry(tx, { audit: deps.auditSink, jobs: jobs() }, asked(ctx, params))
+        return tryView(tx, jobs(), params.projectId, params.proposalId, actorOf(ctx).userId)
       },
     },
 

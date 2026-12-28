@@ -531,6 +531,29 @@ describe('limits', () => {
 })
 
 describe('approvals', () => {
+  test('the email has the words of the package with the signs of what is hidden, and somebody outside is asked for that alone', async () => {
+    w.people.deps.outside = { isOn: () => true, sends: true, keys: w.keys }
+    change((pkg) => {
+      Object.assign(pkg.actions['book-refund']!.approval, { mail: { texts: { en: { subject: 'Refund ${input.invoiceId}', text: 'It is ${input.amount}. ${input.note}' } }, allow: ['amount', 'text'] }, outside: { people: [{ email: 'jonas@weber.test' }] } })
+    })
+    const wordsOf = async (approvalId: string) => (({ mail, outside }) => ({ mail, outside }))((await w.people.approvals.get('finance', approvalId))!.request)
+    const large = book(scope, { amount: '600.00', invoiceId: 'inv-words' })
+    Object.assign(large.input, { note: 'To DE89370400440532013000.' })
+    expect(await wordsOf(await waiting(large))).toEqual({
+      mail: { subject: 'Refund inv-words', text: 'It is €600.00. To •••.', kinds: ['amount', 'text'] },
+      outside: { from: 'Refunds', kinds: ['amount', 'text'], files: [], people: [{ email: 'jonas@weber.test', name: null, language: 'en', subject: 'Refund inv-words', text: expect.any(String), page: expect.any(String) }] },
+    })
+    // what a check of ours has found is no matter of a customer, although the package asks them for a large one
+    w.content = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, to_system: { ...DEFAULT_CONTENT_POLICY.places.to_system, iban: 'ask' } } }
+    const checked = book(scope, { amount: '601.00' })
+    Object.assign(checked.input, { note: 'To DE89370400440532013000.' })
+    expect(await wordsOf(await waiting(checked))).toEqual({ mail: undefined, outside: undefined })
+    // a value that is not there: people here are asked as always
+    expect(await wordsOf(await waiting(book(scope, { amount: '602.00' })))).toEqual({ mail: undefined, outside: undefined })
+    expect(w.people.warnings.at(-1)).toMatchObject({ event: 'approval_words_failed', details: { action: 'book-refund', at: 'mail.texts.en.text' } })
+    delete w.people.deps.outside
+  })
+
   test('who started the run and for whom it happens cannot approve it', async () => {
     const id = await waiting(book(scope, { amount: '600.00', forPerson: 'ada' }))
     for (const person of ['sam', 'ada']) expect((await w.people.approvals.decide({ areaId: 'finance', approvalId: id, person, answer: 'yes', reason: null })).kind).not.toBe('taken')

@@ -47,6 +47,9 @@ may read it.
 | `code_upload` | RPO-17 | `objects` | 2 GiB | `application/octet-stream` (a zip, tar or tar.gz) | platform-api, from the parts of 8 MiB that a browser or an API client sends it | until it was read: minutes, or 1 day when its upload stopped | no | nobody (the job that reads it alone) | none |
 | `code_import_pack` | RPO-17 | `objects` | 116 MiB (16 MiB as a rule) | `application/octet-stream` | platform-api (the job that reads an upload) | as long as the uploaded code | yes | nobody (platform-api alone: it answers a file with its secrets masked, and a runner's `git fetch`) | none |
 | `figma_picture` | DSI-5 | `objects` | 20 MiB | PNG | the service, from Figma | as long as the version of the frame it shows | yes | nobody through the object routes: `specs.figma.picture` checks for a role on the project | none |
+| `studio_try_file` | FIL-1 | `objects` | 20 MiB | `application/octet-stream` (its name says the kind) | the service, from a request | 30 days, or until somebody deletes it | yes | nobody through the object routes: only a Runtime that works on a [try](../agents/try-a-draft.md#files) with the file fetches it | none |
+| `test_data_upload` | OLD-8 | `exports` | 50 MiB | `text/csv` | a browser | until its set is kept or deleted, a day at the most | no | nobody (the job that reads it alone: it may hold the data of real people) | none |
+| `test_data` | OLD-8 | `objects` | 200 MiB | `text/csv` | the service | as long as its set of test data | yes | nobody through the object routes: `specs.testData.download` checks who may use the set | none |
 
 `dev_demo` exists only in `development` and `test` (`storage.ts demo` and the tests use it). `personal_export` is the
 one class that belongs to a person instead of an organisation: its rows have no organisation and its keys are under
@@ -56,7 +59,7 @@ where files live.
 
 **Adding a class** (SAG-02 `knowledge`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, WEB-14
 `workspace_upload` and `workspace_download`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, DBR-1.2 `code_import_upload`,
-RPO-17 `code_upload` and `code_import_pack`, DSI-5 `figma_picture`, DRD-14 `knowledge_recording`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
+RPO-17 `code_upload` and `code_import_pack`, DSI-5 `figma_picture`, DRD-14 `knowledge_recording`, FIL-1 `studio_try_file`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
 in the consumer's own change, with the values its issue gives:
 
 ```ts

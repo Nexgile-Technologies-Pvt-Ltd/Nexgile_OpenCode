@@ -127,12 +127,16 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.access.shut.none': 'team',
   'studio.access.store.forAll': 'team',
   'studio.access.who.everyone': 'team',
+  // Locks of a project: a personal space has nobody whom they would hold back
+  'studio.locks.nobody': 'team',
+  'studio.locks.said.nobody': 'team',
   // The assistant: what a viewer is told
   'studio.assistant.notForRole': 'team',
   // The business map: what somebody below admin is told
   'studio.map.refused.no_right': 'team',
   'studio.map.start.waitingView_one': 'team',
   'studio.map.start.waitingView_other': 'team',
+  'studio.registry.refused.owner': 'team',
   // The connected Runtimes: what somebody below admin is told
   'studio.runtimes.emptyView': 'team',
   // An email that only somebody who leaves an organisation can cause
@@ -176,6 +180,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.deputies.errors.notAllowed': 'team',
   'specs.deputies.errors.roleMissing': 'team',
   'specs.deputies.titleOf': 'team',
+  // DFT-3: the only member of a personal space may give every answer
+  'specs.differences.answers.mayNotCode': 'team',
+  'specs.differences.answers.mayNotText': 'team',
+  'specs.differences.whoCan.roles': 'team',
   // SCP-6: only an organisation can have guests, so nobody outside a personal space is asked there
   'specs.questionSets.ask.outside': 'team',
   'specs.questionSets.people.email': 'team',
@@ -540,6 +548,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.codeRead.failed.spaceAsk': 'team',
   // who may not connect code or places reads whom to ask; the owner of a personal space may
   'specs.start.code.ask': 'team',
+  'specs.firstSteps.codeAskNobody': 'team',
   'specs.start.code.notHere': 'team',
   'specs.start.documents.askPlaces': 'team',
   // shown to who may not connect a Git account, and in a personal space everybody may

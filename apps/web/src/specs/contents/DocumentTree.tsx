@@ -1,157 +1,410 @@
 /**
- * What there is, at the start of a document's page (PGE-1): the specification in its folders, with the open document
- * marked, and the project's features below it. The rows, their order and what a key does come from `model.ts`, as on the
- * Contents view; which folders are closed is the same choice there and here.
+ * What there is, at the start of a document's page (PGE-4): the one tree of the specification, from its folders to each single
+ * requirement, with what is open on each. Beside a design it is the tree of the designs. What stands in it, what a filter leaves and
+ * what a key does is in `spec-tree.ts`; the rows are in `TreeRows.tsx`.
  *
- * The folders above the open document are shown open, whatever was closed, until the person closes them here. A tree that
- * could not be read says so with **Try again**; the text beside it does not wait for it.
+ * - The open document and the folders above it are open until the person closes them here. Everything else is as they left it, in this
+ *   browser; which folders are closed is the same choice as on the Contents view.
+ * - A requirement is a link into its document. In the open one the text moves there, without loading the page again.
+ * - Folders, specs and documents move as on the Contents view, features as on the Features page: with the menu of the row, by dragging
+ *   and with Alt and the arrows.
+ * - A tree that could not be read says so with **Try again**; the text beside it does not wait for it. When only what is open could
+ *   not be counted, the tree has no numbers.
  */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight, ListTree } from 'lucide-react'
-import type { SpecProjectDetail } from '@nexgile/platform-client'
-import { nameProps } from '../../shell/display'
-import { navigateShell, useShellPath } from '../../shell/router'
+import { ArrowDown, ArrowUp, FilePlus2, FolderInput, FolderMinus, FolderPlus, IndentDecrease, IndentIncrease, Layers3, ListTree, Pencil, Trash2 } from 'lucide-react'
+import { SPEC_CONTENTS_LIMITS, type MoveContentsBody, type SpecFolder, type SpecProjectDetail } from '@nexgile/platform-client'
+import { navigateShell, useShellHash, useShellPath } from '../../shell/router'
+import { useMoveQuestion } from '../areas/PartReaders'
+import { RenameItemDialog, type ChangeableItem } from '../components/ItemActions'
+import type { RowAction } from '../components/ListRow'
+import { NewSpecDialog } from '../components/NewSpecDialog'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { FeatureNavigator } from '../features/FeatureNavigator'
+import { InFrame } from '../editor/DocumentFrame'
+import { askForPlace } from '../editor/follow-place'
+import { moveProblem } from '../features/model'
+import { movedText, refusalText } from '../features/FeatureTree'
+import { applyMove, dropMove, dropZoneAt, keyMove, type MovePlan } from '../features/tree-model'
 import { useLastRead } from '../hooks/useLastRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { contentsPath } from '../paths'
-import { PartIcon } from './ContentsTable'
-import { contentsKey, folderPath, partHref, partKey, partRows, type PartRow } from './model'
+import { contentsPath, featurePath, featuresPath, projectDocPath, designDocPath, specPath } from '../paths'
+import { mayChangeFeatures, projectAllows } from '../permissions'
+import { DeleteFolderDialog, FolderDialog, MoveDialog } from './FolderDialogs'
+import { arrowMove, dropOn, entryOf, folderChoices, zoneAt, type PartMove } from './model'
+import { movedWords, refusedWords, stayedWords } from './move-words'
 import { contentsProblem } from './problems'
-import { useContents, type ContentsState } from './useContents'
-import { closedAtStart, useViewState } from './view-state'
+import { anchorOfHash, FEATURES_KEY, filterNodes, foundIn, halfAt, isMovable, isOpenIn, isTreeFiltered, openAt, treeNodes, treeRows, type TreeArrow, type TreeFilter, type TreeNode, type TreeRow } from './spec-tree'
+import { TreeFilterFields, TreeHead } from './TreeHead'
+import { openRow, TreeRows, type TreeDrop } from './TreeRows'
+import { placedFeatures, useSpecTree, useTreeSearch, type SpecTreeActions, type SpecTreeState } from './useSpecTree'
+import { closedAtStart, ROWS_OPEN_AT_START, useViewState, type ViewState } from './view-state'
 
 export interface DocumentTreeProps {
   client: SpecsClient
   orgId: string
   orgSlug: string
   project: SpecProjectDetail
-  /** The open feature. Which spec or document is open is in the address. */
-  currentFeatureId?: string | null
 }
 
-export function DocumentTree({ client, orgId, orgSlug, project, currentFeatureId = null }: DocumentTreeProps) {
+type Dialog =
+  | { is: 'newSpec'; folderId: string | null }
+  | { is: 'newFolder'; parentId: string | null }
+  | { is: 'renameFolder' | 'deleteFolder'; folder: SpecFolder }
+  | { is: 'move'; row: TreeRow }
+  | { is: 'rename'; item: ChangeableItem; row: TreeRow }
+
+/** What each project was searched for in this tab: a result opens another page, and the others are still wanted there. */
+const searched = new Map<string, string>()
+
+export function DocumentTree({ client, orgId, orgSlug, project }: DocumentTreeProps) {
   const { t } = useTranslation()
-  const { state: read, reload } = useContents(client, orgId, project.id)
-  const state = useLastRead(`contents:${project.id}`, read)
+  const { state: read, reload, actions } = useSpecTree(client, orgId, project.id)
+  const state = useLastRead(`tree:${project.id}`, read)
   const path = useShellPath()
-  const open = state.status === 'ready' ? state.items.find((item) => isUnder(path, partHref(orgSlug, project.key, item))) : undefined
+  const half = halfAt({ orgSlug, projectKey: project.key }, path)
+  const [view, setView] = useViewState(project.id)
+  const [text, setText] = useState(() => searched.get(project.id) ?? '')
+  const filter: TreeFilter = { text, only: view.tree.only }
+  const isFiltered = isTreeFiltered(filter)
+  const [isFilterOpen, setFilterOpen] = useState(isFiltered || text !== '')
+  const [dialog, setDialog] = useState<Dialog | null>(null)
+  const filterId = useId()
+
+  const change = ({ text: next, only }: Partial<TreeFilter>) => {
+    if (next !== undefined) {
+      searched.set(project.id, next)
+      setText(next)
+    }
+    if (only !== undefined) setView({ tree: { ...view.tree, only } })
+  }
+  const closeFilter = () => {
+    setFilterOpen(false)
+    if (text !== '') change({ text: '' })
+    if (filter.only !== 'all') change({ only: 'all' })
+    document.querySelector<HTMLElement>('[data-tree-filter-button]')?.focus()
+  }
+  const ready = state.status === 'ready' ? state : null
+  const mayEdit = ready?.tree.mayEdit === true
+  const mayCreate = projectAllows(project, 'spec.create') && ready !== null && !ready.tree.partial
+  const title = t(half === 'designs' ? 'specs.tree.designs' : 'specs.frame.tree')
   return (
     <>
+      <InFrame part="tree">
+        <TreeHead
+          title={title}
+          filterId={filterId}
+          isFilterOpen={isFilterOpen}
+          isFiltered={isFiltered}
+          onFilter={() => (isFilterOpen ? closeFilter() : setFilterOpen(true))}
+          onNewSpec={mayCreate ? () => setDialog({ is: 'newSpec', folderId: null }) : null}
+          onNewFolder={mayEdit ? () => setDialog({ is: 'newFolder', parentId: null }) : null}
+        />
+      </InFrame>
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.contents.loading')} />}
       {state.status === 'error' && <SpecsProblemNotice problem={contentsProblem(state.error)} onRetry={() => void reload()} />}
-      {state.status === 'ready' && <Parts state={state} orgSlug={orgSlug} project={project} currentKey={open ? contentsKey(open) : null} />}
-      {state.status !== 'loading' && <FeatureNavigator client={client} orgId={orgId} orgSlug={orgSlug} project={project} currentFeatureId={currentFeatureId} currentSpecId={open?.spec?.id ?? null} />}
+      {ready && (
+        <Tree
+          key={half}
+          title={title}
+          half={half}
+          state={ready}
+          client={client}
+          orgId={orgId}
+          orgSlug={orgSlug}
+          project={project}
+          actions={actions}
+          path={path}
+          view={view}
+          onView={setView}
+          filter={filter}
+          filterId={filterId}
+          isFilterOpen={isFilterOpen}
+          onFilter={change}
+          onCloseFilter={closeFilter}
+          mayCreate={mayCreate}
+          onDialog={setDialog}
+          onRetry={() => void reload()}
+        />
+      )}
+      {ready && dialog && <Dialogs dialog={dialog} state={ready} client={client} orgId={orgId} orgSlug={orgSlug} project={project} actions={actions} path={path} onDialog={setDialog} onChanged={() => void reload()} />}
     </>
   )
 }
 
-/** Whether `path` is the page at `href` or one below it, such as a document of a spec. */
-const isUnder = (path: string, href: string): boolean => path === href || path.startsWith(`${href}/`)
+interface TreeProps extends DocumentTreeProps {
+  title: string
+  half: ReturnType<typeof halfAt>
+  state: Extract<SpecTreeState, { status: 'ready' }>
+  actions: SpecTreeActions
+  path: string
+  view: ViewState
+  onView(change: Partial<ViewState>): void
+  filter: TreeFilter
+  filterId: string
+  isFilterOpen: boolean
+  onFilter(change: Partial<TreeFilter>): void
+  onCloseFilter(): void
+  mayCreate: boolean
+  onDialog(dialog: Dialog): void
+  onRetry(): void
+}
 
-function Parts({ state, orgSlug, project, currentKey }: { state: Extract<ContentsState, { status: 'ready' }>; orgSlug: string; project: SpecProjectDetail; currentKey: string | null }) {
+function Tree({ title, half, state, client, orgId, orgSlug, project, actions, path, view, onView, filter, filterId, isFilterOpen, onFilter, onCloseFilter, mayCreate, onDialog, onRetry }: TreeProps) {
   const { t } = useTranslation()
-  const { contents, items } = state
-  const { folders } = contents.tree
-  const [view, setView] = useViewState(project.id)
-  const all = useMemo(() => partRows(folders, items), [folders, items])
-  const above = useMemo(() => {
-    const item = items.find((i) => contentsKey(i) === currentKey)
-    return folderPath(folders, item?.folderId ?? null).map((f) => f.id)
-  }, [folders, items, currentKey])
-  /** The folders above the open document that the person closed while it is open. */
-  const [closedAbove, setClosedAbove] = useState<{ of: string | null; ids: readonly string[] }>({ of: null, ids: [] })
-  const closed = useMemo(() => {
-    const ids = new Set(view.closed ?? closedAtStart(folders, all.length))
-    const here = closedAbove.of === currentKey ? closedAbove.ids : []
-    for (const id of above) if (!here.includes(id)) ids.delete(id)
-    return ids
-  }, [view.closed, folders, all.length, above, closedAbove, currentKey])
-  const rows = useMemo(() => partRows(folders, items, { closed }), [folders, items, closed])
+  const { tree, items } = state
+  const { folders } = tree.tree
+  const place = useMemo(() => ({ orgSlug, projectKey: project.key }), [orgSlug, project.key])
+  const featuresTitle = t('specs.features.navigator.title')
+  const nodes = useMemo(() => treeNodes(place, tree, items, half, featuresTitle), [place, tree, items, half, featuresTitle])
+  const open = useMemo(() => openAt(place, nodes, path), [place, nodes, path])
 
-  const [focusKey, setFocusKey] = useState<string | null>(null)
-  const stop = rows.find((r) => r.key === focusKey)?.key ?? rows.find((r) => r.key === currentKey)?.key ?? rows[0]?.key ?? null
-  const list = useRef<HTMLUListElement>(null)
-  const rowOf = (key: string | null) => (key === null ? null : list.current?.querySelector<HTMLElement>(`[data-part-key="${CSS.escape(key)}"]`))
-  const wantsFocus = useRef(false)
-  useEffect(() => {
-    if (!wantsFocus.current) return
-    wantsFocus.current = false
-    rowOf(stop)?.focus()
-  })
-  const isRowThere = currentKey !== null && rows.some((r) => r.key === currentKey)
-  useEffect(() => {
-    if (isRowThere) rowOf(currentKey)?.scrollIntoView?.({ block: 'nearest' })
-  }, [currentKey, isRowThere])
+  // ── the part that the address names ─────────────────────────────────────────
+  const hash = useShellHash()
+  const placeKey = useMemo(() => {
+    const parts = open ? [...tree.specs.flatMap((s) => s.documents), ...tree.documents, ...tree.features].find((d) => d.id === open.documentId)?.parts : undefined
+    const anchor = anchorOfHash(parts ?? [], hash)
+    return anchor === null ? null : `part:${open!.documentId}:${anchor}`
+  }, [open, tree, hash])
 
-  const toggle = (folderId: string, open: boolean) => {
-    const next = new Set(view.closed ?? closedAtStart(folders, all.length))
-    if (open) next.delete(folderId)
-    else next.add(folderId)
-    setView({ closed: [...next] })
-    if (!above.includes(folderId)) return
-    const here = closedAbove.of === currentKey ? closedAbove.ids.filter((id) => id !== folderId) : []
-    setClosedAbove({ of: currentKey, ids: open ? here : [...here, folderId] })
+  // ── the search and the filter ───────────────────────────────────────────────
+  // what could not be counted leaves nothing out
+  const only = tree.counted || filter.only === 'notAgreed' ? filter.only : 'all'
+  const asked = useMemo((): TreeFilter => ({ text: filter.text, only }), [filter.text, only])
+  const isFiltered = isTreeFiltered(asked)
+  const { hits, isSearching, failed } = useTreeSearch(client, orgId, project.id, filter.text, tree)
+  const shown = useMemo(() => filterNodes(nodes, asked, hits), [nodes, asked, hits])
+  /** What the person opened and closed among what a filter found. */
+  const [toggledInFilter, setToggledInFilter] = useState<{ of: string; rows: ReadonlyMap<string, boolean> }>({ of: '', rows: new Map() })
+  const filterName = `${asked.only}:${asked.text}`
+  const inFilter = toggledInFilter.of === filterName ? toggledInFilter.rows : null
+
+  // ── the rows ────────────────────────────────────────────────────────────────
+  const count = folders.length + items.length
+  const closed = useMemo(() => new Set(view.closed ?? closedAtStart(folders, count)), [view.closed, folders, count])
+  const rows = useMemo(() => {
+    if (isFiltered) return treeRows(shown, (node) => inFilter?.get(node.key) ?? node.startsOpen === true)
+    const closedHere = new Set(open && view.tree.here?.of === open.key ? view.tree.here.closed : [])
+    return treeRows(shown, isOpenIn({ closed, toggled: new Map(view.tree.toggled), closedHere }, open, count + tree.features.length <= ROWS_OPEN_AT_START))
+  }, [isFiltered, shown, inFilter, open, view.tree, closed, count, tree.features.length])
+
+  const toggle = (key: string, isOpen: boolean) => {
+    if (isFiltered) return setToggledInFilter({ of: filterName, rows: new Map(inFilter ?? []).set(key, isOpen) })
+    const next: Partial<ViewState> = {}
+    const now = { ...view.tree }
+    if (key.startsWith('folder:')) {
+      const id = key.slice('folder:'.length)
+      next.closed = [...closed].filter((one) => one !== id).concat(isOpen ? [] : [id])
+    } else now.toggled = [...view.tree.toggled.filter(([one]) => one !== key), [key, isOpen]]
+    if (open && (open.key === key || open.above.includes(key))) {
+      const was = view.tree.here?.of === open.key ? view.tree.here.closed.filter((one) => one !== key) : []
+      now.here = { of: open.key, closed: isOpen ? was : [...was, key] }
+    }
+    onView({ ...next, tree: now })
   }
-  const focusRow = (key: string) => {
-    wantsFocus.current = true
-    setFocusKey(key)
-  }
-  const onKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
-    if (stop === null) return
-    const does = partKey(rows, stop, event, false)
-    if (!does) return
-    event.preventDefault()
-    if (does.type === 'focus') focusRow(does.key)
-    else if (does.type === 'toggle') toggle(does.folderId, does.open)
-    else if (does.type === 'open') navigateShell(partHref(orgSlug, project.key, does.row.item!))
+  const openUp = (key: string) => {
+    if (rows.some((r) => r.key === key && !r.expanded)) toggle(key, true)
   }
 
+  // ── moves ───────────────────────────────────────────────────────────────────
+  const [said, setSaid] = useState({ text: '', isRefused: false })
+  // the same sentence twice is said again: a screen reader passes over a text that did not change
+  const say = (text: string, isRefused = false) => setSaid((prev) => ({ text: prev.text === text ? `${text}\u00a0` : text, isRefused }))
+  const placed = { folders, items }
+  const move = async (body: MoveContentsBody) => {
+    say(movedWords(t, placed, body))
+    // what goes into a closed folder is not lost from sight
+    if (body.to !== null) openUp(`folder:${body.to}`)
+    const problem = await actions.move(body)
+    if (problem && !problem.silent) say(refusedWords(t, placed, body, problem), true)
+  }
+  const tryMove = (to: PartMove) => (to.ok ? void move(to.body) : say(stayedWords(t, placed, to), true))
+
+  const features = useMemo(() => placedFeatures(tree.features), [tree.features])
+  const { ask, question } = useMoveQuestion(client, orgId, project)
+  const moveFeature = async (plan: MovePlan) => {
+    const moving = features.find((f) => f.id === plan.featureId)
+    if (!moving) return
+    if (!plan.ok) return say(refusalText(t, plan.reason, moving.title) ?? '', true)
+    if (ask && !(await ask(moving, plan.body))) return say(t('specs.areas.move.stayed', { title: moving.title }), true)
+    say(movedText(t, applyMove(features, plan.featureId, plan.body), plan.featureId))
+    if (plan.body.parentId !== null) openUp(`feature:${plan.body.parentId}`)
+    try {
+      await actions.moveFeature(plan.featureId, plan.body)
+    } catch (error) {
+      const problem = moveProblem(error)
+      if (!problem.silent) say(t(problem.key, problem.values), true)
+    }
+  }
+  const mayMoveFeatures = mayChangeFeatures(project)
+  const mayMove = (row: TreeRow) => isMovable(row) && (row.node.kind === 'feature' ? mayMoveFeatures : tree.mayEdit)
+  const partsOf = (all: readonly TreeRow[]) => all.filter((r) => r.folder || r.item)
+  const onArrow = (row: TreeRow, arrow: TreeArrow) => {
+    if (row.node.kind === 'feature') {
+      const visible = isFiltered ? new Set(rows.flatMap((r) => (r.node.kind === 'feature' ? [r.node.feature.id] : []))) : null
+      return void moveFeature(mayMoveFeatures ? keyMove(features, row.node.feature.id, arrow, visible) : { ok: false, featureId: row.node.feature.id, reason: 'readOnly' })
+    }
+    tryMove(tree.mayEdit ? arrowMove(folders, items, partsOf(rows), row.key, arrow) : { ok: false, reason: 'readOnly', key: row.key })
+  }
+  const dropOf = (dragged: TreeRow, over: TreeRow, share: number): TreeDrop | null => {
+    // a requirement stands for its document
+    const target = over.node.kind === 'part' || over.node.kind === 'more' ? rows.find((r) => r.key === over.parentKey) : over
+    if (!target) return null
+    if (dragged.node.kind === 'feature') {
+      const { id } = dragged.node.feature
+      if (target.key === FEATURES_KEY) return { zone: 'inside', refused: null, run: () => void moveFeature({ ok: true, featureId: id, body: { parentId: null } }) }
+      if (target.node.kind !== 'feature') return null
+      const zone = target === over ? dropZoneAt(share, 1) : 'inside'
+      const plan = dropMove(features, id, target.node.feature.id, zone)
+      return { zone, refused: plan.ok ? null : (refusalText(t, plan.reason, dragged.node.title) ?? ''), run: () => void moveFeature(plan) }
+    }
+    if (!target.folder && !target.item) return null
+    const entries = [entryOf(dragged)]
+    const zone = target === over ? zoneAt(target, entries, share, 1) : 'after'
+    const to = dropOn(folders, items, entries, target, zone)
+    // what is in no folder has no order: the drop only takes the part out of its folder
+    return to && { zone: target.number === '' ? 'inside' : zone, refused: to.ok ? null : stayedWords(t, placed, to), run: () => tryMove(to) }
+  }
+
+  // ── what a row can do ───────────────────────────────────────────────────────
+  const mayRename = projectAllows(project, 'document.edit') && !tree.partial
+  const actionsOf = (row: TreeRow): RowAction[] => {
+    const { node } = row
+    const steps = (isDeep: boolean): RowAction[] => [
+      { id: 'up', label: t('specs.tree.row.up'), icon: ArrowUp, apart: true, run: () => onArrow(row, 'ArrowUp') },
+      { id: 'down', label: t('specs.tree.row.down'), icon: ArrowDown, run: () => onArrow(row, 'ArrowDown') },
+      ...(isDeep ? [{ id: 'in', label: t('specs.tree.row.in'), icon: IndentIncrease, run: () => onArrow(row, 'ArrowRight') }, { id: 'out', label: t('specs.tree.row.out'), icon: IndentDecrease, run: () => onArrow(row, 'ArrowLeft') }] : []),
+    ]
+    if (node.kind === 'features') return [{ id: 'page', label: t('specs.tree.row.features'), icon: Layers3, href: featuresPath(orgSlug, project.key) }]
+    if (node.kind === 'feature') {
+      if (!mayMoveFeatures) return []
+      const { id, name, title: was } = node.feature
+      return [{ id: 'rename', label: t('specs.tree.row.rename'), icon: Pencil, run: () => onDialog({ is: 'rename', item: { of: 'document', id, name, title: was }, row }) }, ...steps(true)]
+    }
+    if (node.kind === 'folder') {
+      const { folder } = node
+      return [
+        ...(mayCreate ? [{ id: 'newSpec', label: t('specs.contents.row.newSpec'), icon: FilePlus2, run: () => onDialog({ is: 'newSpec', folderId: folder.id }) }] : []),
+        ...(tree.mayEdit
+          ? [
+              ...(row.level < SPEC_CONTENTS_LIMITS.depth ? [{ id: 'newFolder', label: t('specs.contents.row.newFolder'), icon: FolderPlus, run: () => onDialog({ is: 'newFolder', parentId: folder.id }) }] : []),
+              { id: 'rename', label: t('specs.contents.row.rename'), icon: Pencil, run: () => onDialog({ is: 'renameFolder', folder }) },
+              { id: 'move', label: t('specs.contents.row.move'), icon: FolderInput, run: () => onDialog({ is: 'move', row }) },
+              ...steps(false),
+              { id: 'delete', label: t('specs.contents.row.delete'), icon: Trash2, danger: true, apart: true, run: () => onDialog({ is: 'deleteFolder', folder }) },
+            ]
+          : []),
+      ]
+    }
+    if (node.kind !== 'item') return []
+    const { spec, document } = node.item
+    const item: ChangeableItem = spec ? { of: 'spec', id: spec.id, title: spec.title } : { of: 'document', id: document!.id, title: document!.title, name: document!.name }
+    return [
+      ...(mayRename ? [{ id: 'rename', label: t('specs.tree.row.rename'), icon: Pencil, run: () => onDialog({ is: 'rename', item, row }) }] : []),
+      ...(tree.mayEdit
+        ? [
+            { id: 'move', label: t('specs.contents.row.move'), icon: FolderInput, run: () => onDialog({ is: 'move', row }) },
+            ...(row.number === '' ? [] : [{ id: 'takeOut', label: t('specs.contents.row.takeOut'), icon: FolderMinus, run: () => tryMove({ ok: true, body: { entries: [entryOf(row)], to: null } }) }, ...steps(false)]),
+          ]
+        : []),
+    ]
+  }
+
+  const found = isSearching ? t('specs.tree.searching') : [t('specs.tree.found', { count: foundIn(shown) }), ...(failed ? [t('specs.tree.searchFailed')] : [])].join(' ')
   return (
-    <div className="flex min-w-0 flex-col gap-1" data-document-tree={rows.length}>
-      {rows.length === 0
-        ? <p className="px-2 text-label-sm text-foreground/70" data-document-tree-empty="">{t('specs.frame.treeEmpty')}</p>
-        : (
-            <ul ref={list} role="tree" aria-label={t('specs.frame.tree')} className="document-tree" onKeyDown={onKeyDown}>
-              {rows.map((row) => (
-                <Row key={row.key} row={row} isCurrent={row.key === currentKey} isTabStop={row.key === stop} href={row.item ? partHref(orgSlug, project.key, row.item) : null} onFocus={() => setFocusKey(row.key)} onToggle={() => {
-                  toggle(row.folder!.id, !row.expanded)
-                  focusRow(row.key)
-                }} />
-              ))}
-            </ul>
-          )}
+    <div className="flex min-w-0 flex-col gap-1" data-document-tree={rows.length} data-half={half}>
+      {isFilterOpen && <TreeFilterFields id={filterId} filter={asked} isCounted={tree.counted} said={isFiltered ? found : ''} onChange={onFilter} onClose={onCloseFilter} />}
+      {state.error !== null && <SpecsProblemNotice problem={contentsProblem(state.error)} onRetry={onRetry} />}
+      {!tree.counted && <p className="px-1.5 text-label-sm text-foreground/70" data-tree-uncounted="">{t('specs.tree.uncounted')}</p>}
+      <p role="status" className={said.isRefused ? 'px-1.5 text-label-sm text-destructive' : 'sr-only'} data-tree-said={said.isRefused ? 'refused' : 'moved'}>{said.text}</p>
+      {rows.length > 0 && (
+        <TreeRows
+          rows={rows}
+          label={title}
+          currentKey={open?.key ?? null}
+          placeKey={placeKey}
+          isCounted={tree.counted}
+          isMovable={mayMove}
+          actionsOf={actionsOf}
+          onToggle={(row, isOpen) => toggle(row.key, isOpen)}
+          onOpen={(row) => (row.key === placeKey ? askForPlace() : openRow(row))}
+          onArrow={onArrow}
+          dropOf={dropOf}
+          onSay={say}
+          onAction={(action) => void action.run?.()}
+        />
+      )}
+      {rows.length === 0 && !isSearching && (
+        <p className="px-1.5 text-label-sm text-foreground/70" data-document-tree-empty="">
+          {t(isFiltered ? 'specs.tree.nothingFound' : half === 'designs' ? 'specs.tree.noDesigns' : 'specs.frame.treeEmpty')}
+        </p>
+      )}
       <ShellLink href={contentsPath(orgSlug, project.key)} className="document-tree-more" data-document-tree-index="">
         <ListTree aria-hidden="true" className="size-4 shrink-0" />
         {t('specs.contents.fullIndex')}
       </ShellLink>
+      {question}
     </div>
   )
 }
 
-function Row({ row, href, isCurrent, isTabStop, onFocus, onToggle }: { row: PartRow; href: string | null; isCurrent: boolean; isTabStop: boolean; onFocus(): void; onToggle(): void }) {
-  const Chevron = row.expanded ? ChevronDown : ChevronRight
-  const name = <span {...nameProps(row.title, 120)} />
-  return (
-    <li
-      role="treeitem"
-      aria-level={row.level}
-      aria-posinset={row.posinset}
-      aria-setsize={row.setsize}
-      aria-expanded={row.hasChildren ? row.expanded : undefined}
-      aria-current={isCurrent ? 'page' : undefined}
-      tabIndex={isTabStop ? 0 : -1}
-      title={row.title}
-      style={{ paddingInlineStart: `${(row.level - 1) * 0.875 + 0.375}rem` }}
-      onFocus={(event) => event.target === event.currentTarget && onFocus()}
-      onClick={(event) => row.hasChildren && !(event.target as HTMLElement).closest('a') && onToggle()}
-      data-part-key={row.key}
-    >
-      {row.folder && <Chevron aria-hidden="true" className={`size-3.5 shrink-0 text-muted-foreground rtl:data-[closed]:rotate-180 ${row.hasChildren ? '' : 'invisible'}`} data-closed={row.expanded ? undefined : ''} />}
-      <PartIcon row={row} className="size-4 shrink-0" />
-      {href ? <ShellLink href={href} tabIndex={-1} draggable={false}>{name}</ShellLink> : name}
-    </li>
-  )
+/** Where the page of a document is once it has another name. */
+function hrefNamed(orgSlug: string, projectKey: string, node: TreeNode, name: string): string | null {
+  if (node.kind === 'feature') return featurePath(orgSlug, projectKey, name)
+  if (node.kind !== 'item' || !node.item.document) return null
+  return (node.item.document.kind === 'system_design' ? designDocPath : projectDocPath)(orgSlug, projectKey, name)
+}
+
+function Dialogs({ dialog, state: { tree, items }, client, orgId, orgSlug, project, actions, path, onDialog, onChanged }: DocumentTreeProps & {
+  dialog: Dialog
+  state: Extract<SpecTreeState, { status: 'ready' }>
+  actions: SpecTreeActions
+  path: string
+  onDialog(dialog: Dialog | null): void
+  onChanged(): void
+}) {
+  const { folders } = tree.tree
+  const close = () => onDialog(null)
+  switch (dialog.is) {
+    case 'newSpec':
+      return (
+        <NewSpecDialog
+          orgId={orgId}
+          projectId={project.id}
+          client={client}
+          folders={tree.enabled && tree.mayEdit ? folderChoices(folders, items) : []}
+          folderId={dialog.folderId}
+          onClose={close}
+          onCreated={(spec) => {
+            close()
+            navigateShell(specPath(orgSlug, project.key, spec.slug))
+          }}
+        />
+      )
+    case 'newFolder':
+      return <FolderDialog folders={folders} actions={actions} parentId={dialog.parentId} onClose={close} onDone={close} />
+    case 'renameFolder':
+      return <FolderDialog folders={folders} actions={actions} folder={dialog.folder} onClose={close} onDone={close} />
+    case 'deleteFolder':
+      return <DeleteFolderDialog folder={dialog.folder} folders={folders} items={items} actions={actions} onClose={close} onDone={close} />
+    case 'move':
+      return <MoveDialog folders={folders} items={items} entries={[entryOf(dialog.row)]} partial={tree.partial} actions={actions} onClose={close} onDone={close} />
+    case 'rename':
+      return (
+        <RenameItemDialog
+          client={client}
+          orgId={orgId}
+          item={dialog.item}
+          onClose={close}
+          onRenamed={(name) => {
+            close()
+            onChanged()
+            const { node } = dialog.row
+            const to = name === null ? null : hrefNamed(orgSlug, project.key, node, name)
+            // the page of the open document has another address now
+            if (to !== null && node.href !== null && (path === node.href || path.startsWith(`${node.href}/`))) navigateShell(to + path.slice(node.href.length), { replace: true })
+          }}
+        />
+      )
+  }
 }

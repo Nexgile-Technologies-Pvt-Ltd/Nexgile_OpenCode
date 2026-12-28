@@ -1,7 +1,7 @@
 /**
  * OLD-1: "go on by yourself up to $…". Somebody who manages the project said what the paid steps of an old system may cost
- * from then on, and they start one after the other: the code is sorted, the rules are written, and once people created the
- * documents they are compared with the old handbook. The systems of a project are looked at when a sorting, a recovery run
+ * from then on, and they start one after the other: the code is sorted, the rules are written and checked, and once people
+ * created the documents they are compared with the old handbook. The systems of a project are looked at when a sorting, a recovery run
  * or a comparison changed, when the last proposed document was created, and when somebody allowed it.
  *
  * - **Never more than allowed.** One paid step at a time, and only as much as is left. A sorting that is done gives back what
@@ -29,7 +29,7 @@ import { oldSystemEnv } from './env.ts'
 import { said } from './events.ts'
 import { factsOf, type SystemFacts } from './facts.ts'
 import { OLD_SYSTEM_GO_ON_JOB } from './queue.ts'
-import { planSteps } from './service.ts'
+import { planChecks, planSteps } from './service.ts'
 import { readSystem, spentSince, systemsOnTheirOwn, writeSystem, type SystemRow } from './store.ts'
 
 export const OLD_SYSTEM_STEPS_SUBSCRIBER = 'old_system.steps'
@@ -73,14 +73,14 @@ async function lookAt(deps: AppDeps, tx: OrgTx, systemId: string, userId: string
   const spent = spentSince(system, facts.paidUsd)
   const { next, steps } = facts
   // one at a time: what the one at work may still cost is nobody else's
-  if (!next?.mayStartItself || [steps.sort, steps.write, steps.compare].some((s) => s.state === 'going')) return stop(null, spent)
+  if (!next?.mayStartItself || [steps.sort, steps.write, steps.check, steps.compare].some((s) => s.state === 'going')) return stop(null, spent)
   const actor: SpecsChangeActor = { userId, source: 'automation' }
   const ctx: SpecsContext = { audit: deps.auditSink, limits: deps.config.specs, now: deps.now, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) }
   if (next.action === 'plan') {
     await stop(null, spent)
-    return planSteps(env, tx, ctx, actor, system.projectId, facts.repositories.map((r) => r.id))
+    return next.step === 'check' ? planChecks(env, tx, ctx, actor, system.projectId) : planSteps(env, tx, ctx, actor, system.projectId, facts.repositories.map((r) => r.id))
   }
-  // a run spends at most its budget and one area's limit
+  // a run spends at most its budget and one area's limit; one that checks rules never more than its budget
   const kept = next.step === 'write' ? deps.config.specsRecovery.areaMaxCostUsd : 0
   const left = cents(system.autoBudgetUsd - spent.autoSpentUsd - kept)
   if (left < LEAST_USD) return stop('budget', spent)
@@ -104,8 +104,8 @@ async function start(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, syst
     const now = await readSort(tx, sort.id, { lock: true })
     if (now?.state === 'done' && now.budgetUsd !== null && now.budgetUsd > now.spentUsd) await writeSort(tx, { ...now, budgetUsd: Math.max(0.01, Math.ceil(now.spentUsd * 100) / 100) }, at)
   }
-  if (step === 'write') {
-    await setBudget(tx, ctx, actor, projectId, id!, cents(facts.run!.spentUsd + left))
+  if (step === 'write' || step === 'check') {
+    await setBudget(tx, ctx, actor, projectId, id!, cents((step === 'write' ? facts.run : facts.checkRun)!.spentUsd + left))
     await (action === 'start' ? startRun : continueRun)(tx, ctx, actor, ready, projectId, id!)
     return
   }

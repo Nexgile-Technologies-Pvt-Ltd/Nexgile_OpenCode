@@ -277,6 +277,16 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  // CWK-2: what people asked cloud runs to change
+  work_item_run_changes: {
+    columns: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_work_item_run_changes')<Row>`
+        select t.org_id, t.run_id, t.round, t.text, t.asked_by, t.created_at
+        from work_item_run_changes t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after, 'run_id')}::uuid is null or (t.run_id, t.round) > (${afterKey(after, 'run_id')}::uuid, ${afterKey(after, 'round')}::int))
+        order by t.run_id, t.round limit ${limit}`,
+  },
   work_item_events: {
     columns: ['id', 'org_id', 'project_id', 'item_id', 'source', 'field', 'old', 'new', 'at', 'source_ref', 'actor_user_id'],
     page: (tx, after, limit) => tx.named('privacy.export_t_work_item_events')<Row>`
@@ -328,32 +338,44 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
-  // DFT-1: where code and documents say different things, with what was decided
+  // LRN-5: who recommended a proposal of Improve our skills that they may not accept
+  skill_proposal_recommendations: {
+    columns: ['org_id', 'proposal_id', 'user_id', 'project_id', 'created_at'],
+    pageRows: 1000,
+    page: (tx, after, limit) => tx.named('privacy.export_t_skill_proposal_recommendations')<Row>`
+        select t.org_id, t.proposal_id, t.user_id, t.project_id, t.created_at
+        from skill_proposal_recommendations t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after, 'proposal_id')}::uuid is null or (t.proposal_id, t.user_id) > (${afterKey(after, 'proposal_id')}::uuid, ${afterKey(after, 'user_id')}::uuid))
+        order by t.proposal_id, t.user_id limit ${limit}`,
+  },
+  // LRN-4: what an agent proposed for the skills and automations, and what became of it
   skill_proposals: {
     columns: [
       'id', 'org_id', 'project_id', 'kind', 'skill_id', 'automation_id', 'run_id', 'for_user_id', 'name', 'saw', 'seen', 'change', 'evidence', 'places', 'people',
-      'days', 'state', 'reason', 'decided_by', 'decided_at', 'created_at',
+      'days', 'state', 'reason', 'decided_by', 'decided_at', 'created_at', 'version_id', 'before_version_id', 'made_skill_id', 'made_automation_id', 'sent_at', 'sent_by', 'helped',
     ],
     pageRows: 100,
     page: (tx, after, limit) => tx.named('privacy.export_t_skill_proposals')<Row>`
         select t.id, t.org_id, t.project_id, t.kind, t.skill_id, t.automation_id, t.run_id, t.for_user_id, t.name, t.saw, t.seen, t.change, t.evidence, t.places,
-          t.people, t.days, t.state, t.reason, t.decided_by, t.decided_at, t.created_at
+          t.people, t.days, t.state, t.reason, t.decided_by, t.decided_at, t.created_at, t.version_id, t.before_version_id, t.made_skill_id, t.made_automation_id, t.sent_at, t.sent_by, t.helped
         from skill_proposals t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  // DFT-1: where code and documents say different things, with what was decided
   drift_differences: {
     columns: [
       'id', 'org_id', 'project_id', 'number', 'question', 'state', 'before_merge', 'sides', 'since', 'pr_repository_id', 'pr_number',
       'pr_title', 'pr_author', 'pr_merged_at', 'responsible_user_id', 'responsible_why', 'opinion_side', 'opinion_reason', 'asked_user_id', 'asked_by',
-      'asked_at', 'asked_words', 'decided_by', 'decided_at', 'decide_reason', 'work_item_id', 'suggestion_ids', 'ended_at', 'ended_why', 'same_as',
+      'asked_at', 'asked_words', 'decided_by', 'decided_at', 'decide_reason', 'right_position', 'work_item_id', 'suggestion_ids', 'ended_at', 'ended_why', 'same_as',
       'ended_repository_id', 'ended_commit', 'ended_document_id', 'ended_revision', 'told_at', 'version', 'created_at', 'updated_at',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_drift_differences')<Row>`
         select t.id, t.org_id, t.project_id, t.number, t.question, t.state, t.before_merge, to_json(t.sides) as sides, t.since, t.pr_repository_id,
           t.pr_number, t.pr_title, t.pr_author, t.pr_merged_at, t.responsible_user_id, t.responsible_why, t.opinion_side, t.opinion_reason, t.asked_user_id,
-          t.asked_by, t.asked_at, t.asked_words, t.decided_by, t.decided_at, t.decide_reason, t.work_item_id, to_json(t.suggestion_ids) as suggestion_ids,
+          t.asked_by, t.asked_at, t.asked_words, t.decided_by, t.decided_at, t.decide_reason, t.right_position, t.work_item_id, to_json(t.suggestion_ids) as suggestion_ids,
           t.ended_at, t.ended_why, t.same_as, t.ended_repository_id, t.ended_commit, t.ended_document_id, t.ended_revision::int as ended_revision, t.told_at,
           t.version, t.created_at, t.updated_at
         from drift_differences t

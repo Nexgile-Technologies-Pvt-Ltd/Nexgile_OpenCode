@@ -157,7 +157,7 @@ The test then **could not run**: nobody counts it as 0 points, and nobody as pas
 
 ## What it costs
 
-Before the first test runs, the command says what judging is going to cost:
+Before the first test runs, the command says what judging is going to cost, as Studio does before somebody starts the tests of a version:
 
 ```
 Models judge the answers: 450 judgements, for about $0.42, as the last time.
@@ -171,14 +171,40 @@ The first time it is worked out from the length of the words, because nobody kno
 ## In the test report
 
 Each run holds what each judge said: its result, from which result on it is good, its reason, and the cost. The text of the report has one line for each judge: how
-many answers were good, and how many points they got on average. Of a [locked case](test-report.md#locked-cases) nothing stands there, because the name of a judge says what the case is about.
+many answers were good, and how many points they got on average. Studio shows the same table with the report of a version, below **Releases**, with the reason of each answer that was not good
+enough, and says what judging is going to cost beside the button that starts the tests. Of a [locked case](test-report.md#locked-cases) nothing stands there, because the name of a judge says what the case is about.
 
 A judge whose question changed makes another test set, so the tests run again before a release. Both versions of a [comparison](compare-versions.md) are judged by the judges of the new one.
 
 ## The library of the organisation
 
-A judge of the library stands in the package as a file with the `version` that it was taken from. It is a copy: the package works without the library, and somebody who changes the library
-changes no package.
+A company writes "Refund letter is complete" once and uses it in every project. In Studio its judges are in the step Tests of a project, below **Judges**: **Library** has those of the
+organisation, the ready ones and the checks by a program, and **In this project** has the files of the project.
+
+- **Everybody reads them, and whoever may change packages writes them.** Each change is a new version, and nobody loses a version that a project has.
+- **Turned on in a project**, the judge is copied into its package as `judges/<name>.yaml`, with the `version` that it was taken from, and judges every test in which an agent works. The package
+  works without the library: a change in the library changes no package and no test result. The project says that there is a newer version, and somebody takes it.
+- **Turned off**, its file goes away. When a test names it, the file stays and judges this test alone.
+- `same-meaning` needs the known answer, so it judges the tests that give one and no others.
+- A judge that somebody wrote in the package can be put into the library.
+
+## Does it judge as people do?
+
+A judge is worth something when it finds what your people find. So somebody marks answers by hand, and the judge gets the same answers **without the marks**:
+
+1. Add 20 answers or more: write them, paste them, or take text files. Take good ones and bad ones, and no data of real customers.
+2. Mark each of them on the scale of the judge.
+3. Press **Measure** and choose an area for tests of a connected Runtime. Its settings have the model for the role `judge`, and its key never comes to Studio.
+
+Studio shows the share of the answers in which both found the same: both good or both not good, and at most one point apart (25 on a scale in percent). It is rounded down and stands beside the
+judge in the list, with the version it was measured with. Below 20 marked answers Studio shows no share. An answer to which the judge gave no result counts nowhere and is named.
+
+**Where they differ, look at both.** Often the question is not clear enough, and an example helps. Sometimes the mark is wrong. Another version of the judge has to be measured anew.
+
+With **Ask 10 times** the same answers are judged ten times. Studio then says how many of them got the same result at least nine times: two judges (`judges: 2`) or points in place of levels make them steadier.
+
+The ready judges come with 100 answers and their marks, so you can measure with your model before you have answers of your own. The one who wrote these answers marked them too: they show whether a model
+understands the question, and your own answers show whether it judges as your people do.
 
 ## In code
 

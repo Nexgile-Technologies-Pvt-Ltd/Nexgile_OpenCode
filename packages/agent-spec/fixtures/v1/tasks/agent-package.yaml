@@ -1,0 +1,7 @@
+# A ready connection does the work: which request is sent and which right it needs, the catalogue knows.
+format: nexgile.agents/v1
+name: tasks
+version: "1.0.0"
+title: Follow up late orders
+description: When an order is late, somebody has a task to ask the supplier. One order has one task, however often it is reported.
+owner: role:purchasing-lead

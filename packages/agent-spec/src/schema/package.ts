@@ -12,6 +12,7 @@ import { ConnectionsSchema, DocumentSchema, ManifestSchema, ModelsSchema, Policy
 import { JudgeSchema, type PackageJudge } from './judges.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { LinkSchema, type Link } from './links.ts'
+import { NoteSchema, type PackageNote } from './notes.ts'
 import { ObjectSchema, type BusinessObject } from './objects.ts'
 import { readPart, type PartResult, type Problem } from './problems.ts'
 import { ReadSchema, type Read } from './reads.ts'
@@ -38,6 +39,8 @@ export interface AgentPackage {
   facts: Record<string, DocumentFacts>
   tests: Record<string, PackageTest>
   judges: Record<string, PackageJudge>
+  /** What people write to each other on the pictures. No release has them (`withoutNotes` of ../release). */
+  notes: Record<string, PackageNote>
 }
 export type PartName = keyof AgentPackage
 
@@ -71,6 +74,7 @@ export const PACKAGE_PARTS: { readonly [Name in PartName]: PackagePart } = {
   facts: { title: 'Facts of a document', format: 'yaml', schema: FactsSchema, before: 'facts/', after: '.yaml', max: PACKAGE_LIMITS.documents },
   tests: { title: 'Test', format: 'yaml', schema: TestSchema, before: 'tests/', after: '.yaml', max: PACKAGE_LIMITS.tests },
   judges: { title: 'Judge', format: 'yaml', schema: JudgeSchema, before: 'judges/', after: '.yaml', max: PACKAGE_LIMITS.judges },
+  notes: { title: 'Note', format: 'yaml', schema: NoteSchema, before: 'notes/', after: '.yaml', max: PACKAGE_LIMITS.notes },
 }
 export const PART_NAMES = Object.keys(PACKAGE_PARTS) as PartName[]
 
@@ -94,6 +98,15 @@ export function partOfPath(path: string): { part: PartName; id?: string } | null
   }
   return null
 }
+
+/**
+ * Whether this file is a note of a person on a picture (FLW-8). A note is for those who build: it is in the project, in its files and in Git, and
+ * never in a release, in its digest or in what a Runtime gets.
+ */
+export const isNotePath = (path: string): boolean => partOfPath(path)?.part === 'notes'
+/** The files that decide what a package does: all but the notes. */
+export const withoutNotes = <Content>(files: ReadonlyMap<string, Content>): ReadonlyMap<string, Content> =>
+  [...files.keys()].some(isNotePath) ? new Map([...files].filter(([path]) => !isNotePath(path))) : files
 
 /** A problem of a package, with the file it stands in. */
 export interface PackageProblem extends Problem {
@@ -142,5 +155,5 @@ export function readPackageParts(value: AgentPackage, known: ReadonlySet<unknown
 
 /** A package that holds nothing but its head, to be filled. */
 export function emptyPackage(manifest: Manifest): AgentPackage {
-  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {} }
+  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {} }
 }

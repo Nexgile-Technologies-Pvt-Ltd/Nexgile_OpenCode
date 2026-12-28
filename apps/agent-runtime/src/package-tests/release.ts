@@ -19,11 +19,11 @@ export async function throwawayKey(): Promise<TestKey> {
 
 /**
  * What all tests of a package install. Nothing starts by itself in it: a schedule or an event of the package would start a second run when
- * the time of a test goes on. The tests and their judges stay out, so that a mistake in one of them stops no other.
+ * the time of a test goes on. The tests, their judges and the notes of people stay out, so that a mistake in one of them stops no other.
  */
 function withoutStarts(pkg: AgentPackage): AgentPackage {
   const workflows = Object.entries(pkg.workflows).map(([id, one]): [string, Workflow] => [id, { ...one, triggers: [] }])
-  return { ...pkg, workflows: Object.fromEntries(workflows), tests: {}, judges: {} }
+  return { ...pkg, workflows: Object.fromEntries(workflows), tests: {}, judges: {}, notes: {} }
 }
 
 const BY_HAND = { id: 'test', kind: 'manual' as const }

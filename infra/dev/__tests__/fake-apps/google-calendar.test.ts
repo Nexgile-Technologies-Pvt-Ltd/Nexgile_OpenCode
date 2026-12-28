@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { startFakeApps, type FakeApps } from '../../fake-apps.ts'
 import { googleOf, refusal } from './google-help.ts'
-import { startApp, type TestApp } from './help.ts'
+import { notRefused, startApp, type TestApp, type Wrong } from './help.ts'
 
 let apps: FakeApps
 let app: TestApp
@@ -332,6 +332,7 @@ describe('rights and limits', () => {
     expect((await call(mia, 'POST', `${EVENTS}/${id}/move?destination=${own.id}`)).body.organizer.email).toBe(own.id)
     expect((await get()).body.items).toEqual([])
     expect((await call(mia, 'GET', `${API}/users/me/settings/timezone`)).body.value).toBe('Europe/Berlin')
+    expect((await call(mia, 'GET', `${API}/users/me/settings/colour`)).status).toBe(404)
   })
 
   it('allow 600 calls a minute for one person', async () => {
@@ -339,5 +340,91 @@ describe('rights and limits', () => {
     const no = answers.filter(a => a.status !== 200)
     expect(no.length).toBeWithin(1, 41)
     expect([no[0]!.status, no[0]!.body.error.errors[0]]).toEqual([403, { domain: 'usageLimits', reason: 'userRateLimitExceeded', message: expect.any(String) }])
+  })
+})
+
+describe('what is wrong in a call', () => {
+  const at = berlin('2026-10-06', '10:00', '11:00')
+  const event = (what: string, body: Record<string, unknown>, says: string, query = ''): Wrong => [what, () => post({ ...at, ...body }, query), 400, says]
+  const list = (what: string, query: string, says: string): Wrong => [what, () => get(query), 400, says]
+  const busy = (what: string, body: Record<string, unknown>, says: string): Wrong => [what, () => call(mia, 'POST', `${API}/freeBusy`, { timeMin: '2026-10-05T00:00:00Z', timeMax: '2026-10-06T00:00:00Z', items: [{ id: 'primary' }], ...body }), 400, says]
+  const rule = (...recurrence: unknown[]) => ({ recurrence })
+
+  it('is named for an event', async () => {
+    const guests = (n: number) => Array.from({ length: n }, (_, i) => ({ email: `guest${i}@acme.test` }))
+    expect(await notRefused([
+      event('a day and a time', { start: { date: '2026-10-06', dateTime: '2026-10-06T10:00:00Z' } }, 'cannot both be given'),
+      event('a day that is none', { start: { date: '6.10.2026' } }, 'Invalid format'),
+      event('a day that is not there', { start: { date: '2026-13-40' } }, 'Invalid format'),
+      event('a rule that is a text', { recurrence: 'RRULE:FREQ=DAILY' }, 'Invalid recurrence rule'),
+      event('a line that is no rule', rule('DAILY'), 'Invalid recurrence rule'),
+      event('exceptions without a rule', rule('EXDATE;TZID=Europe/Berlin:20261007T100000'), 'Invalid recurrence rule'),
+      event('an exception that is no date', rule('RRULE:FREQ=DAILY', 'EXDATE:tomorrow'), 'no date of RFC 5545'),
+      event('guests that are no list', { attendees: 'gus@acme.test' }, 'attendees is a list'),
+      event('an answer that nobody gives', { attendees: [{ email: 'admin@acme.test', responseStatus: 'maybe' }] }, 'responseStatus maybe'),
+      event('a mark with a long name', { extendedProperties: { private: { ['x'.repeat(45)]: '1' } } }, 'Invalid extended properties'),
+      event('a mark that is a number', { extendedProperties: { shared: { run: 1 } } }, 'Invalid extended properties'),
+      event('a title that is a number', { summary: 7 }, 'summary'),
+      event('a long description', { description: 'x'.repeat(8193) }, '8192'),
+      event('a visibility that is not there', { visibility: 'secret' }, 'visibility'),
+      event('a state that is not there', { status: 'planned' }, 'status'),
+      event('a meeting without its number', { conferenceData: { createRequest: {} } }, 'requestId', '?conferenceDataVersion=1'),
+      event('26 files', { attachments: Array.from({ length: 26 }, () => ({ fileUrl: 'https://acme.test/x' })) }, '25 attachments', '?supportsAttachments=true'),
+      event('a transparency that is not there', { transparency: 'glass' }, 'transparency'),
+      event('a kind that is not there', { eventType: 'party' }, 'eventType'),
+    ])).toEqual([])
+    expect(await refusal(post({ ...at, attendees: guests(201) }))).toEqual([403, 'calendarUsageLimitsExceeded'])
+    expect((await post({ ...at, attendees: guests(200) }, '?sendUpdates=none')).status).toBe(200)
+  })
+
+  it('is named for a list, a series and free times', async () => {
+    const single = (await post(at)).body.id
+    const token = (await get()).body.nextSyncToken
+    expect(await notRefused([
+      list('an order that is not there', '?orderBy=summary', 'orderBy'),
+      list('a zone that is not there', '?timeZone=Mars/Base', 'timeZone'),
+      list('an end before the start', '?timeMin=2026-10-06T00:00:00Z&timeMax=2026-10-05T00:00:00Z', 'time range is empty'),
+      list('a token without the deleted ones', `?syncToken=${encodeURIComponent(token)}&showDeleted=false`, 'showDeleted'),
+      list('the zone of one event', `/${single}?timeZone=Mars/Base`, 'timeZone'),
+      list('the dates of an event that is no series', `/${single}/instances`, 'not a series'),
+      busy('free times without a start', { timeMin: undefined }, 'Missing timeMin'),
+      busy('free times without an end', { timeMax: undefined }, 'Missing timeMax'),
+      busy('free times in no zone', { timeZone: 'Mars/Base' }, 'timeZone'),
+      busy('free times of a text', { items: 'primary' }, 'items is a list'),
+      busy('free times of nobody', { items: [{}] }, 'items is a list'),
+    ])).toEqual([])
+  })
+
+  it('is named when an event moves, and when it is gone', async () => {
+    const { id } = (await post({ ...at, attendees: [{ email: 'admin@acme.test' }] })).body
+    const adam = await asPerson('adam', 'calendar')
+    const team = (await call(adam, 'POST', `${API}/calendars`, { summary: 'Team' })).body.id
+    expect(await notRefused([
+      ['no place to go', () => call(mia, 'POST', `${EVENTS}/${id}/move`), 400, 'Missing destination'],
+      ['the event of somebody else', () => call(adam, 'POST', `${EVENTS}/${id}/move?destination=${encodeURIComponent(team)}`), 403, 'forbiddenForNonOrganizer'],
+    ])).toEqual([])
+    expect((await remove(id)).status).toBe(204)
+    expect(await refusal(patch(id, { summary: 'again' }))).toEqual([403, 'forbidden'])
+    expect((await patch(id, { status: 'confirmed' })).body.status).toBe('confirmed')
+  })
+
+  it('is named for a calendar, for who may see it, and for a channel', async () => {
+    const calendar = (body: unknown) => () => call(mia, 'POST', `${API}/calendars`, body)
+    const share = (body: unknown) => () => call(mia, 'POST', `${API}/calendars/primary/acl`, body)
+    const watch = (more: Record<string, unknown>) => () => call(mia, 'POST', `${EVENTS}/watch`, { id: 'c-1', type: 'web_hook', address: `${app.url}/back`, ...more })
+    const user = { type: 'user', value: 'admin@acme.test' }
+    expect(await notRefused([
+      ['a calendar without a name', calendar({}), 400, 'Missing title'],
+      ['a calendar in no zone', calendar({ summary: 'Team', timeZone: 'Mars/Base' }), 400, 'timeZone'],
+      ['a role that is not there', share({ scope: user, role: 'king' }), 400, 'Invalid scope or role'],
+      ['nobody', share({ role: 'reader' }), 400, 'Invalid scope or role'],
+      ['a kind of person that is not there', share({ scope: { type: 'friend', value: 'admin@acme.test' }, role: 'reader' }), 400, 'Invalid scope value'],
+      ['a person without an address', share({ scope: { type: 'user', value: 'adam' }, role: 'reader' }), 400, 'Invalid scope value'],
+      ['a channel without a number', watch({ id: undefined }), 400, 'Channel id'],
+      ['a channel whose number has a blank', watch({ id: 'a b' }), 400, 'Channel id'],
+      ['a long token', watch({ token: 'x'.repeat(257) }), 400, '256 characters'],
+      ['an end in the past', watch({ expiration: START - 1000 }), 400, 'a time to come'],
+      ['an end that is no time', watch({ expiration: 'soon' }), 400, 'a time to come'],
+    ])).toEqual([])
   })
 })

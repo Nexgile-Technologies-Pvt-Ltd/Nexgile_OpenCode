@@ -1,0 +1,24 @@
+id: question
+title: Answer a question of an employee
+time_zone: Europe/Berlin
+case: { key: "${input.questionId}", keep: 30d }
+deadline: 1h
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    questionId: { type: string, minLength: 1, maxLength: 40 }
+    question: { type: string, minLength: 1, maxLength: 2000 }
+    language: { type: string, minLength: 2, maxLength: 40 }
+  required: [questionId, question, language]
+steps:
+  - id: answer
+    title: Look into the handbook and answer
+    kind: agent
+    agent: answers
+    with: { question: "${input.question}", language: "${input.language}" }
+  - id: answered
+    title: Answered
+    kind: end
+    result: answered

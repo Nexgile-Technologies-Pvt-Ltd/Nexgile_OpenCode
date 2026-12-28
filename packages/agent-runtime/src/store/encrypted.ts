@@ -9,10 +9,10 @@ import type { ContentKind } from '../contracts/content.ts'
 import { all, sqlOf, type AreaTx } from './internal.ts'
 
 /**
- * What needs a key. Encrypted with it: the key of a `case`, a `hidden_value`, a `secret` that an administrator gave, the `account` of a person at a
- * business system, the `worker_call` of a function, a `channel_text` that waits, the key of a `file`, the `session` of a person and the key for `studio`. A `setting` of the Console is sealed with it, and a `forgotten_action` is known only with it.
+ * What needs a key. Encrypted with it: the key of a `case`, a `hidden_value`, a `secret` that an administrator gave, the `account` of a person or of
+ * the area at a business system, the `worker_call` of a function, a `channel_text` that waits, the key of a `file`, the `outside_link` of somebody who is asked by email, the `session` of a person and the key for `studio`. A `setting` of the Console is sealed with it, and a `forgotten_action` is known only with it.
  */
-export type KeyUse = 'case' | 'hidden_value' | 'secret' | 'account' | 'worker_call' | 'channel_text' | 'file' | 'session' | 'studio' | 'setting' | 'forgotten_action'
+export type KeyUse = 'case' | 'hidden_value' | 'secret' | 'account' | 'worker_call' | 'channel_text' | 'file' | 'outside_link' | 'session' | 'studio' | 'setting' | 'forgotten_action'
 
 export interface KeyUseRow {
   keyId: string
@@ -43,12 +43,14 @@ export async function countKeyUses(tx: AreaTx): Promise<KeyUseRow[]> {
         union all select key_id, 'hidden_value' from hidden_values where area_id = ${tx.area}
         union all select key_id, 'secret' from secrets where area_id = ${tx.area} and key_id is not null
         union all select key_id, 'account' from person_access where area_id = ${tx.area} and key_id is not null
+        union all select key_id, 'account' from area_access where area_id = ${tx.area} and key_id is not null
         -- one call may have up to three parts, each with the key of its time
         union all select distinct on (c.id, k.key_id) k.key_id, 'worker_call' from worker_calls c cross join lateral (values (c.input_key), (c.output_key), (c.secrets_key)) k (key_id) where c.area_id = ${tx.area} and k.key_id is not null
         union all select key_id, 'channel_text' from channel_events where area_id = ${tx.area} and key_id is not null
         union all select key_id, 'channel_text' from channel_messages where area_id = ${tx.area} and key_id is not null
         union all select key_id, 'file' from files where area_id = ${tx.area} and key_id is not null
         union all select key_id, 'setting' from area_settings where area_id = ${tx.area}
+        union all select key_id, 'outside_link' from outside_people where area_id = ${tx.area} and key_id is not null
         union all select split_part(key, ':', 2), 'forgotten_action' from action_attempts where area_id = ${tx.area} and key like 'forgotten:%'
       ) needed group by 1, 2 order by 1, 2`,
   )
@@ -131,6 +133,17 @@ export async function takeAccounts(tx: AreaTx, { keys, limit, after }: TakeOptio
 
 export async function putAccount(tx: AreaTx, { connection, personId, ciphertext, keyId }: EncryptedAccount): Promise<void> {
   await sqlOf(tx)`update person_access set ciphertext = ${ciphertext}, key_id = ${keyId} where area_id = ${tx.area} and connection = ${connection} and person_id = ${personId} and state = 'ready'`
+}
+
+/** The accounts of the area itself. */
+export async function takeAreaAccounts(tx: AreaTx, { keys, limit, after }: TakeOptions & { after: string }): Promise<Array<Encrypted & { connection: string }>> {
+  return bytesOf(await sqlOf(tx)<Encrypted & { connection: string }>`
+    select connection, ciphertext, key_id as "keyId" from area_access where area_id = ${tx.area} and connection > ${after} and key_id in (select jsonb_array_elements_text(${listOf(keys)}::text::jsonb))
+    order by connection limit ${limit} for update skip locked`)
+}
+
+export async function putAreaAccount(tx: AreaTx, { connection, ciphertext, keyId }: Encrypted & { connection: string }): Promise<void> {
+  await sqlOf(tx)`update area_access set ciphertext = ${ciphertext}, key_id = ${keyId} where area_id = ${tx.area} and connection = ${connection} and state = 'ready'`
 }
 
 export type CallPart = 'input' | 'output' | 'secrets'

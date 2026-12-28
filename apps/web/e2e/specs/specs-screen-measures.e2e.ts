@@ -16,7 +16,7 @@
  *
  * To rebuild a page: give its row `reached`, with what the new page keeps (`'first'`, `'controls'` or both), and the `content`
  * of the new page when it is another. The page is then opened with the new screens on (`specs.new_screens`) and held to `TARGET`
- * (or the row's own `target`) in what it has reached, and to `today` in the rest.
+ * (or the row's own `target`, which may be for one size) in what it has reached, and to `today` in the rest.
  *
  * A message in the corner is closed first; a notice that is part of a page is counted, as a person sees it. The agent's panel is
  * closed, but for the rows that say otherwise. The browser is a new one for every page: it remembers no choice of the page
@@ -78,8 +78,10 @@ const PAGES: Record<string, Row> = {
   'knowledge file': { path: shop => `/knowledge/${shop.files[0]}`, content: '[data-knowledge-text]', today: { wide: [251, 9], laptop: [251, 9], phone: [233, 6] } },
   // The pages of one thing
   'board': { path: '/items/board', content: '[data-board-region]', today: { wide: [398, 35], laptop: [398, 35], phone: [836, 28] } },
-  'work item': { path: shop => `/items/${shop.items[9]}`, content: '[data-item-section="purpose"] [data-comment-body]', today: { wide: [788, 41], laptop: [788, 40], phone: [1610, 34] } },
-  'criteria of a work item': { path: shop => `/items/${shop.items[9]}`, content: '[data-item-section="acceptance"] [data-comment-body]', today: { wide: [858, 44], laptop: [858, 43], phone: [1698, 35] } },
+  // On a phone the fields are a line of chips between the title and the purpose (WRK-2)
+  'work item': { path: shop => `/items/${shop.items[9]}`, content: '[data-item-section="purpose"] [data-comment-body]', reached: ['first', 'controls'], target: { phone: [280, 15] }, today: { wide: [788, 41], laptop: [788, 40], phone: [1610, 34] } },
+  // The second thing of the page: title and purpose come first, and the four fields stand beside the purpose, not above it
+  'criteria of a work item': { path: shop => `/items/${shop.items[9]}`, content: '[data-item-section="acceptance"] [data-comment-body]', reached: ['first', 'controls'], target: { wide: [231, 18], laptop: [231, 18], phone: [368, 15] }, today: { wide: [858, 44], laptop: [858, 43], phone: [1698, 35] } },
   'test case': { path: '/tests/cases/1', content: '[data-case-step-list]', today: { wide: [692, 30], laptop: [692, 29], phone: [1001, 23] } },
   'test run': { path: shop => `/tests/runs/${shop.testRunId}`, content: '[data-run-table]', today: { wide: [652, 41], laptop: [652, 40], phone: [1112, 31] } },
   'themes': { path: '/feedback/themes', content: '[data-themes-list]', today: { wide: [443, 26], laptop: [443, 26], phone: [588, 16] } },

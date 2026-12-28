@@ -13,14 +13,19 @@ import type { ExprField, ExprType } from './types.ts'
 import { fieldOf, isMissing, isSame, normal, order, readValue } from './values.ts'
 import type { Value } from './values.ts'
 
-type ListType = Extract<ExprType, { kind: 'list' }>
-const ANY_LIST: ListType = { kind: 'list', of: { kind: 'unknown' } }
+export type ListType = Extract<ExprType, { kind: 'list' }>
+export const ANY_LIST: ListType = { kind: 'list', of: { kind: 'unknown' } }
+
+/** The most items of a list that a function makes, and the most characters of a text that it reads or writes: as many as the longest `each` has. */
+export const MOST_ITEMS = 100_000
+export const MOST_TEXT = 5_000_000
+
 const OPS: readonly string[] = ['==', '!=', '<', '<=', '>', '>='] satisfies readonly CompareOp[]
 
 /** The text of an argument that has to stand there in quotes, or null. */
-const quoted = (arg: CheckedArg | undefined): string | null => (arg?.expr.kind === 'literal' && arg.expr.type === 'text' ? arg.expr.value : null)
+export const quoted = (arg: CheckedArg | undefined): string | null => (arg?.expr.kind === 'literal' && arg.expr.type === 'text' ? arg.expr.value : null)
 
-function listOf(name: string, arg: CheckedArg | undefined, complain: Complain): ListType | null {
+export function listOf(name: string, arg: CheckedArg | undefined, complain: Complain): ListType | null {
   if (!arg?.type) return null
   if (arg.type.kind === 'list') return arg.type
   complain('wrong_type', `${name} needs a list, and this is ${sayType(arg.type)}.`, arg)
@@ -28,7 +33,7 @@ function listOf(name: string, arg: CheckedArg | undefined, complain: Complain): 
 }
 
 /** What stands in the field of an item. `optional`: it, or a group around it, may be missing. */
-function fieldAt(item: ExprType, path: string): ExprField | null {
+export function fieldAt(item: ExprType, path: string): ExprField | null {
   let type = item
   let optional = false
   for (const name of path.split('.')) {
@@ -40,13 +45,12 @@ function fieldAt(item: ExprType, path: string): ExprField | null {
   return { type, optional }
 }
 
-/** Reads the name of a field, and says what is wrong with it. */
-function namedField(name: string, list: ListType, arg: CheckedArg | undefined, complain: Complain): ExprField | null {
+/** Reads the name of a field, and says what is wrong with it. `path`: the name, when the argument holds several. */
+export function namedField(name: string, list: ListType, arg: CheckedArg | undefined, complain: Complain, path = quoted(arg)): ExprField | null {
   if (list.of.kind !== 'object') {
     complain('wrong_arguments', `The items of this list have no fields: each is ${sayType(list.of)}.`, arg)
     return null
   }
-  const path = quoted(arg)
   if (path === null) {
     complain('wrong_arguments', `${name} needs the name of a field in quotes, such as "${Object.keys(list.of.fields)[0] ?? 'amount'}".`, arg)
     return null
@@ -85,8 +89,8 @@ function withField(item: ExprType, [name, ...rest]: readonly string[], is: strin
 }
 
 const without = ({ of }: ListType, more: Partial<ListType> = {}): ListType => ({ kind: 'list', of, ...more })
-const mostOf = ({ most }: ListType) => (most === undefined ? {} : { most })
-const leastOf = ({ least }: ListType, most = Infinity) => (least ? { least: Math.min(least, most) } : {})
+export const mostOf = ({ most }: ListType) => (most === undefined ? {} : { most })
+export const leastOf = ({ least }: ListType, most = Infinity) => (least ? { least: Math.min(least, most) } : {})
 
 // ── in the run ───────────────────────────────────────────────────────────────
 
@@ -95,19 +99,24 @@ export function itemOf(item: unknown, type: ExprType, tools: Tools): Value {
   return read.ok ? read.value : tools.fail(item === null || item === undefined ? 'missing' : 'wrong_value', `An item of the list ${read.message}.`)
 }
 
-const itemsOf = (value: Value | undefined, tools: Tools): Extract<Value, { kind: 'list' }> => (value?.kind === 'list' ? value : tools.fail('wrong_type', 'A list is expected here.'))
-const textIn = (value: Value | undefined): string | null => (value?.kind === 'text' ? value.text : null)
+export const itemsOf = (value: Value | undefined, tools: Tools): Extract<Value, { kind: 'list' }> => (value?.kind === 'list' ? value : tools.fail('wrong_type', 'A list is expected here.'))
+export const textIn = (value: Value | undefined): string | null => (value?.kind === 'text' ? value.text : null)
 
-/** One item with what stands in its field, or null when nothing does. */
-function cellOf(item: unknown, of: ExprType, path: string | null, tools: Tools): Value | null {
-  tools.spend(8)
-  if (path === null) return isMissing(item) ? null : itemOf(item, of, tools)
+/** What stands in a field of an item, still as JSON, and the group in which it stands. */
+export function valueAt(item: unknown, of: ExprType, path: string): { json: unknown; type: ExprType; holder: unknown } {
   const names = path.split('.')
   const last = names.pop()!
   const holder = names.reduce(fieldOf, item)
-  const json = fieldOf(holder, last)
+  return { json: fieldOf(holder, last), type: fieldAt(of, path)!.type, holder }
+}
+
+/** One item with what stands in its field, or null when nothing does. */
+export function cellOf(item: unknown, of: ExprType, path: string | null, tools: Tools): Value | null {
+  tools.spend(8)
+  if (path === null) return isMissing(item) ? null : itemOf(item, of, tools)
+  const { json, type, holder } = valueAt(item, of, path)
   if (isMissing(json)) return null
-  const read = readValue(json, fieldAt(of, path)!.type, (field) => fieldOf(holder, field))
+  const read = readValue(json, type, (field) => fieldOf(holder, field))
   return read.ok ? read.value : tools.fail('wrong_value', `The field "${path}" of an item ${read.message}.`)
 }
 
@@ -116,7 +125,7 @@ function everyCell(list: Extract<Value, { kind: 'list' }>, path: string | null, 
 }
 
 /** Texts in the order of their letters, small and capital ones alike. The same on every machine, so it knows no language: "ä" comes after "z". */
-function orderOfTexts(a: string, b: string): number {
+export function orderOfTexts(a: string, b: string): number {
   const [left, right] = [a.toLowerCase(), b.toLowerCase()]
   return left < right ? -1 : left > right ? 1 : a < b ? -1 : a > b ? 1 : 0
 }
@@ -139,7 +148,7 @@ function shortest({ num, den }: Exact): string {
 }
 
 /** What makes two cells the same for `unique`. A number is the same as 5 and as 5.00, and an amount only in its currency. */
-function keyOf(value: Value): string {
+export function keyOf(value: Value): string {
   switch (value.kind) {
     case 'text': return `t${normal(value.text)}`
     case 'number': return `n${shortest(value.number)}`
@@ -151,12 +160,12 @@ function keyOf(value: Value): string {
   }
 }
 
-const noValue = (what: string, { optional }: ExprField, field: string | null): string | null =>
+export const noValue = (what: string, { optional }: ExprField, field: string | null): string | null =>
   !optional ? null
   : field === null ? `An item of this list may be null, and then this stops the run. Take "nullable" out of its items where the list comes from.`
   : `"${field}" may be missing in an item, and then this stops the run. Take only the items that have it: ${what}(where(…, "${field}"), "${field}").`
 
-const isPlain = (type: ExprType) => type.kind !== 'object' && type.kind !== 'list' && type.kind !== 'unknown'
+export const isPlain = (type: ExprType) => type.kind !== 'object' && type.kind !== 'list' && type.kind !== 'unknown'
 
 export const LIST_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
   where: {

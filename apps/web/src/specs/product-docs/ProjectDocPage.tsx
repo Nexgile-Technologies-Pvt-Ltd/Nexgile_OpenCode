@@ -219,7 +219,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
     </>
   )
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current={tab} title={title}>
+    <ProjectFrame orgSlug={org.slug} project={project} current={tab} title={title} connections={ready && tab !== 'skills' ? `document:${ready.id}` : null}>
       {/* DOC-2.2: a feature's page has the feature tree in its left rail */}
       {tab === 'features' ? (
         <WithFeatureNavigator client={client} orgId={org.orgId} orgSlug={org.slug} project={project} currentFeatureId={ready?.id ?? null}>

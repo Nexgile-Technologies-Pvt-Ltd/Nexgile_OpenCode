@@ -43,6 +43,7 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'api_token.service.manage': ADMINS,
   'billing.manage': OWNER,
   'org.sso.manage': OWNER,
+  'test_data.real': OWNER,
   'directory.sync': ADMINS,
   'workspace.create': WRITERS,
   'workspace.manage': ADMINS,
@@ -67,6 +68,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'studio.git.manage': ADMINS,
   // ORG-1: on a project that they manage (authz/studio-project.ts)
   'studio.project.share': WRITERS,
+  // ORG-4: on a project that they manage, or whose releases they approve (studio/locks/service.ts)
+  'studio.project.lock': WRITERS,
   'studio.people.manage': ADMINS,
   ...SPECS_RESOURCE_POLICY,
   // SAG-02: a project's files follow the project role, the organisation's files the organisation role (src/knowledge/authz.ts).

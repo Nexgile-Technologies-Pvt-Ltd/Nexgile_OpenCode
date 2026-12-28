@@ -169,9 +169,9 @@ test('what an agent wrote from a file that only its person may read waits for th
       await expect(question(viewer).locator('[data-restricted-leave-out]')).toHaveCount(0)
       await question(viewer).locator('[data-restricted-cancel]').click()
       await expect(question(viewer)).toHaveCount(0)
-      // back where the person was, with the menu still open
-      await expect(link).toBeFocused()
-      await link.click()
+      // back where the person was: on the entry of the menu that is still open, on the new screens on the button of the menu
+      await expect(link.or(viewer.locator('[data-page-bar-menu]')).and(viewer.locator(':focus'))).toHaveCount(1)
+      await (await specDownload(viewer)).click()
       const download = viewer.waitForEvent('download')
       await question(viewer).locator('[data-restricted-send]').click()
       await download

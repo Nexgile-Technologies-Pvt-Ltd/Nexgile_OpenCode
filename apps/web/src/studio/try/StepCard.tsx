@@ -13,11 +13,13 @@ import { KIND_WORDS } from '../canvas/facts'
 import { iconOf } from '../canvas/shapes'
 import { FOCUS, LINK } from '../changes/parts'
 import { dollars } from '../runtimes/runtime-words'
+import { isSending, useFileDesk, useIsNotHere, useKeptFiles } from '../given/kept-files'
+import { withNames } from '../given/given'
 import { OFF } from '../not-now'
 import { SUMMARY } from '../tests/parts'
 import { keepUnsent, unsentOf } from '../unsent'
 import { Ask } from './Asks'
-import { draftOf, isKeptInput, isToKeep, readInput, type InputDraft, type ReadInput } from './input'
+import { draftOf, isKeptInput, isToKeep, readInput, type FilesHere, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
 import { Refused, Shown } from './parts'
 import { fieldsOfStep, isOfInterest, needsSomebody, tookMs, wordsOfRule, wordsOfTool, type StepName } from './steps'
@@ -48,7 +50,7 @@ function lineOfStep(t: TFunction, { step, name, model }: Pick<StepCardProps, 'st
   if (step.problem) return step.problem.message
   const rule = step.kind === 'rule' ? step.rules.at(-1) : undefined
   if (rule) return lineOf(t, rule.output, wordsOfRule(model, rule.rule).output)
-  return step.output && step.state !== 'skipped' ? lineOf(t, step.output, fieldsOfStep(model, name).output) : null
+  return step.output && step.state !== 'skipped' ? lineOf(t, 'value' in step.output ? { value: withNames(step.output.value, step.files) } : step.output, fieldsOfStep(model, name).output) : null
 }
 
 export const StepCard = memo(function StepCard({ tryId, step, name, model, now, said, onSay, againHref, onMove }: StepCardProps) {
@@ -107,7 +109,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id 
       {step.problem && <p dir="auto" className="text-destructive wrap-anywhere" data-step-problem={step.problem.code}>{step.problem.message}</p>}
       {open.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={onSay} />)}
       {step.waits && <Wait unsent={`try.event.${tryId}.${step.key}`} step={step} waits={step.waits} said={said} onSay={onSay} />}
-      {!isInputInAsk && <Shown label={t('studio.try.step.input')} value={step.input} fields={fields.input} name="input" />}
+      {!isInputInAsk && <Shown label={t('studio.try.step.input')} value={step.input} fields={fields.input} name="input" files={step.files} />}
       {step.rules.map((rule, index) => {
         const words = wordsOfRule(model, rule.rule)
         return (
@@ -119,7 +121,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id 
       })}
       {tools.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col gap-1.5" aria-label={t('studio.try.step.tools')}>
-          {tools.map((tool) => <Tool key={tool.key} tool={tool} model={model} />)}
+          {tools.map((tool) => <Tool key={tool.key} tool={tool} model={model} files={step.files} />)}
         </ul>
       )}
       {memory.length > 0 && (
@@ -131,7 +133,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id 
         </div>
       )}
       {step.models.length > 0 && <p className="text-secondary" data-step-models={step.models.length}>{modelWords(t, step.models)}{step.models.some(({ failure }) => failure !== null) && ` ${t('studio.try.step.modelFailures', { count: step.models.filter(({ failure }) => failure !== null).length })}`}</p>}
-      <Shown label={t('studio.try.step.output')} value={step.output} fields={fields.output} name="output" />
+      <Shown label={t('studio.try.step.output')} value={step.output} fields={fields.output} name="output" files={step.files} />
       {over.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={null} />)}
       {step.leftOut > 0 && <p className="text-secondary" data-left-out={step.leftOut}>{t('studio.try.step.leftOut', { count: step.leftOut })}</p>}
       {nothing && <p className="text-secondary">{t('studio.try.step.nothing')}</p>}
@@ -140,7 +142,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id 
   )
 }
 
-function Tool({ tool, model }: { tool: TryTool; model: PackageModel }) {
+function Tool({ tool, model, files }: { tool: TryTool; model: PackageModel; files: TryStep['files'] }) {
   const { t } = useTranslation()
   const words = wordsOfTool(model, tool)
   const Icon = iconOf(tool.kind)
@@ -153,8 +155,8 @@ function Tool({ tool, model }: { tool: TryTool; model: PackageModel }) {
         </summary>
         <div className="mt-2 flex min-w-0 flex-col gap-2">
           {tool.problem && <p dir="auto" className="text-destructive wrap-anywhere">{tool.problem.message}</p>}
-          <Shown label={t('studio.try.step.input')} value={tool.input} fields={words.input} name="tool-input" />
-          <Shown label={t('studio.try.step.output')} value={tool.output} fields={words.output} name="tool-output" />
+          <Shown label={t('studio.try.step.input')} value={tool.input} fields={words.input} name="tool-input" files={files} />
+          <Shown label={t('studio.try.step.output')} value={tool.output} fields={words.output} name="tool-output" files={files} />
         </div>
       </details>
     </li>
@@ -192,21 +194,28 @@ function Wait({ unsent, step, waits, said, onSay }: { /** Where what the event b
   const isWaiting = saying.isWaiting || (saying.last !== null && saying.last.problem === null)
   const schema = waits.for === 'event' ? ({ ...NOTHING, ...waits.brings } as ObjectData) : NOTHING
   const fields = fieldPlaces(schema)
-  const [draft, setDraft] = useState<InputDraft>(() => unsentOf(unsent, isKeptInput) ?? draftOf(fields, undefined, ''))
+  const [draft, setDraft] = useState<InputDraft>(() => unsentOf(unsent, isKeptInput) ?? draftOf(schema, fields, undefined, ''))
   const [read, setRead] = useState<ReadInput | null>(null)
+  const desk = useFileDesk()
+  const isNotHere = useIsNotHere()
+  const kept = useKeptFiles(desk && waits.for === 'event' ? desk.kept : null)
+  const here: FilesHere = desk ? { kept: kept.files } : isNotHere ? 'texts' : null
+  const [isTooEarly, setTooEarly] = useState(false)
   const goOn = () => {
     if (isWaiting) return
+    if (isSending(kept)) return setTooEarly(true)
     if (waits.for === 'time') return void saying.say({ do: 'go_on', step: step.key })
-    const given = readInput(schema, fields, draft)
+    const given = readInput(schema, fields, draft, here)
     setRead(given)
-    if (given.ok) void saying.say({ do: 'go_on', step: step.key, brings: given.input as Record<string, unknown> }).then((isSent) => { if (isSent) keepUnsent(unsent, null) })
+    if (given.ok) void saying.say({ do: 'go_on', step: step.key, brings: given.input as Record<string, unknown>, ...(given.files.length > 0 && { files: given.files }) }).then((isSent) => { if (isSent) keepUnsent(unsent, null) })
   }
   return (
     <form noValidate onSubmit={(event) => { event.preventDefault(); goOn() }} className="flex min-w-0 flex-col gap-3 rounded-md border border-accent bg-fill-selected p-3" data-try-wait={waits.for}>
       <p dir="auto" className="wrap-anywhere">{waits.for === 'time' ? t('studio.try.wait.time') : t('studio.try.wait.event', { event: waits.event })}</p>
       {onSay && (
         <>
-          {waits.for === 'event' && fields.length > 0 && <InputForm schema={schema} fields={fields} draft={draft} onChange={(next) => { setDraft(next); keepUnsent(unsent, isToKeep(next) ? next : null); setRead(null) }} read={read} disabled={isWaiting} />}
+          {waits.for === 'event' && fields.length > 0 && <InputForm schema={schema} fields={fields} draft={draft} onChange={(next) => { setDraft(next); keepUnsent(unsent, isToKeep(next) ? next : null); setRead(null) }} read={read} disabled={isWaiting} here={here} />}
+          <p role="status" className="text-secondary empty:sr-only">{isTooEarly && isSending(kept) && t('studio.files.waits')}</p>
           <SecondaryButton type="submit" aria-disabled={isWaiting || undefined} className={`w-fit ${OFF}`} data-go-on="">{t('studio.try.wait.goOn')}</SecondaryButton>
           <p role="status" className="text-secondary empty:sr-only">{isWaiting && t('studio.try.ask.sent')}</p>
           {!isWaiting && saying.last?.problem != null && <p role="alert" dir="auto" className="text-destructive wrap-anywhere" data-said-problem="">{saying.last.problem}</p>}

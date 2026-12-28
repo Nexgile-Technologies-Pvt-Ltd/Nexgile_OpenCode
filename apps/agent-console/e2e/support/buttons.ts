@@ -33,12 +33,43 @@ export interface PressedButton {
   isToldBySecond?: true
   /** What it does is done already when the session is over. */
   endsSession?: true
+  /** Nobody is signed in there. What happens after the hour of that page is in outside-answer.e2e.ts. */
+  isOfStranger?: true
   /**
    * What a person hears who does not see the page, after it was done and whichever way the page has learned of it. Null: another page of the Runtime
    * comes, which is read from its top.
    */
   hears: RegExp | null
   open(bench: Bench, context: BrowserContext): Promise<Opened>
+}
+
+/** The page of somebody outside the company, in the browser of a phone that has never been in the Console. `isOpen`: the code is typed. */
+async function stranger(bench: Bench, context: BrowserContext, { isOpen = false, ...more }: { isOpen?: boolean; about?: string } = {}) {
+  const email = `${unique('jonas')}@weber.test`
+  const asked = await bench.tell('outsider', { area: AREA, person: { email }, ...more })
+  const page = await context.newPage()
+  await page.goto(asked.page)
+  const button = (name: string) => (): Locator => main(page).getByRole('button', { name, exact: true })
+  const press = async (name: string): Promise<void> => {
+    await expect(button(name)()).toBeVisible()
+    await settled(page)
+    await button(name)().click()
+  }
+  const codes = async (): Promise<string[]> => (await bench.tell('mails', { to: email, words: 'Your code is' })).texts
+  const typeCode = async (): Promise<void> => {
+    await press('Send me the code')
+    const field = page.getByLabel('The code from the email')
+    await expect(field).toBeFocused()
+    await field.fill(/\d{3} \d{3}/.exec((await codes()).at(-1)!)![0])
+  }
+  if (isOpen) {
+    await typeCode()
+    await press('Open the page')
+    await expect(page.getByRole('heading', { name: 'Jonas Weber, you are asked for an answer' })).toBeVisible()
+  }
+  await settled(page)
+  const seen = (): Promise<any> => bench.tell('outsideIs', { area: AREA, invitation: asked.invitation })
+  return { page, button, codes, typeCode, seen }
 }
 
 /** Whether this is the request of a route. */
@@ -89,9 +120,9 @@ async function approval(bench: Bench, context: BrowserContext, more: object = {}
   return { ...opened, role, view, button: (name: string | RegExp) => main(opened.page).getByRole('button', { name }) }
 }
 
-async function question(bench: Bench, context: BrowserContext, form: object) {
+async function question(bench: Bench, context: BrowserContext, form: object, more: object = {}) {
   const role = unique('lead')
-  const { id } = await bench.tell('question', { role, form })
+  const { id } = await bench.tell('question', { role, form, ...more })
   const opened = await at(bench, context, 'finance', `inbox/${id}`, [role, 'approver'])
   await settled(opened.page)
   return { ...opened, view: (): Promise<any> => opened.get(`questions/${id}`) }
@@ -115,8 +146,9 @@ const saw = (what: string): PressedButton['open'] => async (bench, context) => {
 }
 
 /** Opens the dialog of a button and writes a reason into it. */
-async function inDialog(page: Page, button: Locator, label: string, confirm: string): Promise<Pick<Opened, 'button' | 'written' | 'words'>> {
-  await button.click()
+/** `button`: what opens it. Null: it is open. */
+async function inDialog(page: Page, button: Locator | null, label: string, confirm: string): Promise<Pick<Opened, 'button' | 'written' | 'words'>> {
+  await button?.click()
   const written = (): Locator => dialog(page).getByLabel(label)
   await written().fill('For a good reason.')
   return { written, words: 'For a good reason.', button: () => dialog(page).getByRole('button', { name: confirm }) }
@@ -154,6 +186,26 @@ async function views(bench: Bench, context: BrowserContext) {
   await opened.page.goto(`${bench.address}/areas/plain/runs?longerThanMs=5000&view=${id}`)
   await settled(opened.page)
   return { ...opened, viewName: name, view, chosen: () => main(opened.page).getByRole('combobox', { name: 'View' }).locator('option:checked') }
+}
+
+const DAYS = 'Days to confirm an entry of the business map'
+/** The page of the changed settings, and the changes that somebody has made there: each has its own reason. */
+async function settings(bench: Bench, context: BrowserContext, changes: readonly string[] = []) {
+  const opened = await at(bench, context, 'salon', 'changes', ['administrator'])
+  const now = async (): Promise<number> => (await opened.get('settings')).settings.find((one: any) => one.name === 'confirmWithinDays').value
+  for (const reason of changes) await bench.tell('settings', { area: 'salon', by: opened.id, changes: [{ name: 'confirmWithinDays', value: ((await now()) % 80) + 1, reason }] })
+  await opened.page.reload()
+  await settled(opened.page)
+  const count = async (): Promise<number> => (await opened.get('settings/changes?limit=200')).changes.length
+  return { ...opened, now, count, before: await count(), row: main(opened.page).getByRole('region', { name: 'Settings of this area' }).getByRole('listitem', { name: DAYS }), all: main(opened.page).getByRole('region', { name: 'All changes' }) }
+}
+
+/** A change of another administrator that waits, open on the page. */
+async function waitingChange(bench: Bench, context: BrowserContext) {
+  const { id } = await bench.tell('person', { name: 'Walter', roles: { salon: ['administrator'] } })
+  await bench.tell('settings', { area: 'salon', by: id, changes: [{ name: 'pageOwners', value: [unique('lead').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '')], reason: 'For the handbook' }] })
+  const opened = await settings(bench, context)
+  return { ...opened, waiting: (): Locator => main(opened.page).getByRole('region', { name: 'Waits for another administrator' }) }
 }
 
 export const BUTTONS: Record<string, PressedButton> = {
@@ -219,6 +271,14 @@ export const BUTTONS: Record<string, PressedButton> = {
       const written = (): Locator => page.getByLabel('Why was it late?')
       await written().fill('The truck broke down.')
       return { page, written, words: 'The truck broke down.', button: () => page.getByRole('button', { name: 'Send the answer' }), shows: says(page, /^Your answer to “.*” is in\.|^Your answer arrived\./), count: async () => ((await view()).state === 'answered' ? 1 : 0) }
+    },
+  },
+  'no answer to a system that asks': {
+    route: 'questions.answer',
+    hears: /^“.*” is over without an answer\.|^Your answer arrived\./,
+    async open(bench, context) {
+      const { page, view } = await question(bench, context, { type: 'object', properties: { floor: { type: 'string', title: 'Floor' } }, required: ['floor'] }, { system: 'rooms' })
+      return { page, button: () => page.getByRole('button', { name: 'Do not answer' }), shows: says(page, /^“.*” is over without an answer\.|^Your answer arrived\./), count: async () => ((await view()).state === 'answered' ? 1 : 0) }
     },
   },
   'a file for a question': {
@@ -344,6 +404,46 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, get } = await at(bench, context, AREA, 'sealed-box', ['administrator'], { first: (send) => send('PUT', 'box', { isOn: false, reason: 'For the next test.' }) })
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Allow code' }), 'Reason, for the record', 'Allow it now')
       return { page, ...form, shows: says(page, 'On: code may run in this area.'), count: async () => ((await get('box')).switch?.isOn ? 1 : 0) }
+    },
+  },
+  'a setting that gets a new value': {
+    route: 'settings.set',
+    hears: /^It is changed, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, row, now, count, before } = await settings(bench, context)
+      const form = await inDialog(page, row.getByRole('button', { name: 'Change', exact: true }), 'Reason, for the record', 'Save')
+      const value = ((await now()) % 80) + 1
+      await dialog(page).getByLabel('The new value').fill(String(value))
+      return { page, ...form, shows: () => expect(row).toContainText(new RegExp(`map${value}Set here`)), count: async () => (await count()) - before }
+    },
+  },
+  'a setting that goes back': {
+    route: 'settings.back',
+    hears: /^It is changed, and holds within five seconds\./,
+    async open(bench, context) {
+      const reason = unique('Quarter end')
+      const { page, all, count, before } = await settings(bench, context, [reason, 'Too long'])
+      const older = all.getByRole('listitem').filter({ hasText: reason })
+      const form = await inDialog(page, older.getByRole('button', { name: 'Go back to this' }), 'Reason, for the record', 'Take this value again')
+      return { page, ...form, shows: () => expect(all.getByRole('listitem').first()).toContainText(/The value of change \d+ again\./), count: async () => (await count()) - before }
+    },
+  },
+  'a change that a second administrator agrees to': {
+    route: 'settings.approve',
+    hears: /^You agreed\. The change holds now\./,
+    async open(bench, context) {
+      const { page, waiting, count, before } = await waitingChange(bench, context)
+      await waiting().getByRole('button', { name: 'Agree' }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Agree now' }), shows: isGone(waiting), count: async () => (await count()) - before }
+    },
+  },
+  'a change that a second administrator refuses': {
+    route: 'settings.refuse',
+    hears: /^The change is refused\./,
+    async open(bench, context) {
+      const { page, waiting, get } = await waitingChange(bench, context)
+      const form = await inDialog(page, waiting().getByRole('button', { name: 'Refuse' }), 'Reason, for the record', 'Refuse it')
+      return { page, ...form, shows: isGone(waiting), count: async () => ((await get('settings/proposals')).proposals.length === 0 ? 1 : 0) }
     },
   },
   'a release that is activated': {
@@ -647,6 +747,106 @@ export const BUTTONS: Record<string, PressedButton> = {
       const written = (): Locator => main(page).getByRole('textbox', { name: 'New tag' })
       await written().fill(tag)
       return { page, written, words: tag, button: () => main(page).getByRole('button', { name: 'Add', exact: true }), shows: () => expect(main(page).getByRole('listitem').filter({ hasText: tag })).toBeVisible(), count: async () => (await get('runs/found-knoll-1')).facts.tags.filter((one: string) => one === tag).length }
+    },
+  },
+  'a domain whose people may be asked': {
+    route: 'outside_rules.allow_domain',
+    hears: /^People at .+ may be asked\./,
+    async open(bench, context) {
+      const domain = `${unique('partner')}.test`
+      const { page, get } = await at(bench, context, AREA, 'outside', ['administrator'])
+      await main(page).getByRole('button', { name: 'Allow a domain' }).click()
+      await dialog(page).getByLabel('Domain').fill(domain)
+      const form = await inDialog(page, null, 'Reason, for the record', 'Allow it')
+      return { page, ...form, shows: says(page, domain), count: async () => (await get('outside')).domains.filter((one: { domain: string }) => one.domain === domain).length }
+    },
+  },
+  'a domain that is allowed no more': {
+    route: 'outside_rules.forbid_domain',
+    hears: /^Nobody at .+ is asked any more\./,
+    async open(bench, context) {
+      const domain = `${unique('partner')}.test`
+      const { page, get } = await at(bench, context, AREA, 'outside', ['administrator'], { first: (send) => send('PUT', `outside/domains/${domain}`, { packages: null, seen: null, reason: 'For the next test.' }) })
+      const row = main(page).getByRole('listitem').filter({ hasText: domain })
+      const form = await inDialog(page, row.getByRole('button', { name: 'Allow no more' }), 'Reason, for the record', 'Allow it no more')
+      return { page, ...form, shows: () => expect(row).toHaveCount(0), count: async () => ((await get('outside')).domains.some((one: { domain: string }) => one.domain === domain) ? 0 : 1) }
+    },
+  },
+  'what an email may say': {
+    route: 'outside_rules.allow_kinds',
+    hears: /^It holds for the emails from now on\./,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, AREA, 'outside', ['administrator'], { first: () => bench.tell('noKinds', { area: AREA }) })
+      await main(page).getByRole('button', { name: 'Change what emails may say' }).click()
+      await dialog(page).getByRole('checkbox', { name: 'amounts' }).check()
+      const form = await inDialog(page, null, 'Reason, for the record', 'Change it')
+      return { page, ...form, shows: says(page, /^Allowed$/), count: async () => (await get('outside')).kinds?.kinds.length ?? 0 }
+    },
+  },
+  'a new link for somebody outside': {
+    route: 'outside_people.renew',
+    hears: /^A new link is on its way\./,
+    async open(bench, context) {
+      const { id, invitation } = await bench.tell('outsider', { area: AREA, person: { email: `${unique('jonas')}@weber.test` } })
+      const { page } = await at(bench, context, AREA, `inbox/${id}`, ['approver'])
+      await settled(page)
+      return { page, button: () => main(page).getByRole('button', { name: 'Send a new link to Jonas Weber' }), shows: says(page, /^A new link is on its way\./), count: async () => (await bench.tell('outsideIs', { area: AREA, invitation })).link }
+    },
+  },
+  'a question to somebody outside that is taken back': {
+    route: 'outside_people.take_back',
+    hears: /^It was taken back\./,
+    async open(bench, context) {
+      const { id, invitation } = await bench.tell('outsider', { area: AREA, person: { email: `${unique('jonas')}@weber.test` } })
+      const { page } = await at(bench, context, AREA, `inbox/${id}`, ['approver'])
+      await settled(page)
+      await main(page).getByRole('button', { name: 'Take back the question to Jonas Weber' }).click()
+      return { page, button: () => main(page).getByRole('button', { name: 'Take it back', exact: true }), shows: says(page, /^It was taken back\./), count: async () => ((await bench.tell('outsideIs', { area: AREA, invitation })).state === 'taken_back' ? 1 : 0) }
+    },
+  },
+  'a code for somebody outside': {
+    route: 'outside_page.code',
+    hears: /^Look for the email with the code at /,
+    isToldBySecond: true,
+    isOfStranger: true,
+    async open(bench, context) {
+      const { page, button, codes } = await stranger(bench, context)
+      return { page, button: () => button('Send me the code')().or(button('Send another code')()), shows: () => expect(page.getByLabel('The code from the email')).toBeVisible(), count: async () => (await codes()).length }
+    },
+  },
+  'the code that somebody outside has typed': {
+    route: 'outside_page.open',
+    hears: null,
+    isOfStranger: true,
+    async open(bench, context) {
+      const { page, button, typeCode, seen } = await stranger(bench, context)
+      await typeCode()
+      return { page, button: button('Open the page'), shows: () => expect(page.getByRole('heading', { name: 'Jonas Weber, you are asked for an answer' })).toBeVisible(), count: async () => ((await seen()).openedAt === null ? 0 : 1) }
+    },
+  },
+  'the answer of somebody outside': {
+    route: 'outside_page.answer',
+    hears: /^You said yes, and it has arrived\./,
+    isOfStranger: true,
+    async open(bench, context) {
+      const { page, button, seen } = await stranger(bench, context, { isOpen: true, about: 'approval' })
+      await page.getByRole('radio', { name: 'Yes' }).check()
+      const written = (): Locator => main(page).getByRole('textbox')
+      await written().fill('It fits.')
+      return { page, written, words: 'It fits.', button: button('Send the answer'), shows: says(page, 'You said yes, and it has arrived.'), count: async () => ((await seen()).state === 'answered' ? 1 : 0) }
+    },
+  },
+  'a file of somebody outside': {
+    route: 'outside_page.add_file',
+    hears: /^letter\.txt \(.*\) is here/,
+    isOfStranger: true,
+    async open(bench, context) {
+      const { page, seen } = await stranger(bench, context, { isOpen: true })
+      const buffer = Buffer.from('Dear all')
+      return {
+        page, file: { name: 'letter.txt', mimeType: 'text/plain', buffer }, carries: buffer, button: () => page.getByLabel(/^The letter/), shows: says(page, /^letter\.txt \(.*\) is here/),
+        count: async () => (await seen()).files,
+      }
     },
   },
   'the way out': {

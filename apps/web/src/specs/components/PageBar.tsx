@@ -13,7 +13,7 @@
  * first entry that is left. Shift+F10 on the name of the page (`data-names-page`), which is where a keyboard stands after a
  * page has opened, opens the menu too.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
@@ -24,10 +24,13 @@ import { initialsOf } from '../../initials'
 import { holdsWords } from '../../shell/find-words'
 import { navigateShell } from '../../shell/router'
 import { fitBar, wholeBar, type BarFit } from './page-bar-fit'
+import { RingAround } from './RingAround'
 import './page-bar.css'
 
 export interface PageBarState {
   label: string
+  /** What stands there in the place of the words, for a state that is changed here (WRK-2): it shows the same words. */
+  control?: ReactNode
   /** `neutral` when it is only a fact, `good` for done and agreed, `wait` when somebody has to do something, `bad` when something is wrong. */
   tone?: 'neutral' | 'accent' | 'good' | 'wait' | 'bad'
   icon?: LucideIcon
@@ -49,6 +52,8 @@ interface PressBase {
   notNow?: string
   /** It is under way: a second press does nothing. */
   busy?: boolean
+  /** What it opens goes on out of sight: a ring turns around its icon, and these words say what goes on. */
+  goesOn?: string | undefined
   /** Names that other code finds it by, in the line and in the menu. */
   data?: Readonly<Record<`data-${string}`, string>>
 }
@@ -116,18 +121,11 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
   const { t, i18n } = useTranslation()
   const bar = useRef<HTMLElement>(null)
   const dots = useRef<HTMLButtonElement>(null)
-  const [isOpen, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
-  /** The menu was opened from the name of the page: the focus goes back there. */
-  const openedFrom = useRef<HTMLElement | null>(null)
   /** The part that had the focus when it left the line. */
   const left = useRef<string | null>(null)
   const buttons = actions.filter(isThere)
-  const groups = menu.map(group => ({ ...group, entries: group.entries.filter(isThere) })).filter(group => group.entries.length > 0)
-  const hasMenu = groups.length > 0
+  const hasMenu = groupsOf(menu).length > 0
   const [fit, setFit] = useState<BarFit>(() => wholeBar(buttons.length, hasMenu))
-  const isPhone = useIsPhone()
-
   const measure = useCallback(() => {
     if (!bar.current) return
     const next = fitBar(widthsOf(bar.current), hasMenu)
@@ -160,23 +158,10 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
     if (part && bar.current?.querySelector<HTMLElement>(`[data-bar-part="${CSS.escape(part)}"]`)?.dataset.out === '') dots.current?.focus({ preventScroll: true })
   }, [fit])
 
-  useEffect(() => {
-    if (!hasMenu) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') || !(event.target instanceof HTMLElement) || !event.target.hasAttribute('data-names-page')) return
-      event.preventDefault()
-      openedFrom.current = event.target
-      setOpen(true)
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [hasMenu])
-
   const inMenu = buttons.slice(fit.actions)
-  const hasSearch = inMenu.length + groups.reduce((sum, group) => sum + group.entries.length, 0) > PAGE_BAR_SEARCH_FROM
-  const found = (group?: string) => (entry: PageBarEntry | PageBarAction) => !hasSearch || holdsWords(query, entry.label, group ?? '')
-  const foundInMenu = inMenu.filter(found())
-  const foundGroups = groups.map(group => ({ ...group, entries: group.entries.filter(found(group.label)) })).filter(group => group.entries.length > 0)
+  /** What goes on behind a button that is in the menu now: the button of the menu says it for it. */
+  const goesOn = inMenu.find(action => action.goesOn)?.goesOn
+  const menuWords = goesOn ? `${t('specs.pageBar.more')}. ${goesOn}` : t('specs.pageBar.more')
   const Name = isHeading ? 'h1' : 'span'
   const label = peopleLabel ?? t('specs.pageBar.people')
   const about = [
@@ -192,7 +177,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
       {state && (
         <span className="page-bar-state" data-tone={state.tone ?? 'neutral'} title={state.label} data-cut={fit.state === 'cut' ? '' : undefined} data-bar-part="state">
           {state.icon && <state.icon aria-hidden="true" className="size-3.5 shrink-0" />}
-          <span>{state.label}</span>
+          {state.control ?? <span>{state.label}</span>}
         </span>
       )}
       {fact && <span className="page-bar-fact" title={fact} data-out={fit.fact === 'hidden' ? '' : undefined} data-cut={fit.fact === 'cut' ? '' : undefined} data-bar-part="fact">{fact}</span>}
@@ -215,66 +200,120 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
         )}
         {buttons.map((action, index) => <BarButton key={action.id} action={action} isOut={index >= fit.actions} />)}
         {fit.menu && (
-          <Menu.Root modal={isPhone} open={isOpen} onOpenChange={next => {
-            if (next) openedFrom.current = null
-            setOpen(next)
-          }}>
-            <Menu.Trigger ref={dots} aria-haspopup={hasSearch ? 'dialog' : undefined} className="page-bar-button page-bar-dots" aria-label={t('specs.pageBar.more')} title={t('specs.pageBar.more')} data-bar-part="menu" data-page-bar-menu="">
-              <Ellipsis aria-hidden="true" />
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Content
-                align="end"
-                sideOffset={6}
-                collisionPadding={12}
-                loop
-                className="page-bar-menu"
-                data-page-bar-entries=""
-                // A menu holds nothing but its entries: with a field over them it is a box with a menu in it
-                {...(hasSearch ? { role: 'dialog', 'aria-orientation': undefined, onKeyDownCapture: searchKeys } : {})}
-                onCloseAutoFocus={event => {
-                  setQuery('')
-                  const name = openedFrom.current
-                  openedFrom.current = null
-                  if (name?.isConnected && (isFocusLost() || event.currentTarget instanceof HTMLElement && event.currentTarget.contains(document.activeElement))) {
-                    event.preventDefault()
-                    return name.focus({ preventScroll: true })
-                  }
-                  // What was chosen has put the focus where the person goes on (a window, the agent's box)
-                  if (!isFocusLost() && event.currentTarget instanceof HTMLElement && !event.currentTarget.contains(document.activeElement)) event.preventDefault()
-                }}
-              >
-                {about.length > 0 && (
-                  <div className="page-bar-about">
-                    {about.map(line => <span key={line.id} dir="auto" data-about={line.id}>{line.words}</span>)}
-                  </div>
-                )}
-                {hasSearch && (
-                  <label className="page-bar-search">
-                    <Search aria-hidden="true" />
-                    <input type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={t('specs.pageBar.search')} placeholder={t('specs.pageBar.search')} autoComplete="off" spellCheck={false} data-page-bar-search="" />
-                  </label>
-                )}
-                <div className="page-bar-groups" role={hasSearch ? 'menu' : 'none'} aria-label={hasSearch ? t('specs.pageBar.more') : undefined}>
-                  {foundInMenu.length > 0 && (
-                    <Menu.Group data-bar-group="bar">
-                      {foundInMenu.map(action => <BarEntry key={action.id} entry={action} from={dots.current} />)}
-                    </Menu.Group>
-                  )}
-                  {foundGroups.map(group => (
-                    <Menu.Group key={group.id} aria-label={group.label} data-bar-group={group.id}>
-                      {group.label && <div aria-hidden="true" className="page-bar-group">{group.label}</div>}
-                      {group.entries.map(entry => <BarEntry key={entry.id} entry={entry} from={dots.current} />)}
-                    </Menu.Group>
-                  ))}
-                </div>
-                {hasSearch && <p role="status" className="page-bar-none">{foundInMenu.length + foundGroups.length === 0 && t('specs.pageBar.searchNone', { words: query.trim() })}</p>}
-              </Menu.Content>
-            </Menu.Portal>
-          </Menu.Root>
+          <MoreMenu dots={dots} menu={menu} first={inMenu} isOfPage label={menuWords} goesOn={goesOn !== undefined} data={{ 'data-bar-part': 'menu', 'data-page-bar-menu': '' }}>
+            {about.length > 0 && (
+              <div className="page-bar-about">
+                {about.map(line => <span key={line.id} dir="auto" data-about={line.id}>{line.words}</span>)}
+              </div>
+            )}
+          </MoreMenu>
         )}
       </div>
     </header>
+  )
+}
+
+const groupsOf = (menu: readonly PageBarGroup[]) => menu.map(group => ({ ...group, entries: group.entries.filter(isThere) })).filter(group => group.entries.length > 0)
+
+export interface MoreMenuProps {
+  menu: readonly PageBarGroup[]
+  /** Entries before the groups: the buttons that a line has no room for. */
+  first?: readonly PageBarAction[]
+  /** It is the menu of the page: Shift+F10 on the page's name opens it too. */
+  isOfPage?: boolean
+  /** Its button. */
+  dots?: RefObject<HTMLButtonElement>
+  className?: string
+  /** The name of the button; without it "More". */
+  label?: string
+  /** Something that stands in the menu goes on now: a ring turns around the dots. */
+  goesOn?: boolean
+  data?: Readonly<Record<`data-${string}`, string>>
+  /** What stands above the entries. */
+  children?: ReactNode
+}
+
+/** The menu with three dots: of a page's line, and of a side sheet, which has a line of its own. */
+export function MoreMenu({ menu, first = [], isOfPage = false, dots, className = 'page-bar-button page-bar-dots', label, goesOn = false, data, children }: MoreMenuProps) {
+  const { t } = useTranslation()
+  const words = label ?? t('specs.pageBar.more')
+  const own = useRef<HTMLButtonElement>(null)
+  const button = dots ?? own
+  const [isOpen, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  /** The menu was opened from the name of the page: the focus goes back there. */
+  const openedFrom = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!isOfPage) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') || !(event.target instanceof HTMLElement) || !event.target.hasAttribute('data-names-page')) return
+      event.preventDefault()
+      openedFrom.current = event.target
+      setOpen(true)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [isOfPage])
+
+  const groups = groupsOf(menu)
+  const hasSearch = first.length + groups.reduce((sum, group) => sum + group.entries.length, 0) > PAGE_BAR_SEARCH_FROM
+  const found = (group?: string) => (entry: PageBarEntry | PageBarAction) => !hasSearch || holdsWords(query, entry.label, group ?? '')
+  const foundFirst = first.filter(found())
+  const foundGroups = groups.map(group => ({ ...group, entries: group.entries.filter(found(group.label)) })).filter(group => group.entries.length > 0)
+  return (
+    <Menu.Root modal={useIsPhone()} open={isOpen} onOpenChange={next => {
+      if (next) openedFrom.current = null
+      setOpen(next)
+    }}>
+      <Menu.Trigger ref={button} aria-haspopup={hasSearch ? 'dialog' : undefined} className={className} aria-label={words} title={words} {...data}>
+        {goesOn ? <RingAround><Ellipsis className="size-4" /></RingAround> : <Ellipsis aria-hidden="true" />}
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content
+          align="end"
+          sideOffset={6}
+          collisionPadding={12}
+          loop
+          className="page-bar-menu"
+          data-page-bar-entries=""
+          // A menu holds nothing but its entries: with a field over them it is a box with a menu in it
+          {...(hasSearch ? { role: 'dialog', 'aria-orientation': undefined, onKeyDownCapture: searchKeys } : {})}
+          onCloseAutoFocus={event => {
+            setQuery('')
+            const name = openedFrom.current
+            openedFrom.current = null
+            if (name?.isConnected && (isFocusLost() || event.currentTarget instanceof HTMLElement && event.currentTarget.contains(document.activeElement))) {
+              event.preventDefault()
+              return name.focus({ preventScroll: true })
+            }
+            // What was chosen has put the focus where the person goes on (a window, the agent's box)
+            if (!isFocusLost() && event.currentTarget instanceof HTMLElement && !event.currentTarget.contains(document.activeElement)) event.preventDefault()
+          }}
+        >
+          {children}
+          {hasSearch && (
+            <label className="page-bar-search">
+              <Search aria-hidden="true" />
+              <input type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={t('specs.pageBar.search')} placeholder={t('specs.pageBar.search')} autoComplete="off" spellCheck={false} data-page-bar-search="" />
+            </label>
+          )}
+          <div className="page-bar-groups" role={hasSearch ? 'menu' : 'none'} aria-label={hasSearch ? words : undefined}>
+            {foundFirst.length > 0 && (
+              <Menu.Group data-bar-group="bar">
+                {foundFirst.map(action => <BarEntry key={action.id} entry={action} from={button.current} />)}
+              </Menu.Group>
+            )}
+            {foundGroups.map(group => (
+              <Menu.Group key={group.id} aria-label={group.label} data-bar-group={group.id}>
+                {group.label && <div aria-hidden="true" className="page-bar-group">{group.label}</div>}
+                {group.entries.map(entry => <BarEntry key={entry.id} entry={entry} from={button.current} />)}
+              </Menu.Group>
+            ))}
+          </div>
+          {hasSearch && <p role="status" className="page-bar-none">{foundFirst.length + foundGroups.length === 0 && t('specs.pageBar.searchNone', { words: query.trim() })}</p>}
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
   )
 }
 
@@ -344,7 +383,8 @@ const ariaKeys = (shortcut: string) => shortcut.replace(/⌘/g, 'Meta+').replace
 function BarButton({ action, isOut }: { action: PageBarAction; isOut: boolean }) {
   const Icon = action.icon
   const isLocked = Boolean(action.notNow) || action.busy === true
-  const hint = action.notNow ?? (action.shortcut ? `${action.label} (${action.shortcut})` : undefined)
+  const named = action.goesOn ? `${action.label}. ${action.goesOn}` : action.label
+  const hint = action.notNow ?? (action.shortcut ? `${named} (${action.shortcut})` : undefined)
   const shared = {
     ...action.data,
     className: 'page-bar-button',
@@ -355,7 +395,13 @@ function BarButton({ action, isOut }: { action: PageBarAction; isOut: boolean })
     'data-bar-action': action.id,
     'aria-keyshortcuts': action.shortcut ? ariaKeys(action.shortcut) : undefined,
     'aria-disabled': isLocked || undefined,
-    children: <>{Icon && <Icon aria-hidden="true" />}{action.label}</>,
+    children: (
+      <>
+        {Icon && (action.goesOn ? <RingAround><Icon className="size-4" /></RingAround> : <Icon aria-hidden="true" />)}
+        {action.label}
+        {action.goesOn && <span className="sr-only">. {action.goesOn}</span>}
+      </>
+    ),
   }
   if (action.href !== undefined) {
     const { href } = action
@@ -404,9 +450,10 @@ function BarEntry({ entry, from }: { entry: PageBarEntry | PageBarAction; from: 
   }
   const words = (
     <>
-      {checked !== undefined ? <Check aria-hidden="true" style={{ visibility: checked ? undefined : 'hidden' }} /> : Icon && <Icon aria-hidden="true" />}
+      {checked !== undefined ? <Check aria-hidden="true" style={{ visibility: checked ? undefined : 'hidden' }} /> : Icon && (entry.goesOn ? <RingAround><Icon className="size-4" /></RingAround> : <Icon aria-hidden="true" />)}
       <span>
         {entry.label}
+        {entry.goesOn && <small>{entry.goesOn}</small>}
         {entry.notNow && <small>{entry.notNow}</small>}
       </span>
       {entry.shortcut && <kbd aria-hidden="true">{entry.shortcut}</kbd>}

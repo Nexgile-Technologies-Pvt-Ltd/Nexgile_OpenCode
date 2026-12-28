@@ -4,9 +4,10 @@ import { checkMap } from '@nexgile/agent-ontology/checks'
 import { EMPTY_MAP, type BusinessMap } from '@nexgile/agent-ontology/entry'
 import { ConnectionLost, SqlFailed, draftFromDatabase, emptyProgress, linkName, placeDrafts, type DatabaseReader, type DraftProgress, type TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { companyScript, draftsAndChecks } from '../../ontology-checks/__tests__/blank-company.ts'
-import { startDatabase, type TestDatabase, type TestSystem } from '../../testing/databases.ts'
+import { openAdmin, startDatabase, type Admin, type TestDatabase, type TestSystem } from '../../testing/databases.ts'
 import { WrongAddress, type OpenedDatabase } from '../index.ts'
 import { openDatabase } from '../../connectors/sql/index.ts'
+import { mysqlProblem, oracleProblem, rightSqlTests } from './right-sql.ts'
 import { makeOddCompany, type OddCompany } from '../../testing/odd-company.ts'
 
 export interface ReaderSpecials {
@@ -370,6 +371,21 @@ export function readerTests(system: TestSystem, specials: ReaderSpecials): void 
       expect(asked.filter((name) => before.includes(name))).toEqual([])
       expect(again.map).toEqual(whole.map)
     }, 60_000)
+  })
+
+  describe('SQL that somebody else wrote', () => {
+    let admin: Admin
+    beforeAll(async () => {
+      admin = await openAdmin(system, server)
+      // without a database, MariaDB says so before it says what is wrong with the text
+      if (system !== 'oracle') await admin.run('use mysql')
+    })
+    afterAll(async () => { await admin?.close() })
+    const isOracle = system === 'oracle'
+    rightSqlTests(system, () => async (text) => {
+      // a semicolon at the end belongs to the program with which a person asks an Oracle, not to the statement
+      try { await admin.prepare(isOracle ? text.trim().replace(/;$/, '') : text); return null } catch (error) { return (isOracle ? oracleProblem : mysqlProblem)(error) }
+    })
   })
 
   describe('an address', () => {

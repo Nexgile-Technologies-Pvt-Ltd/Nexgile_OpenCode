@@ -336,6 +336,15 @@ export interface NearPart extends PartKey {
 /** Up to so many parts, PostgreSQL compares each of them: that is exact, and takes less than 40 ms. */
 const COMPARED_ONE_BY_ONE = 5_000
 
+/**
+ * How far the index looks, the most that pgvector allows. It goes from one vector to its neighbours, and can get stuck in a group of texts that are
+ * nearly the same: with 100, a question got parts that have nothing to do with it, although the right ones were there.
+ */
+const LOOKED_AT = 1000
+
+/** So many parts are taken from the index and then put in order: it gives them in order only as long as it finds nothing nearer afterwards. */
+const TAKEN_AT_LEAST = 50
+
 /** The parts nearest to the vector of a question, the nearest first. Only with pgvector; without it, `readVectors` gives them all. */
 export async function nearestParts(tx: AreaTx, { shelf, edition, model, vector, most, parts }: { shelf: string; edition: number; model: string; vector: ArrayLike<number>; most: number; parts: number }): Promise<NearPart[]> {
   const [sql, part] = [sqlOf(tx), partOf(tx)]
@@ -360,10 +369,13 @@ export async function nearestParts(tx: AreaTx, { shelf, edition, model, vector, 
   // PostgreSQL cannot know how many rows row-level security leaves, takes them for very few, and would sort all of them
   await sql`
     select set_config('enable_sort', 'off', true), set_config('enable_seqscan', 'off', true), set_config('enable_material', 'off', true),
-      set_config('hnsw.iterative_scan', 'strict_order', true), set_config('hnsw.ef_search', '100', true)`
-  const near = all(await sql<NearPart>`select v.document_id::text as document, v.number, (1 - (${distance}))::float8 as likeness ${from} order by ${distance} limit ${most}`)
+      set_config('hnsw.iterative_scan', 'relaxed_order', true), set_config('hnsw.ef_search', ${String(LOOKED_AT)}, true)`
+  // "strict" would throw away what it finds nearer than something before, and that can be all that this shelf has: the first ones stand on others
+  const near = all(await sql<NearPart>`
+    select v.document_id::text as document, v.number, (1 - (${distance}))::float8 as likeness ${from} order by ${distance} limit ${Math.max(TAKEN_AT_LEAST, most)}`)
   // the index stops looking after some time, and most of what it saw can stand on other shelves
-  return near.length < Math.min(most, parts) ? exactly() : near
+  if (near.length < Math.min(most, parts)) return exactly()
+  return near.sort((a, b) => b.likeness - a.likeness || (a.document < b.document ? -1 : a.document > b.document ? 1 : a.number - b.number)).slice(0, most)
 }
 
 /** The vectors of these documents, for a program that compares them itself. In the order of the documents, `most` after `after`. */

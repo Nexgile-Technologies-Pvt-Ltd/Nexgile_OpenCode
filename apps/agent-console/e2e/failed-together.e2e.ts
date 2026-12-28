@@ -155,8 +155,11 @@ test('two operators at the same moment, and the answer that gets lost: nothing r
   const second = await open(bench, contexts[1]!, 'tundra', { name: 'Berta Beier' })
   // the second page hears nothing new while the dialog is open, as in the same second
   await expect(press(second, 3)).toBeVisible()
-  let isLate = true
-  await second.route('**/runs/failed?*', async (route) => (isLate ? undefined : route.continue()))
+  const later = Promise.withResolvers<void>()
+  await second.route('**/runs/failed?*', async (route) => {
+    await later.promise
+    await route.continue()
+  })
   await press(second, 3).click()
   await dialog(second).getByLabel('Why?').fill('It is back')
   await letGoOn(first, 3, 'It is back')
@@ -167,7 +170,7 @@ test('two operators at the same moment, and the answer that gets lost: nothing r
   await expect(main(second).getByText('3 were no failed runs any more: somebody else was faster.')).toBeVisible()
   for (const name of invoices('BOTH', 3)) await expect(main(second).getByRole('listitem').getByRole('link', { name, exact: true })).toBeVisible()
   await expect(second.getByRole('status')).toContainText('somebody else was faster')
-  isLate = false
+  later.resolve()
   await expect(press(second, 3)).toHaveCount(0, { timeout: 15_000 })
   await expect(main(second)).toContainText('No run that failed in this time waits for somebody who lets it go on.', { timeout: 15_000 })
   await expectAccessible(second)

@@ -12,6 +12,7 @@ import {
   addDecision,
   addMemoryEntry,
   addNotices,
+  addAskedRound,
   addObservation,
   addQuestion,
   addQuestionFile,
@@ -177,6 +178,7 @@ async function fullRun(): Promise<RunScope> {
     })
     await startStep(tx, { runId, key: 'read', step: 'read', kind: 'agent', input: letter, at })
     await addObservation(tx, { id: `seen-${runId}`, runId, tool: { kind: 'read', id: 'get-customer' }, input: { name: ADA }, forPerson: null, at, version: '3', digest: 'd', kept: { digest: 'd', size: 1, keyId: 'k', until: at } })
+    await addAskedRound(tx, { runId, requestKey: 'read/1', retries: 0 }, { round: 1, asks: { requests: { who: { method: 'elicitation/create', params: { message: `Is it ${ADA}?` } } }, digests: { who: 'd' }, state: `about ${ADA}` }, at })
     await hideValues(tx, { caseId, tag: 'abcde', values: [{ kind: 'email', digests: ['d'], ciphertext: new Uint8Array([1]), keyId: 'k' }], at })
     await addApproval(tx, { ...times, id: `approval-${runId}`, runId, requestKey: 'refund/1', digest: 'd', rule: 'r', title: `Refund to ${ADA}`, effect: 'final', amount: null, request: letter, role: 'operator', standIn: null, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], retries: 0 })
     await addDecision(tx, { id: `no-${runId}`, approvalId: `approval-${runId}`, person: 'sam', answer: 'no', reason: `${ADA} has it already`, wanted: null, role: 'operator', ownReason: null, saw: `Refund to ${ADA}`, seenDigest: 'd', asStandIn: false, at })
@@ -210,6 +212,7 @@ const TABLES: Record<string, string> = {
   stopped_runs: 'x.run_id = $run',
   action_attempts: 'x.run_id = $run',
   observations: 'x.run_id = $run',
+  asked_back: 'x.run_id = $run',
   worker_calls: 'x.run_id = $run',
   agent_memory_entries: 'x.run_id = $run',
   run_facts: 'x.run_id = $run',
@@ -224,6 +227,7 @@ const TABLES: Record<string, string> = {
   record_list_runs: 'x.run_id = $run',
   question_files: 'x.question_id in (select id from questions where run_id = $run)',
   files: 'x.run_id = $run',
+  outside_people: 'x.approval_id in (select id from approvals where run_id = $run) or x.question_id in (select id from questions where run_id = $run)',
   access_questions: 'x.question_id in (select id from questions where run_id = $run)',
   recovery_questions: 'x.question_id in (select id from questions where run_id = $run)',
   decisions: 'x.approval_id in (select id from approvals where run_id = $run) or x.question_id in (select id from questions where run_id = $run)',
@@ -304,6 +308,8 @@ const NOT_PERSONAL: Record<string, string> = {
   'action_attempts.receipt': 'the number of a booking in the business system, which still has to be found there',
   'action_attempts.settled_by': 'a word of ours',
   'action_attempts.noted_by': 'who did something',
+  'asked_back.request_key': 'names the step and the call',
+  'asked_back.observation_id': 'the number of a read',
   'observations.documents': 'numbers and versions of pages, and the cases for which they hold',
   'observations.decided_in': 'names the step',
   'observations.tool_kind': 'a word of ours',
@@ -341,13 +347,14 @@ const NOT_PERSONAL: Record<string, string> = {
   'starts.*': 'names of a start, of an employee and of a key; what the checks found has kinds, numbers and the names of fields',
   'record_list_runs.*': 'names of runs, and digests',
   'notices.*': 'who was told, and when',
+  'outside_people.*': 'whom it is about stands only in the request, which goes. Here are the place in its list, times, words of ours, and digests and an encrypted secret of random numbers',
   'limit_reservations.*': 'how much of a limit was used',
   'write_rights.*': 'names of agents, of steps and of an object of the business map, all of the package',
   'budgets.*': 'how much of a budget was used',
   'budget_calls.*': 'as budgets',
 }
 /** What a search for a person does not read: it stands in another column of the same row, or is the address of a system for tests. */
-const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'runs.search_subject', 'try_worlds.place', 'try_worlds.urls']
+const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
 /** A digest beside its value goes with it. Any other needs a line: whoever has it can try values until one fits. */
 const isKept = (table: string, column: string): boolean => /(^|_)(id|undoes|about_approval)$/.test(column) || `${table}.*` in NOT_PERSONAL || `${table}.${column}` in NOT_PERSONAL
 

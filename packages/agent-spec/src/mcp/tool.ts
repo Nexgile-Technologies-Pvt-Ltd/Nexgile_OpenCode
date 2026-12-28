@@ -1,10 +1,9 @@
-import { bytesOf, sha256 } from '../release/bytes.ts'
+import { bytesOf } from '../release/bytes.ts'
 import type { Json } from '../schema/values.ts'
+import { canonical, digestOf, isObject, type JsonObject } from './canonical.ts'
 import { schemaProblem, type HeaderParameter } from './schemas.ts'
 
 export type { HeaderParameter } from './schemas.ts'
-
-type JsonObject = { [key: string]: Json }
 
 /** A tool as its server describes it. Only the first four fields are pinned: they say what the tool is and how it is called. */
 export interface ToolDefinition {
@@ -36,23 +35,11 @@ export const MAX_TOOL_BYTES = 256 * 1024
 /** No schema that a person can read is deeper. */
 const MOST_LEVELS = 60
 
-const isObject = (value: unknown): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
-
-/** One text for one value: the fields of an object in the order of their names, compared as JavaScript compares texts, and no spaces. */
-const canonical = (value: Json): string => {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
-  if (!isObject(value)) return JSON.stringify(value)
-  return `{${Object.keys(value)
-    .sort()
-    .map((name) => `${JSON.stringify(name)}:${canonical(value[name]!)}`)
-    .join(',')}}`
-}
-
 const isDeeper = (value: Json, levels: number): boolean => typeof value === 'object' && value !== null && (levels === 0 || Object.values(value).some((item) => isDeeper(item, levels - 1)))
 
 /** The digest of a name, a description and both schemas. A description or an output schema that is not there counts as null, which is not the same as an empty one. */
 export async function toolDigest({ name, description, inputSchema, outputSchema }: PinnedTool): Promise<string> {
-  return `sha256:${await sha256(bytesOf(canonical({ name, description, inputSchema, outputSchema })))}`
+  return digestOf({ name, description, inputSchema, outputSchema })
 }
 
 /** One item of a server's `tools/list`, or null when it has no name to call it by. */

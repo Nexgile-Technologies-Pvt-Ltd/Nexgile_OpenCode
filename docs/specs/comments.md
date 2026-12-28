@@ -179,6 +179,19 @@ finding as its source. The two belong together:
 - **Taking an accepted change back** puts the old text back where nobody changed the new one since; work beside it stays. It needs the right to
   decide. For an approved document the approval has to be taken back first.
 
+With the new screens, on the card of the finding and in its open thread:
+
+- The first button has the words of the change ("Use the higher number"). The arrow beside it says what the change does, offers the change of
+  the other document instead, and has **Accept at once**.
+- While the change waits, the card says who suggested it, with **Show it**, **Accept the change** for whoever may decide, and **Take it back**
+  for whoever suggested it.
+- A message at the top says what the press did and why something waits, with **Undo** for the whole step. The focus goes on to the next finding.
+- When the words were changed since the review, the button says **Write it again**: it opens Ask the agent with the finding, the words it was
+  about and those of now. Nothing is sent before the person sends it. A change that a person wrote has no such button; the card says that it
+  does not fit any more.
+- **Choose several** puts a box on each card whose change can be taken, with **Choose all** and one button for all that are chosen. Escape stops.
+- A settled finding says **Settled by this change**, with **Show it**, which leads to the suggestion in the Decided list, and **Take it back**.
+
 The [API](../cloud/rest-api.md): `specs.offers.take` and `specs.offers.takeBack`, and `suggestion` of a thread: the change that waits or that
 settled it. Its ids are left out for whoever may not open the document it is in.
 

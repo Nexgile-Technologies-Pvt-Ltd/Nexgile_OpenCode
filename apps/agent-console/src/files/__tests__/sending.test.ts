@@ -31,6 +31,12 @@ function runtime() {
     back: new Set<() => void>(),
     state: { awaySince: null as number | null, signedOut: false, isOldPage: false },
     waits: [] as number[],
+    /** So long takes each piece, by the clock of the page. */
+    pieceMs: 0,
+    clock: 0,
+    /** The Runtime answers this kind of request only then. */
+    holds: {} as Record<string, Promise<unknown>>,
+    asked: [] as object[],
     come() {
       made.state = { awaySince: null, signedOut: false, isOldPage: false }
       for (const listener of made.back) listener()
@@ -51,12 +57,15 @@ function runtime() {
     made.most = Math.max(made.most, made.atOnce)
     try {
       await new Promise((resolve) => setTimeout(resolve, 1))
+      await made.holds[id]
       signal?.throwIfAborted()
       const before = made.before(call, number)
       if (before) throw before
       if (id === 'files.drop') return void made.dropped.push(params.file)
       let file = params.file
+      if (id === 'files.go_on') made.clock += made.pieceMs
       if (id === 'files.begin') {
+        made.asked.push(query)
         file = `file-${there.size + 1}`
         there.set(file, { name: query.name, size: query.size, pieces: [] })
       }
@@ -72,7 +81,7 @@ function runtime() {
     }
   }) as unknown as Client
   const files = new FilesOnTheirWay({
-    client, area: 'finance', now: () => 0,
+    client, area: 'finance', now: () => made.clock,
     connection: { get: () => made.state, onBack: (listener) => (made.back.add(listener), () => made.back.delete(listener)) },
     pause: async (ms, signal) => {
       made.waits.push(ms)
@@ -147,6 +156,56 @@ describe('a file on its way', () => {
     }
   })
 
+  test('goes on from what the Runtime says it has, when that is something else than the page thought', async () => {
+    const it = runtime()
+    let isLost = false
+    // the Runtime went back to a backup, and the last piece is not there any more
+    it.before = ({ id, from }) => {
+      if (id === 'files.go_on' && from! > 0 && !isLost) isLost = it.there.get('file-1')!.pieces.pop() !== undefined
+      return null
+    }
+    const file = pdf(MB)
+    it.files.add(file, LIMITS)
+    await ended(it.files)
+    expect([isLost, one(it.files)]).toMatchObject([true, { state: 'ready', sent: MB }])
+    expect(await whole(it.there.get('file-1')!.pieces)).toBe(await whole([new Uint8Array(await file.arrayBuffer())]))
+    expect(it.waits).toEqual([])
+  })
+
+  test('goes in smaller pieces on a slow line, and stays as it is between slow and quick', async () => {
+    const sizes = async (pieceMs: number, size: number) => {
+      const it = runtime()
+      it.pieceMs = pieceMs
+      it.files.add(pdf(size), LIMITS)
+      await ended(it.files)
+      expect(one(it.files).state).toBe('ready')
+      return it.calls.filter(({ id }) => id === 'files.go_on').slice(0, -1).map((call) => call.size! / 1024)
+    }
+    expect(await sizes(1499, MB)).toEqual([256, 512])
+    for (const between of [1500, 6000]) expect(await sizes(between, MB)).toEqual([256, 256, 256])
+    expect(await sizes(6001, MB / 2)).toEqual([256, 128, 64, 32])
+  })
+
+  test('begins with its name, its size and what the computer says about its kind, when it says something', async () => {
+    const it = runtime()
+    it.files.add(pdf(100), LIMITS)
+    it.files.add(new File([PDF], 'scan'), LIMITS)
+    await ended(it.files)
+    expect(it.asked).toEqual([{ name: 'invoice.pdf', size: 100, type: 'application/pdf' }, { name: 'scan', size: PDF.length }])
+  })
+
+  test('that the computer cannot read any more in the middle says so, and does not go on', async () => {
+    const it = runtime()
+    const file = pdf(2 * MB)
+    let isMoved = false
+    it.files.add(Object.assign(file, { slice: (from: number, to: number) => (isMoved ? { arrayBuffer: () => Promise.reject(new DOMException('gone', 'NotReadableError')) } : File.prototype.slice.call(file, from, to)) }), LIMITS)
+    await until(() => it.calls.some(({ id }) => id === 'files.go_on'))
+    isMoved = true
+    await ended(it.files)
+    expect(one(it.files)).toMatchObject({ state: 'refused', problem: 'unreadable' })
+    expect(it.waits).toEqual([])
+  })
+
   test('waits while the line or the session is gone, and goes on when it is back or somebody says so', async () => {
     for (const state of [{ awaySince: 1, signedOut: false }, { awaySince: null, signedOut: true }]) {
       const it = runtime()
@@ -201,7 +260,7 @@ describe('a file on its way', () => {
   test('is refused by the Runtime, with the reason that it gives', async () => {
     const cases: Array<[Error, string, string | null]> = [
       [no(429, 'too_many', 'too_many_files'), 'too_many', 'r-7'], [no(400, 'bad_request', 'file_name'), 'name', 'r-7'], [no(403, 'forbidden'), 'may_not', 'r-7'],
-      [no(404, 'not_found'), 'may_not', 'r-7'], [no(400, 'bad_request'), 'other', 'r-7'], [no(500, 'internal'), 'other', 'r-7'],
+      [no(404, 'not_found'), 'may_not', 'r-7'], [no(400, 'bad_request'), 'other', 'r-7'], [no(400, 'bad_request', 'of_a_newer_runtime'), 'other', 'r-7'], [no(500, 'internal'), 'other', 'r-7'],
     ]
     for (const [error, problem, requestId] of cases) {
       const it = runtime()
@@ -235,6 +294,8 @@ describe('a file on its way', () => {
     await ended(it.files)
     expect(states.filter((state, index) => state !== states[index - 1])).toEqual(['waits', 'sends', 'looks', 'refused'])
     expect(one(it.files)).toMatchObject({ problem: 'virus' })
+    // it asks at once, and then every two seconds
+    expect(it.waits).toEqual([2000, 2000])
     // by its content it is another kind than the page thought
     const other = runtime()
     other.finds = () => ({ state: 'ready', type: 'text/plain' })
@@ -273,6 +334,20 @@ describe('many files', () => {
     expect([...it.files.get().values()].every(({ state }) => state === 'ready')).toBe(true)
   })
 
+  test('the next one begins as soon as one only waits for a look, and not when that is over', async () => {
+    const it = runtime()
+    let letOn = (): void => {}
+    it.holds = { 'files.go_on': new Promise<void>((resolve) => (letOn = resolve)), 'files.get': new Promise(() => {}) }
+    it.finds = () => ({ state: 'waiting' })
+    for (let number = 1; number <= 4; number++) it.files.add(pdf(100, `${number}.pdf`), LIMITS)
+    await until(() => it.calls.filter(({ id }) => id === 'files.go_on').length === 3)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(it.there.size).toBe(3)
+    letOn()
+    await until(() => it.there.size === 4)
+    it.files.removeAll()
+  })
+
   test('one that is taken out goes from the Runtime too, wherever it was, and the next one begins', async () => {
     const it = runtime()
     const keys = [1, 2, 3, 4].map((number) => it.files.add(pdf(3 * MB, `${number}.pdf`), LIMITS))
@@ -280,6 +355,8 @@ describe('many files', () => {
     it.files.remove(keys[0]!)
     await ended(it.files)
     expect([...it.files.get().keys()]).toEqual(keys.slice(1))
+    // two presses at once
+    it.files.remove(keys[0]!)
     await until(() => it.dropped.length > 0)
     expect(it.dropped).toEqual(['file-1'])
     // while the Runtime makes its place

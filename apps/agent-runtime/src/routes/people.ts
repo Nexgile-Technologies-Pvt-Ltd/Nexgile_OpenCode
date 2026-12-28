@@ -5,7 +5,7 @@
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { findPeople, getPerson, getPersonInArea, giveRole, listAreaPeople, rolesOf, takeEveryRole, takeRole } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
-import type { Caller } from '../http/caller.ts'
+import type { Caller, PersonCaller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, RoleName, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
@@ -14,8 +14,12 @@ import type { Runtime } from '../runtime.ts'
 const PAGE = 500
 
 /** The person of a route that only people may call. */
-export function personOf(caller: Caller): { kind: 'person'; id: string } {
+export function assertPerson(caller: Caller): asserts caller is PersonCaller {
   if (caller.kind !== 'person') throw new HttpError('forbidden', 'Only a person who is signed in may do this, and no access key.')
+}
+
+export function personOf(caller: Caller): { kind: 'person'; id: string } {
+  assertPerson(caller)
   return { kind: 'person', id: caller.id }
 }
 

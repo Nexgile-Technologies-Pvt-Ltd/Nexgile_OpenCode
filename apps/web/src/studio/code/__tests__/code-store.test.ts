@@ -7,6 +7,7 @@ import { reasonOf } from '../../../shell/errors'
 import { createWebPlatformClient } from '../../../shell/platform'
 import { CodeStore, textNow, textOf } from '../code-store'
 import { groupsOf } from '../file-groups'
+import { lockedOf } from '../../studio-errors'
 import type { DraftKeeper, KeptDraft } from '../kept-drafts'
 
 const AT = '2026-12-25T09:00:00.000Z'
@@ -107,6 +108,20 @@ describe('saving', () => {
     expect(now().newer).toBeNull()
     expect(await store.save('')).toBe(false)
     expect(saves).toHaveLength(1)
+  })
+
+  test('what a lock refused can be saved somewhere else: the same changes, as they are now, and nothing is sent for it', async () => {
+    const lock = { id: IDS.beta, path: '', reason: 'The audit', by: null, at: AT, version: 1, until: null, ended: null }
+    const { store, saves, now } = setUp({ save: () => errorAnswer(409, 'conflict', { reason: 'locked', lock, files: [REFUND], total: 1 }) })
+    store.change(REFUND, 'id: refund\ntitle: Refund 2\n')
+    store.change(HEAD, null)
+    expect(await store.save('Two things', { named: true })).toBe(false)
+    expect(lockedOf(now().refused)?.lock.reason).toBe('The audit')
+    store.change('policies/new.cedar', 'forbid (principal, action, resource);\n')
+    expect(store.toSave('Two things')).toEqual({
+      ...saves[0]!.body, named: undefined, files: [...saves[0]!.body.files!, { path: 'policies/new.cedar', content: 'forbid (principal, action, resource);\n' }],
+    } as StudioSave)
+    expect([saves.length, now().changes.size, now().base.version]).toEqual([1, 3, 1])
   })
 
   test('two presses are one save, and a press after a lost answer is the same one again', async () => {

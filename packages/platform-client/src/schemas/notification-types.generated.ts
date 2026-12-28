@@ -89,6 +89,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'specs.question_set.sent', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.question_set.sent.title' },
   { type: 'specs.question_set.reminder', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.question_set.reminder.title' },
   { type: 'specs.question_set.done', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.question_set.done.title' },
+  { type: 'specs.skill_proposal.for_you', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.skill_proposal.for_you.title' },
   { type: 'specs.source_questions.reminder', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.source_questions.reminder.title' },
   { type: 'specs.controls.went_back', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.controls.went_back.title' },
   { type: 'specs.change_request.waiting', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.change_request.waiting.title' },
@@ -140,5 +141,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'studio.release.waits', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.studio.release.waits.title' },
   { type: 'studio.release.decided', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.studio.release.decided.title' },
   { type: 'studio.access.let_in', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.studio.access.let_in.title' },
+  { type: 'studio.lock.asked', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.studio.lock.asked.title' },
+  { type: 'studio.lock.ended', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.studio.lock.ended.title' },
   { type: 'studio.agents.nobody', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.studio.agents.nobody.title' },
 ]

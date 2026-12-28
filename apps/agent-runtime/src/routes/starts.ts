@@ -1,8 +1,10 @@
 /** Starting a run (RTM-7): by a person, by a program with an access key, and by an event of another system. docs/agents/starts.md is the page. */
+import { APPS } from '@nexgile/agent-connectors/all'
+import { startIn } from '@nexgile/agent-connectors/calls'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type FileBeside, type FileRefused, MOST_AS_BASE64, MOST_OF_A_FILE, MOST_WITH_A_START, USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
-import { sha256 } from '@nexgile/agent-runtime/store'
+import { listConnections, sha256 } from '@nexgile/agent-runtime/store'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
 import { MAX_BODY } from '../http/body.ts'
@@ -11,6 +13,8 @@ import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
 import { boundaryOf, type FormPart, partsOfForm } from '../http/multipart.ts'
 import { route, type RouteContext } from '../http/routes.ts'
+import { hasFeature } from '../features.ts'
+import type { Runtime } from '../runtime.ts'
 import { errorWords } from '../log.ts'
 import { MAY_START, rolesOf, seesAllRuns } from '../runs/may-see.ts'
 import { workflowTitles } from '../runs/workflow-titles.ts'
@@ -28,6 +32,7 @@ const CODES: Record<StartRefusal, HttpErrorCode> = {
   no_case_key: 'bad_request',
   case_key_hidden: 'bad_request',
   content_refused: 'bad_request',
+  header_wrong: 'bad_request',
   no_json: 'bad_request',
   other_input: 'conflict',
   busy: 'unavailable',
@@ -79,10 +84,10 @@ async function startRun({ runtime, request, caller, area, params }: StartContext
   if (inMyName && caller.kind !== 'person') throw new HttpError('bad_request', 'An access key has no rights of a person. Leave out "inMyName".')
   const openTo = openFor(caller, area)
   if (openTo && trial) throw new HttpError('forbidden', `A trial needs the role ${MAY_START.join(' or ')} in this area.`)
-  const at = trial && runtime.recording?.tape.timeOf({ workflow: params.workflow, input: input as JsonObject })
+  const at = trial && (await runtime.recording?.tape.timeOf(area, { workflow: params.workflow, input: input as JsonObject }))
   if (at) runtime.recording?.clock?.goOnTo(at)
   const result = await runtime.starts.start({
-    areaId: area, workflow: params.workflow, package: name, trigger, input, idempotencyKey: idempotencyKey(request),
+    areaId: area, workflow: params.workflow, package: name, trigger, input, idempotencyKey: idempotencyKey(request), headers: request.headers,
     by: { kind: caller.kind === 'person' ? 'person' : 'api', id: caller.id }, inTheirName: inMyName || openTo !== null, isTrial: trial,
     ...(openTo && { openTo }), seesOnlyOwn: !seesAllRuns(caller, area), ...(filesBeside && filesBeside.length > 0 && { filesBeside }),
   })
@@ -155,7 +160,7 @@ const Start = z.object({
   workflowTitle: z.string().nullable(),
   name: z.string(),
   title: z.string().nullable(),
-  kind: z.enum(['manual', 'api', 'event', 'schedule']),
+  kind: z.enum(['manual', 'api', 'event', 'app', 'schedule']),
   /** The roles whose people may use it beside the operators and the builders. */
   openTo: z.array(z.string()),
   /** The caller may use it: by hand as a person, through `runs.start` with an access key. */
@@ -168,6 +173,28 @@ const Start = z.object({
   event: z.object({ address: z.string(), proof: z.enum(['signature', 'access_key']), hasSecret: z.boolean() }).nullable(),
   /** `nextAt` is over while a stop holds the schedule. */
   schedule: z.object({ cron: z.string(), timeZone: z.string(), isNeverLate: z.boolean(), nextAt: Time.nullable(), lastAt: Time.nullable() }).nullable(),
+  /** What it waits for in a ready connection of the area. */
+  app: z.object({
+    connection: z.string(),
+    /** The system by its id in the catalogue, and its name for people. */
+    app: z.string(),
+    system: z.string(),
+    start: z.string(),
+    version: z.string(),
+    /** What has to happen, in the words of the catalogue. Null: this version of the Runtime does not know it. */
+    what: z.object({ en: z.string(), de: z.string() }).nullable(),
+    /** The system is asked this often for what is new, also when it tells it by itself. */
+    everySeconds: z.int(),
+    /** What happened before starts nothing. */
+    since: Time.nullable(),
+    /** The last answer of the system, and the last event that it sent by itself. */
+    askedAt: Time.nullable(),
+    eventAt: Time.nullable(),
+    /** Why nobody can ask now. */
+    problem: z.object({ code: z.string(), message: z.string() }).nullable(),
+    /** Where the system can send what happens, so that a run begins at once. `page`: where somebody writes it down over there. Null: the system sends none, or this area does not allow it. Only for operators, builders and administrators. */
+    events: z.object({ address: z.string(), page: z.string(), hasSecret: z.boolean() }).nullable(),
+  }).nullable(),
 })
 
 const Form = z.object({
@@ -190,6 +217,23 @@ const Form = z.object({
   files: z.object({ most: z.int(), lookedBy: z.string().nullable() }).nullable(),
 })
 
+/** What a start waits for, in words for people and with the address for its events. */
+async function appsToSee(runtime: Runtime, area: string, starts: readonly StartToSee[]) {
+  const rows = starts.some(({ app }) => app) ? await runtime.store.inArea(area, (tx) => listConnections(tx), 'starts.connections') : []
+  const { origin, path } = runtime.settings.address
+  return ({ everyMs, ...app }: NonNullable<StartToSee['app']>) => {
+    const system = Object.hasOwn(APPS, app.app) ? APPS[app.app]! : null
+    const start = system && startIn(system, app)
+    const row = rows.find(({ name, kind }) => name === app.connection && kind === 'app')
+    const hasSecret = row ? runtime.appEvents.hasSecret(area, row) : null
+    const events = start?.event && hasSecret !== null ? { address: `${origin}${path}/api/v1/connection-events/${area}.${app.connection}`, page: start.event.page, hasSecret } : null
+    return { ...app, system: system?.name ?? app.app, what: start?.title ?? null, everySeconds: Math.round(everyMs / 1000), events }
+  }
+}
+
+/** `finance.to-do`: the area, and the name of its connection. */
+const CONNECTION_ADDRESS = /^([a-z0-9-]{1,63})\.([a-z][a-z0-9-]{0,62})$/
+
 export const startRoutes = [
   route({
     id: 'starts.list',
@@ -205,9 +249,10 @@ export const startRoutes = [
       const isForYou = ({ kind, openTo }: StartToSee): boolean => (caller.kind === 'person' ? kind === 'manual' && (mayStart || openTo.some((role) => roles.has(role))) : kind === 'api' && mayStart)
       const starts = (await listStarts(runtime.store, area)).filter((start) => seesAll || isForYou(start))
       const titleOf = await workflowTitles(runtime, area)
+      const appOf = await appsToSee(runtime, area, starts)
       return {
-        starts: starts.map(({ proof, line, ...start }) => ({
-          ...start, workflowTitle: titleOf(start.package, start.workflow), isForYou: isForYou({ proof, line, ...start }), line: seesAll ? line : null, event: proof && { address: `${origin}${path}/api/v1/events/${area}.${start.id}`, proof, hasSecret: proof === 'access_key' || runtime.eventDoor.hasSecret(area, start.id) },
+        starts: starts.map(({ proof, line, app, ...start }) => ({
+          ...start, workflowTitle: titleOf(start.package, start.workflow), isForYou: isForYou({ proof, line, app, ...start }), line: seesAll ? line : null, app: app && appOf(app), event: proof && { address: `${origin}${path}/api/v1/events/${area}.${start.id}`, proof, hasSecret: proof === 'access_key' || runtime.eventDoor.hasSecret(area, start.id) },
         })),
       }
     },
@@ -314,7 +359,7 @@ export const startRoutes = [
       const proof: EventFromSender['proof'] = key
         ? { kind: 'access_key', keyId: key.id, eventId: id }
         : { kind: 'signature', id: id ?? '', timestamp: headers.get('webhook-timestamp') ?? '', signature: headers.get('webhook-signature') ?? '' }
-      const result = await runtime.eventDoor.take({ areaId, trigger, body, proof }).catch((err: unknown) => {
+      const result = await runtime.eventDoor.take({ areaId, trigger, body, headers, proof }).catch((err: unknown) => {
         if (err instanceof SecretUnreadable) throw new HttpError('unavailable', 'The signature cannot be checked at the moment. Send the event again.', { headers: { 'retry-after': '30' } })
         throw err
       })
@@ -322,6 +367,31 @@ export const startRoutes = [
       if (result.kind === 'refused') throw refusedStart(result)
       const { runId, isNew } = result
       return Response.json(Started.parse({ runId, isNew }), { status: 202 })
+    },
+  }),
+  route({
+    id: 'events.take_of_connection',
+    method: 'POST',
+    path: '/api/v1/connection-events/:address',
+    who: { kind: 'anyone', why: 'the system signs the event with a secret of the connection, and that is checked before anything in it is read' },
+    summary: 'Takes what a ready connection tells by itself, and starts the workflows that wait for it. One address for each connection: the area and its name. An event that no workflow waits for is taken and forgotten. The same event again gives the same run.',
+    params: z.object({ address: z.string() }),
+    anyText: 'an address that cannot be saved is one that nobody has, and a stranger hears the same about it as about every other',
+    file: { type: 'application/json', max: MAX_BODY },
+    answer: z.object({ /** How many runs there are for it. */ runs: z.int() }),
+    errors: ['not_signed_in', 'unavailable'],
+    async handle({ runtime, request: { headers }, params, file: body }) {
+      const [, area, connection] = CONNECTION_ADDRESS.exec(params.address) ?? []
+      if (area === undefined || connection === undefined || !hasFeature(runtime.settings, area, 'connections')) throw notProven()
+      const later = () => new HttpError('unavailable', 'This event cannot be taken at the moment. Send it again.', { headers: { 'retry-after': '30' } })
+      const result = await runtime.appEventDoor.take({ areaId: area, connection, body, headerOf: (name) => headers.get(name) }).catch((err: unknown) => {
+        if (err instanceof SecretUnreadable) throw later()
+        throw err
+      })
+      if (result.kind === 'not_proven') throw notProven()
+      if (result.kind === 'not_json') throw new HttpError('bad_request', 'The body of the event is not JSON in UTF-8.')
+      if (result.kind === 'later') throw later()
+      return { runs: result.runs.length }
     },
   }),
   route({

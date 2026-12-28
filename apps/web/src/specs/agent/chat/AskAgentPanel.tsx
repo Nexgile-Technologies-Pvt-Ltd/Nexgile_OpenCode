@@ -70,7 +70,7 @@ import type { SpecDocumentContext } from '../../editor/registries'
 import { HeldTexts } from '../../restricted/HeldTexts'
 import { AgentChangesBox } from './AgentChangesBox'
 import { AnswerMarkdown } from './AnswerMarkdown'
-import { AnswerProgress, useAnswerProgressWords, type ChatProgress } from './AnswerProgress'
+import { AnswerCost, AnswerProgress, useAnswerProgressWords, type ChatProgress } from './AnswerProgress'
 import { AnswerWaiting } from './AnswerWaiting'
 import { sentencesOf, visibleAnswerText, type ChatPlace } from './answer'
 import { moveToHeading } from './cited-heading'
@@ -108,6 +108,7 @@ import { ModelPicker } from './ModelPicker'
 export const CHAT_PANEL_ID = 'agent-chat'
 
 const NO_ANSWER_STEPS = {}
+const NO_HELPER_NOTES = {}
 
 export interface AskAgentViewProps {
   state: ChatState
@@ -420,6 +421,15 @@ const SIDE_KEYS = { below: 'specs.tests.rules.side.below', at: 'specs.tests.rule
 /** TST-2: the Draft test cases a proposal holds: each title, the criteria or the rules it checks, and its preconditions and steps. */
 function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, { kind: 'test_cases' }> }) {
   const { t } = useTranslation()
+  const itemKey = proposal.item?.key ?? ''
+  /** What the case checks, in a few words: the criteria, the rules of a feature, or how many lines of a work item (WRK-3). */
+  const checks = (c: (typeof proposal.cases)[number]) => {
+    const ids = c.criteria.length > 0
+      ? [...c.criteria]
+      : (c.rules ?? []).map((r) => `${r.ref ?? t('specs.agent.chat.proposal.testCaseRule')}${r.limit && r.side ? ` (${t(SIDE_KEYS[r.side], { limit: r.limit })})` : ''}`)
+    if (c.lines?.length) ids.push(t('specs.agent.chat.proposal.testCaseLines', { count: c.lines.length, key: itemKey }))
+    return ids.length > 0 ? t('specs.agent.chat.proposal.testCaseCriteria', { ids: ids.join(', ') }) : t('specs.agent.chat.proposal.testCaseNoCriteria')
+  }
   return (
     <ol className="flex min-w-0 flex-col gap-1 pl-4 text-label-sm" style={{ listStyleType: 'decimal' }} data-proposal-cases="">
       {proposal.cases.map((c, i) => (
@@ -428,13 +438,7 @@ function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, 
             <summary className="min-h-6 cursor-pointer py-0.5 break-words">
               <span className="font-medium">{c.title}</span>{' '}
               <span className="text-foreground/70" data-proposal-case-criteria="">
-                {c.criteria.length > 0
-                  ? t('specs.agent.chat.proposal.testCaseCriteria', { ids: c.criteria.join(', ') })
-                  : c.rules?.length
-                    ? t('specs.agent.chat.proposal.testCaseCriteria', {
-                        ids: c.rules.map((r) => `${r.ref ?? t('specs.agent.chat.proposal.testCaseRule')}${r.limit && r.side ? ` (${t(SIDE_KEYS[r.side], { limit: r.limit })})` : ''}`).join(', '),
-                      })
-                    : t('specs.agent.chat.proposal.testCaseNoCriteria')}
+                {checks(c)}
               </span>
             </summary>
             {c.rules && c.rules.length > 0 && (
@@ -445,6 +449,11 @@ function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, 
                     {r.text}
                   </li>
                 ))}
+              </ul>
+            )}
+            {c.lines && c.lines.length > 0 && (
+              <ul className="mt-1 flex flex-col gap-0.5" aria-label={t('specs.agent.chat.proposal.testCaseLinesOf', { key: itemKey })} data-proposal-case-lines={c.lines.length}>
+                {c.lines.map((line) => <li key={line} className="break-words border-l-2 border-border pl-2" dir="auto">{line}</li>)}
               </ul>
             )}
             {c.description && <p className="mt-1 whitespace-pre-wrap break-words">{c.description}</p>}
@@ -816,7 +825,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
   const text = visibleAnswerText(message.text, streaming)
   const gettingCode = streaming && isGettingCode(message)
   // what the agent did already stays in sight, whatever it waits for now
-  const hasProgress = !gettingCode || message.todo != null || (message.stepCount ?? 0) > 0
+  const hasProgress = !gettingCode || message.todo != null || (message.stepCount ?? 0) > 0 || (message.helpers?.length ?? 0) > 0
   const together = createdTogether(message)
   const createAll = together.length > 0 && props.onApplyAll && (
     <PrimaryButton className="h-7 self-start px-2 text-label-sm" disabled={props.state.busy} onClick={() => props.onApplyAll?.(message.id, together)} data-proposals-create-all="">
@@ -879,6 +888,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           {t('specs.agent.chat.model.answeredWith', { model: message.model })}
         </p>
       )}
+      {props.progress && <AnswerCost message={message} locale={props.locale} />}
       {!streaming && message.skills && message.skills.length > 0 && (
         <p className="text-label-sm text-foreground/70" data-answer-skills="">
           {t('specs.agent.chat.skills.used', { count: message.skills.length, titles: skillTitles(message.skills, (title) => t('specs.agent.chat.skills.deleted', { title })).join(', ') })}
@@ -1652,7 +1662,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   // LIV-2: what an answer does while it is written, on the new screens
   const newScreens = useNewScreens()
   const progress: ChatProgress | undefined = newScreens
-    ? { steps: state.steps ?? NO_ANSWER_STEPS, onRead: store.readSteps, onGoOn: (request) => void store.ask(request), connectingAgain: state.connectingAgain === true }
+    ? { steps: state.steps ?? NO_ANSWER_STEPS, onRead: store.readSteps, helpers: { notes: state.helperNotes ?? NO_HELPER_NOTES, onRead: store.readHelper, onStop: store.stopHelper }, onGoOn: (request) => void store.ask(request), connectingAgain: state.connectingAgain === true }
     : undefined
   // RPO-5.1: which repositories the agent reads, read again when an answer starts, opens one or ends
   const code = useCodeRepositories(part ? null : (readiness ?? null), codeReadKey(state.messages), state.messages.some((m) => m.status === 'streaming'), newScreens)

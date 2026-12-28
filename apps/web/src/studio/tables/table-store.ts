@@ -8,7 +8,7 @@
  *
  * What is not saved is kept in this browser, also when cells of it are not right yet (`code/kept-drafts.ts`).
  */
-import { createIdempotencyKey, type StudioSaveConflict } from '@nexgile/platform-client'
+import { createIdempotencyKey, type StudioSave, type StudioSaveConflict } from '@nexgile/platform-client'
 import { renameInRule } from '@nexgile/agent-spec/edit'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { columnsOf, draftOf, hasNewNames, joinDrafts, newNames, readDraft, sidesOf, type BothChanged, type TableColumn, type TableDraft } from '@nexgile/agent-spec/tables'
@@ -175,7 +175,7 @@ export class TableStore {
         }
         const next = withTable(base, table, sidesOf(base.rule, draft), newNames(base.rule, draft).rows)
         try {
-          await this.send(base, draft, next, message)
+          await this.send(base, draft, next, await this.bodyOf(base, draft, next, message))
           return true
         } catch (error) {
           const reason = reasonOf(error)
@@ -195,12 +195,22 @@ export class TableStore {
     }
   }
 
-  private async send(base: TableVersion, sent: TableDraft, { rule, text }: RuleFile, message: string): Promise<void> {
+  /** What a save sends, to save it somewhere else. Null: the table is not right yet. */
+  async toSave(message: string): Promise<StudioSave | null> {
+    const { base, draft, both } = this.snapshot
+    const table = both.length === 0 ? readDraft(base.rule, draft, { work: 0 }).table : null
+    return table && this.bodyOf(base, draft, withTable(base, table, sidesOf(base.rule, draft), newNames(base.rule, draft).rows), message)
+  }
+
+  private async bodyOf(base: TableVersion, sent: TableDraft, { rule, text }: RuleFile, message: string): Promise<StudioSave> {
     // Steps and tests that name a column or a row by the name it had
     const names = newNames(base.rule, sent)
     const others = !hasNewNames(names) ? [] : [...await renameInRule(await this.read(base.version), rule.id, names)]
     const files = [{ path: pathOfRule(rule.id), content: text }, ...others.flatMap(([path, { after }]) => (after === null ? [] : [{ path, content: after }]))]
-    const body = { base: base.version, message, ...(message !== '' && { named: true }), files, deleted: [] }
+    return { base: base.version, message, ...(message !== '' && { named: true }), files, deleted: [] }
+  }
+
+  private async send(base: TableVersion, sent: TableDraft, { rule, text }: RuleFile, body: StudioSave): Promise<void> {
     const written = JSON.stringify(body)
     if (this.last.body !== written) this.last = { body: written, key: createIdempotencyKey() }
     const params = { orgId: this.deps.orgId, projectId: this.deps.projectId }

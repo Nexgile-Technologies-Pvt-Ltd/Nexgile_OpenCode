@@ -16,7 +16,7 @@ import { DocumentMenuContext, menuGroups, useDocumentMenuEntries, type DocumentM
 import { actionsAt, useSpecDocumentActions, type SpecDocumentAction, type SpecDocumentContext } from './registries'
 import { reportEditorProblem } from './report'
 
-export type DocumentBar = Pick<PageBarProps, 'title' | 'state' | 'fact'>
+export type DocumentBar = Pick<PageBarProps, 'title' | 'state' | 'fact' | 'actions'>
 
 /** How long an answer that is no failure stands there. */
 const SAID_MS = 5_000
@@ -58,7 +58,8 @@ export function DocumentPageBar({ bar, ctx = null, people }: { bar: DocumentBar;
     }
   }
   const at = (place: 'bar' | 'menu' | 'slash') => (ctx ? actionsAt(registered, place, ctx, report) : [])
-  const buttons = at('bar').sort((a, b) => (a.order ?? 100) - (b.order ?? 100)).map((action) => press(action))
+  // what the page itself has there (Connections) comes first
+  const buttons = [...(bar.actions ?? []), ...at('bar').sort((a, b) => (a.order ?? 100) - (b.order ?? 100)).map((action) => press(action))].filter((one) => one)
   const entries: DocumentMenuEntry[] = [
     ...given.map((entry): DocumentMenuEntry => (entry.href !== undefined ? entry : { ...entry, busy: entry.busy || running.has(entry.id), onSelect: (from) => void run(entry.id, entry.label, () => entry.onSelect(from)) })),
     ...at('menu').map((action) => ({ ...press(action, action.menuKey), group: action.group ?? 'work' })),

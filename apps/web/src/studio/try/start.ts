@@ -41,6 +41,8 @@ export interface TryArea {
   models: StudioRuntime['areas'][number]['models']
   /** In our test Runtime, with made-up business systems. */
   isOurs: boolean
+  /** A field for a file takes one (FIL-1). */
+  takesFiles: boolean
 }
 /** Why nobody can try something in a Runtime now. */
 export type NotReady = Exclude<StudioRuntime['state'], 'connected'> | 'takes_no_tries' | 'no_test_area' | 'ours_is_away'
@@ -64,7 +66,7 @@ function placesOf(runtimes: readonly (StudioRuntime | StudioTestRuntime)[], isOu
     const areas = runtime.areas.filter(({ isTest }) => isTest)
     const why: NotReady | null = runtime.state !== 'connected' ? runtime.state : !runtime.takes.includes('try') ? 'takes_no_tries' : areas.length === 0 ? 'no_test_area' : null
     if (why) notReady.push({ runtime, why })
-    else ready.push(...areas.map(({ id, models }): TryArea => ({ runtimeId: runtime.id, runtime: runtime.name, area: id, models, isOurs })))
+    else ready.push(...areas.map(({ id, models, files }): TryArea => ({ runtimeId: runtime.id, runtime: runtime.name, area: id, models, isOurs, takesFiles: files })))
   }
   return { ready, notReady }
 }

@@ -14,6 +14,9 @@
  * POST   /:runId/areas/:areaId/split       specs.recovery.splitArea    specs.document.edit
  * POST   /:runId/areas/:areaId/merge       specs.recovery.mergeAreas   specs.document.edit
  *
+ * OLD-3: the rules of the documents are checked against the code as a part of the run (`specs-rule-verdicts.ts`), and a run of the
+ * kind `check` checks the rules that are there already.
+ *
  * A project has one run at a time that has not ended. The plan has every file of the connected repositories that counts
  * as code (`specs.designDocs.coverage`) in exactly one area, or leaves it out with a reason. Refusals are 409 `conflict`
  * with `details.reason`, one of `RECOVERY_REFUSALS`; an area that somebody else changed since is 409 `version_conflict`.
@@ -22,6 +25,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { CODE_COVERAGE_ERRORS, COVERAGE_LEFT_OUT_REASONS } from './specs-design-docs.ts'
+import { RuleVerdictCounts } from './specs-rule-verdicts.ts'
 
 export const RECOVERY_LIMITS = {
   /** Files of one area: what a run plans with, and what a person may choose. */
@@ -112,6 +116,8 @@ export const RECOVERY_REFUSALS = [
   'recovery_no_budget',
   /** Every area is left out, or the plan has none. */
   'recovery_no_areas',
+  /** Of a run of the kind `check`: every rule with a line of code is checked already, as it is and with its code of now. */
+  'recovery_no_rules',
   /** What the run has spent is as much as its budget. */
   'recovery_budget_spent',
   /** The budget would be less than what the run spent already (`details.spentUsd`). */
@@ -131,7 +137,7 @@ export const RECOVERY_ERRORS = [...CODE_COVERAGE_ERRORS, 'internal'] as const
 export type RecoveryError = (typeof RECOVERY_ERRORS)[number]
 
 /** What the change of a run was, in the activity and the audit log. */
-export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_split', 'areas_merged'] as const
+export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_split', 'areas_merged', 'rule_decided'] as const
 export type RecoveryChange = (typeof RECOVERY_CHANGES)[number]
 
 const Count = z.number().int().min(0)
@@ -223,7 +229,7 @@ export type RecoveryRepository = z.infer<typeof RecoveryRepository>
 export const RecoveryEstimate = z.strictObject({
   lowUsd: Usd,
   highUsd: Usd,
-  /** `measured`: from the cost of each file of the areas that are done (`areas` of them); `assumed`: before three are. */
+  /** `measured`: from the cost of each file of the areas that are done (`areas` of them); `assumed`: before three are. Of a run that only checks rules (OLD-3): from the cost of 20 rules or more. */
   basis: z.enum(['assumed', 'measured']),
   areas: Count,
 })
@@ -255,8 +261,16 @@ const ShownFeature = Feature.extend({ created: z.boolean() })
 export const RecoveryShownMerge = z.strictObject({ keep: ShownFeature, drop: ShownFeature, reason: z.string() })
 export type RecoveryShownMerge = z.infer<typeof RecoveryShownMerge>
 
+/** `write`: the agent writes the documents of the code, area by area, and their rules are checked; `check`: rules that are there already are checked (OLD-3). */
+export const RECOVERY_RUN_KINDS = ['write', 'check'] as const
+export type RecoveryRunKind = (typeof RECOVERY_RUN_KINDS)[number]
+
 const Head = {
   id: Id,
+  /** Absent: `write`. */
+  kind: z.enum(RECOVERY_RUN_KINDS).optional(),
+  /** OLD-3: its rules by what came of their check; absent while it has none. */
+  rules: RuleVerdictCounts.optional(),
   state: z.enum(RECOVERY_RUN_STATES),
   /** With `paused`. */
   pause: z.enum(RECOVERY_PAUSES).nullable(),
@@ -345,7 +359,10 @@ export type RecoveryDocuments = z.infer<typeof RecoveryDocuments>
 
 const Budget = z.number().min(RECOVERY_LIMITS.budgetMinUsd).max(RECOVERY_LIMITS.budgetMaxUsd).multipleOf(0.01)
 
+const CREATE_PLAN = ['filesPerArea', 'withCovered', 'withTests', 'withUnused', 'repositoryIds'] as const
 export const CreateRecoveryRunBody = z.strictObject({
+  /** `check`: reads the rules that no agent read as they are, with their code of now, and plans no areas. `write` when absent. */
+  kind: z.enum(RECOVERY_RUN_KINDS).optional(),
   filesPerArea: z.number().int().min(RECOVERY_LIMITS.filesPerAreaMin).max(RECOVERY_LIMITS.filesPerAreaMax).optional(),
   withCovered: z.boolean().optional(),
   withTests: z.boolean().optional(),
@@ -354,7 +371,7 @@ export const CreateRecoveryRunBody = z.strictObject({
   repositoryIds: z.array(Id).min(1).max(200).optional(),
   /** Only an admin of the project may give it (403 `forbidden`). */
   budgetUsd: Budget.optional(),
-})
+}).refine((b) => b.kind !== 'check' || CREATE_PLAN.every((key) => b[key] === undefined), { message: `a run that checks rules has no areas: it takes none of ${CREATE_PLAN.join(', ')}` })
 export type CreateRecoveryRunBody = z.infer<typeof CreateRecoveryRunBody>
 
 export const SetRecoveryBudgetBody = z.strictObject({ budgetUsd: Budget })

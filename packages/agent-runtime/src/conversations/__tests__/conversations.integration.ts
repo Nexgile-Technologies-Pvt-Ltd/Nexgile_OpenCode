@@ -302,6 +302,19 @@ describe('who may do what', () => {
   })
 })
 
+test('an answer that others read too hears nothing of what the person has read alone', async () => {
+  await t.activate()
+  const model = t.says([(request) => `Answer ${request.messages.length}`])
+  const alone = await t.begin('My salary?')
+  await t.answer(alone)
+  const forAll = await t.send(alone.conversation, 'And the price of the lamp?', { seenBy: 'everyone' })
+  expect(await t.answer(forAll)).toMatchObject({ state: 'answered' })
+  expect(heard(model.requests[1]!.messages as never)).toEqual(['user: And the price of the lamp?'])
+  // and what everybody has read, the person may be told again
+  await t.answer(await t.send(alone.conversation, 'Thank you'))
+  expect(heard(model.requests[2]!.messages as never)).toEqual(['user: My salary?', 'assistant: Answer 1', 'user: And the price of the lamp?', 'assistant: Answer 1', 'user: Thank you'])
+})
+
 describe('the release', () => {
   test('is the one with which the conversation began for so many days, and then the next answer says that a newer one answers', async () => {
     const old = await t.activate()
@@ -425,7 +438,7 @@ describe('without an answer', () => {
     await t.w.cancel(first.runId)
     expect((await t.answerNow(first)).state).toBe('stopped')
     expect(textOf(await t.answer(second))).toBe('Now I can.')
-    expect(heard(model.requests[0]!.messages as never)[1]).toBe('assistant: [There was no answer to this message.]')
+    expect(heard(model.requests[0]!.messages as never)[1]).toBe('assistant: [This answer was stopped here. What you had begun to do for it may have happened.]')
   })
 })
 
@@ -497,6 +510,23 @@ describe('its end', () => {
     expect(JSON.stringify(events)).not.toContain('Spekulatius')
   })
 
+  test('has with each message the headers that go on to a system, and none of them is left when it is deleted', async () => {
+    t.passesOn = ['x-acme-tenant']
+    await t.activate()
+    const [first, wrong] = [await t.begin('One', { headers: new Headers({ 'x-acme-tenant': 'Marmelade', 'x-other': 'no' }) }), new Headers({ 'x-acme-tenant': 'n\u00f6rth' })]
+    await t.answer(first)
+    const second = await t.send(first.conversation, 'Two')
+    await t.answer(second)
+    expect([(await t.w.row(first.runId)).passOn, (await t.w.row(second.runId)).passOn]).toEqual([{ 'x-acme-tenant': 'Marmelade' }, null])
+    expect([reasonOf(await t.talks.begin({ areaId: 'finance', person: MIA, package: 'refunds', agent: 'refunds', text: 'One', headers: wrong })), reasonOf(await t.talks.send({ areaId: 'finance', person: MIA, conversation: first.conversation, text: 'Three', headers: wrong }))]).toEqual(['header_wrong', 'header_wrong'])
+    t.policy = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, input: { ...DEFAULT_CONTENT_POLICY.places.input, email: 'hide' } } }
+    expect(reasonOf(await t.talks.send({ areaId: 'finance', person: MIA, conversation: first.conversation, text: 'Three', headers: new Headers({ 'x-acme-tenant': 'ada@acme.test' }) }))).toBe('header_wrong')
+    t.passesOn = []
+    expect(await t.talks.remove('finance', MIA.id, first.conversation)).toBe(true)
+    await t.w.engine.forget(first.runId)
+    expect(await placesWith('Marmelade')).toEqual([])
+  })
+
   test('deleted in the middle of an answer: it ends, and the messages that wait with it', async () => {
     await t.activate()
     t.says([() => new Promise<string>(() => {})])
@@ -505,6 +535,23 @@ describe('its end', () => {
     await t.w.until(async () => (await t.answerNow(first)).state === 'works')
     expect(await t.talks.remove('finance', MIA.id, first.conversation)).toBe(true)
     expect([(await t.w.row(first.runId)).state, (await t.w.row(second.runId)).state, await rowsOf('conversations', first.conversation)]).toEqual(['canceled', 'canceled', 0])
+  })
+
+  test('when the program stops in the middle of it, the words are gone all the same, no answer comes any more, and a later round takes the rest', async () => {
+    await t.activate()
+    const model = t.says([() => new Promise<string>(() => {})])
+    const first = await t.begin('One')
+    await t.w.until(() => model.requests.length === 1)
+    const broken = t.newProgram({ cancel: () => Promise.reject(new Error('The program stops here.')) })
+    await expect(broken.talks.remove('finance', MIA.id, first.conversation)).rejects.toThrow('stops here')
+    expect(await t.talks.get('finance', MIA.id, first.conversation)).toBeNull()
+    const { caseId } = await t.w.row(first.runId)
+    const scope = { areaId: 'finance', runId: first.runId, caseId, releaseDigest: 'any' }
+    // the run that goes on in the meantime has an answer
+    expect(await t.w.services.chats!.answer(scope, { conversation: first.conversation, turn: 1, first: first.runId, said: 'any' }, { answer: { text: 'Too late', sources: [] }, tokens: 1 })).toEqual({ conversation: first.conversation, turn: 1, answered: null })
+    expect(await t.w.sql`select octet_length(c.title) as title, octet_length(n.said) as said, n.body, n.answered from conversations c join conversation_turns n on n.conversation_id = c.id where c.id = ${first.conversation}`).toEqual([{ title: null, said: 0, body: '', answered: null }] as never)
+    expect(await t.talks.deleteOld('finance')).toBeGreaterThan(0)
+    expect([(await t.w.row(first.runId)).state, await rowsOf('conversations', first.conversation), await rowsOf('conversation_turns', first.conversation)]).toEqual(['canceled', 0, 0])
   })
 
   test('goes too when an operator deletes the data of its case', async () => {
@@ -553,6 +600,17 @@ describe('when the program stops', () => {
     expect(textOf(await t.answer(first))).toBe('After the stop.')
     expect((await t.answer(second)).state).toBe('answered')
     expect((await inArea('finance', (tx) => listTurns(tx, first.conversation, {}))).map(({ number, answered }) => [number, answered !== null])).toEqual([[1, true], [2, true]])
+  })
+
+  test('right after an answer was written, and the next one makes another: the first one counts', async () => {
+    await t.activate()
+    const first = await t.begin('One')
+    await t.answer(first)
+    const { caseId } = await t.w.row(first.runId)
+    const turn = { conversation: first.conversation, turn: 1, first: first.runId, said: 'any' }
+    const again = () => t.w.services.chats!.answer({ areaId: 'finance', runId: first.runId, caseId, releaseDigest: 'any' }, turn, { answer: { text: 'Another one', sources: [] }, tokens: 1 })
+    expect(await again()).toEqual(await again())
+    expect(textOf(await t.answerNow(first))).toBe('I am here.')
   })
 
   test('right after a message was taken, another program lets it begin', async () => {

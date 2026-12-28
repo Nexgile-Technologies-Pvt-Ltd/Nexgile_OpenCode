@@ -11,7 +11,7 @@ import { jsonSchemaOf, type JsonSchema } from '../../hints/json-schema.ts'
 import { PACKAGE_PARTS, partOfPath, readPart, type Json, type PartName, type StepPath } from '../../schema/index.ts'
 import { formAt, isComplete, isSettled, isWord, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField, type Input } from '../index.ts'
 
-const EXAMPLES = (['refund', 'everything', 'credit', 'complaints', 'judges'] as const).map(good)
+const EXAMPLES = (['refund', 'everything', 'credit', 'complaints', 'judges', 'offer', 'servers', 'tasks', 'notes'] as const).map(good)
 const refund = EXAMPLES[0]!
 const FLOW = 'workflows/refund.yaml'
 const ACTION = 'ontology/actions/book-refund.yaml'
@@ -73,7 +73,7 @@ function filled({ input, value, name }: FormField): Json | undefined {
 }
 
 /** What only two fields together make wrong, or a query that is no query: the check says it when both are there. */
-const BETWEEN = /is larger than the largest|longer than the deadline|"GET" sends no body|Write either "more"|begins with "select"|for_person|Only a read of documents|There is no "another-id" in "things"|the same one on both sides|every answer would be good/
+const BETWEEN = /is larger than the largest|longer than the deadline|"GET" sends no body|Write either "more"|begins with "select"|for_person|Only a read of documents|There is no "another-id" in "things"|Only a connection of the kind "app"|the same one on both sides|every answer would be good/
 
 describe('every field of the format', () => {
   const shown = new Map(EXAMPLES.map((files) => [files, [...files.keys()].filter((file) => !file.endsWith('.cedar')).map((file) => ({ file, fields: whole(files, file) }))]))
@@ -224,11 +224,12 @@ describe('a field that would say nothing', () => {
     expect(idle('tests/x.yaml', 'id: x\n')).toEqual([])
     expect(idle('tests/x.yaml', 'id: x\nrule: may-close\n')).toEqual(['action', 'agent', 'workflow'])
     const field = (rest: string) => idle('ontology/objects/x.yaml', `id: x\nfields:\n  a: { type: string${rest} }\n`, ['fields', 'a'])
-    expect(field('')).toEqual(['currency', 'currency_field', 'max_bytes', 'maximum', 'minimum', 'sent_as', 'types'])
-    expect(field(', format: decimal')).toEqual(['max_bytes', 'types'])
-    expect(field(', format: decimal, currency: EUR')).toEqual(['currency_field', 'max_bytes', 'types'])
-    expect(field(', format: decimal, currency_field: b')).toEqual(['currency', 'max_bytes', 'types'])
-    expect(field(', format: file')).toEqual(['currency', 'currency_field', 'maximum', 'minimum', 'sent_as'])
+    expect(field('')).toEqual(['currency', 'currency_field', 'database', 'max_bytes', 'maximum', 'minimum', 'sent_as', 'types'])
+    expect(field(', format: decimal')).toEqual(['database', 'max_bytes', 'types'])
+    expect(field(', format: decimal, currency: EUR')).toEqual(['currency_field', 'database', 'max_bytes', 'types'])
+    expect(field(', format: decimal, currency_field: b')).toEqual(['currency', 'database', 'max_bytes', 'types'])
+    expect(field(', format: file')).toEqual(['currency', 'currency_field', 'database', 'maximum', 'minimum', 'sent_as'])
+    expect(field(', format: sql')).not.toContain('database')
   })
   test('and one that is written all the same stays to be seen', () => {
     expect(idle('workflows/x.yaml', 'id: x\nsteps:\n  - { id: a, kind: wait, for: 2d, key: "${input.a}" }\n', ['steps', 0])).toEqual(['deadline', 'event', 'output', 'until'])
@@ -341,9 +342,38 @@ describe('what goes into a step', () => {
   })
 })
 
+describe('a file that a person gives in a test', () => {
+  const AGENT = 'agents/letter-reader.yaml'
+  const FILE = '{ type: string, format: file, types: [application/pdf, image/*] }'
+  /** The example with a file and a list of files in the input of its agent and of its workflow, and a question that asks for one. */
+  const files = new Map([...refund]
+    .map(([path, file]) => [path, path === AGENT ? bytes(new TextDecoder().decode(file).replace(/\ninput:[\s\S]*?\n(?=\S)/, `\ninput:\n  type: object\n  properties: { letter: ${FILE}, photos: { type: array, maxItems: 3, items: ${FILE} }, note: { type: string } }\n  required: [letter]\n`)) : file] as const))
+    .set('tests/a-letter.yaml', bytes('id: a-letter\ntitle: A letter\nagent: letter-reader\ninput: { letter: { name: letter.pdf, text: Broken. }, photos: [{ name: a.jpg }] }\nexpect: { state: done }\n'))
+    .set('workflows/with-proof.yaml', bytes(`id: with-proof\ntitle: With proof\ninput: { type: object, properties: { letter: ${FILE} } }\nsteps:\n  - { id: ask, title: Ask, kind: ask, who: role:finance-lead, question: Paid?, form: [{ id: proof, label: The proof, kind: file, types: [application/pdf], required: true }, { id: note, label: Note, kind: text }], escalate: { after: 1d, then: { fail: true } } }\n  - { id: read, title: Read, kind: agent, agent: letter-reader, with: { letter: "\${steps.ask.output.proof}" } }\n`))
+    .set('tests/proof.yaml', bytes('id: proof\ntitle: Proof\nworkflow: with-proof\ninput: {}\nanswers:\n  - { step: ask, by: role:finance-lead, value: { proof: { name: proof.pdf } } }\nexpect: { state: done }\n'))
+  const inputAt = (file: string, path: StepPath) => { const { input, isRequired, isGroup: _, ...rest } = fieldAt(files, file, path) as FormField & { isGroup?: boolean }; return { input, isRequired, value: rest.value } }
+
+  test('has a field of its own in the input, alone and in a list, with the kinds that fit', () => {
+    const types = ['application/pdf', 'image/*']
+    expect(inputAt('tests/a-letter.yaml', ['input', 'letter'])).toEqual({ input: { kind: 'file', isMany: false, types }, isRequired: true, value: { name: 'letter.pdf', text: 'Broken.' } })
+    expect(inputAt('tests/a-letter.yaml', ['input', 'photos'])).toEqual({ input: { kind: 'file', isMany: true, most: 3, types }, isRequired: false, value: [{ name: 'a.jpg' }] })
+    expect(inputAt('tests/a-letter.yaml', ['input', 'note']).input.kind).toBe('text')
+    // before anything is given
+    expect(inputAt('tests/proof.yaml', ['input', 'letter'])).toEqual({ input: { kind: 'file', isMany: false, types }, isRequired: false, value: undefined })
+  })
+  test('and in the answer to a question', () => {
+    expect(inputAt('tests/proof.yaml', ['answers', 0, 'value', 'proof'])).toEqual({ input: { kind: 'file', isMany: false, types: ['application/pdf'] }, isRequired: true, value: { name: 'proof.pdf' } })
+    expect(inputAt('tests/proof.yaml', ['answers', 0, 'value', 'note']).input.kind).not.toBe('file')
+  })
+  test('but in a workflow it is a value of an earlier step, as any other', () => {
+    const { input, takes } = fieldAt(files, 'workflows/with-proof.yaml', ['steps', 1, 'with', 'letter'])
+    expect([input.kind, takes?.form]).toEqual(['text', 'value'])
+  })
+})
+
 describe('a new entry', () => {
   test('has a free id from its form, and nothing else that was not chosen', () => {
-    expect(waysOfEntry(refund, FLOW, ['triggers'])).toEqual(['manual', 'api', 'event', 'schedule'])
+    expect(waysOfEntry(refund, FLOW, ['triggers'])).toEqual(['manual', 'api', 'event', 'app', 'schedule'])
     expect(newEntry(refund, FLOW, ['triggers'], 'schedule')).toEqual({ id: 'schedule', kind: 'schedule' })
     let files = refund
     for (let count = 0; count < 3; count++) {

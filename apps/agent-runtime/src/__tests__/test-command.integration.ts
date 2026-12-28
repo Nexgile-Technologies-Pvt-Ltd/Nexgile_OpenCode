@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { putConnection } from '@nexgile/agent-runtime/store'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { templateFiles } from '@nexgile/agent-spec/templates'
+import { DEV_TODOIST, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness, type FakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { DESK_FILES, deskSettings } from '../package-tests/__tests__/desk.ts'
 import { readsLetters, type Script, startScriptedModel, type ScriptedModelServer } from '../package-tests/__tests__/scripted-model.ts'
@@ -17,7 +18,8 @@ import { devFolders, type DevFolders } from './dev-command.ts'
 import { change } from './dev-shop.ts'
 import { createInstallation } from './test-program.ts'
 
-const EXAMPLES = resolve(import.meta.dir, '../../../../packages/agent-runtime/examples')
+const PACKAGES = resolve(import.meta.dir, '../../../../packages')
+const EXAMPLES = join(PACKAGES, 'agent-runtime/examples')
 const KEY = { LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk }
 let folders: DevFolders
 let systems: FakeBusiness
@@ -244,6 +246,43 @@ test('a package that works for a person: each sees with an account of their own,
   expect(`${error}${readFileSync(join(folder, '.nexgile/test/runtime.log'), 'utf8')}`).not.toMatch(/made-up-servicely-(?:access|refresh|client-secret)/)
   await nothingIsLeft(folder)
 }, 60_000)
+
+test('a package with a ready connection to which an administrator agrees: each test has an account over there', async () => {
+  const apps = await startFakeApps({ port: 0 })
+  try {
+    const folder = join(folders.root, 'tasks')
+    cpSync(join(PACKAGES, 'agent-spec/fixtures/v1/tasks'), folder, { recursive: true })
+    // what the package knows holds from next year on
+    for (const name of readdirSync(join(folder, 'ontology'), { recursive: true, encoding: 'utf8' })) if (name.endsWith('.yaml')) change(join(folder, 'ontology', name), 'from: 2027-01-01', 'from: 2026-01-01')
+    const file = join(folder, '.nexgile-dev.yaml')
+    const settingsWith = (test: string) => `features: [connections]
+connections:
+  to-do:
+    kind: app
+    settings: { app: todoist, sign_in: { area: { client_id: ${DEV_TODOIST.clientId} } }, made_up: "${apps.url}" }
+    secret: { env: TODOIST_CLIENT }
+    test: ${test}
+network: { noProxy: [127.0.0.1] }
+`
+    const testIt = async (test: string) => {
+      writeFileSync(file, settingsWith(test))
+      return folders.call(['test', folder], { TODOIST_CLIENT: DEV_TODOIST.clientSecret })
+    }
+    const place = `{ worlds: "${apps.url}/_dev/worlds", system: todoist, leaveOut: [], account: mia }`
+    const { exit, error } = await testIt(place)
+    expect({ exit, error }).toEqual({ exit: 0, error: expect.stringContaining('\n1 test: 1 passed, 0 failed, 0 could not run.\n') })
+    // nothing of the sign-in stands in what somebody reads, and no world stays
+    expect(`${error}${readFileSync(join(folder, '.nexgile/test/runtime.log'), 'utf8')}`).not.toContain(DEV_TODOIST.clientSecret)
+    expect(await (await fetch(`${apps.url}/_dev/worlds`)).json()).toMatchObject({ worlds: [] })
+
+    // nobody agrees on a page during a test, so the settings have to say whose account it is
+    expect(await testIt(place.replace(', account: mia', ''))).toEqual({ exit: 1, error: expect.stringMatching(/connections\.to-do\.test\.account.*whose account over there is the one of the area/) })
+    expect(await testIt('true')).toEqual({ exit: expect.any(Number), error: expect.stringContaining('Only a system that is made for each test can give one') })
+    expect(await folders.left()).toEqual([])
+  } finally {
+    await apps.stop()
+  }
+}, 90_000)
 
 describe('for a release', () => {
   test('the report goes into the release, and a Runtime that is not for tests takes it; one that failed is refused', async () => {

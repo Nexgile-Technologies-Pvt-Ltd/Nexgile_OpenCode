@@ -230,20 +230,21 @@ test('AC1, AC2: 5,000 items: first rows under 1 s, every row in the server\'s du
 
   // first rows: from a click on the tab to the first row drawn, three times, with the machine to themselves (in CI
   // the other worker's test shares the runner's cores: support/alone.ts)
-  await open(page, specsPaths.project(team.orgSlug, 'LOAD'), page.locator('[data-project-tab="items"]'))
+  await open(page, specsPaths.project(team.orgSlug, 'LOAD'), page.locator(ITEMS_LINK))
   const timed = await alone(async () => {
     const times: number[] = []
     for (let i = 0; i < 3; i++) {
-      await open(page, specsPaths.project(team.orgSlug, 'LOAD'), page.locator('[data-project-tab="items"]'))
+      await open(page, specsPaths.project(team.orgSlug, 'LOAD'), page.locator(ITEMS_LINK))
       times.push(
         await page.evaluate(
-          () =>
+          (link) =>
             new Promise<number>((resolve) => {
               const t0 = performance.now()
               const check = () => (document.querySelector('[data-work-item-row]') ? resolve(performance.now() - t0) : requestAnimationFrame(check))
-              ;(document.querySelector('[data-project-tab="items"]') as HTMLElement).click()
+              ;(document.querySelector(link) as HTMLElement).click()
               check()
             }),
+          ITEMS_LINK,
         ),
       )
     }
@@ -561,6 +562,8 @@ const WIDE = { width: 2400, height: 1000 }
 const boardPath = (team: SpecsTeam, key: string, query = '') => `${specsPaths.project(team.orgSlug, key)}/items/board${query}`
 const roadmapPath = (team: SpecsTeam, key: string, query = '') => `${specsPaths.project(team.orgSlug, key)}/items/roadmap${query}`
 const card = (page: Page, key: string) => page.locator(`[data-board-card="${key}"]`)
+/** The way to the work items: the tab, or the place in the menu of the new screens. */
+const ITEMS_LINK = '[data-project-tab="items"], nav[data-project-menu] [data-place="items"]'
 const column = (page: Page, value: string) => page.locator(`[data-column-cards="${value}"]`)
 const cardsIn = (page: Page, value: string) => column(page, value).locator('[data-board-card]').evaluateAll((els) => els.map((e) => e.getAttribute('data-board-card')))
 const bar = (page: Page, key: string) => page.locator(`[data-roadmap-bar="${key}"]`)

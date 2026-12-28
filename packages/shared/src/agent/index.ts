@@ -28,6 +28,7 @@ export {
   setThreadReportCallbacks,
   getThreadReportCallbacks,
   isThreadSession,
+  threadHasRunSteps,
   setSessionUnwatched,
   isUnwatchedSession,
   setSessionForSpecsAgent,

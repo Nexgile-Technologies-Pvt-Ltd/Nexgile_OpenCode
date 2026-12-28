@@ -247,6 +247,15 @@ export const KNOWLEDGE_PREVIEW_MEDIA_TYPE = 'application/octet-stream'
 export const KNOWLEDGE_FILE_STATUSES = ['uploading', 'processing', 'held', 'ready', 'refused', 'failed'] as const
 export type KnowledgeFileStatus = (typeof KNOWLEDGE_FILE_STATUSES)[number]
 
+/**
+ * KNW-1: why a file needs somebody, the most pressing first. `secret`: a secret was found in it, so it was refused. `unread`: it could not
+ * be read, or never arrived. `personal_data`: it holds some that nobody has decided about, or that the organisation does not take. `old`:
+ * it does not hold any more: withdrawn, replaced by another file, or past its last day.
+ */
+export const KNOWLEDGE_FILE_NEEDS = ['secret', 'unread', 'personal_data', 'old'] as const
+export const KnowledgeFileNeed = z.enum(KNOWLEDGE_FILE_NEEDS)
+export type KnowledgeFileNeed = z.infer<typeof KnowledgeFileNeed>
+
 /** DSI-6: a file held for its personal data is deleted when nobody decided after this many days. */
 export const KNOWLEDGE_HELD_DAYS = 7
 
@@ -1061,6 +1070,8 @@ export const KnowledgeListQuery = PageQuery.extend({
   personalData: z.literal('undecided').optional(),
   /** TRC-5: only the files that nobody is known to keep. */
   owner: z.literal('none').optional(),
+  /** KNW-1: only the files that need somebody for this reason. */
+  needs: KnowledgeFileNeed.optional(),
   /** SRC-8: only the files of this source: one of the place's own, or in a project one that is shared with it. */
   sourceId: Id.optional(),
 })

@@ -1,0 +1,171 @@
+/**
+ * The steps of a cloud run that builds a work item (CWK-2): plan, build, a second agent checks, tests, tries it out, pull request.
+ *
+ * - `makeSteps` writes the rows of a round when a run is made (while `specs.run_steps` is on) or a person asks for a change. A
+ *   step that does not exist here yet (`STEPS_TO_COME`) says so and is not shown; a run that opens no pull request says that too.
+ *   A later round has no plan: the change is what is asked.
+ * - `applyRunSteps` takes the runner's report (`work_item_thread.steps`), for a run of the workspace of the runner's own
+ *   credential and the round it is in. The runner counts files and tests itself; `believed` looks again at what a step must have to
+ *   be done, so a report that only says so does not make it so: files that changed, tests that all passed, two readers that
+ *   answered, and a pull request that this run has. A pull request the runner found a moment before its change arrives makes the step wait
+ *   for it (`awaits_pull_request`), and `pullRequestCame` finishes the step.
+ * - The plan is a comment on the item, once (`posted_at`).
+ * - A run that was stopped or failed keeps its steps as they were then; what was at work is `stopped` or `failed` (`closeSteps`), and later reports
+ *   only bring what it cost and counted. Work that goes on after its workspace came back is active again, and so are its steps.
+ *
+ * Summaries are masked for secret shapes here too; they are never logged.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEPS, CloudRunStepNumbers, type CloudRunStatus, type CloudRunStepName, type CloudRunStepReason, type CloudRunStepState } from '@nexgile/platform-client'
+import type { WorkItemThreadStepsData } from '@nexgile/platform-client/internal'
+import { workItemSyncText } from '@nexgile/shared/threads/work-items'
+import type { z } from 'zod'
+import { ApiError } from '../http/errors.ts'
+import { addComment } from '../specs/work-items/service.ts'
+import type { HandoffEnv } from './service.ts'
+import { secondsUntil } from './steps-shown.ts'
+import { isFinal, isUuid, readRun, runActor, stepsOfRound, type RunRow, type StepRow } from './store.ts'
+
+export type RunStepsInput = z.infer<typeof WorkItemThreadStepsData>
+export type RunStepsResult = 'applied' | 'unknown_run' | 'wrong_workspace' | 'duplicate' | 'no_steps'
+
+/** Steps that nothing does here yet (CWK-3: a second agent checks; CWK-4: it is tried out in the running application). */
+export const STEPS_TO_COME: ReadonlySet<CloudRunStepName> = new Set<CloudRunStepName>(['check', 'try'])
+
+/** The rows of a round, as they are before anything worked. */
+export async function makeSteps(tx: OrgTx, run: { id: string; openPullRequest: boolean }, round: number, at: Date): Promise<void> {
+  const rows = CLOUD_RUN_STEPS.filter((step) => round === 1 || step !== 'plan').map((step) => {
+    const reason: CloudRunStepReason | null = STEPS_TO_COME.has(step) ? 'not_set_up' : step === 'pull_request' && !run.openPullRequest ? 'not_wanted' : null
+    return { step, state: reason ? 'not_possible' : 'waits', reason }
+  })
+  await tx.named('handoff.steps.make')`
+    insert into work_item_run_steps (org_id, run_id, round, step, state, reason, updated_at)
+    select ${tx.orgId}, ${run.id}, ${round}, x.step, x.state, x.reason, ${at} from jsonb_to_recordset(${rows}::jsonb) as x(step text, state text, reason text)`
+}
+
+/** Takes the steps of a run away again: its workspace's program is older and reports none, so the run is shown as before. */
+export async function dropSteps(tx: OrgTx, runId: string): Promise<void> {
+  await tx.named('handoff.steps.drop')`delete from work_item_run_steps where org_id = ${tx.orgId} and run_id = ${runId}`
+}
+
+interface Told {
+  state: CloudRunStepState
+  reason: CloudRunStepReason | null
+}
+
+/** What a step that is said to be done is: done only with what shows it. */
+export function believed(step: CloudRunStepName, told: Told, numbers: CloudRunStepNumbers, run: Pick<RunRow, 'prUrl'>): Told {
+  if (told.state !== 'done') return told
+  switch (step) {
+    case 'plan':
+      return (numbers.readers ?? 0) >= 2 ? told : { state: 'not_possible', reason: 'no_plan' }
+    case 'build':
+      return (numbers.files ?? 0) > 0 ? told : { state: 'not_possible', reason: 'nothing_changed' }
+    case 'tests':
+      if (!numbers.total) return { state: 'not_possible', reason: 'no_tests' }
+      return (numbers.failed ?? 0) === 0 && (numbers.passed ?? 0) + (numbers.skipped ?? 0) === numbers.total && (numbers.passed ?? 0) > 0 ? told : { state: 'failed', reason: 'tests_failed' }
+    case 'pull_request':
+      return run.prUrl ? told : { state: 'running', reason: 'awaits_pull_request' }
+    default:
+      return told
+  }
+}
+
+const usd4 = (n: number): number => Math.round(Math.max(0, n) * 10_000) / 10_000
+const when = (at: string | undefined): Date | null => {
+  const ms = at ? Date.parse(at) : Number.NaN
+  return Number.isFinite(ms) ? new Date(ms) : null
+}
+/** A step's summary as it is kept: one line, masked, within its length. */
+export function stepText(text: string | null | undefined): string | null {
+  const line = text?.replace(/\s+/g, ' ').trim()
+  return line ? workItemSyncText(line, CLOUD_RUN_STEP_LIMITS.summaryChars) : null
+}
+const reasonOf = (code: string | undefined): CloudRunStepReason | null => ((CLOUD_RUN_STEP_REASONS as readonly string[]).includes(code ?? '') ? (code as CloudRunStepReason) : null)
+
+/** The plan as a comment on the item, in the name of the run. False when the item did not take it (it looks like a secret, or the discussion is full). */
+async function postPlan(env: HandoffEnv, tx: OrgTx, run: RunRow, plan: string): Promise<boolean> {
+  const actor = runActor(run)
+  const text = plan.trim()
+  if (!actor || !run.workItemId || !text) return false
+  try {
+    await addComment(tx, env.work, actor, run.workItemId, { body: `**Plan of the cloud run**\n\n${workItemSyncText(text, CLOUD_RUN_STEP_LIMITS.planChars)}` })
+    return true
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err
+    env.logger.info('Cloud run: the plan was not put on the item', { event: 'handoff.plan_refused', run_id: run.id, org_id: run.orgId, code: err.code })
+    return false
+  }
+}
+
+/** Applies the runner's report of a run's steps in `tx` (a transaction of the run's organisation), for the runner of `workspaceId`. */
+export async function applyRunSteps(env: HandoffEnv, tx: OrgTx, workspaceId: string, input: RunStepsInput): Promise<{ result: RunStepsResult; run: RunRow | null }> {
+  if (!isUuid(input.runId)) return { result: 'unknown_run', run: null }
+  const run = await readRun(tx, input.runId, { lock: true })
+  if (!run) return { result: 'unknown_run', run: null }
+  if (run.workspaceId.toLowerCase() !== workspaceId.toLowerCase()) return { result: 'wrong_workspace', run }
+  if ((run.threadId && run.threadId !== input.threadId) || input.round > run.round) return { result: 'unknown_run', run }
+  if (run.steps.length === 0) return { result: 'no_steps', run }
+  const at = when(input.at) ?? new Date(env.now())
+  if (input.round < run.round || (run.stepsAt && at.getTime() < run.stepsAt.getTime())) return { result: 'duplicate', run }
+  const now = new Date(env.now())
+  // a run that a person or its budget stopped keeps the steps it had then: only what it cost and counted is still taken
+  const closed = isFinal(run.status) && run.status !== 'finished'
+  const rows = new Map(stepsOfRound(run).map((row) => [row.step, row]))
+  for (const told of input.steps) {
+    const row = rows.get(told.step)
+    if (!row || row.reason === 'not_set_up' || row.reason === 'not_wanted') continue
+    const numbers = CloudRunStepNumbers.parse({ ...row.numbers, ...told.numbers })
+    const is = closed ? { state: row.state, reason: row.reason } : believed(told.step, { state: told.state, reason: reasonOf(told.reason) }, numbers, run)
+    const works = is.state === 'running'
+    await tx.named('handoff.steps.apply')`
+      update work_item_run_steps set
+        state = ${is.state}, reason = ${is.reason}, numbers = ${numbers}::jsonb, cost_usd = ${usd4(told.costUsd)}, summary = coalesce(${stepText(told.summary)}, summary),
+        started_at = ${closed ? when(row.startedAt ?? undefined) : is.state === 'waits' ? null : (when(told.startedAt) ?? when(row.startedAt ?? undefined))},
+        ended_at = ${closed ? when(row.endedAt ?? undefined) : works || is.state === 'waits' ? null : (when(told.endedAt) ?? at)},
+        active_since = ${works ? when(told.activeSince) : null},
+        seconds = ${closed ? row.seconds : told.seconds}, updated_at = ${now}
+      where org_id = ${tx.orgId} and run_id = ${run.id} and round = ${run.round} and step = ${told.step}`
+    if (told.step === 'plan' && !closed && is.state === 'done' && !row.posted && input.plan) {
+      // said once, also when the item refuses it: the next report would only be refused again
+      await postPlan(env, tx, run, input.plan)
+      await tx.named('handoff.steps.posted')`update work_item_run_steps set posted_at = ${now} where org_id = ${tx.orgId} and run_id = ${run.id} and round = ${run.round} and step = 'plan'`
+    }
+  }
+  // the thread's own change brings it too; whichever comes last knows more
+  await tx.named('handoff.steps.reported')`
+    update work_item_runs set steps_at = ${at}, spent_usd = greatest(coalesce(spent_usd, 0), ${usd4(input.spentUsd)}::numeric), updated_at = ${now} where id = ${run.id} and org_id = ${tx.orgId}`
+  return { result: 'applied', run: await readRun(tx, run.id) }
+}
+
+/** What was at work when a run was stopped or failed; a run that finished says itself how its steps ended. */
+export async function closeSteps(tx: OrgTx, run: Pick<RunRow, 'id' | 'round' | 'steps'>, status: CloudRunStatus, at: Date): Promise<void> {
+  if (status === 'finished') return
+  const state: CloudRunStepState = status === 'failed' ? 'failed' : 'stopped'
+  for (const row of stepsOfRound(run)) {
+    if (row.state !== 'running') continue
+    await tx.named('handoff.steps.close')`
+      update work_item_run_steps set state = ${state}, reason = null, ended_at = ${at}, active_since = null, seconds = ${secondsUntil(row, at.getTime())}, updated_at = ${at}
+      where org_id = ${tx.orgId} and run_id = ${run.id} and round = ${run.round} and step = ${row.step}`
+  }
+}
+
+const pullRequestStep = (run: Pick<RunRow, 'round' | 'steps'>): StepRow | undefined => stepsOfRound(run).find((row) => row.step === 'pull_request')
+
+/** The run has its pull request now: a step that was said to be done before it is. */
+export async function pullRequestCame(tx: OrgTx, run: Pick<RunRow, 'id' | 'round' | 'steps' | 'prUrl'>, at: Date): Promise<void> {
+  const row = pullRequestStep(run)
+  if (!run.prUrl || !row || row.reason !== 'awaits_pull_request') return
+  await tx.named('handoff.steps.pull_request_came')`
+    update work_item_run_steps set state = 'done', reason = null, ended_at = ${at}, active_since = null, seconds = ${secondsUntil(row, at.getTime())}, updated_at = ${at}
+    where org_id = ${tx.orgId} and run_id = ${run.id} and round = ${run.round} and step = 'pull_request'`
+}
+
+/** The run ended and no pull request came (`commentFinishedWithoutPr`): the step says so. */
+export async function noPullRequestCame(tx: OrgTx, run: Pick<RunRow, 'id' | 'round' | 'steps' | 'prUrl'>, at: Date): Promise<void> {
+  const row = pullRequestStep(run)
+  if (run.prUrl || !row || (row.state !== 'running' && row.state !== 'waits')) return
+  await tx.named('handoff.steps.no_pull_request')`
+    update work_item_run_steps set state = 'failed', reason = 'no_pull_request', ended_at = ${at}, active_since = null, seconds = ${secondsUntil(row, at.getTime())}, updated_at = ${at}
+    where org_id = ${tx.orgId} and run_id = ${run.id} and round = ${run.round} and step = 'pull_request'`
+}

@@ -110,7 +110,7 @@ describe("prefix registry", () => {
     expect(ownerOfKey("")).toBeUndefined();
   });
 
-  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, how far a colleague is with a step of the setup, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, what a program looks at in a judge, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings and refusals of a table, what Studio's documents and facts say was done and by whom, the menus of the document's toolbar, LIV-2's sums of what the agent did, the buttons of the direct Cowork chat, and the file of all agents of Studio (LIB-1)", () => {
+  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, how far a colleague is with a step of the setup, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, what a program looks at in a judge, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings and refusals of a table, what Studio's documents and facts say was done and by whom, the menus of the document's toolbar, LIV-2's sums of what the agent did, DFT-3's sides of a difference, the buttons of the direct Cowork chat, and the file of all agents of Studio (LIB-1)", () => {
     expect(SHARED_SPECS_KEYS).toEqual([
       "specs.designLevel.highLevel",
       "specs.designLevel.lowLevel",
@@ -130,6 +130,7 @@ describe("prefix registry", () => {
       "cloud.cowork.direct.*": "apps/web/src/cloud/agents/DirectChatHeader.tsx",
       "specs.editor.toolbar.*": "apps/web/src/specs/editor/DocumentActions.tsx",
       "specs.agent.chat.progress.sum.*": "apps/web/src/specs/agent/chat/progress.ts",
+      "specs.agent.chat.helpers.*": "apps/web/src/specs/agent/chat/helpers.ts",
       "web.notifications.types.*": "apps/platform-api/src/notifications/catalogue.ts",
       "web.notifications.email.*": "apps/platform-api/src/notifications/email/templates/index.ts",
       "web.apiTokens.areas.*": "apps/web/src/account/tokens/CreateTokenDialog.tsx",
@@ -146,6 +147,12 @@ describe("prefix registry", () => {
       "specs.demands.export.columns.*": "apps/platform-api/src/specs/demands/export.ts",
       "specs.contracts.view.*": "apps/web/src/specs/contracts/ContractDocument.tsx",
       "specs.ai.checks.*": "packages/spec-model/src/checks.ts",
+      "specs.differences.answers.change.*": "apps/web/src/specs/differences/DifferenceView.tsx",
+      "specs.differences.chip.from.*": "apps/web/src/specs/differences/model.ts",
+      "specs.differences.lost.*": "apps/web/src/specs/differences/DifferenceView.tsx",
+      "specs.differences.side.*": "apps/web/src/specs/differences/model.ts",
+      "specs.differences.sideAt.*": "apps/web/src/specs/differences/model.ts",
+      "specs.differences.sides.silent.*": "apps/web/src/specs/differences/SideCards.tsx",
       "specs.goals.act.*": "apps/web/src/specs/goals/GoalRows.tsx",
       "specs.goals.said.*": "apps/web/src/specs/goals/GoalsPage.tsx",
       "specs.goals.work.act.*": "apps/web/src/specs/goals/GoalRows.tsx",
@@ -186,12 +193,16 @@ describe("prefix registry", () => {
       "studio.edit.questions.ask.*": "apps/web/src/studio/edit/FourQuestions.tsx",
       "studio.edit.allow.*": "apps/web/src/studio/edit/AllowIt.tsx",
       "studio.texts.question.*": "apps/web/src/studio/texts/ProjectTextsDialog.tsx",
+      "studio.words.mail.*": "apps/web/src/studio/words.ts",
       "studio.form.type.*": "apps/web/src/studio/form/ValueChoice.tsx",
       "studio.code.kinds.*": "apps/web/src/studio/code/FileList.tsx",
       "studio.code.mark.*": "apps/web/src/studio/code/FileList.tsx",
       "studio.code.newFile.about.*": "apps/web/src/studio/code/NewFile.tsx",
       "studio.code.newFile.kinds.*": "apps/web/src/studio/code/NewFile.tsx",
       "studio.judges.check.*": "apps/web/src/studio/changes/values.ts",
+      "studio.judges.lines.*": "apps/web/src/studio/judges/JudgeForm.tsx",
+      "studio.judges.sees.*": "apps/web/src/studio/judges/JudgeForm.tsx",
+      "studio.judges.texts.*": "apps/web/src/studio/judges/AddAnswers.tsx",
       "studio.map.about.*": "apps/web/src/studio/ontology/EntryView.tsx",
       "studio.map.check.*": "apps/web/src/studio/ontology/EntryView.tsx",
       "studio.map.checked.*": "apps/web/src/studio/ontology/entry-words.ts",

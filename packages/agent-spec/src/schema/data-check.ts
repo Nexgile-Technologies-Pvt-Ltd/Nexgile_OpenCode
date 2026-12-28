@@ -8,7 +8,9 @@
  */
 import type { DataSchema, ObjectData, TextData } from './data.ts'
 import { compareDecimals } from './data.ts'
+import { openApiProblem } from '../openapi/index.ts'
 import { nameOfSign, nameWritten, strangeIn, written } from '../signs/index.ts'
+import { SQL_DATABASE_NAMES, sqlProblem } from '../sql/index.ts'
 import { characterCount, isBuiltInName } from './text.ts'
 import { unknownDataField } from './unknown-field.ts'
 import { DECIMAL_PATTERN, dateProblem, decimalProblem, decimalSuggestion, momentProblem, TIME_PATTERN, timeOfDayProblem, type Json } from './values.ts'
@@ -59,6 +61,11 @@ function textProblemOf(schema: TextData, value: string): string | null {
       return value.length <= 254 && /^[^\s@]{1,64}@[^\s@.]+(\.[^\s@.]+)+$/.test(value) ? null : 'This is not an email address.'
     case 'uri':
       return URL.canParse(value) ? null : 'This is not a full address, such as "https://acme.test/a".'
+    case 'sql':
+      // without its database the package is refused
+      return sqlProblem(value, schema.database ?? 'postgres')
+    case 'openapi':
+      return openApiProblem(value)
     default:
       return null
   }
@@ -168,12 +175,13 @@ export function jsonSchemaOf(schema: DataSchema): { [key: string]: Json } {
   const { nullable, ...rest } = schema
   const result: { [key: string]: Json } = { ...(rest as unknown as { [key: string]: Json }), type: nullable ? [schema.type, 'null'] : schema.type }
   if (schema.type === 'string') {
-    for (const ours of ['currency', 'currency_field', 'sent_as', 'minimum', 'maximum', 'format', 'types', 'max_bytes']) delete result[ours]
+    for (const ours of ['currency', 'currency_field', 'sent_as', 'minimum', 'maximum', 'format', 'types', 'max_bytes', 'database']) delete result[ours]
     if (schema.format === 'decimal') result.pattern = DECIMAL_PATTERN.source
     // the format "time" of JSON Schema wants a time zone, and a time of day in a package has none
     else if (schema.format === 'time') result.pattern = TIME_PATTERN.source
-    else if (schema.format !== undefined && schema.format !== 'file') result.format = schema.format
-    const notes = [schema.description, schema.format === 'decimal' ? `An exact amount as text, such as "120.00"${schema.currency ? `, in ${schema.currency}` : ''}${schema.minimum ? `, at least ${schema.minimum}` : ''}${schema.maximum ? `, at most ${schema.maximum}` : ''}.` : undefined, schema.format === 'time' ? 'A time of day such as "14:30", without a time zone.' : undefined].filter(Boolean)
+    // no maker of models knows these two as formats of JSON Schema
+    else if (schema.format !== undefined && !['file', 'sql', 'openapi'].includes(schema.format)) result.format = schema.format
+    const notes = [schema.description, schema.format === 'decimal' ? `An exact amount as text, such as "120.00"${schema.currency ? `, in ${schema.currency}` : ''}${schema.minimum ? `, at least ${schema.minimum}` : ''}${schema.maximum ? `, at most ${schema.maximum}` : ''}.` : undefined, schema.format === 'time' ? 'A time of day such as "14:30", without a time zone.' : undefined, schema.format === 'sql' ? `SQL that ${SQL_DATABASE_NAMES[schema.database ?? 'postgres']} can read, and nothing around it.` : undefined, schema.format === 'openapi' ? 'An OpenAPI document of version 3.0, 3.1 or 3.2 as YAML or JSON, and nothing around it.' : undefined].filter(Boolean)
     if (notes.length > 0) result.description = notes.join(' ')
   }
   if ((schema.type === 'string' || schema.type === 'integer') && nullable && schema.enum) result.enum = [...schema.enum, null]

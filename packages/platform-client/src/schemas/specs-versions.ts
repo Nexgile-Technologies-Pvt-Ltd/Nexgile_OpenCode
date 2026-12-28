@@ -77,6 +77,8 @@ export const DocumentVersionSummary = z.strictObject({
   agentChats: z.array(Id).max(VERSION_LIMITS.agentChats).optional(),
   /** The version a `restore` version copied. */
   restoredFromVersionId: Id.nullable(),
+  /** LRN-5: the proposal of **Improve our skills** that this version of a skill came from, or went back; absent for every other. */
+  skillProposalId: Id.optional(),
 })
 export type DocumentVersionSummary = z.infer<typeof DocumentVersionSummary>
 

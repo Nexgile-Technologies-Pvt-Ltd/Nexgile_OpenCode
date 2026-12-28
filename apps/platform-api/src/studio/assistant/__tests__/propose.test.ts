@@ -64,6 +64,13 @@ describe('what a model proposes', () => {
     expect(layOver(REFUND, gone.draft).length).toBe(REFUND.length - 1)
   })
 
+  test('is no note on a picture: only people write those', () => {
+    const note = 'id: ask\ntext: Who pays?\nat: { workflow: refund, x: 1, y: 1 }\nby: Assistant\non: 2026-12-28\n'
+    expect(over([['notes/ask.yaml', note], ...change(WORKFLOW, 'title: Read the letter', 'title: Read it')])).toMatchObject({
+      draft: [[WORKFLOW, expect.any(String)]], refused: [{ file: 'notes/ask.yaml', message: 'Only people write notes on the picture (notes/). Say it in your answer.' }],
+    })
+  })
+
   test('says which files of the draft do the same as before', () => {
     const SKILL = 'skills/refund-letters/SKILL.md'
     const comment = change(WORKFLOW, 'steps:', '# Above 1,000 euros the management is asked too.\nsteps:')

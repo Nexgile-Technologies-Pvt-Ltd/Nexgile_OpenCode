@@ -68,6 +68,8 @@ export const RESTRICTED_TOOL_RULES: Readonly<Partial<Record<SpecsMcpToolName, Ru
   suggest_from_copy: withList('suggest'),
   propose_wireframe: 'waits',
   propose_test_links: 'waits',
+  // without a plan it only answers the form of one
+  propose_test_data: (input) => input.plan !== undefined,
   propose_parity: 'waits',
   propose_goal_links: withList('links'),
   propose_difference_reasons: withList('reasons'),

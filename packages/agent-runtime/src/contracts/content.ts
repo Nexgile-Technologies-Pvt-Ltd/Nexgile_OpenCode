@@ -102,6 +102,13 @@ export interface ContentRequest<T extends Json = Json> {
   allowed?: readonly ContentAllowed[]
   /** Look for what the area has written itself alone, its words, patterns and topics: what a model says in its answer to people. */
   onlyOwn?: boolean
+  /**
+   * A person reads it, and it goes to no system: what a model says in a conversation. Every rule of the place holds, but for the kinds that the
+   * area shows to people. Of the checks of others, those are asked that the area has written itself, its topics.
+   */
+  forPerson?: boolean
+  /** The beginning of a text that is still being written. No other server is asked about it: that is done with the whole text. */
+  isBeginning?: boolean
   /** What a reader of files saw and the text does not show any more, such as words in white in a PDF. */
   marks?: ReadonlyArray<{ kind: ContentMarkKind; by: string }>
 }
@@ -154,6 +161,17 @@ export interface ContentChecks {
    * - Cancel: there is nothing to end. It reads settings.
    */
   looksAtAnswers?(areaId: string): Promise<boolean>
+
+  /**
+   * How many characters of a text for a person nothing can change any more, while a model is still writing it (`forPerson`, `isBeginning`). A
+   * check of this part gives the beginning of what a check of the whole text will give, whatever comes behind it. Null: nothing can be shown
+   * before the whole text is there, by the rules of the area. Without this method: null.
+   *
+   * - Repeat: the same answer, until an administrator changes the settings of the area.
+   * - Restart: nothing is kept here.
+   * - Cancel: there is nothing to end. It reads settings and the text.
+   */
+  settledTo?(areaId: string, text: string): Promise<number | null>
 
   /**
    * Puts the true values back in the place of their signs, for an action that needs them, or for a condition or rule of a workflow, which

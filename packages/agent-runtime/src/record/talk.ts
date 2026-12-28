@@ -3,8 +3,9 @@
  * record of a run names the message by its digest.
  */
 import type { AnswerSource } from '../agent-step/index.ts'
+import { shownOf } from '../conversations/shown.ts'
 import { TalkTexts } from '../conversations/texts.ts'
-import { getTurnOfRun, type Store } from '../store/index.ts'
+import { getTurnOfRun, listTalkEvents, type Store } from '../store/index.ts'
 
 export interface SpokenMessage {
   by: 'person' | 'agent'
@@ -26,14 +27,21 @@ export interface SpokenTurn {
 
 /** What was said in this run. Null: it is no run of a conversation. */
 export async function spokenIn(store: Pick<Store, 'inArea' | 'objects'>, place: { areaId: string; runId: string }, caseKey: Uint8Array | null): Promise<SpokenTurn | null> {
-  const row = await store.inArea(place.areaId, (tx) => getTurnOfRun(tx, place.runId), 'record.spoken')
-  if (!row) return null
+  const found = await store.inArea(place.areaId, async (tx) => {
+    const turn = await getTurnOfRun(tx, place.runId)
+    return turn && { turn, events: turn.answered ? [] : await listTalkEvents(tx, turn.conversationId, { turn: turn.number, limit: null }) }
+  }, 'record.spoken')
+  if (!found) return null
   const texts = new TalkTexts(store.objects)
-  const { conversationId, personId, number, said, saidAt, answered, answeredAt, isFirst, title } = row
+  const { conversationId, personId, number, said, saidAt, answered, answeredAt, stoppedAt, shown, isFirst, title } = found.turn
   const messages: SpokenMessage[] = [{ by: 'person', at: saidAt, text: (await texts.openSaid(place, caseKey, said))?.text ?? null, sources: [] }]
   if (answered && answeredAt) {
     const answer = await texts.openAnswer(place, caseKey, answered)
     messages.push({ by: 'agent', at: answeredAt, text: answer?.text ?? null, sources: answer?.sources ?? [] })
+  } else if (shown || found.events.some(({ type }) => type === 'text')) {
+    // an answer that did not come to its end, or not yet: the person has read this much of it
+    const read = await shownOf(texts, place, caseKey, shown, found.events)
+    messages.push({ by: 'agent', at: found.events.at(-1)?.at ?? stoppedAt ?? saidAt, text: caseKey ? read.text : null, sources: read.sources })
   }
   return { conversationId, personId, number, messages, title: isFirst ? await texts.openTitle(place, caseKey, title) : null }
 }

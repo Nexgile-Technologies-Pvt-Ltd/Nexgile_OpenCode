@@ -83,7 +83,7 @@
   gap: .25rem;
   padding-inline: .75rem .1875rem;
 
-  & > h2 {
+  & h2 {
     min-width: 0;
     flex: 1;
     overflow: hidden;
@@ -94,7 +94,22 @@
   }
 }
 
-.frame-tree > .frame-head { border-block-end-color: transparent; }
+/* Its name and its buttons come from the tree itself (TreeHead.tsx) */
+.frame-tree-head {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+
+  & > .frame-button[data-on] { background: var(--accent-tint); color: var(--accent-text); }
+}
+
+.frame-tree > .frame-head {
+  border-block-end-color: transparent;
+
+  /* the tree is narrow, and its name is read whole */
+  @media (pointer: fine) { & .frame-button { width: 1.625rem; } }
+}
 
 /* What folds a part away comes when the person points at the part or works in it: it is no part of what they read. A finger
    points at nothing, and what lies over the text always shows how it goes away. */
@@ -144,6 +159,63 @@
       &[aria-selected=true] { outline: 2px solid Highlight; outline-offset: -2px; }
     }
   }
+
+  /* Four words and what is open behind them: in a long language or a narrow panel the words are cut, the numbers are not */
+  .frame-panel & > button {
+    display: inline-flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: .25rem;
+    padding-inline: .5rem;
+
+    & > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  }
+}
+
+/* What is open or new in a tab (SideTabMarks.tsx) */
+.frame-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: .1875rem;
+
+  & > svg { width: .8125rem; height: .8125rem; color: var(--info-text); }
+}
+
+.frame-mark-count {
+  min-width: 1.0625rem;
+  padding-inline: .25rem;
+  border-radius: .5313rem;
+  background: var(--fill-pressed);
+  color: var(--foreground);
+  font-size: var(--fs-caption);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.0625rem;
+  text-align: center;
+
+  [aria-selected=true] & { background: var(--background); }
+  [data-tab-new] > & { background: var(--accent-tint); color: var(--accent-text); }
+  @media (forced-colors: active) { outline: 1px solid currentColor; }
+}
+
+.frame-mark-new {
+  width: .4375rem;
+  height: .4375rem;
+  border-radius: 50%;
+  background: var(--accent-solid);
+
+  @media (forced-colors: active) { background: Highlight; }
+}
+
+/* On a button of an icon it stands at the corner */
+.frame-button { position: relative; }
+.frame-button > .frame-mark {
+  position: absolute;
+  inset-block-start: -.0625rem;
+  inset-inline-end: -.0625rem;
+
+  & > .frame-mark-count { min-width: .9375rem; padding-inline: .1875rem; background: var(--accent-tint); color: var(--accent-text); line-height: .9375rem; }
 }
 
 /* The results are wider than the tree, and lie over the text */
@@ -193,12 +265,95 @@
   container: project-header / inline-size;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  padding: .75rem;
+  gap: 1.5rem;
+  padding: .875rem .75rem 1.5rem;
   font-size: var(--fs-label-sm);
 
   & > :empty { display: none; }
-  & > div { display: flex; min-width: 0; flex: none; flex-direction: column; gap: 1rem; }
+  & > div { display: flex; min-width: 0; flex: none; flex-direction: column; gap: 1.5rem; }
+}
+
+/* A registered panel, or a part of the page, under its heading (SideSections.tsx) */
+.side-section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .5rem;
+  scroll-margin-block-start: .5rem;
+
+  & h2 { font-size: var(--fs-label); font-weight: 650; }
+  & > h2 > button {
+    display: flex;
+    width: 100%;
+    min-height: 1.75rem;
+    align-items: center;
+    gap: .375rem;
+    margin-inline-start: -.25rem;
+    border-radius: .4375rem;
+    text-align: start;
+
+    & > svg { width: 1rem; height: 1rem; flex: none; color: var(--text-secondary); }
+    &:dir(rtl) > svg { rotate: 180deg; }
+    &[aria-expanded=true] > svg { rotate: 90deg; }
+    &:hover { background: var(--fill-hover); }
+    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    @media (pointer: coarse) { min-height: 2.75rem; }
+  }
+  & .connections-list { gap: .875rem; padding: 0; }
+  & .connections-notes { padding-inline: 0; }
+}
+
+/* What a document is and what it belongs to: a name and its words in a line */
+.side-facts {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .375rem;
+
+  & > div { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: .125rem .5rem; }
+  & dt { display: inline-flex; flex: none; align-items: center; gap: .375rem; color: var(--text-secondary); }
+  & dt svg { width: .9375rem; height: .9375rem; flex: none; }
+  & dd { min-width: 0; overflow-wrap: anywhere; }
+}
+
+/* The agent's work on the document stands over its chats, and leaves them half of the panel */
+.frame-agent { display: flex; flex-direction: column; }
+.frame-agent[hidden] { display: none; }
+.frame-agent-seat { min-height: 0; flex: 1; }
+.frame-agent > [data-frame-slot] { max-height: 50%; flex: none; overflow: auto; scrollbar-width: thin; }
+.frame-agent > [data-frame-slot]:empty { display: none; }
+
+.frame-agent-job {
+  position: relative;
+  padding: .75rem;
+  border-block-end: 1px solid var(--border);
+  font-size: var(--fs-label-sm);
+
+  & > .frame-button { position: absolute; inset-block-start: .375rem; inset-inline-end: .375rem; }
+  & h2 { padding-inline-end: 2.25rem; }
+}
+
+/* The headings of the text, below the tree, for who opened them */
+.frame-outline {
+  max-height: 45%;
+  flex: none;
+  overflow: auto;
+  border-block-start: 1px solid var(--border);
+  padding: .5rem .5rem .5rem .75rem;
+  scrollbar-width: thin;
+
+  &:empty { display: none; }
+  & h2 .frame-button { width: 1.75rem; height: 1.75rem; @media (pointer: coarse) { width: 2.75rem; height: 2.75rem; } }
+  & [data-outline-entry] { @media (pointer: coarse) { min-height: 2.75rem; } }
+}
+
+/* Where it stands, the flow and the type: a line each, as the panel has no room for them beside each other */
+.frame-page .spec-line {
+  flex-direction: column;
+  align-items: start;
+
+  & > h2::before,
+  & dl > div::before { content: none; }
 }
 
 /* The steps of a spec below each other: a panel is narrower than a page, and the line under the bar leads to them (PGE-2) */
@@ -211,14 +366,22 @@
   & > li > .spec-step-more { display: flex; padding: 0 0 0 1.875rem; }
 }
 
-.spec-step-name {
+/* A name that leads somewhere, such as Build, looks as the names do that do not */
+.spec-step-name,
+.frame-page .spec-steps > li > a {
   display: flex;
   min-width: 0;
   min-height: 1.75rem;
+  flex: none;
+  flex-direction: row;
   align-items: center;
+  justify-content: start;
   gap: .5rem;
+  padding: 0;
+  border: 0;
   color: var(--text-secondary);
   font-size: var(--fs-label-sm);
+  text-align: start;
 
   & > span:first-child {
     display: grid;
@@ -233,7 +396,9 @@
   }
   & svg { width: .75rem; height: .75rem; }
   & > b { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
-  &[data-current] > b { color: var(--foreground); font-weight: 650; }
+  &:is([data-current], [aria-current], a:hover) > b { color: var(--foreground); }
+  &:is([data-current], [aria-current]) > b { font-weight: 650; }
+  &[aria-current] > span:first-child { border-color: var(--border-control); background: none; color: inherit; }
   [data-done] > & > span:first-child { border-color: transparent; background: var(--success-tint); color: var(--success-text); }
 }
 
@@ -335,6 +500,7 @@
 
   &:empty { display: none; }
   & > nav { min-width: 0; flex: 1; }
+  & > .frame-phases-wait { height: 1.4375rem; }
   & ol { display: flex; min-width: 0; align-items: center; gap: .125rem; padding-inline: .5625rem; }
   & li { display: flex; min-width: 0; align-items: center; }
   & li > :is(a, span) {
@@ -615,26 +781,148 @@
   gap: .0625rem;
 
   & > li {
+    --at: calc(var(--level) * .875rem + .375rem);
+    position: relative;
     display: flex;
+    box-sizing: border-box;
     min-width: 0;
     min-height: 1.75rem;
     align-items: center;
     gap: .375rem;
-    padding-inline-end: .5rem;
+    padding-inline: var(--at) .25rem;
     border-radius: .4375rem;
     color: var(--text-secondary);
     cursor: default;
     font-size: var(--fs-label-sm);
     outline: none;
 
-    & > span,
-    & > a { min-width: 0; flex: 1; overflow: hidden; padding-block: .25rem; text-overflow: ellipsis; white-space: nowrap; }
     &:hover { background: var(--fill-hover); }
     &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &[data-kind=part], &[data-kind=more] { padding-inline-start: calc(var(--at) + .25rem); }
+    /* found only for what is below it */
+    &[data-on-the-way] > .tree-name { color: var(--text-tertiary); }
+    &[aria-current=location] { color: var(--foreground); font-weight: 600; }
     &[aria-current=page] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
-    @media (forced-colors: active) { &[aria-current=page] { border: 1px solid Highlight; } }
+    &[data-drop=inside] { background: var(--accent-tint); outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &:is([data-drop=before], [data-drop=after])::after {
+      position: absolute;
+      height: 2px;
+      background: var(--accent-solid);
+      content: "";
+      inset-inline: var(--at) 0;
+    }
+    &[data-drop=before]::after { inset-block-start: -1px; }
+    &[data-drop=after]::after { inset-block-end: -1px; }
+    @media (forced-colors: active) {
+      &:is([aria-current=page], [data-drop=inside]) { border: 1px solid Highlight; }
+      &:is([data-drop=before], [data-drop=after])::after { background: Highlight; }
+    }
     @media (pointer: coarse) { min-height: 2.5rem; }
   }
+}
+
+.tree-name {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  gap: .375rem;
+  padding-block: .25rem;
+  outline: none;
+
+  & > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* the whole row leads there, its symbol too */
+  a&::before { position: absolute; content: ""; inset: 0; }
+  @media (pointer: coarse) { padding-block: .625rem; }
+}
+
+.tree-number {
+  flex: none;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tree-icon {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+
+/* The arrow takes the place of the symbol while somebody is at the row, and for a finger always */
+.tree-arrow {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: .375rem;
+  color: var(--text-secondary);
+  inset-inline-start: calc(var(--at) - .25rem);
+  opacity: 0;
+  place-items: center;
+
+  & > svg { width: 1rem; height: 1rem; }
+  &:hover { background: var(--fill-hover); color: var(--foreground); }
+  &:dir(rtl) > svg { rotate: 180deg; }
+  li[aria-expanded=true] > & > svg { rotate: 90deg; }
+  li:is(:hover, :focus-visible, :focus-within) > & { opacity: 1; }
+  li:is(:hover, :focus-visible, :focus-within) > & + .tree-icon { opacity: 0; }
+
+  @media (pointer: coarse) {
+    position: relative;
+    inset: auto;
+    width: 2rem;
+    height: 2.5rem;
+    margin-inline-start: -.5rem;
+    opacity: 1;
+
+    & + .tree-icon { display: none; }
+  }
+}
+
+/* Something is open on this requirement; orange when it waits for the person */
+.tree-dot {
+  width: .4375rem;
+  height: .4375rem;
+  flex: none;
+  margin-inline: .25rem .4375rem;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+
+  &[data-mine] { background: var(--info-solid); }
+  @media (forced-colors: active) {
+    background: CanvasText;
+    &[data-mine] { background: Highlight; }
+  }
+}
+
+/* It takes room only while somebody is at the row */
+.tree-menu {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: 0;
+  flex: none;
+  overflow: hidden;
+  opacity: 0;
+
+  li:is(:hover, :focus-visible, :focus-within) > &,
+  &:has(button[data-state=open]) { width: auto; overflow: visible; opacity: 1; }
+  @media (pointer: coarse) { width: auto; overflow: visible; opacity: 1; }
+}
+
+.tree-filter {
+  position: sticky;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: .375rem;
+  padding: .25rem .125rem .375rem;
+  background: var(--surface-raised);
+  inset-block-start: -.25rem;
+
+  & input,
+  & select { height: 2rem; border-color: var(--border); border-radius: .4375rem; }
+  @media (pointer: coarse) { & input, & select { height: 2.75rem; } }
 }
 
 .document-tree-more {
@@ -649,12 +937,6 @@
 
   &:hover { background: var(--fill-hover); color: var(--foreground); }
   &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
-}
-
-/* The features below it are not one tree with the rest yet (PGE-4). In so little room their names come first */
-.frame-tree-body [data-feature-tree-rows] {
-  & > li { gap: .25rem; padding-block: 0; }
-  & [data-spec-state] { display: none; }
 }
 
 /* On paper the text stands alone, at its whole length (print.css has the rules for every page) */

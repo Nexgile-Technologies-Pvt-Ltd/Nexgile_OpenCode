@@ -28,7 +28,8 @@ export interface Phase {
 
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
-export function PhaseLine({ phases }: { phases: readonly Phase[] }) {
+/** `isLoading`: the spec is on its way. The line has its height already, so that the text does not move down when the words come. */
+export function PhaseLine({ phases, isLoading }: { phases: readonly Phase[]; isLoading?: boolean }) {
   const { t } = useTranslation()
   const line = useRef<HTMLElement>(null)
   const current = phases.find((phase) => phase.isCurrent)?.id
@@ -39,7 +40,7 @@ export function PhaseLine({ phases }: { phases: readonly Phase[] }) {
     before.current = current
     if (isFocusLost()) line.current?.querySelector<HTMLElement>('[aria-current]')?.focus({ preventScroll: true })
   }, [current])
-  if (phases.length === 0) return null
+  if (phases.length === 0) return isLoading ? <span className="frame-phases-wait" data-phase-line-waits="" /> : null
   return (
     <nav ref={line} aria-label={t('specs.approvals.stepsLabel')} data-phase-line="">
       <ol>

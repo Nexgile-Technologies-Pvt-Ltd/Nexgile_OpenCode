@@ -46,10 +46,12 @@ import type { CheckedCode } from '../rule-evidence/rows.ts'
 import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../project-docs.ts'
 import { getSpecBySlug } from '../reads.ts'
 import { createSpec, deleteSpec, getSpecRow, updateSpec, type SpecsChangeActor, type SpecsContext } from '../store.ts'
+import { wordingKey } from '../rule-certainty.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { createBlockSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { readBug } from '../../testing/bug-store.ts'
 import { linkBugCase } from '../../testing/regression.ts'
+import { changeLineTests, linesOf } from '../../testing/line-tests.ts'
 import { draftableFeature, ruleName } from '../../testing/rule-drafts.ts'
 import { linkDraftedRules } from '../../testing/rules.ts'
 import { createTestCase, linksNow, updateTestCase, type TestsActor, type TestsEnv } from '../../testing/service.ts'
@@ -57,7 +59,7 @@ import { criteriaTextOf, readCase } from '../../testing/store.ts'
 import { bulkUpdateWorkItems } from '../work-items/bulk.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { planItems, projectPhases } from '../work-items/planning.ts'
-import { findItem, keyOf } from '../work-items/records.ts'
+import { findItem, keyOf, readItem } from '../work-items/records.ts'
 import { addComment, cancelWorkItem, deleteWorkItem, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
 import { eachSpecOnce, inFolders } from './planned-specs.ts'
 import { readMessage } from './store.ts'
@@ -679,6 +681,22 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
     }
   }
   const specSlug = slug
+  // WRK-3: a line of the item that somebody took out or worded anew since: draft again rather than link to other words
+  const itemRow = proposal.item ? await readItem(tx, proposal.item.id) : null
+  if (proposal.item && itemRow?.projectId !== projectId) throw new ApiError('not_found', 'The work item this proposal names is gone.')
+  const ownLines = new Set(itemRow?.acceptance.map(wordingKey))
+  for (const [i, c] of proposal.cases.entries()) {
+    const gone = c.lines?.find((text) => !ownLines.has(wordingKey(text)))
+    if (gone !== undefined) {
+      throw new ApiError('invalid_test_case', `${proposal.item!.key} does not have the line "${gone.length > 100 ? `${gone.slice(0, 100)}…` : gone}" any more: nothing was created. Ask the agent to draft the cases again.`, {
+        details: { field: `cases.${i}.lines`, rule: 'not_a_line' },
+      })
+    }
+  }
+  const linkLines = async (caseId: string, c: AgentChatProposedTestCase) => {
+    if (!itemRow) return
+    for (const text of c.lines ?? []) await changeLineTests(tx, env, actor, projectId, itemRow.id, async () => linesOf(itemRow), { criterion: null, text }, { add: [caseId], remove: [] })
+  }
   const rulesOf = (c: AgentChatProposedTestCase) => (c.rules ?? []).map(({ ruleId, key, limit, side }) => ({ ruleId, key, ...(limit !== undefined && side !== undefined ? { limit, side } : {}) }))
   if (proposal.update) {
     const [c] = proposal.cases
@@ -698,6 +716,7 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
       steps: c.steps,
       ...(added.length > 0 ? { criteria: [...own, ...added] } : {}),
     })
+    await linkLines(row.id, c)
     await linkDraftedRules(tx, env, actor, row, rulesOf(c))
     return [{ id: changed.id, number: changed.number }]
   }
@@ -711,6 +730,7 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
       status: 'draft',
       ...(specSlug && c.criteria.length > 0 ? { criteria: c.criteria.map((id) => criterionRef(specSlug, id)) } : {}),
     })
+    await linkLines(row.id, c)
     await linkDraftedRules(tx, env, actor, row, rulesOf(c))
     made.push({ id: row.id, number: row.number })
   }

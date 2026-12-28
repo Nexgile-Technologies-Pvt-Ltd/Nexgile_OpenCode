@@ -360,6 +360,194 @@
             },
             "least": 1
           }
+        },
+        "orderLines": {
+          "type": {
+            "kind": "list",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "part": {
+                  "type": {
+                    "kind": "text"
+                  }
+                },
+                "quantity": {
+                  "type": {
+                    "kind": "whole"
+                  }
+                },
+                "plant": {
+                  "type": {
+                    "kind": "text"
+                  }
+                },
+                "weight": {
+                  "type": {
+                    "kind": "decimal"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "priceList": {
+          "type": {
+            "kind": "list",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "number": {
+                  "type": {
+                    "kind": "text"
+                  }
+                },
+                "price": {
+                  "type": {
+                    "kind": "money",
+                    "currency": null,
+                    "currencyField": "currency"
+                  }
+                },
+                "currency": {
+                  "type": {
+                    "kind": "text"
+                  }
+                },
+                "note": {
+                  "type": {
+                    "kind": "text"
+                  },
+                  "optional": true
+                }
+              }
+            }
+          }
+        },
+        "offers": {
+          "type": {
+            "kind": "list",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "part": {
+                  "type": {
+                    "kind": "text"
+                  },
+                  "optional": true
+                },
+                "weight": {
+                  "type": {
+                    "kind": "decimal"
+                  }
+                },
+                "quantity": {
+                  "type": {
+                    "kind": "decimal"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "noLines": {
+          "type": {
+            "kind": "list",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "part": {
+                  "type": {
+                    "kind": "text"
+                  }
+                },
+                "weight": {
+                  "type": {
+                    "kind": "decimal"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "sums": {
+          "type": {
+            "kind": "object",
+            "fields": {
+              "b": {
+                "type": {
+                  "kind": "decimal"
+                }
+              },
+              "a": {
+                "type": {
+                  "kind": "decimal"
+                }
+              },
+              "c": {
+                "type": {
+                  "kind": "decimal"
+                },
+                "optional": true
+              }
+            }
+          }
+        },
+        "groups": {
+          "type": {
+            "kind": "list",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "id": {
+                  "type": {
+                    "kind": "text"
+                  }
+                },
+                "tags": {
+                  "type": {
+                    "kind": "list",
+                    "of": {
+                      "kind": "text"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "json": {
+          "type": {
+            "kind": "text"
+          }
+        },
+        "brokenJson": {
+          "type": {
+            "kind": "text"
+          }
+        },
+        "table": {
+          "type": {
+            "kind": "text"
+          }
+        },
+        "germanTime": {
+          "type": {
+            "kind": "text"
+          }
+        },
+        "holidays": {
+          "type": {
+            "kind": "list",
+            "of": {
+              "kind": "date"
+            }
+          }
+        },
+        "twiceAt": {
+          "type": {
+            "kind": "time"
+          }
         }
       }
     },
@@ -565,7 +753,102 @@
         1,
         3,
         2
-      ]
+      ],
+      "orderLines": [
+        {
+          "part": "A-1",
+          "quantity": 2,
+          "plant": "North",
+          "weight": "1.50"
+        },
+        {
+          "part": "B-2",
+          "quantity": 1,
+          "plant": "South",
+          "weight": "0.10"
+        },
+        {
+          "part": "A-1",
+          "quantity": 3,
+          "plant": "North",
+          "weight": "0.20"
+        },
+        {
+          "part": "D-4",
+          "quantity": 5,
+          "plant": "South",
+          "weight": "2"
+        }
+      ],
+      "priceList": [
+        {
+          "number": "B-2",
+          "price": "12.50",
+          "currency": "EUR"
+        },
+        {
+          "number": "A-1",
+          "price": "3.00",
+          "currency": "EUR",
+          "note": null
+        },
+        {
+          "number": "Z-9",
+          "price": "1.00",
+          "currency": "USD",
+          "note": "old"
+        }
+      ],
+      "offers": [
+        {
+          "part": "A-1",
+          "weight": "3.00",
+          "quantity": "1.0"
+        },
+        {
+          "part": "A-1",
+          "weight": "2.90",
+          "quantity": "10"
+        },
+        {
+          "weight": "7.00",
+          "quantity": "1"
+        }
+      ],
+      "noLines": [],
+      "sums": {
+        "b": "1.00",
+        "a": "2.50",
+        "c": null
+      },
+      "groups": [
+        {
+          "id": "one",
+          "tags": [
+            "x",
+            "y"
+          ]
+        },
+        {
+          "id": "two",
+          "tags": []
+        },
+        {
+          "id": "three",
+          "tags": [
+            "z"
+          ]
+        }
+      ],
+      "json": "{\"part\": \"A-1\", \"price\": 12.50, \"count\": 3, \"power\": 1.5e3, \"long\": 9007199254740993, \"none\": null}",
+      "brokenJson": "{\n  \"part\": \"A-1\",\n}",
+      "table": "﻿Part;Unit price;Note\r\n\"A;1\";1.234,50;\r\n\r\nB-2;3;\"said \"\"ok\"\"\"\r\n",
+      "germanTime": "31.03.2027 09:05",
+      "holidays": [
+        "2027-12-24",
+        "2027-12-25"
+      ],
+      "twiceAt": "2027-10-31T00:30:00Z"
     },
     "output": {
       "status": "booked"
@@ -999,6 +1282,124 @@
     {"id": "join-2", "text": "join(where(${input.tags}, \"==\", \"none\"), \", \")", "gives": ""},
     {"id": "join-3", "text": "join(${input.bills}, \", \")", "refused": "wrong_type"},
     {"id": "join-4", "text": "join(${input.tags}, ${input.note})", "refused": "wrong_arguments"},
-    {"id": "join-5", "text": "join(${input.places}, \"\")", "fails": "missing"}
+    {"id": "join-5", "text": "join(${input.places}, \"\")", "fails": "missing"},
+    {"id": "shape-1", "text": "merge(${input.orderLines}, ${input.priceList}, \"part = number\")", "gives": [{"part": "A-1", "quantity": 2, "plant": "North", "weight": "1.50", "price": "3.00", "currency": "EUR"}, {"part": "B-2", "quantity": 1, "plant": "South", "weight": "0.10", "price": "12.50", "currency": "EUR"}, {"part": "A-1", "quantity": 3, "plant": "North", "weight": "0.20", "price": "3.00", "currency": "EUR"}, {"part": "D-4", "quantity": 5, "plant": "South", "weight": "2"}, {"part": "Z-9", "price": "1.00", "currency": "USD", "note": "old"}]},
+    {"id": "shape-2", "text": "merge(${input.orderLines}, ${input.priceList}, \"part = number\", \"left\")", "gives": [{"part": "A-1", "quantity": 2, "plant": "North", "weight": "1.50", "price": "3.00", "currency": "EUR"}, {"part": "B-2", "quantity": 1, "plant": "South", "weight": "0.10", "price": "12.50", "currency": "EUR"}, {"part": "A-1", "quantity": 3, "plant": "North", "weight": "0.20", "price": "3.00", "currency": "EUR"}, {"part": "D-4", "quantity": 5, "plant": "South", "weight": "2"}]},
+    {"id": "shape-3", "text": "merge(${input.orderLines}, ${input.priceList}, \"part = number\", \"both\")", "gives": [{"part": "A-1", "quantity": 2, "plant": "North", "weight": "1.50", "price": "3.00", "currency": "EUR"}, {"part": "B-2", "quantity": 1, "plant": "South", "weight": "0.10", "price": "12.50", "currency": "EUR"}, {"part": "A-1", "quantity": 3, "plant": "North", "weight": "0.20", "price": "3.00", "currency": "EUR"}]},
+    {"id": "shape-4", "text": "merge(${input.offers}, ${input.offers}, \"part\", \"both\")", "gives": [{"part": "A-1", "weight": "3.00", "quantity": "1.0", "weight_2": "3.00", "quantity_2": "1.0"}, {"part": "A-1", "weight": "3.00", "quantity": "1.0", "weight_2": "2.90", "quantity_2": "10"}, {"part": "A-1", "weight": "2.90", "quantity": "10", "weight_2": "3.00", "quantity_2": "1.0"}, {"part": "A-1", "weight": "2.90", "quantity": "10", "weight_2": "2.90", "quantity_2": "10"}]},
+    {"id": "shape-5", "text": "merge(${input.offers}, ${input.offers}, \"part\")", "gives": [{"part": "A-1", "weight": "3.00", "quantity": "1.0", "weight_2": "3.00", "quantity_2": "1.0"}, {"part": "A-1", "weight": "3.00", "quantity": "1.0", "weight_2": "2.90", "quantity_2": "10"}, {"part": "A-1", "weight": "2.90", "quantity": "10", "weight_2": "3.00", "quantity_2": "1.0"}, {"part": "A-1", "weight": "2.90", "quantity": "10", "weight_2": "2.90", "quantity_2": "10"}, {"weight": "7.00", "quantity": "1"}, {"weight_2": "7.00", "quantity_2": "1"}]},
+    {"id": "shape-6", "text": "merge(${input.orderLines}, ${input.noLines}, \"part\", \"both\")", "gives": []},
+    {"id": "shape-7", "text": "merge(${input.noLines}, ${input.orderLines}, \"part\")", "gives": [{"part": "A-1", "quantity": 2, "plant": "North", "weight_2": "1.50"}, {"part": "B-2", "quantity": 1, "plant": "South", "weight_2": "0.10"}, {"part": "A-1", "quantity": 3, "plant": "North", "weight_2": "0.20"}, {"part": "D-4", "quantity": 5, "plant": "South", "weight_2": "2"}]},
+    {"id": "shape-8", "text": "merge(${input.orderLines}, ${input.orderLines}, \"part, plant\", \"both\")", "gives": [{"part": "A-1", "quantity": 2, "plant": "North", "weight": "1.50", "quantity_2": 2, "weight_2": "1.50"}, {"part": "A-1", "quantity": 2, "plant": "North", "weight": "1.50", "quantity_2": 3, "weight_2": "0.20"}, {"part": "B-2", "quantity": 1, "plant": "South", "weight": "0.10", "quantity_2": 1, "weight_2": "0.10"}, {"part": "A-1", "quantity": 3, "plant": "North", "weight": "0.20", "quantity_2": 2, "weight_2": "1.50"}, {"part": "A-1", "quantity": 3, "plant": "North", "weight": "0.20", "quantity_2": 3, "weight_2": "0.20"}, {"part": "D-4", "quantity": 5, "plant": "South", "weight": "2", "quantity_2": 5, "weight_2": "2"}]},
+    {"id": "shape-9", "text": "merge(${input.orderLines}, ${input.priceList}, \"part\")", "refused": "unknown_field"},
+    {"id": "shape-10", "text": "merge(${input.orderLines}, ${input.priceList}, \"part = number\", \"right\")", "refused": "wrong_arguments"},
+    {"id": "shape-11", "text": "merge(${input.orderLines}, ${input.offers}, \"quantity\")", "refused": "wrong_type"},
+    {"id": "shape-12", "text": "merge(${input.orderLines}, ${input.tags}, \"part\")", "refused": "wrong_type"},
+    {"id": "shape-13", "text": "group(${input.orderLines}, \"plant\")", "gives": [{"plant": "North", "items": [{"part": "A-1", "quantity": 2, "plant": "North", "weight": "1.50"}, {"part": "A-1", "quantity": 3, "plant": "North", "weight": "0.20"}]}, {"plant": "South", "items": [{"part": "B-2", "quantity": 1, "plant": "South", "weight": "0.10"}, {"part": "D-4", "quantity": 5, "plant": "South", "weight": "2"}]}]},
+    {"id": "shape-14", "text": "group(${input.orderLines}, \"plant, part\")", "gives": [{"plant": "North", "part": "A-1", "items": [{"part": "A-1", "quantity": 2, "plant": "North", "weight": "1.50"}, {"part": "A-1", "quantity": 3, "plant": "North", "weight": "0.20"}]}, {"plant": "South", "part": "B-2", "items": [{"part": "B-2", "quantity": 1, "plant": "South", "weight": "0.10"}]}, {"plant": "South", "part": "D-4", "items": [{"part": "D-4", "quantity": 5, "plant": "South", "weight": "2"}]}]},
+    {"id": "shape-15", "text": "group(${input.noLines}, \"part\")", "gives": []},
+    {"id": "shape-16", "text": "group(${input.offers}, \"part\")", "fails": "missing"},
+    {"id": "shape-17", "text": "group(${input.orderLines}, \"plant, plant\")", "refused": "wrong_arguments"},
+    {"id": "shape-18", "text": "group_sum(${input.orderLines}, \"plant\", \"weight\")", "gives": [{"plant": "North", "weight": "1.70"}, {"plant": "South", "weight": "2.10"}]},
+    {"id": "shape-19", "text": "group_sum(${input.orderLines}, \"plant, part\", \"weight, quantity\")", "gives": [{"plant": "North", "part": "A-1", "weight": "1.70", "quantity": 5}, {"plant": "South", "part": "B-2", "weight": "0.10", "quantity": 1}, {"plant": "South", "part": "D-4", "weight": "2", "quantity": 5}]},
+    {"id": "shape-20", "text": "group_sum(${input.priceList}, \"currency\", \"price\")", "gives": [{"currency": "EUR", "price": "15.50"}, {"currency": "USD", "price": "1.00"}]},
+    {"id": "shape-21", "text": "group_sum(${input.priceList}, \"number\", \"price\")", "refused": "wrong_currency"},
+    {"id": "shape-22", "text": "group_sum(${input.orderLines}, \"plant\", \"part\")", "refused": "wrong_type"},
+    {"id": "shape-23", "text": "group_sum(${input.noLines}, \"part\", \"weight\")", "gives": []},
+    {"id": "shape-24", "text": "chunk(${input.tags}, 2)", "gives": [["urgent", "vip"], ["Café"]]},
+    {"id": "shape-25", "text": "chunk(${input.nothing}, 2)", "gives": []},
+    {"id": "shape-26", "text": "chunk(${input.tags}, 0)", "refused": "wrong_arguments"},
+    {"id": "shape-27", "text": "flatten(chunk(${input.tags}, 2))", "gives": ["urgent", "vip", "Café"]},
+    {"id": "shape-28", "text": "flatten(${input.groups}, \"tags\")", "gives": ["x", "y", "z"]},
+    {"id": "shape-29", "text": "flatten(${input.tags})", "refused": "wrong_type"},
+    {"id": "shape-30", "text": "keys(${input.sums})", "gives": ["a", "b"]},
+    {"id": "shape-31", "text": "values(${input.sums})", "gives": ["2.50", "1.00"]},
+    {"id": "shape-32", "text": "sum(values(${input.sums}))", "gives": "3.50"},
+    {"id": "shape-33", "text": "keys(${input.tags})", "refused": "wrong_type"},
+    {"id": "calendar-34", "text": "date_add(2028-02-29, 1, \"years\")", "gives": "2029-02-28"},
+    {"id": "calendar-35", "text": "date_add(2027-01-31, 1, \"months\")", "gives": "2027-02-28"},
+    {"id": "calendar-36", "text": "date_add(2027-03-31, -1, \"months\")", "gives": "2027-02-28"},
+    {"id": "calendar-37", "text": "date_add(${input.invoiceDate}, 2, \"weeks\")", "gives": "2027-02-15"},
+    {"id": "calendar-38", "text": "date_add(${input.invoiceDate}, -1, \"days\")", "gives": "2027-01-31"},
+    {"id": "calendar-39", "text": "date_add(2027-12-23, 1, \"working_days\")", "gives": "2027-12-24"},
+    {"id": "calendar-40", "text": "date_add(2027-12-23, 1, \"working_days\", ${input.holidays})", "gives": "2027-12-27"},
+    {"id": "calendar-41", "text": "date_add(2027-12-27, -1, \"working_days\", ${input.holidays})", "gives": "2027-12-23"},
+    {"id": "calendar-42", "text": "date_add(${input.twiceAt}, 1, \"hours\")", "gives": "2027-10-31T02:30:00+01:00"},
+    {"id": "calendar-43", "text": "date_add(${input.twiceAt}, 1, \"days\")", "gives": "2027-11-01T02:30:00+01:00"},
+    {"id": "calendar-44", "text": "date_add(2027-03-27T01:30:00Z, 1, \"days\")", "gives": "2027-03-28T03:30:00+02:00"},
+    {"id": "calendar-45", "text": "date_add(9999-12-31, 1, \"days\")", "fails": "too_large"},
+    {"id": "calendar-46", "text": "date_add(2027-01-31, 1, \"month\")", "refused": "wrong_arguments"},
+    {"id": "calendar-47", "text": "date_add(2027-01-31, 1, \"hours\")", "refused": "wrong_arguments"},
+    {"id": "calendar-48", "text": "date_add(2027-01-31, 1, \"days\", ${input.holidays})", "refused": "wrong_arguments"},
+    {"id": "calendar-49", "text": "working_days_between(2027-12-23, 2027-12-27)", "gives": 2},
+    {"id": "calendar-50", "text": "working_days_between(2027-12-23, 2027-12-27, ${input.holidays})", "gives": 1},
+    {"id": "calendar-51", "text": "working_days_between(2027-12-27, 2027-12-23)", "gives": -2},
+    {"id": "calendar-52", "text": "working_days_between(2027-12-25, 2027-12-26)", "gives": 0},
+    {"id": "calendar-53", "text": "working_days_between(${input.invoiceDate}, ${input.tags})", "refused": "wrong_type"},
+    {"id": "calendar-54", "text": "month_start(2028-02-29)", "gives": "2028-02-01"},
+    {"id": "calendar-55", "text": "month_end(2028-02-01)", "gives": "2028-02-29"},
+    {"id": "calendar-56", "text": "month_end(${input.twiceAt})", "gives": "2027-10-31"},
+    {"id": "calendar-57", "text": "format_date(${input.invoiceDate}, \"dd.MM.yyyy\")", "gives": "01.02.2027"},
+    {"id": "calendar-58", "text": "format_date(${input.twiceAt}, \"dd.MM.yyyy HH:mm XXX\")", "gives": "31.10.2027 02:30 +02:00"},
+    {"id": "calendar-59", "text": "format_date(date_add(${input.twiceAt}, 1, \"hours\"), \"dd.MM.yyyy HH:mm XXX\")", "gives": "31.10.2027 02:30 +01:00"},
+    {"id": "calendar-60", "text": "format_date(${input.twiceAt}, \"EEEE, d. MMMM yyyy, H:mm\", \"America/New_York\", \"de\")", "gives": "Samstag, 30. Oktober 2027, 20:30"},
+    {"id": "calendar-61", "text": "format_date(2027-01-03, \"YYYY-'W'ww\")", "gives": "2026-W53"},
+    {"id": "calendar-62", "text": "format_date(2026-12-31, \"YYYY-'W'ww\")", "gives": "2026-W53"},
+    {"id": "calendar-63", "text": "format_date(2027-01-03, \"yy/M/d 'o''clock'\")", "gives": "27/1/3 o'clock"},
+    {"id": "calendar-64", "text": "format_date(2027-01-03, \"DD.MM.YYYY\")", "refused": "bad_pattern"},
+    {"id": "calendar-65", "text": "format_date(2027-01-03, \"dd.mm.yyyy\")", "refused": "bad_pattern"},
+    {"id": "calendar-66", "text": "format_date(2027-01-03, \"dd.MM.yyyy\", \"Europe/Berlin\")", "refused": "wrong_arguments"},
+    {"id": "calendar-67", "text": "format_date(${input.twiceAt}, \"HH:mm\", \"Europe/Berlim\")", "refused": "wrong_arguments"},
+    {"id": "calendar-68", "text": "parse_date(\"31.03.2027\", \"dd.MM.yyyy\")", "gives": "2027-03-31"},
+    {"id": "calendar-69", "text": "parse_date(\"3. März 2027\", \"d. MMMM yyyy\", \"de\")", "gives": "2027-03-03"},
+    {"id": "calendar-70", "text": "parse_date(${input.germanTime}, \"dd.MM.yyyy HH:mm\")", "gives": "2027-03-31T09:05:00+02:00"},
+    {"id": "calendar-71", "text": "parse_date(${input.germanTime}, \"dd.MM.yyyy HH:mm\", \"UTC\")", "gives": "2027-03-31T09:05:00Z"},
+    {"id": "calendar-72", "text": "parse_date(\"31.10.2027 02:30\", \"dd.MM.yyyy HH:mm\", \"Europe/Berlin\")", "gives": "2027-10-31T02:30:00+02:00"},
+    {"id": "calendar-73", "text": "parse_date(\"28.03.2027 02:30\", \"dd.MM.yyyy HH:mm\", \"Europe/Berlin\")", "fails": "wrong_value"},
+    {"id": "calendar-74", "text": "parse_date(\"30.02.2027\", \"dd.MM.yyyy\")", "fails": "wrong_value"},
+    {"id": "calendar-75", "text": "parse_date(\"2027/03/31\", \"dd.MM.yyyy\")", "fails": "wrong_value"},
+    {"id": "calendar-76", "text": "parse_date(\"31.03.2027 9:05\", \"dd.MM.yyyy\")", "fails": "wrong_value"},
+    {"id": "calendar-77", "text": "parse_date(\"31.03.\", \"dd.MM.\")", "refused": "bad_pattern"},
+    {"id": "exchange-78", "text": "hash(\"abc\")", "gives": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    {"id": "exchange-79", "text": "hash(\"\")", "gives": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+    {"id": "exchange-80", "text": "hash(${input.composed}) == hash(${input.decomposed})", "gives": false},
+    {"id": "exchange-81", "text": "hash(\"abc\", \"partner\")", "refused": "wrong_arguments"},
+    {"id": "exchange-82", "text": "base64_encode(\"a:é\")", "gives": "YTrDqQ=="},
+    {"id": "exchange-83", "text": "base64_decode(\"YTrDqQ==\")", "gives": "a:é"},
+    {"id": "exchange-84", "text": "base64_decode(\"YTrDq\")", "fails": "wrong_value"},
+    {"id": "exchange-85", "text": "base64_decode(\"/w==\")", "fails": "wrong_value"},
+    {"id": "exchange-86", "text": "url_encode(\"a b&c=é/'\")", "gives": "a%20b%26c%3D%C3%A9%2F%27"},
+    {"id": "exchange-87", "text": "url_decode(\"a%20b+%C3%A9\")", "gives": "a b+é"},
+    {"id": "exchange-88", "text": "url_decode(\"100%\")", "fails": "wrong_value"},
+    {"id": "exchange-89", "text": "parse_json(${input.json})", "gives": {"part": "A-1", "price": "12.50", "count": 3, "power": "1500", "long": "9007199254740993", "none": null}},
+    {"id": "exchange-90", "text": "parse_json(${input.brokenJson})", "fails": "wrong_value"},
+    {"id": "exchange-91", "text": "parse_json(\"[1, 2] 3\")", "fails": "wrong_value"},
+    {"id": "exchange-92", "text": "parse_json(\"\")", "fails": "wrong_value"},
+    {"id": "exchange-93", "text": "parse_csv(${input.table}, \"part = Part, price = Unit price: decimal, note = Note: text?\", \";\", \"de\")", "gives": [{"part": "A;1", "price": "1234.50"}, {"part": "B-2", "price": "3", "note": "said \"ok\""}]},
+    {"id": "exchange-94", "text": "parse_csv(${input.table}, \"part = Part, price = Unit price: decimal\", \";\")", "fails": "wrong_value"},
+    {"id": "exchange-95", "text": "parse_csv(${input.table}, \"Part, Price\", \";\")", "fails": "wrong_value"},
+    {"id": "exchange-96", "text": "parse_csv(${input.table}, \"part = Part: money\")", "refused": "wrong_arguments"},
+    {"id": "exchange-97", "text": "parse_csv(${input.table}, \"Unit price: decimal\", \";\")", "refused": "wrong_arguments"},
+    {"id": "exchange-98", "text": "parse_csv(\"a,b\\n1\", \"a, b\")", "fails": "wrong_value"},
+    {"id": "calendar-99", "text": "parse_csv(\"day,ok,at,n\\n2027-03-31,true,2027-03-31T09:30:00Z,7\", \"day: date, ok: boolean, at: time, n: whole\")", "gives": [{"day": "2027-03-31", "ok": true, "at": "2027-03-31T09:30:00Z", "n": 7}]},
+    {"id": "exchange-100", "text": "to_csv(${input.orderLines}, \"part = Part number, weight, quantity\", \";\", \"de\")", "gives": "Part number;weight;quantity\r\nA-1;1,50;2\r\nB-2;0,10;1\r\nA-1;0,20;3\r\nD-4;2;5\r\n"},
+    {"id": "exchange-101", "text": "to_csv(${input.priceList}, \"number, price, note\")", "gives": "number,price,note\r\nB-2,12.50,\r\nA-1,3.00,\r\nZ-9,1.00,old\r\n"},
+    {"id": "exchange-102", "text": "to_csv(${input.groups}, \"id, tags\")", "refused": "wrong_type"},
+    {"id": "exchange-103", "text": "to_csv(${input.noLines}, \"part\")", "gives": "part\r\n"},
+    {"id": "exchange-104", "text": "format_number(1234567.5, \"de\", 2)", "gives": "1.234.567,50"},
+    {"id": "exchange-105", "text": "format_number(1234567.50, \"en\")", "gives": "1,234,567.50"},
+    {"id": "exchange-106", "text": "format_number(1234567.5, \"fr\")", "gives": "1 234 567,5"},
+    {"id": "exchange-107", "text": "format_number(1234.5, \"es\")", "gives": "1234,5"},
+    {"id": "exchange-108", "text": "format_number(-1234.5, \"de-CH\")", "gives": "-1’234.5"},
+    {"id": "exchange-109", "text": "format_number(${input.price}, \"de\")", "gives": "19,99"},
+    {"id": "exchange-110", "text": "format_number(10 / 3, \"en\")", "fails": "endless_number"},
+    {"id": "exchange-111", "text": "format_number(10 / 3, \"en\", 2)", "gives": "3.33"},
+    {"id": "exchange-112", "text": "format_number(5, \"en-US\")", "refused": "wrong_arguments"},
+    {"id": "exchange-113", "text": "parse_number(\"1.234,50\", \"de\")", "gives": "1234.50"},
+    {"id": "exchange-114", "text": "parse_number(\"1,234.50\", \"en\")", "gives": "1234.50"},
+    {"id": "exchange-115", "text": "parse_number(\"1.5\", \"de\")", "fails": "wrong_value"},
+    {"id": "exchange-116", "text": "parse_number(\" -12,5 \", \"pl\")", "gives": "-12.5"},
+    {"id": "exchange-117", "text": "sum(parse_csv(\"part,price\\nA-1,1.10\\nB-2,2.20\", \"part, price: decimal\"), \"price\")", "gives": "3.30"},
+    {"id": "exchange-118", "text": "len(merge(${input.orderLines}, ${input.priceList}, \"part = number\", \"both\")) > 2", "gives": true}
   ]
 }

@@ -8,6 +8,9 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/smallest` | One agent and nothing else |
 | `v1/refund` | A complete small process: read, decide by a table, ask a person above a limit, book. It is the example of [the page about the format](../../../docs/agents/package-format.md) |
 | `v1/credit` | A team: an agent that asks four helpers, one of which may write, with one budget for the case |
+| `v1/helpdesk` | An agent that people talk with |
+| `v1/offer` | People outside the company answer: a customer a question, and an auditor an approval. With emails in its own words, in two languages |
+| `v1/tasks` | Ready connections: what a system of [the catalogue](../../../docs/agents/ready-connections.md) reads and does |
 | `v1/everything` | Every field of the format at least once. Its content makes no sense as a process |
 
 `test-reports` holds reports about a release (EVL-3), for pages and tests that need one. `*.json` is the file `.release/test-report.json` of a

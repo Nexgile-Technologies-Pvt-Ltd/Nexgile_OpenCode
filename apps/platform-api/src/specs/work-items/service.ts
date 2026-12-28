@@ -57,6 +57,7 @@ import { lockCircles, refuseCircleOfDependency, requestsFollowItem, requestsLose
 import { connectedPullRequest } from '../repo-sync/connected-pull-request.ts'
 import { pullRequestPage } from '../repo-sync/host-pages.ts'
 import { getProject, touchProject } from '../store.ts'
+import { carryLineTests } from './lines.ts'
 import { projectTemplateText } from '../templates.ts'
 import { claimInProgress } from './claims.ts'
 import { findCycle, graphOf } from './dependencies.ts'
@@ -535,6 +536,8 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
       updated_at = ${at}
     where id = ${row.id} and org_id = ${tx.orgId}`
   if (labels !== undefined && set('labels')) await setLabels(tx, row.id, labels.map((l) => l.id))
+  // WRK-3: the tests of a line of its own go with the line when it is worded anew
+  if (d.acceptance && set('acceptance')) await carryLineTests(tx, row.id, row.acceptance, d.acceptance)
   const source = opts.source ?? actor.source
   if (statusChanged && row.taskRef && source !== 'tasks_md') {
     // a restored item asks for its line back; any status change of a linked item is written to its checkbox
@@ -551,6 +554,13 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
   await notifyItemChange(tx, c.notifier, actor, row, after, source, at.getTime())
   await touchProject(tx, row.projectId, at)
   return after
+}
+
+/** WRK-3: a person ticked a line of Done when (`ticks.ts`), or took the tick off. `place`: `#2` for the item's second own line, else the criterion's id. No new version: nobody's open edit of the item is about it. */
+export async function recordTick(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, row: WorkItemRow, place: string, isTicked: boolean): Promise<void> {
+  await writeEvents(tx, row, actor.source, actor.userId, [{ field: 'ticked', old: isTicked ? null : place, new: isTicked ? place : null }], new Date(c.now()), clientRefOf(actor, actor.source))
+  await recordItem(tx, c, 'specs.work_item.updated', row, { source: actor.source, userId: actor.userId, actor }, ['ticked'])
+  await touchProject(tx, row.projectId, new Date(c.now()))
 }
 
 /** 400 for a change of a field the item's task line owns (title, parent, requirement ids): it is edited in tasks.md. */

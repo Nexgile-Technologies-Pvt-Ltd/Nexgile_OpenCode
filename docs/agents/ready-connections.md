@@ -2,9 +2,111 @@
 
 A ready connection is a system that many companies have, such as Todoist, with everything that an agent needs to work in it: how one signs in, what can be read and changed, which right each action needs, and what a call looks like. Nobody writes an adapter for it. It is **one description** in the repository, `packages/agent-connectors/apps/<system>/app.yaml`, and what the pages, the checks and the Runtime do with it comes from there.
 
-This page is for developers who add a system or change one.
+The first part of this page is for whoever connects a system. The second one, from [What lies where](#what-lies-where), is for developers who add a system or change one.
 
-> **Being built** (issue #2011). The descriptions, their checks and the search are there. Packages, the Runtime and the pages cannot use them yet.
+> **Being built** (issue #2011). A package can use a ready connection, and a Runtime works with it, in an area that has the [switch](new-parts.md) `connections`. The page that connects an account is there, and something that happens in the system can start a workflow. The catalogue in the Console and in Studio, where somebody chooses a system and its actions, is not there yet.
+
+## Set one up
+
+A package names the system, and which actions of it it uses, in their version ([the format](package-format.md)):
+
+```yaml
+# connections.yaml
+connections:
+  to-do: { kind: app, app: todoist, access: itself }
+```
+
+```yaml
+# ontology/actions/add-task.yaml, only the lines about the connection
+connection: to-do
+call: { action: make-task, version: "1", values: { priority: high } }     # what is not in "values" comes from the input
+key_sent_as: connection                                                  # the description says how our key is sent
+```
+
+The [settings of the Runtime](runtime.md) say with which account an area works in it:
+
+```yaml
+areas:
+  purchasing:
+    features: [connections]
+    connections:
+      to-do:
+        kind: app
+        settings:
+          app: todoist
+          sign_in: key
+          actions: [find-tasks, read-task, make-task]
+          only: { make-task: { project: [6XGgm6PHrGgMpCFX] } }
+        secret: { env: TODOIST_KEY }
+```
+
+| Setting | What it says |
+| --- | --- |
+| `app` | The system, by its id in the catalogue. The package names the same one. Otherwise nothing is called |
+| `sign_in` | `key`: with a key or a token, which is the `secret`. `{ program: { client_id } }`: the area signs in as a program, and the `secret` is the one of the program. `{ area: { client_id } }`: [an administrator agrees once for the area](#one-account-for-the-area) on a page of the system. `{ person: { client_id } }`: [each person uses their own account](person-access.md) and agrees once. For these two the `secret` is again the one of the program |
+| `actions` | The only actions that this area allows, whatever a package wants. Persons are asked for the rights of these actions and no others. Without it, all are allowed |
+| `starts` | The only starts that this area allows. When `actions` is there and `starts` is not, none is allowed |
+| `only` | Which values a field may have, for the fields of an action that the description names under `bounds`, and for those of a start that it names under `only` |
+| `fields` | What the system needs to know beside that, such as the name of the site |
+| `at_once`, `per_second` | How many calls it gets at the same time, and in a second. The description has a number that suits the system |
+| `made_up` | Only for tests: the address of a [made-up copy](made-up-apps.md). It needs `test` beside `settings` |
+
+The addresses, the way to sign in and the requests stand in the description. The settings refuse an address of your own, so a key can go nowhere else.
+
+**Two accounts of one system** are two connections with two names, each with its own secret: `support-desk` and `sales-desk`. A package says which of them an action uses. They share no token and no line.
+
+A workflow can also begin when something happens over there, such as a task that was finished: [Something that happens in a ready connection](starts.md#something-that-happens-in-a-ready-connection). That page also says how the system sends its events, and where their secret lies (`events`).
+
+### One account for the area
+
+With `sign_in: { area: … }` everything that the area does over there happens with one account, to which an administrator of the area has agreed. It is best an account that belongs to the work, such as `purchasing@example.com`: the account of a person ends when they leave.
+
+1. Register the Runtime as a program at the system, with the address `https://<address of the Runtime>/connect/callback`. It is the same one as for [the accounts of people](person-access.md#settings). Write the `client_id` into the settings, and the secret of the program below `secret`.
+2. An administrator of the area opens `/connect?area=<area>&connection=<connection>&for=area`. The page says which system it is and that every agent of the area works with this account.
+3. They sign in over there **with the account that the area gets**, and agree. When they come back, the Runtime asks the system whose account it is, and says so on the page. It also says when a right is missing.
+
+| What happens | Then |
+| --- | --- |
+| A token is near its end, or the system does not take it any more | It is renewed by itself. Several programs on one database renew it once |
+| The access is over: somebody ended it over there, or the service does not renew it | The steps fail with `sign_in_needed`, and the operators get the entry `connection.account` until an administrator connects it again |
+| An administrator takes it back: `DELETE …/connections/<connection>/account` | The tokens are deleted here, and the next call is refused with `no_secret`. On its own page, the system usually lists the programs that may use the account. There you end it too |
+| The administrator who agreed leaves | Nothing: the account is the one of the area |
+| The system or the `client_id` in the settings is another one | Somebody agreed to something else, so the account has to be connected again |
+
+The tokens lie encrypted in the table `area_access`, bound to the area and the connection. No route, no log and no record has them. The record of the area says who connected the account and who took it back (`connection.account_connected`, `connection.account_taken_back`).
+
+### What is missing, before the first run
+
+A connection asks for the rights of the actions that its area allows, and no others. The Runtime finds out what the account may do when an administrator connects it, when somebody tests it, and once a day by itself. This changes nothing over there. So a missing right shows before an agent needs it:
+
+- **When a release is installed or activated**, the answer has `missingAccounts`, the command prints them, and the page of the release shows them: the connection, whether an account is missing, is over or lacks a right, the right in words, and the page of the system where its administrator gives it. The release can be activated all the same, because the other steps work.
+- **The operators have the entry `connection.account`** for as long as a release that is in use needs what is missing. It goes by itself when it is repaired.
+- **The test of a connection** (`POST /api/v1/areas/<area>/connections/<connection>/test`) asks at once. It answers `ok`, whose account it is, and `code`: `rights_missing`, or why the system could not be asked. `GET …/connections` shows what the last test has found.
+- **In a run**, a call for which a right is missing does not leave when the system has told which rights there are. The step says the right and the page.
+
+Some systems do not say which rights a key has. Then nothing is named before, and the step says it when the system refuses.
+
+An older Runtime, without this kind, refuses a package that uses it when somebody installs the package. It never runs half of it.
+
+## Try it
+
+[`try-read`](runtime.md) needs a file with the same words, no running Runtime, and changes nothing:
+
+```yaml
+# to-do.yaml
+kind: app
+settings: { app: todoist, sign_in: key }
+secret: { env: TODOIST_KEY }
+```
+
+```sh
+try-read --connection to-do.yaml                    # Connected. The account is "Mia Member" (2671355).
+try-read --connection to-do.yaml --read ontology/reads/open-tasks.yaml --input '{"order":"LO-4711"}'
+```
+
+When an account is connected on a page (`area` or `person`), the secret in this file is an access token of that account.
+
+[`nexgile-agents dev`](dev.md) takes the same lines in `.nexgile-dev.yaml`, and prints them when they are missing. In [tests of a package](tests.md), `test: { worlds: "http://127.0.0.1:4154/_dev/worlds", system: todoist }` gives each test a Todoist of its own. With `sign_in: { area: … }`, write `account: mia` beside `system`: nobody can agree on a page during a test, so the place that makes the system gives this account. A test can let one call go wrong by the action that makes it. Where a system has one address for all changes, as Todoist has, the fault meets the next change of any kind.
 
 ## What lies where
 
@@ -17,19 +119,28 @@ This page is for developers who add a system or change one.
 | `packages/agent-connectors/src/catalogue/files/` | The descriptions as modules, one for each system, so a page loads only what it shows. `bun run catalogue` writes them |
 | `packages/agent-connectors/src/schema/` | The form, with the words for each mistake |
 | `packages/agent-connectors/src/calls/` | How a request is made from a description, and an answer is read. Pure functions: nothing here calls anybody |
+| `packages/agent-connectors/src/run/` | Functions for the few actions that HTTP alone cannot say |
+| `packages/agent-runtime/src/connectors/app/` | The way to the system: it sends what the description says, with the sign-in of the area or of the person |
+| `packages/agent-runtime/src/connectors/area/` | The account of the area (`AreaAccess`), and how each ready connection stands (`ReadyConnections`) |
+| `packages/agent-runtime/src/connectors/consent.ts` | What the accounts of areas and of people have in common: the way through the service, renewing, one renewal at a time |
+| `packages/agent-runtime/src/connectors/app/__tests__/app-tests.ts` | The list of tests that every system passes, from its description and its examples |
 
 ## Add a system
 
 1. **Read the documents of the vendor today**, not a page from memory. Write the day into `docs.read`. For each call that changes something, find out what the vendor does when the same call comes twice, because an answer can get lost.
 2. **Write `apps/<system>/app.yaml`.** Take [Todoist](../../packages/agent-connectors/apps/todoist/app.yaml) as the example. An editor that knows YAML shows the form.
-3. **Write `examples.yaml`**: at least one example for each action, with the request and the answer from the vendor's documents and made-up people (addresses that end in `.test`). An example is the test of its action.
+3. **Write `examples.yaml`**: at least one example for each action, with the request and the answer from the vendor's documents and made-up people (addresses that end in `.test`). When a function makes several requests, the others stand in `then`. An example is the test of its action.
 4. **Run it:**
 
    ```sh
    cd packages/agent-connectors
    bun run catalogue     # reads every description, says what is wrong, writes the modules
    bun test ./src        # every example against its description, the search with your sentences
+   cd ../agent-runtime
+   bun test src/connectors/app/__tests__/every-app.test.ts     # the common list, against a made-up copy that is made from your examples
    ```
+
+   The common list needs no line for your system. It sends every example, and looks at what the Runtime makes of a missing right, an ended token, too many calls, a lost answer, pages, and a key that must not show up anywhere.
 
 5. Write `tried_with: made_up_service`. Only somebody who has seen it work with a real account writes `real_account`. The pages say which of the two it is.
 
@@ -92,6 +203,8 @@ finish-task:
 
 **The answer.** A field of the output that has another name over there stands in `answer.fields`: `due: due.date`. A name with a dot in it needs a list: `["@odata.etag"]`. `{ text: "https://app.example.com/{id}" }` makes a text, and `{ each: attendees, fields: { mail: email } }` a list of objects. `codes` puts our words in place of signs: `{ priority: { urgent: 4 } }`.
 
+**The version of a record.** When the system says which version a record has, a change can carry it, so nobody overwrites what somebody else wrote in between. The read says where it stands, `answer: { version: ["@odata.etag"] }`, or nothing when it is in the header `ETag`. The change sends it: `If-Match: "${run.version}"`. Both need the same `record`.
+
 **Pages.** An action whose output is a list says where the list stands (`list`), how the next page is asked for (`next`: a cursor, a link, the header `Link`, the number of the page, or the number of entries before), and how many entries a page can have (`size`).
 
 **A refusal inside of a good answer.** Some systems answer with 200 and a refusal in the body. `says_no` says where it stands.
@@ -102,12 +215,50 @@ finish-task:
 
 A workflow can begin by itself when something happens over there. `ask` asks for what is new since the last time, and `event` takes what the system tells us by itself, with its signature. Every start has `ask`, because an event can be lost.
 
-## Change an action
+```yaml
+task-finished:
+  version: "1"
+  title: { en: A task was finished, de: Eine Aufgabe wurde erledigt }
+  words: { en: [when a task is done], de: [wenn eine Aufgabe fertig ist] }
+  docs: https://developer.todoist.com/api/v1/#tag/Webhooks
+  right: data:read
+  input: { type: object, properties: { project: { type: string } } }          # what somebody can choose
+  output:                                                                     # what the workflow gets
+    type: object
+    properties: { task: { type: string }, title: { type: string }, project: { type: string }, finishedAt: { type: string, format: date-time } }
+    required: [task, title, finishedAt]
+  fields: { task: id, title: content, project: project_id, finishedAt: completed_at }
+  only: { project: project }       # the field of the input, and the one of the output that has to be the same
+  event:
+    signature: { header: X-Todoist-Hmac-SHA256, form: base64, of: "{body}", secret: client_secret }
+    page: https://app.todoist.com/app/settings/integrations/app-management    # where somebody writes our address down
+    is: { at: event_name, one_of: [item:completed] }                          # which events mean this start
+    account: user_id                                                          # whose it is
+    value: event_data                                                         # where the entry stands
+  ask:
+    every: 5m
+    id: "{task}/{finishedAt}"      # the name of an entry: the same thing never starts a second run
+    time: finishedAt
+    request: { method: GET, path: /tasks/completed/by_completion_date, query: { since: "${run.since}", until: "${run.until}" } }
+    answer: { list: items, next: { cursor: next_cursor, as: cursor }, size: { as: limit, most: 200 } }
+```
 
-A release names the version of the action that it was tested with, and keeps it. So whoever changes the input, the output or the meaning of an action:
+**The name of an entry** is the most important line. It has to be the same in the event and in the answer, whatever else the two write differently: a time counts as the same time in every spelling. It has to change when the same thing happens again. A task that is finished, opened and finished again is two entries, so its time is in the name.
 
-1. moves the action as it is into `older`,
-2. changes the one in `actions` and gives it the next `version`,
+**`${run.since}` and `${run.until}`** are the time that we ask for, to the second. When the system cannot take an end, leave `until` out: the Runtime then reads up to 10,000 entries at once in place of 1,000.
+
+**`account`** says whose an event is. One program at the system often has one address for the events of everybody who agreed to it. So the Runtime looks which of its connections has this account. Leave it out only when the system has an address for each account.
+
+**`tells_only: true`**: the event says only that something is new. The Runtime then asks at once. **`secret: own`**: the system has a secret that is only for its events. **`time`** names the header with the time that is signed too, and an event that is older than five minutes is refused.
+
+**Its tests** are the common ones, from the example in `examples.yaml`: the list has an entry, an event brings the same one with the same name, and a wrong signature, an old time, another account and something else start nothing.
+
+## Change an action or a start
+
+A release names the version of the action or the start that it was tested with, and keeps it. So whoever changes the input, the output or the meaning of one:
+
+1. moves it as it is into `older`, or `older_starts`,
+2. changes the one in `actions` or `starts` and gives it the next `version`,
 3. runs `bun run catalogue`.
 
 `bun run catalogue` stops when an action was changed and its version was not. For a repair that changes nothing for a package, such as a word in a title, it says nothing: the checksum holds only what a call depends on.

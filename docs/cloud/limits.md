@@ -188,6 +188,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.members.update` (PATCH /api/v1/orgs/:orgId/members/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.personalData.get` (GET /api/v1/orgs/:orgId/settings/personal-data) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
 | `orgs.personalData.set` (PUT /api/v1/orgs/:orgId/settings/personal-data) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
+| `orgs.realTestData.get` (GET /api/v1/orgs/:orgId/settings/real-test-data) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-8 |
+| `orgs.realTestData.set` (PUT /api/v1/orgs/:orgId/settings/real-test-data) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-8 |
 | `orgs.refuseSecretFiles.get` (GET /api/v1/orgs/:orgId/settings/refuse-secret-files) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-9 |
 | `orgs.refuseSecretFiles.set` (PUT /api/v1/orgs/:orgId/settings/refuse-secret-files) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-9 |
 | `orgs.restore` (POST /api/v1/orgs/:orgId/restore) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
@@ -427,10 +429,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.closing.start` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
 | `specs.closing.updateDate` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/dates/:dateId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
 | `specs.closing.updatePoint` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/points/:pointId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
+| `specs.cloudRuns.askForChange` (POST /api/v1/orgs/:orgId/cloud-runs/:runId/changes) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.create` (POST /api/v1/orgs/:orgId/work-items/:key/cloud-runs) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.createForStories` (POST /api/v1/orgs/:orgId/specs/:specId/cloud-runs) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-02 |
-| `specs.cloudRuns.get` (GET /api/v1/orgs/:orgId/cloud-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
-| `specs.cloudRuns.list` (GET /api/v1/orgs/:orgId/work-items/:key/cloud-runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
+| `specs.cloudRuns.get` (GET /api/v1/orgs/:orgId/cloud-runs/:runId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
+| `specs.cloudRuns.list` (GET /api/v1/orgs/:orgId/work-items/:key/cloud-runs) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.options` (GET /api/v1/orgs/:orgId/work-items/:key/cloud-run-options) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.stop` (POST /api/v1/orgs/:orgId/cloud-runs/:runId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.storyOptions` (GET /api/v1/orgs/:orgId/specs/:specId/cloud-run-options) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
@@ -525,6 +528,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.contents.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |
 | `specs.contents.headings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contents/headings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |
 | `specs.contents.move` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/contents/move) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |
+| `specs.contents.search` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contents/tree/search) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |
+| `specs.contents.tree` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contents/tree) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |
 | `specs.contractScope.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contract-scope) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contractScope.mark` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/contract-scope/marks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.compare` (GET /api/v1/orgs/:orgId/contracts/:documentId/compare) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -846,6 +851,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledgeShared.dropAsk` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-source-ask) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeShared.projects.change` (PATCH /api/v1/orgs/:orgId/knowledge-sources/:sourceId/projects) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeShared.projects.get` (GET /api/v1/orgs/:orgId/knowledge-sources/:sourceId/projects) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.lineTests.change` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/line-tests) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.lineTests.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/line-tests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.lostPrograms.acceptScreen` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/screens/:screenId/accept) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
 | `specs.lostPrograms.addNote` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/notes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
 | `specs.lostPrograms.addScreen` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/screens) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
@@ -1045,6 +1052,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.projects.copyRecord` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/copy) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPJ-1 |
 | `specs.projects.create` (POST /api/v1/orgs/:orgId/spec-projects) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projects.firstSteps` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/first-steps) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.getByKey` (GET /api/v1/orgs/:orgId/spec-projects/by-key/:key) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.home` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/home) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ACC-3 |
@@ -1169,6 +1177,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.ruleChecks.rules` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
 | `specs.ruleChecks.send` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
 | `specs.ruleIds.create` (POST /api/v1/orgs/:orgId/documents/:documentId/rule-ids) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-1 |
+| `specs.ruleVerdicts.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/rules/:verdictId/decision) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-3 |
+| `specs.ruleVerdicts.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-3 |
 | `specs.ruleWhy.ask` (POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-3 |
 | `specs.ruleWhy.get` (GET /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-3 |
 | `specs.ruleWhy.keep` (POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why/source) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-3 |
@@ -1202,9 +1212,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.signing.get` (GET /api/v1/orgs/:orgId/signing-requests/:signingId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
 | `specs.signing.sign` (POST /api/v1/orgs/:orgId/signing-requests/:signingId/sign) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
 | `specs.signing.start` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/signing-requests) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
+| `specs.skillProposals.accept` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/accept) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.skillProposals.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.skillProposals.goBack` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/go-back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.skillProposals.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.skillProposals.recommend` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/recommend) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.skillProposals.reject` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/reject) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.skillProposals.send` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/send) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.skillProposals.tried` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/try) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.skillProposals.try` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/try) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.skills.addBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |
 | `specs.skills.addFromLibrary` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/library) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-4 |
 | `specs.skills.builtinList` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |
@@ -1323,6 +1339,20 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.testCases.importTools` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases/imports) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-7 |
 | `specs.testCases.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.update` (PATCH /api/v1/orgs/:orgId/test-cases/:caseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
+| `specs.testData.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/test-data) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/test-data) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.decide` (PUT /api/v1/orgs/:orgId/test-data/:setId/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.delete` (DELETE /api/v1/orgs/:orgId/test-data/:setId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.download` (GET /api/v1/orgs/:orgId/test-data/:setId/download) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.downloadOfCase` (GET /api/v1/orgs/:orgId/test-cases/:caseId/test-data/download) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.get` (GET /api/v1/orgs/:orgId/test-data/:setId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.keep` (POST /api/v1/orgs/:orgId/test-data/:setId/keep) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-data) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.ofCase` (GET /api/v1/orgs/:orgId/test-cases/:caseId/test-data) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.rows` (GET /api/v1/orgs/:orgId/test-data/:setId/tables/:table/rows) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.setOfCase` (PUT /api/v1/orgs/:orgId/test-cases/:caseId/test-data) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.setPlan` (PUT /api/v1/orgs/:orgId/test-data/:setId/plan) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.update` (PATCH /api/v1/orgs/:orgId/test-data/:setId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.testExecutions.attachments` (GET /api/v1/orgs/:orgId/test-executions/:executionId/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testExecutions.get` (GET /api/v1/orgs/:orgId/test-executions/:executionId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testExecutions.update` (PATCH /api/v1/orgs/:orgId/test-executions/:executionId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
@@ -1472,6 +1502,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.workItems.removeLink` (DELETE /api/v1/orgs/:orgId/work-items/:key/links/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.restore` (POST /api/v1/orgs/:orgId/work-items/:key/restore) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.retryTicket` (POST /api/v1/orgs/:orgId/work-items/:key/ticket/retry) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
+| `specs.workItems.tick` (PUT /api/v1/orgs/:orgId/work-items/:key/ticks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.ticketFields` (GET /api/v1/orgs/:orgId/work-items/:key/ticket/fields) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.ticketTargets` (GET /api/v1/orgs/:orgId/work-items/:key/ticket) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
 | `specs.workItems.update` (PATCH /api/v1/orgs/:orgId/work-items/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
@@ -1542,6 +1573,25 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.groups.remove` (DELETE /api/v1/orgs/:orgId/studio/groups/:groupId/people/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.groups.update` (PATCH /api/v1/orgs/:orgId/studio/groups/:groupId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.home.get` (GET /api/v1/orgs/:orgId/studio) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-1 |
+| `studio.judges.addAnswers` (POST /api/v1/orgs/:orgId/studio/judges/:judgeId/answers) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.answer` (GET /api/v1/orgs/:orgId/studio/judges/:judgeId/answers/:answerId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.answers` (GET /api/v1/orgs/:orgId/studio/judges/:judgeId/answers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.create` (POST /api/v1/orgs/:orgId/studio/judges) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.delete` (DELETE /api/v1/orgs/:orgId/studio/judges/:judgeId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.deleteAnswer` (DELETE /api/v1/orgs/:orgId/studio/judges/:judgeId/answers/:answerId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.get` (GET /api/v1/orgs/:orgId/studio/judges/:judgeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.list` (GET /api/v1/orgs/:orgId/studio/judges) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.mark` (PATCH /api/v1/orgs/:orgId/studio/judges/:judgeId/answers/:answerId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.measure` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/judges/:judgeId/measure) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.ofProject` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/judges) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/judges/:judgeId/measure/:id/stop) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.use` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/judges/use) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.version` (GET /api/v1/orgs/:orgId/studio/judges/:judgeId/versions/:version) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.write` (POST /api/v1/orgs/:orgId/studio/judges/:judgeId/versions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.locks.ask` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/locks/:lockId/asks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-4 |
+| `studio.locks.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/locks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-4 |
+| `studio.locks.lock` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/locks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-4 |
+| `studio.locks.unlock` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/locks/:lockId/unlock) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-4 |
 | `studio.map.approve` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/approvals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.checks` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/checks) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.compare` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/drafts/compare) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
@@ -1640,7 +1690,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.tries.say` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tries/:tryId/say) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |
 | `studio.tries.start` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tries) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |
 | `studio.tries.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tries/:tryId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |
+| `studio.tryFiles.add` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/try-files) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FIL-1 |
+| `studio.tryFiles.delete` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/try-files/:fileId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | FIL-1 |
+| `studio.tryFiles.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/try-files) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | FIL-1 |
+| `studio.tryFiles.text` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/try-files/:fileId/text) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FIL-1 |
 | `studio.versions.compare` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
+| `studio.versions.download` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/download) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.file` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/file) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.files` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/files) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
@@ -1652,6 +1707,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studioLink.agents` (POST /api/v1/studio-link/agents) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.answer` (POST /api/v1/studio-link/orders/:orderId/answer) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.ask` (POST /api/v1/studio-link/ask) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.file` (GET /api/v1/studio-link/orders/:orderId/files/:fileId) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.numbers` (POST /api/v1/studio-link/numbers) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.package` (GET /api/v1/studio-link/orders/:orderId/package) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.pair` (POST /api/v1/studio-link/pair) | IP address | 10 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
@@ -1839,6 +1895,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.apiCallers.importLog` | request | 10 MiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.approvalTemplates.create` | request | 160 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.approvalTemplates.update` | request | 160 KiB | — | 413 `payload_too_large` | SPC-01 |
+| A request body of `specs.cloudRuns.askForChange` | request | 32 KiB | — | 413 `payload_too_large` | HND-02 |
 | A request body of `specs.cloudRuns.create` | request | 4 KiB | — | 413 `payload_too_large` | HND-02 |
 | A request body of `specs.cloudRuns.createForStories` | request | 8 KiB | — | 413 `payload_too_large` | HND-02 |
 | A request body of `specs.codeAreas.set` | request | 512 KiB | — | 413 `payload_too_large` | RPO-6 |
@@ -1881,6 +1938,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.testCases.create` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
 | A request body of `specs.testCases.import` | request | 10 MiB | — | 413 `payload_too_large` | DBR-7 |
 | A request body of `specs.testCases.update` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
+| A request body of `specs.testData.create` | request | 1 MiB | — | 413 `payload_too_large` | SPC-01 |
+| A request body of `specs.testData.setPlan` | request | 1 MiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.testRuns.importResults` | request | 2 MiB | — | 413 `payload_too_large` | RUL-8 |
 | A request body of `specs.unusedCode.checkList` | request | 14,046,552 bytes | — | 413 `payload_too_large` | DBR-8 |
 | A request body of `specs.unusedCode.importList` | request | 14,046,552 bytes | — | 413 `payload_too_large` | DBR-8 |
@@ -1895,6 +1954,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.assistant.send` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.assistant.start` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.documents.read` | request | 20 MiB | — | 413 `payload_too_large` | #1765 |
+| A request body of `studio.judges.addAnswers` | request | 8 MiB | — | 413 `payload_too_large` | QUA-1 |
 | A request body of `studio.map.checks` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.map.compare` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.map.decide` | request | 2 MiB | — | 413 `payload_too_large` | ONT-6 |
@@ -1907,6 +1967,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.tests.lookPast` | request | 15 MiB | — | 413 `payload_too_large` | EVL-4 |
 | A request body of `studio.tries.say` | request | 1 MiB | — | 413 `payload_too_large` | STU-10 |
 | A request body of `studio.tries.start` | request | 9 MiB | — | 413 `payload_too_large` | STU-10 |
+| A request body of `studio.tryFiles.add` | request | 20 MiB | — | 413 `payload_too_large` | FIL-1 |
 | A request body of `studio.versions.save` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |
 | A request body of `studioLink.agents` | request | 2 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.answer` | request | 16 MiB | — | 413 `payload_too_large` | STU-12 |
@@ -2032,6 +2093,9 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `code_import_pack` | object | 116 MiB, kept until deleted | — | 413 `payload_too_large` | RPO-17 |
 | One object of class `figma_picture` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | DSI-5 |
 | One object of class `relay_file` | object | 480 MiB, kept 1 day | — | 413 `payload_too_large` | SRC-10 |
+| One object of class `studio_try_file` | object | 20 MiB, kept 30 days | — | 413 `payload_too_large` | FIL-1 |
+| One object of class `test_data_upload` | object | 50 MiB, kept 1 day | — | 413 `payload_too_large` | OLD-8 |
+| One object of class `test_data` | object | 200 MiB, kept until deleted | — | 413 `payload_too_large` | OLD-8 |
 
 ## Notifications and email
 
@@ -2164,6 +2228,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Pairs of features that could be the same, the most alike first | look | 200 | — | the others are left out | RPO-16 |
 | Rules that one comparison of systems takes | comparison | 300, 120,000 characters | — | 422 `limit_reached` (`details.limit`: `rules_per_feature_comparison`) | RPO-16 |
 | Comparisons of systems | organisation | 500 | — | 422 `limit_reached` (`details.limit`: `feature_comparisons_per_org`) | RPO-16 |
+| Rules that one long run checks against the code | run | 20,000 | — | a run that checks rules takes the first ones; the next run takes the others | OLD-3 |
+| Times an agent writes a rule again that does not say what its code does | rule | 3 | — | a person decides, with every version | OLD-3 |
+| Rules of one agent job that checks them | job | 8, of 3 files | — | the next job takes the others | OLD-3 |
 | Old systems | project | 20 | — | 409 `conflict` (`details.reason`: `too_many_systems`) | OLD-1 |
 | Repositories of an old system | old system | 200 | — | 400 `validation_failed`; without a choice the first ones by name are taken | OLD-1 |
 | What the steps of an old system may cost that start by themselves | old system | the amount who allows it says, 1 to 10,000 US dollars | since somebody allowed it | no step starts by itself any more | OLD-1 |
@@ -2829,9 +2896,21 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Groups that an organisation makes, and people in one of them | organisation; group | 500; 5,000 | — | 422 `limit_reached` (`details.limit`: `org_groups` or `org_group_people`) | ORG-1 |
 | Characters of the name of a group, of the words about it, and of the reason to let oneself into a project | request | 100, 500 and 200 | — | 400 `validation_failed` | ORG-1 |
 | People and groups on one page of a list, and those that a search answers with | answer | 100 and 20 | — | the page says that there are more | ORG-1 |
+| Judges that an organisation writes | organisation | 1,000 | — | 422 `limit_reached` (`details.limit`: `studio_judges`) | QUA-1 |
+| Versions of a judge that are kept | judge | 50 | — | the oldest one goes, but none that a project has | QUA-1 |
+| Answers that people mark for a judge, and what they have together | judge | 200 and 5 MiB | — | 422 `limit_reached` (`details.limit`: `studio_judge_answers` or `studio_judge_answer_bytes`) | QUA-1 |
+| Characters of such an answer, and of each text that belongs to it | text | 100,000 | — | 400 `validation_failed` | QUA-1 |
+| Measurements of a judge that are kept, and how often it looks at each answer in one of them | judge; measurement | 20; 10 | — | the oldest measurement goes; 400 `validation_failed` | QUA-1 |
+| Locks that hold at the same time in a project of Studio, and those that ended and are kept | project | 50 and 200 | — | 422 `limit_reached` (`details.limit`: `studio_locks`); of those that ended the oldest go | ORG-4 |
+| Characters of the reason of a lock, and of the words of whoever asks to unlock | request | 200 each | — | 400 `validation_failed` | ORG-4 |
+| Time until a lock ends by itself, when it has an end | request | 366 days | — | 400 `validation_failed` | ORG-4 |
 | Models that work on the same input side by side | request | 4 | — | 400 `validation_failed` | STU-10 |
 | Tries in the list | project | 50 | — | the newest ones are there, and the page says that there are more | STU-10 |
 | What people say to a try while it runs, and one answer | try | 100 and 1 MiB | — | 422 `limit_reached` (`details.limit`: `studio_try_answers` or `studio_try_answer_bytes`) | STU-10 |
+| Files to try a draft with, and their size together | project | 100 and 200 MiB | — | 422 `limit_reached` (`details.limit`: `studio_try_files` or `studio_try_file_bytes`) | FIL-1 |
+| How long a file to try a draft with is kept | file | 30 days | — | it is deleted; a try that needs it is refused (409 `conflict`, `details.reason`: `file_gone`) | FIL-1 |
+| Files in the input of a try or in an answer to it | request | 50 | — | 400 `validation_failed` | FIL-1 |
+| The text of a file that a test takes | file | 100,000 characters | — | 422 `limit_reached` (`details.limit`: `studio_try_file_chars`) | FIL-1 |
 | Steps that are kept, and their size together | try | 2,000 and 64 MiB | — | the run goes on; later steps are not kept, or without their input and output, and the page says so | STU-10 |
 | Steps in one answer | answer | 4 MiB | — | the page asks for the rest at once | STU-10 |
 | Tries in the test Runtime of ours that did not end | organisation | 4 | — | 422 `limit_reached` (`details.limit`: `studio_test_runtime_open`) | STU-10 |

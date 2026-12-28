@@ -115,3 +115,9 @@ describe('a list', () => {
     await expect(apps.do('microsoft', 'list_item', { list: 'Suppliers', id: 5000, fields: {} })).rejects.toThrow('there is no line')
   })
 })
+
+it('names a field that cannot be opened beside a line', async () => {
+  const made = await post({ Title: 'x' })
+  const got = await get(`/items/${made.body.id}?$expand=author`)
+  expect([got.status, got.body.error.code, got.body.error.message]).toEqual([400, 'invalidRequest', "Could not expand 'author'."])
+})

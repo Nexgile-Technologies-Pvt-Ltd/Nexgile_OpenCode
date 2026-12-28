@@ -139,6 +139,13 @@ describe('the shape of data', () => {
     expect(places(ObjectDataSchema, field({ type: 'array' }))).toEqual(['properties.a.items missing'])
   })
 
+  test('SQL says for which database it is, and nothing else does', () => {
+    expect(onlyProblem(ObjectDataSchema, field({ type: 'string', format: 'sql' }), 'properties.a.database')).toBe('Say which kind of database has to read this SQL: "database" is one of postgres, sqlserver, mysql, mariadb, oracle.')
+    expect(onlyProblem(ObjectDataSchema, field({ type: 'string', database: 'postgres' }), 'properties.a.database')).toBe('"database" belongs to SQL. Add "format: sql", or take "database" out.')
+    expect(ObjectDataSchema.safeParse(field({ type: 'string', format: 'sql', database: 'mongodb' })).success).toBe(false)
+    expect(ObjectDataSchema.safeParse(field({ type: 'string', format: 'sql', database: 'oracle', maxLength: 9 })).success).toBe(true)
+  })
+
   test('what may be said about a file stands beside "format: file" only', () => {
     expect(places(ObjectDataSchema, field({ type: 'string', types: ['image/*'], max_bytes: 5 }))).toEqual(['properties.a.types wrong_value', 'properties.a.max_bytes wrong_value'])
     expect(onlyProblem(ObjectDataSchema, field({ type: 'string', format: 'uri', max_bytes: 5 }), 'properties.a.max_bytes')).toBe('"max_bytes" belongs to a file. Add "format: file", or take "max_bytes" out.')

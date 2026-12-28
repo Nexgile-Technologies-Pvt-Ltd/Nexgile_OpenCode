@@ -117,6 +117,21 @@ it rests on:
 People who can only read or comment, and people the document is shared with, see the marks and the tab and add nothing.
 An approved document shows its sources and takes none: reopen it first. Removing a source asks once; versions saved until then still show it.
 
+## From the sentence to the test
+
+With the [new screens](feature-flags.md) each criterion has its number in the margin of the text. A press on it opens the
+[map of that criterion](connections.md#the-line-of-one-criterion), where its source is the first step of a line: the meeting or the file,
+the criterion, its design, the work item, the pull request, the code, and the test that proves it.
+
+1. Press the number, for example **1.3**. The criterion is marked in the text.
+2. Press the box of the source. The sheet shows the words, and for a transcript who said them and at what time. **Play from 12:36** plays the
+   recording from that sentence on, when it is still kept and you may hear it.
+3. Press the box of the code for its lines, or the box of the test for its last run with the evidence.
+
+A criterion without a source has the box **No source** with the button **Who said it?**, which opens **Add source** at that place. Two
+sources are two boxes. One whose file was withdrawn or deleted has an orange border and says so. The address in the browser leads whoever you send it to
+to the same map, as far as they may read what is in it.
+
 ## In a repository
 
 An export writes the sources of a spec into `sources.json` beside its documents, and those of the features into
@@ -166,7 +181,8 @@ number of times without adding one twice, and never brings back one that a perso
 
 Each time the document's Markdown is stored, its sources follow their places in the same transaction
 (`followRememberedAnchors` in `packages/spec-model/src/source-anchors.ts`): a criterion that gets another number, moves
-under another requirement or is reworded keeps its sources. A deleted criterion keeps them out of sight and gets them
+under another requirement or is reworded keeps its sources. A criterion that is **split in two** has them at both parts, and once again when the
+parts are joined (`splitSourceAnchors`). A deleted criterion keeps them out of sight and gets them
 back when its words come back (an undo, a cut and paste); its neighbour never takes them over with its number.
 
 A version ([versions.md](versions.md)) lists the sources that counted when it was written, each at the place it had

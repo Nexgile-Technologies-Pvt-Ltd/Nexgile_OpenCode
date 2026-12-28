@@ -41,7 +41,7 @@ import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { runDocumentAction } from './support/document-actions.ts'
-import { goToProjectTab } from './support/project-tabs.ts'
+import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorMarkdown, editorSpec, openDocument, p95, seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
@@ -540,7 +540,7 @@ test('the Product page: the starter set once, New document, axe, and the kill sw
   await page.goto(specsPaths.project(team.orgSlug, 'PP'))
   await goToProjectTab(page, 'product')
   await expect(page).toHaveURL(new RegExp(`/specs/PP/product$`))
-  await expect(page.locator('[data-project-tab="product"]')).toHaveAttribute('aria-current', 'page')
+  await expectOpenTab(page, 'product')
   await expect(page.locator('[data-product-empty]')).toBeVisible()
   await expectNoSeriousViolations(page)
   await page.locator('[data-set-up-product-docs]').click()
@@ -581,7 +581,7 @@ test('the Product page: the starter set once, New document, axe, and the kill sw
   await expect(page).toHaveURL(/\/product\/api-rules$/)
   await expect(page.locator('[data-project-doc="api-rules"]')).toBeVisible()
   await expect(page.locator('[data-project-doc="api-rules"]')).toHaveAttribute('data-project-doc-kind', 'steering')
-  await expect(page.locator('[data-project-tab="product"]')).toHaveAttribute('aria-current', 'page')
+  await expectOpenTab(page, 'product')
   expect((await list()).items).toHaveLength(8)
 
   // AC17: the specs.enabled kill switch off for this organisation only (`flags kill` would stop every parallel test)

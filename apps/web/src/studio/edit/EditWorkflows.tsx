@@ -46,6 +46,8 @@ import { RemoveDialog } from './RemoveDialog'
 import { StepPanel } from './StepPanel'
 import { ThingPanel } from './ThingPanel'
 import { nameOfThing, partWord, sameThing, thingOfName, titleOfThing, type Thing } from './things'
+import { deskOf, FileDeskContext } from '../given/kept-files'
+import { useGap } from '../gaps'
 import { useEditing } from './use-editing'
 
 /** The day where the person is, as the year, the month and the day. */
@@ -66,6 +68,9 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const choice = useId()
   const editing = useEditing({ client, project, version, files: saved, findings: first, onReload, history, keeper })
   const { files, model, findings, isLocked, now, store, run, attempt, undo, redo } = editing
+  // a test holds only made-up files
+  const hasFiles = useGap('fil', org.orgId)
+  const desk = useMemo(() => (hasFiles ? deskOf(null, model) : null), [hasFiles, model])
 
   // --- What is open ----------------------------------------------------------------------------------------------------------------------
 
@@ -335,10 +340,12 @@ export default function EditWorkflows({ project, version, files: saved, findings
     : panel?.kind === 'parts'
       ? <PartsPanel ref={heading} editing={editing} onOpen={(next) => openThing(next)} onNew={(part) => setMaking({ part, problem: null })} onClose={closePanel} />
       : thing && (
-        <ThingPanel
-          key={nameOfThing(thing)} ref={heading} editing={editing} thing={thing} back={back} mapHref={mapHrefOf(thing)} onClose={closeThing} onOpen={(part, id) => { if (!sameThing(thing, { part, id })) openThing({ part, id }, thing) }}
-          onNew={onNew} onRemove={removeThing} onRenamed={(id) => renamedThing(thing, id)}
-        />
+        <FileDeskContext.Provider value={desk}>
+          <ThingPanel
+            key={nameOfThing(thing)} ref={heading} editing={editing} thing={thing} back={back} mapHref={mapHrefOf(thing)} onClose={closeThing} onOpen={(part, id) => { if (!sameThing(thing, { part, id })) openThing({ part, id }, thing) }}
+            onNew={onNew} onRemove={removeThing} onRenamed={(id) => renamedThing(thing, id)}
+          />
+        </FileDeskContext.Provider>
       )
   const notes = (
     <>

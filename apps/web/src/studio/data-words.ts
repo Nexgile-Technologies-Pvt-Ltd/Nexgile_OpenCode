@@ -36,7 +36,7 @@ const typeWords: Phrase = (value, say) => {
 }
 /** Everything about a value except its type and what is inside it: how small and how large it may be, and what somebody wrote about it. */
 function detailWords(value: Json | undefined, say: Speaker): string {
-  const { title, description, nullable, minimum, maximum, minLength, maxLength, minItems, maxItems, currency_field, sent_as, types, max_bytes, column, ignore_changes, personal } = fieldsOf(value)
+  const { title, description, nullable, minimum, maximum, minLength, maxLength, minItems, maxItems, currency_field, sent_as, types, max_bytes, database, column, ignore_changes, personal } = fieldsOf(value)
   return sentences([
     ...boundWords([
       [minimum, v.bound, 'atLeast'], [maximum, v.bound, 'atMost'],
@@ -45,6 +45,7 @@ function detailWords(value: Json | undefined, say: Speaker): string {
       [max_bytes, v.bytes, 'atMost'],
     ], say),
     types === undefined ? '' : say.t('studio.words.data.fileTypes', { types: v.names(types, say) }),
+    database === undefined ? '' : say.t('studio.words.data.database', { database: v.word('database')(database, say) }),
     nullable === true ? say.t('studio.words.data.nullable') : '',
     currency_field === undefined ? '' : say.t('studio.words.data.currencyField', { field: v.plain(currency_field, say) }),
     textOf(title) && say.t('studio.words.data.titled', { title: textOf(title) }),

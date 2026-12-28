@@ -19,7 +19,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id } from './common.ts'
 import { PersonalDataReason } from './personal-data.ts'
-import { KNOWLEDGE_NOTE_MAX_BYTES, KnowledgeFile, KnowledgeName } from './specs-knowledge.ts'
+import { KNOWLEDGE_NOTE_MAX_BYTES, KnowledgeFile, KnowledgeFileNeed, KnowledgeName } from './specs-knowledge.ts'
 
 export const KNOWLEDGE_TREE_PAGE_MAX = 200
 
@@ -39,12 +39,19 @@ export const KnowledgeTreeItem = z.strictObject({
   name: z.string(),
   contentType: KnowledgeFile.shape.contentType.nullable(),
   status: KnowledgeFile.shape.status.nullable(),
-  /** What the caller sees right below it. */
+  /** What the caller sees right below it; of what was asked `of`. */
   below: z.number().int().min(0),
+  /** KNW-1: why the page or file needs somebody; null: nothing is the matter. */
+  needs: KnowledgeFileNeed.nullable(),
   /** It comes from a connected source, which keeps it: it is not moved or renamed here, and holds no own pages. */
   connected: z.boolean(),
 })
 export type KnowledgeTreeItem = z.infer<typeof KnowledgeTreeItem>
+
+const Many = z.number().int().min(0)
+/** KNW-1: how it stands with all files of the place that the caller sees: how many are being read, and how many need somebody, by the reason. */
+export const KnowledgePlaceState = z.strictObject({ reading: Many, needs: z.strictObject({ secret: Many, unread: Many, personal_data: Many, old: Many }) })
+export type KnowledgePlaceState = z.infer<typeof KnowledgePlaceState>
 
 export const KnowledgeTreeLevel = z.strictObject({
   /** From the top down to the folder or page whose level this is; empty for the top. */
@@ -54,6 +61,8 @@ export const KnowledgeTreeLevel = z.strictObject({
   hidden: z.number().int().min(0),
   /** Why no page can be made right here: the fifth level is reached, or a connected source keeps the folder. */
   noPages: z.enum(['too_deep', 'connected']).nullable(),
+  /** With the first page of the top; null otherwise. */
+  place: KnowledgePlaceState.nullable(),
   nextCursor: z.string().nullable(),
 })
 export type KnowledgeTreeLevel = z.infer<typeof KnowledgeTreeLevel>
@@ -61,6 +70,11 @@ export type KnowledgeTreeLevel = z.infer<typeof KnowledgeTreeLevel>
 export const KnowledgeTreeLevelQuery = z.strictObject({
   /** The folder, or the folder of a page; absent: the top. */
   in: Id.optional(),
+  /**
+   * KNW-1: `ours`: what people of the place keep, without the files and folders that a connected source brought. A source's id: its files
+   * alone, with the folders on the way to them. Absent: everything. A folder with both is in both, each time with what belongs there.
+   */
+  of: z.union([z.literal('ours'), Id]).optional(),
   limit: z.coerce.number().int().min(1).max(KNOWLEDGE_TREE_PAGE_MAX).default(KNOWLEDGE_TREE_PAGE_MAX),
   cursor: z.string().max(1000).optional(),
 })

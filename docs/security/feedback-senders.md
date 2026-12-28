@@ -33,6 +33,25 @@ Copying the key is the normal case, since it stands in the page. This is what it
 - **Its words are data.** They are shown as plain text, and an agent reads them inside a tag that says they are data
   ([T3 and T20](threat-model.md)).
 
+## The button's script and its picture (BTN-2)
+
+The script runs in the customer's page with that page's rights, so it is built to be worth little to an attacker and to be easy to check:
+
+- **It is one exact file.** The customer's page names the version and its hash (`integrity`), and that file names the hashes of the files it
+  loads. Somebody who changes them on our servers changes nothing on the page: the browser refuses them. A released file is never
+  changed (`packages/feedback-button/released/`; a test and the build of the web app both check it).
+- **It sends nothing before the person presses Send**, sets no cookie, stores nothing in the browser, and sends its requests without cookies. "See
+  it" shows the very text that is sent; a browser test compares the two byte for byte.
+- **It has no dependency**, uses no `eval` and no `innerHTML`, and works under a strict content policy with Trusted Types.
+- **The picture is covered before it is made**, never afterwards on our side: passwords, card numbers, frames, `data-private` and what the
+  customer lists ([the guide](../specs/feedback.md#what-a-picture-does-not-show)). When the finding cannot be trusted (a selector of the
+  customer that is none, or a page that replaced `querySelectorAll`, `getClientRects` or `matches`), there is no picture. A picture
+  that the browser takes is used only when it proves to be one of this very tab.
+- **What it cannot know:** a number inside an image or a canvas, a name in a list, a web component with a closed shadow root and content of the
+  page inside. The customer marks these with `data-private`, and the person sees the picture and can cover more or leave it out.
+- **The page itself can always read what is typed into the window** if it wants to, as with every script on a page: it is the customer's own page,
+  and it could ask the same question with its own form.
+
 ## What the owner sees
 
 - The sender's card says when the last message came and from which address of the application. An address that is not yours, or

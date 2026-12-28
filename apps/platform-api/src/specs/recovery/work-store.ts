@@ -93,13 +93,15 @@ export async function endJob(tx: OrgTx, id: string, end: { state: 'done' | 'fail
 /** An answer never works this long: one that still counts as running was never settled, and holds no money of the day any more. */
 const RESERVED_MS = 3_600_000
 
-/** What the long runs of the organisation cost in the UTC day of `nowMs`: what ended that day, and the limits of what runs. */
+/** What the long runs of the organisation cost in the UTC day of `nowMs`, the checks of their rules (OLD-3) with them: what ended that day, and the limits of what runs. */
 export async function recoverySpendToday(tx: OrgTx, nowMs: number): Promise<{ spentUsd: number; reservedUsd: number }> {
   const { start, end } = utcDay(nowMs)
   const [row] = await tx.named('specs.recovery.spend_today')<{ spentUsd: number; reservedUsd: number }>`
     select
-      coalesce((select sum(cost_usd) from recovery_jobs where org_id = ${tx.orgId} and finished_at >= ${start} and finished_at < ${end}), 0)::float8 as "spentUsd",
-      coalesce((select sum(max_cost_usd) from recovery_jobs where org_id = ${tx.orgId} and state = 'running' and started_at > ${new Date(nowMs - RESERVED_MS)}), 0)::float8 as "reservedUsd"`
+      (coalesce((select sum(cost_usd) from recovery_jobs where org_id = ${tx.orgId} and finished_at >= ${start} and finished_at < ${end}), 0)
+        + coalesce((select sum(cost_usd) from rule_verdict_jobs where org_id = ${tx.orgId} and ended_at >= ${start} and ended_at < ${end}), 0))::float8 as "spentUsd",
+      (coalesce((select sum(max_cost_usd) from recovery_jobs where org_id = ${tx.orgId} and state = 'running' and started_at > ${new Date(nowMs - RESERVED_MS)}), 0)
+        + coalesce((select sum(max_cost_usd) from rule_verdict_jobs where org_id = ${tx.orgId} and ended_at is null and created_at > ${new Date(nowMs - RESERVED_MS)}), 0))::float8 as "reservedUsd"`
   return row!
 }
 
@@ -222,12 +224,18 @@ export async function featureNames(tx: OrgTx, runId: string, names: readonly str
   return new Set(rows.map((r) => r.name))
 }
 
-/** What the areas of a run proposed, and what of it nobody created yet, in the areas that nothing works on any more (`ended`: the whole run). */
-export async function sumDocuments(tx: OrgTx, runId: string, ended: boolean): Promise<{ documents: number; created: number; toReview: { areas: number; documents: number } }> {
+/** OLD-3: agents still check or write again rules of a proposed document `d`. */
+const IN_CHECK = (tx: OrgTx) => tx.fragment`exists (select 1 from rule_verdicts v where v.recovery_document_id = d.id and (v.state in ('check', 'rewrite') or v.to_place is not null))`
+
+/**
+ * What the areas of a run proposed, and what of it nobody created yet, in the areas that nothing works on any more (`ended`: the
+ * whole run). While the run works (`checking`), a document waits for a person once its rules are checked.
+ */
+export async function sumDocuments(tx: OrgTx, runId: string, ended: boolean, checking = false): Promise<{ documents: number; created: number; toReview: { areas: number; documents: number } }> {
   const [row] = await tx.named('specs.recovery.documents_sum')<{ documents: number; created: number; areas: number; waiting: number }>`
     select count(*)::int as documents, count(d.document_id)::int as created, count(distinct a.id) filter (where w.waits)::int as areas, count(*) filter (where w.waits)::int as waiting
     from recovery_documents d join recovery_areas a on a.org_id = d.org_id and a.id = d.area_id
-      cross join lateral (select d.document_id is null and (${ended} or a.state in ('done', 'failed')) as waits) w
+      cross join lateral (select d.document_id is null and (${ended} or a.state in ('done', 'failed')) and not (${checking} and ${IN_CHECK(tx)}) as waits) w
     where d.org_id = ${tx.orgId} and d.run_id = ${runId}`
   const { documents, created, areas, waiting } = row!
   return { documents, created, toReview: { areas, documents: waiting } }

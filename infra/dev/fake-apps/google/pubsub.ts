@@ -28,7 +28,7 @@ interface Held { id: string; data: string; attributes: Record<string, string>; a
 interface Subscription { name: string; topic: string; push: { url: string; audience: string | null; email: string | null } | null; deadline: number; held: Held[] }
 
 export interface PubSub extends Api {
-  /** Whether Gmail may write to a topic: https://developers.google.com/workspace/gmail/api/guides/push#grant_publish_rights_on_your_topic */
+  /** Whether Gmail may write to a topic: https://developers.google.com/workspace/gmail/api/guides/push#grant-publish */
   look(topic: string): 'fine' | 'no_topic' | 'no_right'
   publish(topic: string, data: Record<string, unknown>): void
 }

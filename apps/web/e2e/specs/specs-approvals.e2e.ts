@@ -15,7 +15,7 @@ import type { Page } from '@playwright/test'
 import type { NotificationItem, SpecApprovals } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { approvedNotice, chooseMode, modesOffered } from './support/document-actions.ts'
+import { approvedNotice, chooseMode, focusStep, inDocumentMenu, modesOffered, pressStep, stepsOffered } from './support/document-actions.ts'
 import { clientOf, expect, openInbox, openSpec, showThisPage, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { collabStatus, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
@@ -80,8 +80,8 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   await expect(editor.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await expect(step(editor, 'requirements')).toHaveAttribute('data-state', 'current')
   await expect(step(editor, 'design')).toHaveAttribute('data-state', 'waiting')
-  await expect(step(editor, 'requirements').locator('[data-step-action="approve"]')).toHaveCount(0)
-  await step(editor, 'requirements').locator('[data-step-action="requestReview"]').click()
+  await expect.poll(() => stepsOffered(editor, 'requirements')).not.toContain('approve')
+  await pressStep(editor, 'requirements', 'requestReview')
   const review = editor.locator('[data-settings-dialog="request-review"]')
   await expect(review).toBeVisible()
   await review.locator(`[data-review-person="${team.owner.userId}"]`).check()
@@ -101,8 +101,7 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   await expect(owner).toHaveURL(new RegExp(`${href}$`))
   await expect(owner.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await showThisPage(owner)
-  const approveButton = step(owner, 'requirements').locator('[data-step-action="approve"]')
-  await approveButton.focus()
+  await focusStep(owner, 'requirements', 'approve', (_, button) => button.focus())
   await owner.keyboard.press('Enter')
   const dialog = owner.locator('[data-settings-dialog="approve-phase"]')
   await expect(dialog).toBeVisible()
@@ -112,7 +111,7 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   await owner.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   expect((await approvalsOf(team, target)).phases[0]!.approvals).toEqual([])
-  await approveButton.click()
+  await pressStep(owner, 'requirements', 'approve')
   // someone who read to the end of the document finds the bar again, with what comes next
   const size = owner.viewportSize()!
   // on the new screens the phases are in the panel, which scrolls by itself under its two tabs (PGE-1)
@@ -152,7 +151,7 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   // E8: an Admin opens the approved document and reopens it with a reason
   await openDocument(admin, team, target, 'requirements')
   expect(await modesOffered(admin)).not.toContain('editing')
-  await step(admin, 'requirements').locator('[data-step-action="reopen"]').click()
+  await pressStep(admin, 'requirements', 'reopen')
   const reopen = admin.locator('[data-settings-dialog="reopen-phase"]')
   await expect(reopen).toBeVisible()
   // the reason is required
@@ -189,7 +188,7 @@ test('AC3: with 2 approvals needed the first is "1 of 2" and does not lock; the 
   await openDocument(owner, team, target, 'requirements')
 
   // Approval settings: 2 approvals
-  await owner.locator('[data-approval-policy-open]').click()
+  await (await inDocumentMenu(owner, '[data-approval-policy-open]')).click()
   const settings = owner.locator('[data-settings-dialog="approval-policy"]')
   await expect(settings).toBeVisible()
   await settings.locator('[data-policy-required]').fill('2')
@@ -201,20 +200,20 @@ test('AC3: with 2 approvals needed the first is "1 of 2" and does not lock; the 
 
   // the Admin's approval: 1 of 2, still writable; they may withdraw it
   await openDocument(admin, team, target, 'requirements')
-  await step(admin, 'requirements').locator('[data-step-action="approve"]').click()
+  await pressStep(admin, 'requirements', 'approve')
   const dialog = admin.locator('[data-settings-dialog="approve-phase"]')
   await expect(dialog.locator('[data-approve-count]')).toHaveText(en('specs.approvals.approve.count', { done: 0, required: 2 }))
   await dialog.locator('[data-approve-note]').fill('Reads well.')
   await dialog.locator('[data-approve-confirm]').click()
   await expect(dialog).toBeHidden()
   await expect(stepWords(admin, 'requirements')).toHaveText(en('specs.approvals.step.counted', { done: 1, required: 2 }))
-  await expect(step(admin, 'requirements').locator('[data-step-action="withdraw"]')).toBeVisible()
+  await expect.poll(() => stepsOffered(admin, 'requirements')).toContain('withdraw')
   await expect(stepWords(owner, 'requirements')).toHaveText(en('specs.approvals.step.counted', { done: 1, required: 2 }), { timeout: 10_000 })
   await expect(approvedNotice(owner)).toHaveCount(0)
   expect(await modesOffered(owner)).toContain('editing')
 
   // the owner's approval locks it
-  await step(owner, 'requirements').locator('[data-step-action="approve"]').click()
+  await pressStep(owner, 'requirements', 'approve')
   await owner.locator('[data-settings-dialog="approve-phase"] [data-approve-confirm]').click()
   await expect(step(owner, 'requirements')).toHaveAttribute('data-state', 'approved')
   const view = await approvalsOf(team, target)

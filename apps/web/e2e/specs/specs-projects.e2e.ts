@@ -60,6 +60,7 @@ import { onDevelopmentServer } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { pressStep } from './support/document-actions.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openInbox, openShown, openSpec, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
@@ -1151,7 +1152,7 @@ test('ACC-3: Needs attention: an approval asked of Mia is in her home, not Victo
   await approvals.locator('[data-attention-link]').click()
   await expect(mia).toHaveURL(new RegExp(`${escape(docHref)}$`))
   await expect(mia.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  await mia.locator('[data-workflow-phase="requirements"] [data-step-action="approve"]').click()
+  await pressStep(mia, 'requirements', 'approve')
   const dialog = mia.locator('[data-settings-dialog="approve-phase"]')
   await dialog.locator('[data-approve-confirm]').click()
   await expect(dialog).toBeHidden()
@@ -1246,7 +1247,7 @@ async function codingAgentCall(team: SpecsTeam, projectKey: string): Promise<voi
   const owner = await signedInRequestContext(team.owner.email)
   try {
     const tokens = platformClient(owner.request)
-    const made = await tokens.call('me.apiTokens.create', { params: { orgId: team.orgId }, body: { name: `Agent ${hex()}`, scopes: API_TOKEN_SCOPES.filter((s) => !s.madeElsewhere).map((s) => s.scope), expiresInDays: 1 } })
+    const made = await tokens.call('me.apiTokens.create', { params: { orgId: team.orgId }, body: { name: `Agent ${hex()}`, scopes: API_TOKEN_SCOPES.filter((s) => !s.madeElsewhere && s.area !== 'studio').map((s) => s.scope), expiresInDays: 1 } })
     const client = new Client({ name: 'acc4-e2e', version: '1.0.0' })
     try {
       await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', stack.web), { requestInit: { headers: { Authorization: `Bearer ${made.token}` } } }))

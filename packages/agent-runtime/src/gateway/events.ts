@@ -21,6 +21,8 @@ export type AttemptNote = {
   asked: string
   /** The connections of the area that stood behind those of the package. A later look asks the same account, whatever became of the identity. */
   accounts: Record<string, string>
+  /** `ActionRequest.retries`, when there is one: with it, what the system asked back is found again. */
+  retries?: number
   /** The restore after which it was found that this was done already. Nothing was called for this attempt. */
   foundAfter?: string
 }

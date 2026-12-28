@@ -80,7 +80,8 @@ function write(description: PackageDescription): { result: BuildResult; places: 
   const places = new Map<string, NotedPlace[]>(place ? (['manifest', 'connections', 'models'] as const).map((part) => [filePath(part), [{ path: [], place }]]) : [])
   const byKey = new Map<string, Entry>()
   const queue: Entry[] = []
-  const model: Record<EntryPart, Record<string, unknown>> & { manifest?: unknown; connections?: unknown; models?: unknown } = { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {} }
+  // people write notes on the picture in Studio, and nobody in code
+  const model: Record<EntryPart | 'notes', Record<string, unknown>> & { manifest?: unknown; connections?: unknown; models?: unknown } = { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {} }
 
   const add = (entry: Entry, where: string, from: Entry | null): void => {
     const key = `${entry.part}/${entry.id}`
@@ -135,7 +136,7 @@ function write(description: PackageDescription): { result: BuildResult; places: 
     if (!isGroup(spec.connections)) throw new DescriptionError(`"connections" holds the business systems by name: { ledgerly: { kind: 'http', access: 'itself' } }. This is ${inWords(spec.connections)}.`)
     model.connections = { connections: Object.fromEntries(byName(spec.connections).map(([name, connection]) => {
       only(connection, `The connection "${name}"`, CONNECTION_FIELDS)
-      return [name, said({ kind: connection.kind, title: connection.title, description: connection.description, access: connection.access })]
+      return [name, said({ kind: connection.kind, app: connection.app, title: connection.title, description: connection.description, access: connection.access })]
     })) }
   }, filePath('connections'))
   head(() => {

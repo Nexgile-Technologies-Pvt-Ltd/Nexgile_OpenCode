@@ -3,7 +3,8 @@
  * a comment thread of the kind Differs, in the place of the comment that a run of Detect code drift wrote before.
  *
  * - **What has one**: a difference that counts (not one of a pull request that is not merged yet), on every passage whose words
- *   are in the document, while the document may have to change: nobody decided, or somebody decided that the text is wrong.
+ *   are in the document, while the document may have to change: nobody decided, or somebody decided that the text is wrong. Once somebody
+ *   named the side that is right, those are the passages that say something else than it does.
  *   When a person says that the document is right, or that this is no difference, or when the sides agree again, the thread is
  *   resolved with a sentence that says so. A difference that is opened again opens its threads again. A thread that a person
  *   resolved by hand stays resolved until then.
@@ -56,7 +57,7 @@ interface Marked extends PlaceRow {
   other: StoredPlace | null
 }
 
-interface ToMark extends Pick<DifferenceRow, 'id' | 'projectId' | 'number' | 'question' | 'state' | 'beforeMerge' | 'endedWhy' | 'decidedBy' | 'responsibleId'> {
+interface ToMark extends Pick<DifferenceRow, 'id' | 'projectId' | 'number' | 'question' | 'state' | 'beforeMerge' | 'endedWhy' | 'decidedBy' | 'rightPosition' | 'responsibleId'> {
   url: string
   /** The number of the one that this turned out to be. */
   sameAs: number | null
@@ -95,9 +96,24 @@ export function markText(difference: { number: number; question: string; url: st
 
 const mayHaveToChange = (state: DifferenceState) => state === 'open' || state === 'asked' || state === 'text_wrong'
 
-/** Why the document has nothing to change any more. */
-export function settledNote(d: Pick<ToMark, 'state' | 'endedWhy' | 'sameAs'>): string {
-  if (d.state === 'code_wrong') return 'This document is right, and the code has to change.'
+type Decided = Pick<ToMark, 'state' | 'rightPosition'> & { places: readonly Side[] }
+type Side = Pick<PlaceRow, 'position' | 'kind' | 'says' | 'value'>
+
+/** The place that a person said is right, while it is there. */
+const rightOf = (d: Decided): Side | undefined => (d.state === 'code_wrong' || d.state === 'text_wrong' ? d.places.find((p) => p.position === d.rightPosition) : undefined)
+
+/** Whether the words of `place` may have to change: when a person named the side that is right, those that say something else. */
+function hasToChange(d: Decided, place: Side): boolean {
+  const right = rightOf(d)
+  if (!right) return mayHaveToChange(d.state)
+  const agrees = right.position === place.position || sidesAgree([right, place])
+  // the documents are right against the code, as far as nobody can tell otherwise
+  return d.state === 'code_wrong' ? agrees === false : agrees !== true
+}
+
+/** Why the passage has nothing to change any more. */
+export function settledNote(d: Decided & Pick<ToMark, 'endedWhy' | 'sameAs'>, place: Side): string {
+  if ((d.state === 'code_wrong' || d.state === 'text_wrong') && !hasToChange(d, place)) return `This document is right, and ${d.state === 'code_wrong' ? 'the code' : 'another one'} has to change.`
   if (d.state === 'not_a_difference') return 'This is no difference: both are fine as they are.'
   if (d.endedWhy === 'same') return d.sameAs === null ? 'This is the same as another difference.' : `This is the same as difference ${d.sameAs}.`
   return d.state === 'gone' ? 'Both sides say the same now.' : 'This passage is no longer there.'
@@ -107,7 +123,7 @@ export function settledNote(d: Pick<ToMark, 'state' | 'endedWhy' | 'sameAs'>): s
 
 async function readToMark(tx: OrgTx, publicUrl: string, id: string): Promise<ToMark | null> {
   const [d] = await tx.named('drift.differences.to_mark')<Omit<ToMark, 'url' | 'places' | 'repositories'> & { slug: string; key: string }>`
-    select d.id, d.project_id as "projectId", d.number, d.question, d.state, d.before_merge as "beforeMerge", d.ended_why as "endedWhy", d.decided_by as "decidedBy", d.responsible_user_id as "responsibleId",
+    select d.id, d.project_id as "projectId", d.number, d.question, d.state, d.before_merge as "beforeMerge", d.ended_why as "endedWhy", d.decided_by as "decidedBy", d.right_position as "rightPosition", d.responsible_user_id as "responsibleId",
       (select s.number from drift_differences s where s.org_id = d.org_id and s.id = d.same_as) as "sameAs",
       (select f.user_id from drift_difference_findings f where f.org_id = d.org_id and f.difference_id = d.id and f.user_id is not null order by f.found_at, f.id limit 1) as finder, o.slug, p.key
     from drift_differences d join spec_projects p on p.org_id = d.org_id and p.id = d.project_id and p.archived_at is null join organizations o on o.id = d.org_id
@@ -127,7 +143,7 @@ async function readToMark(tx: OrgTx, publicUrl: string, id: string): Promise<ToM
 }
 
 /** Whether the document of `place` may have to change, so that it has a mark. */
-const wantsMark = (d: ToMark, place: PlaceRow) => mayHaveToChange(d.state) && !d.beforeMerge && place.documentId !== null && place.goneAt === null && place.says !== null
+const wantsMark = (d: ToMark, place: PlaceRow) => hasToChange(d, place) && !d.beforeMerge && place.documentId !== null && place.goneAt === null && place.says !== null
 
 /**
  * The places that say something else than `place`. When none is known to, those of which it cannot be told; when none of these is there any
@@ -225,7 +241,7 @@ export async function keepMarks(env: MarksEnv, orgId: string, differenceId: stri
   const d = await db.withOrg(orgId, (tx) => readToMark(tx, env.publicUrl, differenceId), { name: 'drift.differences.to_mark' })
   if (!d) return out
   // who answers the comment: the person who decided, else in the name of who wrote it; nobody is notified
-  const answers = (p: Marked): CommentActor | null => (d.decidedBy && !mayHaveToChange(d.state) && d.state !== 'gone' ? { userId: d.decidedBy, source: 'person' } : p.createdBy ? { userId: p.createdBy, source: 'automation' } : d.responsibleId ? { userId: d.responsibleId, source: 'automation' } : null)
+  const answers = (p: Marked): CommentActor | null => (d.decidedBy && !hasToChange(d, p) && d.state !== 'gone' ? { userId: d.decidedBy, source: 'person' } : p.createdBy ? { userId: p.createdBy, source: 'automation' } : d.responsibleId ? { userId: d.responsibleId, source: 'automation' } : null)
   const quiet = { events: env.comments.events, now: env.comments.now }
   for (const p of d.places) {
     if (p.documentId === null) continue
@@ -241,7 +257,7 @@ export async function keepMarks(env: MarksEnv, orgId: string, differenceId: stri
       const opts2 = { userId: actor.userId, name: DIFFERENCES_MARKS_JOB }
       const isOpenAgain = !p.isOpen && wants && isOn && Boolean(opts.isReopened) && (await db.withOrg(orgId, (tx) => reopenAnsweredThread(quiet, tx, actor, { ...thread, note: 'The sides say different things again.' }), opts2))
       if (isOpenAgain) out.reopened++
-      if (p.isOpen && !wants && (await db.withOrg(orgId, (tx) => resolveAnsweredThread(quiet, tx, actor, { ...thread, note: settledNote(d) }), opts2))) out.resolved++
+      if (p.isOpen && !wants && (await db.withOrg(orgId, (tx) => resolveAnsweredThread(quiet, tx, actor, { ...thread, note: settledNote(d, p) }), opts2))) out.resolved++
       const words = wants && isOn && (p.isOpen || isOpenAgain) ? newWords(d, p) : null
       if (words) {
         checkBody(env.comments, words.body, { document_id: p.documentId })

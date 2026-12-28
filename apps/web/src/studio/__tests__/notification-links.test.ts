@@ -28,6 +28,8 @@ describe('a release', () => {
 describe('somebody who let themselves into a project', () => {
   test('leads to the people of the project, and an id that is none to Studio', () => {
     expect(linkFor({ type: 'studio.access.let_in', payload: { projectId: PROJECT, name: 'Refunds', actorName: 'Ada', may: 'look' } } as unknown as InboxItem, ORG)).toBe(`/o/acme-dev/studio/projects/${PROJECT}/members`)
+    // ORG-4: whoever asks to unlock, and what is locked, stand on the same page
+    for (const type of ['studio.lock.asked', 'studio.lock.ended']) expect(linkFor({ type, payload: { projectId: PROJECT, name: 'Refunds', actorName: 'Ada', part: 'file' } } as unknown as InboxItem, ORG)).toBe(`/o/acme-dev/studio/projects/${PROJECT}/members`)
     for (const payload of [null, {}, { projectId: '../../../account' }, { projectId: 7 }]) expect(studioAccessLink({ payload } as Pick<InboxItem, 'payload'>, ORG)).toBe('/o/acme-dev/studio')
   })
 })

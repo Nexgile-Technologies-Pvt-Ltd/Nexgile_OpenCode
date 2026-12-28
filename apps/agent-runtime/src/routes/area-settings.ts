@@ -4,7 +4,7 @@
  */
 import { differencesOf, type SettingAnswer, settingDigest, type SettingRefusal } from '@nexgile/agent-runtime/area-settings'
 import type { Json } from '@nexgile/agent-runtime/contracts'
-import { getSetting, listSettingChanges, listSettingProposals, type SettingRow } from '@nexgile/agent-runtime/store'
+import { getArea, getSetting, listSettingChanges, listSettingProposals, type SettingRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { SETTINGS_OF_THE_FILE } from '../area-settings/names.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
@@ -117,6 +117,18 @@ async function settingsIn(runtime: Runtime, area: string): Promise<Array<z.input
   })
 }
 
+async function shownProposals(runtime: Runtime, area: string, rows: Awaited<ReturnType<typeof listSettingProposals>>): Promise<Array<z.input<typeof Proposal>>> {
+  const { settingsDesk } = runtime
+  const names = await namesIn(runtime, area, [...new Set(rows.map(({ by }) => by))])
+  return rows.map(({ id, name, value, by, at, reason: why, backTo }) => ({
+    id, name, value, digest: settingDigest(value), by: who(names, by), at, reason: why, backTo,
+    ...between(settingsDesk.one(area, name).value ?? undefined, settingsDesk.holding(area, name, value) ?? value ?? undefined),
+  }))
+}
+
+/** The pages show each moment in it. */
+const zoneOf = async ({ store }: Runtime, area: string): Promise<string> => (await store.inArea(area, getArea))!.timeZone
+
 const params = z.object({ area: z.string(), name: SettingName })
 const ofProposal = z.object({ area: z.string(), proposal: Id })
 const Why = reason('says nothing: write why, for the record')
@@ -132,9 +144,21 @@ export const areaSettingRoutes = [
     path: '/api/v1/areas/:area/settings',
     feature: 'settings',
     who: READS,
-    summary: 'The settings of the area that a page can change: what holds, whether it comes from the settings file or from here, and the newest change of each. Never a secret.',
-    answer: z.object({ settings: z.array(Setting), /** What stands in the settings file alone, where no page changes it. */ onlyInFile: z.array(z.string()) }),
-    handle: async ({ runtime, area }) => ({ settings: await settingsIn(runtime, area), onlyInFile: [...SETTINGS_OF_THE_FILE] }),
+    summary: 'The settings of the area that a page can change: what holds, whether it comes from the settings file or from here, the newest change of each, and what waits for another administrator. Never a secret.',
+    answer: z.object({
+      timeZone: z.string(),
+      settings: z.array(Setting),
+      /** Of the same moment: when one is gone, `settings` has what came of it. */
+      proposals: z.array(Proposal),
+      /** What stands in the settings file alone, where no page changes it. */
+      onlyInFile: z.array(z.string()),
+    }),
+    async handle({ runtime, area }) {
+      const rows = await runtime.store.inArea(area, listSettingProposals, 'settings.proposals')
+      // another copy of the Runtime may have made a change a moment ago, and the page would show the old value until it asks again
+      await runtime.areaSettings.look()
+      return { timeZone: await zoneOf(runtime, area), settings: await settingsIn(runtime, area), proposals: await shownProposals(runtime, area, rows), onlyInFile: [...SETTINGS_OF_THE_FILE] }
+    },
   }),
   route({
     id: 'settings.changes',
@@ -151,12 +175,12 @@ export const areaSettingRoutes = [
       before: z.coerce.number().pipe(Number_).optional(),
       limit: z.coerce.number().int().min(1).max(PAGE).default(50),
     }),
-    answer: z.object({ changes: z.array(Change), next: z.number().nullable() }),
+    answer: z.object({ timeZone: z.string(), changes: z.array(Change), next: z.number().nullable() }),
     async handle({ runtime, area, query: { limit, ...query } }) {
       const rows = await runtime.store.inArea(area, (tx) => listSettingChanges(tx, { ...query, limit: limit + 1 }), 'settings.changes')
       const page = rows.slice(0, limit)
       const names = await namesIn(runtime, area, peopleIn(page))
-      return { changes: page.map((row) => shown(names, row)), next: rows.length > limit ? page.at(-1)!.number : null }
+      return { timeZone: await zoneOf(runtime, area), changes: page.map((row) => shown(names, row)), next: rows.length > limit ? page.at(-1)!.number : null }
     },
   }),
   route({
@@ -171,13 +195,14 @@ export const areaSettingRoutes = [
     answer: Change.extend({
       /** As it was stored. Null: back to what the settings file says. */
       value: Value,
+      timeZone: z.string(),
       /** It is the newest one of its name. */
       isNow: z.boolean(),
       /** Against what held before it, or against what holds now, both beside the settings file of today. */
       ...Differences,
     }),
     async handle({ runtime, area, params: { number }, query: { beside } }) {
-      const { store, settingsDesk } = runtime
+      const { store, settingsDesk, areaSettings } = runtime
       const [row, before] = await store.inArea(area, async (tx) => {
         const found = await getSetting(tx, number)
         return [found, found && found.replaces !== null ? await getSetting(tx, found.replaces) : null] as const
@@ -185,10 +210,11 @@ export const areaSettingRoutes = [
       if (!row) throw new HttpError('not_found', 'There is no such change in this area.')
       // what this version of the program cannot read is shown as it was stored
       const holding = (value: Json | null): Json | undefined => settingsDesk.holding(area, row.name, value) ?? value ?? undefined
+      await areaSettings.look()
       const now = settingsDesk.one(area, row.name)
       const then = holding(row.value)
       return {
-        ...shown(await namesIn(runtime, area, peopleIn([row])), row), value: row.value, isNow: now.change?.row.number === row.number,
+        ...shown(await namesIn(runtime, area, peopleIn([row])), row), value: row.value, timeZone: await zoneOf(runtime, area), isNow: now.change?.row.number === row.number,
         ...(beside === 'now' ? between(now.value ?? undefined, then) : between(holding(before?.value ?? null), then)),
       }
     },
@@ -228,15 +254,9 @@ export const areaSettingRoutes = [
     summary: 'The changes that wait for another administrator, the oldest first, each with what it would make different.',
     answer: z.object({ proposals: z.array(Proposal) }),
     async handle({ runtime, area }) {
-      const { store, settingsDesk } = runtime
-      const rows = await store.inArea(area, listSettingProposals, 'settings.proposals')
-      const names = await namesIn(runtime, area, [...new Set(rows.map(({ by }) => by))])
-      return {
-        proposals: rows.map(({ id, name, value, by, at, reason: why, backTo }) => ({
-          id, name, value, digest: settingDigest(value), by: who(names, by), at, reason: why, backTo,
-          ...between(settingsDesk.one(area, name).value ?? undefined, settingsDesk.holding(area, name, value) ?? value ?? undefined),
-        })),
-      }
+      const rows = await runtime.store.inArea(area, listSettingProposals, 'settings.proposals')
+      await runtime.areaSettings.look()
+      return { proposals: await shownProposals(runtime, area, rows) }
     },
   }),
   route({

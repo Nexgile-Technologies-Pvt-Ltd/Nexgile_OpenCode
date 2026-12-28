@@ -108,7 +108,7 @@ export function EditNotes({ editing, projectId, onOpenStep }: { editing: Editing
           </div>
         )}
         {isLocked && <ToDecide editing={editing} />}
-        {!now.isWaiting && <Refused code={code} versionsPath={studioProjectPath(org.slug, projectId, 'versions', { from: String(code.base.version), to: String(code.newer ?? code.base.version) })} onOpen={toCode} />}
+        {!now.isWaiting && <Refused code={code} versionsPath={studioProjectPath(org.slug, projectId, 'versions', { from: String(code.base.version), to: String(code.newer ?? code.base.version) })} copy={{ client: editing.client, project: editing.project, change: () => store.toSave() }} onOpen={toCode} />}
       </div>
       <SaidHere>{now.isWaiting && <p className={LINE} data-waiting="">{t(code.keeps ? 'studio.edit.waiting' : 'studio.edit.waitingNotKept')}</p>}</SaidHere>
       {secrets.length > 0 && (

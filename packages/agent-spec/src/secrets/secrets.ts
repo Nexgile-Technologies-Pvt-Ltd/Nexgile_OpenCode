@@ -44,6 +44,9 @@ const SHAPES: readonly SecretShape[] = [
   { id: 'url-password', pattern: /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@'"<>]{0,64}:(?<key>[^\s@/'"<>]{1,128})@[^\s/'"<>]/gdi },
 ]
 
+/** What each shape looks like, with the words around it that it needs. A private key stands over many lines and is not among them. */
+export const SECRET_PATTERNS: readonly RegExp[] = SHAPES.map(({ pattern }) => pattern)
+
 /** What people write in place of a password. */
 const PLACEHOLDER = /^(?:password|passwd|pass|pwd|secret|changeme|example|test|user|username|x+|\*+|\.+|-+|_+)$|^[<{[$%]|[>}\]]$/i
 /** Amazon's own sample key is in every guide. */
@@ -55,6 +58,20 @@ const KEY_END = /-----END [A-Z ]{0,30}PRIVATE KEY(?: BLOCK)?-----/g
 const KEY_LINE = /^[\s>|*+-]{0,20}(?:[A-Za-z0-9+/=\\]{16,}|[A-Za-z0-9+/]{1,64}={1,2}|(?:Proc-Type|DEK-Info|Version|Comment|Hash): .{0,200})[\s|\\]{0,20}$/
 /** The shortest key there is (Ed25519) has 64 letters: a block with fewer than 40 is an example, as a guide holds. */
 const KEY_LETTERS_MIN = 40
+
+const KEY_BODY_MAX = 20_000
+
+/** Where a private key begins whose last line is not there yet in a text that goes on, or -1. */
+export function openPrivateKey(text: string): number {
+  if (!text.includes('PRIVATE KEY')) return -1
+  for (const begin of text.matchAll(KEY_BEGIN)) {
+    const rest = text.slice(begin.index + begin[0].length)
+    const end = rest.search(KEY_END)
+    // the longest line at the end has less than 100 characters
+    if ((end === -1 || end >= KEY_BODY_MAX) && rest.length < KEY_BODY_MAX + 100) return begin.index
+  }
+  return -1
+}
 
 /** Private keys from their first line to their last; one whose END line is missing goes on as long as its lines look like a key. */
 function privateKeys(text: string): Array<[number, number]> {
@@ -70,7 +87,7 @@ function privateKeys(text: string): Array<[number, number]> {
     while (next < ends.length && ends[next]!.index < bodyFrom) next++
     const end = ends[next]
     let to: number
-    if (end && end.index - bodyFrom < 20_000) to = end.index + end[0].length
+    if (end && end.index - bodyFrom < KEY_BODY_MAX) to = end.index + end[0].length
     else {
       to = bodyFrom
       if (lineEnd !== -1 && lineEnd < bodyFrom) lineEnd = text.indexOf('\n', bodyFrom)

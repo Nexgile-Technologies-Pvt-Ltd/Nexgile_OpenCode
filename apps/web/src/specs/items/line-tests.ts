@@ -1,0 +1,88 @@
+/**
+ * The tests of what an item is done when (WRK-3), as words, without React: the chip at each line, what a passed test offers, the lines
+ * that the agent can draft a test for, and those that are named before somebody sets the item to Done. The numbers are the
+ * platform's (`specs.lineTests.list`), the same as in the tests area and beside the criteria of the requirements.
+ */
+import { AGENT_CHAT_LIMITS, type LineTests, type LineTestState, type WorkItemDetail, type WorkItemLine, type WorkItemTick } from '@nexgile/platform-client'
+import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatNumber } from '../../format'
+
+type T = (key: string, values?: Record<string, unknown>) => string
+
+/** A line of Done when, as the item shows it. `text` is null for a criterion that its document no longer has. */
+export interface ItemLine {
+  criterion: string | null
+  text: string | null
+}
+
+export function linesOfItem(item: Pick<WorkItemDetail, 'description' | 'criteria'>): ItemLine[] {
+  return [...item.description.acceptance.map((text) => ({ criterion: null, text })), ...item.criteria.map(({ id, text }) => ({ criterion: id, text }))]
+}
+
+/** Changes when other lines are to be read. */
+export const linesKey = (item: Pick<WorkItemDetail, 'description' | 'criteria'>): string => JSON.stringify(linesOfItem(item).map((line) => [line.criterion, line.text]))
+
+/** What the tests of a line are found by, and which one is open. */
+export const lineKey = (line: ItemLine): string => (line.criterion === null ? `own:${line.text}` : `criterion:${line.criterion}`)
+
+/** The line's words as the platform wants them back: nothing is said about a line without words. */
+export const lineToSend = ({ criterion, text }: ItemLine): WorkItemLine | null => (text?.trim() ? { criterion, text } : null)
+
+export const tickOf = (item: Pick<WorkItemDetail, 'ticks'>, line: ItemLine): WorkItemTick | null => item.ticks?.find((tick) => tick.criterion === line.criterion && tick.text === line.text) ?? null
+
+export type LineTone = 'good' | 'bad' | 'missing' | 'plain'
+const TONES: Readonly<Record<LineTestState, LineTone>> = { none: 'missing', draft: 'plain', failed: 'bad', blocked: 'bad', to_check: 'missing', not_run: 'plain', passed: 'good', hidden: 'plain' }
+
+/** The chip: "1 test", "2 tests, 1 failed", "No test". */
+export function lineChip({ state, counts }: Pick<LineTests, 'state' | 'counts'>, t: T, locale: string): { tone: LineTone; words: string } {
+  const tone = TONES[state]
+  if (state === 'none') return { tone, words: t('specs.tests.criterion.none') }
+  if (state === 'draft') return { tone, words: t('specs.workItems.lines.drafts', { count: counts.drafts }) }
+  const tests = t('specs.tests.criterion.count', { count: counts.active })
+  const said = { failed: ['specs.workItems.lines.failed', counts.failed], blocked: ['specs.workItems.lines.blocked', counts.blocked], to_check: ['specs.tests.criterion.toCheck', counts.toCheck], not_run: ['specs.workItems.lines.notRun', counts.notRun] } as const
+  if (state === 'passed' || state === 'hidden') return { tone, words: tests }
+  const [key, n] = said[state]
+  return { tone, words: t(key, { tests, n: formatNumber(n, { locale }) }) }
+}
+
+/** What a line says when all its tests passed and nobody ticked it: "Test passed today". Null for any other line. */
+export function passedWords(line: Pick<LineTests, 'state' | 'tests' | 'counts'>, t: T, now: number, locale: string): string | null {
+  if (line.state !== 'passed') return null
+  const at = line.tests.flatMap((test) => (test.status === 'active' && test.last?.finishedAt ? [Date.parse(test.last.finishedAt)] : []))
+  const count = line.counts.active
+  if (at.length === 0) return t('specs.workItems.lines.passed', { count })
+  const last = Math.max(...at)
+  const isToday = new Date(last).toDateString() === new Date(now).toDateString()
+  if (isToday) return t('specs.workItems.lines.passedToday', { count })
+  return t('specs.workItems.lines.passedBefore', { count, when: relativeTime(new Date(last).toISOString(), now, locale) ?? '' })
+}
+
+/** The lines that no test checks, not even a draft: those that **Draft tests for the rest** is for. */
+export const linesToDraft = (lines: readonly LineTests[]): LineTests[] => lines.filter((line) => line.state === 'none' && line.text !== null)
+
+/** Letters of a line in the request: the agent reads the item itself. */
+const LINE_CHARS = 160
+
+/** The question to the agent for a draft of each line; a person reads and sends it. As many lines as one proposal takes. */
+export function draftRequest(item: Pick<WorkItemDetail, 'key' | 'title'>, lines: readonly LineTests[], t: T): string {
+  const named = lines.slice(0, AGENT_CHAT_LIMITS.testCasesPerProposal).map(({ criterion, text }) => {
+    const words = (text ?? '').replace(/\s+/g, ' ').trim()
+    const cut = [...words].length > LINE_CHARS ? `${[...words].slice(0, LINE_CHARS - 1).join('').trimEnd()}…` : words
+    return `- ${criterion === null ? cut : `${criterion}: ${cut}`}`
+  })
+  return `${t('specs.workItems.lines.draftRequest', { count: named.length, key: item.key, title: item.title })}\n${named.join('\n')}`
+}
+
+/** A line that is named before the item is set to Done, and why. */
+export interface OpenLine {
+  text: string
+  why: 'none' | 'failed'
+}
+
+/** The lines that no test checks and that nobody ticked, and those with a failed test, ticked or not. */
+export function openLinesOf(lines: readonly LineTests[]): OpenLine[] {
+  return lines.flatMap((line) => {
+    const why = line.state === 'failed' ? 'failed' : (line.state === 'none' || line.state === 'draft') && !line.ticked && line.text !== null ? 'none' : null
+    return why ? [{ text: line.text ?? line.criterion ?? '', why }] : []
+  })
+}

@@ -11,8 +11,8 @@ export const SITES = {
     root: '/index.html',
     fallback: '/index.html' as string | null,
     table: webHeadersTable({ framesOrigin: 'https://frames.staging.example-frames.com', inlineScriptHashes: [`sha256-${'A'.repeat(43)}=`], production: true }),
-    files: { 'index.html': '<!doctype html>app', 'assets/app-1a2b.js': 'js', 'assets/app-1a2b.js.map': 'map', 'favicon.ico': 'ico', 'bundle-report.json': '{}', '.vite/manifest.json': '{}', '.well-known/security.txt': 'Contact: x' } as Record<string, string>,
-    paths: ['/', '/index.html', '/o/acme/agents', '/o/acme/specs/a/b', '/o/acme.v2/', '/assets/app-1a2b.js', '/assets/missing', '/assets/app-1a2b.js.map', '/favicon.ico', '/missing.png', '/_headers.json', '/bundle-report.json', '/.vite/manifest.json', '/%2Evite/manifest.json', '/.well-known/security.txt', '/a%5Cb', '/o/%E0%A4%A'],
+    files: { 'index.html': '<!doctype html>app', 'assets/app-1a2b.js': 'js', 'assets/app-1a2b.js.map': 'map', 'button/feedback-1.0.0.js': 'button', 'favicon.ico': 'ico', 'bundle-report.json': '{}', '.vite/manifest.json': '{}', '.well-known/security.txt': 'Contact: x' } as Record<string, string>,
+    paths: ['/', '/index.html', '/o/acme/agents', '/o/acme/specs/a/b', '/o/acme.v2/', '/assets/app-1a2b.js', '/assets/missing', '/assets/app-1a2b.js.map', '/button/feedback-1.0.0.js', '/button/feedback-0.0.1.js', '/favicon.ico', '/missing.png', '/_headers.json', '/bundle-report.json', '/.vite/manifest.json', '/%2Evite/manifest.json', '/.well-known/security.txt', '/a%5Cb', '/o/%E0%A4%A'],
   },
   'web-frames': {
     root: '/frame.html',

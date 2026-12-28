@@ -9,7 +9,7 @@ import { ORG_ID, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
 import { openingMode } from '../../versions/compare-model'
 import { CompareBody } from '../../versions/CompareView'
 import { alsoChanged, chosenOf, mayKeepAll, mayKeepBoth, mayUndo, olderFirst, questionsOf, replacedIf } from '../copies-model'
-import { SearchHits } from '../KnowledgePanel'
+import { SearchHits } from '../SearchHits'
 import { knowledgeProblem } from '../model'
 import { CopyGroup, CopyQuestionLine, ReplacedLine, SimilarFilesDialog, SimilarFilesLine } from '../SimilarFiles'
 

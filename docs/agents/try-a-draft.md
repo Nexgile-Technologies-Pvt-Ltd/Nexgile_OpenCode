@@ -28,17 +28,39 @@ sees its tries. Whoever may change the package starts, answers and stops them.
 7. **Go on from there.** At a step, "Try again from this step" begins a new try [in the middle](#begin-in-the-middle). "Try again with this
    input" fills in the form. When somebody saved a newer version meanwhile, the page says so and offers to try that one; what runs stays on its version.
 8. **Make a test case of it.** The page writes the input, the answers and what came of it into a [test](test-sets.md), and opens it in the editor.
-   Take out what is about a real person: a test stays in the project when the try is deleted.
+   Take out what is about a real person: a test stays in the project when the try is deleted. [Files](#files) go along when they are made up.
 
 Under the form stand the tries of the last 30 days, the newest first: 50, and **Show older tries** brings the 50 before (`GET …/tries?before=<id>`).
 Those that were started together stay together, so a part can be a little shorter.
 
 The address of a try can be sent to a colleague. Both see the same steps while they come, and whoever may change the package can answer.
 
+### Files
+
+A field with [`format: file`](files.md#a-field-for-a-file) takes a file, in the input, in the input of one step, in the answer to a question and in an event for which a step waits.
+There are two kinds:
+
+- **A made-up one** has a name and a text, as in [a test](tests.md#files). Take one that another test of the project has, take
+  a document of the package, or write one. Nothing is handed in: its name says that it is a PDF or a letter in Word, and the agent reads the text
+  that you wrote as it would read that file. Without a text, it is a photo or a scan in which nobody can read anything.
+- **One from your computer**, a true PDF, Word file, table or photo of up to 20 MB. Studio keeps it for the tries of this project for 30 days, and the
+  Runtime fetches it, looks for viruses if its settings say so, compares it with `types` and `max_bytes` of the field, and reads
+  it, exactly as [when a run of a release begins with it](files.md). So this also shows whether the text of your PDF is found.
+  **Take no file of a real person**: a try is for made-up cases.
+
+Everybody who sees the project sees the names of its files, and whoever may change the package can hand them in and delete them. Nobody can
+download one again: only a Runtime that works on a try with the file gets it. A try that is started again takes the same files, as long as they
+are here.
+
+When you make a test of the try, a made-up file goes along with its name and its text. Of one from your computer, a test holds no bytes: you say that it is made
+up, and its text is read into the test, or it stays out of it.
+
+The area needs `features: [files]` in the settings of the Runtime ([switches](new-parts.md)). Without it, the page shows a field for text in the place of the
+file, as an older Runtime needs it: the agent gets the words in the field, and the test made from the try gives them as a file, `letter.txt` for the field `letter`. A question
+that needs a file cannot be answered in such an area.
+
 ### What it does not do
 
-- A try takes no file, so a question that needs one cannot be answered in it. In the input, a field for a file takes what stands in the file: the
-  agent gets these words in the field, and the test made from the try gives them as a file, `letter.txt` for the field `letter`.
 - A try that went on from a step gives a test of the whole workflow, from its beginning. So the test also has the answers and the actions of the tries
   before it, as far as they were taken over. When such a try is deleted, the page says what is missing. An input that you changed for the step is not
   in the test.
@@ -91,6 +113,7 @@ A release that is activated in an area for tests is something else. It was signe
 | An agent alone | A draft can be tried with one agent and no workflow. It is then the only step, `agent` |
 | What an agent remembers | Its memory is empty at the start and goes with the try. The step shows what it looked for and what it kept: [What agents remember](memory.md) |
 | A helper of an agent | It stands below the step of the agent that asked it, once for each call, with what it was given, what it did and what it cost. When it needs an approval, you are asked there. The cost of the step holds that of its helpers |
+| A file | It belongs to the try and goes with it. A made-up one is not looked at for viruses, because it is only its text |
 | Its version | The run stays on the draft with which it began. Two people can try two versions at the same time |
 | Its end | The person stops it, or it ends by itself. When nobody has ended it after a day, it is canceled. So is a try that was stopped while the Runtime was off, five minutes after its next start |
 
@@ -119,7 +142,8 @@ It is the same setting as for the [tests of a package](tests.md#business-systems
   the Runtime. Two tries never see what the other one did, also when two models are compared.
 - **A try never goes to the `url` of such a connection**, which may be a real system. When no system can be made, the step fails with
   `no_test_system`, and the log of the Runtime says why. The secret of the connection goes to the system for tests as well: take one that is for
-  tests, or let the program at this address accept any.
+  tests, or let the program at this address accept any. For a [ready connection with one account for the area](ready-connections.md#one-account-for-the-area), `account`
+  beside `system` says whose account the try gets there, because nobody agrees on a page for a try.
 - A try that goes on from an earlier one is in the same system, because its next steps look for what was done there. So are several models that
   go on from the same try.
 - A day after the last try in it, the system is taken away. After that, nobody can go on from a try that was in it.

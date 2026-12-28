@@ -1,0 +1,54 @@
+/** How a connection of any kind signs in, whatever its settings look like: for whoever does not know the kinds, such as the access of a person. */
+import { createHash } from 'node:crypto'
+import type { Json, JsonObject } from '../contracts/index.ts'
+import type { ConnectionRow } from '../store/index.ts'
+import { type Lacking, openApp, rightsLackingIn } from './app/settings.ts'
+import { type ConsentSignIn, McpPersonSignInSchema } from './settings.ts'
+
+export type { Lacking } from './app/settings.ts'
+
+const isReady = (settings: { app?: unknown }): boolean => typeof settings.app === 'string'
+
+/** Where the settings say that each person agrees for an account of their own, or null: everybody uses one account, or none. */
+export function personSignInOf(settings: { sign_in?: unknown; app?: unknown }): ConsentSignIn | null {
+  if (isReady(settings)) {
+    const signIn = openApp(settings)?.sign_in
+    return typeof signIn === 'object' && 'person' in signIn ? signIn.person : null
+  }
+  const found = McpPersonSignInSchema.safeParse((settings.sign_in as { person?: unknown } | null | undefined)?.person)
+  return found.success ? found.data : null
+}
+
+/** Where the settings say that an administrator agrees once, for an account that the whole area uses, or null. Only a ready connection has that. */
+export function areaSignInOf(settings: { sign_in?: unknown; app?: unknown }): ConsentSignIn | null {
+  const signIn = isReady(settings) ? openApp(settings)?.sign_in : undefined
+  return typeof signIn === 'object' && 'area' in signIn ? signIn.area : null
+}
+
+/** What the connection needs and this access may not do, by the catalogue. Null: nothing, or nobody can say. */
+export function rightsLacking(settings: { app?: unknown }, granted: string | null): Lacking | null {
+  const open = granted !== null && isReady(settings) ? openApp(settings) : null
+  return open && rightsLackingIn(open, granted)
+}
+
+/** Another one when the connection leads somewhere else, signs in in another way or may do something else: what was found out before says nothing then. */
+export const digestOf = ({ kind, settings, secret }: Pick<ConnectionRow, 'kind' | 'settings' | 'secret'>): string => createHash('sha256').update(JSON.stringify([kind, settings, secret])).digest('hex')
+
+/** The address of the system that the settings lead to, or null. */
+export function addressOf(settings: JsonObject): string | null {
+  const url = isReady(settings) ? openApp(settings)?.url : settings.url
+  return typeof url === 'string' ? url : null
+}
+
+/** The same connection to another copy of the system. A service for access tokens that is a part of the system is there too. */
+export function settingsAt(settings: JsonObject, url: string): JsonObject {
+  // of a ready connection, every address goes along: each host of the system is a part of the path there
+  if (isReady(settings)) return { ...settings, made_up: url }
+  const { url: before, sign_in: signIn } = settings
+  if (typeof before !== 'string' || typeof signIn !== 'object' || signIn === null || Array.isArray(signIn)) return { ...settings, url }
+  const [from, to] = [before, url].map((one) => one.replace(/\/+$/, '')) as [string, string]
+  const isOf = (value: Json): value is string => typeof value === 'string' && (value === from || value.startsWith(`${from}/`))
+  const moved = ([name, value]: [string, Json]): [string, Json] => [name, (name.endsWith('_url') || name === 'issuer' || name === 'resource') && isOf(value) ? to + value.slice(from.length) : value]
+  const ways = Object.entries(signIn).map(([way, given]): [string, Json] => [way, typeof given === 'object' && given !== null && !Array.isArray(given) ? Object.fromEntries(Object.entries(given).map(moved)) : given])
+  return { ...settings, url, sign_in: Object.fromEntries(ways) }
+}

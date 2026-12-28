@@ -30,7 +30,7 @@ const get = (path: string, init: RequestInit = {}) => fetch(`${withPath}${path}`
 
 describe('its pages', () => {
   test('every address of a page gets the document, with the path of the Runtime in it: with and without a slash, and behind a proxy that cuts the path off', async () => {
-    for (const url of [withPath, `${withPath}/`, `${withPath}/areas/finance/inbox/a%2F1?x=1`, `${withPath}/signed-in`, `${new URL(withPath).origin}/areas/finance`]) {
+    for (const url of [withPath, `${withPath}/`, `${withPath}/areas/finance/inbox/a%2F1?x=1`, `${withPath}/signed-in`, `${withPath}/answer/finance`, `${new URL(withPath).origin}/areas/finance`]) {
       const response = await fetch(url, { redirect: 'manual' })
       expect([url, response.status, response.headers.get('content-type')]).toEqual([url, 200, 'text/html; charset=utf-8'])
       const text = await response.text()

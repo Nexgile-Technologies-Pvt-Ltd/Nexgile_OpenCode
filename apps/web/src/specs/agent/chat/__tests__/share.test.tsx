@@ -154,7 +154,7 @@ describe('the Agent chats of a work item', () => {
 
   test('a copy’s messages, read-only: a question as written, an answer as Markdown, its skills, a Questions card and the answers', () => {
     const m = (over: Partial<SharedAgentChatMessage>): string =>
-      render(createElement('ol', null, createElement(SharedMessage, { message: { role: 'agent', text: '', status: 'done', citations: [], skills: [], createdAt: AT, ...over }, place })))
+      render(createElement('ol', null, createElement(SharedMessage, { message: { role: 'agent', text: '', status: 'done', citations: [], skills: [], createdAt: AT, ...over }, place, id: 'copy:0' })))
     const asked = m({ role: 'person', text: 'Why **15** minutes?\n<script>alert(1)</script>' })
     expect(textOf(asked)).toBe('Person Why **15** minutes? <script>alert(1)</script>')
     expect(asked).not.toContain('<script>')

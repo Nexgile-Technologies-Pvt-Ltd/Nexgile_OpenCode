@@ -7,6 +7,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 import { ManualClock, turn } from '../../testing/manual-clock.ts'
 import { leaveStudio, OrderFailed, type OrderInput, type OrderRunners, pairRuntime, StudioLink, type StudioLinkOptions, type StudioSaying } from '../index.ts'
 import { newStudioKey } from '../client.ts'
+import { acceptedOrder } from '../orders.ts'
 import { DRAFT, MadeUpStudio } from '../testing/index.ts'
 
 const SECOND = 1000
@@ -130,7 +131,7 @@ test('without a pairing it calls nobody. Within seconds of one it asks, first sh
   expect(studio.asked.map(({ wait }) => wait)).toEqual([false, true])
   expect(studio.open).toBe(1)
   expect(studio.asked[1]).toEqual({
-    link: 1, version: '1.2.3', takes: ['releases'], health: { ready: false, parts: ['engine'], troubles: [{ code: 'connector.failed', count: 1 }] },
+    link: 2, version: '1.2.3', takes: ['releases'], health: { ready: false, parts: ['engine'], troubles: [{ code: 'connector.failed', count: 1 }] },
     areas: [{ id: 'finance', isTest: false, open: 1, active: [] }, { id: 'sales', isTest: true, open: 0, active: [] }],
     releases: null, clockBehindMs: 0, busy: [], free: 16, heard: [], wait: true,
   })
@@ -369,6 +370,30 @@ test('an order comes at once to a question that is open, with its draft, and its
   await pass(MINUTE)
   expect(studio.asked.at(-1)).toMatchObject({ busy: [], free: 16 })
   expect(one.errors).toEqual([])
+})
+
+test('a judge and answers come without a draft, so none is fetched; a Runtime that takes neither tries nor tests says no (QUA-1)', async () => {
+  await pair()
+  const given: Array<OrderInput<'judge'>> = []
+  const judging: OrderRunners = {
+    judge: async (input) => {
+      given.push(input)
+      return { model: 'made-up', cost_usd: '0', answers: [] }
+    },
+  }
+  const { said, errors, link: first } = program({ runners: { ...runner().runners, ...judging } })
+  await pass(10 * SECOND)
+  const wanted: StudioLinkOrder = { do: 'judge', id: crypto.randomUUID(), link: 2, area: 'sales', times: 1, judge: { id: 'tone', title: 'Tone', ready: 'tone', version: 1 }, answers: [{ id: 'letter-101', answer: 'It is done.' }] }
+  // Studio has no draft for it: whoever asked for one would get 404, and nothing would be answered
+  studio.order(wanted)
+  await settle()
+  expect(given.map(({ order: one, archive }) => [one, archive.length])).toEqual([[wanted as OrderInput<'judge'>['order'], 0]])
+  expect(studio.answers.get(wanted.id)).toEqual([{ result: { model: 'made-up', cost_usd: '0', answers: [] } }])
+  expect([said.slice(1).map(({ event }) => event), errors]).toEqual([['studio_order_taken', 'studio_order_answered'], []])
+  await first.stop(clock.now())
+  expect(() => acceptedOrder(wanted, { takes: ['releases'], areas: [{ id: 'sales', forTests: true }], runners: judging })).toThrow('do not take "judge"')
+  expect(() => acceptedOrder(wanted, { takes: ['try'], areas: [{ id: 'sales', forTests: false }], runners: judging })).toThrow('is for real work')
+  expect(() => acceptedOrder(wanted, { takes: ['try'], areas: [{ id: 'sales', forTests: true }], runners: {} })).toThrow('cannot do this')
 })
 
 test('two programs ask at the same moment: each order is done once, and each program takes sixteen at most and the next as soon as one ends', async () => {

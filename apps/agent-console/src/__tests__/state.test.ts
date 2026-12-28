@@ -88,9 +88,9 @@ describe('the connection', () => {
 
 describe('what the Runtime answered last', () => {
   /** Each question waits until the test answers it. */
-  function asked() {
+  function asked(saysItIsOver?: boolean) {
     const open: Array<{ answer(value: unknown): void; fail(err: unknown): void }> = []
-    const answers = new Answers((() => new Promise((answer, fail) => open.push({ answer, fail }))) as Client, () => 77)
+    const answers = new Answers((() => new Promise((answer, fail) => open.push({ answer, fail }))) as Client, () => 77, saysItIsOver)
     return { answers, open, key: Answers.key('me.get', undefined) }
   }
   test('of two answers, that to the later question counts', async () => {
@@ -102,6 +102,18 @@ describe('what the Runtime answered last', () => {
     open[0]!.answer('old')
     await first
     expect(answers.get(key)).toEqual({ data: 'new', at: 77, error: null, isLoading: false })
+  })
+  test('a page that nobody signs in to hears that its session is over, and keeps what it had; every other page stays behind the question to sign in', async () => {
+    const isOver = new ApiError(401, 'not_signed_in', 'Ask for a code first.', [], 'r-1')
+    for (const saysItIsOver of [true, false]) {
+      const { answers, open, key } = asked(saysItIsOver)
+      for (const act of [() => open[0]!.answer('page'), () => open[1]!.fail(isOver)]) {
+        const question = answers.ask('me.get', undefined)
+        act()
+        await question
+      }
+      expect(answers.get(key)).toEqual({ data: 'page', at: 77, error: saysItIsOver ? isOver : null, isLoading: false })
+    }
   })
   test('it is known whether an answer is still on its way, so that a page that asks again and again waits for a slow one', async () => {
     const { answers, open, key } = asked()
@@ -187,7 +199,9 @@ describe('the address', () => {
       expect(placeOf(`${base}areas/finance`, base)).toEqual({ kind: 'area', area: 'finance', page: '', rest: [] })
       expect(placeOf(`${base}areas/finance/inbox/a%2F1/x/`, base)).toEqual({ kind: 'area', area: 'finance', page: 'inbox', rest: ['a/1', 'x'] })
       expect(placeOf(`${base}signed-in`, base)).toEqual({ kind: 'signed_in' })
-      for (const path of ['areas', 'inbox', 'signed-in/x', 'areas/%E0%A4%A']) expect(placeOf(base + path, base)).toEqual({ kind: 'unknown' })
+      expect(placeOf(`${base}answer/finance`, base, '#a.1.b')).toEqual({ kind: 'outside', area: 'finance', link: 'a.1.b' })
+      expect(placeOf(`${base}answer/s%C3%BCd%2Fost/`, base)).toEqual({ kind: 'outside', area: 'süd/ost', link: '' })
+      for (const path of ['areas', 'inbox', 'signed-in/x', 'answer', 'answer/finance/x', 'areas/%E0%A4%A']) expect(placeOf(base + path, base)).toEqual({ kind: 'unknown' })
     }
     expect(placeOf('/agents', '/agents/')).toEqual({ kind: 'start' })
     expect(placeOf('/agents-2/areas/finance', '/agents/')).toEqual({ kind: 'unknown' })

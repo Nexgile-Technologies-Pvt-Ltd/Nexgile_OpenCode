@@ -11,7 +11,7 @@
  * only (docs/specs/comments.md#only-for-members). A guest is told none of it: no thread of members reaches them.
  *
  * RVW-2, behind `useNewScreens()`: the open findings (threads with a kind) stand above as cards (`FindingCards.tsx`), and Open below lists
- * the comments without a kind. Resolved, Mine and Mentions me hold both.
+ * the comments without a kind. Resolved, Mine and Mentions me hold both. RVW-4: between them stands what the last press on an offered change did.
  */
 import { serverNow } from '../../server-clock'
 import { LoadingStatus } from '../../shell/LoadingState'
@@ -44,6 +44,7 @@ import { FindingCards, type FindingCardsProps } from './FindingCards'
 import { showKind } from './FindingsBar'
 import { isOpenFinding, numberKinds } from './kinds'
 import { parseCommentInline } from './markdown'
+import { OffersSaid } from './OffersSaid'
 import { audienceKey, COMMENT_FILTERS, commentAuthor, commentErrorKey, existingThreadOf, FILTER_KEYS, inDocumentOrder, inFilter, kindKey, membersOf, sessionDrafts, threadLink, withAuthors, type CommentFilter, type DraftStore } from './model'
 import { NewCommentPopover } from './NewCommentPopover'
 import { useCommentPeople } from './people'
@@ -51,6 +52,7 @@ import { commentStoreFor, type CommentStore, type NewThreadDraft } from './store
 import { MembersOnlyBadge, ThreadView, type ThreadViewProps } from './ThreadView'
 import { commentRead } from './read-event'
 import { useFindings, usePlaceAt } from './useFindings'
+import { useOffers } from './useOffers'
 
 /** A body as one line of plain text (mentions as names, no Markdown), for the list. */
 export function plainSnippet(body: string, max = 140): string {
@@ -143,6 +145,7 @@ export function CommentsPanelView(props: CommentsPanelViewProps) {
   return (
     <section className="flex flex-col gap-2" aria-labelledby="spec-comments-heading" aria-busy={props.status === 'loading'} data-comments-panel="">
       {findings && now}
+      {findings?.offers && <OffersSaid offers={findings.offers} />}
       {findings && props.status === 'ready' && <FindingCards {...findings} />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="spec-comments-heading" className="text-label-lg font-semibold">
@@ -258,6 +261,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const hasKinds = useNewScreens()
   const found = useFindings(store)
   const placeAt = usePlaceAt(ctx, hasKinds && found.all > 0)
+  const offers = useOffers(client, ctx, store)
   // the open findings have their cards above
   const isListed = useCallback((x: SpecCommentThread, f: CommentFilter) => inFilter(x, f, userId) && !(hasKinds && f === 'open' && isOpenFinding(x)), [hasKinds, userId])
   const counts = useMemo(() => Object.fromEntries(COMMENT_FILTERS.map((f) => [f, threads.filter((x) => isListed(x, f)).length])) as Record<CommentFilter, number>, [threads, isListed])
@@ -426,6 +430,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
                 name: numberOf(selected),
                 onKind: (kind: FindingKind | null) => void write(async () => store.upsert(await client.call('specs.comments.setKind', { params: { ...params, threadId: selected.id }, body: { kind } }))),
                 onNotAProblem: (reason: string) => dismiss(selected.id, reason),
+                offers,
               },
             }
           : {}),
@@ -516,6 +521,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
               placeAt,
               mayReply: ctx.allowed.includes('document.comment'),
               mayDecide,
+              offers,
               ...(ctx.guest ? { mayFollow: (href: string) => guestMayFollow(href, ctx.orgId, window.location.origin) } : {}),
               // a document that is shared with the person has no page of a project around it, which the sheet stands in
               hasSheet: !ctx.shared && !ctx.guest,

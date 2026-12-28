@@ -6,6 +6,8 @@ import type { PackageFiles } from '@nexgile/agent-spec/files'
 import type { PictureStep, StepMarks } from '../canvas/picture'
 import { WorkflowCanvas } from '../canvas/WorkflowCanvas'
 import type { StudioClient } from '../home-store'
+import type { KnownApps } from '../code/checking'
+import { appsOf } from '../project/apps'
 import { checkFiles, type CheckedFiles } from '../project/check'
 import { navigateShell } from '../../shell/router'
 import { deletedSteps, entryOf, stepMarks, workflowPairs, type Mark, type Place, type Side, type StepMark, type TitlesOf } from './comparison'
@@ -23,7 +25,7 @@ export interface OneSide extends CheckedFiles {
 }
 export type BothSides = Readonly<Record<Side, OneSide>>
 const NOTHING: PackageFiles = new Map()
-export const sideOf = (files: PackageFiles): OneSide => ({ files, ...checkFiles(files) })
+export const sideOf = (files: PackageFiles, apps: KnownApps): OneSide => ({ files, ...checkFiles(files, apps) })
 
 interface SharedProps {
   talk: Talk
@@ -51,7 +53,8 @@ export function InPicture({ client, orgId, projectId, comparison: { from, to, ch
       return new Map((await client.call('studio.versions.package', { params: { orgId, projectId, version } }, { signal })).files.map(({ path, content }) => [path, encoder.encode(content)]))
     }
     const [before, after] = await Promise.all([filesOf(from), filesOf(to)])
-    return { before: sideOf(before), after: sideOf(after) }
+    const [appsBefore, appsAfter] = await Promise.all([appsOf(before), appsOf(after)])
+    return { before: sideOf(before, appsBefore), after: sideOf(after, appsAfter) }
   }, [client, orgId, projectId, from, to, newest])
   const { value: sides, error, again } = useRead(read)
   const names = useMemo(() => ({ before: t('studio.changes.version', { version: from }), after: t('studio.changes.version', { version: to }) }), [t, from, to])

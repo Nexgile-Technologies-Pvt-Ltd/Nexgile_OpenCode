@@ -131,3 +131,8 @@ it('a bot in the same channel hears what the app wrote for the person when it is
   expect(app.seen.at(-1)!.body.text).toBe('everything')
   expect(app.seen).toHaveLength(2)
 })
+
+it('names a channel that is not in the team', async () => {
+  const at = await channel()
+  expect((await get(`${at.split('/channels/')[0]}/channels/19:none@thread.tacv2/messages`)).body.error).toMatchObject({ code: 'NotFound', message: 'NotFound: the channel is not in this team.' })
+})

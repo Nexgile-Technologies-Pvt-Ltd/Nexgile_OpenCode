@@ -18,7 +18,11 @@ export async function failureIn(response: Response, system: string, now: Date, s
   if (status >= 200 && status < 300) return null
   // the person would look for a right in the system, while the company's proxy does not know the address
   const words = (await wordsOf(response, system, secrets)) || (/html/i.test(headers.get('content-type') ?? '') ? ' The answer is a page: a proxy or a firewall on the way may have sent it.' : '')
-  const http = `(HTTP ${status})`
+  return failureOf(status, { system, headers, now, words, said: `(HTTP ${status})` })
+}
+
+/** What a status means. `words`: what the system says about it, as `saidBy` gives it. `said`: how a person hears of the status. */
+export function failureOf(status: number, { system, headers, now, words, said: http }: { system: string; headers: Headers; now: Date; words: string; said: string }): CallFailure {
   const refused = (code: string, message: string, mayPass = false, waitMs: number | null = null) => new CallFailure('refused', code, message + words, mayPass, waitMs)
   if (status < 400) {
     // these two say that the call was not done here

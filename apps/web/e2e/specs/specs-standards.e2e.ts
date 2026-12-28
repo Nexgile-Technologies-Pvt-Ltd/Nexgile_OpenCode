@@ -25,6 +25,7 @@ import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { pressStep } from './support/document-actions.ts'
 import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -291,7 +292,7 @@ test("DSI-2: a company's numbered rules, what a design does with them, and an ex
     expect(await numbers(eddie, 'breaks')).toEqual(['1'])
     await expect(ruleIn(eddie, 'excepted', '3').locator('[data-rule-ask]')).toHaveText(en('specs.standards.panel.extend'))
     await openDocument(olivia, team, target, 'design')
-    await olivia.locator('[data-workflow-phase="design"] [data-step-action="approve"]').click()
+    await pressStep(olivia, 'design', 'approve')
     await expect(dialog(olivia, 'approve-phase').locator('[data-approve-standards="checked"] p')).toHaveText([
       en('specs.standards.approve.must_one', { count: 1 }), en('specs.standards.approve.unclear_one', { count: 1 }),
     ])

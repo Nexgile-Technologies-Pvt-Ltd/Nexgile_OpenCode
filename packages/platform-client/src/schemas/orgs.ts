@@ -125,6 +125,10 @@ export type RefuseSecretFilesSettings = z.infer<typeof RefuseSecretFilesSettings
 export const KeepRecordingsSettings = z.strictObject({ enabled: z.boolean() })
 export type KeepRecordingsSettings = z.infer<typeof KeepRecordingsSettings>
 
+/** OLD-8: whether the owners may bring the data of real people into tests; no until one of them says so (docs/specs/test-data.md). */
+export const RealTestDataSettings = z.strictObject({ enabled: z.boolean() })
+export type RealTestDataSettings = z.infer<typeof RealTestDataSettings>
+
 export const DeleteOrgBody = z.strictObject({
   /** The organisation's slug, typed again by the person to confirm. */
   confirmSlug: z.string().min(1).max(40),
@@ -339,6 +343,25 @@ export const ORG_ROUTES = {
     params: OrgParams,
     body: KeepRecordingsSettings,
     response: KeepRecordingsSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.realTestData.get': defineRoute({
+    id: 'orgs.realTestData.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/settings/real-test-data',
+    params: OrgParams,
+    response: RealTestDataSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.realTestData.set': defineRoute({
+    id: 'orgs.realTestData.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/settings/real-test-data',
+    params: OrgParams,
+    body: RealTestDataSettings,
+    response: RealTestDataSettings,
     auth: 'session',
     scope: 'org',
   }),

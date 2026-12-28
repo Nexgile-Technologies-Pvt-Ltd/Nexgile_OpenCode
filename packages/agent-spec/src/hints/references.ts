@@ -1,13 +1,13 @@
 /** What an expression can refer to at a place: `${steps.look.output.amount}`, with its type. It follows the one list of places (`../places`). */
 import { FUNCTION_NAMES, functionOf, typeOfData, whyNotInto, type ExprField, type ExprType, type ExprTypes } from '../expr/index.ts'
-import { placesOfAction, placesOfJudge, placesOfRead, placesOfTest, placesOfWorkflow, type Place } from '../places/index.ts'
+import { placesOfAction, placesOfAgent, placesOfJudge, placesOfRead, placesOfTest, placesOfWorkflow, type Place } from '../places/index.ts'
 import type { Action } from '../schema/actions.ts'
 import type { DataSchema } from '../schema/data.ts'
 import type { PackageJudge, ProblemPath } from '../schema/index.ts'
 import type { Read } from '../schema/reads.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { Here } from './here.ts'
-import { dataOf, isNamed, objectOf, workflowOf } from './half-written.ts'
+import { askingOf, dataOf, isNamed, objectOf, workflowOf } from './half-written.ts'
 import { isFields } from './json-schema.ts'
 
 export interface Referred {
@@ -29,7 +29,7 @@ export interface Around {
 const DEEPEST = 3
 const MOST = 2_000
 
-function referencesOf({ input, output, steps, item, hasNoRun }: ExprTypes): Referred[] {
+function referencesOf({ input, output, steps, item, hasNoRun, hasDeadline }: ExprTypes): Referred[] {
   const found: Referred[] = []
   const add = (name: string, { type, optional = false }: ExprField, deep = 0) => {
     if (found.length >= MOST) return
@@ -46,6 +46,7 @@ function referencesOf({ input, output, steps, item, hasNoRun }: ExprTypes): Refe
   // The input as a whole is a way to hand everything on, and is seldom meant
   if (input) add('input', { type: input })
   if (!hasNoRun) for (const [name, kind] of [['run.id', 'text'], ['run.caseId', 'text'], ['run.startedAt', 'time']] as const) add(name, { type: { kind } })
+  if (hasDeadline) for (const name of ['deadline.day', 'deadline.time']) add(name, { type: { kind: 'text' } })
   return found
 }
 
@@ -61,10 +62,14 @@ export function placesIn({ part, file, known }: Here): Place[] {
         const { approval, check, key, limit } = file
         return placesOfAction({
           ...file, input: objectOf(file.input), output: dataOf(file.output) ?? undefined, call: isFields(file.call) ? file.call : {},
-          approval: isFields(approval) ? approval : { when: 'never' }, check: { expect: '', read: '', ...(isFields(check) && check) }, key: Array.isArray(key) ? key : [], limit: isFields(limit) || Array.isArray(limit) ? limit : { max: 'none', reason: '' },
+          approval: isFields(approval) ? { ...approval, ...askingOf(approval) } : { when: 'never' }, check: { expect: '', read: '', ...(isFields(check) && check) }, key: Array.isArray(key) ? key : [], limit: isFields(limit) || Array.isArray(limit) ? limit : { max: 'none', reason: '' },
         } as unknown as Action, known)
       }
       case 'tests': return placesOfTest({ ...file, expect: isFields(file.expect) ? file.expect : {} } as unknown as PackageTest, known)
+      case 'agents': {
+        const prompts = (Array.isArray(file.prompts) ? file.prompts : []).map((prompt) => ({ read: '', with: isFields(prompt) && isFields(prompt.with) ? (prompt.with as Record<string, string>) : {} }))
+        return placesOfAgent({ prompts, input: objectOf(file.input) })
+      }
       case 'judges': return placesOfJudge(file as unknown as PackageJudge, known)
       case 'rules': {
         const types = { input: typeOfData(objectOf(file.input)) }

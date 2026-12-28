@@ -1,5 +1,6 @@
 /** What is wrong with a package, said as a compiler says it, so that an editor makes a link of each line. */
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
+import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { PackageMemory, readPackage, type FileProblem, type OpenPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import { pathText, type AgentPackage } from '@nexgile/agent-spec/schema'
@@ -67,7 +68,7 @@ export const MEMORY = new PackageMemory()
 /** `lineOf`: the line of the code that wrote a place, when the package is written in code. */
 export function checkFiles(files: PackageFiles, show: (file: string) => string, before: readonly Finding[] = [], lineOf?: Project['lineOf']): Checked {
   const read = readPackage(files, MEMORY)
-  const check = checkPackage(read, { cedar, memory: MEMORY })
+  const check = checkPackage(read, { cedar, apps: ALL_FACTS, memory: MEMORY })
   const shown = check.findings.map(({ severity, path, file, line, column, ...finding }): Finding => {
     // nobody sees the YAML that code writes. A line in a policy or a text is one of the code too
     const written = line === undefined || file.endsWith('.yaml') ? file : `${file}:${line}`

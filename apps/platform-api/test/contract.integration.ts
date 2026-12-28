@@ -141,6 +141,10 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.access.updateSettings': 'src/studio/access/__tests__/project-access.integration.ts (every answer parsed with its schema)',
   'studio.access.shut': 'src/studio/access/__tests__/project-access.integration.ts (every answer parsed with its schema)',
   'studio.access.letIn': 'src/studio/access/__tests__/project-access.integration.ts (every answer parsed with its schema)',
+  'studio.locks.list': 'src/studio/locks/__tests__/locks.integration.ts (every answer parsed with its schema)',
+  'studio.locks.lock': 'src/studio/locks/__tests__/locks.integration.ts (every answer parsed with its schema)',
+  'studio.locks.unlock': 'src/studio/locks/__tests__/locks.integration.ts (every answer parsed with its schema)',
+  'studio.locks.ask': 'src/studio/locks/__tests__/locks.integration.ts (every answer parsed with its schema)',
   'studio.groups.list': 'src/studio/access/__tests__/groups.integration.ts (every answer parsed with its schema)',
   'studio.groups.create': 'src/studio/access/__tests__/groups.integration.ts (every answer parsed with its schema)',
   'studio.groups.get': 'src/studio/access/__tests__/groups.integration.ts (every answer parsed with its schema)',
@@ -209,6 +213,10 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.tries.input': 'src/studio/tries/__tests__/tries.integration.ts (every answer parsed with its schema)',
   'studio.tries.say': 'src/studio/tries/__tests__/tries.integration.ts (every answer parsed with its schema)',
   'studio.tries.stop': 'src/studio/tries/__tests__/tries.integration.ts (every answer parsed with its schema)',
+  'studio.tryFiles.list': 'src/studio/tries/__tests__/try-files.integration.ts (every answer parsed with its schema)',
+  'studio.tryFiles.add': 'src/studio/tries/__tests__/try-files.integration.ts (every answer parsed with its schema)',
+  'studio.tryFiles.delete': 'src/studio/tries/__tests__/try-files.integration.ts (every answer parsed with its schema)',
+  'studio.tryFiles.text': 'src/studio/tries/__tests__/try-files.integration.ts (every answer parsed with its schema)',
   'studio.releases.page': 'src/studio/releases/__tests__/needs.integration.ts (every answer parsed with its schema)',
   'studio.releases.list': 'src/studio/releases/__tests__/review.integration.ts (every answer parsed with its schema)',
   'studio.releases.ask': 'src/studio/releases/__tests__/needs.integration.ts (every answer parsed with its schema)',
@@ -770,6 +778,11 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
   'specs.projects.menuCounts': async () => {
     const s = await specsScene()
     return s.c.call('specs.projects.menuCounts', { params: { orgId: s.orgId, projectId: s.projectId } })
+  },
+  // HLP-1: the six steps beside every page
+  'specs.projects.firstSteps': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.projects.firstSteps', { params: { orgId: s.orgId, projectId: s.projectId } })
   },
   // RPL-4: a run the agent's chat saved, one of its areas dismissed
   'specs.projects.areaStep': async () => {

@@ -35,6 +35,10 @@ export interface ExprValues {
     /** The time zone of the workflow, for example `Europe/Berlin`. */
     timeZone: string
   }
+  /** The value of a hash key of the area. Where nothing gives them, no expression can use one. */
+  hashKey?: (name: string) => string | undefined
+  /** In the words of an email that says something waits, as its reader says a day and a time. */
+  deadline?: { day: string; time: string }
 }
 
 /** `currency` is there for an amount, whose value is a text such as `"12.50"`. */
@@ -139,6 +143,8 @@ class Evaluator {
         return { kind: 'date', day, text: writeDay(day) }
       },
       dayOf: (value) => (value.kind === 'date' ? value.day : value.kind === 'time' ? this.dayAt(value.at, at) : fail('wrong_type', 'A date or a time is expected here.', at)),
+      timeZone: () => this.values.run?.timeZone ?? fail('bad_time_zone', 'The time zone of the workflow is not known here. Name one in the expression.', at),
+      hashKey: (name) => this.values.hashKey?.(name) ?? fail('missing', `The area has no hash key "${name}". An administrator adds it to the settings of the area under "hash_keys".`, at),
     }
   }
 
@@ -171,6 +177,7 @@ class Evaluator {
     const { run } = this.values
     switch (reference.root) {
       case 'run': return { json: run?.[reference.field] }
+      case 'deadline': return { json: this.values.deadline?.[reference.field] }
       case 'index': return { json: this.values.index }
       case 'steps': {
         const { step } = reference

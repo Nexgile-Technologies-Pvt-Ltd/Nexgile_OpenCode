@@ -3,9 +3,9 @@
  * open runs go on at once.
  */
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
-import { agentRequests, type CaseFiles } from '@nexgile/agent-runtime/agent-step'
+import { agentRequests } from '@nexgile/agent-runtime/agent-step'
 import type { ActionGateway, Approvals, Clock, ContentChecks, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
-import { StoredChatTurns } from '@nexgile/agent-runtime/conversations'
+import { type LiveTalks, StoredChatTurns } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/gateway'
 import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type InnerRuns, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
@@ -18,6 +18,7 @@ import type { Store } from '@nexgile/agent-runtime/store'
 import { StoredTrySupport } from '@nexgile/agent-runtime/tries'
 import { StoredBudgets, StoredRights } from '@nexgile/agent-runtime/teams'
 import { WorkerFunctions, type WorkerFunctionsDeps } from '@nexgile/agent-runtime/workers'
+import { errorWords, type Log } from './log.ts'
 
 export interface InterpreterBase {
   settings: { models: ModelSettings; encryptionKeys: RuntimeKeys; development: object | null }
@@ -34,11 +35,12 @@ export interface InterpreterBase {
   /** For the functions of the customer, and for the rules that decide. */
   facts: WorkerFunctionsDeps['facts'] & RulesInUseParts['facts']
   workers: WorkerFunctionsDeps['exchange']
+  /** The windows in which people read an answer while it is written, and stop it. */
+  live: Pick<LiveTalks, 'onStop'>
   clock: Clock
+  log: Log
   /** What stands around the calls of functions and the runs that a step starts, such as a recording. */
   around?: { functions(functions: Functions): Functions; runs(runs: InnerRuns): InnerRuns }
-  /** The same for the files that people gave: in the tests of a package, they stand in the test. */
-  aroundFiles?: (files: CaseFiles) => CaseFiles
 }
 
 /** What the rest of the program needs from the runs of workflows. */
@@ -56,6 +58,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
   const runs = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals })
   const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops, isTest: base.settings.development !== null })
   const files = new StoredCaseFiles({ store, keys: base.settings.encryptionKeys })
+  const cancel: Workflows['cancel'] = (request) => cancelRun({ engine, journal, approvals, runs }, request)
   const services: InterpreterServices = {
     ...base,
     functions: base.around?.functions(functions) ?? functions,
@@ -64,12 +67,13 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     rights: new StoredRights({ store, clock }),
     budgets: new StoredBudgets({ store, clock }),
     sources: new StoredSourceAnswers({ store, clock }),
-    files: base.aroundFiles?.(files) ?? files,
+    files,
     memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys }),
-    chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock }),
+    chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, cancel }),
     journal, events, runs: base.around?.runs(runs) ?? runs,
     tries: new StoredTrySupport({ store, releases, content: base.content }),
+    onProblem: (what, error) => base.log.warn(what, errorWords(error)),
   }
   registerInterpreter(engine, services)
-  return { events, cancel: (request) => cancelRun({ engine, journal, approvals, runs }, request) }
+  return { events, cancel }
 }

@@ -1,26 +1,29 @@
 /** The frame of a page: its heading, the age of what it shows, and what stands there while there is nothing, or no answer. */
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Known } from '../state/answers.ts'
-import { EVERY_MS, useConnection, useConsole, useNow, useTexts } from '../state/console.tsx'
+import { EVERY_MS, useConnection, useConsole, useNow, useTexts, type Shown } from '../state/console.tsx'
+import { Button } from './Button.tsx'
 import { ErrorNotice } from './ErrorNotice.tsx'
 import { PRODUCT } from './product.ts'
 import { agoIn, clockIn } from './time.ts'
 
 export interface PageProps {
   title: string
+  /** Whose page it is, in the title of the window. */
+  of?: string | undefined
   /** What the page shows, as `useAnswer` gives it. With several, the one that the others belong to. */
-  known?: Pick<Known<unknown>, 'data' | 'at' | 'error'>
+  known?: Pick<Known<unknown>, 'data' | 'at' | 'error'> & Partial<Pick<Shown<unknown>, 'refresh'>>
   /** Beside the heading. */
   actions?: ReactNode
   children?: ReactNode
 }
 
-export function Page({ title, known, actions, children }: PageProps) {
+export function Page({ title, of = PRODUCT, known, actions, children }: PageProps) {
   const { address } = useConsole()
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    document.title = title === PRODUCT ? title : `${title} · ${PRODUCT}`
-  }, [title])
+    document.title = title === of ? title : `${title} · ${of}`
+  }, [title, of])
   useEffect(() => {
     // Whoever goes through a list with the keyboard, such as that of the areas, stays in it
     if (!address.hasMoved || document.activeElement?.matches('select, input, textarea')) return
@@ -54,14 +57,43 @@ export function KnownPart({ known, isSecond = false, children }: KnownPartProps)
   const { t, language } = useTexts()
   const { awaySince } = useConnection()
   const now = useNow()
-  const { at, error, data } = known
+  const { at, error, data, refresh } = known
   const isSaid = isSecond && awaySince !== null
   const isOld = !isSaid && at !== null && (awaySince !== null || now - at > 3 * EVERY_MS)
   return (
     <>
       {isOld && <p className="mb-4 text-label text-secondary">{t('shell.asOf', { time: clockIn(language, at), ago: agoIn(language, now - at) })}</p>}
-      {error ? <ErrorNotice error={error} isPage /> : data !== undefined ? children : isSaid ? null : <Waiting />}
+      {error ? <ErrorNotice error={error} isPage /> : null}
+      {error && error.status >= 500 && refresh ? <TryAgain error={error} refresh={refresh} /> : null}
+      {error ? null : data !== undefined ? children : isSaid ? null : <Waiting />}
     </>
+  )
+}
+
+/** After a mistake of the Runtime. The page asks again by itself, but nobody has to wait for that. */
+function TryAgain({ error, refresh }: { error: NonNullable<Known<unknown>['error']>; refresh(): Promise<void> }) {
+  const { t } = useTexts()
+  const { voice } = useConsole()
+  const [asks, setAsks] = useState(false)
+  const now = useRef(error)
+  now.current = error
+  const isThere = useRef(false)
+  useEffect(() => {
+    isThere.current = true
+    return () => void (isThere.current = false)
+  }, [])
+  const ask = async (): Promise<void> => {
+    setAsks(true)
+    await refresh()
+    if (!isThere.current) return
+    setAsks(false)
+    // the sentence above stays as it is, so nothing would be read out
+    if (now.current === error) voice.say(t('shell.again.same'))
+  }
+  return (
+    <Button className="mt-3" disabled={asks} onClick={() => void ask()}>
+      {t('shell.again')}
+    </Button>
   )
 }
 

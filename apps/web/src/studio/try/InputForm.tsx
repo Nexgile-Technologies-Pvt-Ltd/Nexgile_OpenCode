@@ -7,7 +7,10 @@ import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/pag
 import { FOCUS } from '../changes/parts'
 import { FIELD, LABEL } from '../tests/parts'
 import { understood, type Field } from '../tests/values'
-import { asJson, draftOf, LARGEST_INPUT, LONGEST_TYPED, mayStayEmpty, type InputDraft, type ReadInput, type Wrong } from './input'
+import { FilesField } from '../given/FilesField'
+import { takesInField } from '../given/given'
+import { useFileDesk } from '../given/kept-files'
+import { asJson, draftOf, filesInField, LARGEST_INPUT, LONGEST_TYPED, mayStayEmpty, textInField, withFilesIn, withTyped, type FilesHere, type InputDraft, type ReadInput, type Wrong } from './input'
 import { wrongWords } from './words'
 
 interface InputFormProps {
@@ -18,6 +21,8 @@ interface InputFormProps {
   /** What did not fit when the person wanted to start. Null before that. */
   read: ReadInput | null
   disabled: boolean
+  /** How the area takes files. */
+  here?: FilesHere
 }
 
 const TEXT_BUTTON = `w-fit rounded-sm font-medium text-accent underline-offset-2 hover:underline ${FOCUS}`
@@ -25,8 +30,9 @@ const LINES = 12
 /** A letter needs more room than a number of an invoice. */
 const linesOf = (text: string): number => Math.min(LINES, text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 80)), 0))
 
-export function InputForm({ schema, fields, draft, onChange, read, disabled }: InputFormProps) {
+export function InputForm({ schema, fields, draft, onChange, read, disabled, here = null }: InputFormProps) {
   const { t } = useTranslation()
+  const desk = useFileDesk()
   const id = useId()
   const [refused, setRefused] = useState<string | null>(null)
   const other = read && !read.ok ? read.other : []
@@ -51,7 +57,7 @@ export function InputForm({ schema, fields, draft, onChange, read, disabled }: I
   const inFields = (): InputDraft | null => {
     if (draft.as === 'fields') return null
     try {
-      const next = draftOf(fields, draft.as === 'file' ? draft.value : JSON.parse(draft.text), '')
+      const next = draftOf(schema, fields, draft.as === 'file' ? draft.value : JSON.parse(draft.text), '')
       return next.as === 'fields' ? next : null
     } catch {
       return draft.as === 'json' && draft.text.trim() === '' ? { as: 'fields', typed: {} } : null
@@ -62,15 +68,32 @@ export function InputForm({ schema, fields, draft, onChange, read, disabled }: I
   if (Object.keys(schema.properties).length === 0) return <p className="text-secondary" data-no-input="">{t('studio.try.input.none')}</p>
   return (
     <div className="flex min-w-0 flex-col gap-3" data-try-input={draft.as}>
-      {draft.as === 'fields' && fields.map((field) => (
-        <InputField
-          key={field.id} id={`${id}-${field.id}`} field={field} canStayEmpty={mayStayEmpty(schema, field.id)} value={draft.typed[field.id] ?? ''} disabled={disabled} wrong={read && !read.ok ? read.fields.get(field.id) ?? null : null}
-          onChange={(value) => onChange({ as: 'fields', typed: { ...draft.typed, [field.id]: value } })}
-        />
-      ))}
+      {draft.as === 'fields' && fields.map((field) => {
+        const takes = desk && here !== null && here !== 'texts' ? takesInField(schema, field.id) : null
+        const wrong = read && !read.ok ? read.fields.get(field.id) ?? null : null
+        const canStayEmpty = mayStayEmpty(schema, field.id)
+        if (desk && takes) {
+          const at = `${id}-${field.id}`
+          return (
+            <fieldset key={field.id} className="flex min-w-0 flex-col" data-input-field={field.id}>
+              <legend className={`${LABEL} mb-1 wrap-anywhere`}><span dir="auto">{field.title}</span>{canStayEmpty && <span className="font-normal"> {t('studio.try.input.optional')}</span>}</legend>
+              <FilesField desk={desk} field={field.id} title={field.title} takes={takes} value={filesInField(draft, field.id)} onChange={(files) => onChange(withFilesIn(draft, field.id, files))} disabled={disabled} isWrong={wrong !== null} describedBy={wrong ? `${at}-wrong` : undefined} />
+              {/* what is wrong with a file stands in its own row */}
+              {wrong && !('file' in wrong) && <p id={`${at}-wrong`} className="mt-1 text-label-sm text-destructive wrap-anywhere">{wrongWords(t, wrong)}</p>}
+            </fieldset>
+          )
+        }
+        return (
+          <InputField
+            key={field.id} id={`${id}-${field.id}`} field={field} canStayEmpty={canStayEmpty} value={textInField(draft, field.id)} disabled={disabled} wrong={wrong} mayTakeFiles={here === 'texts'}
+            onChange={(value) => onChange(withTyped(draft, field.id, value))}
+          />
+        )
+      })}
       {draft.as === 'json' && (
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={`${id}-json`} className={LABEL}>{t('studio.try.input.json')}</label>
+          {here !== null && here !== 'texts' && fields.some((field) => takesInField(schema, field.id)) && <p className="text-label-sm text-secondary wrap-anywhere" data-file-in-json="">{t('studio.files.inJson')}</p>}
           <textarea
             id={`${id}-json`} dir="ltr" spellCheck={false} rows={Math.max(6, linesOf(draft.text))} value={draft.text} disabled={disabled} onChange={(event) => onChange({ as: 'json', text: event.target.value })}
             aria-invalid={other.length > 0 || undefined} aria-describedby={other.length > 0 ? `${id}-other` : undefined} className={`${FIELD} w-full py-1.5 font-mono text-[0.75rem] leading-5`} data-try-json=""
@@ -85,7 +108,7 @@ export function InputForm({ schema, fields, draft, onChange, read, disabled }: I
       )}
       {refused !== null && <Notice>{refused}</Notice>}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-label-sm">
-        {draft.as === 'fields' && <button type="button" disabled={disabled} className={TEXT_BUTTON} onClick={() => onChange({ as: 'json', text: asJson(fields, draft) })} data-as-json="">{t('studio.try.input.asJson')}</button>}
+        {draft.as === 'fields' && <button type="button" disabled={disabled} className={TEXT_BUTTON} onClick={() => onChange({ as: 'json', text: asJson(schema, fields, draft, here) })} data-as-json="">{t('studio.try.input.asJson')}</button>}
         {back && <button type="button" disabled={disabled} className={TEXT_BUTTON} onClick={() => onChange(back)} data-as-fields="">{t('studio.try.input.asFields')}</button>}
         {draft.as === 'file' && !back && <SecondaryButton disabled={disabled} onClick={() => onChange({ as: 'fields', typed: {} })} data-drop-file="">{t('studio.try.input.dropFile')}</SecondaryButton>}
         {draft.as !== 'fields' && (
@@ -108,7 +131,7 @@ export function InputForm({ schema, fields, draft, onChange, read, disabled }: I
 
 const KINDS: Readonly<Record<string, string>> = { date: 'date', time: 'time', email: 'email', uri: 'url' }
 
-function InputField({ id, field, canStayEmpty, value, wrong, disabled, onChange }: { id: string; field: Field; canStayEmpty: boolean; value: string; wrong: Wrong | null; disabled: boolean; onChange(value: string): void }) {
+function InputField({ id, field, canStayEmpty, value, wrong, disabled, mayTakeFiles, onChange }: { id: string; field: Field; canStayEmpty: boolean; value: string; wrong: Wrong | null; disabled: boolean; /** Another area may take files. */ mayTakeFiles: boolean; onChange(value: string): void }) {
   const { t } = useTranslation()
   const { type, values, title } = field
   const choices = type === 'boolean' ? [['true', t('studio.tests.value.yes')], ['false', t('studio.tests.value.no')]] : values.map((one) => [one, one])
@@ -122,7 +145,7 @@ function InputField({ id, field, canStayEmpty, value, wrong, disabled, onChange 
     <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={id} className={`${LABEL} wrap-anywhere`}><span dir="auto">{title}</span>{canStayEmpty && <span className="font-normal"> {t('studio.try.input.optional')}</span>}</label>
       {isList && <p id={`${id}-hint`} className="text-label-sm text-secondary">{t(type === 'array' ? 'studio.try.input.list' : 'studio.try.input.group')}</p>}
-      {isFile && <p id={`${id}-hint`} className="text-label-sm text-secondary" data-no-file="">{t('studio.try.input.noFile')}</p>}
+      {isFile && <p id={`${id}-hint`} className="text-label-sm text-secondary" data-no-file="">{t(mayTakeFiles ? 'studio.files.notInArea' : 'studio.try.input.noFile')}</p>}
       {choices.length > 0 ? (
         <select {...common} value={value} onChange={change} className={`${FIELD} h-9 w-full`}>
           <option value="">{t('studio.tests.value.choose')}</option>

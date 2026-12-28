@@ -8,6 +8,7 @@ import { Pattern, PatternError } from '@nexgile/agent-spec/expr'
 import type { ContentPlace, ContentRule } from '../contracts/index.ts'
 import { atOnce } from '../clock/index.ts'
 import { eachMatch, type Reading, withLatinLetters } from './reading.ts'
+import { openAt, unfinished } from './unfinished.ts'
 
 export interface OwnRule {
   /** As the Console and the record call it. It says nothing about the words. */
@@ -70,6 +71,7 @@ interface Ready {
   pattern: Pattern | null
 }
 const ready = new WeakMap<OwnRule, Ready>()
+const unfinishedWords = new WeakMap<OwnRule, RegExp>()
 
 function made(rule: OwnRule): Ready {
   const known = ready.get(rule)
@@ -89,6 +91,27 @@ export interface FoundOwn {
   hits: OwnHit[]
   /** The rules whose pattern took too long: nobody knows what they would have found. */
   tooLong: string[]
+}
+
+/** Where in a text that is still being written the first of these rules could fit when it goes on. The length of the text: nowhere. */
+export function openOwn(rules: readonly OwnRule[], read: string, from: number, work: OwnWork): number {
+  const text = atOnce(withLatinLetters(read))
+  let open = text.length
+  work.allow(20 * text.length)
+  for (const rule of rules) {
+    const { words, pattern } = made(rule)
+    if (words) {
+      const whole = (unfinishedWords.get(rule) ?? unfinishedWords.set(rule, unfinished(words)).get(rule))!
+      open = Math.min(open, openAt(whole, text, from))
+    }
+    try {
+      if (pattern) open = Math.min(open, pattern.openFrom(text, LONGEST_OWN, work.spend))
+    } catch (error) {
+      // the whole text will not be looked at with this pattern either
+      if (!(error instanceof TooMuchWork)) throw error
+    }
+  }
+  return open
 }
 
 /** Where the rules fit in a text, one after the other. `work` ends a pattern that takes too long; the other rules go on. */

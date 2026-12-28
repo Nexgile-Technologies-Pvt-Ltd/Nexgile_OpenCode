@@ -10,6 +10,7 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['agents', /^(?:team\.)?tools\.\*$/, TOOLS],
   ['agents', /^knows\.\*$/, ['objects', 'rules']],
   ['agents', /^skills\.\*$/, ['skills']],
+  ['agents', /^prompts\.\*\.read$/, ['reads']],
   ['agents', /^team\.helpers\.\*\.agent$/, ['agents']],
   ['agents', /^team\.helpers\.\*\.hands_over\.\*$/, ['objects']],
   ['workflows', /steps\.\*\.agent$/, ['agents']],
@@ -41,6 +42,7 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['tests', /^expect\.judges\.\*\.check\.(?:tool|tools\.\*)$/, TOOLS],
   ['judges', /^model$/, ['models']],
   ['judges', /^check\.(?:tool|tools\.\*)$/, TOOLS],
+  ['notes', /^at\.workflow$/, ['workflows']],
 ]
 /** These name it with its kind before it: `read:get-invoice`. */
 const WITH_KIND: Partial<Record<PartName, string>> = { reads: 'read', actions: 'action', rules: 'rule', objects: 'object' }

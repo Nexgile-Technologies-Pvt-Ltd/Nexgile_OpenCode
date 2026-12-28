@@ -24,6 +24,7 @@ describe('levels', () => {
     expect(t.below('a').map((f) => f.id)).toEqual(['a', 'b', 'd', 'c'])
     expect(t.below('gone')).toEqual([])
     expect(t.foldersIn(null).map((f) => f.id)).toEqual(['a', 'e'])
+    expect(t.all().map((f) => f.id).sort()).toEqual(['a', 'b', 'c', 'd', 'e'])
   })
 
   test('pages in a page take one, files in a folder without text do not', () => {

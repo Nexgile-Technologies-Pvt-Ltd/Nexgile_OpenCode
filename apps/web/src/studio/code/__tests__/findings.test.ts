@@ -4,9 +4,11 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { forEachDiagnostic } from '@codemirror/lint'
 import { EditorState } from '@codemirror/state'
+import { NO_APPS } from '@nexgile/agent-spec/apps'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { answerFor, MOST_ANSWERED, type CheckAnswer } from '../checking'
 import type { Changes } from '../code-store'
+import { appsOf } from '../../project/apps'
 import { rangeOf, showFindings } from '../editor-findings'
 import { filesAfter, FilesWorker, WorkerStopped, type FilesReply, type FilesRequest, type WorkerLike } from '../files-worker'
 import { secretsToSave } from '../secrets'
@@ -138,11 +140,11 @@ describe('asking the worker', () => {
 describe('what the worker answers', () => {
   test('nothing for a good package, and the line of a mistake', () => {
     const files = fixture('refund')
-    expect(answerFor(files, null)).toMatchObject({ errors: 0, findings: [] })
+    expect(answerFor(files, null, NO_APPS)).toMatchObject({ errors: 0, findings: [] })
     const text = textIn(files, REFUND)
     const line = text.split('\n').findIndex((one) => one.includes('kind: rule')) + 1
     files.set(REFUND, encoder.encode(text.replace('kind: rule', 'kind: ruel')))
-    const { findings, errors } = answerFor(files, null)
+    const { findings, errors } = answerFor(files, null, NO_APPS)
     expect(errors).toBeGreaterThan(0)
     expect(findings[0]).toMatchObject({ file: REFUND, line, severity: 'error' })
   })
@@ -150,10 +152,35 @@ describe('what the worker answers', () => {
     const files = fixture('refund')
     for (const id of ['aaa', 'bbb', 'ccc', 'ddd']) files.set(`agents/${id}.yaml`, encoder.encode(`id: ${id}\n${Array.from({ length: 150 }, (_, index) => `wrong_${index}: 1\n`).join('')}`))
     files.set(REFUND, encoder.encode(textIn(files, REFUND).replace('kind: rule', 'kind: ruel')))
-    const { findings } = answerFor(files, null)
+    const { findings } = answerFor(files, null, NO_APPS)
     expect(findings.length).toBeGreaterThan(300)
     expect(findings.length).toBeLessThan(MOST_ANSWERED)
     expect(findings.some(({ file }) => file === REFUND)).toBe(true)
+  })
+})
+
+describe('a package with a ready connection', () => {
+  const files = fixture('tasks')
+  const wrong = new Map(files).set('connections.yaml', encoder.encode(textIn(files, 'connections.yaml').replace('app: todoist', 'app: todoits')))
+  const noCatalogue = () => Promise.reject(new Error('The network is gone.'))
+  test('is right with the catalogue', async () => {
+    expect(answerFor(files, null, await appsOf(files))).toEqual({ findings: [], errors: 0, warnings: 0 })
+  })
+  test('a system that the catalogue does not have is a mistake, and one that nobody could look up is none', async () => {
+    const known = answerFor(wrong, null, await appsOf(wrong))
+    expect(known.errors).toBe(1)
+    expect(known.findings).toMatchObject([{ code: 'UNKNOWN_NAME', file: 'connections.yaml', path: ['connections', 'to-do', 'app'] }])
+    expect(await appsOf(wrong, noCatalogue)).toBeNull()
+    expect(answerFor(wrong, null, await appsOf(wrong, noCatalogue))).toEqual({ findings: [], errors: 0, warnings: 0 })
+  })
+  test('other mistakes are said while the catalogue is on its way', () => {
+    const two = new Map(files).set('ontology/reads/one-task.yaml', encoder.encode(textIn(files, 'ontology/reads/one-task.yaml').replace('connection: to-do', 'connection: to-doo')))
+    const { errors, findings } = answerFor(two, null, null)
+    expect(errors).toBe(findings.length)
+    expect(findings).toMatchObject([{ code: 'UNKNOWN_NAME', file: 'ontology/reads/one-task.yaml', path: ['connection'] }])
+  })
+  test('nothing is loaded for a package that names no system', async () => {
+    expect(await appsOf(fixture('refund'), () => { throw new Error('Nobody asks.') })).toBe(NO_APPS)
   })
 })
 

@@ -26,6 +26,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useFlag } from '../../shell/flags'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { keepSheet, useSheet } from '../components/sheet-address'
@@ -536,12 +537,14 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   }
   // Done while something it waits for is open: asked first, for one item, a card's drop and a bulk edit alike
   const { confirm: confirmDone, dialog: doneDialog } = useConfirmDone()
+  const testsOn = useFlag('specs.tests', org.orgId)
   useEffect(() => {
     store.confirmDone = confirmDone
+    store.asksForLines = opensSheet && testsOn
     return () => {
       store.confirmDone = null
     }
-  }, [store, confirmDone])
+  }, [store, confirmDone, opensSheet, testsOn])
   const selectable = kind === 'table' && !myWork && canEdit
   const selectedIds = selectedInOrder(selection, order)
 

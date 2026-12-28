@@ -4,7 +4,7 @@
  * agent too: approvals, limits, the ledger and the policies.
  */
 import { stringify } from 'yaml'
-import { checkValue, type ExprType } from '../expr/index.ts'
+import { checkValue, dataOfType } from '../expr/index.ts'
 import { add, multiply, parseExact, wholeNumber, writeExact } from '../expr/number.ts'
 import { placesOfWorkflow } from '../places/index.ts'
 import { policyHeads, type PolicyScope } from '../policy/index.ts'
@@ -215,29 +215,9 @@ function outputOf(pkg: AgentPackage, workflow: Workflow): ObjectData {
   const place = placesOfWorkflow(workflow, pkg).find(({ path }) => path.length === 1 && path[0] === 'output')
   if (place?.form !== 'value') return { type: 'object', properties: {} }
   const { type } = checkValue(place.value, place.types)
-  const shape = type.kind === 'object' ? shapeOf(type) : null
+  const shape = type.kind === 'object' ? dataOfType(type, { type: 'string' }) : null
   // the case can end before a value is there
   return { type: 'object', properties: shape?.type === 'object' ? shape.properties : {} }
-}
-
-/** The shape of a value of this type: the way back of `typeOfData`. */
-function shapeOf(type: ExprType): DataSchema {
-  switch (type.kind) {
-    case 'text': return { type: 'string', ...(type.oneOf && { enum: [...type.oneOf] }) }
-    case 'whole': return { type: 'integer' }
-    case 'decimal': return { type: 'string', format: 'decimal' }
-    case 'money': return { type: 'string', format: 'decimal', ...(type.currency !== null && { currency: type.currency }) }
-    case 'boolean': return { type: 'boolean' }
-    case 'date': return { type: 'string', format: 'date' }
-    case 'time': return { type: 'string', format: 'date-time' }
-    case 'list': return { type: 'array', items: shapeOf(type.of) }
-    case 'object': {
-      const fields = Object.entries(type.fields)
-      const required = fields.filter(([, { optional }]) => !optional).map(([name]) => name)
-      return { type: 'object', properties: Object.fromEntries(fields.map(([name, field]) => [name, shapeOf(field.type)])), ...(required.length > 0 && { required }) }
-    }
-    case 'unknown': return { type: 'string' }
-  }
 }
 
 // --- The policies ---------------------------------------------------------------------------------------------------------------------------

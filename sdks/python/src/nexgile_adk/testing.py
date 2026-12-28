@@ -62,6 +62,7 @@ __all__ = [
 ]
 
 Values: TypeAlias = Mapping[str, Value]
+By: TypeAlias = "Role | Literal['outside']"
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +70,7 @@ class Answer:
     value: Mapping[str, Json]
 
 
-def _answer(step: StepReference | str, by: Role | None, reason: str | None, after: Duration | None, **more: object) -> Answer:
+def _answer(step: StepReference | str, by: By | None, reason: str | None, after: Duration | None, **more: object) -> Answer:
     id = step.id if isinstance(step, StepReference) else step
     return Answer(written(step=id, by=by, **more, reason=reason, after=maybe_duration(after)))
 
@@ -78,19 +79,19 @@ def answer(
     step: StepReference | str,
     says: Literal["yes", "no", "none"],
     *,
-    by: Role | None = None,
+    by: By | None = None,
     reason: str | None = None,
     after: Duration | None = None,
 ) -> Answer:
     """What a person says to an approval: ``testing.answer("book", "no", by=role("finance-lead"), reason="The delay was agreed.")``.
 
-    ``none``: nobody answers. ``after`` is how long the person takes.
+    ``none``: nobody answers. ``after`` is how long the person takes. ``by="outside"``: somebody outside the company whom the package asks.
     """
     return _answer(step, by, reason, after, answer=says)
 
 
 def filled(
-    step: StepReference | str, form: Values, *, by: Role | None = None, reason: str | None = None, after: Duration | None = None
+    step: StepReference | str, form: Values, *, by: By | None = None, reason: str | None = None, after: Duration | None = None
 ) -> Answer:
     """What a person fills in: ``testing.filled("ask-finance", {"note": "We told the customer why."})``."""
     return _answer(step, by, reason, after, value=form)

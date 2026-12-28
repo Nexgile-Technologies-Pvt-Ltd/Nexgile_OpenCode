@@ -87,6 +87,11 @@ export const VECTOR_LENGTHS: readonly number[] = [384]
 export interface VectorTable {
   name: string
   lengths: readonly number[]
+  /**
+   * How closely the index ties each vector to others: how many neighbours it has, and among how many they are chosen when it is written. Without
+   * it, what pgvector takes by itself. An index that was made with other numbers is made again.
+   */
+  ties?: { neighbours: number; chosenFrom: number }
 }
 const KNOWLEDGE: VectorTable = { name: VECTOR_TABLE, lengths: VECTOR_LENGTHS }
 
@@ -101,22 +106,23 @@ type Runner = Ask & { unsafe(sql: string): PromiseLike<unknown> }
  * answers which it made. No migration can: it needs pgvector, which may come to a database long after its migrations.
  * So the runner does this at the end of every run; an index a stopped run left unfinished is made again.
  */
-export async function ensureVectorIndexes(conn: Runner, { name: table, lengths }: VectorTable = KNOWLEDGE): Promise<string[]> {
+export async function ensureVectorIndexes(conn: Runner, { name: table, lengths, ties }: VectorTable = KNOWLEDGE): Promise<string[]> {
   const made: string[] = []
   const [found] = (await conn`select to_regclass(${`public.${table}` as never}) is not null as there`) as Array<{ there: boolean }>
   if (!found?.there) return made
   const existing = (await conn`
-    select c.relname as name, i.indisvalid as valid from pg_index i join pg_class c on c.oid = i.indexrelid
-    where i.indrelid = to_regclass(${`public.${table}` as never})`) as Array<{ name: string; valid: boolean }>
+    select c.relname as name, i.indisvalid as valid, coalesce(c.reloptions, '{}')::text[] as options from pg_index i join pg_class c on c.oid = i.indexrelid
+    where i.indrelid = to_regclass(${`public.${table}` as never})`) as Array<{ name: string; valid: boolean; options: string[] }>
+  const options = ties ? [`m=${ties.neighbours}`, `ef_construction=${ties.chosenFrom}`] : []
   for (const length of lengths) {
     const name = vectorIndexName(length, table)
     const known = existing.find((x) => x.name === name)
-    if (known?.valid) continue
-    // `name`, `table` and `length` are constants of the program, not input (OPS-05 custom rules).
+    if (known?.valid && known.options.join() === options.join()) continue
+    // `name`, `table`, `length` and `options` are constants of the program, not input (OPS-05 custom rules).
     // nosemgrep: sql-built-from-strings
     if (known) await conn.unsafe(`drop index concurrently public.${name}`)
     // nosemgrep: sql-built-from-strings
-    await conn.unsafe(`create index concurrently ${name} on public.${table} using hnsw ((embedding::halfvec(${length})) halfvec_cosine_ops) where cardinality(embedding) = ${length}`)
+    await conn.unsafe(`create index concurrently ${name} on public.${table} using hnsw ((embedding::halfvec(${length})) halfvec_cosine_ops) ${options.length > 0 ? `with (${options.join(', ')}) ` : ''}where cardinality(embedding) = ${length}`)
     made.push(name)
   }
   return made

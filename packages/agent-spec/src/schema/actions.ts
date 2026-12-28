@@ -5,6 +5,7 @@
  * gets a message for each, and nobody finds out in production.
  */
 import { z } from 'zod'
+import { ApprovalMailSchema, mailForOutside, OutsideSchema } from './asks.ts'
 import { ActionCallSchema, HeaderNameSchema } from './calls.ts'
 import { ObjectDataSchema } from './data.ts'
 import { entryFields, entryHead } from './entry.ts'
@@ -63,8 +64,11 @@ export const NeededApprovalSchema = z
       .strictObject({ max_amount: MoneySchema.describe('The largest amount of one of them.'), reason: ReasonSchema })
       .describe('Several equal ones up to this amount may be decided together. Not possible without this field.')
       .optional(),
+    mail: ApprovalMailSchema.optional(),
+    outside: OutsideSchema.optional(),
   })
   .superRefine((value, ctx) => {
+    mailForOutside(value, ctx)
     if (value.stand_in === value.by) ctx.addIssue({ code: 'custom', message: 'The stand-in has to be another role than the one in "by".', path: ['stand_in'] })
     if (value.give_up !== undefined && durationMs(value.give_up)! <= durationMs(value.deadline)!) ctx.addIssue({ code: 'custom', message: `This has to be longer than the deadline (${value.deadline}), or the stand-in has no time.`, path: ['give_up'] })
   })
@@ -92,11 +96,15 @@ export const CheckSchema = z
   .meta({ id: 'Check' })
 export type Check = z.infer<typeof CheckSchema>
 
+const NO_KEY = z.literal('none')
+const KEY_PLACES = [z.strictObject({ header: HeaderNameSchema.describe('A header of the request.') }), z.strictObject({ field: z.string().min(1).max(200).describe('A field of what is sent.') })] as const
+/** For a request that the package writes itself: every way but `connection`. */
+export const KeyPlaceSchema = z.union([NO_KEY, ...KEY_PLACES])
 export const KeySentAsSchema = z
-  .union([z.literal('none'), z.strictObject({ header: HeaderNameSchema.describe('A header of the request.') }), z.strictObject({ field: z.string().min(1).max(200).describe('A field of what is sent.') })], {
-    error: 'Say how the system gets the key: { header: Idempotency-Key }, { field: correlation_id }, or none. With "none" a lost answer is never repeated by the program.',
+  .union([NO_KEY, z.literal('connection'), ...KEY_PLACES], {
+    error: 'Say how the system gets the key: { header: Idempotency-Key }, { field: correlation_id }, connection for a ready connection (kind "app"), or none. With "none" a lost answer is never repeated by the program.',
   })
-  .describe('How the system gets the key, so that it can tell a repeat from a new order. With "none" nothing is repeated by the program.')
+  .describe('How the system gets the key, so that it can tell a repeat from a new order. With "none" nothing is repeated by the program. "connection": a ready connection (kind "app") knows how its system gets the key, and whether it takes one.')
 export type KeySentAs = z.infer<typeof KeySentAsSchema>
 
 const DEPENDS_ON_PATTERN = new RegExp(`^(${ID_PATTERN.source.slice(1, -1)}\\.)?${FIELD_NAME_PATTERN.source.slice(1, -1)}$`)

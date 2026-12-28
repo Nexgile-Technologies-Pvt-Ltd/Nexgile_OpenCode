@@ -191,8 +191,9 @@ async function setLabels(tx: OrgTx, caseId: string, ids: readonly string[]): Pro
   }
 }
 
+/** Links the case to the work items `ids` and to no other. A link that stays keeps the lines of the item that the case checks (WRK-3). */
 async function setWorkItems(tx: OrgTx, caseId: string, ids: readonly string[]): Promise<void> {
-  await tx.named('tests.work_items_clear')`delete from test_case_work_items where org_id = ${tx.orgId} and case_id = ${caseId}`
+  await tx.named('tests.work_items_clear')`delete from test_case_work_items where org_id = ${tx.orgId} and case_id = ${caseId} and work_item_id <> all(${uuidArray(ids)}::uuid[])`
   if (ids.length > 0) {
     await tx.named('tests.work_items_set')`
       insert into test_case_work_items (org_id, case_id, work_item_id) select ${tx.orgId}, ${caseId}, unnest(${uuidArray(ids)}::uuid[]) on conflict do nothing`
@@ -434,6 +435,17 @@ export async function updateTestCase(tx: OrgTx, env: TestsEnv, actor: TestsActor
   const out = await readCase(tx, row.id)
   if (!out) throw new Error('tests: the changed case was not found')
   return { row: out, changed: fields }
+}
+
+/** What the history keeps of a line's words: enough to know which one it was. */
+const cutLineName = (name: string): string => ([...name].length > 200 ? `${[...name].slice(0, 199).join('')}…` : name)
+
+/** WRK-3: a line of a work item was linked to a case, taken off it, or said to fit as it is worded now (`changeLineTests`): a new version of the case, with the line's name in its history. */
+export async function recordLinks(tx: OrgTx, env: TestsEnv, actor: TestsActor, row: CaseRow, criteria: { old: readonly string[]; new: readonly string[] }): Promise<void> {
+  const at = new Date(env.now())
+  await tx.named('tests.lines.case_version')`update test_cases set version = version + 1, updated_at = ${at} where org_id = ${tx.orgId} and id = ${row.id}`
+  await writeEvents(tx, row, { source: actor.source, userId: actor.userId, sourceRef: clientRefOf(actor) }, [{ field: 'criteria', old: criteria.old.map(cutLineName), new: criteria.new.map(cutLineName) }], at)
+  await recordCase(tx, env, 'specs.test_case.updated', row, actor, ['criteria'])
 }
 
 // ---- delete ----

@@ -1,0 +1,18 @@
+id: handbook-page
+title: Read a page of the handbook
+connection: handbook
+call: { resource: "docs://handbook/{topic}" }
+input:
+  type: object
+  properties:
+    topic: { type: string, title: Topic of the page, minLength: 1, maxLength: 80 }
+  required: [topic]
+output:
+  type: object
+  properties:
+    text: { type: string }
+  required: [text]
+state: approved
+source: { kind: tool, ref: handbook, place: "docs://handbook/{topic}" }
+owner: role:people-lead
+valid: { from: 2026-01-01, until: null }

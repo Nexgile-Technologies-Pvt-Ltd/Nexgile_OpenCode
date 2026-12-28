@@ -15,14 +15,15 @@ import { ExprError, closest, shown } from './problem.ts'
 import type { ExprProblem } from './problem.ts'
 import { tokensOf } from './tokens.ts'
 import type { Token } from './tokens.ts'
-import type { CompareOp, Expr, LogicOp, MathOp, Reference, RunField } from './tree.ts'
+import type { CompareOp, DeadlineField, Expr, LogicOp, MathOp, Reference, RunField } from './tree.ts'
 
 export const MAX_EXPRESSION_LENGTH = 2_000
 export const MAX_EXPRESSION_DEPTH = 50
 
 const RUN_FIELDS: readonly RunField[] = ['id', 'caseId', 'startedAt']
+const DEADLINE_FIELDS: readonly DeadlineField[] = ['day', 'time']
 const COMPARE = new Set(['==', '!=', '<', '<=', '>', '>='])
-const ROOTS = ['steps', 'input', 'output', 'item', 'index', 'run']
+const ROOTS = ['steps', 'input', 'output', 'item', 'index', 'run', 'deadline']
 const STEP_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 const FIELD = /^[\p{L}\p{N}_][\p{L}\p{M}\p{N}_-]{0,99}$/u
 
@@ -56,6 +57,11 @@ function readReference(inside: string, from: number, to: number): Reference {
     case 'run': {
       const field = RUN_FIELDS.find((name) => name === rest[0])
       if (!field || rest.length !== 1) return wrong('Of a run you can use ${run.id}, ${run.caseId} and ${run.startedAt}.')
+      return { root, field }
+    }
+    case 'deadline': {
+      const field = DEADLINE_FIELDS.find((name) => name === rest[0])
+      if (!field || rest.length !== 1) return wrong('Of a deadline you can use ${deadline.day} and ${deadline.time}.')
       return { root, field }
     }
     case 'steps': {

@@ -27,9 +27,3 @@ export function pathOfAgent(orgSlug: string, { project, id, inNewest, isBroken }
   if (!inNewest) return studioProjectPath(orgSlug, project.id, 'versions')
   return mayEdit && !isBroken ? studioProjectPath(orgSlug, project.id, 'picture', { thing: `agents/${id}` }) : studioProjectPath(orgSlug, project.id, 'code', { file: `agents/${id}.yaml` })
 }
-
-/** The pages one after the other. While somebody saves, an agent can move from one page to the next: it stays where it was first. */
-export function joined(before: readonly StudioAgentItem[], next: readonly StudioAgentItem[]): StudioAgentItem[] {
-  const there = new Set(before.map(keyOf))
-  return [...before, ...next.filter((one) => !there.has(keyOf(one)))]
-}

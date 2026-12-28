@@ -36,6 +36,14 @@ export class AccessMissing extends Error {
   }
 }
 
+/** The system asks something back before it does the work, and a person was asked. That is no refusal: the run waits for the answer. */
+export class SystemAsks extends Error {
+  override readonly name = 'SystemAsks'
+  constructor(readonly questionId: string) {
+    super('The system asks something back')
+  }
+}
+
 /** No action worker is there, or free, that can do it. That is no refusal: the run waits for one. */
 export class WorkerMissing extends Error {
   override readonly name = 'WorkerMissing'

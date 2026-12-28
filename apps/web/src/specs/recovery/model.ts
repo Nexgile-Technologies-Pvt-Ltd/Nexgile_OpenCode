@@ -31,12 +31,18 @@ import { specsProblem, type SpecsProblem } from '../specs-errors'
 export const AREA_FILTERS = ['all', 'review', 'running', 'waiting', 'done', 'failed', 'left_out'] as const
 export type AreaFilter = (typeof AREA_FILTERS)[number]
 
+/** OLD-3: which of the rules that a run read beside their code; `person` first: these wait for somebody. */
+export const RULE_SHOWN = ['person', 'agrees', 'open', 'decided', 'skipped', 'all'] as const
+export type RuleShown = (typeof RULE_SHOWN)[number]
+
 export interface RecoveryQuery {
   run: string | null
   show: AreaFilter
   repository: string | null
   /** RPO-12: only the areas with code of this owner (`NO_OWNER`: of nobody). */
   owner: string | null
+  /** OLD-3: which of its rules the page shows; null: those that wait for a person. */
+  rules: RuleShown | null
 }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -45,13 +51,13 @@ const idOf = (value: string | null) => (value && UUID.test(value) ? value.toLowe
 export function readRecoveryQuery(search: string): RecoveryQuery {
   const params = new URLSearchParams(search)
   const show = params.get('show')
-  return { run: idOf(params.get('run')), show: AREA_FILTERS.find((f) => f === show) ?? 'all', repository: idOf(params.get('repository')), owner: params.get('owner')?.trim().slice(0, CODE_OWNER_LIMITS.nameChars) || null }
+  return { run: idOf(params.get('run')), show: AREA_FILTERS.find((f) => f === show) ?? 'all', repository: idOf(params.get('repository')), owner: params.get('owner')?.trim().slice(0, CODE_OWNER_LIMITS.nameChars) || null, rules: RULE_SHOWN.find((s) => s === params.get('rules')) ?? null }
 }
 
 /** The query of the page's address; what is not this page's (`?chat=`) stays. */
 export function recoverySearch(q: Partial<RecoveryQuery>, search = ''): string {
   const params = new URLSearchParams(search)
-  for (const [name, value] of Object.entries({ run: q.run, show: q.show === 'all' ? null : q.show, repository: q.repository, owner: q.owner })) {
+  for (const [name, value] of Object.entries({ run: q.run, show: q.show === 'all' ? null : q.show, repository: q.repository, owner: q.owner, rules: q.rules })) {
     if (value) params.set(name, value)
     else params.delete(name)
   }
@@ -73,6 +79,9 @@ export const RUN_STATE_KEYS = {
 
 /** A plan that somebody discarded: the run ended before it started, and nothing was read or proposed. */
 export const wasDiscarded = (run: Pick<RecoveryRun, 'state' | 'startedAt'>): boolean => run.state === 'stopped' && run.startedAt === null
+
+/** OLD-3: it writes nothing, and checks rules that are there. */
+export const isCheckRun = (run: Pick<RecoveryRun, 'kind'>): boolean => run.kind === 'check'
 
 /** The run the page opens with, of the newest first: the one that goes on, if one does; a discarded plan hides no run that did something. */
 export const openedRun = (runs: ReadonlyArray<Pick<RecoveryRun, 'id' | 'state' | 'startedAt'>>): string | null => (runs.find((r) => !wasDiscarded(r)) ?? runs[0])?.id ?? null
@@ -196,12 +205,14 @@ export function tookWords(startedAt: string, endedAt: string): { key: string; co
 // ---- the run ----
 
 export const isOver = (run: Pick<RecoveryRun, 'state'>): boolean => RECOVERY_ENDED.includes(run.state)
+/** Every area has ended, and the rules of the documents are read beside their code (OLD-3). */
+export const isCheckingRules = ({ state, areas, rules }: Pick<RecoveryRun, 'state' | 'areas' | 'rules'>): boolean => state === 'running' && areas.waiting === 0 && areas.running === 0 && (rules?.open ?? 0) > 0
 /** Every area has ended, and the run looks for features that describe the same thing. */
-export const isComparing = ({ state, areas }: Pick<RecoveryRun, 'state' | 'areas'>): boolean => state === 'running' && areas.waiting === 0 && areas.running === 0
+export const isComparing = (run: Pick<RecoveryRun, 'kind' | 'state' | 'areas' | 'rules'>): boolean => !isCheckRun(run) && run.state === 'running' && run.areas.waiting === 0 && run.areas.running === 0 && !isCheckingRules(run)
 /** The areas that the run is about: those that are left out are not. */
 export const areasOf = ({ areas }: Pick<RecoveryRun, 'areas'>): number => areas.waiting + areas.running + areas.done + areas.failed
 /** The agent worked, and nobody says what that cost: a model without a known price. */
-export const withoutPrice = ({ areas, spentUsd }: Pick<RecoveryRun, 'areas' | 'spentUsd'>): boolean => areas.done > 0 && spentUsd === 0
+export const withoutPrice = ({ areas, rules, spentUsd }: Pick<RecoveryRun, 'areas' | 'rules' | 'spentUsd'>): boolean => (areas.done > 0 || (rules !== undefined && rules.agree + rules.person + rules.decided > 0)) && spentUsd === 0
 
 /** Nothing works on the area any more, so that what it proposed can be created. */
 export const canReview = (run: Pick<RecoveryRun, 'state'>, area: Pick<RecoveryArea, 'state'>): boolean => isOver(run) || area.state === 'done' || area.state === 'failed'
@@ -304,9 +315,10 @@ const REFUSAL_KEYS = {
   recovery_area_started: 'specs.recovery.errors.areaStarted',
   recovery_other_repository: 'specs.recovery.errors.otherRepository',
   recovery_area_too_large: 'specs.recovery.errors.tooLarge',
+  recovery_no_rules: 'specs.recovery.errors.noRules',
 } as const satisfies Record<RecoveryRefusal, string>
 /** Refusals about what the person sees; every other one means that somebody else was faster. */
-const NOT_STALE: ReadonlySet<string> = new Set(['recovery_no_repository', 'recovery_no_budget', 'recovery_no_areas', 'recovery_other_repository', 'recovery_area_too_large'])
+const NOT_STALE: ReadonlySet<string> = new Set(['recovery_no_repository', 'recovery_no_budget', 'recovery_no_areas', 'recovery_other_repository', 'recovery_area_too_large', 'recovery_no_rules'])
 
 /** Why a document could not be created, and so the ones after it. */
 export function createProblem(error: unknown): SpecsProblem {

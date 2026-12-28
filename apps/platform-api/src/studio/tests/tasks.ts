@@ -5,11 +5,14 @@
  * A draft can have files that nobody can read. They count as not there.
  */
 import { readPackage, writePackage, type OpenPackage, type PackageModel } from '@nexgile/agent-spec/files'
+import { costOfEach, plannedJudges } from '@nexgile/agent-spec/judges'
 import {
   checkReading, dayOfTest, fieldPlaces, guessWriting, isChangedByHand, oldTests, PastReadingSchema, proposeReading, readPastCases, readPastFile, remakeTests, ruleRunner, testedOf, testOfPastCase, untouched, withRemade,
   type CharacterSet, type PastCase, type PastFile, type PastReading, type PersonalFinder, type RuleRun, type Separator, type Unusable,
 } from '@nexgile/agent-spec/make-tests'
-import { checkData, type AgentPackage, type PackageTest } from '@nexgile/agent-spec/schema'
+import { teamsOf } from '@nexgile/agent-spec/one-agent'
+import { checkData, type AgentPackage, type PackageJudge, type PackageTest } from '@nexgile/agent-spec/schema'
+import { readReport, START_RULES } from '@nexgile/agent-spec/test-report'
 import { STUDIO_TESTS_LIMITS as L, type StudioPastLooked, type StudioPastSample, type StudioTested, type StudioTestResults, type StudioTests, type StudioTestsMade } from '@nexgile/platform-client'
 import { findInText } from '@nexgile/shared/personal-data'
 
@@ -36,6 +39,8 @@ export type TestsTask =
   | { task: 'decision'; files: Texts; tests: StudioTested; decision: Fields }
   /** The tests of the rules and limits, made again. */
   | { task: 'make'; files: Texts }
+  /** The judges of a project, and what they are going to judge when its tests run for a release (QUA-1). `report`: the last one of the project. */
+  | { task: 'judging'; files: Texts; locked: Fields[]; report: Uint8Array | null; hasActive: boolean }
   /** Cases as tests of the package. */
   | { task: 'tests'; files: Texts; sets: Array<{ tests: StudioTested; cases: ReadyCase[] }> }
 
@@ -74,6 +79,15 @@ export interface MadeFiles {
   made: Omit<StudioTestsMade, 'version' | 'saved'>
 }
 
+export interface Judging {
+  judges: Array<{ name: string; /** Null: nobody can read the file. */ file: PackageJudge | null; /** Tests that name it. */ tests: number }>
+  tests: number
+  /** How often each test runs, with every model and also in the active version. */
+  runs: number
+  /** Of each judge that asks a model: the answers of one run of all tests, and what one of them cost in the last report. */
+  planned: Array<{ judge: string; answers: number; each: number | null }>
+}
+
 export type TestsResult<T extends TestsTask> = T extends { task: 'overview' }
   ? Overview
   : T extends { task: 'past' }
@@ -84,7 +98,9 @@ export type TestsResult<T extends TestsTask> = T extends { task: 'overview' }
         ? { problem: string | null }
         : T extends { task: 'make' }
           ? MadeFiles | { unreadable: string[] }
-          : { tests: PackageTest[] }
+          : T extends { task: 'judging' }
+            ? Judging
+            : { tests: PackageTest[] }
 
 const find: PersonalFinder = (text) => findInText(text)
 const encoder = new TextEncoder()
@@ -107,6 +123,8 @@ export async function runTestsTask(task: TestsTask): Promise<unknown> {
       return { problem: problemOf(open(task.files).pkg, task.tests, task.decision) }
     case 'make':
       return make(task.files)
+    case 'judging':
+      return judging(task)
     case 'tests': {
       const { pkg } = open(task.files)
       return { tests: task.sets.flatMap(({ tests, cases }) => cases.flatMap((one) => testOf(pkg, tests, one) ?? [])) }
@@ -130,6 +148,27 @@ function problemOf(pkg: AgentPackage, tests: StudioTested, decision: Fields): st
   }
   if (!testOf(pkg, tests, { id: '0'.repeat(16), input: {}, start: null, day: null, right: decision })) return 'Nothing in this decision can be compared.'
   return null
+}
+
+// ── judges ───────────────────────────────────────────────────────────────────
+
+function judging({ files, locked, report: bytes, hasActive }: Extract<TestsTask, { task: 'judging' }>): Judging {
+  const { pkg } = open(files)
+  const tests = [...Object.values(pkg.tests), ...(locked as unknown as PackageTest[])]
+  const planned = plannedJudges(pkg, tests)
+  const read = bytes && readReport(bytes)
+  const report = read?.ok ? read.report : null
+  const last = costOfEach((report?.parts ?? []).flatMap(({ cases }) => cases.flatMap(({ runs }) => runs.flatMap(({ judges = [] }) => judges.map(({ judge, asked, cost_usd: costUsd }) => ({ judge, asked, costUsd }))))))
+  // as `test --release` runs them: all cases with each model, in the active version too, and once more with one agent in the place of a team
+  const rounds = (report?.parts.length ?? 1) * (hasActive ? 2 : 1) + (teamsOf(pkg).length > 0 ? 1 : 0)
+  return {
+    judges: files.flatMap(([path]) => (path.startsWith('judges/') && path.endsWith('.yaml') ? [path.slice(7, -5)] : [])).map((name) => ({
+      name, file: Object.hasOwn(pkg.judges, name) ? pkg.judges[name]! : null, tests: tests.filter(({ expect }) => expect.judges?.some(({ judge }) => judge === name)).length,
+    })),
+    tests: new Set(planned.flatMap(({ tests: ids }) => ids)).size,
+    runs: START_RULES.runs * rounds,
+    planned: planned.map(({ judge: { id }, tests: ids }) => ({ judge: id, answers: ids.length, each: Object.hasOwn(last, id) ? last[id]! : null })),
+  }
 }
 
 // ── the page ─────────────────────────────────────────────────────────────────

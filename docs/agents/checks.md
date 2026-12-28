@@ -656,6 +656,38 @@ A call has the form of another kind of system than its connection. A database ha
 - **The check says:** The connection "archive" is of the kind "sql", and this call is written for "http".
 - **Repair:** Write "table" with "columns", or "query" into "call", or name another connection.
 
+### READ_CHANGES_SOMETHING
+
+A read calls something of a ready connection that changes data there. A read has no limit and no approval, and is not taken back. The change would happen without any of them, so the Runtime refuses it.
+
+`ontology/reads/one-task.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ connection: to-do
+-call: { action: finish-task, version: "1" }
++call: { action: read-task, version: "1" }
+ input:
+```
+
+- **The check says:** "finish-task" of Todoist changes something, and this is a read.
+- **Repair:** Write an action in ontology/actions/ that calls "finish-task", with its limit and its approval, or name something that only reads in line 5 of ontology/reads/one-task.yaml.
+
+### ACTION_CHANGES_NOTHING
+
+An action calls something of a ready connection that only reads. A person would approve something that does not happen, and it would count against a limit.
+
+`ontology/actions/remove-task.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ connection: to-do
+-call: { action: read-task, version: "1" }
++call: { action: delete-task, version: "1" }
+ input:
+```
+
+- **The check says:** "read-task" of Todoist only reads, and this is an action.
+- **Repair:** Write a read in ontology/reads/ that calls "read-task", or name an action that changes something in line 5 of ontology/actions/remove-task.yaml.
+
 ### TEST_ONLY_JUDGED
 
 **A warning.** Only a model decides whether a test has passed. A model can be wrong about it. What a business system shows at the end is a proof.
@@ -676,6 +708,22 @@ A call has the form of another kind of system than its connection. A database ha
 
 - **The check says:** Only a model decides whether this test has passed.
 - **Repair:** Add to "expect" in tests/answered.yaml what a business system shows at the end ("systems"), or which actions happened ("actions").
+
+### PROMPT_DOES_NOT_FIT
+
+A prompt of an MCP server is used in a way that does not fit: a read that gives no prompt, a value that is missing or that the prompt does not have, or an "output" without the field "text". The agent would start without a part of its instructions, so the Runtime would refuse each run.
+
+`agents/answers.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ prompts:                 # what the server says about the way to answer. It is the text that somebody has approved, or the step stops
+-  - { read: house-style }
++  - { read: house-style, with: { language: "${input.language}" } }
+ model: main
+```
+
+- **The check says:** The prompt "house-style" needs a value for ""language"", and there is none.
+- **Repair:** Write in line 8 of agents/answers.yaml: with: { language: "${input.language}" }.
 
 <!-- end -->
 
@@ -1185,7 +1233,7 @@ People can talk with an agent, and it or a helper of it can use an action that h
 
 ### CHAT_WITHOUT_INPUT
 
-People can talk with an agent whose memory, or that of a helper, is about a field of its input. Nobody gives an input in a conversation, so nobody could say whose memory it is. The agent could not answer one message.
+People can talk with an agent whose memory, or that of a helper, is about a field of its input, or whose prompt takes a value from there. Nobody gives an input in a conversation, so nobody could say whose memory it is or what the value is. The agent could not answer one message.
 
 `agents/orders.yaml`, where `-` is wrong and `+` is right:
 
@@ -1354,7 +1402,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `wrong_value` | A fixed value is not possible here. | `amount: "0.00"` | This is less than 0.01. At "steps[3].branches[0].steps[0].with.amount" in workflows/refund.yaml: write at least 0.01. |
 | `wrong_currency` | Amounts in two currencies are compared or added. | `limit: { sum_of: "${input.amount}", currency: USD, max: "5000.00", per: day, for: agent }` | This amount is in EUR, and the limit counts USD. Nothing is converted. At "limit.sum_of" in ontology/actions/book-refund.yaml: use amounts of one currency, because nothing is converted. |
 | `never_equal` | A field is compared with a value that it never has. | `check: { read: get-refund, expect: "${output.status} == 'done'" }` | This value is never "done". It is one of "none", "booked". At "check.expect" in ontology/actions/book-refund.yaml: write one of "none", "booked". |
-| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, where, sort, first, unique, pick, sum, join, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
+| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
 | `wrong_arguments` | A function gets too much or too little. | `decimal() > 500` | Write decimal(text). Nothing stands between its brackets. At "approval.when" in ontology/actions/book-refund.yaml: write decimal(text). |
 | `bad_pattern` | The pattern of `matches` cannot be read. | `matches(${input.invoiceId}, 'INV-(')` | A "(" is not closed. Write "\\(" for the sign itself. At "approval.when" in ontology/actions/book-refund.yaml: write "\\(" for the sign itself. |
 | `division_by_zero` | Something is divided by zero. | `decimal(${input.amount}) / 0 > 500` | This divides by zero. At "approval.when" in ontology/actions/book-refund.yaml: divide by something else than zero. |
@@ -1366,6 +1414,95 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `unfinished` | A bracket, a quotation mark or a `${` is not closed. | `decimal(${input.amount} > 500` | "decimal(" has no ")". At "approval.when" in ontology/actions/book-refund.yaml: close the bracket, the quotation mark or the "${". |
 | `unexpected` | A sign or a word stands where it has no meaning. | `${input.amount} = 500` | "=" is not known here. Write "==" to compare. At "approval.when" in ontology/actions/book-refund.yaml: write "==" to compare. |
 | `too_deep` | Too many brackets stand in each other. | `((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((...` | The expression is nested more than 50 deep. Make two rules of it. At "approval.when" in ontology/actions/book-refund.yaml: make two rules of it. |
+
+<!-- end -->
+
+## Emails, and answers from outside
+
+An email [in your own words](outside-answers.md#an-email-in-your-own-words) can hold days, whole numbers, choices and the number of a thing. An amount,
+something about a person and a free text need a word of the package and one of the area, because many people can read a mailbox. Somebody
+[outside the company](outside-answers.md) can answer a question, and say yes to an action. What cannot be taken back they never approve alone.
+
+<!-- codes: mails -->
+
+### MAIL_VALUE
+
+The subject or the text of an email holds a value that can say too much, and the package does not name its kind. Whoever may read the mailbox reads an amount, a name or a letter. The page behind the link opens only with a code.
+
+`workflows/offer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   we want to deliver order ${steps.offer.output.number} in two parts: ${steps.offer.output.first_count} pumps on ${steps.offer.output.first_day}, ${steps.offer.output.second_count} pumps on ${steps.offer.output.second_day}.
+-  The price stays ${steps.offer.output.total}. Is that all right for you?
++  Is that all right for you?
+ page: |-
+```
+
+- **The check says:** ${steps.offer.output.total} is an amount. An email holds it only when the package names this kind and the area allows it, because many people can read a mailbox.
+- **Repair:** Take ${steps.offer.output.total} out in line 36 of workflows/offer.yaml, and write it into "page", which only a code opens. Or write "allow: [amount]" beside "texts", when the area allows it.
+
+### OUTSIDE_ALONE
+
+Somebody outside the company could approve an action alone that nobody can take back. Who has lost their mailbox to somebody else has given away the approval too. For such an action one yes always comes from inside.
+
+`ontology/actions/publish-report.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ by: role:finance-lead
++people: 2
+ deadline: 5d
+```
+
+- **The check says:** The action "publish-report" cannot be taken back, and one yes is enough for it. Somebody outside could approve it alone.
+- **Repair:** Write "people: 2" in line 41 of ontology/actions/publish-report.yaml, so that one of the two is ours. Or take "outside" out, and ask them in a step "ask" before.
+
+### OUTSIDE_ADDRESS
+
+The fixed address of somebody outside is no email address. Nobody would be asked, in no case.
+
+`ontology/actions/publish-report.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ people:
+-  - { email: Audit Office, name: Audit Office, language: de }
++  - { email: audit@auditor.test, name: Audit Office, language: de }
+ files: ["${input.report}"]
+```
+
+- **The check says:** "Audit Office" is not an email address, so nobody would be asked.
+- **Repair:** Write one address in line 44 of ontology/actions/publish-report.yaml, such as "audit@auditor.example", or take it from the case: "${input.contact}".
+
+### OUTSIDE_LANGUAGE
+
+Somebody outside reads a language in which the email has no text. They would get the text in the first language, without a word to anybody.
+
+`ontology/actions/publish-report.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ people:
+-  - { email: audit@auditor.test, name: Audit Office, language: de }
++  - { email: audit@auditor.test, name: Audit Office, language: en }
+ files: ["${input.report}"]
+```
+
+- **The check says:** The email has no text in "de", so this person would get the one in "en".
+- **Repair:** Write a subject and a text for "de" into "mail.texts", or write "en" in line 38 of ontology/actions/publish-report.yaml. Possible are "en" and "de".
+
+### OUTSIDE_NO_FILE
+
+What the page shows as a file is no file that a person gave. The page would show a file that nobody can open.
+
+`ontology/actions/publish-report.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+       - { email: audit@auditor.test, name: Audit Office, language: de }
+-    files: ["${input.month}"]
++    files: ["${input.report}"]
+ state: approved
+```
+
+- **The check says:** "${input.month}" is no file that a person gave, so nobody could open it.
+- **Repair:** Write one reference to a field with "format: file" in line 45 of ontology/actions/publish-report.yaml, such as "${input.report}", or take it out.
 
 <!-- end -->
 

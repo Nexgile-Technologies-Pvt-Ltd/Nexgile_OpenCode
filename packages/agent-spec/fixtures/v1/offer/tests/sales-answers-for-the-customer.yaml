@@ -1,0 +1,14 @@
+id: sales-answers-for-the-customer
+title: After a call with the customer, the sales lead answers in their place
+workflow: offer
+start:
+  sales:
+    offers:
+      - { number: "4711", contact: j.weber@partner.test, contact_name: Jonas Weber, language: de, first_count: 10, first_day: 2027-01-05, second_count: 2, second_day: 2027-01-19, total: "8400.00", state: sent }
+input: { number: "4711" }
+answers:
+  - { step: ask-customer, by: role:sales-lead, value: { answer: "yes", note: Said on the phone. } }
+expect:
+  result: planned
+  actions:
+    - { action: accept-offer, times: 1 }

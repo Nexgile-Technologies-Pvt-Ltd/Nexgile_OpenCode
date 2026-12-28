@@ -83,6 +83,13 @@ describe('an answer', () => {
     for (const mail of ['mia@example.com.', 'mia@example..com', 'mia@.example.com', 'mia @example.com', `${'m'.repeat(65)}@example.com`]) expect([mail, codes({ mail }, more)]).toEqual([mail, ['mail: not_possible']])
   })
 
+  test('SQL and an OpenAPI document say what is wrong with them', () => {
+    const more: ObjectData = { type: 'object', properties: { query: { type: 'string', format: 'sql', database: 'mysql', maxLength: 30 }, contract: { type: 'string', format: 'openapi' } } }
+    expect(codes({ query: 'select 1 limit 5', contract: '{"openapi":"3.0.3","info":{"title":"T","version":"1"},"paths":{}}' }, more)).toEqual([])
+    expect(codes({ query: 'select top 5 id from t', contract: 'What is that?' }, more)).toEqual(['query: not_possible', 'contract: not_possible'])
+    expect(codes({ query: `select ${'1, '.repeat(20)} 2` }, more)).toEqual(['query: too_long'])
+  })
+
   test('a text counts characters as a person does, in every script', () => {
     for (const note of ['x'.repeat(10), '😀'.repeat(10), 'مرحبا بكم', '退款已批准']) expect(codes({ ...good, note })).toEqual([])
     expect(codes({ ...good, note: '😀'.repeat(11) })).toEqual(['note: too_long'])

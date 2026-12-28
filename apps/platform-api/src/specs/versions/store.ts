@@ -85,6 +85,8 @@ interface VersionRow {
   sources: string[] | null
   agentChats: string[] | null
   restoredFromVersionId: string | null
+  /** LRN-5: the proposal of **Improve our skills** that made this version of a skill, or that was taken back with it. */
+  skillProposalId: string | null
 }
 
 interface VersionTextRow extends VersionRow {
@@ -107,7 +109,8 @@ const COLUMNS = (tx: OrgTx, viewer: string | null = null) => tx.fragment`
     select c.id from spec_agent_chats c
     where c.org_id = v.org_id and c.id = any(v.agent_chats) and c.user_id = ${viewer}::uuid and c.deleted_at is null order by c.id
   ) end as "agentChats",
-  v.restored_from_version_id as "restoredFromVersionId"`
+  v.restored_from_version_id as "restoredFromVersionId",
+  case when d.kind = 'skill' then (select p.id from skill_proposals p where p.org_id = v.org_id and (p.version_id in (v.id, v.restored_from_version_id) or p.before_version_id = v.restored_from_version_id) limit 1) end as "skillProposalId"`
 
 const FROM = (tx: OrgTx) => tx.fragment`
   spec_document_versions v join spec_documents d on d.id = v.document_id and d.org_id = v.org_id left join users uc on uc.id = v.created_by`
@@ -134,6 +137,7 @@ export function versionJson(r: VersionRow): DocumentVersionSummary {
     sources: r.sources ?? [],
     agentChats: r.agentChats ?? [],
     restoredFromVersionId: r.restoredFromVersionId,
+    ...(r.skillProposalId ? { skillProposalId: r.skillProposalId } : {}),
   }
 }
 

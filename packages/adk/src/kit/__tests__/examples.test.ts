@@ -11,7 +11,7 @@ import { checkExpression, evaluate, typeOfData } from '@nexgile/agent-spec/expr'
 import { readPackage } from '@nexgile/agent-spec/files'
 import * as kit from '../index.ts'
 import { objectOf } from '../data.ts'
-import { conditionText, describing, root } from '../expr.ts'
+import { conditionText, describing, expressionText, root } from '../expr.ts'
 import refundPackage, { everyExample } from './doc-examples.ts'
 import { EXAMPLES, INPUT, VALUES } from './expression-examples.ts'
 
@@ -138,19 +138,24 @@ describe('the examples of the methods of an expression', () => {
   // every declaration of a method, in the order of the file, with the examples of its comment
   const methods = INTERFACES.flatMap((name) => {
     const body = bodyOf(code, name)
-    const names = [...body.matchAll(/^  ([a-zA-Z]+)\(/gm)].map((match) => match[1]!)
-    const comments = commentsAbove(body, /([a-zA-Z]+)\(/)
+    const names = [...body.matchAll(/^  ([a-zA-Z0-9]+)[(<]/gm)].map((match) => match[1]!)
+    const comments = commentsAbove(body, /([a-zA-Z0-9]+)[(<]/)
     return names.map((method, index) => ({ method: `${name}.${method}`, shown: examplesIn(comments[index]!) }))
   })
   // the code of each entry, as it is written in the file of the examples
-  const written = [...readFileSync(join(import.meta.dir, 'expression-examples.ts'), 'utf8').matchAll(/^  \['([A-Za-z]+\.[A-Za-z]+)', \(input\) => (.+)\],$/gm)].map((match) => ({ method: match[1]!, code: match[2]! }))
+  const written = [...readFileSync(join(import.meta.dir, 'expression-examples.ts'), 'utf8').matchAll(/^  \['([A-Za-z]+\.[A-Za-z0-9]+)', \(input\) => (.+)\],$/gm)].map((match) => ({ method: match[1]!, code: match[2]! }))
   const types = { input: typeOfData(objectOf(INPUT)) }
+  // most examples are a condition; these methods give a text, a list or a value that somebody else wrote, and their example shows just that
+  const GIVES: Record<string, string> = {
+    'TextExpr.asJson': 'unknown', 'TextExpr.base64Encoded': 'text', 'TextExpr.urlEncoded': 'text', 'TextExpr.hashed': 'text', 'IntegerExpr.writtenIn': 'text', 'DecimalExpr.writtenIn': 'text',
+    'DateExpr.written': 'text', 'TimeExpr.written': 'text', 'ListExpr.sorted': 'list', 'ListExpr.sortedBy': 'list', 'ListExpr.joined': 'text', 'ListExpr.mergedWith': 'list', 'ListExpr.flattened': 'list', 'ListExpr.asCsv': 'text',
+  }
 
   test('every interface of an expression is looked at', () => {
     const all = [...code.matchAll(/^(?:export )?interface ([A-Za-z]+)(?:<[^{]*>)? (?:extends [^{]+ )?\{$/gm)].map((match) => match[1]!).filter((name) => name === 'Any' || name.endsWith('Expr'))
     // these two have no methods: a value without a schema, and the type that all of them share
     expect(all.filter((name) => !INTERFACES.includes(name)).sort()).toEqual(['AnyExpr', 'UnknownExpr'])
-    expect(methods.length).toBe(60)
+    expect(methods.length).toBe(96)
   })
 
   test('every method has one entry in the file of the examples, in the order of the interfaces', () => {
@@ -161,15 +166,16 @@ describe('the examples of the methods of an expression', () => {
 
   methods.forEach(({ method, shown }, index) => {
     test(`${method}() shows "${written[index]?.code}", and the text that this writes`, () => {
-      const result = describing(() => EXAMPLES[index]![1](root('input', INPUT, 'the input')), (value) => conditionText(value, 'the example')) as never
-      const text = conditionText(result, 'the example')
+      const write = GIVES[method] === undefined ? conditionText : expressionText
+      const result = describing(() => EXAMPLES[index]![1](root('input', INPUT, 'the input')), (value) => write(value, 'the example')) as never
+      const text = write(result, 'the example')
       expect(shown).toEqual([[`${written[index]!.code} // ${text}`]])
       expect(written[index]!.code).toContain(`.${method.split('.')[1]}(`)
-      // the format reads the text with the kinds of these fields, and works it out to true or false
-      const check = checkExpression(text, types, { result: 'boolean' })
+      // the format reads the text with the kinds of these fields, and works it out
+      const check = checkExpression(text, types, GIVES[method] === undefined ? { result: 'boolean' } : {})
       expect(check.errors).toEqual([])
       const outcome = evaluate(check.expression!, { input: VALUES, run: { id: 'run-1', caseId: 'case-1', startedAt: '2027-03-15T08:00:00Z', timeZone: 'UTC' } } as never)
-      expect(outcome).toMatchObject({ ok: true, type: { kind: 'boolean' } })
+      expect(outcome).toMatchObject({ ok: true, type: { kind: GIVES[method] ?? 'boolean' } })
     })
   })
 })

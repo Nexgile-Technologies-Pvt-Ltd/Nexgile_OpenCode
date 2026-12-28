@@ -142,7 +142,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     pages: [
       'specs/work-items', 'specs/work-item-views', 'specs/jira', 'specs/azure-boards', 'specs/github-gitlab-issues', 'specs/connect-jira', 'specs/connect-azure-boards',
       'specs/connect-github-issues', 'specs/connect-gitlab-issues', 'specs/run-in-cloud',
-      'specs/pull-requests', 'specs/drift-checks', 'specs/releases', 'specs/release-fixes', 'specs/urgent-fixes', 'specs/scope', 'specs/impact', 'specs/overlaps',
+      'specs/pull-requests', 'specs/drift-checks', 'specs/releases', 'specs/release-fixes', 'specs/urgent-fixes', 'specs/scope', 'specs/impact', 'specs/connections', 'specs/overlaps',
     ],
     routes: [
       'specs.workItems', 'specs.workItemStatuses', 'specs.statusProposals', 'specs.views', 'specs.trackers', 'specs.trackerSync', 'specs.trackerSending', 'specs.cloudRuns', 'specs.drift', 'specs.differences',
@@ -154,11 +154,11 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'old-code',
     title: 'Reading existing code: reverse engineering, features, rules and their evidence',
     pages: [
-      'specs/reverse-engineering', 'specs/recovery-runs', 'specs/business-or-technical', 'specs/old-systems', 'specs/features', 'specs/rule-evidence', 'specs/rule-checks', 'specs/feature-rechecks', 'specs/hold-behavior',
+      'specs/reverse-engineering', 'specs/recovery-runs', 'specs/business-or-technical', 'specs/old-systems', 'specs/rule-verdicts', 'specs/features', 'specs/rule-evidence', 'specs/rule-checks', 'specs/feature-rechecks', 'specs/hold-behavior',
       'specs/oddities', 'specs/feature-flags', 'specs/config-tables', 'specs/measurements', 'specs/quality-targets', 'specs/open-points', 'specs/phase-4-acceptance',
     ],
     routes: [
-      'specs.recovery', 'specs.codeSorts', 'specs.oldSystem', 'specs.features', 'specs.featureRules', 'specs.ruleChanges', 'specs.ruleChecks', 'specs.ruleIds', 'specs.ruleWhy', 'specs.rechecks', 'specs.configTables',
+      'specs.recovery', 'specs.codeSorts', 'specs.oldSystem', 'specs.ruleVerdicts', 'specs.features', 'specs.featureRules', 'specs.ruleChanges', 'specs.ruleChecks', 'specs.ruleIds', 'specs.ruleWhy', 'specs.rechecks', 'specs.configTables',
       'specs.measurements', 'specs.quality', 'specs.openPoints',
     ],
     channels: [],
@@ -198,7 +198,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'cloud/infrastructure', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack',
     ],
     routes: [
-      'health', 'openapi', 'usage', 'plan', 'billing', 'flags', 'ops', 'specs.testRuns', 'specs.testAccounts', 'specs.testCases', 'specs.testCaseRules', 'specs.testExecutions',
+      'health', 'openapi', 'usage', 'plan', 'billing', 'flags', 'ops', 'specs.testRuns', 'specs.testAccounts', 'specs.testCases', 'specs.testCaseRules', 'specs.lineTests', 'specs.testData', 'specs.testExecutions',
       'specs.testBugs',
     ],
     channels: [],

@@ -25,8 +25,8 @@ const SOON_MS = 60_000
 /** More than these do not stand on one screen, so the page has a search for them. */
 const FEW = 10
 
-const hasWords = ({ workflow, workflowTitle, package: from, name, title }: Start, search: string): boolean =>
-  [workflow, workflowTitle, from, name, title].some((text) => text?.toLowerCase().includes(search.toLowerCase()))
+const hasWords = ({ workflow, workflowTitle, package: from, name, title, app }: Start, search: string): boolean =>
+  [workflow, workflowTitle, from, name, title, app?.system, app?.what?.en, app?.what?.de].some((text) => text?.toLowerCase().includes(search.toLowerCase()))
 
 export const Starts = ({ area, rest: [id] }: ConsolePageProps) => (id === undefined ? <StartsList area={area} /> : <StartByHand key={id} area={area} id={id} />)
 
@@ -76,7 +76,7 @@ function StartsList({ area }: Pick<ConsolePageProps, 'area'>) {
 }
 
 /** `form`: the page where this person starts it. */
-function OneStart({ start: { name, title, kind, openTo, limit, line, event, schedule }, form, seesAll }: { start: Start; form: string | null; seesAll: boolean }) {
+function OneStart({ start: { name, title, kind, openTo, limit, line, app, event, schedule }, form, seesAll }: { start: Start; form: string | null; seesAll: boolean }) {
   const texts = useTexts()
   const { t, language } = texts
   const limits = [limit.atOnce !== null && t('starts.atOnce', { count: limit.atOnce }), limit.perHour !== null && t('starts.perHour', { count: limit.perHour })].filter((text) => text !== false)
@@ -86,6 +86,7 @@ function OneStart({ start: { name, title, kind, openTo, limit, line, event, sche
       <p className="text-label">{t(`starts.kind.${kind}`)}</p>
       {seesAll && openTo.length > 0 && <p className="text-label">{t('starts.openTo', { roles: new Intl.ListFormat(language, { type: 'disjunction' }).format(openTo.map((role) => roleName(texts, role))) })}</p>}
       {schedule && <Times schedule={schedule} />}
+      {app && <InApp app={app} />}
       {event && (
         <div className="mt-1 text-label">
           <p>
@@ -107,6 +108,45 @@ function OneStart({ start: { name, title, kind, openTo, limit, line, event, sche
         </LinkButton>
       )}
     </li>
+  )
+}
+
+const PROBLEMS = { no_secret: 'starts.app.problem.no_secret', sign_in_needed: 'starts.app.problem.sign_in_needed', right_missing: 'starts.app.problem.right_missing', release_revoked: 'starts.app.problem.release_revoked' } as const
+
+/** What has to happen in a ready connection, how the Runtime hears of it, and what holds that up. */
+function InApp({ app: { connection, system, start, what, everySeconds, askedAt, eventAt, problem, events } }: { app: NonNullable<Start['app']> }) {
+  const { t, language } = useTexts()
+  const at = (time: string) => momentIn(language, Date.parse(time))
+  const known = problem && Object.hasOwn(PROBLEMS, problem.code) ? PROBLEMS[problem.code as keyof typeof PROBLEMS] : 'starts.app.problem.other'
+  return (
+    <div className="text-label">
+      <p className="break-words">{what ? t('starts.app.what', { system, what: what[language], connection }) : t('starts.app.unknown', { system, start, connection })}</p>
+      <p>
+        {t('starts.app.every', { system, count: Math.max(1, Math.round(everySeconds / 60)) })} {askedAt === null ? t('starts.app.notAsked') : t('starts.app.asked', { at: at(askedAt) })}
+      </p>
+      {problem && (
+        <div className="mt-2">
+          <Notice kind="bad">{t(known, { system, reason: visible(problem.message) })}</Notice>
+        </div>
+      )}
+      {events && (
+        <div className="mt-1">
+          <p>{t('starts.app.events', { system })}</p>
+          <code className="font-mono text-mono-ui break-all">{events.address}</code>
+          <p>
+            <a href={events.page} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+              {t('starts.app.page', { system })}
+            </a>
+            {eventAt !== null && ` · ${t('starts.app.event', { system, at: at(eventAt) })}`}
+          </p>
+          {!events.hasSecret && (
+            <div className="mt-2">
+              <Notice>{t('starts.app.noSecret')}</Notice>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 

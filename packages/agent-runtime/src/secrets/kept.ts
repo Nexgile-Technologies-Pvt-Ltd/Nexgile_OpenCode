@@ -5,7 +5,7 @@
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { type AreaActor, type ConnectionRow, deleteStoredSecret, getConnection, getSecret, isOfPeople, listConnections, listSecrets, putSecret, type SecretSource, type SecretSummary, type Store } from '../store/index.ts'
+import { type AreaActor, type ConnectionRow, deleteStoredSecret, forgetConnectionLook, getConnection, getSecret, isOfPeople, listConnections, listSecrets, putSecret, type SecretSource, type SecretSummary, type Store } from '../store/index.ts'
 import { clean } from './area-secrets.ts'
 import { sealSecret } from './stored.ts'
 import { MOST_BYTES, SecretUnreadable } from './unreadable.ts'
@@ -59,6 +59,8 @@ export class KeptSecrets {
       const before = await getSecret(tx, connection.secret)
       if (before && before.source !== 'stored') return { kind: 'refused', code: 'not_stored', message: `The settings of the installation say where the secret of "${name}" lies. Change it there, or write "secret: stored" in the settings.` }
       const version = await putSecret(tx, { name: connection.secret, source: 'stored', ...sealSecret(keys, ['secret', areaId, connection.secret], value), by: actor.id, at: clock.now() })
+      // what was found out with the one before says nothing about this one
+      await forgetConnectionLook(tx, name)
       await addAreaEvent(tx, clock, { type: 'connection.secret_stored', v: 1, actor, details: { connection: name, version } })
       return { kind: 'kept', wasCut }
     }, 'secrets.put')
@@ -69,6 +71,7 @@ export class KeptSecrets {
     const { store, clock } = this.deps
     return store.inArea(areaId, async (tx) => {
       if (!(await deleteStoredSecret(tx, (await getConnection(tx, name))?.secret ?? name))) return false
+      await forgetConnectionLook(tx, name)
       await addAreaEvent(tx, clock, { type: 'connection.secret_removed', v: 1, actor, details: { connection: name } })
       return true
     }, 'secrets.remove')

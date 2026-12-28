@@ -17,6 +17,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
+import { pressStep } from './support/document-actions.ts'
 import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -262,7 +263,7 @@ test('a Commenter and a Viewer read, the approver is told, another organisation 
   await test.step('the approver of the requirements reads which topics are missing, and may approve', async () => {
     const { page: owner } = team.owner
     await openDocument(owner, team, target, 'requirements')
-    await owner.locator('[data-workflow-phase="requirements"] [data-step-action="approve"]').click()
+    await pressStep(owner, 'requirements', 'approve')
     const notice = dialog(owner, 'approve-phase').locator('[data-approve-missing-topics="3"]')
     await expect(notice).toContainText('Undo and cancel')
     await expect(notice.locator('[data-approve-topics-link]')).toHaveAttribute('href', topicsPath(team, target))

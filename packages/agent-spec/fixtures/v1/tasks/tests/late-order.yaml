@@ -1,0 +1,8 @@
+id: late-order
+title: A late order gives one task
+workflow: follow-up
+input: { order: LO-4711, arrived: false }
+expect:
+  result: added
+  actions:
+    - { action: add-task, times: 1, with: { order: LO-4711 } }

@@ -129,3 +129,14 @@ export async function askedRelease(page: Page, org: TestOrg, addMember: (org: Te
     return { project, asked: await platformClient(editor).call('studio.releases.ask', { params: { orgId: org.id, projectId: project.id }, body: { version, words: 'Refunds up to 5,000.' } }) }
   })
 }
+
+/** A signed release of the editor's project, by three people. */
+export async function publishedRelease(page: Page, org: TestOrg, addMember: Parameters<typeof askedRelease>[2]): Promise<{ project: { id: string }; release: StudioRelease }> {
+  const { project, asked } = await askedRelease(page, org, addMember)
+  const client = platformClient(page.request)
+  const at = { params: { orgId: org.id, projectId: project.id, releaseId: asked.id } }
+  const { report } = await client.call('studio.releases.get', at)
+  await client.call('studio.releases.approve', { ...at, body: { words: 'I looked at the rule.', report: report!.id } })
+  const { key } = await client.call('studio.signing.get', { params: { orgId: org.id } })
+  return { project, release: await client.call('studio.releases.sign', { ...at, body: { keyId: key!.id } }) }
+}

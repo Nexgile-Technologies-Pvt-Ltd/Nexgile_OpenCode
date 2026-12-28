@@ -102,17 +102,17 @@ describe('what the editor shows', () => {
   }
 
   // the methods of an expression: one line of the file of the examples for each
-  const methods = [...textOf(EXPRESSIONS).matchAll(/^  \['([A-Za-z]+)\.([A-Za-z]+)', \(input\) => (.+)\],$/gm)].map((match) => ({ of: match[1]!, method: match[2]!, code: match[3]!, at: match.index + match[0].indexOf(match[3]!) }))
+  const methods = [...textOf(EXPRESSIONS).matchAll(/^  \['([A-Za-z]+)\.([A-Za-z0-9]+)', \(input\) => (.+)\],$/gm)].map((match) => ({ of: match[1]!, method: match[2]!, code: match[3]!, at: match.index + match[0].indexOf(match[3]!) }))
 
-  test('the file of the examples has a line for each of the 60 methods of an expression', () => {
-    expect(methods.length).toBe(60)
+  test('the file of the examples has a line for each of the 96 methods of an expression', () => {
+    expect(methods.length).toBe(96)
   })
 
   for (const { of, method, code, at } of methods) {
     test(`pointing at ${of}.${method}() shows what it writes: ${code}`, () => {
       const shown = shownAt(EXPRESSIONS, at + code.lastIndexOf(`.${method}(`) + 1)
       expect([method, shown === null]).toEqual([method, false])
-      expect(shown!.head).toContain(`.${method}(`)
+      expect(shown!.head).toMatch(new RegExp(`\\.${method}[(<]`))
       expect(shown!.sentence.length).toBeGreaterThan(5)
       // the example of the comment is this code, and after "//" the text that it writes into the package
       expect(shown!.examples).toHaveLength(1)

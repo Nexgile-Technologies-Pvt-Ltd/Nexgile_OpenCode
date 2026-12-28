@@ -22,6 +22,7 @@ import type { NotificationItem, OpenPoint } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { inDocumentMenu, pressStep } from './support/document-actions.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 
@@ -461,11 +462,11 @@ test('an approval waits for the open points about the spec: decided in another t
   const approve = dialog(page, 'approve-phase')
   const points = approve.locator('[data-approve-points]')
   const blocks = en('specs.approvals.approve.blocks')
-  await openShown(page, team, specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements'), phase('requirements').locator('[data-step-action="approve"]'))
+  await openShown(page, team, specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements'), page.locator('[data-editor-ready="true"]'))
   await page.evaluate(() => Object.assign(window, { notReloaded: true }))
 
   await test.step('the dialog names the point, and only the one about this spec; Approve is refused and the note stays', async () => {
-    await phase('requirements').locator('[data-step-action="approve"]').click()
+    await pressStep(page, 'requirements', 'approve')
     await expect(points.getByRole('status')).toHaveText(`${en('specs.approvals.approve.openPoints_one', { count: 1 })} ${blocks}`)
     await expect(points.getByRole('list', { name: en('specs.approvals.approve.openPoints_one', { count: 1 }) }).getByRole('link')).toHaveAccessibleName(`OP-1 ${TITLE} ${en('specs.sources.newTab')}`)
     await expectNoSeriousViolations(page)
@@ -498,7 +499,7 @@ test('an approval waits for the open points about the spec: decided in another t
   })
 
   await test.step('one that somebody adds while the dialog is open shows there; turned off in the policy, it is named and nothing waits', async () => {
-    await phase('design').locator('[data-step-action="approve"]').click()
+    await pressStep(page, 'design', 'approve')
     await expect(points).toHaveAttribute('data-approve-points', '0')
     const { point } = await clientOf(team).call(
       'specs.openPoints.create',
@@ -512,7 +513,7 @@ test('an approval waits for the open points about the spec: decided in another t
     await expect(points).toContainText(blocks)
     await approve.getByRole('button', { name: en('specs.approvals.cancel') }).click()
 
-    await page.locator('[data-approval-policy-open]').click()
+    await (await inDocumentMenu(page, '[data-approval-policy-open]')).click()
     const policy = dialog(page, 'approval-policy')
     const box = policy.getByLabel(en('specs.approvals.policy.blockPoints'))
     await expect(box).toBeChecked()
@@ -520,7 +521,7 @@ test('an approval waits for the open points about the spec: decided in another t
     await expectNoSeriousViolations(page)
     await policy.locator('[data-approval-policy-save]').click()
     await expect(policy).toHaveCount(0)
-    await phase('design').locator('[data-step-action="approve"]').click()
+    await pressStep(page, 'design', 'approve')
     await expect(points).toHaveAttribute('data-approve-points', '1')
     await expect(points).not.toContainText(blocks)
     await approve.locator('[data-approve-confirm]').click()

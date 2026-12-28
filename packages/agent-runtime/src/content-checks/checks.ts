@@ -40,6 +40,7 @@ import type { OutsideCheck, OutsideCheckAnswer } from './outside-checks.ts'
 import type { ContentPolicy } from './policy.ts'
 import { type Reading, read, readingOf } from './reading.ts'
 import { Readable } from './readable.ts'
+import { settledTo } from './settled.ts'
 import { signsIn, withoutForeignSigns } from './signs.ts'
 
 export interface ContentChecksOptions {
@@ -213,7 +214,8 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
     const policy = await policyOf(areaId)
     const rules = policy.places[place]
     const allowed = new Set(request.allowed)
-    const goesThrough = (kind: ContentKind) => kind !== 'own' && (rules[kind] === 'let_through' || (rules[kind] === 'ask' && allowed.has(kind)))
+    const shown = new Set<ContentKind>(request.forPerson ? policy.shownToPeople : [])
+    const goesThrough = (kind: ContentKind) => kind !== 'own' && (rules[kind] === 'let_through' || (rules[kind] === 'ask' && allowed.has(kind)) || shown.has(kind))
     /** What the rules of the area do with it here; the ones that let it through find nothing. */
     const own = policy.own.filter((rule) => rule.places[place] !== 'let_through' && !(rule.places[place] === 'ask' && allowed.has(`own:${rule.name}`)))
     const isHiddenBy = (rule: ContentRule) => rule !== 'note'
@@ -338,8 +340,8 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
     await turns.rest()
 
     let refusedBy: ContentAnswer['refusedBy']
-    for (const other of outside) {
-      if (!other.places.has(place) || texts.length === 0 || (request.onlyOwn && !other.isOwn) || other.isFor?.(areaId, place) === false) continue
+    for (const other of request.isBeginning ? [] : outside) {
+      if (!other.places.has(place) || texts.length === 0 || ((request.onlyOwn || request.forPerson) && !other.isOwn) || other.isFor?.(areaId, place) === false) continue
       const answer = await ask(other, { areaId, place, texts, signal })
       if (answer === null) {
         failed('outside_check_failed', other.name, '')
@@ -401,7 +403,19 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
     return own.some(({ places }) => places.to_system !== 'let_through') || outside.some((other) => other.isOwn && other.places.has('to_system') && other.isFor?.(areaId, 'to_system') !== false)
   }
 
-  return { check, reveal, looksAtAnswers }
+  async function settledIn(areaId: string, text: string): Promise<number | null> {
+    const policy = await policyOf(areaId)
+    const rules = policy.places.to_system
+    // what such a check says about the whole text can take all of it back
+    if (outside.some((other) => other.isOwn && other.places.has('to_system') && other.isFor?.(areaId, 'to_system') !== false && other.onlyMarks?.(areaId, 'to_system') !== true)) return null
+    const changes = (rule: ContentRule) => rule !== 'let_through' && rule !== 'note'
+    return settledTo(text, {
+      kinds: new Set(CONTENT_SHAPES.filter((kind) => changes(rules[kind]) && !policy.shownToPeople.includes(kind))),
+      own: policy.own.filter((rule) => changes(rule.places.to_system)),
+    })
+  }
+
+  return { check, reveal, looksAtAnswers, settledTo: settledIn }
 }
 
 /** The digits of a number that a system gave as a number, when it can be a card or something that the area looks for. */

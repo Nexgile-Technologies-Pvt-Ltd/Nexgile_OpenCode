@@ -1,0 +1,13 @@
+id: report
+title: Report of a month
+description: What was approved in one month, as a file and with its numbers.
+key: [month]
+fields:
+  month: { type: string, title: Month }
+  approvals: { type: integer, title: Approvals in this month }
+  total: { type: string, format: decimal, currency: EUR }
+  state: { type: string, enum: [draft, published] }
+state: approved
+source: { kind: service, ref: sales, place: "GET /reports/{month}" }
+owner: role:finance-lead
+valid: { from: 2026-01-01, until: null }

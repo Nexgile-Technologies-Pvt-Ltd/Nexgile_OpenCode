@@ -31,6 +31,7 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `skills.review` (approve, reject and deprecate library skills, For everyone, the library settings; weakening review also needs an owner and a recent sign-in; SAG-03) | ✓ | ✓ | | |
 | `billing.manage` | ✓ | | | |
 | `org.sso.manage` (verified domains, identity providers, enforcement and the settings page `/o/<slug>/settings/sso`, [single-sign-on.md](single-sign-on.md); connecting the company's directory, [directory.md](directory.md)) | ✓ | | | |
+| `test_data.real` (allow the data of real people in tests, and bring it into a project; OLD-8, [../specs/test-data.md](../specs/test-data.md#real-data)) | ✓ | | | |
 | `directory.sync` (the people and groups of the company's directory; only its own service token, never a person, [directory.md](directory.md)) | ✓ | ✓ | | |
 | `studio.project.view` (see Studio, its projects, results, runs and releases; STU-1, [ADR 0033](../adr/0033-studio-runtime-and-adk.md)) | ✓ | ✓ | ✓ | ✓ |
 | `studio.project.create`, `studio.package.edit` (make a Studio project, write business agents and their tests, run the tests and a trial; STU-1) | ✓ | ✓ | ✓ | |
@@ -39,6 +40,7 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `studio.runtime.manage` (work in the area Runtime, enter service accounts, place an agent; STU-1) | ✓ | ✓ | | |
 | `studio.git.manage` (connect a Studio project with a repository, disconnect it; STU-11, [Studio and Git](../agents/git.md)) | ✓ | ✓ | | |
 | `studio.project.share` (say who sees a Studio project that the person manages; ORG-1, [members of a project](../agents/project-members.md)) | ✓ | ✓ | ✓ | |
+| `studio.project.lock` (lock a Studio project, a folder or a file that the person manages, and unlock it; ORG-4, [locks](../agents/project-locks.md)) | ✓ | ✓ | ✓ | approver |
 | `studio.people.manage` (groups, who sees new Studio projects, access to a project that is shut to them; ORG-1) | ✓ | ✓ | | |
 | `studio.store.approve` (approve what is put in the app store, take it out again; #1775, [App store](../agents/app-store.md)) | ✓ | ✓ | approver | approver |
 | `workspace.create` | ✓ | ✓ | ✓ | |
@@ -188,6 +190,7 @@ memberships (`apps/platform-api/test/authorize.integration.ts`, which prints it;
 | `orgs.describePictures.get` / `orgs.describePictures.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/describe-pictures` `{ enabled }` | `org.read` / `org.update` | DRD-8: whether the Specs agent may look at the pictures inside knowledge files (off until an owner or admin turns it on, since they go to the organisation's AI provider); audited `org.describe_pictures_changed` `{ enabled }` when it changes |
 | `orgs.refuseSecretFiles.get` / `orgs.refuseSecretFiles.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/refuse-secret-files` `{ enabled }` | `org.read` / `org.update` | DRD-9: whether a knowledge file with a line that looks like a secret is refused as a whole (off in a new organisation: the line is hidden and the rest is read, [knowledge.md](../specs/knowledge.md#lines-that-look-like-a-secret)); audited `org.refuse_secret_files_changed` `{ enabled }` when it changes |
 | `orgs.keepRecordings.get` / `orgs.keepRecordings.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/keep-recordings` `{ enabled }` | `org.read` / `org.update` | DRD-14: whether the recording of a meeting is kept beside its transcript (off in a new organisation: it is deleted once the transcript is there, [knowledge.md](../specs/knowledge.md#recorded-meetings)); audited `org.keep_recordings_changed` `{ enabled }` when it changes |
+| `orgs.realTestData.get` / `orgs.realTestData.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/real-test-data` `{ enabled }` | `org.read` / `test_data.real` | OLD-8: whether owners may bring the data of real people into the tests of a project (off in a new organisation; what is there already stays until its last day, [test-data.md](../specs/test-data.md#real-data)); audited `org.real_test_data_changed` `{ enabled }` when it changes |
 | `orgs.domainJoin.get` / `orgs.domainJoin.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/domain-join` `{ role, onlyHere }` | `org.sso.manage` | the role people get who join by the domain of their address (`editor` or `viewer`), or null: nobody joins so, which is the start; and whether people of the domains are [kept in the organisation](#keeping-the-people-of-a-domain-in-the-organisation) (`onlyHere`, left as it is when it is not sent). Needs `features.sso`; sign-in within 5 minutes to change it |
 | `orgs.domainPeople.list` | `GET /api/v1/orgs/:orgId/domain-people` | `org.sso.manage` | the accounts with a confirmed address at the organisation's verified domains [that are not in it](#people-of-your-domains-who-are-not-here), the newest first: `{ email, name, since, organisations, personalSpace, open }`. Needs `features.sso` |
 | `orgs.personalData.get` / `orgs.personalData.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/personal-data` `{ policy, expected? }` | `org.read` / `org.update` | DSI-6: what happens with each kind of personal data that is found (`ask`, `mask`, `refuse` or `allow`; `ask` for every kind in a new organisation), and `checking`, false while the kill switch `specs.personal_data` is off ([personal-data.md](../specs/personal-data.md)); audited `org.personal_data_policy_changed` with the kinds that changed. A `PUT` with `expected`, the policy the change was made from, answers 409 `conflict` (`details.reason` `settings_changed`, with the policy as it is in `details.current`) when somebody changed it since |
@@ -277,8 +280,8 @@ is the same.
   and `GET /api/v1/orgs/:orgId`; a team's organisation has no such field.
 - **What it refuses.** `decide()` refuses the actions of `PERSONAL_SPACE_BLOCKED_ACTIONS`
   (`packages/platform-client/src/schemas/roles.ts`) to everyone, its owner included: `guest.manage`, `member.invite`,
-  `member.remove`, `member.role.update`, `org.transfer`, `org.sso.manage`, `org.delete` and `studio.release.approve`
-  (nobody in it could be the second person of a release). The answer is 403
+  `member.remove`, `member.role.update`, `org.transfer`, `org.sso.manage`, `org.delete`, `studio.people.manage`,
+  `studio.project.share` and `studio.release.approve` (nobody in it could be the second person of a release). The answer is 403
   `forbidden` with `details.reason: 'personal_space'`, and the audit row is `authz.denied` with that reason. Its one
   member cannot leave either (409 `last_owner`).
 - **How it ends.** With its owner's account: deleting an account deletes every organisation whose only member is that

@@ -88,3 +88,6 @@ export function fromColumns(owner: Owner, json: string | null, digest: string | 
   if (digest !== null && size !== null) return { owner, digest, size: Number(size) }
   return undefined
 }
+
+/** The headers of a start, as `runs.passed_on` holds them. */
+export const readPassedOn = (passedOn: string | null): Record<string, string> | null => (passedOn === null ? null : (JSON.parse(passedOn) as Record<string, string>))

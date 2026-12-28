@@ -1,0 +1,142 @@
+/** HLP-1: the words of the six steps, which one is next, where each leads, and what the drawer says in each state. The rest is in `e2e/specs/specs-first-steps.e2e.ts`. */
+import { describe, expect, test } from 'bun:test'
+import { PROJECT_FIRST_STEPS, type ProjectFirstStep, type ProjectFirstSteps, type SpecProjectDetail } from '@nexgile/platform-client'
+import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
+import { FirstStepsView, type FirstStepsViewProps } from '../FirstStepsDrawer'
+import { doneOf, FIRST_STEP_GROUPS, FIRST_STEP_WORDS, hasFirstSteps, isAllDone, newlyDone, nextOf, stepPlace, waysOn } from '../first-steps'
+import type { FirstSteps } from '../use-first-steps'
+
+const with_ = (...done: ProjectFirstStep[]): ProjectFirstSteps['steps'] => PROJECT_FIRST_STEPS.map((step) => ({ step, done: done.includes(step) }))
+const NOTHING: ProjectFirstSteps['next'] = { requirement: null, design: null, workItems: null, build: null }
+const answer = (done: ProjectFirstStep[], over: Partial<ProjectFirstSteps> = {}): ProjectFirstSteps => ({ steps: with_(...done), files: 0, next: NOTHING, connectors: [], ...over })
+
+describe('the steps', () => {
+  test('the six stand in two groups, in the order of the server, each with a name and how long it takes', () => {
+    expect(FIRST_STEP_GROUPS.flatMap((group) => group.steps)).toEqual([...PROJECT_FIRST_STEPS])
+    expect(FIRST_STEP_GROUPS.map((group) => [en(group.title), ...group.steps.map((step) => en(FIRST_STEP_WORDS[step].title))])).toEqual([
+      ['Give it something to read', 'Add documents or a recording', 'Connect your code'],
+      ['Build one change', 'Write a requirement', 'Agree on the design', 'Make the work items', 'Let Cowork build one'],
+    ])
+    for (const step of PROJECT_FIRST_STEPS) expect(en(FIRST_STEP_WORDS[step].open)).toMatch(/^About \d+ minutes/)
+  })
+
+  test('the next one is the first that is open, also for somebody who began with the third', () => {
+    expect(nextOf(with_())).toBe('documents')
+    expect(nextOf(with_('requirement'))).toBe('documents')
+    expect(nextOf(with_('documents', 'code'))).toBe('requirement')
+    expect(nextOf(with_(...PROJECT_FIRST_STEPS))).toBeNull()
+    expect([doneOf(with_()), doneOf(with_('requirement', 'build'))]).toEqual([0, 2])
+  })
+
+  test('all six are done, not five and not an empty list', () => {
+    expect(isAllDone(with_(...PROJECT_FIRST_STEPS))).toBe(true)
+    expect(isAllDone(with_('documents', 'code', 'requirement', 'design', 'work_items'))).toBe(false)
+    expect(isAllDone([])).toBe(false)
+  })
+
+  test('what is new is what was open before and is done now; a step that was undone is no news', () => {
+    expect(newlyDone(with_('documents'), with_('documents', 'code', 'design'))).toEqual(['code', 'design'])
+    expect(newlyDone(with_('documents', 'code'), with_('code'))).toEqual([])
+    expect(newlyDone(with_('code'), with_('code'))).toEqual([])
+  })
+
+  test('are for whoever may write in the whole project', () => {
+    const project = (over: object) => ({ allowed: ALLOWED.editor, ...over }) as unknown as SpecProjectDetail
+    expect(hasFirstSteps(project({}))).toBe(true)
+    expect(hasFirstSteps(project({ allowed: ALLOWED.viewer }))).toBe(false)
+    expect(hasFirstSteps(project({ guest: true }))).toBe(false)
+    expect(hasFirstSteps(project({ areas: { features: [] } }))).toBe(false)
+  })
+})
+
+describe('where a step leads', () => {
+  const to = (step: ProjectFirstStep, next: Partial<ProjectFirstSteps['next']> = {}, mayConnect = true) => stepPlace(step, { ...NOTHING, ...next }, { orgSlug: 'acme', projectKey: 'SHOP', mayConnect })
+  test('in an empty project: the page and the control that does it', () => {
+    expect(to('documents')).toEqual({ href: '/o/acme/specs/SHOP/knowledge', controls: ['[data-knowledge-choose]'] })
+    expect(to('code')?.href).toBe('/o/acme/specs/SHOP/settings/repositories')
+    expect(to('requirement')).toEqual({ href: '/o/acme/specs/start?project=SHOP', controls: ['[data-spec-start] textarea'] })
+    expect(to('design')).toEqual({ href: '/o/acme/specs/SHOP/design' })
+    expect(to('work_items')).toEqual({ href: '/o/acme/specs/SHOP/items' })
+    expect(to('build')).toEqual({ href: '/o/acme/specs/SHOP/items' })
+  })
+
+  test('to what is there already: the text with the first sentence for the agent, the button that makes the work items, the item to build', () => {
+    const basket = { slug: 'saved-basket', title: 'Saved basket' }
+    expect(to('requirement', { requirement: { ...basket, begins: 'requirements' } })).toMatchObject({ href: expect.stringContaining('/saved-basket'), ask: { key: 'specs.firstSteps.ask.requirement', title: 'Saved basket' } })
+    expect(to('requirement', { requirement: { ...basket, begins: 'bugfix' } })).toMatchObject({ href: expect.stringContaining('bugfix'), ask: { key: 'specs.firstSteps.ask.bugfix', title: 'Saved basket' } })
+    expect(to('design', { design: basket })).toMatchObject({ href: expect.stringContaining('/saved-basket/design'), ask: { key: 'specs.firstSteps.ask.design', title: 'Saved basket' } })
+    expect(to('work_items', { workItems: { ...basket, hasTasks: false } })).toMatchObject({ href: expect.stringContaining('/saved-basket/tasks'), ask: { key: 'specs.firstSteps.ask.workItems', title: 'Saved basket' } })
+    expect(to('work_items', { workItems: { ...basket, hasTasks: true } })).toEqual({ href: expect.stringContaining('/saved-basket/tasks'), controls: ['[data-create-work-items-button]'] })
+    expect(to('build', { build: 'SHOP-4' })).toEqual({ href: '/o/acme/specs/SHOP/items/SHOP-4', controls: ['[data-run-in-cloud]', '[data-item-say="purpose"]'] })
+    // a title stands in the sentence as it is
+    expect(en('specs.firstSteps.ask.design', { title: 'Saved "basket" & <more>' })).toBe('Draft the design of "Saved "basket" & <more>" from its requirements.')
+  })
+
+  test('nowhere for somebody who may not connect code', () => {
+    expect(to('code', {}, false)).toBeNull()
+  })
+
+  test('after the sixth: three ways on, the third for whoever may add people or not', () => {
+    const ways = (mayAddPeople: boolean) => waysOn({ orgSlug: 'acme', projectKey: 'SHOP', mayAddPeople }).map((way) => [way.id, way.href])
+    expect(ways(true)).toEqual([['next', '/o/acme/specs/start?project=SHOP'], ['codingAgent', '/o/acme/specs/connect-agent'], ['people', '/o/acme/specs/SHOP/settings/members']])
+    expect(ways(false).at(-1)).toEqual(['work', '/o/acme/specs/SHOP/items/board'])
+  })
+})
+
+describe('the drawer', () => {
+  const steps = (over: Partial<FirstSteps>): FirstSteps => ({ now: answer([]), isFailed: false, hasEntry: true, isShown: true, retry() {}, open() {}, close() {}, goOn() {}, ...over })
+  const view = (over: Partial<FirstSteps>, props: Partial<FirstStepsViewProps> = {}) =>
+    render(<FirstStepsView steps={steps(over)} mayConnect ways={waysOn({ orgSlug: 'acme', projectKey: 'SHOP', mayAddPeople: true })} oldSystemHref="/o/acme/specs/SHOP/recovery" code={null} {...props} />)
+  const count = (html: string, what: string) => html.split(what).length - 1
+
+  test('says how far it is, marks the next step with Go on, and offers Open for the others that are open', () => {
+    const html = view({ now: answer(['documents', 'code'], { files: 3 }) }, { code: 'shop-web, 542 files' })
+    const text = textOf(html)
+    expect(text).toContain('Build your first change')
+    expect(text).toContain('2 of 6')
+    expect(text).toContain('Next: Write a requirement')
+    expect(text).toContain('3 files')
+    expect(text).toContain('shop-web, 542 files')
+    expect(html).toContain('aria-valuenow="2"')
+    expect([count(html, 'aria-current="step"'), count(html, 'aria-label="Go on: Write a requirement"'), count(html, 'aria-label="Open: ')]).toEqual([1, 1, 3])
+    // a step that is done needs no button, and no time
+    expect(html).not.toContain('Open: Connect your code')
+    expect(text).not.toContain('About 2 minutes')
+    expect(text).toContain('Have an old system instead?')
+    expect(textOf(view({}, { oldSystemHref: null }))).not.toContain('old system')
+  })
+
+  test('an editor who may not connect code reads who can, and gets no button for it', () => {
+    const [named, unnamed] = [view({ now: answer(['documents'], { connectors: ['Olivia Owner', 'Adam Admin'] }) }, { mayConnect: false }), view({ now: answer(['documents']) }, { mayConnect: false })]
+    expect(textOf(named)).toContain('Ask Olivia Owner or Adam Admin. They can connect it')
+    expect(textOf(unnamed)).toContain('Ask an admin of the project. They can connect it')
+    for (const html of [named, unnamed]) {
+      expect(html).not.toContain(': Connect your code"')
+      expect(html).toContain('aria-label="Open: Write a requirement"')
+    }
+  })
+
+  test('before the first answer it waits; when that fails it says so in one line; when a later one fails the steps stay', () => {
+    expect(view({ now: null })).toContain('data-first-steps-waiting')
+    const failed = view({ now: null, isFailed: true })
+    expect(textOf(failed)).toContain('The steps could not be read. Try again')
+    expect(failed).not.toContain('data-first-steps-waiting')
+    const later = textOf(view({ now: answer(['documents']), isFailed: true }))
+    expect(later).toContain('They may have changed.')
+    expect(later).toContain('1 of 6')
+  })
+
+  test('after six it says that the first change is built, with three ways on and no steps', () => {
+    const html = view({ now: answer([...PROJECT_FIRST_STEPS]) })
+    expect(textOf(html)).toContain('Your first change is built')
+    expect(count(html, 'data-first-steps-way=')).toBe(3)
+    expect(html).not.toContain('data-first-step=')
+    expect(textOf(html)).not.toContain('old system')
+  })
+
+  test('it is a landmark with a heading, and a title in a text is no markup', () => {
+    const html = view({ now: answer([], { connectors: ['<img src=x>'] }) }, { mayConnect: false })
+    expect(html).toMatch(/<aside[^>]+aria-labelledby="([^"]+)"[\s\S]*<h2 id="\1"/)
+    expect(html).not.toContain('<img')
+  })
+})

@@ -47,6 +47,34 @@ export function fieldOfData(schema: DataSchema, isRequired: boolean): ExprField 
   return isRequired && !schema.nullable ? { type } : { type, optional: true }
 }
 
+/** The shape of a value of this type: the way back of `typeOfData`. Null when a part of it is not known, unless `unknown` says what stands there. */
+export function dataOfType(type: ExprType, unknown: DataSchema | null = null): DataSchema | null {
+  switch (type.kind) {
+    case 'text': return type.isFile ? { type: 'string', format: 'file' } : { type: 'string', ...(type.oneOf && { enum: [...type.oneOf] }) }
+    case 'whole': return { type: 'integer' }
+    case 'decimal': return { type: 'string', format: 'decimal' }
+    case 'money': return { type: 'string', format: 'decimal', ...(type.currency !== null && { currency: type.currency }), ...(type.currency === null && type.currencyField !== undefined && { currency_field: type.currencyField }) }
+    case 'boolean': return { type: 'boolean' }
+    case 'date': return { type: 'string', format: 'date' }
+    case 'time': return { type: 'string', format: 'date-time' }
+    case 'list': {
+      const items = dataOfType(type.of, unknown)
+      return items && { type: 'array', items }
+    }
+    case 'object': {
+      const properties: Record<string, DataSchema> = {}
+      for (const [name, field] of Object.entries(type.fields)) {
+        const inside = dataOfType(field.type, unknown)
+        if (!inside) return null
+        properties[name] = inside
+      }
+      const required = Object.keys(type.fields).filter((name) => !type.fields[name]!.optional)
+      return { type: 'object', properties, ...(required.length > 0 && { required }) }
+    }
+    case 'unknown': return unknown
+  }
+}
+
 /** Exact numbers, amounts, dates and times are texts in JSON. */
 const IS_TEXT_IN_JSON = new Set<ExprType['kind']>(['text', 'decimal', 'money', 'date', 'time'])
 

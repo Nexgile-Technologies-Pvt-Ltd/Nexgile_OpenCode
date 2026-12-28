@@ -11,6 +11,7 @@ import { BothChanged, type BothSides } from '../changes/BothChanged'
 import { comparisonPath } from '../changes/comparison'
 import { FOCUS, LINK } from '../changes/parts'
 import { usePress, type ProblemOf } from '../meanwhile'
+import { studioProjectPath } from '../paths'
 import type { StudioProblem } from '../studio-errors'
 import { decideProblem, decisionOf, filesInConflict, PROBLEM_WORDS, takeWords } from './model'
 
@@ -136,8 +137,9 @@ export function OutOfStep({ problem, connection, orgSlug, projectId, mayEdit, on
           {total !== undefined && total > files.length && <li>{t('studio.git.problem.moreFiles', { count: total - files.length })}</li>}
         </ul>
       )}
-      {(theirs || isAboutChanges) && (
+      {(theirs || isAboutChanges || code === 'locked') && (
         <p className="flex flex-wrap gap-x-4 gap-y-1">
+          {code === 'locked' && <ShellLink href={studioProjectPath(orgSlug, projectId, 'members')} className={LINK} data-to-locks="">{t('studio.locks.toAll')}</ShellLink>}
           {isAboutChanges && <ShellLink href={comparisonPath(orgSlug, projectId, { from: connection.version, to: version })} className={LINK} data-changed-here="">{t('studio.git.problem.inStudio')}</ShellLink>}
           {theirs && commit && <a href={theirs} target="_blank" rel="noreferrer" className={LINK} data-changed-there="">{t('studio.git.problem.inGit', { commit: commit.slice(0, 8) })}</a>}
         </p>

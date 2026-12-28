@@ -3,9 +3,12 @@
  * nowhere else.
  */
 import { whyNeverEqual, whyNotComparable, wider } from './comparable.ts'
+import { DATE_FUNCTIONS } from './date-functions.ts'
 import { LIST_FUNCTIONS, itemOf } from './list-functions.ts'
 import { compare, isWhole, parseExact, round, wholeNumber } from './number.ts'
 import { MAX_MATCHED_LENGTH, Pattern, PatternError } from './pattern.ts'
+import { SHAPE_FUNCTIONS } from './shape-functions.ts'
+import { TEXT_FUNCTIONS } from './text-functions.ts'
 import { DATE, DECIMAL, BOOLEAN, TEXT, WHOLE, isNumber, sayType } from './types.ts'
 import type { ExprType } from './types.ts'
 import type { ExprCode } from './problem.ts'
@@ -30,6 +33,10 @@ export interface Tools {
   today: () => Value
   /** The day of a date, or the day on which a time falls in the time zone of the workflow. */
   dayOf: (value: Value) => number
+  /** The time zone of the workflow. */
+  timeZone: () => string
+  /** A hash key of the area by its name. Only a step `data` has them. */
+  hashKey: (name: string) => string
 }
 
 export interface ExprFunction {
@@ -308,6 +315,9 @@ const FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
     run: (_, tools) => tools.today(),
   },
   ...LIST_FUNCTIONS,
+  ...SHAPE_FUNCTIONS,
+  ...DATE_FUNCTIONS,
+  ...TEXT_FUNCTIONS,
   one_of: {
     usage: 'one_of(value, a, b, …)',
     help: 'True when the value is one of those that follow: one_of(${input.country}, "DE", "AT").',

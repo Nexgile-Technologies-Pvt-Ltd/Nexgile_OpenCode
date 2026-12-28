@@ -187,14 +187,16 @@ import {
   STUDIO_GIT_LIMITS,
   STUDIO_MAP_LIMITS,
   STUDIO_TESTS_LIMITS,
+  STUDIO_TRY_FILE_LIMITS,
   STUDIO_TRY_LIMITS,
   STUDIO_PROJECT_LIMITS,
   STUDIO_RELEASE_LIMITS,
   STUDIO_RUNTIME_LIMITS,
   STUDIO_AGENTS_LIMITS,
   STUDIO_REGISTRY_LIMITS,
-  STUDIO_ACCESS_LIMITS,
+  STUDIO_ACCESS_LIMITS, STUDIO_LOCK_LIMITS,
   STUDIO_STORE_LIMITS,
+  STUDIO_JUDGE_LIMITS,
   STUDIO_TEXT_LIMITS,
   STUDIO_TEST_RUNTIME_LIMITS,
   FIGMA_LIMITS,
@@ -231,6 +233,7 @@ import { MAX_CONTRACT_DEPTH, MAX_CONTRACT_NODES } from '@nexgile/spec-model/cont
 import { DESIGN_BLOCK_LIMITS } from '@nexgile/spec-model/design-blocks'
 import { MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
 import { COMPARED_RULES_MAX } from '@nexgile/spec-model/rule-comparison'
+import { RULE_ROUNDS } from '@nexgile/spec-model/rule-verdicts'
 import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
 import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
 import { STANDARDS_LIMITS } from '@nexgile/spec-model/standards'
@@ -248,6 +251,8 @@ import { ASK_EVERY_MS } from '../../apps/platform-api/src/specs/frames/store.ts'
 import { MAKING_AT_ONCE } from '../../apps/platform-api/src/trackers/send/making.ts'
 import { STEER_WAIT_MS } from '../../apps/platform-api/src/specs/agent-chat/queue.ts'
 import { JOBS_AT_ONCE } from '../../apps/platform-api/src/specs/code-sorts/work.ts'
+import { RULES_PER_RUN } from '../../apps/platform-api/src/specs/rule-verdicts/collect.ts'
+import { BATCH_FILES, BATCH_RULES } from '../../apps/platform-api/src/specs/rule-verdicts/work.ts'
 import { AREA_TIMEOUT_MS, ROUNDS_PER_TRY } from '../../apps/platform-api/src/specs/recovery/work.ts'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
@@ -373,6 +378,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['orgs.describePictures.*', 'DRD-8'],
   ['orgs.refuseSecretFiles.*', 'DRD-9'],
   ['orgs.keepRecordings.*', 'DRD-14'],
+  ['orgs.realTestData.*', 'OLD-8'],
   ['orgs.apiTokens.*', 'PLT-14'],
   ['orgs.restore', 'OPS-07'],
   ['orgs.exports.*', 'OPS-07'],
@@ -529,10 +535,12 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['handover.*', 'SGN-9'],
   ['studio.access.*', 'ORG-1'],
   ['studio.groups.*', 'ORG-1'],
+  ['studio.locks.*', 'ORG-4'],
   ['studio.assistant.*', 'STU-3'],
   ['studio.documents.*', '#1765'],
   ['studio.git.*', 'STU-11'],
   ['studio.home.get', 'STU-1'],
+  ['studio.judges.*', 'QUA-1'],
   ['studio.map.*', 'ONT-6'],
   ['studio.progress.*', 'STU-1'],
   ['studio.store.*', '#1775'],
@@ -541,6 +549,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.registry.*', 'LIB-1'],
   ['studio.tests.*', 'EVL-4'],
   ['studio.tries.*', 'STU-10'],
+  ['studio.tryFiles.*', 'FIL-1'],
   ['studio.releases.*', 'STU-8'],
   ['studio.signing.*', 'STU-8'],
   ['studio.projects.*', 'STU-2'],
@@ -604,6 +613,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.oldSpecs.*', 'RUL-9'],
   ['specs.codeSorts.*', 'OLD-2'],
   ['specs.oldSystem.*', 'OLD-1'],
+  ['specs.ruleVerdicts.*', 'OLD-3'],
   ['specs.productMerges.*', 'RPL-8'],
   ['specs.comparisons.*', 'RPO-16'],
   ['specs.forks.*', 'RPO-15'],
@@ -1256,6 +1266,9 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Pairs of features that could be the same, the most alike first', key: 'look', limit: num(COMPARISON_LIMITS.pairs), window: '—', over: 'the others are left out', owner: 'RPO-16' },
       { what: 'Rules that one comparison of systems takes', key: 'comparison', limit: `${num(COMPARISON_LIMITS.rules)}, ${num(COMPARISON_LIMITS.ruleChars)} characters`, window: '—', over: reached('rules_per_feature_comparison'), owner: 'RPO-16' },
       { what: 'Comparisons of systems', key: 'organisation', limit: num(COMPARISON_LIMITS.perOrg), window: '—', over: reached('feature_comparisons_per_org'), owner: 'RPO-16' },
+      { what: 'Rules that one long run checks against the code', key: 'run', limit: num(RULES_PER_RUN), window: '—', over: 'a run that checks rules takes the first ones; the next run takes the others', owner: 'OLD-3' },
+      { what: 'Times an agent writes a rule again that does not say what its code does', key: 'rule', limit: num(RULE_ROUNDS), window: '—', over: 'a person decides, with every version', owner: 'OLD-3' },
+      { what: 'Rules of one agent job that checks them', key: 'job', limit: `${num(BATCH_RULES)}, of ${num(BATCH_FILES)} files`, window: '—', over: 'the next job takes the others', owner: 'OLD-3' },
       { what: 'Old systems', key: 'project', limit: num(OLD_SYSTEM_LIMITS.systems), window: '—', over: '409 `conflict` (`details.reason`: `too_many_systems`)', owner: 'OLD-1' },
       { what: 'Repositories of an old system', key: 'old system', limit: num(OLD_SYSTEM_LIMITS.repositories), window: '—', over: '400 `validation_failed`; without a choice the first ones by name are taken', owner: 'OLD-1' },
       { what: 'What the steps of an old system may cost that start by themselves', key: 'old system', limit: `the amount who allows it says, ${num(OLD_SYSTEM_LIMITS.autoMinUsd)} to ${num(OLD_SYSTEM_LIMITS.autoMaxUsd)} US dollars`, window: 'since somebody allowed it', over: 'no step starts by itself any more', owner: 'OLD-1' },
@@ -1856,11 +1869,17 @@ function runtimeRows(): Limit[] {
 function tryRows(): Limit[] {
   const l = STUDIO_TRY_LIMITS
   const o = STUDIO_TEST_RUNTIME_LIMITS
+  const f = STUDIO_TRY_FILE_LIMITS
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-10' })
+  const ofFiles = (what: string, key: string, limit: string, over: string): Limit => ({ ...row(what, key, limit, over), owner: 'FIL-1' })
   return [
     row('Models that work on the same input side by side', 'request', num(l.models), '400 `validation_failed`'),
     row('Tries in the list', 'project', num(l.list), 'the newest ones are there, and the page says that there are more'),
     row('What people say to a try while it runs, and one answer', 'try', `${num(TRY_LIMITS.said)} and ${bytes(l.sayBytes)}`, '422 `limit_reached` (`details.limit`: `studio_try_answers` or `studio_try_answer_bytes`)'),
+    ofFiles('Files to try a draft with, and their size together', 'project', `${num(f.files)} and ${bytes(f.bytes)}`, '422 `limit_reached` (`details.limit`: `studio_try_files` or `studio_try_file_bytes`)'),
+    ofFiles('How long a file to try a draft with is kept', 'file', duration(f.days * 86_400), 'it is deleted; a try that needs it is refused (409 `conflict`, `details.reason`: `file_gone`)'),
+    ofFiles('Files in the input of a try or in an answer to it', 'request', num(f.perInput), '400 `validation_failed`'),
+    ofFiles('The text of a file that a test takes', 'file', `${num(f.textChars)} characters`, '422 `limit_reached` (`details.limit`: `studio_try_file_chars`)'),
     row('Steps that are kept, and their size together', 'try', `${num(l.steps)} and ${bytes(l.storedBytes)}`, 'the run goes on; later steps are not kept, or without their input and output, and the page says so'),
     row('Steps in one answer', 'answer', bytes(l.lookBytes), 'the page asks for the rest at once'),
     row('Tries in the test Runtime of ours that did not end', 'organisation', num(o.open), '422 `limit_reached` (`details.limit`: `studio_test_runtime_open`)'),
@@ -1944,6 +1963,14 @@ function studioArea(): LimitArea {
       { what: 'Groups that an organisation makes, and people in one of them', key: 'organisation; group', limit: `${num(STUDIO_ACCESS_LIMITS.groups)}; ${num(STUDIO_ACCESS_LIMITS.groupPeople)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `org_groups` or `org_group_people`)', owner: 'ORG-1' },
       { what: 'Characters of the name of a group, of the words about it, and of the reason to let oneself into a project', key: 'request', limit: `${num(STUDIO_ACCESS_LIMITS.groupName)}, ${num(STUDIO_ACCESS_LIMITS.groupDescription)} and ${num(STUDIO_ACCESS_LIMITS.reason)}`, window: '—', over: '400 `validation_failed`', owner: 'ORG-1' },
       { what: 'People and groups on one page of a list, and those that a search answers with', key: 'answer', limit: `${num(STUDIO_ACCESS_LIMITS.page)} and ${num(STUDIO_ACCESS_LIMITS.found)}`, window: '—', over: 'the page says that there are more', owner: 'ORG-1' },
+      { what: 'Judges that an organisation writes', key: 'organisation', limit: num(STUDIO_JUDGE_LIMITS.judges), window: '—', over: reached('studio_judges'), owner: 'QUA-1' },
+      { what: 'Versions of a judge that are kept', key: 'judge', limit: num(STUDIO_JUDGE_LIMITS.versions), window: '—', over: 'the oldest one goes, but none that a project has', owner: 'QUA-1' },
+      { what: 'Answers that people mark for a judge, and what they have together', key: 'judge', limit: `${num(STUDIO_JUDGE_LIMITS.answers)} and ${bytes(STUDIO_JUDGE_LIMITS.answerBytes)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `studio_judge_answers` or `studio_judge_answer_bytes`)', owner: 'QUA-1' },
+      { what: 'Characters of such an answer, and of each text that belongs to it', key: 'text', limit: num(STUDIO_JUDGE_LIMITS.answerChars), window: '—', over: '400 `validation_failed`', owner: 'QUA-1' },
+      { what: 'Measurements of a judge that are kept, and how often it looks at each answer in one of them', key: 'judge; measurement', limit: `${num(STUDIO_JUDGE_LIMITS.measurements)}; ${num(STUDIO_JUDGE_LIMITS.times)}`, window: '—', over: 'the oldest measurement goes; 400 `validation_failed`', owner: 'QUA-1' },
+      { what: 'Locks that hold at the same time in a project of Studio, and those that ended and are kept', key: 'project', limit: `${num(STUDIO_LOCK_LIMITS.open)} and ${num(STUDIO_LOCK_LIMITS.ended)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `studio_locks`); of those that ended the oldest go', owner: 'ORG-4' },
+      { what: 'Characters of the reason of a lock, and of the words of whoever asks to unlock', key: 'request', limit: `${num(STUDIO_LOCK_LIMITS.reason)} each`, window: '—', over: '400 `validation_failed`', owner: 'ORG-4' },
+      { what: 'Time until a lock ends by itself, when it has an end', key: 'request', limit: `${num(STUDIO_LOCK_LIMITS.days)} days`, window: '—', over: '400 `validation_failed`', owner: 'ORG-4' },
       ...tryRows(),
       ...runtimeRows(),
     ],

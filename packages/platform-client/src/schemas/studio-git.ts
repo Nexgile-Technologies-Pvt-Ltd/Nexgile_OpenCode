@@ -14,6 +14,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { STUDIO_PROJECT_LIMITS, StudioConflict, StudioPerson } from './studio-projects.ts'
+import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 
 export const STUDIO_GIT_LIMITS = {
   /** Characters of a folder and of the name of a branch. */
@@ -64,11 +65,12 @@ export type StudioGitMode = (typeof STUDIO_GIT_MODES)[number]
  *   `request_closed` (somebody closed the pull request without merging it).
  * - Repaired by a commit in Git, or by the decision for Studio's files: `not_readable`, `limit`.
  * - Repaired by a new version: `secret` (the newest version holds something that looks like a key or a password).
+ * - `locked`: the commit would change what somebody locked in Studio (ORG-4). It waits, and is taken over when that is unlocked or ends.
  * - At the host: `repository_gone`, `branch_gone`, `no_access`, `no_right`, `branch_protected`, `refused`, `repository_too_large`,
  *   and by itself after a while: `not_answering`, `rate_limited`.
  */
 export const STUDIO_GIT_PROBLEMS = [
-  'both_have_package', 'both_changed', 'history_rewritten', 'folder_gone', 'not_readable', 'limit', 'secret',
+  'both_have_package', 'both_changed', 'history_rewritten', 'folder_gone', 'not_readable', 'limit', 'secret', 'locked',
   'repository_gone', 'branch_gone', 'no_access', 'no_right', 'branch_protected', 'refused', 'repository_too_large', 'request_closed', 'not_answering', 'rate_limited',
 ] as const
 export type StudioGitProblemCode = (typeof STUDIO_GIT_PROBLEMS)[number]
@@ -94,7 +96,7 @@ export const StudioGitProblem = z.strictObject({
   /** The page of that commit at the host. */
   url: z.string().nullable(),
   version: Version,
-  /** Files that cannot be read, or that hold what looks like a secret. */
+  /** Files that cannot be read, that hold what looks like a secret, or that are locked. */
   files: z.array(z.strictObject({ path: z.string().max(1000), line: z.number().int().min(1).optional(), message: z.string().max(1000).optional() })).max(L.names).optional(),
   /** Places that both changed: `theirs` is Studio's value, `mine` is Git's. */
   conflicts: z.array(StudioConflict).max(L.names).optional(),
@@ -172,12 +174,11 @@ export type StudioGitDecide = z.input<typeof StudioGitDecide>
 
 const GIT = '/api/v1/orgs/:orgId/studio/projects/:projectId/git'
 const ofProject = z.strictObject({ orgId: Id, projectId: Id })
-const own = { auth: 'session', scope: 'org', params: ofProject } as const
 
 export const STUDIO_GIT_ROUTES = {
-  'studio.git.get': defineRoute({ ...own, id: 'studio.git.get', method: 'GET', path: GIT, response: StudioGit }),
-  'studio.git.connect': defineRoute({ ...own, id: 'studio.git.connect', method: 'PUT', path: GIT, body: StudioGitConnect, response: StudioGit }),
-  'studio.git.disconnect': defineRoute({ ...own, id: 'studio.git.disconnect', method: 'DELETE', path: GIT, response: z.undefined(), status: 204 }),
-  'studio.git.look': defineRoute({ ...own, id: 'studio.git.look', method: 'POST', path: `${GIT}/look`, response: StudioGit }),
-  'studio.git.decide': defineRoute({ ...own, id: 'studio.git.decide', method: 'POST', path: `${GIT}/decide`, body: StudioGitDecide, response: StudioGit }),
+  'studio.git.get': defineRoute({ ...studioRead, params: ofProject, id: 'studio.git.get', method: 'GET', path: GIT, response: StudioGit }),
+  'studio.git.connect': defineRoute({ ...studioPeople('git'), params: ofProject, id: 'studio.git.connect', method: 'PUT', path: GIT, body: StudioGitConnect, response: StudioGit }),
+  'studio.git.disconnect': defineRoute({ ...studioPeople('git'), params: ofProject, id: 'studio.git.disconnect', method: 'DELETE', path: GIT, response: z.undefined(), status: 204 }),
+  'studio.git.look': defineRoute({ ...studioWrite, params: ofProject, id: 'studio.git.look', method: 'POST', path: `${GIT}/look`, response: StudioGit }),
+  'studio.git.decide': defineRoute({ ...studioPeople('git'), params: ofProject, id: 'studio.git.decide', method: 'POST', path: `${GIT}/decide`, body: StudioGitDecide, response: StudioGit }),
 } as const

@@ -7,11 +7,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import type { DriftDifference, DriftDocument } from '@nexgile/spec-model'
 import type { GitEvent } from '../../modules/git/event-bus.ts'
 import { connectRepository } from '../../specs/store.ts'
-import { gitBlobSha } from '../../specs/repo-sync/git-host.ts'
 import { differencesEnv } from '../differences/index.ts'
 import { DIFFERENCES_PULL_REQUEST_JOB, DIFFERENCES_PULL_REQUESTS_LOOK_JOB, lookAtOpenPullRequests, readPullRequestOfDifferences, recordFindingsOfCheck, type FindingsOfCheck } from '../differences/pull-request.ts'
 import type { ReadDocument } from '../differences/check-text.ts'
-import { A, actor, app, byAutomation, CODE, code, commit, counts, decide, deps, DESIGN, env, failure, follow, gh, git, GITHUB, gitlab, GITLAB_PROJECT, headOf, list, log, nextTest, on, one, P, path, push, pushEvent, record, repo, REQUIREMENTS, requirement, run, scene, sctx, startWorld, steps, stopWorld, told, w, write, type Files, type Host, type Scene } from './differences-world.ts'
+import { A, actor, app, byAutomation, CODE, code, commit, counts, decide, deps, DESIGN, env, exported, failure, follow, gh, git, GITHUB, gitlab, GITLAB_PROJECT, headOf, list, log, nextTest, on, one, P, path, push, pushEvent, record, repo, REQUIREMENTS, requirement, run, scene, sctx, startWorld, steps, stopWorld, told, w, write, type Files, type Host, type Scene } from './differences-world.ts'
 
 setDefaultTimeout(60_000)
 
@@ -111,11 +110,6 @@ async function check(pr: Pr, all: DriftDifference[], o: { more?: number; key?: s
 const stateOf = async (s: Scene) => (await list(s)).map((d) => [d.number, d.state, d.beforeMerge] as const).sort((a, b) => a[0] - b[0])
 /** The event of a check that is in the log. */
 const logged = () => log.lines.flatMap((l) => (l.includes('"drift.differences.checked"') ? [JSON.parse(l) as Record<string, unknown>] : [])).at(-1)!
-/** The document's file in the repository, as an export left it. */
-async function exported(s: Scene, documentId: string, file: string, markdown: string): Promise<void> {
-  await w.t.admin`insert into spec_sync_states (org_id, document_id, repository_id, path, base_markdown, base_blob_sha, base_commit_sha)
-    values (${A}, ${documentId}, ${s.at}, ${file}, ${markdown}, ${gitBlobSha(new TextEncoder().encode(markdown))}, ${'b'.repeat(40)})`
-}
 
 // ── from the check to the merge ─────────────────────────────────────────────
 

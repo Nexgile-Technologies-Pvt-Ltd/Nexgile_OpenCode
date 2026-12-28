@@ -51,6 +51,7 @@ import { criterionWords, isCriterionOf } from './rule-change-rows.ts'
 import { certaintyOf, countsOf, keyOldEvidence, projectRuleCounts, rekeyRules, RULE_CERTAINTY_FLAG, rulesOfFeature, uncertainRules, wordingKey, type RekeyedRule, type Uncertain } from './rule-certainty.ts'
 import { retiredWith } from './retirement/store.ts'
 import { noteRuleIds } from './rule-ids.ts'
+import { codeChecksOf } from './rule-verdicts/marks.ts'
 import { getSpecRow, limitReached, type SpecsChangeActor, type SpecsContext } from './store.ts'
 import { uuidArray } from './work-items/rules.ts'
 
@@ -414,16 +415,19 @@ export async function featureWithRules(tx: OrgTx, documentId: string, at: Date):
   throw new ApiError('conflict', 'Only a feature document has rules.', { details: { reason: 'not_feature' } })
 }
 
-/** The rules of a feature with where each stands, and how far it can be relied on (`certainty`: while `specs.rule_certainty` is on). RUL-4: with what was decided about those that looked wrong (`decisionsFor`: the reader, while `specs.rule_decisions` is on), for people of the project, who may read its open points. */
-export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts: { certainty: boolean; decisionsFor?: string | null; testsFor?: Principal | null }): Promise<{ projectId: string; list: FeatureRuleList }> {
+/** The rules of a feature with where each stands, and how far it can be relied on (`certainty`: while `specs.rule_certainty` is on). RUL-4: with what was decided about those that looked wrong (`decisionsFor`: the reader, while `specs.rule_decisions` is on), for people of the project, who may read its open points. OLD-3: for them also with what an agent said that read the rules beside their code (`codeChecksFor`: the reader, while `specs.rule_verdicts` is on). */
+export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts: { certainty: boolean; decisionsFor?: string | null; testsFor?: Principal | null; codeChecksFor?: string | null }): Promise<{ projectId: string; list: FeatureRuleList }> {
   const doc = await featureWithRules(tx, documentId, at)
   const rows = await ruleRows(tx, documentId)
   const relied = opts.certainty ? await rulesOfFeature(tx, documentId) : null
   const certainty = new Map(relied?.map((r) => [r.id, certaintyOf(r)]))
-  const project = opts.decisionsFor ? await findLiveProject(tx, doc.projectId) : null
-  const decisions = project && (await effectiveRole(tx, { userId: opts.decisionsFor! }, project)) ? await ruleDecisions(tx, documentId) : null
+  const reader = opts.decisionsFor ?? opts.codeChecksFor ?? null
+  const project = reader === null ? null : await findLiveProject(tx, doc.projectId)
+  const isOfProject = project !== null && (await effectiveRole(tx, { userId: reader! }, project)) !== null
+  const decisions = isOfProject && opts.decisionsFor ? await ruleDecisions(tx, documentId) : null
   // RUL-8: who may not open the tests of the project reads what they say, and not which run said it
   const tests = opts.testsFor ? await testsOfRules(tx, documentId, rows.filter((r) => r.goneAt === null), { runs: (await allowedTestsActions(tx, opts.testsFor, doc.projectId)).includes('tests.read') }) : null
+  const checks = isOfProject && opts.codeChecksFor ? await codeChecksOf(tx, doc.projectId, documentId) : null
   const open = (await linksOfDocument(tx, documentId)).filter(isOpenChange)
   const wording = await wordingsOf(tx, open)
   const specs = await ruleSpecs(tx, rows.flatMap((r) => [r.liveSpecId, r.retiredSpecId]).filter((id): id is string => id !== null))
@@ -458,6 +462,7 @@ export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts
       certainty: certainty.get(r.id) ?? null,
       decision: decisions?.get(r.id) ?? null,
       tests: tests?.get(r.id) ?? null,
+      ...(checks?.has(r.id) && r.goneAt === null ? { codeCheck: checks.get(r.id)! } : {}),
       liveSince: opened(r.liveSpecId) ? null : (r.liveSince?.toISOString() ?? null),
       liveSpec: r.liveSpecId && !opened(r.liveSpecId) ? (specs.get(r.liveSpecId) ?? null) : null,
       changes: retired ? [] : changes,
@@ -783,7 +788,7 @@ export function featureRuleHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params }) {
         const { userId } = actorOf(ctx)
         const on = (flag: FlagKey) => deps.flags.isEnabled(flag, { orgId: params.orgId, userId })
-        const { projectId, list } = await featureRules(orgScope(ctx).tx, params.documentId, at(), { certainty: on(RULE_CERTAINTY_FLAG), decisionsFor: on('specs.open_points') && on('specs.rule_decisions') ? userId : null, testsFor: on('specs.tests') && on(RULE_TESTS_FLAG) && on(TEST_CASE_RULES_FLAG) ? ctx.principal : null })
+        const { projectId, list } = await featureRules(orgScope(ctx).tx, params.documentId, at(), { certainty: on(RULE_CERTAINTY_FLAG), decisionsFor: on('specs.open_points') && on('specs.rule_decisions') ? userId : null, testsFor: on('specs.tests') && on(RULE_TESTS_FLAG) && on(TEST_CASE_RULES_FLAG) ? ctx.principal : null, codeChecksFor: on('specs.rule_verdicts') ? userId : null })
         traceProject(ctx, projectId)
         return list
       },

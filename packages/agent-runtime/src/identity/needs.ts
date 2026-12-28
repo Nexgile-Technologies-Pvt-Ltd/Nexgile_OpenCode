@@ -1,5 +1,5 @@
 /** Which connections the agents and workflows of a package use, so that an administrator sees who still has no access. */
-import { type AgentPackage, toolOf, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, promptReadsOf, toolOf, walkSteps } from '@nexgile/agent-spec/schema'
 import type { IdentityKey, IdentityRow } from '../store/index.ts'
 
 export interface AccessNeed extends IdentityKey {
@@ -18,7 +18,7 @@ export function needsOf(pkg: AgentPackage): AccessNeed[] {
     return tool && pkg.connections?.connections[tool.connection]?.kind !== 'documents' ? [tool.connection] : []
   }
   // a helper needs the access of the agent that asks it beside its own
-  const needs = Object.values(pkg.agents).map(({ id, title, tools, team }): AccessNeed => ({ kind: 'agent', package: name, id, title, connections: [...tools, ...(team?.tools ?? [])].map(toolOf).flatMap((ref) => connectionOf(ref.kind, ref.id)) }))
+  const needs = Object.values(pkg.agents).map(({ id, title, tools, team, prompts }): AccessNeed => ({ kind: 'agent', package: name, id, title, connections: [...tools, ...promptReadsOf({ prompts }), ...(team?.tools ?? [])].map(toolOf).flatMap((ref) => connectionOf(ref.kind, ref.id)) }))
   for (const workflow of Object.values(pkg.workflows)) {
     const connections: string[] = []
     walkSteps(workflow, (step) => {

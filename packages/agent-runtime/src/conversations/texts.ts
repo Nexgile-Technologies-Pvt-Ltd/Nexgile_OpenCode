@@ -20,7 +20,10 @@ export interface SaidFile {
   size: number
 }
 
-type What = 'said' | 'answered' | 'title'
+/** A piece of an answer that is being written: from this character on, the answer is `text`. */
+export type AnswerPiece = { from: number; text: string }
+
+type What = 'said' | 'answered' | 'title' | 'shown' | 'piece' | 'source'
 type Place = { areaId: string; runId: string }
 
 export class TalkTexts {
@@ -28,12 +31,19 @@ export class TalkTexts {
 
   closeSaid = (place: Place, key: Uint8Array, said: SaidText): Promise<Uint8Array> => this.close(place, key, 'said', said as unknown as JsonObject)
   closeAnswer = (place: Place, key: Uint8Array, answer: ChatAnswer): Promise<Uint8Array> => this.close(place, key, 'answered', answer as unknown as JsonObject)
+  /** What a person has read of an answer that did not come to its end. */
+  closeShown = (place: Place, key: Uint8Array, shown: ChatAnswer): Promise<Uint8Array> => this.close(place, key, 'shown', shown as unknown as JsonObject)
+  closePiece = (place: Place, key: Uint8Array, piece: AnswerPiece): Promise<Uint8Array> => this.close(place, key, 'piece', piece)
+  closeSource = (place: Place, key: Uint8Array, source: AnswerSource): Promise<Uint8Array> => this.close(place, key, 'source', source as unknown as JsonObject)
   /** `place`: the first run of the conversation. */
   closeTitle = (place: Place, key: Uint8Array, title: string): Promise<Uint8Array> => this.close(place, key, 'title', { title })
 
   /** These give null for what nobody can read any more: it was deleted, or its key or its bytes are lost. */
   openSaid = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<SaidText | null> => (await this.open(place, key, 'said', bytes)) as unknown as SaidText | null
   openAnswer = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<{ text: string; sources: AnswerSource[] } | null> => (await this.open(place, key, 'answered', bytes)) as unknown as ChatAnswer | null
+  openShown = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<ChatAnswer | null> => (await this.open(place, key, 'shown', bytes)) as unknown as ChatAnswer | null
+  openPiece = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<AnswerPiece | null> => (await this.open(place, key, 'piece', bytes)) as unknown as AnswerPiece | null
+  openSource = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<AnswerSource | null> => (await this.open(place, key, 'source', bytes)) as unknown as AnswerSource | null
   openTitle = async (place: Place, key: Uint8Array | null, bytes: Uint8Array | null): Promise<string | null> => (bytes === null ? null : (((await this.open(place, key, 'title', bytes))?.title as string | undefined) ?? null))
 
   private close(place: Place, key: Uint8Array, what: What, fields: JsonObject): Promise<Uint8Array> {

@@ -51,8 +51,8 @@ function FormOfText({ org, project, client, spec, asked }: Place & { spec: ItemF
       client={client}
       features={[spec]}
       assignees={assignees}
-      start={{ ...itemFromText(asked.text), specId: spec.id }}
-      onMade={(item) => openSheet(itemSheet(item.key), { from: asked.editor?.isDestroyed === false ? asked.editor.view.dom : null })}
+      first={{ ...itemFromText(asked.text), specId: spec.id }}
+      onCreated={(item) => openSheet(itemSheet(item.key), { from: asked.editor?.isDestroyed === false ? asked.editor.view.dom : null })}
       onClose={() => askForWorkItem(null)}
     />
   )

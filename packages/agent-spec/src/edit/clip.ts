@@ -103,7 +103,8 @@ export function bring(files: PackageFiles, clip: Clip): { values: NewValues; pas
     const [wrong] = unreadableBecause(path, bytes)
     if (wrong) throw new EditError('bad_clip', `This step cannot be taken in: "${path.slice(0, 100)}" cannot be read. ${wrong.message}`)
     const { part, id } = partOfPath(path)!
-    if (id === undefined) throw new EditError('bad_clip', `This step cannot be taken in: "${path}" belongs to the other project.`)
+    // the head, the connections and the models, and what people of the other project wrote to each other
+    if (id === undefined || part === 'notes') throw new EditError('bad_clip', `This step cannot be taken in: "${path}" belongs to the other project.`)
     const value = valueOfFile(path, bytes)
     if (has(files, part, id)) {
       if (!same(withoutApproval(lookAt(files, path)?.value), withoutApproval(value))) pasted.different.push({ part, id })

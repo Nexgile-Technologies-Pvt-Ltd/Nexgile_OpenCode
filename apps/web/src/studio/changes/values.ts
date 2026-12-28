@@ -94,8 +94,20 @@ const fieldList = (value: Json | undefined, say: Speaker): string => {
 export const who: Phrase = (value, say) => {
   if (!has(value)) return say.t('studio.changes.value.nobody')
   const text = raw(value)
+  if (text === 'outside') return say.t('studio.changes.value.somebodyOutside')
   if (text.startsWith('role:')) return say.t('studio.changes.value.role', { name: text.slice(5) })
   return text.startsWith('person:') ? text.slice(7) : text
+}
+/** One person outside the company: the address, with the name for the greeting. */
+export const outsidePerson: Phrase = (value, say) => {
+  const { email, name } = fieldsOf(value)
+  return has(name) ? say.t('studio.changes.value.outsidePerson', { name: any(name, say), email: any(email, say) }) : any(email, say)
+}
+export const outside: Phrase = (value, say) => formatList(itemsOf(fieldsOf(value).people).map((one) => outsidePerson(one, say))) || MISSING
+/** The subject of an email in the first of its languages. */
+export const mail: Phrase = (value, say) => {
+  const texts = fieldsOf(fieldsOf(value).texts)
+  return any(fieldsOf(texts.en ?? texts.de).subject, say)
 }
 /** `action:book-refund` is "the action book-refund, which can change something". */
 export const named: Phrase = (value, say) => {
@@ -112,6 +124,11 @@ export const toolsOfTeam: Phrase = (value, say) => {
 export const helper: Phrase = (value, say) => {
   const { agent, hands_over: objects } = fieldsOf(value)
   return itemsOf(objects).length > 0 ? say.t('studio.changes.value.helperWrites', { name: raw(agent), objects: formatList(itemsOf(objects).map(raw)) }) : raw(agent)
+}
+/** A prompt of a server in the instructions of an agent, and what it gets. */
+export const prompt: Phrase = (value, say) => {
+  const { read, with: given } = fieldsOf(value)
+  return Object.keys(fieldsOf(given)).length > 0 ? say.t('studio.changes.value.promptWith', { name: raw(read), values: any(given, say) }) : raw(read)
 }
 /** Who may talk with an agent, and what one conversation may cost. */
 export const chat: Phrase = (value, say) => {
@@ -179,6 +196,7 @@ export const together: Phrase = (value, say) => money(fieldsOf(value).max_amount
 /** How the business system gets the key of an order. */
 export const keySent: Phrase = (value, say) => {
   if (value === 'none') return say.t('studio.changes.value.keyNone')
+  if (value === 'connection') return say.t('studio.changes.value.keyConnection')
   const { header, field } = fieldsOf(value)
   if (has(header)) return say.t('studio.changes.value.keyHeader', { name: raw(header) })
   return has(field) ? say.t('studio.changes.value.keyField', { name: raw(field) }) : raw(value)
@@ -197,7 +215,7 @@ export const keyParts: Phrase = (value, say) => (Array.isArray(value) && value.l
 
 export const callKind: Phrase = (value, say) => {
   const call = fieldsOf(value)
-  const kind = 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
+  const kind = 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
   return kind ? wordOf('call', kind, say) : any(value, say)
 }
 export const callPerson: Phrase = (value, say) => {

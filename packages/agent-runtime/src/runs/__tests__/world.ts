@@ -5,7 +5,7 @@
 import { SQL } from 'bun'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { agentRequests } from '../../agent-step/index.ts'
-import { type ActionGateway, type Clock, type ContentChecks, type Json, type JsonObject, type KeptEvent, type ModelClient, type Question, type RunEvent, type RunEventType } from '../../contracts/index.ts'
+import { type ActionGateway, type Clock, type ContentChecks, type ContentKind, type Json, type JsonObject, type KeptEvent, type ModelClient, type Question, type RunEvent, type RunEventType } from '../../contracts/index.ts'
 import { migrateEngine, PostgresEngine } from '../../engine/index.ts'
 import {
   cancelRun, CannotRun, checkedWorkflow, type Functions, type InterpreterServices, PROGRAM, registerInterpreter, type RunResult, type RunStart,
@@ -20,7 +20,7 @@ import { StoredAgentMemory } from '../../agent-memory/index.ts'
 import { StoredSourceAnswers } from '../../knowledge/index.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { known, MemoryGateway, ScriptedModel } from '../../testing/index.ts'
-import { StoredChatTurns } from '../../conversations/index.ts'
+import { LiveTalks, type LiveTalksOptions, StoredChatTurns } from '../../conversations/index.ts'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '../index.ts'
 
 export const KEYS: RuntimeKeys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
@@ -50,6 +50,8 @@ export interface Outside {
   functions: Functions['call']
   content: ContentChecks['check']
   reveal: ContentChecks['reveal']
+  settledTo: NonNullable<ContentChecks['settledTo']>
+  shownToPeople?: readonly ContentKind[]
 }
 
 const nothingFound: ContentChecks['check'] = async ({ value }) => ({ verdict: 'pass', value: value as never, found: [], marks: [], raisesApproval: false, gaps: [] })
@@ -67,10 +69,11 @@ export class RunsWorld {
     active: async (_area, name) => this.active.get(name) ?? null,
   }
   private readonly added = new Map<AgentPackage, Promise<string>>()
-  outside: Outside = { gateway: new MemoryGateway({}), models: new ScriptedModel([]), functions: async () => ({ kind: 'done', output: 1 }), content: nothingFound, reveal: nothingHidden }
+  outside: Outside = { gateway: new MemoryGateway({}), models: new ScriptedModel([]), functions: async () => ({ kind: 'done', output: 1 }), content: nothingFound, reveal: nothingHidden, settledTo: async () => null }
   engine!: PostgresEngine
   services!: InterpreterServices
   waits!: StoredEventWaits
+  live!: LiveTalks
   inner!: StoredInnerRuns
   approvals!: PostgresApprovals
   questions!: PostgresQuestions
@@ -113,9 +116,10 @@ export class RunsWorld {
       databaseUrl: this.t.ownerUrl, objects: store.objects, clock, beatEveryMs: 50, deadAfterMs: 1_000, lookEveryMs: 20, maxInterruptions: 1_000, onRetry: retry => recordRetry({ store, record, clock }, retry),
       ...(this.putAsideAfterMs !== undefined && { putAsideAfterMs: this.putAsideAfterMs }),
     })
-    const content: ContentChecks = { check: (...args) => this.outside.content(...args), reveal: (...args) => this.outside.reveal(...args) }
+    const content: ContentChecks = { check: (...args) => this.outside.content(...args), reveal: (...args) => this.outside.reveal(...args), settledTo: (...args) => this.outside.settledTo(...args) }
     const people = { store, record, engine, clock, content, log: { warn: () => {} } }
     this.engine = engine
+    this.live = this.newLive(content)
     this.approvals = new PostgresApprovals(people)
     this.questions = new PostgresQuestions(people)
     this.clockwork = new InboxClockwork(people, { mail: null })
@@ -135,17 +139,24 @@ export class RunsWorld {
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },
-      content, chats: new StoredChatTurns({ store, keys: KEYS, clock }),
+      content, chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
     }
     this.keeper = new StopKeeper({ store, record, engine, clock, cancel: run => cancelRun({ ...this.services, engine }, run), log: { warn: (event, details) => void this.warnings.push(`${event} ${JSON.stringify(details)}`) } })
     registerInterpreter(engine, this.services)
+    this.live.start()
     await engine.open()
   }
 
   /** The process ends in the middle of whatever it does, and another one goes on. */
   async restart(): Promise<void> {
     await this.engine.close({ graceMs: 0 })
+    await this.live.stop()
     await this.startProgram()
+  }
+
+  /** What brings the answers to the windows, in this program or in another one of the same installation. */
+  newLive(content: Pick<ContentChecks, 'reveal'>, more: Partial<LiveTalksOptions> = {}): LiveTalks {
+    return new LiveTalks({ store: this.t.store, keys: KEYS, content, databaseUrl: this.t.ownerUrl, shownToPeople: () => this.outside.shownToPeople ?? [], onProblem: (error) => void this.warnings.push(`live ${String(error)}`), ...more })
   }
 
   private async add(pkg: AgentPackage, version: string): Promise<string> {
@@ -255,6 +266,7 @@ export class RunsWorld {
 
   async drop(): Promise<void> {
     await this.engine.close()
+    await this.live.stop()
     await this.sql.close()
     await this.t.drop()
   }

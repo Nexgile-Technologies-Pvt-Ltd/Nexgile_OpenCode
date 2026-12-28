@@ -31,6 +31,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { automationPath, automationRunPath, knowledgePath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { MonthlyCostLine } from './DriftOffer'
+import { LEARNING_ENTRY } from './learning-model'
 import { actionWords, entryNeedsKnowledgeFile, entryNeedsRepository, firstRunPlan, instructionsOf, type KnowledgeFileOption, mayAdd, recommendedTriggerWords, repositoriesToAdd, TOOL_POLICY_KEYS, toolWords, updateChanges, usdWords } from './model'
 
 const TRIGGER_ICONS: Partial<Record<RecommendedAutomation['trigger']['type'], LucideIcon>> = {
@@ -232,7 +233,7 @@ function EntryCard({ entry, p, canManage: manages }: { entry: RecommendedAutomat
       {notTheirs && entry.added.length === 0 && (
         <p className="flex items-start gap-2 text-label-sm text-muted-foreground" data-recommended-admins-only="">
           <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <span>{t('specs.automations.recommended.adminsOnly')}</span>
+          <span>{entry.id === LEARNING_ENTRY ? t('specs.automations.errors.adminsOnlyLearning') : t('specs.automations.recommended.adminsOnly')}</span>
         </p>
       )}
       {canManage && needsRepository && p.repositories !== null && p.repositories.length === 0 && (

@@ -47,11 +47,11 @@ describe('the catalogue and its words', () => {
 
   test('the notices of Studio are listed only where Studio is open (#1580)', () => {
     const ofStudio = (space: Parameters<typeof typesListedFor>[1]) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, space).map(({ type }) => type).filter(type => type.startsWith('studio.'))
-    expect(ofStudio({ studio: true })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.agents.nobody'])
+    expect(ofStudio({ studio: true })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.agents.nobody'])
     // who answers for an agent is a new part of Studio, with a switch of its own (LIB-1)
-    expect(ofStudio({ studio: true, studioLib: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in'])
+    expect(ofStudio({ studio: true, studioLib: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended'])
     for (const space of [{ studio: false }, { studio: true, personal: true }, { studio: false, personal: true }]) expect(ofStudio(space)).toEqual([])
-    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { studio: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 4)
+    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { studio: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 6)
   })
 
   test('ADR 0014: a personal space is not listed the types it is never sent, and what it is listed reads right there', () => {
@@ -283,11 +283,32 @@ describe('detailOf (RPO-7.3)', () => {
     expect(said('areas_ready', { areas: 1, documents: 3, questions: 2, name: 'src/billing' })).toEqual({ key: 'web.notifications.inbox.recoveryReady', values: { count: 3, questions: 2 } })
     expect(said('budget_low', { spentUsd: 41.004, budgetUsd: 50 })).toEqual({ key: 'web.notifications.inbox.recoveryBudget', values: { spent: '$41.00', budget: '$50.00' } })
     expect(said('ended', { state: 'done', done: 4, failed: 0, documents: 2 })).toEqual({ key: 'web.notifications.inbox.recoveryEnded', values: { count: 2 } })
+    // OLD-3: a run that checked rules; the documents come first, for they wait for more
+    expect(said('ended', { state: 'done', done: 4, failed: 0, documents: 2, rules: { agree: 9, person: 3 } })).toEqual({ key: 'web.notifications.inbox.recoveryEnded', values: { count: 2 } })
+    expect(said('ended', { kind: 'check', state: 'done', done: 0, failed: 0, documents: 0, rules: { agree: 9, person: 3 } })).toEqual({ key: 'web.notifications.inbox.recoveryRules', values: { count: 3 } })
+    for (const rules of [{ agree: 9, person: 0 }, { agree: 9 }, null, 'x', undefined]) expect(said('ended', { state: 'done', done: 0, failed: 0, documents: 0, rules })).toBeNull()
     expect(said('ended', { state: 'done', done: 4, failed: 0, documents: 0 })).toBeNull()
     for (const reason of RECOVERY_PAUSES) expect(Object.hasOwn(en, said('paused', { reason })!.key)).toBe(true)
   })
 
   test('a newer server, or a payload without what it needs, shows only the title', () => {
     for (const [type, payload] of [['paused', { reason: 'constructor' }], ['paused', {}], ['budget_low', { spentUsd: '4' }], ['areas_ready', {}], ['moved', { documents: 2 }]] as const) expect(said(type, payload)).toBeNull()
+  })
+})
+
+describe('a project that is locked, or was unlocked (ORG-4)', () => {
+  test('the project, who, and which part of it', () => {
+    const lines = (type: string, more: object = {}) => linesOf({ type, payload: { projectId: 'p', name: 'Refunds', actorName: 'Eddie', part: 'project', ...more } }, { somebody: 'Somebody', locale: 'en' })
+    const said = (type: string, more: object = {}) => {
+      const { key, values } = lines(type, more).detail!
+      return (en as Record<string, string>)[key]!.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values[name]))
+    }
+    expect(lines('studio.lock.asked').subject).toBe('Refunds')
+    const all = ['studio.lock.asked', 'studio.lock.ended'].flatMap(type => ['project', 'folder', 'file'].map(part => said(type, { part })))
+    expect(new Set(all).size).toBe(6)
+    for (const one of all) expect(one).toStartWith('Eddie ')
+    expect(said('studio.lock.ended', { actorName: null })).toStartWith('Somebody ')
+    // a newer server's word: the project alone
+    expect(lines('studio.lock.asked', { part: 'line' }).detail).toBeNull()
   })
 })

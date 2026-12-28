@@ -167,7 +167,7 @@ const across: Record<string, Record<string, unknown>> = {
 /** Of a part, but not to be asked with these rows (a picture, a wireframe, the web, a skill): what they read is a table with the policy, or nothing of the project. */
 const elsewhere = ['view_knowledge_image', 'read_wireframe', 'read_skill', 'search_web', 'read_web_page']
 /** Only a turn of the chat has them: see the turn below. */
-const ofTurn = ['list_skills', 'read_chat_attachment', 'propose_work_items', 'propose_work_item_changes', 'ask_questions']
+const ofTurn = ['list_skills', 'read_chat_attachment', 'propose_work_items', 'propose_work_item_changes', 'ask_questions', 'read_what_waits']
 /** For people with a role on the whole project: somebody with a part is told that the project is not there. */
 const closed: Record<string, Record<string, unknown>> = {
   list_knowledge_folders: { project: KEY },

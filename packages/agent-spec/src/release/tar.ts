@@ -4,17 +4,14 @@
  *
  * Reading goes entry by entry. It stops at the first one that is not allowed, before its content is unpacked.
  */
-import { gzipSync, Inflate } from 'fflate'
+import { gzipSync } from 'fflate'
 import { PACKAGE_LIMITS } from '../schema/index.ts'
 import { bytesOf, compareBytes, join, sameBytes, textOf } from './bytes.ts'
+import { DamagedGzip, gunzip } from './gunzip.ts'
 
 const BLOCK = 512
 /** The longest path that a header holds. The paths of a package are shorter. */
 const LONGEST_PATH = 100
-/** How much of the archive is unpacked in one go: at most about 16 MB can come out of it. */
-const PIECE = 16 * 1024
-/** So many pieces can give nothing: data that cannot be made smaller stand in blocks of 64 KB, and the library gives such a block as a whole. */
-const SILENT_PIECES = 4
 
 export interface Entry {
   path: string
@@ -77,62 +74,16 @@ function readHeader(header: Uint8Array): { path: string; size: number } | null {
   return { path, size: Number.parseInt(size, 8) }
 }
 
-const CRC = Uint32Array.from({ length: 256 }, (_, value) => {
-  for (let bit = 0; bit < 8; bit++) value = value & 1 ? (value >>> 1) ^ 0xedb88320 : value >>> 1
-  return value
-})
-
 /** The one that `gzip` writes: no name, no comment, no time, and the same system everywhere. */
 const GZIP_HEAD = gzip(new Uint8Array(0)).slice(0, 10)
-const GZIP_TAIL = 8
 
-/**
- * The unpacked bytes, piece by piece. The next piece is made when somebody asks for it: `DecompressionStream` does not promise this, and in
- * Node.js 22 it reads the whole file at once.
- */
+/** The unpacked bytes, piece by piece. Only gzip as this program writes it: another head is refused before anything is unpacked. */
 function* unzip(archive: Uint8Array): Generator<Uint8Array> {
-  const damaged = () => new ArchiveError('This file is no archive of a package, or a part of it is missing or damaged.')
-  const end = archive.length - GZIP_TAIL
-  if (end <= GZIP_HEAD.length || !sameBytes(archive.subarray(0, GZIP_HEAD.length), GZIP_HEAD)) throw damaged()
-  const made: Uint8Array[] = []
-  const inflate = new Inflate((bytes) => made.push(bytes))
-  let sum = 0xffffffff
-  let size = 0
-  let silent = 0
-  for (let at = GZIP_HEAD.length; at < end; at += PIECE) {
-    const isLast = at + PIECE >= end
-    try {
-      inflate.push(archive.subarray(at, Math.min(at + PIECE, end)), isLast)
-    } catch {
-      throw damaged()
-    }
-    const before = size
-    for (const bytes of made.splice(0)) {
-      // four times as fast in Bun as `for (const byte of bytes)`: these are 20 million bytes at most
-      for (let index = 0; index < bytes.length; index++) sum = (sum >>> 8) ^ CRC[(sum ^ bytes[index]!) & 0xff]!
-      size += bytes.length
-      yield bytes
-    }
-    // What gives nothing for longer stands behind the end
-    silent = size === before ? silent + 1 : 0
-    if (silent > SILENT_PIECES) throw damaged()
-  }
-  const tail = new DataView(archive.buffer, archive.byteOffset + end, GZIP_TAIL)
-  if (tail.getUint32(0, true) !== (sum ^ 0xffffffff) >>> 0 || tail.getUint32(4, true) !== size || !needsAll(archive.subarray(GZIP_HEAD.length, end))) throw damaged()
-}
-
-/**
- * Whether the packed data go up to their last byte. The library passes over what stands behind their end and does not say so. But without
- * its last byte, data that need it have no end. Only for data that were unpacked before: then their size is known.
- */
-function needsAll(packed: Uint8Array): boolean {
-  const inflate = new Inflate(() => {})
-  const end = packed.length - 1
   try {
-    for (let at = 0; at < end; at += PIECE) inflate.push(packed.subarray(at, Math.min(at + PIECE, end)), at + PIECE >= end)
-    return false
-  } catch {
-    return true
+    if (!sameBytes(archive.subarray(0, GZIP_HEAD.length), GZIP_HEAD)) throw new DamagedGzip()
+    yield* gunzip(archive, GZIP_HEAD.length)
+  } catch (error) {
+    throw error instanceof DamagedGzip ? new ArchiveError('This file is no archive of a package, or a part of it is missing or damaged.') : error
   }
 }
 

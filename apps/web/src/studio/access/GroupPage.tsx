@@ -28,7 +28,7 @@ import { studioAccessPath } from '../paths'
 import { useStep } from '../release/parts'
 import { studioProblem, untilGone } from '../studio-errors'
 import { ACCESS_FLAG, accessProblem, nameOfWho, ROLE } from './access-words'
-import { Find, GroupDialog, useParts } from './AccessPage'
+import { Find, forgetGroupWords, GroupDialog, useParts } from './AccessPage'
 import { Avatar, Refused } from './parts'
 import { WhoPicker } from './WhoPicker'
 
@@ -151,7 +151,7 @@ function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient 
       )}
       {dialog === 'change' && group && (
         <GroupDialog
-          group={group} busy={busy !== null} error={refused} onClose={() => setDialog(null)}
+          group={group} of={groupId} busy={busy !== null} error={refused} onClose={() => setDialog(null)}
           onSend={({ name, description }) => void run('change', async () => {
             // only what the person changed: somebody else may have written the other one meanwhile
             const body = { ...(name !== group.name && { name }), ...(description !== group.description && { description }) }
@@ -159,6 +159,7 @@ function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient 
               await client.call('studio.groups.update', { params, body })
               await again()
             }
+            forgetGroupWords(groupId)
             setDialog(null)
           })}
         />

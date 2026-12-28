@@ -27,11 +27,11 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
 /**
  * ADR 0014: the types a personal space is never sent. `authorize()` refuses there what they report
  * (`PERSONAL_SPACE_BLOCKED_ACTIONS`: inviting a member, single sign-on, deleting the space alone), it has nobody to hand a
- * step of its setup to, no guests (SGN-2), nobody to pass things on to (SGN-9), to stand in (SGN-8), to approve a release (#1580) or to share a project of Studio with (ORG-1), and each of their sentences speaks of an organisation or of its
+ * step of its setup to, no guests (SGN-2), nobody to pass things on to (SGN-9), to stand in (SGN-8), to approve a release (#1580) or to share a project of Studio with (ORG-1), or to lock it for (ORG-4), and each of their sentences speaks of an organisation or of its
  * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
  * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.release.decided', 'studio.release.waits'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.lock.asked', 'studio.lock.ended', 'studio.release.decided', 'studio.release.waits'])
 
 /** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), and the one about agents of nobody only where the list says who answers for them (LIB-1). */
 export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean } | null | undefined): readonly T[] {
@@ -157,7 +157,11 @@ function recoveryDetail(type: string, payload: Record<string, unknown>): Notific
   if (type === 'specs.recovery_run.budget_low') return typeof spentUsd === 'number' && typeof budgetUsd === 'number' ? { key: 'web.notifications.inbox.recoveryBudget', values: { spent: formatMoney(Math.round(spentUsd * 100), 'USD'), budget: formatMoney(Math.round(budgetUsd * 100), 'USD') } } : null
   if (typeof documents !== 'number') return null
   if (type === 'specs.recovery_run.areas_ready') return { key: 'web.notifications.inbox.recoveryReady', values: { count: documents, questions: typeof questions === 'number' ? questions : 0 } }
-  return type === 'specs.recovery_run.ended' && documents > 0 ? { key: 'web.notifications.inbox.recoveryEnded', values: { count: documents } } : null
+  if (type !== 'specs.recovery_run.ended') return null
+  if (documents > 0) return { key: 'web.notifications.inbox.recoveryEnded', values: { count: documents } }
+  // OLD-3: rules for which no agent found words that the code bears out
+  const person = (payload.rules as { person?: unknown } | undefined)?.person
+  return typeof person === 'number' && person > 0 ? { key: 'web.notifications.inbox.recoveryRules', values: { count: person } } : null
 }
 
 const DEPUTY_KEYS: Readonly<Record<string, string>> = {
@@ -233,6 +237,20 @@ const STUDIO_ACCESS_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['manage', 'web.notifications.inbox.studioAccess.manage'],
 ])
 
+/** ORG-4: somebody asks that a project, or a part of it, is unlocked, or unlocked it. The project is the item's subject. */
+const STUDIO_LOCK_KEYS: ReadonlyMap<string, string> = new Map([
+  ['asked.project', 'web.notifications.inbox.studioLock.asked.project'],
+  ['asked.folder', 'web.notifications.inbox.studioLock.asked.folder'],
+  ['asked.file', 'web.notifications.inbox.studioLock.asked.file'],
+  ['ended.project', 'web.notifications.inbox.studioLock.ended.project'],
+  ['ended.folder', 'web.notifications.inbox.studioLock.ended.folder'],
+  ['ended.file', 'web.notifications.inbox.studioLock.ended.file'],
+])
+const studioLockDetail = (what: 'asked' | 'ended', payload: Record<string, unknown>, { somebody }: { somebody: string }): NotificationDetail | null => {
+  const key = STUDIO_LOCK_KEYS.get(`${what}.${String(payload.part)}`)
+  return key ? { key, values: { actorName: personName(payload.actorName, somebody) } } : null
+}
+
 /** A step of the setup that can be handed over (`SETUP_HANDOVER_STEPS`). */
 const isStep = (step: unknown): step is string => step === 'sign_in' || step === 'git' || step === 'limits'
 
@@ -271,6 +289,8 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     const key = STUDIO_ACCESS_KEYS.get(payload.may)
     return key ? { key, values: { actorName: personName(payload.actorName, somebody) } } : null
   },
+  'studio.lock.asked': (payload, words) => studioLockDetail('asked', payload, words),
+  'studio.lock.ended': (payload, words) => studioLockDetail('ended', payload, words),
   'studio.release.waits': (payload, words) => studioReleaseDetail('waits', payload, words),
   'studio.release.decided': (payload, words) => studioReleaseDetail(payload.what, payload, words),
   'studio.agents.nobody': ({ count, personName: name }, { somebody }) => typeof count === 'number' ? { key: 'web.notifications.inbox.agentsOfNobody', values: { count, name: personName(name, somebody) } } : null,

@@ -10,9 +10,11 @@ import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FINDING_KINDS, type FindingKind } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
+import { projectKeyOfPath } from '../../shell/OrgRoute'
 import { useShellSearch } from '../../shell/router'
 import { KindChip } from '../components/KindChip'
 import { useSheet } from '../components/sheet-address'
+import { DifferenceSheets } from '../differences/DifferenceSheet'
 import { showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { COMMENTS_PANEL_ID, showThreadText } from './attach'
@@ -63,6 +65,7 @@ function Bar({ ctx }: { ctx: SpecDocumentContext }) {
   const search = useShellSearch()
   useEffect(() => store.readView(search), [store, search])
   const sheet = useSheet()
+  const projectKey = projectKeyOfPath(window.location.pathname)
   return (
     <>
       {all > 0 && (
@@ -79,6 +82,7 @@ function Bar({ ctx }: { ctx: SpecDocumentContext }) {
         </div>
       )}
       {sheet?.kind === PASSAGE && <PassageSheet sheet={sheet} ctx={ctx} store={store} />}
+      {projectKey && !ctx.shared && <DifferenceSheets sheet={sheet} projectId={ctx.projectId} projectKey={projectKey} />}
     </>
   )
 }

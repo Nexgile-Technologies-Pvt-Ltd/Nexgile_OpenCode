@@ -37,12 +37,12 @@ export const isGroup = (kept: unknown): kept is Record<string, unknown> => typeo
 /** Each field with what was typed into it. */
 export const isTyped = (kept: unknown): kept is Record<string, string> => isGroup(kept) && Object.values(kept).every(isText)
 
-/** One text. The component that uses it has the same name as its `key`. */
-export function useUnsentText(place: string): [text: string, setText: (text: string) => void] {
-  const [text, setText] = useState(() => unsentOf(place, isText) ?? '')
+/** One text. The component that uses it has the same name as its `key`. `was`: what the form shows before anybody types, which is not kept. */
+export function useUnsentText(place: string, was = ''): [text: string, setText: (text: string) => void] {
+  const [text, setText] = useState(() => unsentOf(place, isText) ?? was)
   const change = useCallback((next: string) => {
-    keepUnsent(place, next === '' ? null : next)
+    keepUnsent(place, next === was ? null : next)
     setText(next)
-  }, [place])
+  }, [place, was])
   return [text, change]
 }

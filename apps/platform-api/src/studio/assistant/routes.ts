@@ -2,7 +2,6 @@
  * The routes of Studio's assistant (STU-3, `STUDIO_ASSISTANT_ROUTES`; docs/agents/assistant.md). Who may change the files of a project may
  * use it, and each person has their own chats: the chat of somebody else is 404, for an Owner too.
  */
-import { createJobQueue } from '@nexgile/db'
 import type { STUDIO_ASSISTANT_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
@@ -11,6 +10,7 @@ import { mediaType } from '../../http/middleware/content-type.ts'
 import { extractorFor, type KnowledgeExtractor } from '../../knowledge/extractor.ts'
 import { mayManageOrgAi } from '../../specs/authz.ts'
 import { CHAT_EVENT_ID } from '../../specs/agent-chat/streams.ts'
+import { studioEnv } from '../env.ts'
 import { openProject } from '../projects/service.ts'
 import { actorOf } from '../projects/routes.ts'
 import { addDocument, removeDocument, type DocumentsEnv } from './documents.ts'
@@ -42,10 +42,8 @@ export function assistantEnvOf(deps: AppDeps): AssistantEnv {
     enabled: (orgId, userId) => deps.flags.isEnabled('studio.enabled', { orgId, userId }),
   })
   const env: AssistantEnv = {
+    ...studioEnv(deps),
     db: deps.db,
-    queue: createJobQueue(deps.db),
-    audit: deps.auditSink,
-    now: deps.now,
     logger: deps.logger,
     config: deps.config.specsAgent,
     usage: deps.usage.recorder,
@@ -170,7 +168,7 @@ export function studioAssistantHandlers(deps: AppDeps): Handlers<typeof STUDIO_A
         const { tx } = orgScope(ctx)
         const actor = actorOf(ctx)
         await ownChat(tx, actor.userId, params.projectId, params.chatId)
-        return acceptDraft({ audit: deps.auditSink, now: deps.now, queue: env.queue }, tx, actor, params.projectId, params.chatId, body)
+        return acceptDraft(env, tx, actor, params.projectId, params.chatId, body)
       },
     },
     'studio.assistant.refuse': {

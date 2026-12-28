@@ -19,8 +19,11 @@ export const SCROLLS = 'min-w-0 flex-1 bg-background px-4 py-3 sm:px-8 sm:py-6 m
 const MADE_BY: Readonly<Record<StudioMadeBy, string>> = {
   person: 'studio.changes.maker.person', assistant: 'studio.changes.maker.assistant', git: 'studio.changes.maker.git', review: 'studio.changes.maker.review',
 }
-/** "Olivia Owner, by hand" */
-export const makerWords = (t: TFunction, { madeBy, author }: StudioVersion): string => t(MADE_BY[madeBy], { name: author?.name ?? t('studio.changes.maker.nobody') })
+/** "Olivia Owner, by hand", or "Olivia Owner, with the token “build-server”" */
+export const makerWords = (t: TFunction, { madeBy, author }: StudioVersion): string => {
+  const name = author?.name ?? t('studio.changes.maker.nobody')
+  return madeBy === 'person' && author?.token !== undefined ? t('studio.changes.maker.token', { name, token: author.token }) : t(MADE_BY[madeBy], { name })
+}
 /** "Olivia Owner, by hand, in version 7 on 25 December 2026, 14:05" */
 export const makerLine = (t: TFunction, version: StudioVersion): string => t('studio.changes.maker.line', { who: makerWords(t, version), version: version.version, time: formatDateTime(version.at) })
 
@@ -57,7 +60,7 @@ export function MoreButton({ reading, onMore, className = '', ...props }: Omit<B
     if (!pressed.current || !(entry instanceof HTMLElement) || !entry.isConnected) return
     const { focus } = pressed.current
     pressed.current = null
-    const inside = entry.querySelector<HTMLElement>('a, button, input, [tabindex]')
+    const inside = entry.querySelector<HTMLElement>('a, button, input, select, [tabindex]')
     if (!inside) entry.tabIndex = -1
     focus(inside ?? entry)
   }
@@ -70,7 +73,8 @@ export function MoreButton({ reading, onMore, className = '', ...props }: Omit<B
       {...props} ref={button} aria-disabled={reading} className={`aria-disabled:opacity-60 ${className}`}
       onClick={() => {
         if (reading) return
-        const last = button.current?.previousElementSibling?.lastElementChild
+        const list = button.current?.previousElementSibling
+        const last = (list instanceof HTMLTableElement ? list.tBodies[0] : list)?.lastElementChild
         pressed.current = last ? { last, focus: focusLater() } : null
         onMore()
       }}

@@ -6,13 +6,12 @@
  * removes the registrations before the module runs again.
  */
 import { createElement } from 'react'
-import { AtSign, Code, FileSymlink, GitCompare } from 'lucide-react'
+import { AtSign, Code, FileSymlink } from 'lucide-react'
 import { registerSpecDocumentAction, registerSpecSidePanel } from '../editor/registries'
 import { openLinkPicker } from './CodeLinkPicker'
 import { openMentionPicker } from './MentionPicker'
 import { FeatureDesignBar } from './FeatureDesignBar'
 import { BacklinksPanel, LinksPanel } from './LinksPanel'
-import { hasConnections, openConnections } from './connections'
 import { canInsertLinks, holdsLinks } from './links-model'
 
 if (typeof window !== 'undefined') {
@@ -24,7 +23,6 @@ if (typeof window !== 'undefined') {
       registerSpecDocumentAction({ id: `design-docs.link-code${placement === 'selection' ? '-selection' : ''}`, icon: Code, labelKey: 'specs.designDocs.picker.codeAction', placement, ...(placement === 'selection' ? { place: 'selection', isMore: true } : { place: 'slash' }), visible: canInsertLinks, run: ctx => openLinkPicker(ctx.documentId, 'code') }),
       registerSpecDocumentAction({ id: `design-docs.link-design${placement === 'selection' ? '-selection' : ''}`, icon: FileSymlink, labelKey: 'specs.designDocs.picker.designAction', placement, ...(placement === 'selection' ? { place: 'selection', isMore: true } : { place: 'slash' }), visible: canInsertLinks, run: ctx => openLinkPicker(ctx.documentId, 'design') }),
     ]),
-    registerSpecDocumentAction({ id: 'design-docs.connections', labelKey: 'specs.designDocs.connections', place: 'bar', order: 10, icon: GitCompare, part: true, visible: hasConnections, run: openConnections }),
     // DOC-4: the mention picker from the toolbar (`@` in the text opens it too)
     registerSpecDocumentAction({ id: 'design-docs.mention', icon: AtSign, labelKey: 'specs.mentions.picker.action', placement: 'toolbar', place: 'slash', part: true, visible: canInsertLinks, run: ctx => openMentionPicker(ctx.documentId) }),
   ]

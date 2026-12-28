@@ -13,6 +13,7 @@ import { randomUUID } from 'node:crypto'
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { pressStep } from './support/document-actions.ts'
 import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorArea, editorSpec, openDocument, seedDocument, storedMarkdown } from './support/spec-editor.ts'
 
@@ -175,7 +176,7 @@ test('the number and the list, the project’s switch, a source from the warning
 
   await test.step('the approval counts it and goes through', async () => {
     const bar = page.locator('[data-workflow-phase="requirements"]')
-    await bar.locator('[data-step-action="approve"]').click()
+    await pressStep(page, 'requirements', 'approve')
     const dialog = page.locator('[data-settings-dialog="approve-phase"]')
     await expect(dialog.locator('[data-approve-without-source="1"]')).toHaveText('1 requirement has no source.')
     await expectNoSeriousViolations(page)

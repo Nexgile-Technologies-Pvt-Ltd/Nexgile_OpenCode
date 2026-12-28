@@ -25,6 +25,7 @@ import type { GitEvent } from '../../modules/git/event-bus.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { MetricsRegistry } from '../../observability/metrics.ts'
 import { materializeInTx } from '../../specs/collab/materialize.ts'
+import { gitBlobSha } from '../../specs/repo-sync/git-host.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { differencesEnv, recordDifferences, registerDifferences, startDifferencePushes, type DifferencesEnv, type FoundBy, type FoundDifference } from '../differences/index.ts'
 import { DIFFERENCES_PULL_REQUEST_JOB } from '../differences/pull-request.ts'
@@ -341,6 +342,12 @@ export const failure = (res: { status: number; body: any }) => [res.status, res.
 export async function write(documentId: string, markdown: string, who = P.editor): Promise<void> {
   const out = await w.t.db.withOrg(A, (tx) => materializeInTx(tx, { audit: w.deps.auditSink } as never, { documentId, markdown, actorUserId: who.userId, maxBytes: 1_000_000 }), { userId: who.userId })
   expect(out.status).toBe('changed')
+}
+
+/** The document's file in the repository, as an export left it. */
+export async function exported(s: Scene, documentId: string, file: string, markdown: string): Promise<void> {
+  await w.t.admin`insert into spec_sync_states (org_id, document_id, repository_id, path, base_markdown, base_blob_sha, base_commit_sha)
+    values (${A}, ${documentId}, ${s.at}, ${file}, ${markdown}, ${gitBlobSha(new TextEncoder().encode(markdown))}, ${'b'.repeat(40)})`
 }
 
 /** The audit rows of a project's differences, oldest first. */

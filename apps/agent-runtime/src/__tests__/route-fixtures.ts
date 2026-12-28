@@ -7,10 +7,11 @@
  */
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
-import { activateRelease, addRunView, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listPeopleFor, markRecoveryTold, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
+import { activateRelease, addRunView, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listPeopleFor, markRecoveryTold, putAreaAccess, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
+import { inviteOutside, openedBy } from './asked-outside.ts'
 import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
 import { fileOfRun, handedIn } from './handed-in.ts'
@@ -43,6 +44,24 @@ export interface RouteFixture {
 const formOf = (fields: Record<string, string>): Blob =>
   new Blob([...Object.entries(fields).map(([name, value]) => `--made-up\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`), '--made-up--\r\n'], { type: 'multipart/form-data; boundary=made-up' })
 const BYTES = new Blob(['Dear all'], { type: 'application/octet-stream' })
+
+/** A request of a page that somebody outside has open: before the code with the link, and afterwards with the cookie. */
+async function ofLink(program: Program, deed: string, more = {}) {
+  const { path, link } = await inviteOutside(program)
+  return { path: `${path}/${deed}`, body: { ...link, ...more }, headers: { origin: program.runtime.settings.address.origin } }
+}
+async function ofPage(program: Program, deed: string, body?: unknown) {
+  const invited = await inviteOutside(program)
+  return { path: `${invited.path}${deed}`, body, headers: (await openedBy(program, invited)).headers }
+}
+async function fileOfPage(program: Program) {
+  const { path, headers } = await ofPage(program, '/files')
+  const id = path.split('/').at(-2)!
+  const added = await program.runtime.outside.desk.addFile({ areaId: 'finance', id, session: headers.cookie!.split('=')[1]! }, { field: 'letter', name: 'letter.txt', type: 'text/plain', bytes: new TextEncoder().encode('Dear all') })
+  if (added.kind !== 'taken') throw new Error(`The file was not taken: ${added.kind}`)
+  return { path: `${path}/${added.file.id}/content`, headers }
+}
+
 const at = (path: string) => async () => ({ path })
 const lastDay = ({ runtime }: Program) => new Date(runtime.clock.now().getTime() + 30 * 86_400_000).toISOString().slice(0, 10)
 const EVERY_ROLE: readonly Role[] = ['builder', 'approver', 'operator', 'auditor', 'administrator']
@@ -57,6 +76,17 @@ async function ownAccounts({ runtime: { store, clock } }: Program, more: { conne
   await store.inArea('finance', async (tx) => {
     await putConnection(tx, { name, kind: 'http', settings: { url: 'https://desk.example.com', sign_in: { person } }, by: 'test', at })
     if (more.connectedBy) for (const { id } of await listPeopleFor(tx, { roles: more.connectedBy, people: [] })) await putPersonAccess(tx, { connection: name, personId: id, sealed: { ciphertext: new Uint8Array(40), keyId: 'key-1' }, at })
+  })
+  return name
+}
+
+/** A ready connection on which an administrator agrees for the whole area. */
+async function areaAccount({ runtime: { store, clock } }: Program, { isConnected = false } = {}): Promise<string> {
+  const name = `to-dos-${crypto.randomUUID()}`
+  const at = clock.now()
+  await store.inArea('finance', async (tx) => {
+    await putConnection(tx, { name, kind: 'app', settings: { app: 'todoist', sign_in: { area: { client_id: 'agents' } } }, by: 'test', at })
+    if (isConnected) await putAreaAccess(tx, { connection: name, agreedBy: 'mia', sealed: { ciphertext: new Uint8Array(40), keyId: 'key-1' }, at })
   })
   return name
 }
@@ -232,11 +262,14 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'connections.test': { who: ['operator', 'administrator'], status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/test` }) },
   'connections.put_secret': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret`, body: { value: 'made-up' } }) },
   'connections.remove_secret': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret` }) },
+  'connections.connect': { who: ['administrator'], keys: false, status: 303, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await areaAccount(program)}/connect` }) },
+  'connections.take_back_account': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await areaAccount(program, { isConnected: true })}/account` }) },
   'my_connections.list': { who: 'any_role', keys: false, status: 200, request: async (program) => (await ownAccounts(program), { path: '/api/v1/areas/finance/my-connections' }) },
   'my_connections.connect': { who: 'any_role', keys: false, status: 303, request: async (program) => ({ path: `/api/v1/areas/finance/my-connections/${await ownAccounts(program)}/connect` }) },
   'my_connections.take_back': { who: 'any_role', keys: false, status: 204, request: async (program, roles) => ({ path: `/api/v1/areas/finance/my-connections/${await ownAccounts(program, { connectedBy: roles })}` }) },
   // it says so to everybody: the address names no connection. `person-access.integration.ts` goes the whole way
   'my_connections.page': { who: 'anyone', status: 400, request: at('/connect') },
+  'oauth_client.document': { who: 'anyone', status: 200, request: at('/connect/client.json') },
   // a page that says so: this browser has not begun it
   'my_connections.complete': { who: 'anyone', status: 400, request: at('/connect/callback?state=x&code=x') },
   // nobody has signed this event
@@ -283,6 +316,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   },
   // An address of an area that nobody here has a key for. Who may send to one that is there: events.integration.ts
   'events.take': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/events/nowhere.orders.returns.shop', body: { order: 'A-1' } }) },
+  // the same for the address of a connection: app-starts.integration.ts
+  'events.take_of_connection': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/connection-events/nowhere.to-dos', body: { event_name: 'item:completed' } }) },
   'conversations.agents': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/chat-agents') },
   // which roles talk with an agent stands in its file
   'conversations.begin': { who: 'any_role', keys: false, onlyFor: ['operator'], status: 201, request: async (program) => (await talksFor(program), { path: '/api/v1/areas/finance/conversations', body: { package: 'helpdesk', agent: 'refunds', text: 'Is INV-1 paid?' } }) },
@@ -293,6 +328,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'conversations.end': { who: 'own', status: 204, request: ownTalk('/end') },
   'conversations.messages': { who: 'own', status: 200, request: ownTalk('/messages?limit=5') },
   'conversations.send': { who: 'own', onlyFor: ['operator'], status: 201, request: ownTalk('/messages', { text: 'And INV-2?' }) },
+  // as a list it ends by itself; how it stays open is tested in conversations-live.integration.ts
+  'conversations.events': { who: 'own', status: 200, request: ownTalk('/events?as=list') },
+  'conversations.stop': { who: 'own', status: 200, request: ownTalk('/stop', {}) },
   'conversations.again': { who: 'own', onlyFor: ['operator'], status: 200, request: ownTalk('/again') },
   'conversations.export': { who: 'own', status: 200, request: ownTalk('/export?format=markdown&language=de') },
   'conversations.all': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/all-conversations?limit=2') },
@@ -426,6 +464,19 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'questions.get': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}` }) },
   'questions.answer': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}/answer`, body: { answer: { address: 'new' } } }) },
   'questions.add_file': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}/files?field=letter&name=letter.txt&type=text/plain`, body: new Blob(['Dear all'], { type: 'application/octet-stream' }) }) },
+  'outside_page.look': { who: 'anyone', status: 200, request: async (program) => ofLink(program, 'look') },
+  'outside_page.code': { who: 'anyone', status: 200, request: async (program) => ofLink(program, 'code') },
+  'outside_page.open': { who: 'anyone', status: 200, request: async (program) => ofLink(program, 'open', { code: '000000' }) },
+  'outside_page.get': { who: 'anyone', status: 200, request: async (program) => ofPage(program, '') },
+  'outside_page.answer': { who: 'anyone', status: 200, request: async (program) => ofPage(program, '/answer', { form: { address: 'new' } }) },
+  'outside_page.add_file': { who: 'anyone', status: 200, request: async (program) => ofPage(program, '/files?field=letter&name=letter.txt', BYTES) },
+  'outside_page.file': { who: 'anyone', status: 200, request: fileOfPage },
+  'outside_rules.get': { who: ['administrator', 'operator', 'builder', 'auditor'], status: 200, request: at('/api/v1/areas/finance/outside') },
+  'outside_rules.allow_domain': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `/api/v1/areas/finance/outside/domains/${crypto.randomUUID()}.test`, body: { packages: null, seen: null, reason: 'Customers answer.' } }) },
+  'outside_rules.forbid_domain': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/outside/domains/other.test/forbid', body: { reason: 'No customers there any more.' } }) },
+  'outside_rules.allow_kinds': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/outside/kinds', body: { kinds: ['amount'], seen: null, reason: 'They know the price.' } }) },
+  'outside_people.renew': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/people/${(await inviteOutside(program)).id}/renew`, body: { link: 1 } }) },
+  'outside_people.take_back': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/people/${(await inviteOutside(program)).id}/take-back`, body: { link: 1 } }) },
   // others may hand in a file too when a start is open to a role of theirs, and whoever is asked something that names a file sees it: files.integration.ts, given-file.integration.ts
   'files.begin': { who: 'any_role', status: 201, onlyFor: ['operator', 'builder'], saysNo: true, request: async () => ({ path: '/api/v1/areas/finance/files?name=letter.txt', body: BYTES }) },
   'files.go_on': { who: 'any_role', status: 200, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller, null)).id}?from=0`, body: BYTES }) },

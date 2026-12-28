@@ -1,10 +1,11 @@
 /** What people do with conversations (CHT-1), and what they get. docs/agents/conversations.md is the page. */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { AnswerSource } from '../agent-step/index.ts'
-import type { Clock, ContentChecks, Decimal, ToolRef } from '../contracts/index.ts'
+import type { Clock, ContentChecks, ContentKind, Decimal, ToolRef } from '../contracts/index.ts'
 import type { CancelRequest, RunStart } from '../interpreter/index.ts'
 import type { ForgettingEngine, RuntimeKeys } from '../record/index.ts'
 import type { AreaActor, ConversationRow, Store, TurnApproval, TurnTool } from '../store/index.ts'
+import type { HeadersOfStart } from '../triggers/passed-on.ts'
 import type { FilesOfPeople } from './handed.ts'
 import type { SaidFile } from './texts.ts'
 
@@ -28,6 +29,8 @@ export type TalkRefusal =
   | 'empty'
   | 'too_long'
   | 'content_refused'
+  /** A header that a connection of the area passes on (`pass_on`) cannot go through, or holds what the area hides. */
+  | 'header_wrong'
   /** A file cannot come with this message. `fields` says which one, and why. */
   | 'files_wrong'
   /** The program that looks for viruses is away, or not done yet. */
@@ -63,6 +66,8 @@ export interface TalkRequest {
   text: string
   /** The numbers of files that this person has handed in, at most 10. */
   files?: readonly string[]
+  /** Of the request. Only those are read that `ConversationsOptions.passesOn` names, and they go with the calls of this one answer. */
+  headers?: HeadersOfStart
   /** The name that the sender gives to this message. The same name again is the same message, however often it comes. */
   key?: string
   /**
@@ -182,6 +187,8 @@ export interface MessagesView {
   /** There are earlier ones, and later ones. */
   hasEarlier: boolean
   hasLater: boolean
+  /** The number of the last event that these messages know of: a stream that goes on behind it leaves no hole. */
+  events: number
 }
 
 /** By the numbers of the messages of the person: with those after one, with those before one, or with the newest. */
@@ -192,6 +199,8 @@ export interface AreaOfTalks {
   releaseDays: number
   /** For so many days the area keeps the records of its runs, and with them what was said in them. Null: for ever. */
   recordDays: number | null
+  /** The kinds of hidden values that it shows to people. */
+  shownToPeople: readonly ContentKind[]
 }
 
 export interface ConversationsOptions {
@@ -203,6 +212,8 @@ export interface ConversationsOptions {
   /** Without it, no message brings a file. */
   files?: FilesOfPeople
   settingsOf(areaId: string): AreaOfTalks
+  /** The headers that the connections of an area pass on from a message (`pass_on`). Left out: none. */
+  passesOn?(areaId: string): readonly string[]
   /** Gets a run whose rows are written and that may begin now. */
   onReady(start: RunStart): void
   /** A message waits in the line. */

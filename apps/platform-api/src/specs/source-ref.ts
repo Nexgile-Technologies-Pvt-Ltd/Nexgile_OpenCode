@@ -12,7 +12,7 @@ export interface WordWritten {
   key: string
 }
 
-/** The badge details of a source, as stored: null for what a person wrote here. */
+/** The badge details of a source, as stored: null for what a person wrote here by themselves. */
 export function sourceRefOf(actor: { source: SpecsSource; sourceDetails?: SuggestionSourceRef; word?: WordWritten }): SuggestionSourceRef | null {
   const out: Record<string, string | true> = {}
   for (const [k, v] of Object.entries(actor.source === 'person' ? {} : (actor.sourceDetails ?? {}))) {
@@ -21,6 +21,8 @@ export function sourceRefOf(actor: { source: SpecsSource; sourceDetails?: Sugges
   }
   // paths as they are: the next push compares them with the repository's files
   if (actor.source !== 'person' && actor.sourceDetails?.movedPaths?.length) Object.assign(out, { movedPaths: actor.sourceDetails.movedPaths })
+  // RVW-4: which side of a finding was taken is also said of one that a person wrote
+  if (actor.sourceDetails?.offer) out.offer = actor.sourceDetails.offer
   const { word } = actor
   if (word) Object.assign(out, { wordKey: word.key, wordAuthor: word.author.slice(0, 200) }, word.at === null ? {} : { wordAt: word.at })
   return Object.keys(out).length > 0 ? (out as SuggestionSourceRef) : null

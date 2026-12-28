@@ -1,6 +1,7 @@
 /** The business map in code: objects, links, reads, rules and actions (`ontology/` of a package). */
 import { dataOf, objectOf, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type EntryFields, type Money, type Ref, type Role, type Sha256 } from './entry.ts'
+import { askingOf, type MailSpec, type OutsideSpec } from './asks.ts'
 import { conditionText, describing, expressionText, passedOn, root, runRoot, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 
 const ENTRY_FIELDS = ['title', 'description', 'state', 'source', 'owner', 'valid', 'approved'] as const
@@ -22,12 +23,15 @@ export const MAP_FIELDS = {
   sumLimit: ['sumOf', 'max', 'per', 'for'],
   countLimit: ['countOf', 'max', 'per', 'for'],
   noLimit: ['max', 'reason'],
-  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'own', 'together'],
+  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'own', 'together', 'mail', 'outside'],
   noApproval: ['when', 'reason'],
   together: ['maxAmount', 'reason'],
   httpCall: ['method', 'path', 'query', 'headers', 'body', 'isError'],
   toolCall: ['tool', 'digest'],
+  resourceCall: ['resource'],
+  promptCall: ['prompt', 'digest', 'values'],
   functionCall: ['function', 'version'],
+  appCall: ['action', 'version', 'values', 'limit'],
   tableCall: ['table', 'columns', 'where', 'person', 'order', 'limit', 'behind'],
   condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
@@ -151,11 +155,35 @@ interface ToolCall {
   /** The digest of the name, the description and both schemas of the tool. */
   digest: Sha256
 }
+interface ResourceCall {
+  /** The address of one text of the MCP server. A field of the input stands in braces: "invoices://{invoiceId}". */
+  resource: string
+}
+interface PromptCall {
+  /** The name of one prompt of the MCP server. */
+  prompt: string
+  /** The digest of the prompt: its description, its values and its text. */
+  digest: Sha256
+  /** For each value of the prompt a fixed text, which the server gets, or a field of the input, which it never sees. Without it, each field of the input. */
+  values?: { readonly [name: string]: string | AnyExpr }
+}
 interface FunctionCall {
   /** The name of the function in the action worker. */
   function: string
   /** The version of the function, in quotes. */
   version: string
+}
+interface AppCall {
+  /** The name of an action of the ready system: "make-task". The catalogue says which actions a system has. */
+  action: string
+  /** The version of this action, in quotes. */
+  version: string
+  /** What the system gets that no field of the input gives by its name: a fixed value, or a field of the input. */
+  values?: { readonly [field: string]: Sent }
+}
+interface AppReadCall extends AppCall {
+  /** The most entries, when the action answers a list. */
+  limit?: number
 }
 interface TableCall {
   /** The table or view, with its schema if there is one: "finance.invoices". */
@@ -210,11 +238,14 @@ interface RecordCall {
   values: { readonly [column: string]: Sent }
 }
 
-export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST'> | ToolCall | TableCall | QueryCall | SearchCall | FactsCall | FunctionCall
-export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | RecordCall | FunctionCall
+export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST'> | ToolCall | ResourceCall | PromptCall | TableCall | QueryCall | SearchCall | FactsCall | FunctionCall | AppReadCall
+export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | RecordCall | FunctionCall | AppCall
 
 /** The call as it is, or a function that gets the input and gives the call, so that fields of the input can be sent. */
 type CallOf<Call, I extends Shape> = Call | ((values: { input: ObjectExpr<I>; output: UnknownExpr }) => Call)
+
+const textsOf = (values: object, where: string): Record<string, string> =>
+  Object.fromEntries(Object.entries(values).map(([name, value]) => [name, templateText(typeof value === 'number' || typeof value === 'boolean' ? String(value) : value, `${where}.${name}`)]))
 
 function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'action'): Record<string, unknown> {
   const call = typeof given === 'function' ? describing(() => (given as (values: object) => unknown)({ input: root('input', input, `the input of ${of}`), output: root('output', undefined, `the answer to ${of}`) }), touch) : given
@@ -222,11 +253,20 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
   const sent = (value: unknown, where: string) => (value === undefined ? undefined : passedOn(value, where))
   if ('method' in call) {
     only(call, 'A call with "method"', MAP_FIELDS.httpCall)
-    const query = call.query === undefined ? undefined : Object.fromEntries(Object.entries(call.query as object).map(([name, value]) => [name, templateText(typeof value === 'number' || typeof value === 'boolean' ? String(value) : value, `call.query.${name}`)]))
+    const query = call.query === undefined ? undefined : textsOf(call.query as object, 'call.query')
     return said({ method: call.method, path: call.path, query, headers: call.headers, body: sent(call.body, 'call.body'), is_error: call.isError === undefined ? undefined : conditionText(call.isError, 'call.isError') })
   }
   if ('tool' in call) return only(call, 'A call with "tool"', MAP_FIELDS.toolCall) ?? { tool: call.tool, digest: call.digest }
+  if ('resource' in call) return only(call, 'A call with "resource"', MAP_FIELDS.resourceCall) ?? { resource: call.resource }
+  if ('prompt' in call) {
+    only(call, 'A call with "prompt"', MAP_FIELDS.promptCall)
+    return said({ prompt: call.prompt, digest: call.digest, values: call.values === undefined ? undefined : textsOf(call.values as object, 'call.values') })
+  }
   if ('function' in call) return only(call, 'A call with "function"', MAP_FIELDS.functionCall) ?? { function: call.function, version: call.version }
+  if ('action' in call) {
+    only(call, 'A call with "action"', MAP_FIELDS.appCall)
+    return said({ action: call.action, version: call.version, values: sent(call.values, 'call.values'), limit: call.limit })
+  }
   if ('change' in call || 'values' in call) {
     only(call, 'A call that changes a record', MAP_FIELDS.recordCall)
     return said({ table: call.table, change: call.change, record: call.record === undefined ? undefined : templateText(call.record, 'call.record'), values: sent(call.values, 'call.values') })
@@ -453,6 +493,10 @@ export interface NeededApproval<I extends Shape> {
   own?: { reason: string }
   /** Several equal ones up to this amount may be decided together. */
   together?: { maxAmount: Money; reason: string }
+  /** The email that says it waits, in your own words. Without it, the email says only that something waits, and where. */
+  mail?: MailSpec | ((values: { input: ObjectExpr<I>; run: RunExpr }) => MailSpec)
+  /** People outside the company who may answer, without an account. They need "mail". An action with the effect "final" needs a yes from inside too. */
+  outside?: OutsideSpec | ((values: { input: ObjectExpr<I>; run: RunExpr }) => OutsideSpec)
 }
 export interface NoApproval {
   when: 'never'
@@ -475,8 +519,11 @@ interface ActionBase<I extends Shape, O extends Shape, RI extends Shape, RO exte
   output?: Described<O>
   /** What makes this order the same as another one. The same key is done only once. */
   key: readonly string[] | ((values: { input: ObjectExpr<I>; run: RunExpr }) => readonly KeyPart[])
-  /** How the system gets the key, so that it can tell a repeat from a new order. With "none" nothing is repeated by the program. */
-  keySentAs: 'none' | { header: string } | { field: string }
+  /**
+   * How the system gets the key, so that it can tell a repeat from a new order. With "none" nothing is repeated by the program. For a ready
+   * connection write "connection": the catalogue knows how the system takes a key, and whether it does.
+   */
+  keySentAs: 'none' | 'connection' | { header: string } | { field: string }
   /** How the program sees afterwards that the action has happened. */
   check: {
     /** The read that looks at the result. */
@@ -609,6 +656,7 @@ function approvalOf(approval: unknown, known: () => object): unknown {
     give_up: approval.giveUp,
     own: approval.own,
     together: together && said({ max_amount: together.maxAmount && { ...together.maxAmount }, reason: together.reason }),
+    ...askingOf(approval, false, known),
   })
 }
 

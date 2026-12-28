@@ -6,12 +6,14 @@
  * - Restart: what has arrived stays. A look that nobody ended is done again 30 seconds later.
  * - Loss of the line: the bytes that came through stay, and the sender goes on behind them.
  */
+import { mediaTypeOf, type TestFile } from '@nexgile/agent-spec/schema'
 import { AtOnce } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent, type RuntimeKeys } from '../record/index.ts'
 import {
-  addFile, addFilePart, addTrouble, type AreaActor, type AreaTx, dropFile, dropOldFiles, endFile, endLook, type FileFound, type FileGiver, type FileRow, getFile, getFiles, keepLook, letGoOfLook, settleTroubles, type Store, takeLook,
+  addFile, addFilePart, addTrouble, type AreaActor, type AreaTx, dropFile, dropOldFiles, endFile, endLook, type FileFound, type FileGiver, type FileRow, getFile, getFiles, keepLook, letGoOfLook, settleTroubles, type Store, takeLook, type ToldFile,
 } from '../store/index.ts'
+import { sha256 } from '../store/objects.ts'
 import { folderOfFile, forgetGoneFiles, forgetOne } from './gone.ts'
 import { FILE_ID, type FilePlace } from './in-input.ts'
 import { lookInto } from './look.ts'
@@ -64,6 +66,7 @@ export interface NewComer {
   digest?: string
 }
 
+const newNumber = (): string => `file-${Bun.randomUUIDv7()}`
 const LEASE_MS = 30_000
 const AGAIN_MS = 10_000
 /** Looks at the same moment. Each has two parts of a file in the memory, and what the program for viruses takes at once. */
@@ -80,16 +83,32 @@ export class Files {
   }
 
   /** Makes room for a file. Its bytes come with `receive`. */
-  async begin({ areaId, by, name: given, type, size, digest }: NewComer): Promise<{ kind: 'begun'; file: FileRow } | FileRefused> {
+  begin(file: NewComer): Promise<{ kind: 'begun'; file: FileRow } | FileRefused> {
+    return this.make(file, null)
+  }
+
+  /** A file that somebody made up for a try or a test, which is only its text. It is ready at once: there is nothing to look into. `number`: a test names it already. */
+  async tell(areaId: string, by: FileGiver, made: TestFile, number?: string): Promise<{ kind: 'ready'; file: FileRow } | FileRefused> {
+    const { bytes, told } = bytesTold(made)
+    const begun = await this.make({ areaId, by, name: made.name, type: mediaTypeOf(made.name), size: bytes.length }, told, number)
+    if (begun.kind === 'refused') return begun
+    const { id, type } = begun.file
+    const received = await this.receive({ areaId, id, by, from: 0, bytes: once(bytes) })
+    if (received.kind === 'refused') return received
+    const { store, clock } = this.options
+    const file = await store.inArea(areaId, (tx) => endLook(tx, id, { state: 'ready', digest: sha256(bytes), type, hasPassword: false, lookedBy: null, at: clock.now() }), 'files.tell')
+    return file ? { kind: 'ready', file } : UNKNOWN
+  }
+
+  private async make({ areaId, by, name: given, type, size, digest }: NewComer, told: ToldFile | null, id = newNumber()): Promise<{ kind: 'begun'; file: FileRow } | FileRefused> {
     const { store, keys, clock } = this.options
     if (size === 0) return refused('file_empty', 'This file is empty. Choose the file again.')
     if (size > MOST_OF_A_FILE) return refused('file_too_large', `This file is larger than ${MOST_OF_A_FILE / 1024 / 1024} MB, and nothing takes such a file here.`)
     const name = fileName(given)
     if (name === null) return refused('file_name', 'This file has no name that can be saved. Rename it, and choose it again.')
-    const id = `file-${Bun.randomUUIDv7()}`
     const at = clock.now()
     const file = await store.inArea(areaId, async (tx) => {
-      const row = { id, name, type: safeType(type), size, digest: digest ?? null, givenBy: by, addedAt: at, dataKey: newFileKey(keys, areaId, id), until: this.until(areaId, at) }
+      const row = { id, name, type: safeType(type), size, digest: digest ?? null, told, givenBy: by, addedAt: at, dataKey: newFileKey(keys, areaId, id), until: this.until(areaId, at) }
       return (await addFile(tx, row, MOST_UNUSED)) ? getFile(tx, id) : null
     }, 'files.begin')
     return file ? { kind: 'begun', file } : refused('too_many_files', `You have ${MOST_UNUSED.files} files here, or ${MOST_UNUSED.bytes / 1024 / 1024 / 1024} GB, that no run has begun with. Start the runs, or delete some of the files.`)
@@ -302,6 +321,13 @@ const isVirus = (found: FileFound): found is Virus => found.state === 'refused' 
 async function tellOfVirus(tx: AreaTx, clock: Pick<Clock, 'now'>, { id, by, scanner }: { id: string; by: FileGiver; scanner: string }, { digest, finding, lookedBy }: Virus): Promise<void> {
   await addTrouble(tx, { code: 'files.virus', about: { file: id }, message: `${scanner} found "${finding}" in a file that somebody handed in. No agent has seen it, and nobody can open it.`, at: clock.now() })
   await addAreaEvent(tx, clock, { type: 'file.refused', v: 1, actor: actorOf(by), details: { file: id, why: 'virus', digest, found: finding, lookedBy } })
+}
+
+/** What the area keeps of a file that somebody made up. An empty file is none, so one in which nobody can read anything has a sentence that says so. */
+export const bytesTold = ({ text }: TestFile): { bytes: Uint8Array; told: ToldFile } =>
+  text === undefined ? { bytes: new TextEncoder().encode('Somebody made this file up. Nobody can read a text in it.'), told: 'nothing' } : { bytes: new TextEncoder().encode(text), told: 'text' }
+async function* once(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
+  yield bytes
 }
 
 const refused = (reason: FileProblem, message: string, received?: number): FileRefused => ({ kind: 'refused', reason, message, ...(received !== undefined && { received }) })

@@ -17,6 +17,7 @@ import {
   type ConnectionMeaning,
   type ConnectionNode,
   type ConnectionPlace,
+  type ConnectionWords,
   type Connections,
   type OpenConnectionNode,
   type ProofState,
@@ -29,7 +30,7 @@ import { commentWords, opensSource, type OpenNames, type SourceRow } from '../re
 import { codeLinesUrl } from '../rule-evidence/rows.ts'
 import { wordingKey } from '../rule-certainty.ts'
 import type { DocumentDetails, LastResult, ProofRow } from './details.ts'
-import type { LinkRow } from './links.ts'
+import { passageOf, type LinkRow } from './links.ts'
 import { proofOf, testProof, weakestProof } from './proof.ts'
 import { idOf, kindOf, numbersOf, placeOf } from './refs.ts'
 import type { Walk } from './reader.ts'
@@ -168,6 +169,12 @@ function sourceNode(walk: Walk, ref: string, x: NonNullable<LinkRow['x']>, quote
   }
 }
 
+/** A sentence of a knowledge file; of a recorded meeting without the name and the time that stand before it in the text. */
+function wordsOf(walk: Walk, passage: string, quote: string): ConnectionWords {
+  const said = walk.details.spoken.get(passage)
+  return { passage, quote: cut(said?.words ?? quote, 1000), ...(said && { speaker: said.speaker, second: said.second }) }
+}
+
 /** Every thing that was found and is still there, in the order of an answer, and the links between them. */
 export function thingsOf(walk: Walk): { things: Map<string, Thing>; edges: ConnectionEdge[] } {
   const { details, project } = walk
@@ -225,8 +232,11 @@ export function thingsOf(walk: Walk): { things: Map<string, Thing>; edges: Conne
       case 'knowledge': {
         const file = walk.files.get(id)
         if (!file) return null
-        const headings = new Set((rowsTo.get(ref) ?? []).flatMap((r) => field(r.x, 'heading') ?? []))
-        return { ref, kind, key: null, title: cut(file.name, TITLE_CHARS), state: 'here', fact: headings.size === 1 ? { code: 'heading', text: cut([...headings][0]!, 300) } : null, place: {} }
+        const rows = rowsTo.get(ref) ?? []
+        const headings = new Set(rows.flatMap((r) => field(r.x, 'heading') ?? []))
+        const seconds = new Set(rows.flatMap((r) => walk.details.spoken.get(passageOf(r) ?? '')?.second ?? []))
+        const fact: ConnectionFact | null = seconds.size === 1 ? { code: 'minute', second: [...seconds][0]! } : headings.size === 1 ? { code: 'heading', text: cut([...headings][0]!, 300) } : null
+        return { ref, kind, key: null, title: cut(file.name, TITLE_CHARS), state: walk.details.withdrawn.has(id) ? 'withdrawn' : 'here', fact, place: {} }
       }
       case 'work_item': {
         const i = details.items.get(id)
@@ -307,7 +317,10 @@ export function thingsOf(walk: Walk): { things: Map<string, Thing>; edges: Conne
     const known = edges.get(key) ?? edge
     edges.set(key, known)
     if (place !== null && !known.places?.includes(place) && (known.places?.length ?? 0) < CONNECTION_PLACES_MAX) known.places = [...(known.places ?? []), cut(place, 200)]
-    if (r.q !== null && !hidden && known.quote === undefined) known.quote = cut(r.q, 1000)
+    if (r.q === null || hidden) continue
+    known.quote ??= cut(r.q, 1000)
+    const passage = passageOf(r)
+    if (passage !== null && !known.words?.some((w) => w.passage === passage) && (known.words?.length ?? 0) < CONNECTION_PLACES_MAX) known.words = [...(known.words ?? []), wordsOf(walk, passage, r.q)]
   }
 
   // the work on a design that was found beside it: both belong to the same spec
@@ -318,7 +331,11 @@ export function thingsOf(walk: Walk): { things: Map<string, Thing>; edges: Conne
     const key = JSON.stringify([design, x.id, 'built_by'])
     if (!edges.has(key)) edges.set(key, { from: design, to: x.id, meaning: 'built_by' })
   }
-  for (const e of edges.values()) e.places?.sort(compareAnchorIds)
+  for (const e of edges.values()) {
+    e.places?.sort(compareAnchorIds)
+    e.words?.sort((a, b) => (a.second ?? 0) - (b.second ?? 0))
+    if (e.words) e.quote = e.words[0]!.quote
+  }
   return { things: new Map([...things].sort(([, a], [, b]) => compareThings(a, b))), edges: [...edges.values()] }
 }
 

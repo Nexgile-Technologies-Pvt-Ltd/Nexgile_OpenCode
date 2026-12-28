@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { startFakeApps, type FakeApps } from '../../fake-apps.ts'
 import { googleOf, refusal } from './google-help.ts'
-import { ask, startApp, type TestApp } from './help.ts'
+import { ask, notRefused, startApp, type Got, type TestApp, type Wrong } from './help.ts'
 
 let apps: FakeApps
 let app: TestApp
@@ -490,5 +490,158 @@ describe('rights and limits', () => {
     expect((await get(`files/${x}`)).status).toBe(200)
     for (let i = 0; i < 2; i++) expect(await refusal(share(x, { type: 'anyone', role: 'reader' }))).toEqual([403, 'sharingRateLimitExceeded'])
     expect((await share(x, { type: 'anyone', role: 'reader' })).status).toBe(200)
+  })
+})
+
+describe('what is wrong in a call', () => {
+  const text = (body: string, type = 'text/plain') => ({ body: Buffer.from(body), headers: { 'content-type': type } })
+  const row = (what: string, body: Record<string, unknown>, says: string, query = '', status = 400): Wrong => [what, () => make({ name: 'x', ...body }, query), status, says]
+
+  it('is named for a file', async () => {
+    const id = await file({ name: 'a.txt', text: 'a' })
+    const doc = await file({ name: 'Offer', type: 'document', text: 'Dear customer' })
+    const link = (await make({ name: 'Link', mimeType: SHORTCUT, shortcutDetails: { targetId: id } })).body.id
+    const root = (await get('files/root?fields=id')).body.id
+    const folder = (await make({ name: 'F', mimeType: FOLDER })).body.id
+    const other = (await make({ name: 'G', mimeType: FOLDER })).body.id
+    const media = (file: string) => () => call(mia, 'PATCH', `${UPLOAD}/${file}?uploadType=media`, text('x').body, text('x').headers)
+    expect(await notRefused([
+      row('a name that is a number', { name: 7 }, 'file.name'),
+      row('a flag that is a text', { starred: 'yes' }, 'file.starred'),
+      row('marks that are a text', { appProperties: 'run' }, 'file.appProperties'),
+      row('a mark that is a number', { appProperties: { run: 1 } }, 'TYPE_STRING'),
+      row('a time that is none', { modifiedTime: 'yesterday' }, 'TYPE_DATETIME'),
+      row('a folder that is a text', { parents: folder }, 'file.parents'),
+      row('two folders', { parents: [folder, other] }, 'teamDrivesParentLimit', '', 403),
+      row('a number that is a number', { id: 7 }, 'file.id'),
+      row('a form', { mimeType: 'application/vnd.google-apps.form' }, 'does not make'),
+      row('a shortcut to a shortcut', { mimeType: SHORTCUT, shortcutDetails: { targetId: link } }, 'shortcutTargetInvalid'),
+      ['a document out of a picture', () => upload({ name: 'x', mimeType: 'application/vnd.google-apps.document' }, 'x', 'image/png'), 400, 'conversionUnsupportedConversionPath'],
+      ['a folder with bytes', () => upload({ name: 'x', mimeType: FOLDER }, 'x', 'text/plain'), 400, 'has no content'],
+      ['a change of the whole Drive', () => change(root, { name: 'x' }), 403, 'insufficientFilePermissions'],
+      ['bytes into a folder', media(folder), 400, 'has no content'],
+      ['a document that becomes a sheet', () => call(mia, 'POST', `${V3}/files/${doc}/copy`, { mimeType: 'application/vnd.google-apps.spreadsheet' }), 400, 'conversionUnsupportedConversionPath'],
+    ])).toEqual([])
+  })
+
+  it('is named for an export', async () => {
+    const adam = await asPerson('adam', 'drive')
+    const id = await file({ name: 'a.txt', text: 'a' })
+    const doc = await file({ name: 'Offer', type: 'document', text: 'Dear customer' })
+    const large = await file({ name: 'Large', type: 'spreadsheet', text: Array.from({ length: 280 }, () => 'x'.repeat(40_000)).join('\n') })
+    await share(doc, { type: 'user', role: 'reader', emailAddress: 'admin@acme.test' })
+    await change(doc, { copyRequiresWriterPermission: true })
+    const out = (file: string, type: string, access = mia) => () => get(`files/${file}/export${type && `?mimeType=${encodeURIComponent(type)}`}`, access)
+    expect(await notRefused([
+      ['without a type', out(doc, ''), 400, 'Required parameter: mimeType'],
+      ['of a file with bytes', out(id, 'text/plain'), 403, 'fileNotExportable'],
+      ['by somebody who may only look', out(doc, 'text/plain', adam), 403, 'cannotExportFile'],
+      ['into a type that is not there', out(doc, 'image/gif'), 400, 'conversion is not supported'],
+      ['of more than 10 MB', out(large, 'text/csv'), 403, 'exportSizeLimitExceeded'],
+    ])).toEqual([])
+  })
+
+  it('is named for a list, a search and the changes', async () => {
+    const drive = (await order('shared_drive', { name: 'Team', by: 'adam', members: { mia: 'reader' } })).id
+    const token = (await get('changes/startPageToken')).body.startPageToken
+    const row = (what: string, path: string, says: string, status = 400): Wrong => [what, () => get(path), status, says]
+    const search = (what: string, q: string) => row(what, `files?q=${encodeURIComponent(q)}`, '"location":"q"')
+    expect(await notRefused([
+      row('a flag that is none', 'files?includeItemsFromAllDrives=yes', 'includeItemsFromAllDrives'),
+      row('files of nowhere', 'files?corpora=world', 'corpora'),
+      row('another space', 'files?spaces=photos', 'spaces'),
+      row('a drive without its corpora', `files?driveId=${drive}&${EVERY}`, 'driveId'),
+      row('the corpora without a drive', `files?corpora=drive&${EVERY}`, 'driveId'),
+      search('a day in words', "modifiedTime > 'yesterday'"),
+      search('a year', "modifiedTime > '2026'"),
+      search('a relation that is not there', "'me' in friends"),
+      search('a field that is not there', 'colour ='),
+      search('a day that is not there', "modifiedTime > '2026-13-40'"),
+      search('a visibility that is not there', "visibility = 'secret'"),
+      row('changes of a drive without the flags', `changes?driveId=${drive}&pageToken=${token}`, 'driveId'),
+      row('the start of a drive without the flag', `changes/startPageToken?driveId=${drive}`, 'notFound', 404),
+      row('changes in pages of nothing', `changes?pageToken=${token}&pageSize=0`, 'pageSize'),
+      row('drives by what they have not', "drives?q=owner%3D'mia'", '"q"'),
+      ['a drive without its number of a request', () => call(mia, 'POST', `${V3}/drives`, { name: 'x' }), 400, 'requestId'],
+      ['a drive without a name', () => call(mia, 'POST', `${V3}/drives?requestId=r1`, {}), 400, 'needs a name'],
+      row('no number for a new file', 'files/generateIds?count=0', 'count'),
+      ['the trash of a drive that one may only read', () => call(mia, 'DELETE', `${V3}/files/trash?driveId=${drive}`), 403, 'insufficientFilePermissions'],
+    ])).toEqual([])
+  })
+
+  it('is named for who may see a file', async () => {
+    const adam = await asPerson('adam', 'drive')
+    const id = await file({ name: 'a.txt', text: 'a' })
+    const [own] = (await get(`files/${id}/permissions`)).body.permissions
+    const victor = (await share(id, { type: 'user', role: 'reader', emailAddress: 'viewer@acme.test' })).body.id
+    await share(id, { type: 'user', role: 'reader', emailAddress: 'admin@acme.test' })
+    const drive = (await order('shared_drive', { name: 'Team' })).id
+    await order('policy', { internal: false })
+    const otto = await asPerson('otto', 'drive')
+    const row = (what: string, body: Record<string, unknown>, says: string, status = 400, query = ''): Wrong => [what, () => share(id, { role: 'reader', type: 'user', emailAddress: 'editor@acme.test', ...body }, query), status, says]
+    expect(await notRefused([
+      row('an end that is no time', { expirationTime: 'soon' }, 'TYPE_DATETIME'),
+      row('a role of shared drives', { role: 'organizer' }, 'invalidRole'),
+      row('a person without an address', { emailAddress: 'eddie' }, 'emailAddress is invalid'),
+      row('a company without a name', { type: 'domain', emailAddress: undefined }, 'domain is invalid'),
+      row('an owner from outside', { role: 'owner', emailAddress: 'otto@northwind.test' }, "can't yet change the owner", 400, '?transferOwnership=true'),
+      ['an owner by a change', () => call(mia, 'PATCH', `${V3}/files/${id}/permissions/${victor}`, { role: 'owner' }), 403, 'transferOwnership'],
+      ['the right of somebody else, taken by a reader', () => call(adam, 'DELETE', `${V3}/files/${id}/permissions/${victor}`), 403, 'insufficientFilePermissions'],
+      ['out of a folder where it is not', () => call(mia, 'PATCH', `${V3}/files/${id}?removeParents=nowhere`, {}), 404, 'nowhere'],
+      ['an upload of another kind', () => call(mia, 'POST', `${UPLOAD}?uploadType=stream`, 'x', { 'content-type': 'text/plain' }), 400, 'uploadType is media, multipart or resumable'],
+      ['the right of the owner', () => call(mia, 'DELETE', `${V3}/files/${id}/permissions/${own.id}`), 403, 'insufficientFilePermissions'],
+      ['who else may see it, asked by a reader', () => get(`files/${id}/permissions`, adam), 403, 'insufficientFilePermissions'],
+      ['a whole shared drive for the company', () => share(drive, { type: 'domain', role: 'reader', domain: 'fabrikam.test' }, `?${ALL}`), 400, 'ACL change not allowed'],
+      ['a limit of a shared drive that is not there', () => call(mia, 'PATCH', `${V3}/drives/${drive}`, { restrictions: { nobody: true } }), 400, 'drive.restrictions'],
+      ['a shared drive by somebody from outside', () => call(otto, 'POST', `${V3}/drives?requestId=r2`, { name: 'x' }), 403, 'userCannotCreateTeamDrives'],
+    ])).toEqual([])
+  })
+
+  it('is named for the editors, and for a deep shared drive', async () => {
+    const own = await asService(null, 'drive', 'documents')
+    expect(await notRefused([
+      ['a document that is not there', () => call(mia, 'GET', 'docs.googleapis.com/v1/documents/nothing'), 404, 'NOT_FOUND'],
+      ['a document of the service account', () => call(own, 'POST', 'docs.googleapis.com/v1/documents', { title: 'x' }), 403, 'PERMISSION_DENIED'],
+    ])).toEqual([])
+    const drive = (await order('shared_drive', { name: 'Deep', members: { mia: 'organizer' } })).id
+    apps.limits(false)
+    let last: Got | null = null
+    for (let i = 0, parent = drive; i <= 101 && (last === null || last.status === 200); i++) {
+      last = await make({ name: `${i}`, mimeType: FOLDER, parents: [parent] }, `?${ALL}`)
+      parent = last.body.id
+    }
+    expect(last!.text).toContain('teamDriveHierarchyTooDeep')
+  })
+
+  it('is named for an upload', async () => {
+    const send = (query: string, body: unknown, headers: Record<string, string>, access = mia) => call(access, 'POST', `${UPLOAD}?${query}`, body, headers)
+    const begin = async (length?: number): Promise<string> => (await send('uploadType=resumable', { name: 'x' }, length === undefined ? {} : { 'x-upload-content-length': String(length) })).headers.get('location')!
+    const put = (address: string, bytes: number, range?: string, method = 'PUT') => ask(address, method, new Uint8Array(bytes), range ? { 'content-range': range } : {})
+    const [open, ten] = [await begin(), await begin(10)]
+    const json = { 'content-type': 'application/json' }
+    const mail = await asPerson('mia', 'gmail.send')
+    const mails = 'gmail.googleapis.com/upload/gmail/v1/users/me/messages/send'
+    const MOST = 35 * 1024 * 1024
+    const large = new Uint8Array(MOST + 1)
+    const both = (size: number) => Buffer.concat([Buffer.from('--x\r\nContent-Type: application/json\r\n\r\n{}\r\n--x\r\nContent-Type: message/rfc822\r\n\r\n'), new Uint8Array(size), Buffer.from('\r\n--x--')])
+    const begun = (await call(mail, 'POST', `${mails}?uploadType=resumable`, {})).headers.get('location')!
+    expect(await notRefused([
+      ['one part in place of two', () => send('uploadType=multipart', '--x\r\nContent-Type: application/json\r\n\r\n{}\r\n--x--', { 'content-type': 'multipart/related; boundary=x' }), 400, 'with two parts'],
+      ['a description that is no JSON', () => send('uploadType=multipart', '--x\r\nContent-Type: application/json\r\n\r\n[]\r\n--x\r\n\r\na\r\n--x--', { 'content-type': 'multipart/related; boundary=x' }), 400, 'Expected an object'],
+      ['a body of another type', () => call(mia, 'POST', `${V3}/files`, 'name=x', { 'content-type': 'text/plain' }), 400, 'a body is JSON'],
+      ['a length that is none', () => send('uploadType=resumable', {}, { ...json, 'x-upload-content-length': 'much' }), 400, 'number of bytes'],
+      ['a length above the most', () => send('uploadType=resumable', {}, { ...json, 'x-upload-content-length': String(6 * 1024 ** 4) }), 413, 'uploadTooLarge'],
+      ['bytes with POST', () => put(open, 1, undefined, 'POST'), 405, 'come with PUT'],
+      ['a range that is none', () => put(open, 1, 'bytes=0-0'), 400, 'Content-Range is'],
+      ['another length than was named', () => put(ten, 5, 'bytes 0-4/5'), 400, 'another size'],
+      ['more bytes than the range says', () => put(ten, 5, 'bytes 0-9/10'), 400, 'and 5 came'],
+      ['a range above the most', () => put(open, 1, `bytes 0-0/${6 * 1024 ** 4}`), 413, 'uploadTooLarge'],
+      ['a mail above 35 MB', () => call(mail, 'POST', `${mails}?uploadType=media`, large, { 'content-type': 'message/rfc822' }), 413, `Request is too large: at most ${MOST} bytes`],
+      ['a mail above 35 MB with a description', () => call(mail, 'POST', `${mails}?uploadType=multipart`, both(MOST + 1), { 'content-type': 'multipart/related; boundary=x' }), 413, `Request is too large: at most ${MOST} bytes`],
+      ['a mail above 35 MB in parts', () => ask(begun, 'PUT', large, { 'content-range': `bytes 0-${MOST}/*` }), 413, `Request is too large: at most ${MOST} bytes`],
+      ['a batch without parts', () => call(mia, 'POST', 'www.googleapis.com/batch/drive/v3', 'x', { 'content-type': 'text/plain' }), 400, 'multipart/mixed'],
+      ['fields that are cut off', () => get('files?fields=files('), 400, 'Invalid field selection'],
+      ['fields with an end too many', () => get('files?fields=files)'), 400, 'Invalid field selection'],
+    ])).toEqual([])
   })
 })

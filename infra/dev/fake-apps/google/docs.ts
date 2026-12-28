@@ -430,7 +430,7 @@ export const DOCS_REFUSALS: readonly Refusal[] = [
   { what: 'A place that is not in a paragraph or beyond the end, an empty range, the last line end, half a table', answer: '400 INVALID_ARGUMENT: Invalid requests[0].insertText', document: `${DOCS}/reference/rest/v1/documents/request#DeleteContentRangeRequest` },
   { what: 'A batch in which one request is wrong', answer: '400 INVALID_ARGUMENT, and nothing of it is done', document: `${DOCS}/reference/rest/v1/documents/batchUpdate` },
   { what: 'A place of a template that is not in the document', answer: '200, and the reply is without `occurrencesChanged`', document: `${DOCS}/how-tos/merge` },
-  { what: '`writeControl.requiredRevisionId` after somebody else changed the document', answer: '400 FAILED_PRECONDITION', document: `${DOCS}/how-tos/best-practices#establish_state_consistency_with_writecontrol` },
+  { what: '`writeControl.requiredRevisionId` after somebody else changed the document', answer: '400 FAILED_PRECONDITION', document: `${DOCS}/how-tos/best-practices#establish-state-consistency` },
   { what: 'A tab, a header or a named range that is not there; a second header', answer: '400 INVALID_ARGUMENT', document: `${DOCS}/how-tos/tabs` },
   { what: 'More than 300 reads or 60 writes a minute for one person, 3,000 and 600 for the project', answer: '429 RESOURCE_EXHAUSTED', document: `${DOCS}/limits` },
 ]

@@ -528,3 +528,14 @@ describe('a suggestion that answers a comment thread (SYNC-4)', () => {
     expect(textOf(markup)).not.toContain('Accepting it resolves')
   })
 })
+
+describe('the decided suggestion that a link led to (RVW-4)', () => {
+  test('is marked in the Decided list, and only that one', () => {
+    const decided = [record(1, { status: 'accepted' }), record(2, { status: 'accepted' })]
+    const html = render(<SuggestionsPanelView {...props({ pending: [], decided, asked: id(2) })} />)
+    const marked = [...html.matchAll(/<li ([^>]*)>/g)].map(([, attributes]) => attributes!).filter((attributes) => attributes.includes('aria-current="true"'))
+    expect(marked).toHaveLength(1)
+    expect(marked[0]).toContain(id(2))
+    expect(render(<SuggestionsPanelView {...props({ pending: [], decided })} />)).not.toContain('aria-current')
+  })
+})

@@ -10,7 +10,7 @@ export interface ItemLookups {
   people: readonly ProjectPerson[]
   /** Those of them who can be given an item. */
   assignees: readonly ProjectPerson[]
-  specs: ReadonlyMap<string, { slug: string }>
+  specs: ReadonlyMap<string, { slug: string; title?: string }>
   /** Null until they are read. */
   statuses: WorkItemStatusList | null
   phases: readonly Pick<WorkItemPhase, 'id' | 'name'>[]

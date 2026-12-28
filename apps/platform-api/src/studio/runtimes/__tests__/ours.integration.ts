@@ -165,7 +165,7 @@ describe('which one it is', () => {
     await program.news()
     const { runtimes: own, ours } = await listOf(a)
     expect(own).toEqual([])
-    expect(ours).toEqual({ id: program.id, name: expect.any(String), state: 'connected', takes: ['releases', 'try', 'tests'], areas: [{ id: 'try-out', isTest: true, models: [{ role: 'main', model: 'careful-1' }] }] })
+    expect(ours).toEqual({ id: program.id, name: expect.any(String), state: 'connected', takes: ['releases', 'try', 'tests'], areas: [{ id: 'try-out', isTest: true, models: [{ role: 'main', model: 'careful-1' }], files: false }] })
     const mine = await listOf(home)
     expect([mine.ours, mine.runtimes.some(({ id }) => id === program.id)]).toEqual([null, true])
     program.areas = [TEST_AREA]
@@ -454,7 +454,7 @@ describe('the organisation of the person', () => {
   test('has Studio turned off: the same, and the others go on', async () => {
     const [runs, waits, other] = [await running(a), await start(a), await start(b)]
     const off = new StudioLinkService({
-      db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, keepers: {}, enabled: (orgId) => orgId !== a.orgId,
+      db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, keepers: {}, enabled: (orgId) => orgId !== a.orgId,
       encryptForOrg: (tx, ctx, plain) => w.deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => w.deps.keys.decryptForOrg(tx, ctx, value),
     })
     const me = { orgId: home.orgId, runtimeId: program.id, publicKey: program.publicKey, digest: '', isOurs: true }

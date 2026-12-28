@@ -23,8 +23,8 @@ export interface Row {
   content: string
   /** What it had on 28 December 2026. A size that is missing is not measured. */
   today: Partial<Record<Size, Numbers>>
-  /** Only where `TARGET` does not fit, with the reason beside it. */
-  target?: Numbers
+  /** Only where `TARGET` does not fit, with the reason beside it: for every size, or for those named. */
+  target?: Numbers | Partial<Record<Size, Numbers>>
   reached?: readonly Reached[]
   /** The agent's panel is open beside the page. */
   agent?: true
@@ -52,6 +52,8 @@ export interface Measured {
 /** Chromium draws a line a pixel higher on one machine than on another. */
 const ROUNDING_PX = 1
 
+const targetOf = ({ target }: Row, size: Size): Numbers => (target === undefined ? TARGET : 'length' in target ? target : (target[size] ?? TARGET))
+
 export const isNew = (row: Row) => (row.reached?.length ?? 0) > 0
 
 /** The pages of a run, in the order of the table: all, or those that `asked` names (`spec, feature`). */
@@ -66,7 +68,7 @@ export function pagesOfRun(all: readonly string[], asked: string | undefined): s
 export function problemsOf(row: Row, measured: Measured): string[] {
   const where = `${measured.page}, ${SIZES[measured.size].width}×${SIZES[measured.size].height}`
   const [mostPixels, mostControls] = row.today[measured.size]!
-  const [targetPixels, targetControls] = row.target ?? TARGET
+  const [targetPixels, targetControls] = targetOf(row, measured.size)
   const has = (what: Reached) => row.reached?.includes(what) ?? false
   const pixels = has('first') ? targetPixels : mostPixels
   const controls = has('controls') ? targetControls : mostControls

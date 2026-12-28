@@ -20,6 +20,9 @@ export function parseDay(text: string): number | null {
   return date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date.getTime() / DAY_MS : null
 }
 
+/** 1 January of the year 1 and 31 December 9999: no other day can be written. */
+export const [MIN_DAY, MAX_DAY] = [-719_162, 2_932_896] as const
+
 export const writeDay = (day: number): string => new Date(day * DAY_MS).toISOString().slice(0, 10)
 
 /** The moment in billionths of a second since 1970, so that no digit of a database's time is lost. Null when it is not one. */

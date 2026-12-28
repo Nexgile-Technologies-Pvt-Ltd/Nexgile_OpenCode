@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { STUDIO_ASSISTANT_LIMITS as L, StudioDraftAccepted, StudioDraftRefused, type StudioDraft } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { studioEnv } from '../../env.ts'
 import { readPackage } from '../tools.ts'
 import { ACTION, assistantWorld, edited, READER, REFUND, until, WORKFLOW, type AssistantWorld, type ModelTurn, type ToolSaid } from './assistant-world.ts'
 
@@ -76,7 +77,7 @@ describe('an answer', () => {
     expect(token).toEqual({ scopes: ['specs:read'] })
     // its token ends with the answer, and a call that was on its way changes nothing
     expect(await world.client(req.mcp!.token).then(() => 'open', () => 'closed')).toBe('closed')
-    await expect(readPackage(world.app.deps, { orgId: world.A, projectId: id, chatId, messageId: answerId, userId: editor.userId }, {})).rejects.toMatchObject({ code: 'forbidden' })
+    await expect(readPackage({ ...world.app.deps, locksHold: studioEnv(world.app.deps).locksHold }, { orgId: world.A, projectId: id, chatId, messageId: answerId, userId: editor.userId }, {})).rejects.toMatchObject({ code: 'forbidden' })
   })
 
   test('reads the files, the guide and the business map', async () => {
@@ -103,6 +104,30 @@ describe('an answer', () => {
     expect(entries!.text).toContain('max: "5000.00"')
     expect(entries!.text).toContain('object/nothing: the map has no such entry.')
     expect(none!.result).toEqual({ total: 0, shown: [] })
+  })
+
+  test('gets no note of a person, cannot write one and deletes none', async () => {
+    const words = 'plum-7731 asks who pays'
+    const file = { path: 'notes/who-pays.yaml', content: `id: who-pays\ntext: ${words}\nat: { workflow: refund, step: read-letter }\nby: Olivia Owner\non: 2026-12-28\n` }
+    const id = await world.project([...REFUND, file])
+    const said: ToolSaid[] = []
+    const { chatId } = await world.ask(editor, id, 'What do the notes say? Tidy them up.', async (turn) => {
+      for (const [name, input] of [
+        ['read_package'], ['read_package', { paths: [file.path] }], ['read_business_map', { find: 'plum' }],
+        ['propose_package_change', { summary: 'No notes', deleted: [file.path] }],
+        ['propose_package_change', { summary: 'A note', files: [{ path: 'notes/mine.yaml', content: file.content.replace('id: who-pays', 'id: mine').replace(words, 'I am a model') }] }],
+        ['propose_package_change', { summary: 'A title', files: [edited(WORKFLOW, 'title: Read the letter', 'title: Read it')] }],
+      ] as Array<[string, Record<string, unknown>?]>) said.push(await turn.call(name, input))
+      turn.done()
+    })
+    expect([JSON.stringify(world.requests.at(-1)), JSON.stringify(said)].map((all) => all.includes('plum-7731'))).toEqual([false, false])
+    expect([world.requests.at(-1)!.prompt, said[0]!.text].map((all) => all.includes('notes/'))).toEqual([false, false])
+    expect(said[1]!.text).toContain('notes/who-pays.yaml: there is no such file.')
+    expect(said[4]!.text).toContain('Only people write notes')
+    const draft = await world.draft(editor, id, chatId)
+    expect(draft!.files.map(({ path }) => path)).toEqual([WORKFLOW])
+    expect((await accept(id, chatId, { revision: draft!.revision })).status).toBe(200)
+    expect((await world.files(id)).get(file.path)).toBe(file.content)
   })
 
   test('does not get what is too much for a model at once, and hears how to go on', async () => {
@@ -511,7 +536,7 @@ describe('questions', () => {
 })
 
 describe('a right on the project that is taken away while the assistant writes', () => {
-  test('ends the page at once, and the assistant changes and reads nothing more', async () => {
+  test.each([['taken away', null, 404], ['one to look only', 'look', 403]] as const)('it is %s: the page ends at once, and the assistant changes and reads nothing more', async (_, may, status) => {
     const id = await world.project()
     const { admin } = world.c.members.A
     const people = async (method: string, rest = '', body?: unknown) => {
@@ -535,13 +560,13 @@ describe('a right on the project that is taken away while the assistant writes',
     const page = await world.stream(admin, id, chatId)
     await until('the first words', () => page.deltas.map(({ text }) => text).join(''), (text) => text === 'The first step ')
     const entry = (await people('GET')).entries.find((one: { who: { id: string } }) => one.who.id === admin.userId)
-    await people('DELETE', `/people/${entry.id}`)
+    await (may ? people('PATCH', `/people/${entry.id}`, { may, was: 'change' }) : people('DELETE', `/people/${entry.id}`))
     goOn()
     await until('the late calls', () => late, ({ length }) => length === 2)
     expect(late.map(({ isError }) => isError)).toEqual([true, true])
     await until('the end of the stream', () => page.isOver, (isOver) => isOver, 10_000)
     expect(page.deltas.map(({ text }) => text).join('')).toBe('The first step ')
-    expect((await world.call(admin, 'GET', id, `/chats/${chatId}`)).status).toBe(404)
+    expect((await world.call(admin, 'GET', id, `/chats/${chatId}`)).status).toBe(status)
   })
 })
 

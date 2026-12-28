@@ -424,8 +424,8 @@ test('the built file needs nothing beside it', () => {
   const alone = join(cwd, 'alone.mjs')
   cpSync(cli.program, alone)
   expect(spawnSync('node', [alone, 'version'], { cwd: '/', encoding: 'utf8' }).stdout).toContain('nexgile-agents')
-  // 1.5 MB of it are the engine of Cedar, which reads the policies, 2.2 MB the packages from outside, and 1.4 MB are ours
-  expect(statSync(alone).size).toBeLessThan(5_500_000)
+  // 1.5 MB of it are the engine of Cedar, which reads the policies, 3.9 MB the packages from outside, and 1.7 MB are ours
+  expect(statSync(alone).size).toBeLessThan(7_400_000)
 })
 
 test('no new package from outside is in the built file without a word', async () => {
@@ -435,8 +435,9 @@ test('no new package from outside is in the built file without a word', async ()
     const name = /.*node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(path)?.[1]
     if (name) outside.set(name, (outside.get(name) ?? 0) + bytesInOutput)
   }
-  // 1.6 MB of them come with the driver for SQL Server: the ways to sign in at Azure, and every character set. The limit is a little above
+  // 1.6 MB of them come with the driver for SQL Server: the ways to sign in at Azure, and every character set. 1.4 MB are the drivers for
+  // Oracle, MySQL and MariaDB, with which `map` reads what is in such a database (DAT-1). The limit is a little above
   // what there is, so whoever brings something larger decides here that it is worth it
   expect([...outside.keys()]).toContain('tedious')
-  expect([...outside.values()].reduce((sum, size) => sum + size, 0)).toBeLessThan(2_200_000)
+  expect([...outside.values()].reduce((sum, size) => sum + size, 0)).toBeLessThan(4_100_000)
 })

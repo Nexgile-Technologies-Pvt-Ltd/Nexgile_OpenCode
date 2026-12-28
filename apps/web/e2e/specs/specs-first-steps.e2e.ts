@@ -1,0 +1,733 @@
+/**
+ * HLP-1 in the browser: **Get started**, the six steps to the first change that is built, beside every page of a project on the new
+ * screens (docs/specs/getting-started.md, "Get started, in six steps").
+ *
+ * - They stand on every page, the same after a reload, in a second tab and on another page; closed, they stay closed until they are opened.
+ * - Each step: its button leads to the exact control in one press, or puts the first sentence into the agent's box without sending it.
+ * - A step that another person or a program does is ticked within five seconds, said once, and loses its tick when it is undone.
+ * - Who has them; an answer that fails, is late, or is asked for twice; the end after six of six; and how they look at every width.
+ * - With runner containers: all six in a new project, up to the pull request that Cowork makes.
+ */
+import type { Locator, Page } from '@playwright/test'
+import { FIRST_STEPS_CONNECTORS, PROJECT_FIRST_STEPS, type ProjectFirstStep, type ProjectFirstSteps } from '@nexgile/platform-client'
+import { autoModeVerdict, lastMessageRole, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { NEEDS_LOCAL_STACK, localStack } from '../support/notifications.ts'
+import { signedInRequestContext, signInNew } from '../support/people.ts'
+import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
+import { askedBy, startThreadsWithoutAsking } from '../support/scripted.ts'
+import { en } from '../support/session-checks.ts'
+import { sideways } from '../support/sideways.ts'
+import { holds, steady } from '../support/waits.ts'
+import { createReadyWorkspace, deleteWorkspaces, shareModel } from '../support/workspace.ts'
+import { shareConnection } from './support/chat-turns.ts'
+import { projectTabs } from './support/project-tabs.ts'
+import { editorContent, pasteHtml, seedDocument } from './support/spec-editor.ts'
+import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+
+const ADMIN = 'admin@acme.test'
+const EDITOR = 'editor@acme.test'
+const MEMBER = 'member@acme.test'
+const VIEWER = 'viewer@acme.test'
+
+test.skip(!localStack(), NEEDS_LOCAL_STACK)
+test.afterEach(closeGuests)
+
+const drawer = (page: Page) => page.locator('aside[data-first-steps]')
+const entry = (page: Page) => page.locator('nav[data-project-menu] [data-place="getStarted"]')
+const count = (page: Page) => entry(page).locator('[data-get-started-count]')
+const step = (page: Page, id: ProjectFirstStep) => drawer(page).locator(`[data-first-step="${id}"]`)
+const go = (page: Page, id: ProjectFirstStep) => step(page, id).locator('[data-first-step-go]')
+const next = (page: Page) => drawer(page).locator('[aria-current="step"]')
+const said = (page: Page) => drawer(page).locator('[data-first-steps-said]')
+const built = (page: Page) => drawer(page).locator('[data-first-steps-built]')
+const question = (page: Page) => page.locator('[data-agent-drawer] [data-chat-question]')
+const helpEntry = (page: Page) => page.locator('[data-help-entry="getStarted"]')
+const doneSteps = (page: Page) => drawer(page).locator('[data-first-step][data-done="true"]').evaluateAll((all) => all.map((e) => e.getAttribute('data-first-step')))
+const title = (id: ProjectFirstStep) => en(`specs.firstSteps.${id === 'work_items' ? 'workItems' : id}`)
+const home = (team: SpecsTeam, key = 'SHOP') => specsPaths.project(team.orgSlug, key)
+
+const REQUIREMENTS = ['# Requirements Document', '', '## Introduction', '', 'Buyers keep their basket.', '', '## Requirements', '', '### Requirement 1', '', '**User Story:** As a buyer, I want to keep my basket, so that I can come back.', '', '#### Acceptance Criteria', '', '1. WHEN a buyer signs in THEN THE shop SHALL show the basket', ''].join('\n')
+const DESIGN = '# Design Document\n\n## Overview\n\nThe basket is kept in a table of its own.\n'
+const TASKS = '# Implementation Plan\n\n- [ ] 1. Make the table\n  - _Requirements: 1.1_\n- [ ] 2. Show the basket\n  - _Requirements: 1.1_\n'
+
+/** The new screens and a project; with a model, the agent can be asked. */
+async function shop(team: SpecsTeam, key = 'SHOP') {
+  await setNewScreens(team, true)
+  return createProject(team, { name: 'The shop', key })
+}
+const note = (team: SpecsTeam, projectId: string, as?: Page, name = 'decisions.md') =>
+  clientOf(team, as).call('specs.knowledge.project.createNote', { params: { orgId: team.orgId, projectId }, body: { name, markdown: '# Decisions\n\nA basket is kept for thirty days.' } })
+const docOf = (spec: { documents: Array<{ kind: string; id: string }> }, kind: string) => spec.documents.find((d) => d.kind === kind)!.id
+
+async function openSteps(page: Page, team: SpecsTeam, url = home(team)): Promise<void> {
+  await openShown(page, team, url, entry(page))
+  if (!(await drawer(page).isVisible())) await entry(page).click()
+  await expect(step(page, 'documents')).toBeVisible()
+}
+
+/** The answer of the server as this test wants it. */
+const answerOf = (done: readonly ProjectFirstStep[], over: Partial<ProjectFirstSteps> = {}): ProjectFirstSteps => ({
+  steps: PROJECT_FIRST_STEPS.map((one) => ({ step: one, done: done.includes(one) })),
+  files: done.includes('documents') ? 3 : 0,
+  next: { requirement: null, design: null, workItems: null, build: null },
+  connectors: [],
+  ...over,
+})
+const FIRST_STEPS = /\/first-steps$/
+
+test('the steps stand beside every page of the project, the same after a reload and in a second tab; closed they stay closed, and Help opens them', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [])
+  const project = await shop(team)
+  await note(team, project.id)
+  const spec = await createSpec(team, project.id, { name: 'Keep the basket', type: 'feature' })
+  const item = await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Make the table' } })
+  const base = home(team)
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  await openShown(page, team, base, count(page))
+  await expect(drawer(page)).toHaveCount(0)
+  await expect(entry(page)).toHaveAccessibleName(`${en('specs.menu.place.getStarted')} ${en('specs.menu.count.steps', { done: 2, total: 6 })}`)
+  await expect(entry(page)).toHaveAttribute('aria-expanded', 'false')
+  await entry(page).click()
+  await expect(entry(page)).toHaveAttribute('aria-expanded', 'true')
+  await expect(drawer(page).getByRole('heading', { level: 2 })).toBeFocused()
+  await expect(page.getByRole('complementary', { name: en('specs.menu.place.getStarted') })).toBeVisible()
+  await expect(drawer(page).locator('[data-first-steps-count]')).toHaveText('2 of 6')
+  expect(await doneSteps(page)).toEqual(['documents', 'work_items'])
+  // the home has no second list of steps
+  await expect(page.locator('[data-home-checklist], [data-checklist-show]')).toHaveCount(0)
+
+  // by the menu, without a new load
+  for (const id of ['items', 'knowledge', 'tests', 'home']) {
+    await page.locator(`nav[data-project-menu] [data-place="${id}"]`).click()
+    await expect(page.locator('nav[data-project-menu] [aria-current="page"]')).toHaveAttribute('data-place', id)
+    await expect(drawer(page), id).toBeVisible()
+    await expect(drawer(page).locator('[data-first-steps-count]'), id).toHaveText('2 of 6')
+  }
+  // by address, each place of the project and the pages below them
+  const places = (await projectTabs(page)).map(({ path }) => path)
+  expect(places.length).toBeGreaterThan(15)
+  const below = [specsPaths.spec(team.orgSlug, 'SHOP', spec.slug, 'requirements'), specsPaths.item(team.orgSlug, 'SHOP', item.key), specsPaths.settings(team.orgSlug, 'SHOP', 'members'), `${base}/tools`]
+  for (const path of [...places, ...below]) {
+    await openShown(page, team, path, step(page, 'documents'))
+    await expect(drawer(page), path).toHaveAttribute('data-first-steps', '2')
+    expect(await doneSteps(page), path).toEqual(['documents', 'work_items'])
+  }
+  await reloadShown(page, team, step(page, 'documents'))
+  expect(await doneSteps(page)).toEqual(['documents', 'work_items'])
+
+  // a second tab shows the same, and closing them there closes them here
+  const second = await page.context().newPage()
+  await openShown(second, team, `${base}/knowledge`, step(second, 'documents'))
+  expect(await doneSteps(second)).toEqual(['documents', 'work_items'])
+  await second.locator('[data-first-steps-close]').click()
+  await expect(drawer(second)).toHaveCount(0)
+  await expect(entry(second)).toBeFocused()
+  await expect(drawer(page)).toHaveCount(0)
+  await second.close()
+  for (const path of [base, `${base}/items`, below[0]!]) {
+    await openShown(page, team, path, count(page))
+    await expect(count(page)).toHaveAttribute('data-get-started-count', '2')
+    await expect(drawer(page), path).toHaveCount(0)
+  }
+  // another project has its own
+  await createProject(team, { name: 'The till', key: 'TILL' })
+  await openSteps(page, team, home(team, 'TILL'))
+  expect(await doneSteps(page)).toEqual([])
+  await openShown(page, team, base, count(page))
+  await expect(drawer(page)).toHaveCount(0)
+
+  // from Help, and closed with Escape
+  await page.locator('[data-help-menu]').click()
+  await expect(helpEntry(page)).toHaveText(en('specs.firstSteps.help'))
+  await helpEntry(page).click()
+  await expect(helpEntry(page)).toHaveCount(0)
+  await expect(drawer(page).getByRole('heading', { level: 2 })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(drawer(page)).toHaveCount(0)
+  await expect(entry(page)).toBeFocused()
+  // the address that the home had for them
+  await openShown(page, team, `${base}#get-started`, step(page, 'documents'))
+  await expect.poll(() => new URL(page.url()).hash).toBe('')
+  // Help has the entry on a project's page alone
+  await openShown(page, team, `/o/${team.orgSlug}/specs`, page.locator('[data-help-menu]'))
+  await page.locator('[data-help-menu]').click()
+  await expect(page.locator('[data-help-link]').first()).toBeVisible()
+  await expect(helpEntry(page)).toHaveCount(0)
+})
+
+test('each button leads to the exact control in one press, or to the document with the first sentence in the agent\'s box, which is not sent', async ({ page, browser, specsTeam, scriptedModel, fakeGithub }) => {
+  test.setTimeout(420_000)
+  const team = await specsTeam(browser, [])
+  await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
+  const project = await shop(team)
+  const client = clientOf(team)
+  const params = { orgId: team.orgId, projectId: project.id }
+  const base = home(team)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  /** Presses the button of a step once, from the project's page of releases. */
+  const press = async (id: ProjectFirstStep) => {
+    await openSteps(page, team, `${base}/releases`)
+    await go(page, id).click()
+  }
+  const leadsTo = async (id: ProjectFirstStep, path: string, control: Locator) => {
+    await press(id)
+    await expect(page, id).toHaveURL((url) => url.pathname === path)
+    await expect(control, id).toBeFocused({ timeout: 30_000 })
+    await expect(control, id).toBeInViewport()
+    await expect(control, id).toHaveAttribute('data-led-here', '')
+  }
+  const asks = async (id: ProjectFirstStep, path: string, words: string) => {
+    await press(id)
+    await expect(page, id).toHaveURL((url) => url.pathname === path)
+    await expect(question(page), id).toHaveValue(words, { timeout: 30_000 })
+    await expect(question(page), id).toBeFocused()
+    // below 1680 pixels the agent has the room, and gives it back
+    await expect(drawer(page)).toHaveCount(0)
+    // the box is emptied for the next step
+    await question(page).fill('')
+    // on a document's page the agent lies in the panel, whose other tab takes its place
+    await page.locator('[data-frame-tab="page"]').click()
+    await expect(step(page, 'documents')).toBeVisible()
+  }
+
+  // an empty project: every step leads to where it begins
+  await openSteps(page, team)
+  await expect(next(page)).toHaveAttribute('data-first-step', 'documents')
+  await expect(go(page, 'documents')).toHaveText(en('specs.firstSteps.goOn'))
+  await expect(go(page, 'code')).toHaveText(en('specs.firstSteps.open'))
+  await leadsTo('documents', `${base}/knowledge`, page.locator('[data-knowledge-choose]'))
+  // no Git server is connected to the organisation yet: that comes first
+  await leadsTo('code', specsPaths.settings(team.orgSlug, 'SHOP', 'repositories'), page.locator('[data-repositories-settings] [data-git-settings-link]'))
+  await leadsTo('requirement', `/o/${team.orgSlug}/specs/start`, page.locator('[data-spec-start] textarea'))
+  await expect(page.locator('[data-spec-start-project] option:checked')).toHaveText('The shop')
+  await press('design')
+  await expect(page).toHaveURL((url) => url.pathname === `${base}/design`)
+  await press('work_items')
+  await expect(page).toHaveURL((url) => url.pathname === `${base}/items`)
+  await press('build')
+  await expect(page).toHaveURL((url) => url.pathname === `${base}/items`)
+
+  await fakeGithub.installApp(team.org, { repositories: ['shop-demo'] })
+  await leadsTo('code', specsPaths.settings(team.orgSlug, 'SHOP', 'repositories'), page.locator('[data-repository-select]'))
+
+  // a spec that somebody began; one whose requirements are written; and one that has all of it
+  const at = (spec: { slug: string }, doc: string) => specsPaths.spec(team.orgSlug, 'SHOP', spec.slug, doc)
+  const begun = await createSpec(team, project.id, { name: 'Keep the "basket"', type: 'feature' })
+  await asks('requirement', at(begun, 'requirements'), en('specs.firstSteps.ask.requirement', { title: begun.title }))
+  const wanted = await createSpec(team, project.id, { name: 'Pay by invoice', type: 'feature' })
+  await seedDocument(team, docOf(wanted, 'requirements'), REQUIREMENTS)
+  await asks('design', at(wanted, 'design'), en('specs.firstSteps.ask.design', { title: wanted.title }))
+  await asks('work_items', at(wanted, 'tasks'), en('specs.firstSteps.ask.workItems', { title: wanted.title }))
+  const planned = await createSpec(team, project.id, { name: 'Send it back', type: 'feature' })
+  for (const [kind, markdown] of [['requirements', REQUIREMENTS], ['design', DESIGN], ['tasks', TASKS]] as const) await seedDocument(team, docOf(planned, kind), markdown)
+  await leadsTo('work_items', at(planned, 'tasks'), page.locator('[data-create-work-items-button]'))
+  // also where the agent stands before it, and where the panel it stands in is folded
+  const makes = page.locator('[data-create-work-items-button]')
+  await page.setViewportSize({ width: 1720, height: 900 })
+  await openShown(page, team, at(planned, 'requirements'), page.locator('[data-frame-tab="agent"]'))
+  await page.locator('[data-frame-tab="agent"]').click()
+  await expect(question(page)).toBeVisible()
+  await leadsTo('work_items', at(planned, 'tasks'), makes)
+  await expect(page.locator('[data-frame-tab="page"]')).toHaveAttribute('aria-selected', 'true')
+  await page.setViewportSize({ width: 800, height: 900 })
+  await leadsTo('work_items', at(planned, 'tasks'), makes)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // an item that says nothing yet has no run: what has to be done comes first
+  const item = await client.call('specs.workItems.create', { params, body: { title: 'Make the table', status: 'ready' } })
+  await leadsTo('build', specsPaths.item(team.orgSlug, 'SHOP', item.key), page.locator('[data-item-say="purpose"]'))
+  await client.call('specs.workItems.update', { params: { orgId: team.orgId, key: item.key }, body: { version: item.version, description: { purpose: 'The shop keeps each basket in a table.' } } })
+  await leadsTo('build', specsPaths.item(team.orgSlug, 'SHOP', item.key), page.locator('[data-run-in-cloud]'))
+  // nothing was asked of the agent
+  expect((await client.call('specs.agentChats.list', { params, query: {} })).items).toEqual([])
+  // the outline goes when the person goes on
+  await page.keyboard.press('Tab')
+  await expect(page.locator('[data-led-here]')).toHaveCount(0)
+})
+
+test('a step that another person or a program does is ticked within five seconds, said once, and loses its tick without a word when it is undone', async ({ page, browser, specsTeam, fakeGithub, specsPrs }) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const project = await shop(team)
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const editor = team.people[EDITOR]!.page
+  const params = { orgId: team.orgId, projectId: project.id }
+  const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['shop-demo'] })
+  const repository = repositories[0]!
+  await openSteps(page, team, `${home(team)}/releases`)
+  await openSteps(editor, team)
+  const took: string[] = []
+  /** What the other one does; both see it within five seconds of the answer, and no page was loaded again. */
+  const ticks = async (id: ProjectFirstStep, does: () => Promise<unknown>, done = true) => {
+    await does()
+    const from = performance.now()
+    await Promise.all([page, editor].map((one) => expect(step(one, id), id).toHaveAttribute('data-done', String(done), { timeout: 5_000 })))
+    took.push(`${id} ${Math.round(performance.now() - from)} ms`)
+  }
+  for (const one of [page, editor]) await one.evaluate(() => { (window as unknown as { same: boolean }).same = true })
+
+  // the third step first: it is ticked, the first is still open and is still the next
+  const spec = await createSpec(team, project.id, { name: 'Keep the basket', type: 'feature' }, { as: editor })
+  await holds(() => step(page, 'requirement').getAttribute('data-done'), 'false', 1_500, 'a starter text')
+  await ticks('requirement', () => seedDocument(team, docOf(spec, 'requirements'), REQUIREMENTS))
+  await expect(next(page)).toHaveAttribute('data-first-step', 'documents')
+  await expect(said(page)).toHaveText(en('specs.firstSteps.saidDone', { steps: title('requirement'), next: title('documents') }))
+  await expect(count(page)).toHaveAttribute('data-get-started-count', '1')
+
+  let file = ''
+  await ticks('documents', async () => { file = (await note(team, project.id, editor)).file.id })
+  await expect(said(page)).toHaveText(en('specs.firstSteps.saidDone', { steps: title('documents'), next: title('code') }))
+  await expect(step(page, 'documents')).toContainText(en('specs.firstSteps.files_one', { count: 1 }))
+  await ticks('code', () => clientOf(team).call('specs.repositories.connect', { params, body: { gitRepositoryId: repository.id } }))
+  await expect(step(page, 'code').locator('[data-code-read]')).toBeVisible()
+  await ticks('design', () => seedDocument(team, docOf(spec, 'design'), DESIGN))
+  let item = { id: '', key: '', version: 0 }
+  await ticks('work_items', async () => { item = await clientOf(team, editor).call('specs.workItems.create', { params, body: { title: 'Make the table', status: 'ready' } }) })
+  await expect(next(page)).toHaveAttribute('data-first-step', 'build')
+
+  // undone: the only file is deleted. Nothing is said of it, and the step is the next one again
+  const before = await said(page).textContent()
+  await ticks('documents', () => clientOf(team, editor).call('specs.knowledge.delete', { params: { orgId: team.orgId, fileId: file } }), false)
+  await expect(next(page)).toHaveAttribute('data-first-step', 'documents')
+  await expect(count(page)).toHaveAttribute('data-get-started-count', '4')
+  expect(await said(page).textContent()).toBe(before)
+  // two people at the same moment
+  await ticks('documents', () => Promise.all([note(team, project.id, page, 'one.md'), note(team, project.id, editor, 'two.md')]))
+  await expect(step(page, 'documents')).toContainText(en('specs.firstSteps.files_other', { count: 2 }))
+
+  // a pull request that names the item: the sixth, on both screens
+  await specsPrs.openPullRequest(repository.fullName, { title: `${item.key}: Make the table`, head: 'basket' })
+  await expect.poll(async () => (await clientOf(team).call('specs.projects.firstSteps', { params })).steps.at(-1), { timeout: 60_000 }).toEqual({ step: 'build', done: true })
+  await Promise.all([page, editor].map((one) => expect(built(one)).toBeVisible({ timeout: 5_000 })))
+  await expect(said(page)).toHaveText(en('specs.firstSteps.saidAll', { steps: title('build') }))
+  for (const one of [page, editor]) expect(await one.evaluate(() => (window as unknown as { same?: boolean }).same)).toBe(true)
+  console.log(`[hlp-1] ticked on both screens after ${took.join(', ')}`)
+})
+
+test('who has the steps: whoever may write in the whole project; an editor who may not connect code reads who can; nobody else, and nothing for another organisation', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [{ email: ADMIN, orgRole: 'admin' }, { email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }, { email: MEMBER, orgRole: 'editor' }])
+  const project = await shop(team)
+  const params = { orgId: team.orgId, projectId: project.id }
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  await addProjectMember(team, project.id, MEMBER, 'commenter')
+  const [admin, editor, viewer, member] = [ADMIN, EDITOR, VIEWER, MEMBER].map((email) => team.people[email]!.page) as [Page, Page, Page, Page]
+  for (const own of [page, admin]) {
+    await openSteps(own, team)
+    await expect(go(own, 'code')).toBeVisible()
+  }
+  await openSteps(editor, team)
+  await expect(go(editor, 'code')).toHaveCount(0)
+  await expect(step(editor, 'code')).toContainText(/^.*Ask .+\. They can connect it$/)
+  const { connectors } = await clientOf(team, editor).call('specs.projects.firstSteps', { params })
+  expect(connectors.length).toBeGreaterThan(0)
+  expect(connectors.length).toBeLessThanOrEqual(FIRST_STEPS_CONNECTORS)
+  for (const name of connectors) await expect(step(editor, 'code')).toContainText(name)
+  await expectNoSeriousViolations(editor)
+
+  const hasNone = async (own: Page, who: string) => {
+    await openShown(own, team, `${home(team)}#get-started`, own.locator('nav[data-project-menu]'))
+    await expect(own.locator('nav[data-project-menu] [aria-current="page"]')).toBeVisible()
+    await expect(entry(own), who).toHaveCount(0)
+    await expect(drawer(own), who).toHaveCount(0)
+  }
+  // A viewer; one who may comment; then the same person with one document, and a guest
+  await hasNone(viewer, 'viewer')
+  await viewer.locator('[data-help-menu]').click()
+  await expect(viewer.locator('[data-help-link]').first()).toBeVisible()
+  await expect(helpEntry(viewer)).toHaveCount(0)
+  await hasNone(member, 'commenter')
+  await member.goto('about:blank')
+  await clientOf(team).call('specs.members.remove', { params: { ...params, userId: team.people[MEMBER]!.userId } })
+  const feature = await clientOf(team).call('specs.projectDocs.create', { params, body: { kind: 'feature', title: 'Shipping', name: 'shipping' } })
+  await clientOf(team).call('specs.areas.put', { params: { ...params, userId: team.people[MEMBER]!.userId }, body: { role: 'editor', documentIds: [feature.id] } })
+  await hasNone(member, 'a part of the project')
+  const email = newAddress('ada')
+  const invited = await clientOf(team).call('specs.guests.invite', { params, body: { email, wholeProject: true, role: 'viewer', endsOn: new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10) } })
+  if (invited.result !== 'invited') throw new Error('the guest was one already')
+  const guest = await newGuest(browser, email)
+  await signInNew(guest.page, email, '/account')
+  await guest.page.goto(invited.acceptUrl)
+  await guest.page.locator('[data-guest-open]').click()
+  await expect(guest.page.locator('[data-project-guest], [data-guest-project-link]').first()).toBeVisible()
+  signedInNow(guest)
+  await hasNone(guest.page, 'guest')
+  expect(guest.refused).toEqual([])
+
+  // The right goes while the steps show: they go too, and the page stays
+  await addProjectMember(team, project.id, EDITOR, 'viewer')
+  await expect(drawer(editor)).toHaveCount(0, { timeout: 30_000 })
+
+  const { request } = await signedInRequestContext('member@globex.test')
+  try {
+    const answer = await request.get(`/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/first-steps`)
+    expect(answer.status()).toBe(404)
+    expect(await answer.text()).not.toMatch(/shop/i)
+  } finally {
+    await request.dispose()
+  }
+})
+
+test('an answer that fails, one that is late, and a button that is pressed twice', async ({ page, browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [])
+  await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
+  const project = await shop(team)
+  const spec = await createSpec(team, project.id, { name: 'Keep the basket', type: 'feature' })
+  team.owner.consoleGuard.allow(/status of 500/)
+  let how: 'fails' | 'late' | 'well' = 'fails'
+  await page.route(FIRST_STEPS, async (route) => {
+    if (how === 'fails') return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong' } } })
+    if (how === 'late') await new Promise((done) => setTimeout(done, 3_000))
+    return route.continue().catch(() => {})
+  })
+
+  await openShown(page, team, home(team), entry(page))
+  await entry(page).click()
+  const failed = drawer(page).locator('[data-first-steps-failed]')
+  await expect(failed).toContainText(en('specs.firstSteps.failed'))
+  await expect(count(page)).toHaveCount(0)
+  await expect(drawer(page).locator('[data-first-step]')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+  how = 'well'
+  await failed.getByRole('button', { name: en('specs.firstSteps.retry') }).click()
+  await expect(step(page, 'documents')).toBeVisible()
+  await expect(failed).toHaveCount(0)
+  await expect(count(page)).toHaveAttribute('data-get-started-count', '0')
+  // it fails later: what was known stays, and says that it can be old; then it mends itself
+  how = 'fails'
+  await expect(failed).toContainText(en('specs.firstSteps.failedOld'), { timeout: 15_000 })
+  await expect(step(page, 'documents')).toBeVisible()
+  await expect(count(page)).toHaveCount(0)
+  how = 'well'
+  await expect(failed).toHaveCount(0, { timeout: 15_000 })
+
+  // three seconds: the room of the steps, and no number that is not known
+  how = 'late'
+  await openShown(page, team, home(team), drawer(page).locator('[data-first-steps-waiting]'))
+  await expect(drawer(page).locator('[data-first-steps-waiting]')).toContainText(en('specs.firstSteps.waiting'))
+  await expect(count(page)).toHaveCount(0)
+  await expect(step(page, 'requirement')).toBeVisible({ timeout: 20_000 })
+  how = 'well'
+  // twice: the sentence stands there once, and nothing is sent
+  await go(page, 'requirement').dblclick()
+  await expect(page).toHaveURL((url) => url.pathname === specsPaths.spec(team.orgSlug, 'SHOP', spec.slug, 'requirements'))
+  const words = en('specs.firstSteps.ask.requirement', { title: spec.title })
+  await expect(question(page)).toHaveValue(words, { timeout: 30_000 })
+  await holds(() => question(page).inputValue(), words, 1_500, 'the sentence')
+  expect((await clientOf(team).call('specs.agentChats.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })).items).toEqual([])
+})
+
+test('six of six: "Your first change is built" with three ways on; then they are gone for good, also when a step is undone, and Help opens them again', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [])
+  await shop(team)
+  const base = home(team)
+  let done: readonly ProjectFirstStep[] = PROJECT_FIRST_STEPS.slice(0, 5)
+  let asked = 0
+  await page.context().route(FIRST_STEPS, (route) => {
+    asked += 1
+    return route.fulfill({ json: answerOf(done) })
+  })
+  await openSteps(page, team, `${base}/items`)
+  await expect(next(page)).toHaveAttribute('data-first-step', 'build')
+  done = PROJECT_FIRST_STEPS
+  await expect(built(page)).toBeVisible({ timeout: 5_000 })
+  await expect(built(page)).toContainText(en('specs.firstSteps.built'))
+  await expect(count(page)).toHaveAttribute('data-get-started-count', '6')
+  await expect(drawer(page).locator('[data-first-steps-old]')).toHaveCount(0)
+  const ways = built(page).getByRole('link')
+  expect(await ways.evaluateAll((all) => all.map((e) => (e as HTMLAnchorElement).pathname))).toEqual([`/o/${team.orgSlug}/specs/start`, `/o/${team.orgSlug}/specs/connect-agent`, specsPaths.settings(team.orgSlug, 'SHOP', 'members')])
+  await expectNoSeriousViolations(page)
+  // a reload does not take it away before the person has read it; the next page does
+  await reloadShown(page, team, built(page))
+  await page.locator('nav[data-project-menu] [data-place="knowledge"]').click()
+  await expect(drawer(page)).toHaveCount(0)
+  await expect(entry(page)).toHaveCount(0)
+  // nothing is asked any more, on any page, and a step that is undone brings nothing back
+  done = PROJECT_FIRST_STEPS.slice(1)
+  const before = asked
+  for (const path of [base, `${base}/items`]) {
+    await openShown(page, team, path, page.locator('nav[data-project-menu] [data-place="settings"]'))
+    await expect(entry(page)).toHaveCount(0)
+    await expect(drawer(page)).toHaveCount(0)
+  }
+  await holds(() => asked, before, 5_000, 'the number of times that the steps were asked for')
+
+  // Help opens them again, and the way to people is one press
+  done = PROJECT_FIRST_STEPS
+  await page.locator('[data-help-menu]').click()
+  await helpEntry(page).click()
+  await expect(built(page)).toBeVisible()
+  await page.locator('[data-first-steps-close]').click()
+  await expect(drawer(page)).toHaveCount(0)
+  await expect(entry(page)).toHaveCount(0)
+  await page.locator('[data-help-menu]').click()
+  await helpEntry(page).click()
+  await built(page).locator('[data-first-steps-way="people"]').click()
+  await expect(page).toHaveURL((url) => url.pathname === specsPaths.settings(team.orgSlug, 'SHOP', 'members'))
+  await expect(entry(page)).toHaveCount(0)
+})
+
+test('done while the steps are closed: the entry goes by itself, and nothing opens', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  await shop(team)
+  let done: readonly ProjectFirstStep[] = PROJECT_FIRST_STEPS.slice(0, 5)
+  await page.route(FIRST_STEPS, (route) => route.fulfill({ json: answerOf(done) }))
+  await openShown(page, team, home(team), count(page))
+  await expect(count(page)).toHaveAttribute('data-get-started-count', '5')
+  done = PROJECT_FIRST_STEPS
+  await page.locator('nav[data-project-menu] [data-place="items"]').click()
+  await expect(entry(page)).toHaveCount(0)
+  await expect(drawer(page)).toHaveCount(0)
+  await reloadShown(page, team, page.locator('nav[data-project-menu] [data-place="settings"]'))
+  await expect(entry(page)).toHaveCount(0)
+})
+
+test('whoever makes a project meets the steps there; a copy of a project begins with its own steps, and one that is imported from a repository with what it brought', async ({ page, browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const project = await shop(team)
+  await note(team, project.id)
+  const spec = await createSpec(team, project.id, { name: 'Keep the basket', type: 'feature' })
+  await seedDocument(team, docOf(spec, 'requirements'), REQUIREMENTS)
+  await openSteps(page, team)
+  expect(await doneSteps(page)).toEqual(['documents', 'requirement'])
+
+  // the copy has neither the files nor the specs, and nobody opened its steps
+  await clientOf(team).call('specs.projects.copy', { params: { orgId: team.orgId, projectId: project.id }, body: { name: 'The copy', key: 'COPY', visibility: 'private', parts: ['product', 'steering', 'labels'] } })
+  await openShown(page, team, home(team, 'COPY'), count(page))
+  await expect(count(page)).toHaveAttribute('data-get-started-count', '0')
+  await expect(drawer(page)).toHaveCount(0)
+
+  // its specs come with their texts from the repository
+  const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })
+  const imported = await createProject(team, { name: 'From the repository', key: 'REPO' })
+  const into = { orgId: team.orgId, projectId: imported.id }
+  const connected = await clientOf(team).call('specs.repositories.connect', { params: into, body: { gitRepositoryId: repositories[0]!.id } })
+  const plan = await clientOf(team).call('specs.imports.create', { params: into, body: { repositoryId: connected.id } })
+  await clientOf(team).call('specs.imports.apply', { params: { orgId: team.orgId, importId: plan.id }, body: {} })
+  await openSteps(page, team, home(team, 'REPO'))
+  await expect.poll(() => doneSteps(page)).toEqual(['code', 'requirement', 'design'])
+  await expect(next(page)).toHaveAttribute('data-first-step', 'documents')
+
+  await openShown(page, team, `/o/${team.orgSlug}/specs/new`, page.getByLabel(en('specs.project.form.name')))
+  await page.getByLabel(en('specs.project.form.name')).fill('The till')
+  await page.getByRole('button', { name: en('specs.project.new.create') }).click()
+  await expect(step(page, 'documents')).toBeVisible({ timeout: 30_000 })
+  await expect(next(page)).toHaveAttribute('data-first-step', 'documents')
+})
+
+/** What is wrong with the drawer: something cut, outside of it, or too small for a thumb. */
+const wrongIn = (page: Page, thumb: boolean) =>
+  drawer(page).evaluate((aside, forThumb) => {
+    const wrong: string[] = []
+    const own = aside.getBoundingClientRect()
+    if (own.right > window.innerWidth + 0.5 || own.left < -0.5) wrong.push(`from ${own.left} to ${own.right} of ${window.innerWidth}`)
+    for (const e of aside.querySelectorAll<HTMLElement>('h2, h3, h4, p:not(.sr-only), a, button, .first-step')) {
+      if (e.closest('.sr-only')) continue
+      const box = e.getBoundingClientRect()
+      const name = e.textContent!.trim().slice(0, 40) || e.getAttribute('aria-label')
+      if (box.left < own.left - 0.5 || box.right > own.right + 0.5) wrong.push(`${name} stands outside`)
+      if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0) wrong.push(`${name} is cut`)
+      if (forThumb && e.matches('a, button') && box.height < 44) wrong.push(`${name} is ${box.height} high`)
+    }
+    return wrong
+  }, thumb)
+
+test('at every width and in both themes: nothing is cut or scrolls sideways, the agent and the steps make room for each other, and a phone', async ({ page, browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [])
+  await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
+  const project = await shop(team)
+  await note(team, project.id)
+  const spec = await createSpec(team, project.id, { name: 'Keep the basket', type: 'feature' })
+  const document = specsPaths.spec(team.orgSlug, 'SHOP', spec.slug, 'requirements')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openSteps(page, team)
+  for (const url of [home(team), document]) {
+    await openShown(page, team, url, step(page, 'documents'))
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      for (const width of [1720, 1440, 1280, 640, 390, 320]) {
+        await page.setViewportSize({ width, height: 800 })
+        await expect(step(page, 'documents')).toBeVisible()
+        expect(await sideways(page), `${url} at ${width}`).toEqual([])
+        expect(await wrongIn(page, false), `${url} at ${width}`).toEqual([])
+      }
+      await expectNoSeriousViolations(page)
+      await page.setViewportSize({ width: 1440, height: 800 })
+      await expectNoSeriousViolations(page)
+    }
+    await page.emulateMedia({ colorScheme: null })
+  }
+
+  // beside the page there is room for one of them below 1680 pixels: the later one has it
+  await openShown(page, team, home(team), step(page, 'documents'))
+  await page.locator('[data-page-bar]').getByRole('button', { name: /Ask the agent/ }).click()
+  await expect(question(page)).toBeVisible()
+  await expect(drawer(page)).toHaveCount(0)
+  await expect(entry(page)).toHaveAttribute('aria-expanded', 'false')
+  await entry(page).click()
+  await expect(drawer(page)).toBeVisible()
+  await expect(question(page)).toHaveCount(0)
+  await page.setViewportSize({ width: 1720, height: 900 })
+  await page.locator('[data-page-bar]').getByRole('button', { name: /Ask the agent/ }).click()
+  await expect(question(page)).toBeVisible()
+  await expect(drawer(page)).toBeVisible()
+  expect(await sideways(page)).toEqual([])
+  await page.locator('[data-agent-drawer-close]').first().click()
+  await expect(question(page)).toHaveCount(0)
+
+  // an item that opens beside its list has the room first, as before the agent, and gives it back; from 1440 pixels all of them stand there
+  const item = await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Make the table' } })
+  const sheet = page.locator(`[data-side-sheet="item:${item.key}"]`)
+  for (const [width, stays] of [[1300, false], [1440, true]] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await openShown(page, team, `${home(team)}/items`, step(page, 'documents'))
+    await page.locator(`[data-work-item-row="${item.key}"] [data-work-item-title]`).click()
+    await expect(sheet).toBeVisible()
+    await expect(drawer(page), `beside a sheet at ${width}`).toHaveCount(stays ? 1 : 0)
+    expect(await sideways(page), `a sheet at ${width}`).toEqual([])
+    await page.locator('[data-sheet-close]').click()
+    await expect(sheet).toHaveCount(0)
+    await expect(drawer(page)).toBeVisible()
+  }
+
+  // a phone: from the menu, over the whole window, with room for a thumb; the button of a step closes it
+  const phone = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, storageState: await page.context().storageState() })
+  try {
+    const small = await phone.newPage()
+    await small.goto(home(team))
+    await expect(small.locator('[data-project-menu-open]')).toBeVisible({ timeout: 45_000 })
+    if (await drawer(small).isVisible()) await small.locator('[data-first-steps-close]').tap()
+    await small.locator('[data-project-menu-open]').tap()
+    await expect(count(small)).toHaveAttribute('data-get-started-count', '2')
+    await entry(small).tap()
+    await expect(step(small, 'documents')).toBeVisible()
+    await expect(drawer(small).getByRole('heading', { level: 2 })).toBeFocused()
+    await expect(small.locator('nav[data-project-menu]')).toHaveCount(0)
+    expect(await wrongIn(small, true)).toEqual([])
+    expect(await drawer(small).evaluate((e) => [e.getBoundingClientRect().width, e.getBoundingClientRect().height])).toEqual([390, 780])
+    await go(small, 'code').tap()
+    await expect(small).toHaveURL((url) => url.pathname === specsPaths.settings(team.orgSlug, 'SHOP', 'repositories'))
+    await expect(drawer(small)).toHaveCount(0)
+    await small.locator('[data-project-menu-open]').tap()
+    await entry(small).tap()
+    await small.locator('[data-first-steps-close]').tap()
+    await expect(small.locator('[data-project-menu-open]')).toBeFocused()
+  } finally {
+    await phone.close()
+  }
+})
+
+test('all six in a new project, from the first document to the pull request that Cowork makes', async ({ page, org, fakeGithub, scriptedModel }) => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+  test.setTimeout(900_000)
+  const model = await scriptedModel((body) => {
+    if (askedBy(body) === 'reviewer') return { content: autoModeVerdict('allow') }
+    if (askedBy(body) === 'coordinator') return { content: 'NO_REPLY' }
+    if (askedBy(body) !== 'thread') return undefined
+    const messages = (body as { messages: Array<{ role: string; content: unknown }> }).messages
+    const task = JSON.stringify(messages.find((m) => m.role === 'user')?.content ?? '')
+    const answers = messages.slice(messages.findLastIndex((m) => m.role === 'user')).filter((m) => m.role === 'tool').length
+    const branch = /on the branch `([^`]+)`/.exec(task)?.[1]
+    const key = /[A-Z0-9]{2,6}-1\b/.exec(task)?.[0]
+    const bash = offeredToolName(body, /(^|_)bash$/)!
+    const commands = [
+      "echo ok > basket.txt && git add basket.txt && git commit -qm 'Keep the basket'",
+      `git push -u origin ${branch}`,
+      `echo 'Adds basket.txt.' | gh pr create --base main --head ${branch} --title '${key}: Make the table' --body-file -`,
+    ]
+    const command = commands[lastMessageRole(body) === 'user' ? 0 : answers]
+    if (command) return { toolCalls: [{ name: bash, arguments: { command } }] }
+    if (answers === commands.length) return { toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'finished', summary: 'Opened the pull request.', did: 'Opened the pull request.' } }] }
+    return { content: 'Reported.' }
+  }, { reply: 'OK.' })
+  try {
+    const { workspace, installed, route } = await createReadyWorkspace(page, org, { fakeGithub, model })
+    await startThreadsWithoutAsking(page, route)
+    await shareModel(org, model)
+    const team = { orgId: org.id, orgSlug: org.slug, owner: { page } } as unknown as SpecsTeam
+    await setNewScreens(team, true)
+    const next = drawer(page).locator('[aria-current="step"]')
+    /** What **Go on** leads to, once `id` is the next one. */
+    const goOn = async (id: ProjectFirstStep, control: Locator) => {
+      await expect(next).toHaveAttribute('data-first-step', id, { timeout: 15_000 })
+      await next.locator('[data-first-step-go]').click()
+      await expect(control).toBeFocused({ timeout: 45_000 })
+      // the page that is still loading gives the focus to its heading once more, and the control gets it back
+      expect(await steady(() => control.evaluate((e) => document.activeElement === e), 700, { what: 'who has the focus' })).toBe(true)
+    }
+    await page.setViewportSize({ width: 1720, height: 900 })
+
+    // whoever makes a project meets the steps there
+    await openShown(page, team, `/o/${org.slug}/specs/new`, page.getByLabel(en('specs.project.form.name')))
+    await page.getByLabel(en('specs.project.form.name')).fill('The shop')
+    await page.getByRole('button', { name: en('specs.project.new.create') }).click()
+    await expect(step(page, 'documents')).toBeVisible({ timeout: 30_000 })
+    const project = (await clientOf(team).call('specs.projects.list', { params: { orgId: org.id }, query: {} })).items[0]!
+
+    // 1. a document
+    await goOn('documents', page.locator('[data-knowledge-choose]'))
+    const chooser = page.waitForEvent('filechooser', { timeout: 15_000 })
+    await page.keyboard.press('Enter')
+    await (await chooser).setFiles({ name: 'basket.md', mimeType: 'text/markdown', buffer: Buffer.from('# The basket\n\nBuyers lose it when they sign in.\n') })
+    // 2. the code
+    await goOn('code', page.locator('[data-repository-select]'))
+    await page.locator('[data-repository-select]').selectOption({ index: 1 })
+    await page.locator('[data-connect-button]').click()
+    // 3. what to build
+    await goOn('requirement', page.locator('[data-spec-start] textarea'))
+    await page.keyboard.type('Buyers should keep their basket when they sign in.')
+    await page.locator('[data-spec-start-go]').click()
+    await expect(page.locator('[data-spec-page]')).toBeVisible({ timeout: 60_000 })
+    const spec = (await clientOf(team).call('specs.specs.list', { params: { orgId: org.id, projectId: project.id }, query: {} })).items[0]!
+    const { documents } = await clientOf(team).call('specs.specs.get', { params: { orgId: org.id, specId: spec.id } })
+    const inSpec = (doc: string) => specsPaths.spec(org.slug, project.key, spec.slug, doc)
+    /** The person writes the whole document. */
+    const writes = async (html: string) => {
+      await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 45_000 })
+      await editorContent(page).click()
+      await page.keyboard.press('ControlOrMeta+a')
+      await pasteHtml(page, html)
+    }
+    await writes('<h1>Requirements</h1><h2>Introduction</h2><p>Buyers keep their basket.</p><h3>Requirement 1: Keep it</h3><p>As a buyer, I want to keep my basket, so that I can come back.</p>')
+    // 4. the design: the agent's box has the first sentence, and the person writes it
+    await expect(next).toHaveAttribute('data-first-step', 'design', { timeout: 30_000 })
+    await next.locator('[data-first-step-go]').click()
+    await expect(page).toHaveURL((url) => url.pathname === inSpec('design'))
+    await expect(question(page)).toHaveValue(en('specs.firstSteps.ask.design', { title: spec.title }), { timeout: 45_000 })
+    await writes('<h1>Design</h1><h2>Overview</h2><p>The basket is kept in a table of its own.</p>')
+    // 5. the work items, from a plan
+    // a write past the page tells it nothing: it reads the steps every four seconds
+    const planned = page.waitForResponse(async (answer) => FIRST_STEPS.test(answer.url()) && ((await answer.json()) as ProjectFirstSteps).next.workItems?.hasTasks === true, { timeout: 30_000 })
+    await seedDocument(team, docOf({ documents }, 'tasks'), TASKS)
+    await planned
+    await goOn('work_items', page.locator('[data-create-work-items-button]'))
+    await page.keyboard.press('Enter')
+    // 6. Cowork builds the first
+    const items = async () => (await clientOf(team).call('specs.workItems.list', { params: { orgId: org.id, projectId: project.id }, query: {} })).items.map(({ key }) => key).sort()
+    await expect.poll(async () => (await items()).length, { timeout: 30_000 }).toBe(2)
+    const [first] = await items()
+    await goOn('build', page.locator('[data-run-in-cloud]'))
+    await expect(page).toHaveURL((url) => url.pathname === specsPaths.item(org.slug, project.key, first!))
+    await page.keyboard.press('Enter')
+    const dialog = page.locator('dialog[data-settings-dialog="run-in-cloud"]')
+    await expect(dialog.locator('[data-run-field="workspace"]')).toHaveValue(workspace.id, { timeout: 30_000 })
+    await dialog.locator('[data-run-field="budget"]').fill('2')
+    await dialog.locator('[data-run-start]').click()
+    await expect(built(page)).toBeVisible({ timeout: 300_000 })
+    expect((await fakeGithub.pullRequests(installed.repositories[0]!.fullName)).length).toBe(1)
+    await expect(said(page)).toHaveText(en('specs.firstSteps.saidAll', { steps: title('build') }))
+    await page.locator('[data-first-steps-close]').click()
+    await expect(entry(page)).toHaveCount(0)
+  } finally {
+    await page.close()
+    await deleteWorkspaces(org)
+  }
+})

@@ -8,13 +8,18 @@
  * pull request, the branch, the stop code, the spend, and the last report's summary (secrets already masked and cut to
  * 2,000 characters by server-core). platform-api finds the run by `runId` and checks it against the runner's own
  * workspace, never anything the event says.
+ *
+ * CWK-2: the steps of a run that has them go as `work_item_thread.steps` in the same way (`workItemThreadStepsChanged`): how each step
+ * stands, its counts, a sentence and its cost. A plan too long for an event is cut.
  */
 import { randomUUID } from 'node:crypto'
-import { RUNNER_EVENT_TYPES } from '@nexgile/platform-client/internal'
+import { RUNNER_EVENT_DATA_MAX_BYTES, RUNNER_EVENT_TYPES } from '@nexgile/platform-client/internal'
+import { withinBytes, type WorkItemThreadSteps } from '@nexgile/shared/threads/run-steps'
 import type { RunnerEventEntry } from './events-outbox.ts'
 import { logEvent } from './log.ts'
 
 export const WORK_ITEM_THREAD_EVENT = 'work_item_thread.changed'
+export const WORK_ITEM_STEPS_EVENT = 'work_item_thread.steps'
 
 /** A change as server-core hands it (`WorkItemThreadChanged`). */
 export interface WorkItemThreadChangedInput {
@@ -22,6 +27,8 @@ export interface WorkItemThreadChangedInput {
   projectId: string
   runId: string
   threadId: string
+  /** CWK-2: the round of the run, once a change was asked for. */
+  round?: number
   state: string
   pr?: { url: string; number: number; state: string }
   branch?: string
@@ -37,6 +44,7 @@ export function workItemThreadEvent(change: WorkItemThreadChangedInput, now: () 
   const data = {
     runId: change.runId,
     threadId: change.threadId,
+    ...(change.round !== undefined ? { round: change.round } : {}),
     state: change.state,
     ...(change.pr ? { pr: { url: change.pr.url, number: change.pr.number, state: change.pr.state } } : {}),
     ...(change.branch ? { branch: change.branch } : {}),
@@ -57,6 +65,31 @@ export function workItemThreadEvent(change: WorkItemThreadChangedInput, now: () 
 export function workItemThreadNotifier(deps: { emit: (events: RunnerEventEntry[]) => void; now?: () => number }): (change: WorkItemThreadChangedInput) => void {
   return (change) => {
     const event = workItemThreadEvent(change, deps.now)
+    if (event) deps.emit([event])
+  }
+}
+
+/** The steps of a thread's run as server-core hands them (`WorkItemThreadStepsChanged`). */
+export interface WorkItemThreadStepsInput extends WorkItemThreadSteps {
+  workspaceId: string
+  projectId: string
+}
+
+/** The event the steps of a run are sent as, or null (logged) when the platform's schema would refuse it. */
+export function workItemStepsEvent(input: WorkItemThreadStepsInput, now: () => number = Date.now): RunnerEventEntry | null {
+  const { workspaceId: _workspace, projectId: _project, ...steps } = input
+  const data = withinBytes(steps, RUNNER_EVENT_DATA_MAX_BYTES)
+  if (!RUNNER_EVENT_TYPES[WORK_ITEM_STEPS_EVENT].safeParse(data).success) {
+    logEvent('runner.events_outbox', { result: 'work_item_steps_not_sent', thread_id: input.threadId.slice(0, 200) }, 'warn')
+    return null
+  }
+  return { id: randomUUID(), type: WORK_ITEM_STEPS_EVENT, at: new Date(now()).toISOString(), threadId: input.threadId.slice(0, 200), data: { ...data } }
+}
+
+/** The `workItemThreadStepsChanged` hook. */
+export function workItemStepsNotifier(deps: { emit: (events: RunnerEventEntry[]) => void; now?: () => number }): (steps: WorkItemThreadStepsInput) => void {
+  return (steps) => {
+    const event = workItemStepsEvent(steps, deps.now)
     if (event) deps.emit([event])
   }
 }

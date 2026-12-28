@@ -170,7 +170,7 @@ export const reportDifferenceTool = defineSpecsTool(
     const notRead = checked.filter((c) => c.is === 'unread').length
     return {
       result: { difference: { number: result.number, url, state: result.state }, is: result.is, ...(notRead > 0 ? { notRead } : {}) },
-      text: `${SAYS[result.is](result.number, result.state)} ${url}${notRead > 0 ? ' The Git host did not answer, so the extract of the code could not be compared; it is read again later.' : ''}`,
+      text: `${SAYS[result.is](result.number, result.state, result.reason)} ${url}${notRead > 0 ? ' The Git host did not answer, so the extract of the code could not be compared; it is read again later.' : ''}`,
     }
   },
   { isTried: true },
@@ -185,5 +185,5 @@ const DECIDED: Readonly<Record<string, string>> = {
 const SAYS = {
   new: (n: number) => `Difference ${n} written down; a person decides which side is right.`,
   opened_again: (n: number) => `Difference ${n} was known and is open again; a person decides which side is right.`,
-  known: (n: number, state: string) => `Difference ${n} was known${DECIDED[state] ? `, and ${DECIDED[state]}` : ' and waits for a person'}. Nothing new was written down; do not report it in other words.`,
+  known: (n: number, state: string, reason?: string) => `Difference ${n} was known${DECIDED[state] ? `, and ${DECIDED[state]}${reason ? ` (their words: ${JSON.stringify(reason)})` : ''}` : ' and waits for a person'}. Nothing new was written down; do not report it in other words.`,
 } as const

@@ -4,16 +4,11 @@
  *
  * - `moveToHeading` puts the editor's caret at the start of that heading and scrolls it into view, focused or not (a chip of the
  *   document already open does this instead of leaving the page).
- * - `followCitedHeading` is called by the editor of each document: with `#<slug>` in the address it goes there once
- *   the heading has arrived (the document's text comes from the collaboration server after the editor is ready), at
- *   most once, and gives up after 30 seconds or a hash that is no slug.
+ * - An address with `#<slug>` is followed by `editor/follow-place.ts`, as every part of a document that an address names.
  */
 import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { agentChatHeadingSlug } from '@nexgile/shared/specs/agent-chat-prompt'
-
-/** How long a page waits for the heading of its address to arrive. */
-export const CITED_HEADING_WAIT_MS = 30_000
 
 /** A heading slug: letters, digits and dashes, at most 100 characters. */
 const SLUG = /^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u
@@ -62,25 +57,4 @@ function scrollToNode(editor: Editor, at: number): void {
   const view = editor.view as Partial<Pick<Editor['view'], 'nodeDOM'>>
   const dom = (typeof view.nodeDOM === 'function' ? view.nodeDOM(at) : null) as { scrollIntoView?: (options: ScrollIntoViewOptions) => void } | null
   if (typeof dom?.scrollIntoView === 'function') dom.scrollIntoView({ block: 'start' })
-}
-
-/** Goes to the heading `hash` names once it is in the document; returns the stop. */
-export function followCitedHeading(editor: Editor, hash: string, timers: { set(fn: () => void, ms: number): unknown; clear(handle: unknown): void } = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) }): () => void {
-  const slug = slugOfHash(hash)
-  if (!slug || editor.isDestroyed) return () => {}
-  let done = false
-  const stop = () => {
-    if (done) return
-    done = true
-    editor.off('update', attempt)
-    timers.clear(timer)
-  }
-  const attempt = () => {
-    if (done) return
-    if (moveToHeading(editor, slug)) stop()
-  }
-  const timer = timers.set(stop, CITED_HEADING_WAIT_MS)
-  editor.on('update', attempt)
-  attempt()
-  return stop
 }

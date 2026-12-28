@@ -9,7 +9,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { filesOf } from './support/code.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
-import { closeStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
+import { closeStudio, expectNoSidewaysScroll, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -129,4 +129,53 @@ test('fits on a phone, and a person who may only look sees no way to change it',
   await documents(page).first().getByRole('link').click()
   await expect(page.locator('[data-document-body]')).toBeVisible()
   await expect(page.locator('[data-remove-document], #document-title')).toHaveCount(0)
+})
+
+test('whether questions are compared by what they mean is one choice, behind its switch', async ({ page, org, addMember }) => {
+  const project = await makeProject(page.request, org, 'Shop', example('refund'))
+  const compared = async () => [...(await filesOf(page, org, project)).files].filter(([name, text]) => /^ontology\/reads\//.test(name) && text.includes('search:')).map(([, text]) => /\bby: (\w+)/.exec(text)?.[1] ?? 'words')
+  await page.goto(documentsPath(org, project))
+  await give(page, file('returns.md', RETURNS))
+  await read(page, 1)
+  await add(page)
+  await page.locator('[data-searcher]').first().getByRole('switch').click()
+  await expect(page.locator('[data-search-draft]')).toBeVisible()
+  // the switch is off: nothing of it is there
+  await expect(page.locator('[data-compared-by]')).toHaveCount(0)
+  await expect.poll(compared).toEqual(['words'])
+
+  await setGaps(page.request, org, 'kbs', true)
+  try {
+    await page.reload()
+    const choice = page.locator('[data-compared-by]')
+    await expect(choice).toHaveAttribute('data-compared-by', 'words')
+    await expect(page.locator('[data-needs-knowledge]')).toHaveCount(0)
+    await choice.locator('[data-compare-by="both"]').check()
+    await expect(choice).toHaveAttribute('data-compared-by', 'both')
+    await expect(page.locator('[data-needs-knowledge]')).toBeVisible()
+    await expect.poll(compared).toEqual(['both'])
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme })
+      await expectNoSeriousViolations(page)
+    }
+    await page.screenshot({ path: test.info().outputPath('compared.png'), fullPage: true })
+    // with the keyboard, and back again
+    await choice.locator('[data-compare-by="both"]').focus()
+    await page.keyboard.press('ArrowDown')
+    await expect(choice).toHaveAttribute('data-compared-by', 'words')
+    await expect.poll(compared).toEqual(['words'])
+    await page.locator('[data-undo]').first().click()
+    await expect(choice).toHaveAttribute('data-compared-by', 'both')
+
+    await page.setViewportSize({ width: 320, height: 640 })
+    await expectNoSidewaysScroll(page, 'the choice')
+    // whoever may only look sees what was chosen
+    await addMember(org, VIEWER, 'viewer')
+    await signInAs(page, VIEWER, documentsPath(org, project), { fresh: true })
+    await expect(choice).toHaveAttribute('data-compared-by', 'both')
+    await expect(choice.locator('input:enabled')).toHaveCount(0)
+  } finally {
+    await signInAs(page, org.owner.email, '/account')
+    await setGaps(page.request, org, 'kbs', false)
+  }
 })

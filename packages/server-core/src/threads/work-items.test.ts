@@ -27,7 +27,8 @@ import { NO_PULL_REQUEST_RULE, workItemReadOnlyDoneWhen, type StartWorkItemThrea
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadsService } from './service'
-import { WORK_ITEM_EVENT_MIN_MS, WORK_ITEM_SPEND_MIN_MS, WorkItemThreadEvents, type WorkItemEventTimers, type WorkItemThreadChanged } from './work-item-events'
+import { beginRunRound, beginRunStep, endRunStep } from '@nexgile/shared/threads/run-steps'
+import { WORK_ITEM_EVENT_MIN_MS, WORK_ITEM_SPEND_MIN_MS, WorkItemThreadEvents, type WorkItemEventTimers, type WorkItemThreadChanged, type WorkItemThreadStepsChanged } from './work-item-events'
 import { ThreadWorktrees } from './worktrees'
 
 interface Sent { sessionId: string; text: string }
@@ -647,13 +648,16 @@ describe('what a work item thread tells the platform (2 s apart, the latest wins
     let project: ReturnType<typeof createProject>
     let events: WorkItemThreadEvents
     let warnings: string[]
+    let toldSteps: WorkItemThreadStepsChanged[]
 
     beforeEach(() => {
+      toldSteps = []
       project = createProject(root, { name: 'Shop', workingDirectory: folder })
       warnings = []
       events = new WorkItemThreadEvents({
         project: (_ws, projectId) => (projectId === project.id ? { root, slug: project.slug } : null),
         emit: change => { emitted.push(change) },
+        emitSteps: steps => { toldSteps.push(steps) },
         log: { warn: message => { warnings.push(message) } },
         timers,
       })
@@ -669,6 +673,70 @@ describe('what a work item thread tells the platform (2 s apart, the latest wins
       updateThreads(root, project.slug, threads => { change(threads.find(th => th.id === id)!) })
       events.changed('ws', project.id)
     }
+
+    describe('the steps of a run (CWK-2)', () => {
+      const iso = () => new Date(timers.t).toISOString()
+      const started = () => beginRunRound({ round: 1, at: iso(), opensPullRequest: true })
+      const plan = () => toldSteps.map(steps => steps.steps.map(s => s.state).join(' '))
+
+      it('each change of them within 2 s, the latest; the plan once; a thread without steps sends none', () => {
+        const th = add({ runSteps: started() })
+        add()
+        events.changed('ws', project.id)
+        expect(toldSteps).toHaveLength(1)
+        expect(toldSteps[0]).toMatchObject({ runId: 'run_1', threadId: th.id, workspaceId: 'ws', projectId: project.id, round: 1, spentUsd: 0 })
+        timers.advance(300)
+        set(th.id, t => { endRunStep(t.runSteps!, 'plan', { state: 'done', summary: 'A form.' }, iso()); t.runSteps!.plan = '1. A form' })
+        timers.advance(300)
+        set(th.id, t => { beginRunStep(t.runSteps!, 'build', iso()) })
+        expect(toldSteps).toHaveLength(1)
+        timers.advance(WORK_ITEM_EVENT_MIN_MS)
+        expect(plan()).toEqual(['running waits waits waits', 'done running waits waits'])
+        expect(toldSteps[1]!.plan).toBe('1. A form')
+        set(th.id, t => { endRunStep(t.runSteps!, 'build', { state: 'done' }, iso()) })
+        timers.advance(WORK_ITEM_EVENT_MIN_MS)
+        expect(toldSteps).toHaveLength(3)
+        expect(toldSteps[2]!.plan).toBeUndefined()
+        events.changed('ws', project.id)
+        expect(timers.waiting).toBe(0)
+        timers.advance(60_000)
+        expect(toldSteps).toHaveLength(3)
+      })
+
+      it('what they cost alone waits 15 s, and a step that ends does not wait for that', () => {
+        const th = add({ runSteps: started() })
+        events.changed('ws', project.id)
+        timers.advance(1000)
+        set(th.id, t => { t.runSteps!.spentUsd = 0.2 })
+        timers.advance(WORK_ITEM_SPEND_MIN_MS - 1001)
+        expect(toldSteps).toHaveLength(1)
+        timers.advance(1)
+        expect(toldSteps.map(s => s.spentUsd)).toEqual([0, 0.2])
+        set(th.id, t => { t.runSteps!.spentUsd = 0.3 })
+        timers.advance(1000)
+        set(th.id, t => { endRunStep(t.runSteps!, 'plan', { state: 'done' }, iso()) })
+        timers.advance(1000)
+        expect(toldSteps.at(-1)).toMatchObject({ spentUsd: 0.3, steps: [{ step: 'plan', state: 'done' }, {}, {}, {}] })
+      })
+
+      it('after a restart: a thread that goes on tells them with its plan again, one long since resolved does not; one that cannot be sent is a warning', () => {
+        const done = started()
+        endRunStep(done, 'plan', { state: 'done' }, iso())
+        add({ runSteps: { ...done, plan: '1. A form' } })
+        const old = add({ runSteps: { ...done, plan: '1. A form' }, resolvedAt: iso(), resolvedBy: 'person' })
+        events.changed('ws', project.id)
+        expect(toldSteps.map(s => s.plan)).toEqual(['1. A form'])
+        // it is opened again: only what is new is told, without the plan of before
+        set(old.id, t => { t.resolvedAt = undefined; beginRunStep(t.runSteps!, 'build', iso()) })
+        expect(toldSteps.map(s => [s.threadId === old.id, s.plan])).toEqual([[false, '1. A form'], [true, undefined]])
+        const failing = new WorkItemThreadEvents({
+          project: () => ({ root, slug: project.slug }), emit: () => {}, emitSteps: () => { throw new Error('no room') }, log: { warn: message => { warnings.push(message) } }, timers,
+        })
+        failing.changed('ws', project.id)
+        expect(warnings).toEqual([expect.stringContaining('no room'), expect.stringContaining('no room')])
+        failing.dispose()
+      })
+    })
 
     it('sends at most one change per thread every 2 s; the states between are not sent, the latest is', () => {
       const th = add()

@@ -47,6 +47,10 @@ export class KnowledgeTree<T extends TreeFolder = TreeFolder> {
     return this.nodes.has(id);
   }
 
+  all(): T[] {
+    return [...this.nodes.values()];
+  }
+
   /** The folders right in this one; null: at the top. */
   foldersIn(id: string | null): readonly T[] {
     return this.inside.get(id) ?? [];

@@ -1,0 +1,6 @@
+# A note at a free place of the picture
+id: what-is-missing
+text: Here comes a step that writes to the customer.
+at: { workflow: spare-part, x: 420, y: 160 }
+by: Adam Admin
+on: 2026-12-28

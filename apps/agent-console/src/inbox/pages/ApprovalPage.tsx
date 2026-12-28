@@ -15,9 +15,11 @@ import { Said } from '../../ui/Voice.tsx'
 import { byQuestion, type Before, type Seen as SeenData } from '../earlier.ts'
 import { moneyIn } from '../money.ts'
 import { askerOf, limitWords, type Now, roleName, toolName, type Approval } from '../words.ts'
+import { AskedOutside } from './AskedOutside.tsx'
 import { Before as DidBefore } from './Before.tsx'
 import { Changes } from './Changes.tsx'
 import { Decide } from './Decide.tsx'
+import { FilesBehind } from './GivenFiles.tsx'
 import { NowOfAll, NowOfOne, useNowOf } from './Now.tsx'
 import { CaseLine, Section, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 import { Earlier, SaidBefore } from './Said.tsx'
@@ -47,6 +49,7 @@ export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: str
           {view.values === 'shown' && <Basis place={place} view={view} times={times} />}
           <DidBefore place={place} view={view} times={times} />
           <SaidBefore view={view} times={times} />
+          <AskedOutside area={place.area.id} outside={view.outside} times={times} refresh={known.refresh} at={known.at} />
           <Earlier view={view} times={times} />
           <Decide place={place} view={view} at={known.at} refresh={known.refresh} times={times} />
           <p className="text-label text-secondary">{t('runs.head.zone', { zone: times.timeZone })}</p>
@@ -141,6 +144,12 @@ function Basis({ place, view, times }: { place: InboxPlace; view: Approval; time
           <Values value={view.input} fields={view.inputFields} times={times} />
         </OutsideBox>
       </Section>
+      {view.files.length > 0 && (
+        <Section title={t('inbox.files')}>
+          <p className="mb-2 text-label text-secondary">{t('inbox.files.note')}</p>
+          <FilesBehind area={place.area.id} files={view.files} />
+        </Section>
+      )}
       <Section title={t('inbox.data')}>
         {view.seen.length === 0 ? (
           <p className="text-label text-secondary">{t('inbox.data.none')}</p>

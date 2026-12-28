@@ -4,12 +4,14 @@
  */
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
+import { ApprovalMailSchema } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioMapKind } from '@nexgile/platform-client'
 import { i18n } from '@nexgile/shared/i18n'
 import * as v from '../changes/values'
 import type { Phrase, Speaker } from '../changes/values'
 import { limitLines, objectLines, shapeLines, speakerOf } from '../data-words'
+import { mailWords } from '../words'
 
 export interface EntryRow {
   field: string
@@ -75,7 +77,10 @@ const HOW: Readonly<Record<string, Lines>> = {
   effect: one(v.word('effect')),
   undo: one(v.undo),
   limit: limitLines,
-  approval: one(v.approval),
+  approval: (value, say) => {
+    const mail = ApprovalMailSchema.safeParse(fieldsOf(value).mail).data
+    return [v.approval(value, say), ...(mail ? mailWords(say.t, mail, 'action') : [])]
+  },
   check: checkLines,
   depends_on: one(v.names),
   connection: one(v.plain),

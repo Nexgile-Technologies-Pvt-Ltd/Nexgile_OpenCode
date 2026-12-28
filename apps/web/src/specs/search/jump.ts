@@ -15,7 +15,7 @@
  * the document.
  */
 import type { Editor } from '@tiptap/core'
-import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
+import { Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import type { SpecsSearchResult } from '@nexgile/platform-client'
@@ -192,6 +192,25 @@ interface Timers {
 
 const realTimers: Timers = { set: (fn, ms) => setTimeout(fn, ms), clear: h => clearTimeout(h as ReturnType<typeof setTimeout>) }
 
+/** Highlights a block, and words in its section, for `ms`; returns what ends that sooner. `change`: what else the transaction does. */
+export function markBlock(editor: JumpEditor, block: number, words: readonly string[], ms: number, timers: Timers = realTimers, change: (tr: Transaction) => Transaction = tr => tr): () => void {
+  // the page's editor has the plugin from the start; another editor gets it here (and keeps it)
+  if (!searchHighlightKey.get(editor.state)) editor.registerPlugin(searchHighlightPlugin())
+  const id = ++highlights
+  const shown: SearchHighlightMeta = { id, block, words }
+  editor.view.dispatch(change(editor.state.tr.setMeta(searchHighlightKey, shown).setMeta('addToHistory', false)))
+  let cleared = false
+  const clear = () => {
+    if (cleared) return
+    cleared = true
+    timers.clear(timer)
+    // only this highlight: a later one stays
+    if (!editor.isDestroyed && searchHighlightKey.getState(editor.state)?.id === id) editor.view.dispatch(editor.state.tr.setMeta(searchHighlightKey, null).setMeta('addToHistory', false))
+  }
+  const timer = timers.set(clear, ms)
+  return clear
+}
+
 /**
  * Scrolls to the block and highlights it and the words for 3 s; false while the document does not have that block.
  * Returns the stop of the highlight through `onHighlight`.
@@ -206,11 +225,7 @@ export function goToSearchBlock(editor: JumpEditor, block: number, words: readon
   const hits = wordRanges(doc, at, sectionEnd(doc, block), words)
   uncoverText()
   const target = hits[0]?.from ?? Math.min(at + 1, doc.content.size)
-  // the page's editor has the plugin from the start; another editor gets it here (and keeps it)
-  if (!searchHighlightKey.get(editor.state)) editor.registerPlugin(searchHighlightPlugin())
-  const id = ++highlights
-  const shown: SearchHighlightMeta = { id, block, words }
-  editor.view.dispatch(editor.state.tr.setMeta(searchHighlightKey, shown).setMeta('addToHistory', false).setSelection(TextSelection.near(editor.state.doc.resolve(target))).scrollIntoView())
+  const clear = markBlock(editor, block, words, SEARCH_HIGHLIGHT_MS, timers, tr => tr.setSelection(TextSelection.near(tr.doc.resolve(target))).scrollIntoView())
   try {
     // the section's start in the middle of the window, not at its edge
     const dom = editor.view.domAtPos(target)
@@ -219,15 +234,6 @@ export function goToSearchBlock(editor: JumpEditor, block: number, words: readon
   } catch {
     // a position the view has not drawn yet
   }
-  let cleared = false
-  const clear = () => {
-    if (cleared) return
-    cleared = true
-    timers.clear(timer)
-    // only this highlight: a later one stays
-    if (!editor.isDestroyed && searchHighlightKey.getState(editor.state)?.id === id) editor.view.dispatch(editor.state.tr.setMeta(searchHighlightKey, null).setMeta('addToHistory', false))
-  }
-  const timer = timers.set(clear, SEARCH_HIGHLIGHT_MS)
   return clear
 }
 

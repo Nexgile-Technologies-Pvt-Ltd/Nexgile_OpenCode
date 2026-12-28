@@ -51,7 +51,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
 import { deleteWorkspaces, trustAndOpen } from '../support/workspace.ts'
-import { approvedNotice, chooseMode, modesOffered } from './support/document-actions.ts'
+import { approvedNotice, chooseMode, inDocumentMenu, modesOffered, pressStep, stepsOffered } from './support/document-actions.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorMarkdown, offlineCopySaved, openDocument, p95, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { Phase4Log, budget, withinBudget } from './support/phase4.ts'
@@ -99,7 +99,7 @@ const runPanel = (page: Page) => page.locator('[data-cloud-run]')
  * it before confirming); resolves with the dialog.
  */
 async function openApprove(page: Page, team: SpecsTeam, specId: string, phase: 'requirements' | 'design' | 'tasks') {
-  await step(page, phase).locator('[data-step-action="approve"]').click()
+  await pressStep(page, phase, 'approve')
   const dialog = page.locator('[data-settings-dialog="approve-phase"]')
   await expect(dialog).toBeVisible()
   const current = (await clientOf(team).call('specs.approvals.get', { params: { orgId: team.orgId, specId } })).phases.find(p => p.phase === phase)!.revision
@@ -437,7 +437,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
       await log.step(4, 'Two approvals needed, Ben added as approver; Asha and Ben approve at once: approved once, locked within 2 s, Chen read-only', ['SPC-07'], async () => {
         const approvals = async (): Promise<SpecApprovals> => clientOf(team).call('specs.approvals.get', { params: { orgId: team.orgId, specId: target.spec.id } })
         // the policy: two approvals, Ben among the approvers
-        await asha.locator('[data-approval-policy-open]').click()
+        await (await inDocumentMenu(asha, '[data-approval-policy-open]')).click()
         const settings = asha.locator('[data-settings-dialog="approval-policy"]')
         await expect(settings).toBeVisible()
         await settings.locator(`[data-policy-person="${ben.userId}"]`).check()
@@ -445,7 +445,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         await settings.locator('[data-approval-policy-save]').click()
         await expect(settings).toBeHidden()
         await expect.poll(async () => (await approvals()).policy.required).toBe(2)
-        await expect(step(ben.page, 'requirements').locator('[data-step-action="approve"]')).toBeVisible({ timeout: 10_000 })
+        await expect.poll(() => stepsOffered(ben.page, 'requirements'), { timeout: 10_000 }).toContain('approve')
 
         // both open the Approve dialog, then confirm at the same moment
         for (const p of [asha, ben.page]) await openApprove(p, team, target.spec.id, 'requirements')
@@ -471,7 +471,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
 
       await log.step(5, 'Design approved by Asha alone; she types three tasks and approves them: NEX-1 to NEX-3; NEX-1 to Ben, NEX-2 to Chen', ['SPC-07', 'SPC-03', 'SPC-10', 'PLT-12'], async () => {
         await openDocument(asha, team, target, 'design')
-        await asha.locator('[data-approval-policy-open]').click()
+        await (await inDocumentMenu(asha, '[data-approval-policy-open]')).click()
         const settings = asha.locator('[data-settings-dialog="approval-policy"]')
         await settings.locator('[data-policy-required]').fill('1')
         await settings.locator('[data-approval-policy-save]').click()
@@ -622,7 +622,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         const branchesBefore = await fakeGithub.branches(repo.fullName)
         await openDocument(asha, team, target, 'requirements')
         const repoRow = asha.locator(`[data-repo-row="${repo.fullName}"]`)
-        await repoRow.locator(`[data-repo-export="${repo.fullName}"]`).click()
+        await (await inDocumentMenu(asha, `[data-repo-export="${repo.fullName}"]`)).click()
         const exporting = asha.locator('[data-settings-dialog="spec-export"]')
         await expect(exporting).toBeVisible()
         await exporting.locator('[data-export-start]').click()
@@ -718,7 +718,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         await openDocument(asha, team, target, 'design')
         await openDocument(chen.page, team, target, 'design')
         expect(await modesOffered(chen.page)).not.toContain('editing')
-        await step(asha, 'design').locator('[data-step-action="reopen"]').click()
+        await pressStep(asha, 'design', 'reopen')
         const reopen = asha.locator('[data-settings-dialog="reopen-phase"]')
         await reopen.locator('[data-reopen-reason]').fill('The unlock rule belongs in the design.')
         const reopened = Date.now()

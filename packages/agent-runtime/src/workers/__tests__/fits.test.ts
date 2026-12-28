@@ -20,6 +20,8 @@ describe('what a function gives, and what a release needs', () => {
     ['another format', object({ day: { type: 'string', format: 'date' } }), object({ day: { type: 'string', format: 'date-time' } }), false],
     ['a text where a day is needed', object({ day: text }), object({ day: { type: 'string', format: 'date' } }), false],
     ['a day where a text is needed', object({ day: { type: 'string', format: 'date' } }), object({ day: text }), true],
+    ['SQL of another database', object({ a: { type: 'string', format: 'sql', database: 'mysql' } }), object({ a: { type: 'string', format: 'sql', database: 'oracle' } }), false],
+    ['SQL of the same database', object({ a: { type: 'string', format: 'sql', database: 'mysql' } }), object({ a: { type: 'string', format: 'sql', database: 'mysql' } }), true],
     ['null where it is not possible', object({ tax: { ...amount, nullable: true } }), object({ tax: amount }), false],
     ['never null where it is possible', object({ tax: amount }), object({ tax: { ...amount, nullable: true } }), true],
     ['another kind of items', { type: 'array', items: text }, { type: 'array', items: { type: 'integer' } }, false],

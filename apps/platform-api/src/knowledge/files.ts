@@ -23,7 +23,7 @@
  */
 import { createHash } from 'node:crypto'
 import { forNobody, type Db, type OrgTx } from '@nexgile/db'
-import { KNOWLEDGE_DESCRIPTION_MAX_CHARS, REQUIREMENT_SOURCE_LIMITS, type KnowledgeFile, type KnowledgeFileDetail, type KnowledgeUploadBody } from '@nexgile/platform-client'
+import { KNOWLEDGE_DESCRIPTION_MAX_CHARS, REQUIREMENT_SOURCE_LIMITS, type KnowledgeFile, type KnowledgeFileDetail, type KnowledgeFileNeed, type KnowledgeUploadBody } from '@nexgile/platform-client'
 import { isKnowledgeRecordingType, type KnowledgeRecordingContentType } from '@nexgile/platform-client/schemas/knowledge-recordings'
 import type { KnowledgeFileContentType } from '@nexgile/platform-client/schemas/specs-knowledge'
 import type { AuditSink } from '../audit/sink.ts'
@@ -45,14 +45,14 @@ import { LABEL_COLUMNS, labelsJson, type LabelRow } from './labels/read.ts'
 import { TRUST_COLUMNS, trustJson, type TrustRow } from './trust/read.ts'
 import { OWNER_COLUMNS, ownerJson, UNOWNED, type OwnerRow } from './owners/store.ts'
 import { VALIDITY_COLUMNS, validityJson, type ValidityRow } from './validity/store.ts'
-import { copiesOn } from './copies/switch.ts'
 import { forgetThread } from './threads/store.ts'
+import { NEEDS, replacesIt, UPLOAD_LOST } from './needs.ts'
 import { comesBack, forgotten, WITHDRAWN_COLUMNS, withdrawnJson, type WithdrawnRow } from './withdrawals/store.ts'
 import { IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType, limitBreach, NOTE_MAX_BYTES, type KnowledgeContentType } from './limits.ts'
 import { ownerRefOf } from './object-ref.ts'
 import { readersMayDiffer } from './readers/moved.ts'
 import { accessColumns, accessOfNew, readersOfFile, restrictedFiles } from './readers/store.ts'
-import { countsIn, countsInstead, isShared, ofProject } from './shared/rule.ts'
+import { countsIn, isShared, ofProject } from './shared/rule.ts'
 import { createNoteDocument, noteDocumentTitle } from './documents.ts'
 import { PERSONAL_DATA_RULE, setPersonalData, summaryOf, versionIsOpen, type PersonalDataColumns } from './personal-data/store.ts'
 import { countsOf } from './personal-data/policy.ts'
@@ -213,13 +213,6 @@ function sourceOf(r: FileRow): KnowledgeFile['source'] {
   }
 }
 
-// Show expired reservations as failed even before the hourly storage sweep runs.
-// Only check the current version of a manual file.
-const UPLOAD_LOST = (tx: OrgTx) => tx.fragment`case when f.status = 'uploading' and f.kind = 'file' and f.source_id is null
-  then not exists (select 1 from objects o where o.org_id = v.org_id and o.id = v.object_id
-    and (o.state in ('verifying', 'ready') or (o.state = 'pending' and o.expires_at > now())))
-  else false end`
-
 /** KNW-3: the project of the private area that `f` is in; the database shows such a file to its person only. */
 const PRIVATE_IN = (tx: OrgTx) => tx.fragment`(select a.private_of from spec_projects a where a.org_id = f.org_id and a.id = f.project_id and a.kind = 'private')`
 
@@ -269,10 +262,6 @@ export function fileJson(r: FileRow): KnowledgeFile {
     ...(r.privateIn ? { private: { projectId: r.privateIn } } : {}),
   }
 }
-
-/** REG-2: `w` is the file that counts instead of `f`: the search finds it wherever it finds `f`. */
-export const replacesIt = (tx: OrgTx) =>
-  tx.fragment`w.id = f.superseded_by and w.org_id = f.org_id and w.status in ('ready', 'uploading', 'processing', 'held') and ${countsInstead(tx)} and ${copiesOn(tx.orgId)}`
 
 /** One live file of the organisation with its current version's type and size, or null. */
 export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean } = {}): Promise<FileRow | null> {
@@ -720,7 +709,7 @@ const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
  * `sourceId` keeps the files of one source, in a project also of one of the organisation's that is shared with it; `inProject`
  * keeps those of the organisation's own that count in this project, or with `every` in all of them.
  */
-export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?: string; limit: number; cursor?: string; folderId?: string; personalData?: 'undecided'; owner?: 'none'; sourceId?: string; inProject?: string }): Promise<{ items: KnowledgeFile[]; nextCursor: string | null }> {
+export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?: string; limit: number; cursor?: string; folderId?: string; personalData?: 'undecided'; owner?: 'none'; needs?: KnowledgeFileNeed; sourceId?: string; inProject?: string }): Promise<{ items: KnowledgeFile[]; nextCursor: string | null }> {
   const after = decodeCursor(q.cursor)
   // only the filters somebody asked for: with all of them in the statement, PostgreSQL plans for any and reads every file
   const place = projectId === null ? tx.fragment`f.project_id is null` : q.sourceId === undefined ? tx.fragment`f.project_id = ${projectId}` : ofProject(tx, projectId)
@@ -734,6 +723,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
   const inFolder = q.folderId === undefined ? tx.fragment`` : q.folderId === 'none' ? tx.fragment`and f.folder_id is null` : tx.fragment`and f.folder_id = ${q.folderId}`
   const undecided = q.personalData === undefined ? tx.fragment`` : tx.fragment`and v.personal_data in ('held', 'listed')`
   const unowned = q.owner === undefined ? tx.fragment`` : tx.fragment`and ${UNOWNED(tx)}`
+  const needing = q.needs === undefined ? tx.fragment`` : tx.fragment`and ${NEEDS(tx)} = ${q.needs}`
   const further = after ? tx.fragment`and (f.name, f.id) > (${after.name}, ${after.id}::uuid)` : tx.fragment``
   const rows = await tx.named('knowledge.files.list')<FileRow>`
     select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
@@ -759,7 +749,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
       left join knowledge_files w on ${replacesIt(tx)}
       left join knowledge_connections c on c.id = s.connection_id and c.org_id = f.org_id
-    where f.org_id = ${tx.orgId} and ${place} and f.status <> 'deleted' ${named} ${inFolder} ${undecided} ${unowned} ${ofSource} ${counted} ${further}
+    where f.org_id = ${tx.orgId} and ${place} and f.status <> 'deleted' ${named} ${inFolder} ${undecided} ${unowned} ${needing} ${ofSource} ${counted} ${further}
     order by f.name, f.id
     limit ${q.limit + 1}`
   const page = rows.slice(0, q.limit)

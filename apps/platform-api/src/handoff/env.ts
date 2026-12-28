@@ -23,7 +23,7 @@ export function handoffEnvOf(deps: AppDeps): HandoffEnv {
     },
     now: deps.now,
     logger: deps.logger,
-    metrics: { runs: m.handoffCloudRuns, startSeconds: m.handoffCloudRunStartSeconds, syncEvents: m.handoffSyncEvents, budgetRefusals: m.handoffBudgetRefusals },
+    metrics: { runs: m.handoffCloudRuns, startSeconds: m.handoffCloudRunStartSeconds, syncEvents: m.handoffSyncEvents, stepEvents: m.handoffStepEvents, budgetRefusals: m.handoffBudgetRefusals },
     flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
     runnerCalls: deps.runnerCalls,
   }

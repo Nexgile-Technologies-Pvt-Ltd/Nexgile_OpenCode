@@ -89,7 +89,7 @@ test('the list shows what starts runs, with the address of its events, its next 
   await until('one of the three has begun', async () => (await list()).body.starts[0].line?.waiting === 2)
   const { status, body } = await list()
   expect(status).toBe(200)
-  const none = { workflowTitle: 'Take back an order', openTo: [], isForYou: false, limit: { atOnce: null, perHour: null }, line: null, event: null, schedule: null }
+  const none = { workflowTitle: 'Take back an order', openTo: [], isForYou: false, limit: { atOnce: null, perHour: null }, line: null, app: null, event: null, schedule: null }
   const { address } = program.runtime.settings
   const eventsAt = `${address.origin}${address.path}/api/v1/events/finance`
   expect(body.starts).toEqual([
@@ -158,7 +158,8 @@ test('the form of a start: what its workflow wants to know, for whoever may star
   expect([status, body]).toEqual([200, {
     id: 'orders.returns.by-hand', kind: 'manual', title: null, package: 'orders', packageTitle: 'Orders', workflow: 'returns', workflowTitle: 'Take back an order', description: null,
     input: { type: 'object', properties: { order: { type: 'string', maxLength: 2000 }, pieces: { type: 'integer', minimum: 1 }, note: { type: 'string', maxLength: 100000 } }, required: ['order'] },
-    needsPerson: null, isInYourName: false,
+    // the area takes no files
+    needsPerson: null, isInYourName: false, files: null,
   }])
   expect(await form(mia, 'orders.returns.nothing')).toMatchObject({ status: 404, body: { error: { reason: 'no_such_workflow' } } })
   for (const role of ['approver', 'auditor', 'administrator']) expect((await form(await addPerson(program, role, { finance: [role] }))).status).toBe(403)

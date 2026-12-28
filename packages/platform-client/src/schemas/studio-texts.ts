@@ -21,6 +21,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioMessage, StudioPerson, StudioProjectTitle, StudioSaved } from './studio-projects.ts'
+import { studioRead, studioWrite } from './studio-rights.ts'
 
 export const STUDIO_TEXT_LIMITS = {
   /** Texts of an organisation: as many as a package can have skills. */
@@ -151,15 +152,14 @@ const OF_PROJECT = '/api/v1/orgs/:orgId/studio/projects/:projectId/texts'
 const ofOrg = z.strictObject({ orgId: Id })
 const ofText = z.strictObject({ orgId: Id, textId: Id })
 const ofProject = z.strictObject({ orgId: Id, projectId: Id })
-const own = { auth: 'session', scope: 'org' } as const
 
 export const STUDIO_TEXT_ROUTES = {
-  'studio.texts.list': defineRoute({ ...own, id: 'studio.texts.list', method: 'GET', path: TEXTS, params: ofOrg, response: StudioTextList }),
-  'studio.texts.create': defineRoute({ ...own, id: 'studio.texts.create', method: 'POST', path: TEXTS, params: ofOrg, body: StudioTextNew, response: StudioText, status: 201, idempotency: 'supported' }),
-  'studio.texts.get': defineRoute({ ...own, id: 'studio.texts.get', method: 'GET', path: TEXT, params: ofText, response: StudioText }),
-  'studio.texts.write': defineRoute({ ...own, id: 'studio.texts.write', method: 'POST', path: `${TEXT}/versions`, params: ofText, body: StudioTextWrite, response: StudioText, idempotency: 'supported' }),
-  'studio.texts.version': defineRoute({ ...own, id: 'studio.texts.version', method: 'GET', path: `${TEXT}/versions/:version`, params: z.strictObject({ orgId: Id, textId: Id, version: z.coerce.number().int().min(1).max(L.versionNumber) }), response: StudioTextAt }),
-  'studio.texts.delete': defineRoute({ ...own, id: 'studio.texts.delete', method: 'DELETE', path: TEXT, params: ofText, response: z.undefined(), status: 204 }),
-  'studio.texts.ofProject': defineRoute({ ...own, id: 'studio.texts.ofProject', method: 'GET', path: OF_PROJECT, params: ofProject, response: StudioProjectTexts }),
-  'studio.texts.take': defineRoute({ ...own, id: 'studio.texts.take', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${OF_PROJECT}/take`, params: ofProject, body: StudioTextTake, response: StudioSaved, idempotency: 'supported' }),
+  'studio.texts.list': defineRoute({ ...studioRead, id: 'studio.texts.list', method: 'GET', path: TEXTS, params: ofOrg, response: StudioTextList }),
+  'studio.texts.create': defineRoute({ ...studioWrite, id: 'studio.texts.create', method: 'POST', path: TEXTS, params: ofOrg, body: StudioTextNew, response: StudioText, status: 201, idempotency: 'supported' }),
+  'studio.texts.get': defineRoute({ ...studioRead, id: 'studio.texts.get', method: 'GET', path: TEXT, params: ofText, response: StudioText }),
+  'studio.texts.write': defineRoute({ ...studioWrite, id: 'studio.texts.write', method: 'POST', path: `${TEXT}/versions`, params: ofText, body: StudioTextWrite, response: StudioText, idempotency: 'supported' }),
+  'studio.texts.version': defineRoute({ ...studioRead, id: 'studio.texts.version', method: 'GET', path: `${TEXT}/versions/:version`, params: z.strictObject({ orgId: Id, textId: Id, version: z.coerce.number().int().min(1).max(L.versionNumber) }), response: StudioTextAt }),
+  'studio.texts.delete': defineRoute({ ...studioWrite, id: 'studio.texts.delete', method: 'DELETE', path: TEXT, params: ofText, response: z.undefined(), status: 204 }),
+  'studio.texts.ofProject': defineRoute({ ...studioRead, id: 'studio.texts.ofProject', method: 'GET', path: OF_PROJECT, params: ofProject, response: StudioProjectTexts }),
+  'studio.texts.take': defineRoute({ ...studioWrite, id: 'studio.texts.take', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${OF_PROJECT}/take`, params: ofProject, body: StudioTextTake, response: StudioSaved, idempotency: 'supported' }),
 } as const

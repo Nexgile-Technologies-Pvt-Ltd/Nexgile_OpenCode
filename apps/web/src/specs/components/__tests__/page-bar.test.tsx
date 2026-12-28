@@ -3,6 +3,7 @@
  * screen reader is told. How it looks and how its menu answers to keys is in page-bar.browser.test.ts.
  */
 import { describe, expect, test } from 'bun:test'
+import { Bot } from 'lucide-react'
 import { render } from '../../__tests__/fixtures'
 import { PageBar, type PageBarActions, type PageBarProps } from '../PageBar'
 import { FACT_MIN, STATE_MAX, TITLE_MIN, fitBar, type BarFit, type BarWidths } from '../page-bar-fit'
@@ -136,6 +137,15 @@ describe('the bar as it is drawn', () => {
     expect(html).toContain('aria-disabled="true"')
     expect(html).toContain('title="Two open questions"')
     expect(html).not.toContain('href=')
+  })
+
+  test('what a button opens goes on out of sight: a ring around its icon and the words; without that nothing', () => {
+    const bar = (goesOn?: string) => render(<PageBar title="Work" actions={[{ id: 'agent', label: 'Ask the agent', icon: Bot, shortcut: 'Alt+J', goesOn, onSelect: () => {} }]} />)
+    expect(bar('The agent works on an answer')).toContain('data-ring-around')
+    expect(bar('The agent works on an answer')).toMatch(/Ask the agent<span class="sr-only">\. The agent works on an answer<\/span>/)
+    expect(bar('The agent works on an answer')).toContain('title="Ask the agent. The agent works on an answer (Alt+J)"')
+    expect(bar()).not.toContain('data-ring-around')
+    expect(bar()).toContain('title="Ask the agent (Alt+J)"')
   })
 
   test('the keys are there for a screen reader and in the tooltip', () => {

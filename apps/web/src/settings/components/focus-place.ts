@@ -12,7 +12,9 @@ const PAGE_FIRST_MS = 300
 const ROW_GOES_MS = 10_000
 
 /** Remembers where an element is; `restore` puts the focus back there, or near it when the element goes away. */
-export function focusPlace(element: Element | null): { restore(): void } {
+export function focusPlace(focused: Element | null): { restore(): void } {
+  // an option has the focus while the list of its field is open, and is hidden with it
+  const element = focused?.closest('select') ?? focused
   const parts: Element[] = []
   for (let part = element?.parentElement; part && part !== part.ownerDocument.body; part = part.parentElement) parts.push(part)
   return {

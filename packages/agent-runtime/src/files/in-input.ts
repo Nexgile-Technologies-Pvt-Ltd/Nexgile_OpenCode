@@ -74,19 +74,21 @@ function putFile(schema: DataSchema, input: JsonObject, path: readonly string[],
 }
 const NO_SUCH_FIELD = { code: 'file_wrong', message: 'The workflow has no field of this name that takes a file.' } as const
 
-/** The numbers of files that stand anywhere in a value whose shape nobody knows yet, in their order. */
-export function fileIdsIn(value: unknown): string[] {
-  const found = new Set<string>()
+/** The files that stand anywhere in a value whose shape nobody knows yet, by their numbers and in their order, and where each stands first: `papers/0`. */
+export function filesStandingIn(value: unknown): Map<string, string> {
+  const found = new Map<string, string>()
   // a list of work in place of a call in a call: whoever sends the value chooses how deep it is
-  const left = [value]
+  const left: Array<[at: string, value: unknown]> = [['', value]]
   while (left.length > 0) {
-    const one = left.pop()
+    const [at, one] = left.pop()!
     if (typeof one === 'string') {
-      if (FILE_ID.test(one)) found.add(one)
-    } else if (typeof one === 'object' && one !== null) left.push(...Object.values(one).toReversed())
+      if (FILE_ID.test(one) && !found.has(one)) found.set(one, at)
+    } else if (typeof one === 'object' && one !== null) left.push(...Object.entries(one).map(([name, inside]): [string, unknown] => [at === '' ? name : `${at}/${name}`, inside]).toReversed())
   }
-  return [...found]
+  return found
 }
+
+export const fileIdsIn = (value: unknown): string[] => [...filesStandingIn(value).keys()]
 
 /** The words are part of the API, so they never change. */
 export type FileFieldCode =

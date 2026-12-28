@@ -14,6 +14,8 @@
  *   another repository, so that no worker opens or closes a repository under another. What works counts with its limit, so a
  *   run spends at most its budget and one area's limit, and two workers never take the same last dollar.
  * - **The person it works for is told** what they have to look at (notices.ts).
+ * - **The rules** of the documents that ended areas proposed are read beside their code and written again where they are wrong
+ *   (OLD-3, rule-verdicts/work.ts), with the run's budget and its pauses. A run of the kind `check` does nothing else.
  * - **At the end** one answer reads the list of all features and names those that describe the same thing; then the run is done.
  *
  * An area is an answer of Ask the agent in a chat of its own, of the person who started the run (agent-chat/service.ts
@@ -36,6 +38,8 @@ import { readChat, readMessage } from '../agent-chat/store.ts'
 import { agentSpendToday, refusePastHostedPlanCap, utcDay } from '../agent-jobs/limits.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import type { RuleVerdictsEnv } from '../rule-verdicts/env.ts'
+import { checksLeft, jobsHaveRoom, workRules } from '../rule-verdicts/work.ts'
 import { AREA_GOES_ON_TEXT, AREA_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf } from './prompt.ts'
 import { tellBudget, tellPaused, tellReady, tellReadyLater } from './notices.ts'
 import { endRun, RECOVERY_FLAG, said, type DayLimit } from './service.ts'
@@ -52,6 +56,8 @@ export interface RecoveryWorkEnv {
   /** Ask the agent, with the runner side. */
   chat: AgentChatEnv
   notifier?: SpecsNotifier
+  /** OLD-3: without it no rule is checked. */
+  verdicts?: RuleVerdictsEnv
 }
 
 /** How often a run that works is looked at when nothing happens. */
@@ -102,6 +108,7 @@ export async function workRun(env: RecoveryWorkEnv, orgId: string, runId: string
   // each start hands its turn to the runner and comes back; the answer's end has the run looked at again
   for (const turn of starts) await startStoredTurn(env.chat, turn)
   if (stops.length > 0) await inOrg('settle', async (tx) => void (await look(env, tx, runId)))
+  if (env.verdicts) await workRules(env.verdicts, orgId, runId, { pause: async (tx, run, why, at) => void (await pauseFor(env, tx, run, why, at)), day: (tx, run, at) => dayLimitOf(env, tx, run, at) })
 }
 
 const lookAgain = (tx: OrgTx, runId: string, at: number) => enqueueWork(tx, runId, `at:${Math.ceil(at / WORK_EVERY_MS)}`, new Date(at))
@@ -131,7 +138,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
     else run = await settle(tx, run, (await readJobs(tx, run.id, { id: job.id }))[0]!, message, at)
   }
   if (run.state === 'paused' && run.pause === 'daily_limit') {
-    if (!(await dayHasRoom(env, tx, run, at)).room) return plan
+    if (!(await dayHasRoom(env, tx, run, at)).room || (env.verdicts && !(await jobsHaveRoom(env.verdicts, tx)))) return plan
     run = { ...run, state: 'running', pause: null }
     await writeRun(tx, run, at)
     await said(tx, env, null, run, 'continued')
@@ -149,26 +156,24 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
     await writeArea(tx, area, at)
   }
   const waiting = areas.filter((a) => a.state === 'waiting')
+  const checks = env.verdicts ? await checksLeft(env.verdicts, tx, run, at) : { left: false, reservedUsd: 0, running: 0 }
   const merge = waiting.length === 0 && running.length === 0 && (await wantsMerge(tx, run, areas))
-  if (waiting.length === 0 && running.length === 0 && !merge) {
+  if (waiting.length === 0 && running.length === 0 && !merge && !checks.left) {
     await endRun(env.db, tx, env, null, run, 'done', at)
     return plan
   }
 
   const pause = async (why: RecoveryPause): Promise<Plan> => {
-    const paused: RunRow = { ...run!, state: 'paused', pause: why }
-    await writeRun(tx, paused, at)
-    await said(tx, env, null, run!, 'paused')
-    await tellPaused(tx, env, paused, why, at)
-    env.logger.info('Recovery run paused', { event: 'specs.recovery.paused', run_id: run!.id, reason: why })
+    await pauseFor(env, tx, run!, why, at)
     if (why === 'agent_unavailable') plan.stops = running.map((j) => j.messageId)
-    if (why === 'daily_limit') await lookAgain(tx, run!.id, Math.min(utcDay(at.getTime()).end.getTime(), at.getTime() + WAITING_EVERY_MS))
     return plan
   }
   const agent = await agentOf(env, tx, run)
   if (!agent) return pause('agent_unavailable')
-  if (run.failures >= RECOVERY_LIMITS.failuresInARow) return pause('failures')
-  if (run.spentUsd >= run.budgetUsd!) return pause('budget')
+  // what checks the last rules now may be all that is left: its end has the run looked at again
+  const lastAtWork = checks.running > 0 && waiting.length === 0 && running.length === 0
+  if (run.failures >= RECOVERY_LIMITS.failuresInARow) return lastAtWork ? plan : pause('failures')
+  if (run.spentUsd >= run.budgetUsd!) return lastAtWork ? plan : pause('budget')
 
   const jobs = await readJobs(tx, run.id)
   const without = withoutMachine(jobs)
@@ -177,7 +182,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   if (run.failures > 0 && at.getTime() < failedAt + run.failures * FAILED_WAIT_MS) return plan
   // one at a time asks whether a machine is free by now
   const atOnce = without ? 1 : RECOVERY_LIMITS.areasAtOnce
-  let reserved = running.reduce((n, j) => n + j.maxCostUsd, 0)
+  let reserved = checks.reservedUsd + running.reduce((n, j) => n + j.maxCostUsd, 0)
   const busy = new Set(running.map((j) => areas.find((a) => a.id === j.areaId)?.repositoryId))
   const next = merge ? [null] : waiting.toSorted((a, b) => goesOn(jobs, b) - goesOn(jobs, a) || a.tries - b.tries || a.position - b.position)
   for (const area of next) {
@@ -209,6 +214,16 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
     plan.starts.push(turn)
   }
   return plan
+}
+
+/** Pauses a run by itself, and says so. */
+async function pauseFor(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow, why: RecoveryPause, at: Date): Promise<void> {
+  const paused: RunRow = { ...run, state: 'paused', pause: why }
+  await writeRun(tx, paused, at)
+  await said(tx, env, null, run, 'paused')
+  await tellPaused(tx, env, paused, why, at)
+  env.logger.info('Recovery run paused', { event: 'specs.recovery.paused', run_id: run.id, reason: why })
+  if (why === 'daily_limit') await lookAgain(tx, run.id, Math.min(utcDay(at.getTime()).end.getTime(), at.getTime() + WAITING_EVERY_MS))
 }
 
 // ---- what ended ----

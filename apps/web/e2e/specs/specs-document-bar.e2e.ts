@@ -74,8 +74,8 @@ test('the bar says what is open, and the line of the phases leads from one docum
   await expect(bar(page).locator('[data-bar-part="title"]')).toHaveText('Saved basket')
   await expect(bar(page).locator('[data-bar-part="state"]')).toHaveText(en('specs.frame.state.draft'))
   await expect(bar(page).locator('[data-bar-part="fact"]')).toContainText('Requirements')
-  await expect(bar(page).locator('[data-document-action]')).toHaveCount(2)
-  await expect(bar(page).locator('[data-document-action="design-docs.connections"]')).toBeVisible()
+  await expect(bar(page).locator('[data-bar-action]')).toHaveCount(2)
+  await expect(bar(page).locator('[data-connections-button]')).toBeVisible()
   await expect(bar(page).locator('[data-document-action="shares.share"]')).toBeVisible()
 
   // three words on one line of 24 pixels
@@ -351,7 +351,7 @@ test('selected text has one small bar: bold, a link, a comment, the agent, a wor
   await expect(page.locator('[data-new-item-title]')).toHaveCount(0)
   // the item opens beside the text, and closed again the person goes on in the text
   const sheet = page.locator('[data-side-sheet^="item:"]')
-  await expect(sheet.locator('[data-item-sheet-title]')).toHaveText('Keep the basket')
+  await expect(sheet.locator('[data-item-title]')).toHaveText('Keep the basket')
   await page.keyboard.press('Escape')
   await expect(sheet).toHaveCount(0)
   await expect(editorContent(page)).toBeFocused()
@@ -472,9 +472,7 @@ test('who may do less finds less, and nothing that would fail: Viewer, guest, Ad
   await expect(guest.locator('[data-guest-open]')).toHaveCount(0)
   await guest.goto(url())
   await expect(ready(guest)).toBeVisible({ timeout: 30_000 })
-  await expect(bar(guest).locator('[data-document-action]')).toHaveCount(1)
-  await bar(guest).locator('[data-document-action="design-docs.connections"]').click()
-  await expect(bar(guest).locator('[data-action-failure]')).toHaveCount(0)
+  await expect(bar(guest).locator('[data-document-action], [data-connections-button]')).toHaveCount(0)
   await showThisPage(guest)
   await dots(guest).click()
   await expect(menu(guest)).toBeVisible()

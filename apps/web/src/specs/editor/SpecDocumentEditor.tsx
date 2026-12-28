@@ -41,6 +41,7 @@ import { kindIsSource, SPEC_COLLAB_FIELD, type CollabProvider, type SpecDocument
 import { Notice } from '../../pages/page-parts'
 import { SteeringPromptNotice } from '../product-docs/SteeringPromptNotice'
 import { useFlag } from '../../shell/flags'
+import { useShellHash } from '../../shell/router'
 import { ConnectionStatus } from './ConnectionStatus'
 import { DocumentToolbar, SelectionMenu, type MenuPlace } from './DocumentActions'
 import { useClosedAlert } from './closed-alerts'
@@ -51,7 +52,8 @@ import { SlashMenu } from './SlashMenu'
 import { TextMenu } from './TextMenu'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { DocumentBars } from './DocumentBars'
-import { InFrame, useDocumentFrame } from './DocumentFrame'
+import { InFrame, useDocumentFrame, useFrameTabs } from './DocumentFrame'
+import { followPlace, usePlaceAsked } from './follow-place'
 import { TableMenu } from './tables/TableMenu'
 import { DocumentOpenFailed, EditorBoundary } from './EditorBoundary'
 import { markSyncedPaint, measureInputToPaint, specEditorPerf } from './editor-perf'
@@ -85,15 +87,17 @@ import { useDocumentGoals } from '../goals/useDocumentGoals'
 import { useRequirementSources } from '../sources/useRequirementSources'
 import { NO_RECORDS, suggestionRecordsFor } from '../suggestions/records'
 import { attachComments } from '../comments/attach'
-import { followCitedHeading } from '../agent/chat/cited-heading'
+import { PlaceFollower } from '../connections/PlaceFollower'
 import { useHasAgent } from '../agent/chat/drawer-state'
 import { useEditorAgentContext } from '../agent/chat/editor-target'
 import { useRecordOpened } from '../home/recent'
 import { followSearchBlock } from '../search/jump'
 import { platform } from '../../shell/platform'
 import { reportEditorProblem } from './report'
+import { closeSheetOver } from '../components/sheet-address'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { SidePanel, goToPanel, panelOutOfSight } from './SidePanel'
+import { SideSections } from './SideSections'
 import { frontMatterRefusalKey, isProjectDocKind, pasteRefusalKey, readOnlyReasonKey } from './status'
 import { UnsentChangesBanner } from './UnsentChangesBanner'
 import { WorkItemsInDocument } from '../items/CreateWorkItemsBar'
@@ -176,6 +180,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, onUnsent, shared = false, guest = false, part = false, agentLabel, mentionPeople, projectEvents = false, bar, onFirstHeading, above, instead } = props
   const { t, i18n } = useTranslation()
   const frame = useDocumentFrame()
+  const { hasOutline } = useFrameTabs()
   const isNew = useNewScreens()
   const hasAgent = useHasAgent()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
@@ -191,12 +196,12 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   // the button shows and hides the panels; where they stand below the document (a phone, the open agent) it goes to them
   const sidebar = useRef<HTMLDivElement>(null)
   const togglePanels = () => {
+    if (closeSheetOver(sidebar.current)) return setCollapsed(false)
     if (!collapsed && !panelOutOfSight(sidebar.current)) return setCollapsed(true)
     setCollapsed(false)
     requestAnimationFrame(() => goToPanel(panelOutOfSight(sidebar.current)))
   }
   const PanelIcon = collapsed ? PanelRightOpen : PanelRightClose
-  const outline = useRef<HTMLDivElement>(null)
   const [unsentDismissed, setUnsentDismissed] = useState<string | null>(null)
   const [removedDismissed, setRemovedDismissed] = useState<string | null>(null)
   const [refusal, setRefusal] = useState<{ key: string; words: string } | null>(null)
@@ -483,6 +488,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const hosts = (
     <>
       <CheckAtCaret editor={editor} />
+      {!outside && !source && <PlaceFollower editor={editor} ctx={ctx} />}
       {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
       {!outside && !source && <QualityTargetsHost ctx={ctx} orgSlug={orgSlug} />}
       {!outside && !source && documentInfo.kind === 'requirements' && <AiBehaviorHost ctx={ctx} orgSlug={orgSlug} projectKey={projectKey} />}
@@ -513,8 +519,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         withheld={withheld && t(reasonKey ?? 'specs.editor.status.off')}
         terms={termMeanings}
         onOutline={source ? null : () => {
-          frame.reveal()
-          focusSoon(() => outline.current?.querySelector('button'))
+          frame.showOutline(true)
+          focusSoon(() => document.querySelector<HTMLElement>('.frame-outline button'))
         }}
       />
       <WithheldAlert
@@ -522,20 +528,14 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         approval={{ words: approvedWords, key: `approved:${documentInfo.id}:${approvedAt ?? ''}` }}
         onSuggest={mode !== 'suggesting' && usable.includes('suggesting') ? () => chooseMode('suggesting') : null}
       />
-      <InFrame part="tools">
-        {readOnlyReason}
-        {record && approvedBanner}
-        {/* they hold for the text itself, not for an old version of it */}
-        <div className={isLiveShown ? 'contents' : 'hidden'}>{besideText}</div>
-      </InFrame>
-      <InFrame part="panel">
-        <div className="flex flex-col gap-4" data-editor-sidebar="">
-          <div ref={outline} className="empty:hidden">{!source && <EditorOutline editor={editor} />}</div>
-          <SidePanel ctx={ctx} onReveal={frame.reveal} />
-        </div>
-      </InFrame>
+      <InFrame part="outline">{!source && hasOutline && <EditorOutline editor={editor} onClose={() => frame.showOutline(false)} />}</InFrame>
+      {/* they hold for the text itself, not for an old version of it */}
+      <InFrame part="work">{isLiveShown && besideText}</InFrame>
+      <SideSections ctx={ctx} />
       <InFrame part="foot">
         {status}
+        {readOnlyReason}
+        {record && approvedBanner}
         {restored}
         {unsentBanners}
         {/* EDT-2: the review bar of suggestions */}
@@ -714,7 +714,7 @@ function WithheldAlert({ why, approval, onSuggest }: { why: 'locked' | 'rights' 
  * heading's level or text changes, not when typing moves the headings below the caret; a heading's position is read
  * when it is chosen.
  */
-const EditorOutline = memo(function EditorOutline({ editor }: { editor: Editor | null }) {
+const EditorOutline = memo(function EditorOutline({ editor, onClose }: { editor: Editor | null; onClose?: () => void }) {
   const [entries, setEntries] = useState<OutlineEntry[]>([])
   useEffect(() => {
     if (!editor) {
@@ -757,7 +757,7 @@ const EditorOutline = memo(function EditorOutline({ editor }: { editor: Editor |
     },
     [editor],
   )
-  return <Outline entries={entries} onGo={go} />
+  return <Outline entries={entries} onGo={go} onClose={onClose} />
 })
 
 interface LiveEditorProps {
@@ -898,11 +898,18 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
     return attachComments(editor, { client: platform, orgId: ctx.orgId, projectId: eventsProject, documentId: ctx.documentId, kind, allowed: allowedKey.split(','), t, mac: isMac, kinds })
   }, [allowedKey, ctx.documentId, ctx.orgId, eventsProject, editor, kind, kinds, t])
 
-  // `#<heading>` of an Ask the agent citation: the document opens at that heading once its text arrives (SAG-09)
+  // `#<part>` of the tree beside the document (PGE-4), or of an Ask the agent citation (SAG-09): the document opens at that part
+  // once its text arrives, and goes to another one without loading the page again
+  const hash = useShellHash()
+  const asked = usePlaceAsked()
+  const openedAt = useRef<Editor | null>(null)
   useEffect(() => {
     if (!editor || editor.isDestroyed || typeof window === 'undefined') return
-    return followCitedHeading(editor, window.location.hash)
-  }, [ctx.documentId, editor])
+    const isOpening = openedAt.current !== editor
+    openedAt.current = editor
+    // on a phone the focus would bring up the keyboard over the place
+    return followPlace(editor, { kind, hash, isOpening, takesFocus: !isOpening && !window.matchMedia('(pointer: coarse)').matches })
+  }, [asked, ctx.documentId, editor, hash, kind])
 
   // `?block=<n>` of a search result: the document opens at that block once its text arrives, with the words marked
   // for 3 s; so does a result of this document chosen while it is open (SPC-14)

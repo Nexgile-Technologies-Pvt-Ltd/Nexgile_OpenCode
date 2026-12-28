@@ -89,6 +89,14 @@ const cellsBefore = (line: string, cellEnd: string): number => {
 
 /** The tables of a text: at least two lines, one after the other, with the same number of cells. */
 export function tablesIn(text: string): Table[] {
+  const { tables, open } = linesIn(text)
+  return open && open.end > open.start ? [...tables, open] : tables
+}
+
+/** The heads of the table that the next line of this text could go on with. A line counts to a table by the number of its cells, so by all of it. */
+export const openHeads = (lines: string): readonly string[] => linesIn(lines).open?.heads ?? []
+
+function linesIn(text: string): { tables: Table[]; open: Table | null } {
   const tables: Table[] = []
   let open: (Table & { cells: number }) | null = null
   let start = 0
@@ -107,8 +115,7 @@ export function tablesIn(text: string): Table[] {
     }
     start = end + 1
   }
-  if (open && open.end > open.start) tables.push(open)
-  return tables
+  return { tables, open }
 }
 
 /** The cells of a line, without their quotes. */

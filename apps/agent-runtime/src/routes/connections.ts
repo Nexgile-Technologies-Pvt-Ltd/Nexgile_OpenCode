@@ -2,12 +2,15 @@
  * The connections of an area to its business systems. The settings of the installation make them; for one with `secret: stored`, an
  * administrator of the area gives the value here. No answer, no event and no line of the log ever holds it. (docs/agents/secrets.md)
  */
+import type { Standing } from '@nexgile/agent-runtime/connectors/area'
 import { TEST_QUESTIONS } from '@nexgile/agent-runtime/connectors/sql'
 import { z } from 'zod'
+import { hasFeature } from '../features.ts'
 import { actorOf } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
-import { Id, Time } from '../http/fields.ts'
+import { Id, Right, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import type { Runtime } from '../runtime.ts'
 import { ChangedBy, namesIn, personOf } from './people.ts'
 
 const Kept = z.object({
@@ -17,6 +20,26 @@ const Kept = z.object({
   hasOldKey: z.boolean(),
 })
 const params = z.object({ area: z.string(), connection: Id })
+
+/** How a ready connection of the catalogue stands. */
+const Ready = z.object({
+  /** Its id in the catalogue, and its name for people. */
+  app: z.string(),
+  system: z.string(),
+  /** How it signs in: with a key, as a program, with the account of the area to which an administrator agreed, or with the account of each person. */
+  way: z.enum(['key', 'program', 'area', 'person']),
+  /** Null: nobody agrees for the area here. `none`: nobody has yet. `over`: it has ended, and somebody has to connect it again. */
+  account: z.object({ state: z.enum(['none', 'ready', 'over', 'taken_back']), agreedBy: ChangedBy.nullable(), connectedAt: Time.nullable() }).nullable(),
+  /** What the system said the last time it was asked. Null: nobody has asked since the connection is as it is now. */
+  look: z.object({ at: Time, account: z.object({ id: z.string(), name: z.string() }).nullable(), problem: z.object({ code: z.string(), message: z.string() }).nullable() }).nullable(),
+  /** What the connection allows and its account may not do, with the page where an administrator of the system gives it. Null: nothing is missing, or the system does not say. */
+  lacks: z.object({ rights: z.array(Right), page: z.string() }).nullable(),
+})
+const readyOf = ({ account, connection: _, ...one }: Standing, names: ReadonlyMap<string, string>): z.input<typeof Ready> => ({
+  ...one,
+  account: account && { ...account, agreedBy: account.agreedBy === null ? null : { id: account.agreedBy, name: names.get(account.agreedBy) ?? null } },
+})
+const agreedBy = (standing: readonly Standing[]): string[] => standing.flatMap(({ account }) => account?.agreedBy ?? [])
 
 export const connectionRoutes = [
   route({
@@ -29,13 +52,15 @@ export const connectionRoutes = [
       connections: z.array(
         z.object({
           name: z.string(),
-          /** `http`, `mcp` or `sql`. */
+          /** `http`, `mcp`, `sql`, or `app` for one of the catalogue. */
           kind: z.string(),
           pausedAt: Time.nullable(),
           /** Each person uses an account of their own, as `my-connections` shows. */
           isOfPeople: z.boolean(),
           /** Null: it signs in with nothing. `stored` without `kept`: no administrator has given the value yet, so calls do not leave. */
           secret: z.object({ source: z.enum(['stored', 'file', 'environment', 'vault', 'aws', 'azure']), kept: Kept.nullable() }).nullable(),
+          /** Only for a connection of the kind `app`, and where the area has them switched on. */
+          ready: Ready.optional(),
         }),
       ),
       /** Values that the Runtime keeps and no connection needs any more. They can be deleted. */
@@ -43,9 +68,11 @@ export const connectionRoutes = [
     }),
     async handle({ runtime, area }) {
       const { connections, unused } = await runtime.keptSecrets.list(area)
-      const names = await namesIn(runtime, area, [...unused, ...connections.flatMap(({ secret }) => secret?.kept ?? [])].map(({ changedBy }) => changedBy))
+      const standing = hasFeature(runtime.settings, area, 'connections') ? await runtime.readyConnections.list(area) : []
+      const names = await namesIn(runtime, area, [...[...unused, ...connections.flatMap(({ secret }) => secret?.kept ?? [])].map(({ changedBy }) => changedBy), ...agreedBy(standing)])
+      const ready = new Map(standing.map((one) => [one.connection, readyOf(one, names)]))
       const kept = <T extends { changedBy: string }>(one: T) => ({ ...one, changedBy: { id: one.changedBy, name: names.get(one.changedBy) ?? null } })
-      return { connections: connections.map((one) => ({ ...one, secret: one.secret && { ...one.secret, kept: one.secret.kept && kept(one.secret.kept) } })), unused: unused.map(kept) }
+      return { connections: connections.map((one) => ({ ...one, secret: one.secret && { ...one.secret, kept: one.secret.kept && kept(one.secret.kept) }, ready: ready.get(one.name) })), unused: unused.map(kept) }
     },
   }),
   route({
@@ -54,7 +81,7 @@ export const connectionRoutes = [
     path: '/api/v1/areas/:area/connections/:connection/test',
     who: { kind: 'roles', roles: ['operator', 'administrator'] },
     feature: 'connections',
-    summary: 'Asks a database whether the connection to it works: does it answer, is its certificate right, does it take the account, can the account read, and can it only read. For the last one it tries to make a table, which the database has to refuse.',
+    summary: 'Asks a database whether the connection to it works: does it answer, is its certificate right, does it take the account, can the account read, and can it only read. For the last one it tries to make a table, which the database has to refuse. Asks a system of the catalogue whose account this is and what it may do, which changes nothing there.',
     params,
     errors: ['conflict'],
     answer: z.object({
@@ -73,14 +100,17 @@ export const connectionRoutes = [
         }),
       ),
       warnings: z.array(z.string()),
-      /** Without `steps`: the settings or the secret are not right, so nothing was asked. */
+      /** Of a database without `steps`: the settings or the secret are not right, so nothing was asked. Of a system of the catalogue: why it does not work, or `rights_missing`. */
       code: z.string().optional(),
       message: z.string().optional(),
+      /** Of a system of the catalogue: how it stands now. */
+      ready: Ready.optional(),
     }),
     async handle({ runtime, area, caller, params: { connection } }) {
       const row = (await runtime.keptSecrets.list(area)).connections.find(({ name }) => name === connection)
       if (!row) throw new HttpError('not_found', 'The area has no such connection.')
-      if (row.kind !== 'sql') throw new HttpError('conflict', 'Only a connection to a database can be tested so far.', { reason: 'no_database' })
+      if (row.kind === 'app') return testReady(runtime, area, connection, actorOf(caller).id)
+      if (row.kind !== 'sql') throw new HttpError('conflict', 'Only a connection to a database or to a system of the catalogue can be tested so far.', { reason: 'no_database' })
       const result = await runtime.connectors.testDatabase(area, connection)
       runtime.log.info('connection_tested', { area, connection, by: actorOf(caller).id, ok: result.ok })
       return result
@@ -124,3 +154,18 @@ export const connectionRoutes = [
     },
   }),
 ]
+
+async function testReady(runtime: Runtime, area: string, connection: string, by: string) {
+  const standing = await runtime.readyConnections.look(area, connection, AbortSignal.timeout(TEST_MS))
+  if (!standing) throw new HttpError('conflict', 'Each person has an account of their own here, so there is no account of the area to ask about.', { reason: 'of_people' })
+  const { look, lacks, system } = standing
+  const problem = look?.problem ?? (lacks && { code: 'rights_missing', message: `The account works, but it lacks rights that the connection allows: ${lacks.rights.map(({ right }) => right).join(', ')}. An administrator of ${system} gives them.` })
+  // it was changed while the system was asked
+  const why = look ? problem : { code: 'changed_meanwhile', message: 'The connection was changed while it was tested. Test it again.' }
+  runtime.log.info('connection_tested', { area, connection, by, ok: why === null, ...(why && { code: why.code }) })
+  // it may have been repaired just now
+  if (why === null) await runtime.appAsker.hurryConnection(area, connection)
+  return { ok: why === null, version: null, steps: [], warnings: [], ...(why ?? {}), ready: readyOf(standing, await namesIn(runtime, area, agreedBy([standing]))) }
+}
+/** Somebody waits in front of the page. */
+const TEST_MS = 20_000

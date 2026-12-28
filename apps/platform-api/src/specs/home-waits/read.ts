@@ -1,6 +1,6 @@
 /**
  * What waits for a person in a project, kind by kind (SHL-3): the same things as the twelve lists of the home (home-lists.ts) and the
- * differences that wait for them (DFT-1), each as one entry, in the order of order.ts.
+ * differences that wait for them (DFT-1), each as one entry, in the order of order.ts; and what the agents learned and propose (LRN-5).
  *
  * - Each kind is one query with the person's rights, in a savepoint of its own: one that fails is named as missing, and the others are
  *   there. Row-level security leaves out what somebody with a part of the project, or a guest, does not see.
@@ -9,7 +9,8 @@
  * - `hidden` are the entries that the person put off until tomorrow (put-off.ts): they are not counted, or only they are (`show`).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { DEMAND_LIMITS, PROJECT_WAIT_KINDS, type DifferencePlaceKind, type FindingKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow } from '@nexgile/platform-client'
+import { DEMAND_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, type DifferencePlaceKind, type FindingKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
+import { automationActionsOf } from '../../automations/authz.ts'
 import { waitsForSql, waitsSql, placesOf } from '../../drift/differences/store.ts'
 import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -24,6 +25,8 @@ import { pointDocuments } from '../open-points/store.ts'
 import { questionSetsOn } from '../question-sets/flag.ts'
 import { ruleChecksOn } from '../rule-checks/service.ts'
 import { queueOf } from '../rule-checks/store.ts'
+import { mayAccept, seenJson } from '../skill-learning/proposals.ts'
+import type { Counted as SeenCounts } from '../skill-learning/rules.ts'
 import { dayOf, URGENT_FIXES_FLAG } from '../urgent-fixes/store.ts'
 import { waitingThreads } from '../waiting-threads.ts'
 import { uuidArray } from '../work-items/rules.ts'
@@ -37,15 +40,15 @@ export interface WaitReader {
   userId: string
   role: SpecsRole
   allowed: ReadonlySet<SpecsAction>
-  /** They have a role on parts of the project (SGN-7): no code is of a part. */
-  isForParts: boolean
+  /** Somebody with a part of the project (SGN-7) or a guest (SGN-10): no code is theirs, and no proposal of what the agents learned. */
+  seesNoCode: boolean
   deputies: DeputiesAt
   now: Date
   /** The kinds that are switched on for them. */
   offers: ReadonlySet<ProjectWaitKind>
 }
 
-export function waitReader(deps: Pick<AppDeps, 'flags' | 'now'>, orgId: string, who: { userId: string; role: SpecsRole; allowed: ReadonlySet<SpecsAction>; isForParts: boolean }): WaitReader {
+export function waitReader(deps: Pick<AppDeps, 'flags' | 'now'>, orgId: string, who: { userId: string; role: SpecsRole; allowed: ReadonlySet<SpecsAction>; seesNoCode: boolean }): WaitReader {
   const at = { orgId, userId: who.userId }
   const may = (action: SpecsAction) => who.allowed.has(action)
   const offered: Record<ProjectWaitKind, boolean> = {
@@ -62,6 +65,8 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now'>, orgId: string, 
     difference: deps.flags.isEnabled(DIFFERENCES_FLAG, { orgId }),
     suggestion: may('suggestion.decide'),
     status_proposal: may('workItem.write'),
+    // what people said in chats and comments of the whole project, as its page: nothing for a guest, or for somebody with a part of it
+    skill_proposal: may('document.edit') && !who.seesNoCode,
   }
   return { ...who, deputies: deputiesNow(deps, orgId), now: new Date(deps.now()), offers: new Set(PROJECT_WAIT_KINDS.filter((kind) => offered[kind])) }
 }
@@ -366,7 +371,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       select x.difference_id as id, x.position, x.thread_id as "threadId"
       from drift_difference_places x join spec_comment_threads t on t.org_id = x.org_id and t.id = x.thread_id and t.status = 'open'
       where x.org_id = ${tx.orgId} and x.difference_id = any(${uuidArray(rows.map((r) => r.id))}::uuid[])`
-    const readsCode = !reader.isForParts && !(await orgGitSettings(tx)).agentReadsPersonAccess
+    const readsCode = !reader.seesNoCode && !(await orgGitSettings(tx)).agentReadsPersonAccess
     return found(rows, (r) => {
       const own = places.get(r.id) ?? []
       const markOf = (p: { position: number }) => marks.find((m) => m.id === r.id && m.position === p.position)?.threadId ?? null
@@ -444,6 +449,34 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       key: r.key,
       verdict: r.verdict,
       jobId: r.jobId,
+    }))
+  },
+
+  /** Those that this person may accept: a new automation runs as the person it is for, so for the others it does not wait. */
+  async skill_proposal(q) {
+    const { tx, project, reader } = q
+    const rights = { mayEdit: reader.allowed.has('document.edit'), mayCreate: reader.allowed.has('spec.create'), mayManageAutomations: automationActionsOf(reader.role)?.has('automations.manage') === true }
+    const kinds = SKILL_PROPOSAL_KINDS.filter((kind) => mayAccept(kind, rights))
+    const rows = await tx.named('specs.home.waits.skill_proposals')<Counted & { id: string; change: SkillProposalKind; name: string; saw: string; seen: SeenCounts['seen']; since: Date }>`
+      select p.id, p.kind as change, p.name, p.saw, p.seen, p.created_at as since, count(*) over ()::int as total
+      from skill_proposals p
+      where p.org_id = ${tx.orgId} and p.project_id = ${project.id} and p.state = 'waits' and p.kind = any(${`{${kinds.join(',')}}`}::text[])
+        and (p.kind <> 'new_automation' or p.for_user_id is null or p.for_user_id = ${reader.userId}::uuid) and ${asked(q, tx.fragment`p.id`)}
+      order by p.created_at, p.id
+      limit ${q.limit}`
+    return found(rows, (r) => ({
+      id: `skill_proposal:${r.id}`,
+      kind: 'skill_proposal',
+      ...weighed('skill_proposal'),
+      title: r.name,
+      person: null,
+      byAgent: true,
+      since: iso(r.since),
+      dueOn: null,
+      proposalId: r.id,
+      change: r.change,
+      saw: r.saw,
+      seen: seenJson(r.seen),
     }))
   },
 }

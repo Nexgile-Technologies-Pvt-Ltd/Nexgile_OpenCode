@@ -16,13 +16,16 @@ import { VoiceBox } from './ui/Voice.tsx'
 
 type Me = Answer<'me.get'>
 
+/** The page behind the link in an email to somebody outside. */
+const ANSWER = { path: 'answer', load: async () => (await import('./outside/pages/AnswerPage.tsx')).AnswerPage }
+
 export function ConsoleApp() {
   const place = usePlace()
-  // Outside of the first question who somebody is: this tab only says that the other one goes on
+  // Outside of the first question who somebody is: one tab only says that the other one goes on, and somebody outside the company has no account
   return (
     <>
       <VoiceBox />
-      {place.kind === 'signed_in' ? <SignedInAgain /> : <ForWhomever />}
+      {place.kind === 'signed_in' ? <SignedInAgain /> : place.kind === 'outside' ? <OpenPage key={`${place.area} ${place.link}`} page={ANSWER} area={place.area} link={place.link} /> : <ForWhomever />}
     </>
   )
 }

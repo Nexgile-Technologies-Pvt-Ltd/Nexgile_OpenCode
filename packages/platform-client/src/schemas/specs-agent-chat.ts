@@ -118,7 +118,7 @@ import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText, repairedText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, NewAttachmentName } from './specs-attachments.ts'
 import { AcceptRestricted } from './specs-restricted.ts'
-import { AGENT_CHAT_HELPER_LIMITS, AgentChatHelper, AgentChatHelperId, AgentChatHelperWithResult, SharedAgentChatHelper, StoppedAgentChatHelper } from './specs-agent-chat-helpers.ts'
+import { AGENT_CHAT_HELPER_LIMITS, AgentChatHelper, AgentChatHelperId, SharedAgentChatHelper, StoppedAgentChatHelper } from './specs-agent-chat-helpers.ts'
 import { AGENT_CHAT_STEP_LIMITS, AgentChatStep, AgentChatStepsQuery, AgentChatTodo } from './specs-agent-chat-steps.ts'
 import { SPEC_CONTENTS_LIMITS } from './specs-contents.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
@@ -161,6 +161,8 @@ export const AGENT_CHAT_LIMITS = {
   testCasesPerProposal: 20,
   /** RUL-8: the characters a drafted case keeps of each rule it tests. */
   testCaseRuleChars: 500,
+  /** WRK-3: the lines of a work item's own that one proposed test case checks. */
+  testCaseLines: 20,
   /**
    * WI-2: items one Propose work item changes changes (a plan of the project's open items fits; the bulk edit takes
    * 200), and the characters of the reason given for each change.
@@ -390,6 +392,16 @@ export const AgentChatCitation = z.discriminatedUnion('kind', [
 ])
 export type AgentChatCitation = z.infer<typeof AgentChatCitation>
 
+/**
+ * LIV-4: a helper of an answer with what it told the agent, in its words (null while it works, and when it told nothing).
+ * `citations`: the markers in it that lead somewhere, for whoever reads it now; the others are taken out of the text.
+ */
+export const AgentChatHelperWithResult = AgentChatHelper.extend({
+  result: z.string().max(AGENT_CHAT_HELPER_LIMITS.resultChars).nullable(),
+  citations: z.array(AgentChatCitation).max(AGENT_CHAT_LIMITS.citationsPerMessage),
+})
+export type AgentChatHelperWithResult = z.infer<typeof AgentChatHelperWithResult>
+
 /** One text change of a Suggest this change: `find` is text of the document (its only occurrence), `replace` its new text ('' deletes it). */
 export const AgentChatChange = z.strictObject({
   find: z.string().min(1).max(SUGGESTION_LIMITS.quoteExact),
@@ -435,6 +447,8 @@ export const AgentChatProposedTestCase = z.strictObject({
     .min(1)
     .max(TEST_LIMITS.stepsPerCase),
   criteria: z.array(z.string().min(1).max(TEST_LIMITS.criterionIdChars)).max(TEST_LIMITS.criteriaPerCase),
+  /** WRK-3: the lines of the proposal's work item that it checks, in the item's words: those of its own, which have no id. */
+  lines: z.array(z.string().min(1).max(4000)).max(AGENT_CHAT_LIMITS.testCaseLines).optional(),
   /** RUL-8: the rules of the proposal's feature that it tests, as they were when it was drafted, each with the limit it is on a side of. */
   rules: z
     .array(
@@ -738,6 +752,8 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     specTitle: z.string().max(300).nullable(),
     /** RUL-8: the feature document whose rules the cases test, with its title when the agent proposed. */
     feature: z.strictObject({ id: Id, title: z.string().max(300) }).optional(),
+    /** WRK-3: the work item whose own lines of Done when the cases check, as it was when the agent proposed. */
+    item: z.strictObject({ id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(300) }).optional(),
     cases: z.array(AgentChatProposedTestCase).min(1).max(AGENT_CHAT_LIMITS.testCasesPerProposal),
     /**
      * TST-7: an update of a case that covers it already, instead of a new one: the one case of `cases` is its new title,

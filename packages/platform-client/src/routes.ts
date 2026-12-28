@@ -48,12 +48,14 @@ import { SECRET_ROUTES } from './schemas/secrets.ts'
 import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
 import { STUDIO_ROUTES } from './schemas/studio.ts'
 import { STUDIO_ACCESS_ROUTES } from './schemas/studio-access.ts'
+import { STUDIO_LOCK_ROUTES } from './schemas/studio-locks.ts'
 import { STUDIO_ASSISTANT_ROUTES } from './schemas/studio-assistant.ts'
 import { STUDIO_DOCUMENT_ROUTES } from './schemas/studio-documents.ts'
 import { STUDIO_AGENT_ROUTES } from './schemas/studio-agents.ts'
 import { STUDIO_REGISTRY_ROUTES } from './schemas/studio-registry.ts'
 import { STUDIO_PROGRESS_ROUTES } from './schemas/studio-progress.ts'
 import { STUDIO_STORE_ROUTES } from './schemas/studio-store.ts'
+import { STUDIO_JUDGE_ROUTES } from './schemas/studio-judges.ts'
 import { STUDIO_TEXT_ROUTES } from './schemas/studio-texts.ts'
 import { STUDIO_GIT_ROUTES } from './schemas/studio-git.ts'
 import { STUDIO_MAP_ROUTES } from './schemas/studio-map.ts'
@@ -63,6 +65,7 @@ import { STUDIO_RUNTIME_ROUTES } from './schemas/studio-runtimes.ts'
 import { STUDIO_RELEASE_ROUTES } from './schemas/studio-releases.ts'
 import { STUDIO_TESTS_ROUTES } from './schemas/studio-tests.ts'
 import { STUDIO_TRIES_ROUTES } from './schemas/studio-tries.ts'
+import { STUDIO_TRY_FILE_ROUTES } from './schemas/studio-try-files.ts'
 import { SPECS_ROUTES } from './schemas/specs.ts'
 import { SETUP_HANDOVER_ROUTES } from './schemas/setup-handovers.ts'
 import { SPECS_HOME_ROUTES } from './schemas/specs-home.ts'
@@ -80,6 +83,7 @@ import { SPECS_CUTOVER_ROUTES } from './schemas/specs-cutover.ts'
 import { SPECS_RECHECK_ROUTES } from './schemas/specs-rechecks.ts'
 import { SPECS_OLD_SPECS_ROUTES } from './schemas/specs-old-specs.ts'
 import { SPECS_CODE_SORTS_ROUTES } from './schemas/specs-code-sorts.ts'
+import { SPECS_RULE_VERDICT_ROUTES } from './schemas/specs-rule-verdicts.ts'
 import { SPECS_OLD_SYSTEM_ROUTES } from './schemas/specs-old-system.ts'
 import { SPECS_FORK_ROUTES } from './schemas/specs-forks.ts'
 import { SPECS_COMPARISON_ROUTES } from './schemas/specs-comparisons.ts'
@@ -175,6 +179,7 @@ import { SPECS_UNUSED_CODE_ROUTES } from './schemas/specs-unused-code.ts'
 import { SPECS_RULE_WHY_ROUTES } from './schemas/specs-rule-why.ts'
 import { SPECS_SECOND_LOOK_ROUTES } from './schemas/specs-second-look.ts'
 import { SPECS_EXPERT_INTERVIEWS_ROUTES } from './schemas/specs-expert-interviews.ts'
+import { SPECS_LINE_TEST_ROUTES } from './schemas/specs-line-tests.ts'
 import { SPECS_RULE_TESTS_ROUTES } from './schemas/specs-rule-tests.ts'
 import { SPECS_AI_TEST_ROUTES } from './schemas/specs-ai-tests.ts'
 import { SPECS_SOURCE_QUESTIONS_ROUTES } from './schemas/specs-source-questions.ts'
@@ -249,6 +254,7 @@ export const ROUTES = {
   ...SPECS_RECHECK_ROUTES,
   ...SPECS_OLD_SPECS_ROUTES,
   ...SPECS_CODE_SORTS_ROUTES,
+  ...SPECS_RULE_VERDICT_ROUTES,
   ...SPECS_OLD_SYSTEM_ROUTES,
   ...SPECS_FORK_ROUTES,
   ...SPECS_COMPARISON_ROUTES,
@@ -286,6 +292,7 @@ export const ROUTES = {
   ...SPECS_SECOND_LOOK_ROUTES,
   ...SPECS_EXPERT_INTERVIEWS_ROUTES,
   ...SPECS_RULE_TESTS_ROUTES,
+  ...SPECS_LINE_TEST_ROUTES,
   ...SPECS_AI_TEST_ROUTES,
   ...SPECS_NEW_CODE_ROUTES,
   ...SPECS_URGENT_FIX_ROUTES,
@@ -365,6 +372,7 @@ export const ROUTES = {
   ...DIRECTORY_ROUTES,
   ...STUDIO_ROUTES,
   ...STUDIO_ACCESS_ROUTES,
+  ...STUDIO_LOCK_ROUTES,
   ...STUDIO_ASSISTANT_ROUTES,
   ...STUDIO_DOCUMENT_ROUTES,
   ...STUDIO_STORE_ROUTES,
@@ -373,6 +381,7 @@ export const ROUTES = {
   ...STUDIO_REGISTRY_ROUTES,
   ...STUDIO_PROGRESS_ROUTES,
   ...STUDIO_GIT_ROUTES,
+  ...STUDIO_JUDGE_ROUTES,
   ...STUDIO_MAP_ROUTES,
   ...STUDIO_PROJECT_ROUTES,
   ...STUDIO_RUNTIME_ROUTES,
@@ -380,6 +389,7 @@ export const ROUTES = {
   ...STUDIO_RELEASE_ROUTES,
   ...STUDIO_TESTS_ROUTES,
   ...STUDIO_TRIES_ROUTES,
+  ...STUDIO_TRY_FILE_ROUTES,
 } as const
 
 export type Routes = typeof ROUTES

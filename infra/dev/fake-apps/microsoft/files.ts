@@ -288,8 +288,7 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
     if (there && conflict === 'fail') throw taken()
     let into = folder
     for (const name of rest.slice(0, -1)) into = add(into, name, null, by)
-    const name = there ? another(into, there.name) : rest.at(-1)
-    if (name === undefined) throw files(400, 'invalidRequest', 'The file has no name.')
+    const name = there ? another(into, there.name) : rest.at(-1)!
     const type = mediaType(c.call.headers)
     return { item: add(into, name, bytes, by, typeOf(name) === 'application/octet-stream' && type !== '' ? type : undefined), made: true }
   }
@@ -620,6 +619,7 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
 
 export const FILES_FOLLOWS = [`${DOCS}/api/resources/driveitem`, `${DOCS}/api/driveitem-put-content`, `${DOCS}/api/driveitem-createuploadsession`, `${DOCS}/api/driveitem-invite`, `${DOCS}/api/driveitem-createlink`, `${DOCS}/api/driveitem-delta`, `${DOCS}/permissions-selected-overview`, 'https://learn.microsoft.com/en-us/sharepoint/dev/general-development/how-to-avoid-getting-throttled-or-blocked-in-sharepoint-online']
 export const FILES_REFUSALS: readonly Refusal[] = [
+  { what: 'A file of more than 250 MB in one call', answer: '413', document: 'https://learn.microsoft.com/en-us/graph/api/driveitem-put-content' },
   { what: 'A site that did not say yes to an app with `Sites.Selected`; a search with that right', answer: '403 accessDenied', document: `${DOCS}/permissions-selected-overview` },
   { what: 'A file that somebody did not share, whatever right the app has in the name of a person', answer: '403 accessDenied', document: `${DOCS}/auth/auth-concepts` },
   { what: 'A name that is there already', answer: '409 nameAlreadyExists, or another name with `rename`', document: `${DOCS}/api/driveitem-createuploadsession` },

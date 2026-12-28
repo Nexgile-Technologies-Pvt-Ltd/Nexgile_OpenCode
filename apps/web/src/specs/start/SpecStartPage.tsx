@@ -17,7 +17,7 @@ import { AskForEditor } from '../../pages/AskForEditor'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
 import { useCanConnectPlaces, usePlacesOffered } from '../knowledge/use-can-connect'
@@ -61,7 +61,9 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   const [already, setAlready] = useState<readonly Already[]>(() => [...(draft?.repository ? ['code' as const] : []), ...(draft?.files?.length ? ['documents' as const] : [])])
   const [repository, setRepository] = useState<ChatRepository | null>(draft?.repository ?? null)
   const files = useChatFiles(draft?.files ?? [], addDocuments)
-  // null: the person said nothing yet, and the project with the latest work is taken
+  /** HLP-1: the project whose page led here. */
+  const cameFrom = new URLSearchParams(useShellSearch()).get('project')
+  // null: the person said nothing yet, and the project they came from is taken, or the one with the latest work
   const [chosen, setChosen] = useState<string | null>(null)
   const [name, setName] = useState(org.personal ? '' : org.name)
   /** The place of a document system that is chosen now, in the project it is for. */
@@ -84,7 +86,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   }, [])
 
   const isRead = snapshot.status === 'ready' || snapshot.status === 'error'
-  const selected = chosen ?? projects[0]?.id ?? NEW
+  const selected = chosen ?? (projects.find(one => one.key === cameFrom) ?? projects[0])?.id ?? NEW
   const project = projects.find(one => one.id === selected)
   const isNew = isRead && !project && mayCreate
   const hasCode = already.includes('code')

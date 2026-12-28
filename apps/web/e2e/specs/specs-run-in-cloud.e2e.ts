@@ -15,6 +15,10 @@
  *   criteria 11 and 12 in the task; the run reaches Running within 60 seconds of Run in cloud.
  * - The second item, with the workspace stopped: `?runInCloud=1` on its page opens the dialog; the run wakes the
  *   workspace and starts (RUN-08), its thread works for minutes, and **Stop** ends the run Stopped within 10 seconds.
+ * - The new screens, with the six steps of a run (CWK-2): two agents read, the plan is a comment on the item, the thread builds, its tests
+ *   fail once and pass, the pull request opens. Olivia follows it on the run's page and Victor, a Viewer, in the item: each step
+ *   is on the screen within 5 seconds, the same after a reload, and its numbers are those of the pull request and of the API.
+ *   **Ask for a change** begins a second round on the same branch, and **Stop** ends it.
  * - `@nightly`: the same first half with a real model (`realModel`, DeepSeek by default; skipped without
  *   `NEXGILE_E2E_MODEL_API_KEY`): the model's own pull request takes the item to In review, and the merge to Done.
  *
@@ -24,14 +28,15 @@
 import { randomBytes } from 'node:crypto'
 import type { Page, TestInfo } from '@playwright/test'
 import type { PlatformClient, WorkItemDetail } from '@nexgile/platform-client'
-import { allMessagesText, autoModeVerdict, lastMessageRole, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { allMessagesText, autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers, TestOrg } from '../support/fixtures.ts'
 import { platformClient } from '../support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
-import { askedBy, startThreadsWithoutAsking, threadCard } from '../support/scripted.ts'
+import { askedBy, gate, lastToolCallName, startThreadsWithoutAsking, threadCard } from '../support/scripted.ts'
 import { createReadyWorkspace, deleteWorkspaces, type ModelEndpoint } from '../support/workspace.ts'
-import { expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
 
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 test.use({ video: 'on' })
@@ -247,6 +252,228 @@ test('Run in cloud from the item page to In review, the merge to Done, and Stop 
     // the item keeps its status; the runner tells the thread to stop
     expect((await itemOf(client, org, `${KEY}-2`)).status).toBe('in_progress')
   } finally {
+    await page.close()
+    await deleteWorkspaces(org)
+  }
+})
+
+/** When each bar of the box, or each step of the page, was first seen in a state: `plan done` → milliseconds since 1970. */
+async function watchSteps(page: Page): Promise<() => Promise<Record<string, number>>> {
+  await page.evaluate(() => {
+    const seen: Record<string, number> = {}
+    ;(window as unknown as { stepsSeen: typeof seen }).stepsSeen = seen
+    const look = () => {
+      const round = document.querySelector('[data-run-round]')?.getAttribute('data-run-round') ?? '1'
+      for (const el of document.querySelectorAll('[data-run-bar], [data-run-did] > .run-steps [data-run-step]')) {
+        seen[`${round} ${el.getAttribute('data-run-bar') ?? el.getAttribute('data-run-step')} ${el.getAttribute('data-state')}`] ??= Date.now()
+      }
+    }
+    look()
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state', 'data-run-round'] })
+  })
+  return () => page.evaluate(() => (window as unknown as { stepsSeen: Record<string, number> }).stepsSeen)
+}
+
+const BASKET = 'export const keepDays = 30\n\nexport function isKept(savedAt, now) {\n  return now - savedAt <= keepDays * 86_400_000\n}\n'
+/** Three tests, of which the last one fails until the file says how long. */
+const BASKET_TEST = [
+  "import test from 'node:test'", "import assert from 'node:assert/strict'", "import { isKept, keepDays } from './basket.mjs'", '',
+  "test('a basket of today is kept', () => assert.equal(isKept(0, 1), true))",
+  "test('a basket of last year is not', () => assert.equal(isKept(0, 365 * 86_400_000), false))",
+  "test('it is kept for sixty days', () => assert.equal(keepDays, 60))", '',
+].join('\n')
+const write = (file: string, text: string) => `printf '%s' '${text.replaceAll("'", `'\\''`)}' > ${file}`
+
+test('the six steps of a run on the new screens: live in the item and on its page, a change, a second round, and Stop (CWK-2)', async ({ page, browser, specsTeam, fakeGithub, scriptedModel }, testInfo) => {
+  test.setTimeout(900_000)
+  const VICTOR = 'viewer@acme.test'
+  /** When the thread asked the model again after a step: the step was over by then. */
+  const reported: Record<string, number> = {}
+  const testsFailed = gate()
+  const secondBuild = gate()
+  const model = await scriptedModel((body) => {
+    const who = askedBy(body)
+    if (who === 'reviewer') return { content: autoModeVerdict('allow') }
+    if (who === 'coordinator') return { content: 'NO_REPLY' }
+    if (who !== 'thread') {
+      // the two that read first: one file, then their answer
+      const answer = offeredToolName(body, /attempt_completion$/)
+      if (!answer) return undefined
+      if (!toolResultTexts(body).length) return { toolCalls: [{ name: offeredToolName(body, /(^|_)read$/i)!, arguments: { path: 'README.md' } }] }
+      if (lastToolCallName(body) === answer) return { content: 'Done.' }
+      return { toolCalls: [{ name: answer, arguments: { result: 'The basket lives in the browser today. Nothing contradicts itself.' } }] }
+    }
+    const bash = offeredToolName(body, /(^|_)bash$/)!
+    const step = offeredToolName(body, /report_step$/)!
+    const report = offeredToolName(body, /report_to_project$/)!
+    const branch = /on the branch `([^`]+)`/.exec(firstUserText(body))?.[1]
+    const round = lastUserText(body).includes('Sixty days') || allMessagesText(body).includes('begins round 2') ? 2 : 1
+    const at = stepOf(body)
+    if (round === 2) {
+      if (at === 0) return { toolCalls: [{ name: bash, arguments: { command: `sed -i 's/keepDays = 60/keepDays = 90/' basket.mjs && sed -i 's/, 60)/, 90)/' basket.test.mjs` } }] }
+      return { holdUntil: secondBuild.promise, toolCalls: [{ name: bash, arguments: { command: 'sleep 240' } }] }
+    }
+    switch (at) {
+      case 0:
+        return { toolCalls: [{ name: offeredToolName(body, /new_parallel_tasks$/)!, arguments: { tasks: [{ mode: 'explore', message: 'Read what is wanted.' }, { mode: 'explore', message: 'Read the code.' }] } }] }
+      case 1:
+        return { toolCalls: [{ name: step, arguments: { step: 'plan', state: 'done', summary: 'The basket is saved for thirty days today and is to stay longer.', plan: '## Plan\n\nKeep the basket for sixty days.' } }] }
+      case 2:
+        reported['1 plan done'] ??= Date.now()
+        return { toolCalls: [{ name: bash, arguments: { command: `${write('basket.mjs', BASKET)} && ${write('basket.test.mjs', BASKET_TEST)}` } }] }
+      case 3:
+        return { toolCalls: [{ name: step, arguments: { step: 'build', state: 'done', summary: 'The basket is kept longer.' } }] }
+      case 4:
+        reported['1 build done'] ??= Date.now()
+        return { toolCalls: [{ name: bash, arguments: { command: 'node --test basket.test.mjs' } }] }
+      case 5:
+        return { holdUntil: testsFailed.promise, toolCalls: [{ name: bash, arguments: { command: "sed -i 's/keepDays = 30/keepDays = 60/' basket.mjs" } }] }
+      case 6:
+        return { toolCalls: [{ name: bash, arguments: { command: 'node --test basket.test.mjs' } }] }
+      case 7:
+        return { toolCalls: [{ name: step, arguments: { step: 'tests', state: 'done', summary: 'All tests pass, also the new ones.' } }] }
+      case 8:
+        reported['1 tests done'] ??= Date.now()
+        return { toolCalls: [{ name: bash, arguments: { command: `git add basket.mjs basket.test.mjs && git commit -qm '${KEY}-1: keep the basket for sixty days'` } }] }
+      case 9:
+        return { toolCalls: [{ name: bash, arguments: { command: `git push -u origin ${branch}` } }] }
+      case 10:
+        return { toolCalls: [{ name: bash, arguments: { command: `printf 'Closes ${KEY}-1\\n' | gh pr create --base main --head ${branch} --title '${KEY}-1: Keep the basket for sixty days' --body-file -` } }] }
+      case 11:
+        return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'The basket is kept for sixty days.', did: 'Built, tested, opened the PR.' } }] }
+      default:
+        return { content: 'Reported.' }
+    }
+  }, { reply: 'OK.' })
+  const team = await specsTeam(browser, [{ email: VICTOR, orgRole: 'viewer' }])
+  const { org } = team
+  try {
+    const { workspace, installed, route } = await createReadyWorkspace(page, org, { fakeGithub, model })
+    await startThreadsWithoutAsking(page, route)
+    const repo = installed.repositories[0]!
+    const client = clientOf(team)
+    const { projectId } = await projectWith(client, org, repo.id, [{ title: 'Keep the basket for sixty days', purpose: 'A customer finds the basket again.', acceptance: ['The basket is there after 59 days'] }])
+    await addProjectMember(team, projectId, VICTOR, 'viewer')
+    await setNewScreens(team, true)
+    await setFlag('specs.run_steps', '--allow-org', org.slug)
+    const address = specsPaths.item(org.slug, KEY, `${KEY}-1`)
+    const box = (on: Page) => on.locator('section.run-box')
+    const bar = (on: Page, name: string) => box(on).locator(`[data-run-bar="${name}"]`)
+    const row = (on: Page, name: string) => on.locator(`[data-run-did] > .run-steps [data-run-step="${name}"]`)
+    const victor = team.people[VICTOR]!.page
+
+    // Olivia starts it in the item, and opens its page; Victor has the item open
+    await openShown(page, team, address, page.locator('[data-item-title]'))
+    await page.locator('[data-run-in-cloud="run"]').click()
+    await runFromDialog(page, workspace.id, '5')
+    await expect(box(page)).toBeVisible({ timeout: 30_000 })
+    await expect(box(page).locator('[data-run-bar]')).toHaveCount(4)
+    await openShown(victor, team, address, box(victor))
+    const inItem = await watchSteps(victor)
+    await box(page).locator('[data-run-watch]').click()
+    await expect(page).toHaveURL(new RegExp(`${address}/runs/[0-9a-f-]{36}$`))
+    await expect(row(page, 'plan')).toBeVisible()
+    const onPage = await watchSteps(page)
+
+    // The tests fail: how many pass stands in the item and on the page, and nothing says that the step is done
+    await expect(box(victor).locator('[data-run-now]')).toHaveText('Now: 2 of 3 tests pass', { timeout: 120_000 })
+    await expect(page.locator('[data-run-now]')).toHaveText('Now: 2 of 3 tests pass')
+    await expect(bar(victor, 'tests')).toHaveAttribute('data-state', 'running')
+    await expect(bar(victor, 'tests').locator('.sr-only')).toHaveText('Step 3 of 4, Tests, running')
+    await expect(row(page, 'plan')).toContainText('2 agents read first')
+    await expect(row(page, 'plan').locator('[data-run-step-facts]')).toContainText('1 file of code')
+    await expect(row(page, 'plan')).toContainText('The basket is saved for thirty days today and is to stay longer.')
+    // A Viewer watches: no Stop, and no money
+    await expect(box(victor).locator('[data-run-stop]')).toHaveCount(0)
+    await expect(box(victor)).not.toContainText('$')
+    await expectNoSeriousViolations(victor)
+    await expectNoSeriousViolations(page)
+    await testInfo.attach('box.png', { body: await box(victor).screenshot(), contentType: 'image/png' })
+    // The plan is on the item, as a comment
+    const comments = await client.call('specs.workItems.comments', { params: { orgId: org.id, key: `${KEY}-1` }, query: { limit: 100 } })
+    expect(comments.items.filter(c => c.body.includes('Keep the basket for sixty days.'))).toHaveLength(1)
+    // The same after a reload, in the middle of it
+    const beforeReload = await onPage()
+    await reloadShown(page, team, row(page, 'tests'))
+    await expect(row(page, 'tests')).toHaveAttribute('data-state', 'running')
+    await expect(row(page, 'tests').locator('[data-run-step-facts]')).toHaveText('2 of 3 pass')
+    const afterReload = await watchSteps(page)
+
+    testsFailed.open()
+    await expect(page.locator('[data-run-stage="ready"]')).toHaveText('Ready for you', { timeout: 240_000 })
+    await expect(box(victor)).toHaveAttribute('data-stage', 'ready', { timeout: 30_000 })
+    for (const name of ['plan', 'build', 'tests', 'pull_request']) {
+      await expect(row(page, name)).toHaveAttribute('data-state', 'done')
+      await expect(bar(victor, name)).toHaveAttribute('data-state', 'done')
+    }
+    // From the step's report to the screen: under five seconds, in the item and on the page
+    const seenAt = { item: await inItem(), page: { ...(await afterReload()), ...beforeReload } }
+    for (const [name, at] of Object.entries(reported)) {
+      for (const [place, seen] of Object.entries(seenAt)) {
+        expect(seen[name], `${name} in the ${place}`).toBeDefined()
+        const delay = seen[name]! - at
+        testInfo.annotations.push({ type: `delay, ${place}`, description: `${name}: ${delay} ms` })
+        expect(delay, `${name} in the ${place}`).toBeLessThan(5_000)
+      }
+    }
+
+    // The numbers are those of the pull request and of what is stored
+    const [pr] = await fakeGithub.pullRequests(repo.fullName)
+    const files = await fakeGithub.pullRequestFiles(repo.fullName, pr!.number) as Array<{ additions: number; deletions: number }>
+    const lines = files.reduce((sum, file) => sum + file.additions + file.deletions, 0)
+    await expect(row(page, 'build').locator('[data-run-step-facts]')).toHaveText(`${files.length} files changed, ${lines} lines, on a branch of its own`)
+    await expect(row(page, 'tests').locator('[data-run-step-facts]')).toHaveText('3 of 3 pass, 3 of them new')
+    await expect(page.getByRole('link', { name: `Read pull request ${pr!.number}` })).toHaveAttribute('href', /\/pull\/\d+$/)
+    const runId = page.url().split('/').at(-1)!
+    const { run: stored } = await client.call('specs.cloudRuns.get', { params: { orgId: org.id, runId } })
+    // The house model has no price, so nothing was spent; specs-run-page.e2e.ts looks at amounts
+    expect(stored.spentUsd).toBe(0)
+    await expect(page.locator('[data-run-effort]')).toContainText('$0 of $5')
+    await expect(page.locator('[data-run-did]')).toContainText('Only a person merges. Nothing here sets the item to Done.')
+    await expectNoSeriousViolations(page)
+    await testInfo.attach('page.png', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
+    await expect(victor.locator('[data-run-watch]')).toHaveText('See what was done')
+
+    // Ask for a change: the same words are kept when the window is closed; one request, one round
+    await page.locator('[data-run-ask-change]').click()
+    const ask = page.locator('dialog[data-settings-dialog="ask-for-change"]')
+    await expect(ask.locator('[data-run-change-text]')).toBeFocused()
+    await expect(ask.locator('[data-run-change-send]')).toBeDisabled()
+    await ask.locator('[data-run-change-text]').fill('Sixty days are too few: ninety.')
+    await expectNoSeriousViolations(page)
+    await page.keyboard.press('Escape')
+    await expect(ask).toBeHidden()
+    await page.locator('[data-run-ask-change]').click()
+    await expect(ask.locator('[data-run-change-text]')).toHaveValue('Sixty days are too few: ninety.')
+    await ask.locator('[data-run-change-send]').dblclick()
+    await expect(ask).toBeHidden({ timeout: 30_000 })
+    await expect(page.locator('[data-run-round="2"]')).toContainText('Round 2: Olivia Owner asked for a change')
+    await expect(page.locator('[data-run-change="2"]')).toHaveText('Sixty days are too few: ninety.')
+    await expect(page.locator('[data-run-round-before="1"]')).toHaveCount(1)
+    await expect(row(page, 'plan')).toHaveCount(0)
+    await expect(row(page, 'build')).toHaveAttribute('data-state', 'running', { timeout: 120_000 })
+    await expect(box(victor)).toHaveAttribute('data-stage', 'works', { timeout: 30_000 })
+    const change = await client.call('specs.cloudRuns.get', { params: { orgId: org.id, runId } })
+    expect(change.run.changes).toHaveLength(1)
+    expect(change.run.branch).toBe(stored.branch)
+
+    // Stop: the step says so, the branch and the pull request stay
+    secondBuild.open()
+    const stopAt = Date.now()
+    await page.locator('[data-run-stop]').click()
+    await expect(row(page, 'build')).toHaveAttribute('data-state', 'stopped', { timeout: 30_000 })
+    await expect(box(victor)).toHaveAttribute('data-stage', 'stopped', { timeout: 30_000 })
+    expect(Date.now() - stopAt).toBeLessThan(30_000)
+    await expect(page.locator('[data-run-end="stopped_by_person"]')).toBeVisible()
+    expect((await fakeGithub.pullRequests(repo.fullName)).map(p => p.state)).toEqual(['open'])
+    // the thread of the workspace stops too, not only the words
+    await expect.poll(async () => (await client.call('specs.cloudRuns.get', { params: { orgId: org.id, runId } })).run.threadState, { timeout: 30_000 }).not.toBe('working')
+    // After it, another change can be asked for
+    await expect(page.locator('[data-run-ask-change]')).toBeVisible()
+    await testInfo.attach('stopped.png', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
+  } finally {
+    testsFailed.open()
+    secondBuild.open()
     await page.close()
     await deleteWorkspaces(org)
   }

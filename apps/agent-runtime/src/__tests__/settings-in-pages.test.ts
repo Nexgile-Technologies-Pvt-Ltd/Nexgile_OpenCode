@@ -87,7 +87,7 @@ describe('docs/agents', () => {
   })
 
   const connections = groups.filter(({ value }) => 'settings' in value && ('secret' in value || 'password' in value))
-  test('has the file of a connection for each kind of system', () => expect(connections.map(({ value }) => value.kind ?? 'sql').sort()).toEqual(['http', 'mcp', 'servicenow', 'sharepoint', 'sql']))
+  test('has the file of a connection for each kind of system', () => expect(connections.map(({ value }) => value.kind ?? 'sql').sort()).toEqual(['app', 'http', 'mcp', 'servicenow', 'sharepoint', 'sql']))
   test.each(connections.map(({ at, value }) => [at, value] as const))('%s: "check-map" and "try-read" take this file', (_, value) => {
     const path = join(folder, 'connection.yaml')
     writeFileSync(path, stringify(filled(value)))

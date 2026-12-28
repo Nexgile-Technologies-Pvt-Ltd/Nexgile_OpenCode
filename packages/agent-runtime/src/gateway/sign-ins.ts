@@ -2,8 +2,9 @@
  * Operators hear that a business system does not take the sign-in of a connection any more (RTM-8, #1643): its key was changed there, has run out
  * or was taken back. Each run that needs it fails or goes on without the system, and none of them says that the others do too.
  */
+import { areaSignInOf } from '../connectors/index.ts'
 import type { Clock } from '../contracts/index.ts'
-import { addTrouble, type Store } from '../store/index.ts'
+import { addTrouble, getConnection, type Store } from '../store/index.ts'
 import type { GatewayLog, RefusedSignIns } from './parts.ts'
 
 /** They hear of the same connection once in this time. */
@@ -12,9 +13,12 @@ const TELL_AGAIN_MS = 10 * 60_000
 const CODES: ReadonlySet<string> = new Set(['sign_in_needed', 'no_login'])
 export const isSignInRefused = (code: string): boolean => CODES.has(code)
 
+const NEW_KEY = 'It was changed there, has run out or was taken back. Give the connection one that is taken, and then let the failed steps go on.'
 const WORDS = {
-  key: (name: string) => `The system behind the connection "${name}" does not take its key any more, so steps that need it fail.`,
-  client: (name: string) => `The service that signs people in to "${name}" does not take the client or its secret any more, so steps that need the account of a person fail. Nobody has to connect their account again.`,
+  key: (name: string) => `The system behind the connection "${name}" does not take its key any more, so steps that need it fail. ${NEW_KEY}`,
+  client: (name: string) => `The service that signs people in to "${name}" does not take the client or its secret any more, so steps that need the account of a person fail. Nobody has to connect their account again. ${NEW_KEY}`,
+  /** Of the area, to which an administrator agreed. The secret of its client is one cause of two, and the message of the failed step says which. */
+  account: (name: string) => `The access of the area to the system behind the connection "${name}" does not work any more, so steps that need it fail. It has ended there or was taken back, or the secret of the connection was changed. An administrator connects the account again. Then let the failed steps go on.`,
 }
 
 export class StoredSignIns implements RefusedSignIns {
@@ -29,9 +33,11 @@ export class StoredSignIns implements RefusedSignIns {
     const last = this.told.get(key)
     if (last !== undefined && at.getTime() - last < TELL_AGAIN_MS) return
     this.told.set(key, at.getTime())
-    const message = `${WORDS[refused](connection)} It was changed there, has run out or was taken back. Give the connection one that is taken, and then let the failed steps go on.`
     try {
-      await store.inArea(areaId, (tx) => addTrouble(tx, { code: 'connection.refused', about: { connection }, message, at }), 'gateway.sign_in_refused')
+      await store.inArea(areaId, async (tx) => {
+        const isAccount = refused === 'key' && areaSignInOf((await getConnection(tx, connection))?.settings ?? {}) !== null
+        await addTrouble(tx, { code: 'connection.refused', about: { connection }, message: WORDS[isAccount ? 'account' : refused](connection), at })
+      }, 'gateway.sign_in_refused')
     } catch (error) {
       this.told.delete(key)
       log.warn('operators_not_told', { code: 'connection.refused', connection, why: error instanceof Error ? error.name : 'unknown error' })

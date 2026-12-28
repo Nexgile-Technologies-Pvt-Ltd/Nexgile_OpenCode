@@ -67,9 +67,10 @@ describe('the actions of the app', () => {
 
   test('at most two stand in the bar, for every kind of document and every role', () => {
     const inBar = app.shown.map((shown, index) => ({ kind: CASES[index]!.ctx.kind, who: CASES[index]!.who, bar: shown.bar }))
-    expect(inBar.filter(({ bar }) => bar.length > 2)).toEqual([])
-    // and nothing but these two ever does
-    expect([...new Set(inBar.flatMap(({ bar }) => bar))].sort()).toEqual(['design-docs.connections', 'shares.share'])
+    // the other one is the page's own: Connections
+    expect(inBar.filter(({ bar }) => bar.length > 1)).toEqual([])
+    // and nothing but this one ever does
+    expect([...new Set(inBar.flatMap(({ bar }) => bar))]).toEqual(['shares.share'])
   })
 
   test('at selected text four at most are in sight, the rest is behind More', () => {

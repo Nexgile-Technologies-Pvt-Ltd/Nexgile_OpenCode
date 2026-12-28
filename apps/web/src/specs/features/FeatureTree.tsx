@@ -24,7 +24,7 @@ import { featurePath, specPath } from '../paths'
 import { RetireMark } from '../retirement/RetiredFeatures'
 import { useVersionTimes } from '../versions/parts'
 import { featureFile } from './model'
-import { applyMove, dropMove, dropZoneAt, featureKey, placeOf, shownInTree, treeKey, visibleRows, type DropZone, type FeatureView, type MovePlan, type MoveRefusal, type TreeRow } from './tree-model'
+import { applyMove, dropMove, dropZoneAt, featureKey, placeOf, shownInTree, treeKey, visibleRows, type DropZone, type FeatureView, type MovePlan, type MoveRefusal, type PlacedFeature, type TreeRow } from './tree-model'
 
 export type MoveOutcome = { ok: true } | { ok: false; message: string }
 
@@ -75,7 +75,7 @@ export function refusalText(t: (key: string, values?: Record<string, unknown>) =
 }
 
 /** The sentence said after a move: where the feature is now. */
-export function movedText(t: (key: string, values?: Record<string, unknown>) => string, nodes: readonly FeatureTreeNode[], id: string): string {
+export function movedText(t: (key: string, values?: Record<string, unknown>) => string, nodes: readonly (PlacedFeature & Pick<FeatureTreeNode, 'title'>)[], id: string): string {
   const place = placeOf(nodes, id)
   const me = nodes.find((n) => n.id === id)
   if (!place || !me) return ''

@@ -3,13 +3,14 @@
  * step as the call, right before it. What is saved is the answer with its cost, so a restart never pays for it again.
  */
 
-import type { DurableContext, Json, ModelAnswer, ModelClient, ModelRequest, RunScope, StopQuestion, Stops } from '../contracts/index.ts'
+import type { DurableContext, Json, ModelAnswer, ModelClient, ModelRequest, ModelWatch, RunScope, StopQuestion, Stops } from '../contracts/index.ts'
 import { LONGEST_TIMER_MS } from '../engine/settings.ts'
 import { untilContinued } from '../stops/index.ts'
 import { type Budgets, type CallUse, type SharedBudget, unweighable } from './budget.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import type { CheckedRequest } from './content-step.ts'
 import { type LimitHit, limitForModelCall, moneyToBillionths, outOfTime, type StepLimits, type StepUse } from './limits.ts'
+import type { AnswerEnd } from './pi-messages.ts'
 import { modelOptions, RECORD_OPTIONS } from './steps.ts'
 
 /**
@@ -40,7 +41,7 @@ export type ToRepair = (typeof TO_REPAIR)[number]
 /** Between two calls of a model that is away for longer: a quarter of the time that it has been away, and not less or more than this. */
 const AWAY_PAUSE_MS = { least: 300_000, most: 1_800_000 }
 
-type Answered = Extract<ModelAnswer, { kind: 'answer' }>
+type Answered = Extract<ModelAnswer, { kind: 'answer' }> & { ended: AnswerEnd }
 type Failed = Extract<ModelAnswer, { kind: 'failed' }>
 
 /** What is saved of one call. */
@@ -56,10 +57,21 @@ type SavedCall = {
   | { kind: 'stopped'; stopId: string }
   /** Other agents have taken what is left of a shared budget, and may give some of it back. */
   | { kind: 'crowded' }
+  /** The person has stopped the answer before the model was asked. */
+  | { kind: 'not_wanted' }
   /** The rules of the area hold the request back. */
   | { kind: 'held'; note: ContentNote }
-  | { kind: 'called'; answer: ModelAnswer; note: ContentNote }
+  | { kind: 'called'; answer: ModelAnswer; note: ContentNote; /** Somebody has read a part of it. */ isShown?: true }
 )
+
+export type Watch = ModelWatch & {
+  /** Somebody has read a part of the answer. */
+  hasShown(): boolean
+  /** Waits until all of it is shown that can be. */
+  ends(answer: ModelAnswer): Promise<void>
+  /** The call was cut off: nothing more is shown. */
+  drop(): void
+}
 
 export interface ModelStepInput {
   ctx: DurableContext
@@ -86,6 +98,8 @@ export interface ModelStepInput {
   waitsForRepair: readonly ToRepair[]
   /** A person waits for the answer at this moment. */
   isWatched: boolean
+  /** Asked for each time that a model is about to be called. It shows them the words, and says when they want no more of the answer. */
+  watch?(): Promise<Watch>
   /** Is changed by the call: what it used is added. */
   use: StepUse
   /** The messages whose tokens the provider has counted already. */
@@ -102,6 +116,7 @@ export type ModelStepResult =
   | { kind: 'limit'; hit: LimitHit }
   | { kind: 'held'; note: ContentNote }
   | { kind: 'overdue' }
+  | { kind: 'not_wanted' }
   | { kind: 'failed'; answer: Failed; triedOften: boolean }
 
 export async function callModel(input: ModelStepInput): Promise<ModelStepResult> {
@@ -132,6 +147,7 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
       await ctx.sleepUntil(latest(later(ctx.now(), pauseFor(what))))
       continue
     }
+    if (saved.kind === 'not_wanted') return saved
     if (saved.kind === 'crowded') {
       await ctx.sleepUntil(latest(later(ctx.now(), CROWDED_MS[Math.min(crowded++, CROWDED_MS.length - 1)]!)))
       continue
@@ -149,13 +165,15 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     const { answer } = saved
     hasWaited = false
     await report(key, answer, saved.note)
-    if (answer.kind === 'answer') return { kind: 'answered', answer }
+    if (answer.kind === 'answer') return answer.ended === 'enough' ? { kind: 'not_wanted' } : { kind: 'answered', answer: { ...answer, ended: answer.ended } }
     if (answer.code === 'stopped') {
       // The next question names the model and finds the stop. When it finds none, the client could not ask, and may ask again after a while
       if (stopped.model !== undefined || answer.model === null) await ctx.sleepUntil(latest(later(ctx.now(), RETRY_AFTER_MS[0]!)))
       stopped = answer.model ? { model: answer.model.model, connection: answer.model.connection } : {}
       continue
     }
+    // they have read the beginning of an answer that broke off: another one would take it back, so they decide
+    if (saved.isShown) return { kind: 'failed', answer, triedOften: false }
     const what = waitsFor(answer.code)
     if (what === null && !RETRIED.has(answer.code)) return { kind: 'failed', answer, triedOften: false }
     if (what === null) waiting.for = null
@@ -187,6 +205,8 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
         return highest
       }
       if (interrupted > 0) await mostOf(input.request)
+      const watch = await input.watch?.()
+      if (watch?.enough.aborted) return { kind: 'not_wanted', ms: 0, lost, taken }
       for (const agentId of who.agentIds) {
         const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, agentId, workflowId: who.workflowId, ...stopped }, { scope, step: input.key, again })
         if (stop) return { kind: 'stopped', stopId: stop.stopId, ms: 0, lost, taken }
@@ -215,12 +235,14 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
         lost.tokens += most.tokens
       }
       try {
-        const answer = await models.call({ ...request, ...(awaySince && { awaySince }) }, AbortSignal.any([stepSignal, timer.signal]))
+        const answer = await models.call({ ...request, ...(awaySince && { awaySince }) }, AbortSignal.any([stepSignal, timer.signal]), watch)
+        await watch?.ends(answer)
         if (taken.length > 0) Object.assign(taken.at(-1)!, useOf(answer))
         const kept = { answer, note } as unknown as { [key: string]: Json }
-        return { kind: 'called', ...kept, ms: since(started), lost, taken }
+        return { kind: 'called', ...kept, ms: since(started), lost, taken, ...(watch?.hasShown() && { isShown: true }) }
       } catch (error) {
         // The call was cut off, so nobody says what it cost. It counts with the most that it can have cost.
+        watch?.drop()
         countAsLost()
         if (stepSignal.aborted || !timer.signal.aborted) throw error
         return { kind: 'limit', hit: { ...outOfTime(limits) }, ms: since(started), lost, taken }

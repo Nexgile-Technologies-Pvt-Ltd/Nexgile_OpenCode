@@ -3,7 +3,7 @@ import { createPublicKey, verify, type JsonWebKey } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { madeUpCertificate, signedInWith } from '../../../../apps/platform-api/test/fakes/certificate.ts'
 import { DEV_ENTRA, entraId, PEOPLE, startFakeApps, type FakeApps } from '../../fake-apps.ts'
-import { ask, basic, bearer, form, pkce, sentTo, type Got } from './help.ts'
+import { ask, basic, bearer, form, notRefused, pkce, sentTo, type Got, type Wrong } from './help.ts'
 
 let apps: FakeApps
 beforeAll(async () => {
@@ -253,5 +253,90 @@ describe('Microsoft Graph asks who calls', () => {
     expect((await graph('/users', access)).status).toBe(401)
     apps.fault({ fault: 'error_500', service: 'microsoft', path: '/token' })
     expect((await token({ grant_type: 'client_credentials', scope: 'https://graph.microsoft.com/.default' })).body.error).toBe('server_error')
+  })
+})
+
+describe('a bot asks in the name of the person who wrote to it', () => {
+  type App = { clientId: string; clientSecret: string }
+  const USE = 'urn:ietf:params:oauth:grant-type:jwt-bearer'
+  const ours = `api://botid-${bot.clientId}`
+  const written = async (scope = `${ours}/access_as_user`) => {
+    const back = sentTo(await authorize({ client_id: bot.clientId, scope }))
+    return (await token({ grant_type: 'authorization_code', code: back.get('code')!, redirect_uri: BACK }, bot)).body.access_token as string
+  }
+  const swap = (fields: Record<string, string>, app: App = bot) => token({ grant_type: USE, requested_token_use: 'on_behalf_of', scope: 'https://graph.microsoft.com/User.Read', ...fields }, app)
+
+  beforeEach(() => apps.do('microsoft', 'app', { app: 'bot', agreed_for_everybody: ['User.Read'] }))
+
+  it('and gets a token of the person for Microsoft Graph', async () => {
+    const got = await swap({ assertion: await written() })
+    expect(got.status).toBe(200)
+    expect((await graph('/me', got.body.access_token)).body.mail).toBe('member@acme.test')
+  })
+
+  it('and is refused with a wrong token, for another app, and for what nobody agreed to', async () => {
+    const assertion = await written()
+    const row = (what: string, fields: Record<string, string>, number: number, app: App = bot): Wrong => [what, () => swap(fields, app), 400, `AADSTS${number}: `]
+    const graphs = (await signedIn({ scope: 'User.Read' })).body.access_token
+    expect(await notRefused([
+      row('no token of the person', {}, 900144),
+      row('no word that it is for somebody', { assertion, requested_token_use: '' }, 900144),
+      row('no scope', { assertion, scope: '' }, 900144),
+      row('a token that is made up', { assertion: 'made-up' }, 50013),
+      row('a token for Microsoft Graph', { assertion: graphs }, 50013),
+      row('another app with the token of the bot', { assertion }, 50013, connections),
+      row('what nobody agreed to', { assertion, scope: 'https://graph.microsoft.com/Mail.Read' }, 65001),
+    ])).toEqual([])
+    await apps.do('microsoft', 'expire_tokens')
+    expect(await notRefused([row('a token that ended', { assertion }, 500133)])).toEqual([])
+  })
+})
+
+describe('what is wrong in a call', () => {
+  it('is named by the sign-in', async () => {
+    const page = (what: string, fields: Record<string, string>, says: string): Wrong => [what, () => authorize(fields), 400, says]
+    const back = (what: string, fields: Record<string, string>, says: string): Wrong => [what, async () => {
+      const got = await authorize(fields)
+      return { ...got, text: `${sentTo(got).get('error')} ${sentTo(got).get('error_description')}` }
+    }, 302, says]
+    const row = (what: string, fields: Record<string, string>, says: string, status = 400, app: typeof connections | null = connections): Wrong => [what, () => token(fields, app), status, says]
+    const code = { grant_type: 'authorization_code', code: 'x', redirect_uri: BACK }
+    const type = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
+    const own = { grant_type: 'client_credentials', scope: 'https://graph.microsoft.com/.default', client_id: connections.clientId }
+    expect(await notRefused([
+      page('without an app', { client_id: '' }, "'client_id'"),
+      back('an answer in a form', { response_mode: 'form_post' }, 'AADSTS70007'),
+      back('a challenge that is none', { code_challenge: 'x', code_challenge_method: 'S256' }, 'AADSTS90023'),
+      back('a right to our bot that it does not have', { scope: `api://botid-${DEV_ENTRA.bot.clientId}/nothing` }, 'AADSTS70011'),
+      back('without a scope', { scope: '' }, "'scope'"),
+      back('a right that no person has', { scope: 'Mail.ReadBasic.All' }, 'AADSTS70011'),
+      back('all, and one more', { scope: 'https://graph.microsoft.com/.default Mail.Read' }, "can't be combined"),
+      row('without a kind', {}, "'grant_type'"),
+      row('without the app', { ...own, client_id: '' }, "'client_id'", 400, null),
+      row('without a code', { ...code, code: '' }, "'code'"),
+      row('without the address', { ...code, redirect_uri: '' }, "'redirect_uri'"),
+      row('without the token for later', { grant_type: 'refresh_token' }, "'refresh_token'"),
+      row('a statement without its kind', { ...own, client_assertion: 'x.y.z' }, "'client_assertion_type'", 400, null),
+      row('a statement that is none', { ...own, client_assertion: 'x', client_assertion_type: type }, 'malformed', 401, null),
+    ])).toEqual([])
+  })
+
+  it('is named by Microsoft Graph', async () => {
+    const access = (await token({ grant_type: 'client_credentials', scope: 'https://graph.microsoft.com/.default' })).body.access_token
+    const at = apps.at('graph.microsoft.com')
+    const send = (path: string, body: unknown, headers = {}) => ask(`${at}/v1.0${path}`, 'POST', body, { ...bearer(access), ...headers })
+    const row = (what: string, call: () => Promise<Got>, says: string, status = 400): Wrong => [what, call, status, says]
+    await apps.do('microsoft', 'lifetime', { seconds: 60 })
+    const short = (await token({ grant_type: 'client_credentials', scope: 'https://graph.microsoft.com/.default' })).body.access_token
+    await apps.forward(61_000)
+    expect(await notRefused([
+      row('no token', () => ask(`${at}/v1.0/users`), 'Access token is empty', 401),
+      row('a token that ended', () => graph('/users', short), 'the token is expired', 401),
+      row('another version', () => ask(`${at}/beta/users`, 'GET', undefined, bearer(access)), 'Invalid version: beta'),
+      row('a list as the body', () => send('/users/member@acme.test/events', '[]', { 'content-type': 'application/json' }), 'Unable to read JSON'),
+      row('several calls that are none', () => send('/$batch', { request: [] }), 'A batch is a POST'),
+      row('a call without an address in several', () => send('/$batch', { requests: [{ id: '1', method: 'GET' }] }), 'has an id, a method and'),
+      row('somebody from outside', () => graph('/users/otto@northwind.test', access), 'does not exist', 404),
+    ])).toEqual([])
   })
 })

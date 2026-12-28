@@ -78,6 +78,7 @@ const DURATIONS = new Map<string, number>(
     names.split(' ').map((n): [string, number] => [n, seconds]),
   ),
 );
+export const isTimeUnit = (word: string): boolean => DURATIONS.has(word.toLowerCase());
 /** The one number of a value with its unit; null for a value of words, or of several numbers. */
 function numberOfValue(value: string): (NumberAt & { text: string; unit: string }) | null {
   const text = inDigits(value);

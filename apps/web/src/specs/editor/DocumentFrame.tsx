@@ -6,57 +6,92 @@
  *     <DocumentFrame label="Saved basket" tree={<DocumentTree …/>}>…the text…</DocumentFrame>
  *   </ProjectFrame>
  *
- * - What belongs beside the text is written where its data is, and drawn in its part: `<InFrame part="bar">` for the bar,
- *   `phases` for the line of the phases under it (on a phone below the text), `foot` for what has to stay in sight below the text (no connection, the review of suggestions), and `steps`, `tools`,
- *   `panel` and `about`, from top to bottom, for the tab **This page**. `useDocumentFrame()` is null on the screens of before.
- * - The panel has two tabs. **Agent** shows the agent's drawer (`AgentDrawer.tsx`), which stays where it is in the page, so
- *   that a chat goes on from page to page; the frame only says where it lies (`setAgentSeat`). The tab is open exactly
- *   while the drawer is, and the other one takes its place when it closes.
+ * - What belongs beside the text is written where its data is, and drawn in its part: `<InFrame part="tree">` for the head of the
+ *   tree (its name and its buttons), `outline` below the tree, `bar` for the bar, `phases` for the line of the phases under it (on a
+ *   phone below the text), `foot` for what has to stay in sight below the text (no connection, the review of suggestions), and the
+ *   parts of the panel (`PARTS_OF_TAB`). `useDocumentFrame()` is null on the screens of before.
+ * - The panel has the four tabs of every document (PGE-3, `side-panel-places.ts`). **Agent** shows the agent's drawer
+ *   (`AgentDrawer.tsx`), which stays where it is in the page, so that a chat goes on from page to page; the frame only says where
+ *   it lies (`setAgentSeat`). The tab is open exactly while the drawer is, and the tab that was open last takes its place when it
+ *   closes. Who has no agent here (a guest) has three tabs.
+ * - What a tab holds is drawn when it opens for the first time (`useFrameTabs`), and stays, hidden, with what was typed in it.
  * - Without room a part opens over the text. The tree goes away again when the person goes on elsewhere, and the panel
  *   when they close it, because they read and write beside it. On a phone the open part is the whole page.
  * - F6 goes from tree to text to panel and round, Shift+F6 back. Every edge is a separator: drag it, use the arrow keys,
  *   Home and End, or press it twice for the width it had at first.
  */
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { Bot, FileText, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, X, type LucideIcon } from 'lucide-react'
+import { Bot, History, MessageSquareText, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Waypoints, X, type LucideProps } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { isMac } from '@/lib/platform'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
-import { agentShortcutLabel, closeAgentDrawer, openAgentDrawer, setAgentSeat, showAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
+import { useAgentWorks, WorkingAgentIcon } from '../agent/chat/AgentWorks'
+import { agentShortcutLabel, closeAgentDrawer, drawerAskedFrom, openAgentDrawer, setAgentSeat, showAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
+import { GoesOn } from '../agent/chat/TodoCard'
+import { RingAround } from '../components/RingAround'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { DocumentAlerts, DocumentAlertsContext, type DocumentAlert } from './DocumentAlerts'
 import { DocumentMenu, DocumentMenuContext } from './document-menu'
 import { PageList } from './page-list'
-import { chooseFrame, fitFrame, onUncoverText, PANEL_WIDTH, stopAfter, TREE_WIDTH, useFrameChoice, WIDTH_STEP, type FramePart, type FrameStop, type PartPlace, type RevealedBy } from './document-frame'
+import { chooseFrame, chooseInFrame, fitFrame, onShowTab, onUncoverText, PANEL_WIDTH, stopAfter, TREE_WIDTH, useFrameChoice, WIDTH_STEP, type FramePart, type FrameStop, type PartPlace, type QuietTab, type RevealedBy } from './document-frame'
+import { SIDE_TABS, type SideTab } from './side-panel-places'
+import { SideTabMarksContext, TabMark, useSideTabMarks, type SideTabMark, type SideTabMarkList } from './SideTabMarks'
 import './document-frame.css'
 
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 // ── what is written elsewhere and drawn here ──────────────────────────────────
 
-export type FrameSlot = 'bar' | 'phases' | 'foot' | 'steps' | 'tools' | 'panel' | 'about'
+/** What stands in each tab, from top to bottom. Each part is given by the page or by the document in it. */
+const PARTS_OF_TAB = {
+  agent: ['agent'],
+  comments: ['comments'],
+  connections: ['connected', 'work', 'connections', 'about'],
+  history: ['steps', 'history', 'published'],
+} as const satisfies Record<SideTab, readonly string[]>
+const FRAME_SLOTS = ['tree', 'outline', 'bar', 'phases', 'foot', ...Object.values(PARTS_OF_TAB).flat()] as const
+export type FrameSlot = (typeof FRAME_SLOTS)[number]
+/** The heading that the tree writes into its head (`tree`) names that part of the page. */
+export const TREE_TITLE_ID = 'document-tree-title'
 
 interface Frame {
   slots: Partial<Record<FrameSlot, HTMLElement | null>>
-  /** Shows the tab This page, because something in it was asked for. */
-  reveal(by?: RevealedBy): void
+  /** Shows a tab, because something in it was asked for. */
+  reveal(tab: SideTab, by?: RevealedBy): void
+  /** Shows the outline below the tree, or takes it away. */
+  showOutline(isShown: boolean): void
 }
 const FrameContext = createContext<Frame | null>(null)
 
 /** The frame around, or null on a screen of before. */
-export function useDocumentFrame(): Pick<Frame, 'reveal'> | null {
+export function useDocumentFrame(): Pick<Frame, 'reveal' | 'showOutline'> | null {
   return useContext(FrameContext)
 }
 
-export function InFrame({ part, children }: { part: FrameSlot; children: ReactNode }) {
+interface FrameTabs {
+  /** The tab that the person sees; null while the panel is folded. */
+  shown: SideTab | null
+  /** It was open since this page is there: what it holds is drawn. */
+  isDrawn(tab: SideTab): boolean
+  hasOutline: boolean
+}
+const FrameTabsContext = createContext<FrameTabs>({ shown: null, isDrawn: () => true, hasOutline: false })
+/** Which tab of the panel is open; whoever asks is drawn again when that changes. */
+export const useFrameTabs = (): FrameTabs => useContext(FrameTabsContext)
+
+/** `isLazy`: what stands in a tab of the panel is drawn, and read, when that tab opens for the first time. */
+export function InFrame({ part, isLazy = false, children }: { part: FrameSlot; isLazy?: boolean; children: ReactNode }) {
   const frame = useContext(FrameContext)
+  const { isDrawn } = useFrameTabs()
   // On the server (and in the unit tests) there are no parts to draw into
   if (typeof document === 'undefined') return <div data-frame-slot={part}>{children}</div>
   const slot = frame?.slots[part]
+  const tab = SIDE_TABS.find((one) => (PARTS_OF_TAB[one] as readonly string[]).includes(part))
+  if (isLazy && tab && !isDrawn(tab)) return null
   return slot ? createPortal(children, slot) : null
 }
 
@@ -66,7 +101,10 @@ export function InFrame({ part, children }: { part: FrameSlot; children: ReactNo
 let treeTop = 0
 /** Before the page was measured, and on the server. */
 const PAGE_AT_FIRST = 1440
-type PanelTab = 'agent' | 'page'
+
+/** On a phone one button opens the panel; while the agent works behind it a ring turns around it (LIV-4). */
+const WorkingPanelIcon = () => <RingAround><PanelRightOpen className="size-4.5" /></RingAround>
+const AgentAtWork = () => <WorkingAgentIcon className="size-4.5" />
 
 export interface DocumentFrameProps {
   /** What the document is called: the name of the part in the middle. */
@@ -87,8 +125,8 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   const frame = useRef<HTMLDivElement>(null)
   const [page, setPage] = useState(PAGE_AT_FIRST)
   const [over, setOver] = useState<FramePart | null>(null)
-  /** The address asked for something on the tab This page, such as a comment. No choice of the person: it goes with this page. */
-  const [isPageAsked, setPageAsked] = useState(false)
+  /** The address asked for something in this tab, such as a comment. No choice of the person: it goes with this page. */
+  const [askedTab, setAskedTab] = useState<QuietTab | null>(null)
 
   useBeforePaint(() => {
     if (!frame.current) return
@@ -103,23 +141,26 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
 
   const hasAgent = drawer.project !== null
   const isAgentOpen = hasAgent && drawer.open && !drawer.folded
-  const fit = fitFrame(page, { ...choice, panel: { ...choice.panel, isOpen: choice.panel.isOpen || isAgentOpen || isPageAsked } }, over)
+  const fit = fitFrame(page, { ...choice, panel: { ...choice.panel, isOpen: choice.panel.isOpen || isAgentOpen || askedTab !== null } }, over)
   const { isPhone } = fit
-  const tab: PanelTab = isAgentOpen && !isPageAsked ? 'agent' : 'page'
+  const tab: SideTab = askedTab ?? (isAgentOpen ? 'agent' : choice.tab)
   const isPanelShown = fit.panel.place === 'beside' || fit.panel.place === 'over'
   const isTreeShown = fit.tree.place === 'beside' || fit.tree.place === 'over'
   // Hidden from the start it is not read; hidden later it stays as it is
   const isTreeRead = useRef(false)
   isTreeRead.current ||= isTreeShown
-  const now = useRef({ fit, over, isAgentOpen, userId })
-  now.current = { fit, over, isAgentOpen, userId }
+  const drawn = useRef<ReadonlySet<SideTab>>(new Set())
+  if (isPanelShown && !drawn.current.has(tab)) drawn.current = new Set([...drawn.current, tab])
+  const drawnTabs = drawn.current
+  const now = useRef({ fit, over, isAgentOpen, hasAgent, userId })
+  now.current = { fit, over, isAgentOpen, hasAgent, userId }
 
   // ── opening and folding ─────────────────────────────────────────────────────
   /** Where the focus goes once the part is drawn. */
   const focusNext = useRef<FrameStop | 'treeToggle' | 'panelToggle' | null>(null)
   /** The tab that was open when the person folded the panel: its button at the edge gets the focus. */
-  const foldedTab = useRef<PanelTab | null>(null)
-  /** The other tab was chosen: the drawer closes, and the panel stays. */
+  const foldedTab = useRef<SideTab | null>(null)
+  /** Another tab was chosen: the drawer closes, and the panel stays. */
   const isSwitching = useRef(false)
 
   const openTree = () => {
@@ -127,6 +168,8 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
     if (canStand(fit.tree.place, page, 'tree')) chooseFrame(userId, 'tree', { isOpen: true })
     else setOver('tree')
   }
+  const openTreeNow = useRef(openTree)
+  openTreeNow.current = openTree
   const foldTree = (giveFocus = true) => {
     if (giveFocus) focusNext.current = 'treeToggle'
     if (fit.tree.place === 'beside') chooseFrame(userId, 'tree', { isOpen: false })
@@ -137,29 +180,35 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
     if (at.panel.place === 'beside' || canStand(at.panel.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'panel')) return chooseFrame(who, 'panel', { isOpen: true })
     setOver('panel')
   }, [])
-  const showPage = useCallback((by: RevealedBy = 'person') => {
-    setPageAsked(by !== 'person')
-    if (by !== 'person') {
-      if (by === 'link' && !canStand(now.current.fit.panel.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'panel')) setOver('panel')
+  const reveal = useCallback((which: SideTab, by: RevealedBy = 'person') => {
+    const { userId: who, fit: at, isAgentOpen: isChatOpen, hasAgent: canAsk } = now.current
+    const stands = canStand(at.panel.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'panel')
+    if (which === 'agent') {
+      if (!canAsk) return
+      setAskedTab(null)
+      showAgentDrawer()
+      if (!stands && by !== 'address') setOver('panel')
       return
     }
-    if (now.current.isAgentOpen) {
+    const isChoice = by === 'person' || (by === 'mark' && stands)
+    setAskedTab(isChoice ? null : which)
+    if (!isChoice) {
+      if (by === 'link' && !stands) setOver('panel')
+      return
+    }
+    chooseInFrame(who, { tab: which })
+    if (isChatOpen) {
       isSwitching.current = true
       closeAgentDrawer({ restoreFocus: false })
     }
     standPanel()
   }, [standPanel])
-  const showTab = (which: PanelTab) => {
-    if (which === 'page') return showPage()
-    setPageAsked(false)
-    showAgentDrawer()
-    if (!isPanelShown && !canStand(fit.panel.place, page, 'panel')) setOver('panel')
-  }
+  useEffect(() => onShowTab((which) => reveal(which, 'link')), [reveal])
   const foldPanel = () => {
     focusNext.current = 'panelToggle'
     foldedTab.current = tab
     if (fit.panel.place === 'over') return setOver(null)
-    setPageAsked(false)
+    setAskedTab(null)
     chooseFrame(userId, 'panel', { isOpen: false })
     if (isAgentOpen) closeAgentDrawer({ restoreFocus: false })
   }
@@ -169,7 +218,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   useBeforePaint(() => {
     if (asked.current === drawer.focusRequest) return
     asked.current = drawer.focusRequest
-    setPageAsked(false)
+    setAskedTab(null)
     if (!canStand(now.current.fit.panel.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'panel')) setOver('panel')
   }, [drawer.focusRequest])
   // Closed by its own keys, or because a link in it was followed: over the text nothing takes its place
@@ -214,7 +263,10 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
     if ((next === 'panelToggle' || next === 'treeToggle') && !isFocusLost() && !isInHidden(at) && (isAgentOpen || !at?.closest('[data-agent-drawer]'))) return
     const last = foldedTab.current ?? tab
     foldedTab.current = null
-    if (next === 'panelToggle') focusFirst(frame.current, isPanelShown ? [OPEN_TAB] : [`[data-frame-open="${last}"]`, '[data-frame-open]'])
+    // asked from a button in another tab, such as Write it again on a finding: back to it
+    const from = next === 'panelToggle' && isPanelShown ? drawerAskedFrom() : null
+    if (from?.closest('[data-frame-part="panel"]') && !isInHidden(from)) from.focus({ preventScroll: true })
+    else if (next === 'panelToggle') focusFirst(frame.current, isPanelShown ? [OPEN_TAB] : [`[data-frame-open="${last}"]`, '[data-frame-open]'])
     else if (next === 'treeToggle') focusFirst(frame.current, ['[data-frame-open-tree]'])
     else focusPart(frame.current, next)
   })
@@ -283,41 +335,72 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   const [slots, setSlots] = useState<Frame['slots']>({})
   const slotRefs = useMemo(() => {
     const refOf = (part: FrameSlot) => (element: HTMLElement | null) => setSlots((was) => (was[part] === element ? was : { ...was, [part]: element }))
-    return { bar: refOf('bar'), phases: refOf('phases'), foot: refOf('foot'), steps: refOf('steps'), tools: refOf('tools'), panel: refOf('panel'), about: refOf('about') }
+    return Object.fromEntries(FRAME_SLOTS.map((part) => [part, refOf(part)])) as Record<FrameSlot, (element: HTMLElement | null) => void>
   }, [])
   const [menu] = useState(() => new DocumentMenu())
   const [alerts] = useState(() => new PageList<DocumentAlert>())
-  const context = useMemo<Frame>(() => ({ slots, reveal: showPage }), [slots, showPage])
+  const [marks] = useState<SideTabMarkList>(() => new PageList())
+  const markOf = useSideTabMarks(marks)
+  const showOutline = useCallback((isShown: boolean) => {
+    chooseInFrame(now.current.userId, { hasOutline: isShown })
+    if (isShown && now.current.fit.tree.place !== 'beside') openTreeNow.current()
+  }, [])
+  const context = useMemo<Frame>(() => ({ slots, reveal, showOutline }), [slots, reveal, showOutline])
+  const { hasOutline } = choice
+  const tabsContext = useMemo<FrameTabs>(() => ({ shown: isPanelShown ? tab : null, isDrawn: (which) => drawnTabs.has(which), hasOutline }), [isPanelShown, tab, drawnTabs, hasOutline])
 
-  const tabs: Array<{ id: PanelTab; words: string; hint: string; Icon: LucideIcon }> = [
-    ...(hasAgent ? [{ id: 'agent' as const, words: t('specs.frame.agent'), hint: t('specs.agent.drawer.buttonHint', { keys: agentShortcutLabel(isMac) }), Icon: Bot }] : []),
-    { id: 'page', words: t('specs.frame.page'), hint: t('specs.frame.page'), Icon: FileText },
-  ]
+  // LIV-4: while the agent works out of sight, its button says so
+  const works = useAgentWorks(drawer.project) && !isAgentShown
+  const agentHint = t('specs.agent.drawer.buttonHint', { keys: agentShortcutLabel(isMac) })
+  const tabs = SIDE_TABS.filter((one) => one !== 'agent' || hasAgent).map((one): FrameTab => {
+    const [words, mark] = [t(TAB_LOOK[one].words), markOf.get(one)]
+    const isBusy = one === 'agent' && works
+    const hint = one !== 'agent' ? words : isBusy ? t('specs.agent.chat.helpers.worksHint', { hint: agentHint }) : agentHint
+    return { id: one, words, hint: mark ? `${hint}. ${mark.words}` : hint, Icon: isBusy ? AgentAtWork : TAB_LOOK[one].Icon, mark }
+  })
+  /** On a phone one button stands for all of them. */
+  const phoneMark = tabs.find((one) => one.mark?.isUnsent || one.mark?.isNew)?.mark
+  const phoneHint = works ? t('specs.agent.chat.helpers.worksHint', { hint: t('specs.frame.openPanel') }) : t('specs.frame.openPanel')
+  const phoneWords = phoneMark ? `${phoneHint}. ${phoneMark.words}` : phoneHint
   const onTabKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const at = tabs.findIndex((one) => one.id === tab)
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
     const to = step !== undefined ? tabs[(at + step + tabs.length) % tabs.length] : event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1) : undefined
     if (!to) return
     event.preventDefault()
-    showTab(to.id)
+    reveal(to.id)
     event.currentTarget.querySelector<HTMLElement>(`[data-frame-tab="${to.id}"]`)?.focus()
   }
   /** On a phone the open part is the page: what lies behind it cannot be reached. */
   const isTextBehind = isPhone && over !== null
-  const openPanel = (which: PanelTab, from: HTMLElement) => {
+  const openPanel = (which: SideTab, from: HTMLElement) => {
     // the agent's question box takes the focus by itself; on a phone that would bring up the keyboard over the chat
     if (which === 'agent' && !isPhone) return openAgentDrawer({ from })
     focusNext.current = 'panel'
-    showTab(which)
+    reveal(which)
   }
+
+  // Something in the page opened a tab: who only hears the page is told which. A press on the tab itself says it
+  const [said, setSaid] = useState('')
+  const lastShown = useRef<SideTab | null | undefined>(undefined)
+  const shownTab = isPanelShown ? tab : null
+  useEffect(() => {
+    const before = lastShown.current
+    lastShown.current = shownTab
+    if (before === undefined || before === shownTab) return
+    setSaid(shownTab === null || document.activeElement?.closest('[data-frame-tab], [data-frame-open], [data-agent-drawer]') ? '' : t('specs.frame.tabShown', { tab: t(TAB_LOOK[shownTab].words) }))
+  }, [shownTab, t])
 
   return (
     <FrameContext.Provider value={context}>
+    <FrameTabsContext.Provider value={tabsContext}>
+    <SideTabMarksContext.Provider value={marks}>
     <DocumentMenuContext.Provider value={menu}>
     <DocumentAlertsContext.Provider value={alerts}>
       <div ref={frame} className="document-frame" data-document-frame="" data-phone={isPhone ? '' : undefined} style={{ '--tree-w': `${fit.tree.width}px`, '--panel-w': `${fit.panel.width}px` } as CSSProperties}>
         <nav
           aria-label={t('specs.frame.tree')}
+          aria-labelledby={TREE_TITLE_ID}
           className="frame-tree"
           hidden={!isTreeShown}
           data-place={fit.tree.place}
@@ -329,12 +412,13 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
           }}
         >
           <header className="frame-head">
-            <h2>{t('specs.frame.tree')}</h2>
+            <div ref={slotRefs.tree} className="frame-tree-head" />
             <FrameButton icon={isPhone ? X : PanelLeftClose} words={t('specs.frame.closeTree')} onClick={() => foldTree()} data={{ 'data-frame-close-tree': '' }} />
           </header>
           {/* Its keys work with the tree folded too */}
           {org && <div className="frame-search"><SpecsSearchBar embedded shortcutBadge onSummon={() => !isTreeShown && flushSync(openTree)} /></div>}
           <div ref={treeBody} className="frame-tree-body" onScroll={(event) => { treeTop = event.currentTarget.scrollTop }}>{isTreeRead.current && tree}</div>
+          <div ref={slotRefs.outline} className="frame-outline" />
           {!isPhone && <Edge part="tree" at={fit.tree} label={t('specs.frame.treeWidth')} onWidth={(width) => chooseFrame(userId, 'tree', { width })} first={TREE_WIDTH.initial} />}
         </nav>
 
@@ -342,7 +426,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
           <div className="frame-bar">
             {!isTreeShown && <FrameButton icon={PanelLeftOpen} words={t('specs.frame.openTree')} onClick={openTree} data={{ 'data-frame-open-tree': '' }} />}
             <div ref={slotRefs.bar} className="frame-bar-slot" />
-            {isPhone && <FrameButton icon={PanelRightOpen} words={t('specs.frame.openPanel')} onClick={(from) => openPanel(tab, from)} data={{ 'data-frame-open': tab, 'data-agent-drawer-toggle': '' }} />}
+            {isPhone && <FrameButton icon={works ? WorkingPanelIcon : PanelRightOpen} words={phoneWords} mark={phoneMark} onClick={(from) => openPanel(tab, from)} data={{ 'data-frame-open': tab, 'data-agent-drawer-toggle': '' }} />}
           </div>
           {!isPhone && <div ref={slotRefs.phases} className="frame-phases" />}
           <div className="frame-scroll" role="region" aria-label={label} tabIndex={0} data-frame-scroll="">
@@ -365,7 +449,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
           {!isPhone && <Edge part="panel" at={fit.panel} label={t('specs.frame.panelWidth')} onWidth={(width) => chooseFrame(userId, 'panel', { width })} first={PANEL_WIDTH.initial} />}
           <div className="frame-head">
             <div role="tablist" aria-label={t('specs.frame.panel')} className="frame-tabs" onKeyDown={onTabKey}>
-              {tabs.map(({ id: which, words, hint }) => (
+              {tabs.map(({ id: which, words, hint, mark }) => (
                 <button
                   key={which}
                   type="button"
@@ -375,34 +459,47 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
                   aria-controls={`${id}-${which}`}
                   tabIndex={which === tab ? 0 : -1}
                   title={hint}
-                  onClick={() => showTab(which)}
+                  onClick={() => reveal(which)}
                   data-frame-tab={which}
                 >
-                  {words}
+                  <span>{words}</span>
+                  <TabMark mark={mark} />
+                  {which === 'agent' && works && <span className="ms-1.5 inline-flex align-middle"><GoesOn /><span className="sr-only">. {t('specs.agent.chat.helpers.works')}</span></span>}
                 </button>
               ))}
             </div>
             <FrameButton icon={isPhone ? X : PanelRightClose} words={t('specs.frame.closePanel')} onClick={foldPanel} data={{ 'data-frame-close-panel': '' }} />
           </div>
           <DocumentAlerts list={alerts} />
-          <div ref={seat} role="tabpanel" id={`${id}-agent`} aria-labelledby={hasAgent ? `${id}-tab-agent` : undefined} aria-owns={isAgentShown ? AGENT_DRAWER_ID : undefined} hidden={tab !== 'agent'} className="frame-panel-body" data-frame-agent="" />
-          <div role="tabpanel" id={`${id}-page`} aria-labelledby={`${id}-tab-page`} hidden={tab !== 'page'} className="frame-panel-body frame-page" data-frame-page="">
-            <div ref={slotRefs.steps} />
-            <div ref={slotRefs.tools} />
-            <div ref={slotRefs.panel} />
-            <div ref={slotRefs.about} />
-          </div>
+          {SIDE_TABS.map((which) => (
+            <div
+              key={which}
+              role="tabpanel"
+              id={`${id}-${which}`}
+              aria-labelledby={which !== 'agent' || hasAgent ? `${id}-tab-${which}` : undefined}
+              aria-owns={which === 'agent' && isAgentShown ? AGENT_DRAWER_ID : undefined}
+              hidden={tab !== which}
+              className={`frame-panel-body ${which === 'agent' ? 'frame-agent' : 'frame-page'}`}
+              data-frame-page={which}
+            >
+              {PARTS_OF_TAB[which].map((part) => <div key={part} ref={slotRefs[part]} data-frame-slot={part} />)}
+              {which === 'agent' && <div ref={seat} className="frame-agent-seat" data-frame-agent="" />}
+            </div>
+          ))}
         </aside>
         {!isPhone && fit.panel.place !== 'beside' && (
           <aside aria-label={t('specs.frame.panel')} className="frame-edge" {...inertIf(fit.panel.place === 'over')} data-frame-part="panel" data-frame-edge="">
-            {tabs.map(({ id: which, hint, Icon }) => (
-              <FrameButton key={which} icon={Icon} words={hint} onClick={(from) => openPanel(which, from)} data={{ 'data-frame-open': which, ...(which === 'agent' ? { 'data-agent-drawer-toggle': '' } : {}) }} />
+            {tabs.map(({ id: which, hint, Icon, mark }) => (
+              <FrameButton key={which} icon={Icon} words={hint} mark={mark} onClick={(from) => openPanel(which, from)} data={{ 'data-frame-open': which, ...(which === 'agent' ? { 'data-agent-drawer-toggle': '' } : {}) }} />
             ))}
           </aside>
         )}
+        <p role="status" className="sr-only" data-frame-said="">{said}</p>
       </div>
     </DocumentAlertsContext.Provider>
     </DocumentMenuContext.Provider>
+    </SideTabMarksContext.Provider>
+    </FrameTabsContext.Provider>
     </FrameContext.Provider>
   )
 }
@@ -438,10 +535,28 @@ function focusPart(frame: HTMLElement, stop: FrameStop): void {
   else focusFirst(frame, ['[data-spec-editor-content][contenteditable="true"]', '[data-frame-scroll]'])
 }
 
-function FrameButton({ icon: Icon, words, onClick, data }: { icon: LucideIcon; words: string; onClick(from: HTMLElement): void; data: Readonly<Record<`data-${string}`, string>> }) {
+type FrameIcon = ComponentType<Pick<LucideProps, 'aria-hidden'>>
+
+interface FrameTab {
+  id: SideTab
+  words: string
+  hint: string
+  Icon: FrameIcon
+  mark: SideTabMark | undefined
+}
+const TAB_LOOK: Readonly<Record<SideTab, { words: string; Icon: FrameIcon }>> = {
+  agent: { words: 'specs.frame.agent', Icon: Bot },
+  comments: { words: 'specs.frame.comments', Icon: MessageSquareText },
+  connections: { words: 'specs.frame.connections', Icon: Waypoints },
+  history: { words: 'specs.frame.history', Icon: History },
+}
+
+/** `mark`: what is new or open behind it. Its words are in `words` already. */
+function FrameButton({ icon: Icon, words, mark, onClick, data }: { icon: FrameIcon; words: string; mark?: SideTabMark | undefined; onClick(from: HTMLElement): void; data: Readonly<Record<`data-${string}`, string>> }) {
   return (
     <button type="button" aria-label={words} title={words} className="frame-button" onClick={(event) => onClick(event.currentTarget)} data-print-hide="" {...data}>
       <Icon aria-hidden="true" />
+      <TabMark mark={mark} />
     </button>
   )
 }

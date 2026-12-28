@@ -10,7 +10,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_VALIDITY_WARN_DAYS, type KnowledgeHolds, type KnowledgeValidityBody, type SourceValidity, type SourceValidityStep } from '@nexgile/platform-client'
-import { replacesIt } from '../../knowledge/files.ts'
+import { replacesIt } from '../../knowledge/needs.ts'
 import { findDaysOfPassage } from '../../knowledge/validity/find.ts'
 import { holdsSql, stepSql } from '../../knowledge/validity/store.ts'
 import { validityShown } from './switch.ts'

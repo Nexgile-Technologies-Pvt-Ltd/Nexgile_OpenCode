@@ -4,15 +4,17 @@
  * Nothing registered, nothing shown. A tab opened by a button elsewhere on the page (`showSpecSidePanel`) is scrolled to
  * when the panel is out of sight, as on a phone or beside the open agent, where it is below the document; the button "Document panels" goes there
  * too, because hiding what nobody sees would look as if it did nothing. A panel that throws while drawing shows its own error line, never a blank page.
+ * On the new screens the same panels are sections of the four tabs beside the text (`SideSections.tsx`).
  */
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShellSearch } from '../../shell/router'
-import type { RevealedBy } from './document-frame'
+import { closeSheetOver } from '../components/sheet-address'
 import { isShown, useSpecSidePanelRequest, useSpecSidePanels, type SpecDocumentContext, type SpecSidePanel } from './registries'
 import { reportEditorProblem } from './report'
 
-class PanelBoundary extends Component<{ id: string; fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+/** Around each panel. */
+export class PanelBoundary extends Component<{ id: string; fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() {
     return { failed: true }
@@ -31,6 +33,8 @@ export function shownPanels(panels: readonly SpecSidePanel[], ctx: SpecDocumentC
   return shown.map((panel, index) => ({ panel, index })).sort((a, b) => (a.panel.order ?? 100) - (b.panel.order ?? 100) || a.index - b.index).map(entry => entry.panel)
 }
 
+/** A sheet beside the text hides the panels; after this time it is gone and they have their place again. */
+const SHEET_GONE_MS = 150
 /** At least this much of the panel must be in the window for it to count as seen. */
 const SEEN_PX = 120
 
@@ -41,33 +45,7 @@ export function outOfSight(box: { top: number; bottom: number }, windowHeight: n
 
 const isOutOfSight = (element: HTMLElement) => outOfSight(element.getBoundingClientRect(), window.innerHeight)
 
-/** What stands above the panel (the steps of the spec, the outline) is still being read when a link opens a page. */
-const SETTLES_MS = 5_000
-
-/**
- * Brings the panel to the top of the part that scrolls beside a document in its frame (PGE-1), and keeps it there while what stands above
- * grows, until the person does something themselves. Returns what stops it.
- */
-function keepAtTop(panel: HTMLElement, part: HTMLElement): () => void {
-  const show = () => panel.scrollIntoView({ block: 'start' })
-  show()
-  if (typeof ResizeObserver === 'undefined') return () => {}
-  const observer = new ResizeObserver(show)
-  for (const above of part.children) observer.observe(above)
-  const stop = () => {
-    clearTimeout(timer)
-    observer.disconnect()
-    for (const event of OWN_MOVES) part.removeEventListener(event, stop)
-  }
-  const timer = setTimeout(stop, SETTLES_MS)
-  for (const event of OWN_MOVES) part.addEventListener(event, stop, { passive: true })
-  return stop
-}
-const OWN_MOVES = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
-
-function revealIfOutOfSight(panel: HTMLElement | null): (() => void) | undefined {
-  const part = panel?.closest<HTMLElement>('[data-frame-page]')
-  if (panel && part) return keepAtTop(panel, part)
+function revealIfOutOfSight(panel: HTMLElement | null): void {
   if (panel && isOutOfSight(panel)) panel.scrollIntoView({ block: 'start' })
 }
 
@@ -83,8 +61,8 @@ export function goToPanel(panel: HTMLElement | null): void {
   panel.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true })
 }
 
-/** `onReveal`: a tab was asked for, so the panel has to be seen, and who asked. */
-export function SidePanel({ ctx, onReveal }: { ctx: SpecDocumentContext; onReveal?: (by?: RevealedBy) => void }) {
+/** The panel of the screens of before. `onReveal`: a tab was asked for, so the panel has to be seen. */
+export function SidePanel({ ctx, onReveal }: { ctx: SpecDocumentContext; onReveal?: () => void }) {
   const { t } = useTranslation()
   const panels = shownPanels(useSpecSidePanels(), ctx)
   // the tab the address asks for (`openOnLoad`), else the first one
@@ -95,23 +73,22 @@ export function SidePanel({ ctx, onReveal }: { ctx: SpecDocumentContext; onRevea
   const aside = useRef<HTMLElement>(null)
   const isAskedOnLoad = useRef(chosen !== null)
   useEffect(() => {
-    if (isAskedOnLoad.current) onReveal?.('address')
+    if (isAskedOnLoad.current) onReveal?.()
     isAskedOnLoad.current = false
   }, [onReveal])
   useEffect(() => {
     if (!request || request.seq <= seen.current) return
     seen.current = request.seq
     setChosen(request.id)
-    onReveal?.(request.isByLink ? 'link' : 'person')
+    onReveal?.()
     if (request.isQuiet) return
-    let stop: (() => void) | undefined
-    const frame = requestAnimationFrame(() => {
-      stop = revealIfOutOfSight(aside.current)
-    })
-    return () => {
-      cancelAnimationFrame(frame)
-      stop?.()
+    const reveal = () => revealIfOutOfSight(aside.current)
+    if (closeSheetOver(aside.current)) {
+      const timer = setTimeout(reveal, SHEET_GONE_MS)
+      return () => clearTimeout(timer)
     }
+    const next = requestAnimationFrame(reveal)
+    return () => cancelAnimationFrame(next)
   }, [request, onReveal])
   // a link to this document with a query that asks for a tab (EDT-1.2's `?chat=` from the agent drawer) opens it too
   const search = useShellSearch()

@@ -87,6 +87,13 @@ export class SearchIndexer {
     this.bell.resolve()
   }
 
+  /** The model gave no vector for a question. From then on the Console shows it, and the model is asked until it answers. */
+  notAnswering(areaId: string, message: string): void {
+    if (this.paused.has(areaId)) return
+    this.paused.set(areaId, { until: this.parts.clock.now().getTime() + PAUSE_MS.first, times: 1, message })
+    this.bell.resolve()
+  }
+
   /** Goes on until the signal ends it, and gives back what it held. */
   async run(signal: AbortSignal): Promise<void> {
     const { areas, clock, store } = this.parts
@@ -152,7 +159,21 @@ export class SearchIndexer {
   private async readAll(areaId: string, outer: AbortSignal): Promise<void> {
     const { store, clock, models, isStopped } = this.parts
     const model = models.of(areaId)?.model
-    if (!model || (this.paused.get(areaId)?.until ?? 0) > clock.now().getTime()) return
+    const paused = this.paused.get(areaId)
+    if (!model || (paused?.until ?? 0) > clock.now().getTime()) return
+    if (paused && !(await isStopped(areaId))) {
+      // there may be nothing to read, and still somebody wants to know that it answers again
+      try {
+        // with the time in it, so that nobody answers it from memory
+        const question = `Is anybody there at ${clock.now().toISOString()}?`
+        const text = model.isHere ? question : await this.parts.forVendor(areaId, question)
+        if (text !== null) await model.question(text, outer)
+      } catch (err) {
+        if (outer.aborted) return
+        if (!(err instanceof VectorProblem)) throw err
+        return this.wait(areaId, model, err)
+      }
+    }
     const over = new AbortController()
     const signal = AbortSignal.any([outer, over.signal])
     const calls = new Slots(model.sideBySide)
@@ -181,6 +202,11 @@ export class SearchIndexer {
       this.paused.delete(areaId)
       return
     }
+    this.wait(areaId, model, problem)
+  }
+
+  private wait(areaId: string, model: VectorModel, problem: VectorProblem): void {
+    const { clock } = this.parts
     const times = (this.paused.get(areaId)?.times ?? 0) + 1
     const wait = problem.retryAfterMs ?? Math.min(PAUSE_MS.most, PAUSE_MS.first * 2 ** (times - 1))
     this.paused.set(areaId, { until: clock.now().getTime() + wait, times, message: problem.message })
@@ -188,10 +214,11 @@ export class SearchIndexer {
   }
 
   private async readDocument(areaId: string, model: VectorModel, work: SearchWork, calls: Slots, outer: AbortSignal): Promise<void> {
-    const { store, clock, log } = this.parts
+    const { store, clock, log, isStopped } = this.parts
     const over = new AbortController()
     const signal = AbortSignal.any([outer, over.signal])
     const hold = (until = new Date(clock.now().getTime() + HELD_MS)) => store.inArea(areaId, (tx) => holdSearchWork(tx, work, this.holder, until), 'search.hold')
+    const letGo = async () => void (await hold(clock.now()).catch(() => {}))
     const holding = (async () => {
       for (;;) {
         await pause(clock, HOLD_EVERY_MS, signal)
@@ -217,6 +244,8 @@ export class SearchIndexer {
       for (let after = 0; ; ) {
         const parts = await store.inArea(areaId, (tx) => partsWithoutVector(tx, work, after, model.atOnce * model.sideBySide), 'search.parts')
         if (parts.length === 0) break
+        // a long document does not go on for minutes after somebody pressed Stop. What it has is kept, and it goes on there
+        if (await isStopped(areaId)) return await letGo()
         const batches = Array.from({ length: Math.ceil(parts.length / model.atOnce) }, (_, i) => parts.slice(i * model.atOnce, (i + 1) * model.atOnce))
         const ends = await Promise.allSettled(batches.map((one) => calls.take(signal, () => batch(one))))
         for (const end of ends) {
@@ -229,7 +258,7 @@ export class SearchIndexer {
       await store.inArea(areaId, (tx) => (done.refused > 0 ? giveUpSearchWork(tx, work, this.holder, clock.now()) : endSearchWork(tx, work, this.holder, clock.now())), 'search.end')
       log.info('search_document_read', { area: areaId, document: work.document, parts: work.parts, copied, ...done, ms: Math.round(performance.now() - begun) })
     } catch (err) {
-      if (isOurs) await hold(clock.now()).catch(() => {})
+      if (isOurs) await letGo()
       // it was taken away from this program, which goes on with another one
       if (isOurs || outer.aborted) throw err
     } finally {
@@ -295,7 +324,7 @@ export class SearchIndexer {
           ? [{ about: { role: 'embedding' }, message: 'Agents of this area search in documents by meaning, and the settings name no model for that. Until they do, only words are compared. Write a model for the role "embedding" to the models of this area: docs/agents/search.md.' }]
           : [],
       [SEARCH_TROUBLES.away]:
-        model && paused ? [{ about: { model: model.model.name }, message: `The model that reads documents for the search by meaning gives no vectors. ${paused.message} What it has read is still found, and what is new is found by its words alone. The Runtime asks it again by itself.` }] : [],
+        model && paused ? [{ about: { model: model.model.name }, message: `The model for the search by meaning gives no vectors. ${paused.message} Until it does, questions are compared by their words alone, and new documents wait. The Runtime asks it again by itself.` }] : [],
       [SEARCH_TROUBLES.leftOut]: states
         .filter(({ gaveUp }) => gaveUp > 0)
         .map(({ gaveUp, kind, owner, model: name }) => ({ about: { model: name, [kind]: owner }, message: `The model for the search by meaning did not take all parts of ${gaveUp === 1 ? 'one document' : `${gaveUp} documents`}, so those parts are found by their words alone.` })),

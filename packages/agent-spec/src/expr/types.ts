@@ -42,6 +42,10 @@ export interface ExprTypes {
   withoutResult?: Readonly<Record<string, 'choose' | 'parallel' | 'end'>>
   /** True where a connector fills in the values: it knows the input and nothing of the run. */
   hasNoRun?: boolean
+  /** True in a step `data`, whose expressions can use a hash key of the area. */
+  hasHashKeys?: true
+  /** True in the words of an email that says something waits: `${deadline.day}`. */
+  hasDeadline?: boolean
   /** Only inside `each`. `${index}` is known when this is. */
   item?: ExprType
   /** What may have no value as a whole: the result of a read that found nothing, an item of a list that is null. */

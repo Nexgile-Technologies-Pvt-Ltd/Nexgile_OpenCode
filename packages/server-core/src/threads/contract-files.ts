@@ -55,7 +55,7 @@ export function dropRunContracts(root: string, projectSlug: string, runId: strin
 }
 
 /** `folder/part` as a folder of its own: made when it is not there, refused when it is a link or a file. */
-function ownFolder(folder: string, part: string): string {
+export function ownFolder(folder: string, part: string, what = `the spec's API contracts cannot be put in ${WORK_ITEM_CONTRACTS_FOLDER}/`): string {
   const path = join(folder, part)
   let found
   try {
@@ -64,7 +64,7 @@ function ownFolder(folder: string, part: string): string {
     mkdirSync(path)
     return path
   }
-  if (!found.isDirectory()) throw new Error(`${part} in the repository is ${found.isSymbolicLink() ? 'a link' : 'a file'}, so the spec's API contracts cannot be put in ${WORK_ITEM_CONTRACTS_FOLDER}/`)
+  if (!found.isDirectory()) throw new Error(`${part} in the repository is ${found.isSymbolicLink() ? 'a link' : 'a file'}, so ${what}`)
   return path
 }
 
@@ -77,22 +77,23 @@ export function placeRunContracts(root: string, projectSlug: string, runId: stri
   if (!dir || !existsSync(dir)) return []
   let into = checkout
   for (const part of WORK_ITEM_CONTRACTS_FOLDER.split('/')) into = ownFolder(into, part)
-  const write = (folder: string, name: string, text: string | Buffer) => {
-    const file = join(folder, name)
-    // a link or a folder of that name goes first: writing would follow it
-    if (existsSync(file) || isLink(file)) rmSync(file, { recursive: true, force: true })
-    writeFileSync(file, text)
-  }
-  write(into, '.gitignore', '*\n')
+  writeOver(into, '.gitignore', '*\n')
   const placed: string[] = []
   for (const spec of readdirSync(dir)) {
     const api = ownFolder(ownFolder(into, spec), 'api')
     for (const name of readdirSync(join(dir, spec, 'api'))) {
-      write(api, name, readFileSync(join(dir, spec, 'api', name)))
+      writeOver(api, name, readFileSync(join(dir, spec, 'api', name)))
       placed.push(`${WORK_ITEM_CONTRACTS_FOLDER}/${spec}/api/${name}`)
     }
   }
   return placed.sort()
+}
+
+/** Writes `name` in `folder`. A link or a folder of that name goes first: writing would follow it. */
+export function writeOver(folder: string, name: string, text: string | Buffer): void {
+  const file = join(folder, name)
+  if (existsSync(file) || isLink(file)) rmSync(file, { recursive: true, force: true })
+  writeFileSync(file, text)
 }
 
 function isLink(path: string): boolean {

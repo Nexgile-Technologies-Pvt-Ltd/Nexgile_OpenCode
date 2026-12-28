@@ -107,6 +107,17 @@ describe('saving', () => {
     expect([now().isChanged, now().saving, now().saved, now().base.version, now().base.rule.state]).toEqual([false, false, { version: 2, joined: false }, 2, 'draft'])
   })
 
+  test('what a save would send can be saved somewhere else, and there is nothing to save of a table with a mistake', async () => {
+    const { store, saves, now, type } = setUp()
+    type(1, 3, '5')
+    const body = await store.toSave('Finance asked for it')
+    expect([saves.length, now().isChanged, now().saving]).toEqual([0, true, false])
+    await store.save('Finance asked for it')
+    expect(body).toEqual(saves[0]!.body)
+    type(3, 0, 'CH')
+    expect(await store.toSave('')).toBeNull()
+  })
+
   test('a table with a mistake is not sent', async () => {
     const { store, saves, type, now } = setUp()
     type(3, 0, 'CH')

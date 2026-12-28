@@ -27,6 +27,7 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { STUDIO_AGENT_DOES, STUDIO_AGENTS_LIMITS, StudioAgentItem, StudioAgentPlace } from './studio-agents.ts'
 import { STUDIO_PACKAGE_WORK, StudioPerson } from './studio-projects.ts'
+import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 
 export const STUDIO_REGISTRY_LIMITS = {
   page: 50,
@@ -164,6 +165,8 @@ const noted = {
   lastUsedAt: Timestamp.nullable(),
   /** It works, and has done nothing for `unusedDays` days. */
   isUnused: z.boolean(),
+  /** The person may only look at its project (ORG-1), so they note nothing about it. What their role allows is not in it. */
+  onlyLooks: z.boolean(),
 }
 export const StudioRegistryOwn = z.strictObject({ kind: z.literal('own'), agent: StudioAgentItem, ...noted })
 export type StudioRegistryOwn = z.infer<typeof StudioRegistryOwn>
@@ -380,26 +383,25 @@ export type StudioRegistrySettings = z.infer<typeof StudioRegistrySettings>
 
 const ofOrg = z.strictObject({ orgId: Id })
 const PATH = '/api/v1/orgs/:orgId/studio/registry'
-const own = { auth: 'session', scope: 'org' } as const
 const gone = { response: z.undefined(), status: 204 } as const
 /** A request about 1,000 agents with their projects. */
 const NOTE_BYTES = 512 * 1024
 
 export const STUDIO_REGISTRY_ROUTES = {
-  'studio.registry.list': defineRoute({ ...own, id: 'studio.registry.list', ...STUDIO_PACKAGE_WORK, method: 'GET', path: PATH, params: ofOrg, query: StudioRegistryQuery, response: StudioRegistryList }),
-  'studio.registry.csv': defineRoute({ ...own, id: 'studio.registry.csv', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/csv`, params: ofOrg, query: StudioRegistryFilters, response: { kind: 'stream', contentTypes: ['text/csv'] } }),
-  'studio.registry.agent': defineRoute({ ...own, id: 'studio.registry.agent', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/agents/:projectId/:agent`, params: z.strictObject({ orgId: Id, projectId: Id, agent: AgentId }), response: StudioAgentPage }),
-  'studio.registry.note': defineRoute({ ...own, id: 'studio.registry.note', method: 'POST', path: `${PATH}/notes`, params: ofOrg, body: StudioRegistryNote, response: StudioRegistryNoted, idempotency: 'supported', maxBodyBytes: NOTE_BYTES }),
-  'studio.registry.makeFolder': defineRoute({ ...own, id: 'studio.registry.makeFolder', method: 'POST', path: `${PATH}/folders`, params: ofOrg, body: StudioFolderInput, response: StudioFolder, status: 201, idempotency: 'supported' }),
-  'studio.registry.renameFolder': defineRoute({ ...own, id: 'studio.registry.renameFolder', method: 'PATCH', path: `${PATH}/folders/:folderId`, params: z.strictObject({ orgId: Id, folderId: Id }), body: StudioFolderRename, response: StudioFolder }),
-  'studio.registry.deleteFolder': defineRoute({ ...own, id: 'studio.registry.deleteFolder', method: 'DELETE', path: `${PATH}/folders/:folderId`, params: z.strictObject({ orgId: Id, folderId: Id }), ...gone }),
-  'studio.registry.addOutside': defineRoute({ ...own, id: 'studio.registry.addOutside', method: 'POST', path: `${PATH}/outside`, params: ofOrg, body: StudioOutsideInput, response: StudioOutsidePage, status: 201, idempotency: 'supported' }),
-  'studio.registry.outside': defineRoute({ ...own, id: 'studio.registry.outside', method: 'GET', path: `${PATH}/outside/:outsideId`, params: z.strictObject({ orgId: Id, outsideId: Id }), response: StudioOutsidePage }),
-  'studio.registry.changeOutside': defineRoute({ ...own, id: 'studio.registry.changeOutside', method: 'PATCH', path: `${PATH}/outside/:outsideId`, params: z.strictObject({ orgId: Id, outsideId: Id }), body: StudioOutsideChange, response: StudioOutsidePage }),
-  'studio.registry.deleteOutside': defineRoute({ ...own, id: 'studio.registry.deleteOutside', method: 'DELETE', path: `${PATH}/outside/:outsideId`, params: z.strictObject({ orgId: Id, outsideId: Id }), ...gone }),
-  'studio.registry.readCard': defineRoute({ ...own, id: 'studio.registry.readCard', method: 'POST', path: `${PATH}/card`, params: ofOrg, body: StudioCardAsk, response: StudioCardRead, maxBodyBytes: 2 * L.card }),
-  'studio.registry.views': defineRoute({ ...own, id: 'studio.registry.views', method: 'GET', path: `${PATH}/views`, params: ofOrg, response: StudioRegistryViews }),
-  'studio.registry.keepView': defineRoute({ ...own, id: 'studio.registry.keepView', method: 'POST', path: `${PATH}/views`, params: ofOrg, body: StudioRegistryKeep, response: StudioRegistryView, status: 201, idempotency: 'supported' }),
-  'studio.registry.deleteView': defineRoute({ ...own, id: 'studio.registry.deleteView', method: 'DELETE', path: `${PATH}/views/:viewId`, params: z.strictObject({ orgId: Id, viewId: Id }), ...gone }),
-  'studio.registry.settings': defineRoute({ ...own, id: 'studio.registry.settings', method: 'PUT', path: `${PATH}/settings`, params: ofOrg, body: StudioRegistrySettings, response: StudioRegistrySettings }),
+  'studio.registry.list': defineRoute({ ...studioRead, id: 'studio.registry.list', ...STUDIO_PACKAGE_WORK, method: 'GET', path: PATH, params: ofOrg, query: StudioRegistryQuery, response: StudioRegistryList }),
+  'studio.registry.csv': defineRoute({ ...studioRead, id: 'studio.registry.csv', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/csv`, params: ofOrg, query: StudioRegistryFilters, response: { kind: 'stream', contentTypes: ['text/csv'] } }),
+  'studio.registry.agent': defineRoute({ ...studioRead, id: 'studio.registry.agent', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/agents/:projectId/:agent`, params: z.strictObject({ orgId: Id, projectId: Id, agent: AgentId }), response: StudioAgentPage }),
+  'studio.registry.note': defineRoute({ ...studioWrite, id: 'studio.registry.note', method: 'POST', path: `${PATH}/notes`, params: ofOrg, body: StudioRegistryNote, response: StudioRegistryNoted, idempotency: 'supported', maxBodyBytes: NOTE_BYTES }),
+  'studio.registry.makeFolder': defineRoute({ ...studioWrite, id: 'studio.registry.makeFolder', method: 'POST', path: `${PATH}/folders`, params: ofOrg, body: StudioFolderInput, response: StudioFolder, status: 201, idempotency: 'supported' }),
+  'studio.registry.renameFolder': defineRoute({ ...studioWrite, id: 'studio.registry.renameFolder', method: 'PATCH', path: `${PATH}/folders/:folderId`, params: z.strictObject({ orgId: Id, folderId: Id }), body: StudioFolderRename, response: StudioFolder }),
+  'studio.registry.deleteFolder': defineRoute({ ...studioWrite, id: 'studio.registry.deleteFolder', method: 'DELETE', path: `${PATH}/folders/:folderId`, params: z.strictObject({ orgId: Id, folderId: Id }), ...gone }),
+  'studio.registry.addOutside': defineRoute({ ...studioWrite, id: 'studio.registry.addOutside', method: 'POST', path: `${PATH}/outside`, params: ofOrg, body: StudioOutsideInput, response: StudioOutsidePage, status: 201, idempotency: 'supported' }),
+  'studio.registry.outside': defineRoute({ ...studioRead, id: 'studio.registry.outside', method: 'GET', path: `${PATH}/outside/:outsideId`, params: z.strictObject({ orgId: Id, outsideId: Id }), response: StudioOutsidePage }),
+  'studio.registry.changeOutside': defineRoute({ ...studioWrite, id: 'studio.registry.changeOutside', method: 'PATCH', path: `${PATH}/outside/:outsideId`, params: z.strictObject({ orgId: Id, outsideId: Id }), body: StudioOutsideChange, response: StudioOutsidePage }),
+  'studio.registry.deleteOutside': defineRoute({ ...studioWrite, id: 'studio.registry.deleteOutside', method: 'DELETE', path: `${PATH}/outside/:outsideId`, params: z.strictObject({ orgId: Id, outsideId: Id }), ...gone }),
+  'studio.registry.readCard': defineRoute({ ...studioWrite, id: 'studio.registry.readCard', method: 'POST', path: `${PATH}/card`, params: ofOrg, body: StudioCardAsk, response: StudioCardRead, maxBodyBytes: 2 * L.card }),
+  'studio.registry.views': defineRoute({ ...studioRead, id: 'studio.registry.views', method: 'GET', path: `${PATH}/views`, params: ofOrg, response: StudioRegistryViews }),
+  'studio.registry.keepView': defineRoute({ ...studioWrite, id: 'studio.registry.keepView', method: 'POST', path: `${PATH}/views`, params: ofOrg, body: StudioRegistryKeep, response: StudioRegistryView, status: 201, idempotency: 'supported' }),
+  'studio.registry.deleteView': defineRoute({ ...studioWrite, id: 'studio.registry.deleteView', method: 'DELETE', path: `${PATH}/views/:viewId`, params: z.strictObject({ orgId: Id, viewId: Id }), ...gone }),
+  'studio.registry.settings': defineRoute({ ...studioPeople('settings'), id: 'studio.registry.settings', method: 'PUT', path: `${PATH}/settings`, params: ofOrg, body: StudioRegistrySettings, response: StudioRegistrySettings }),
 } as const

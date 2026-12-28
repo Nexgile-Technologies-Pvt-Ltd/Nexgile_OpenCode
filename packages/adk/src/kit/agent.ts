@@ -1,13 +1,14 @@
 /** Agents, skills, policies and the head of the package in code. */
 import { objectOf, type Day, type Described, type Duration, type Shape } from './data.ts'
 import { DescriptionError, headOf, isEntry, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type Money, type Person, type Ref, type Role } from './entry.ts'
+import { describing, root, templateText, touch, type AnyExpr, type ObjectExpr } from './expr.ts'
 import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
 import type { BuildProblem } from './build.ts'
 import type { CodePlace, NotedPlace } from './place.ts'
 
-export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'model', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'chat', 'team', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
+export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'chat', 'team', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'connections', 'models', 'contents'] as const
-export const CONNECTION_FIELDS = ['kind', 'title', 'description', 'access'] as const
+export const CONNECTION_FIELDS = ['kind', 'app', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
 
 export type SkillEntry = Entry<'skills'>
@@ -52,6 +53,16 @@ export interface SignOfLifeSpec {
   question: string
 }
 
+/** A prompt of an MCP server: its read, or its read with a text for each of its values. */
+export type PromptSpec<I extends Shape = Shape> =
+  | Ref<ReadEntry>
+  | {
+      readonly read: Ref<ReadEntry>
+      /** `({ input }) => ({ language: input.language })`. The agent gets the values as data beside its instructions, and the server never sees them. */
+      readonly with?: PromptValues | ((values: { input: ObjectExpr<I> }) => PromptValues)
+    }
+type PromptValues = { readonly [value: string]: string | AnyExpr }
+
 interface AgentBase<I extends Shape, O extends Shape> {
   /** A short name for people. Without it, the id with spaces. */
   title?: string
@@ -60,6 +71,8 @@ interface AgentBase<I extends Shape, O extends Shape> {
   role: string
   /** What the agent has to do, and what it must not do. */
   instructions: string
+  /** Prompts of MCP servers that belong to the instructions: reads whose "call" names a "prompt". Each is the one that its read pins. */
+  prompts?: readonly PromptSpec<NoInfer<I>>[]
   /** The role of the model in the models of the package, such as "main". */
   model: string
   /** Objects and rules that the agent is told about, without a tool for them. */
@@ -152,6 +165,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
       ...headOf(id, spec),
       role: spec.role,
       instructions: spec.instructions,
+      ...said({ prompts: spec.prompts && promptsOf(spec.prompts, spec.input, id, compiler) }),
       model: spec.model,
       mode: spec.mode,
       tools,
@@ -168,6 +182,19 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
       max_model_calls: spec.maxModelCalls,
       ...said({ max_answer_tokens: spec.maxAnswerTokens, max_tool_calls: spec.maxToolCalls, timeout: spec.timeout }),
     }
+  })
+}
+
+function promptsOf(prompts: readonly unknown[], input: Described<Shape> | undefined, id: string, compiler: Compiler) {
+  if (!Array.isArray(prompts)) throw new DescriptionError(`"prompts" is a list of reads that give a prompt: [houseStyle, { read: houseStyle, with: ({ input }) => ({ language: input.language }) }].`)
+  return prompts.map((one, index) => {
+    const where = `prompts[${index}]`
+    if (isEntry(one) || typeof one === 'function') return { read: compiler.use(one as Ref<ReadEntry>, where, 'reads').id }
+    if (!isGroup(one)) throw new DescriptionError(`"${where}" is a read that gives a prompt, or { read: houseStyle, with: ({ input }) => ({ language: input.language }) }.`)
+    only(one, `"${where}"`, ['read', 'with'])
+    const given = typeof one.with === 'function' ? describing(() => (one.with as (values: object) => unknown)({ input: root('input', input, `the input of the agent "${id}"`) }), touch) : one.with
+    if (given !== undefined && !isGroup(given)) throw new DescriptionError(`"${where}.with" has a text for each value of the prompt: ({ input }) => ({ language: input.language }).`)
+    return { read: compiler.use(one.read as Ref<ReadEntry>, `${where}.read`, 'reads').id, ...said({ with: given && Object.fromEntries(Object.entries(given).map(([name, value]) => [name, templateText(value, `${where}.with.${name}`)])) }) }
   })
 }
 
@@ -288,8 +315,13 @@ export function policy(id: string, cedar: string): Entry<'policies'> {
 }
 
 export interface ConnectionSpec {
-  /** How the system is reached. "worker" runs own functions of the company. "documents" are those of this package. */
-  kind: 'http' | 'mcp' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents'
+  /**
+   * How the system is reached. "worker" runs own functions of the company. "documents" are those of this package. "app" is a system of the
+   * catalogue of ready connections.
+   */
+  kind: 'http' | 'mcp' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app'
+  /** Only for "app": which system of the catalogue it is, such as "todoist". */
+  app?: string
   title?: string
   description?: string
   /** "person": with the rights of the person for whom the agent works. "itself": with an account of the agent. */

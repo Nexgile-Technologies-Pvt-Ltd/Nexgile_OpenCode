@@ -27,6 +27,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { useSpecsTitle } from '../components/page-title'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { KnowledgeConnections } from '../connections/KnowledgeConnections'
 import { knowledgeFilePath, knowledgePath, knowledgePlaceOf } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { FileSource } from './FileSource'
@@ -78,6 +79,7 @@ export default function KnowledgeFilePage({ projectKey, fileId, client = platfor
       <h1 ref={heading} tabIndex={-1} className="break-words text-title font-semibold outline-none" data-knowledge-file-title="">
         {name !== null ? <span {...nameProps(name, 255)} /> : t(state.status === 'loading' ? 'specs.knowledge.file.opening' : 'specs.knowledge.file.title')}
       </h1>
+      {projectKey !== null && state.status === 'ready' && <KnowledgeConnections org={org} projectKey={projectKey} fileId={state.detail.file.id} client={client} />}
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.knowledge.file.opening')} />}
       {problem && <SpecsProblemNotice problem={problem} onRetry={() => void read.reload()} />}
       {state.status === 'ready' && (

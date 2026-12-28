@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { STUDIO_PACKAGE_WORK } from './studio-projects.ts'
+import { studioRead } from './studio-rights.ts'
 
 export const STUDIO_AGENTS_LIMITS = {
   page: 50,
@@ -94,6 +95,6 @@ export type StudioAgentList = z.infer<typeof StudioAgentList>
 
 export const STUDIO_AGENT_ROUTES = {
   'studio.agents.list': defineRoute({
-    id: 'studio.agents.list', auth: 'session', scope: 'org', ...STUDIO_PACKAGE_WORK, method: 'GET', path: '/api/v1/orgs/:orgId/studio/agents', params: z.strictObject({ orgId: Id }), query: StudioAgentQuery, response: StudioAgentList,
+    id: 'studio.agents.list', ...studioRead, ...STUDIO_PACKAGE_WORK, method: 'GET', path: '/api/v1/orgs/:orgId/studio/agents', params: z.strictObject({ orgId: Id }), query: StudioAgentQuery, response: StudioAgentList,
   }),
 } as const

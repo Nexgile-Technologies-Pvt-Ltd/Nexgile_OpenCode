@@ -98,6 +98,38 @@ Above the title stand its place and its neighbours: **Full index**, the folders 
 before and after it in the order of the index, so that the whole specification can be read from the first page to the last. What is in no folder
 says so. A project without folders shows none of this, and somebody with a part of the project sees no numbers.
 
+## The tree beside a document
+
+With the [new screens](screen-pieces.md#the-switch) one tree stands at the left of every document of a spec. It has the same folders, in the same
+order, and goes further down: each document opens to its **requirements**, with their number and their name. A document without requirements opens
+to its headings. The product overview stands first, unless somebody put it into a folder, and the [features](features.md#the-feature-tree) come
+last, below one another.
+
+- **To a requirement.** A press on it moves the text there and marks the place for two seconds. The page is not loaded again, and the address then
+  names the requirement (`…/requirements#REQ-SAV-002`; `#AC-SAV-002.1` is a single criterion): whoever gets the link sees that place.
+- **The open document** is marked, and always in sight, with the folders above it open. What you close stays closed, in this browser.
+- **Search and filter** (the sign beside the name of the tree). The search finds folders, documents and requirements by their name or number, and
+  requirements by the words in their text, in any case and with or without accents. It stays while you go from one result to the next. The filter
+  shows everything, only what has something open, only what waits for you, or only what is not agreed yet.
+- **To change the order.** The menu of a row (⋯, or a right click) renames it, moves it, makes a new spec or a new folder in it, or takes it out of
+  its folder. Rows can be dragged too: onto the middle of a folder to go into it, onto the edge of a row to stand before or after it. **Alt** with
+  an arrow does the same with the keyboard. What cannot be says why, and nothing moves.
+- **Keys.** The tree is one stop of the Tab key. The arrows go through the rows, open and close them; Home and End go to the first and the last
+  one, a letter to the next row that begins with it, and Enter opens the document or the requirement.
+
+A number beside a document or a folder says how much is **open** there, and a dot marks the requirement it is on:
+
+- comments of a [kind](comments.md#the-kind-of-a-comment) that nobody settled: something contradicts, is missing, is unclear, stands twice or differs from the code,
+- [differences](drift-checks.md#differences) that wait for a decision,
+- [open points](open-points.md) without an answer,
+- questions about a source that nobody answered.
+
+The designs have a tree of their own, **Designs**, beside every design. What is open only on the design of a spec is counted there.
+
+It is orange when one of them waits for you, or for somebody you [stand in for](deputies.md), and grey when all of them wait for others. A thing
+that is open at two places of a spec counts once there. What you may not open is not in the tree and in none of its numbers. When something
+cannot be counted, the tree is there without numbers.
+
 ## The agent writes in an organised way
 
 **[Ask the agent](ask-the-agent.md)** is the chat on the right of the project's pages. On a screen of 1,440 px and wider it stands open beside the

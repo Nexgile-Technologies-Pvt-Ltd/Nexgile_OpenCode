@@ -520,6 +520,14 @@ export const ThemeVerdictJobReport = z.object({
 })
 export type ThemeVerdictJobReport = z.infer<typeof ThemeVerdictJobReport>
 
+/** LRN-5's `skill_try` report (a question asked with a skill as it is, or as a proposal would make it): counts only here. The answers are in `specs.skillProposals.tried`. */
+export const SkillTryJobReport = z.object({
+  kind: z.literal('skill_try'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type SkillTryJobReport = z.infer<typeof SkillTryJobReport>
+
 /** RUL-7's `feature_recheck` report (what changed in the code of a feature): counts. What was found is in `specs.rechecks.latest`. */
 export const FeatureRecheckJobReport = z.object({
   kind: z.literal('feature_recheck'),
@@ -573,7 +581,15 @@ export const SortCodeJobReport = z.object({
 })
 export type SortCodeJobReport = z.infer<typeof SortCodeJobReport>
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, ClearedReport])
+/** OLD-3's `check_rules` and `rewrite_rules` reports (some rules of a recovery run): counts. What each rule came to is in `specs.ruleVerdicts.list`. */
+export const RuleVerdictJobReport = z.object({
+  kind: z.enum(['check_rules', 'rewrite_rules']),
+  runId: Id,
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type RuleVerdictJobReport = z.infer<typeof RuleVerdictJobReport>
+
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

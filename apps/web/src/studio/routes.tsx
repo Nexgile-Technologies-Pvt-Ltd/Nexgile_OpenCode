@@ -5,11 +5,14 @@
  *
  * A page that is not the start page goes into `matchStudioRoute` (`paths.ts`) and loads by itself with `lazy()`.
  */
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
+import { FeatureDisabledPage } from '../shell/FlagGate'
+import { useFlagOffByDefault } from '../shell/flags'
 import { LoadingRows } from '../shell/LoadingState'
 import NotFoundPage from '../shell/NotFoundPage'
+import { useCurrentOrg } from '../shell/OrgRoute'
 import type { ShellPageProps } from '../shell/routes'
 import { watchForms } from './first-wrong'
 import { useKeptPlaces } from './kept-place'
@@ -20,6 +23,9 @@ const ProjectPage = lazy(() => import('./project/ProjectPage'))
 const StudioStartPage = lazy(() => import('./start/StudioStartPage'))
 const RuntimesPage = lazy(() => import('./runtimes/RuntimesPage'))
 const AgentsPage = lazy(() => import('./agents/AgentsPage'))
+const AgentPage = lazy(() => import('./agents/register/AgentPage'))
+const NewOutsidePage = lazy(() => import('./agents/register/OutsidePage').then(({ NewOutsidePage: page }) => ({ default: page })))
+const OutsidePage = lazy(() => import('./agents/register/OutsidePage').then(({ OutsidePage: page }) => ({ default: page })))
 const StorePage = lazy(() => import('./store/StorePage'))
 const ReadyPage = lazy(() => import('./store/LookPage').then(({ ReadyPage: page }) => ({ default: page })))
 const EntryPage = lazy(() => import('./store/LookPage').then(({ EntryPage: page }) => ({ default: page })))
@@ -28,6 +34,15 @@ const GroupPage = lazy(() => import('./access/GroupPage'))
 const TextsPage = lazy(() => import('./texts/TextsPage'))
 const NewTextPage = lazy(() => import('./texts/TextPage').then(({ NewTextPage: page }) => ({ default: page })))
 const TextPage = lazy(() => import('./texts/TextPage').then(({ TextPage: page }) => ({ default: page })))
+
+/** The pages of LIB-1, which came with the switch `studio.gaps.lib`. */
+function WithRegistry({ children }: { children: ReactNode }) {
+  const { t } = useTranslation()
+  const state = useFlagOffByDefault('studio.gaps.lib', useCurrentOrg().orgId)
+  if (state === 'off') return <FeatureDisabledPage flag="studio.gaps.lib" />
+  const loading = <LoadingRows className="p-4 sm:p-8" label={t('studio.registry.page.loading')} />
+  return state === 'wait' ? loading : <Suspense fallback={loading}>{children}</Suspense>
+}
 
 function StudioPage({ route }: { route: StudioRoute }) {
   const { t } = useTranslation()
@@ -40,6 +55,12 @@ function StudioPage({ route }: { route: StudioRoute }) {
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.runtimes.loading')} />}><RuntimesPage /></Suspense>
     case 'agents':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.agents.loading')} />}><AgentsPage /></Suspense>
+    case 'agent':
+      return <WithRegistry><AgentPage projectId={route.projectId} agent={route.agent} /></WithRegistry>
+    case 'newOutsideAgent':
+      return <WithRegistry><NewOutsidePage /></WithRegistry>
+    case 'outsideAgent':
+      return <WithRegistry><OutsidePage outsideId={route.outsideId} /></WithRegistry>
     case 'store':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.store.loading')} />}><StorePage /></Suspense>
     case 'ready':

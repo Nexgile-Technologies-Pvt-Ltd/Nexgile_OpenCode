@@ -3,7 +3,7 @@
  * docs/agents/checks.md explains each of them.
  */
 import type { PlaceCheck, Place } from '../places/index.ts'
-import { filePath, finishedBefore, listsInside, stepsBefore, toolOf, type Agent, type AskStep, type EntryState, type ProblemPath, type Step, type StepPath, type Workflow } from '../schema/index.ts'
+import { filePath, finishedBefore, listsInside, promptReadsOf, stepsBefore, toolOf, type Agent, type AskStep, type EntryState, type ProblemPath, type Step, type StepPath, type Workflow } from '../schema/index.ts'
 import { listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 import { eachList } from './order.ts'
@@ -356,7 +356,7 @@ export class Writes {
     }
     for (const agent of Object.values(known.pkg.agents)) {
       const file = filePath('agents', agent.id)
-      const refs = [...agent.tools, ...(agent.knows ?? [])].map(toolOf)
+      const refs = [...agent.tools, ...(agent.knows ?? []), ...promptReadsOf(agent)].map(toolOf)
       const rules = refs.flatMap(({ kind, id }) => (kind === 'rule' ? [id] : []))
       for (const id of known.actionsOf(agent)) write(id, rules, file)
       for (const { kind, id } of refs) if (kind === 'read') read(id, file)

@@ -8,11 +8,13 @@
  */
 import { pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
-import { deleteOldNotices, getApproval, getQuestion, listAreas, listDue, listSignalsDue, type InboxKind } from '../store/index.ts'
+import { deleteOldNotices, getApproval, getQuestion, listAreas, listDue, listOutsideDue, listSignalsDue, type InboxKind } from '../store/index.ts'
 import { stepApproval, stepQuestion } from './change.ts'
 import { lookAtRoles, type RolesSeen } from './changed-roles.ts'
 import type { PeopleDeps } from './deps.ts'
 import { sendAgain, sendNext, type OutboxOptions } from './mail/outbox.ts'
+import { sendNextOutside } from './outside/outbox.ts'
+import { hold, stepOutside } from './outside/steps.ts'
 import { tellRun } from './signals.ts'
 
 const DAY = 24 * 3_600_000
@@ -117,7 +119,13 @@ export class InboxClockwork {
   }
 
   private async steps(areaId: string, signal?: AbortSignal): Promise<number> {
-    return await this.each(areaId, tx => listDue(tx, this.deps.clock.now(), PAGE), 'inbox.due', signal, async ({ kind, id }) => {
+    const outside = await this.each(areaId, async tx => (await listOutsideDue(tx, this.deps.clock.now(), PAGE)).map(({ kind, outsideId: id }) => ({ kind, id })), 'outside.due', signal, async ({ id }) => {
+      return await this.deps.store.inArea(areaId, async (tx): Promise<Done> => {
+        const held = await hold(tx, id, 'skip')
+        return held !== null && (await stepOutside(this.deps, tx, held, this.deps.clock.now())) ? 'done' : 'nothing'
+      }, 'outside.step')
+    })
+    return outside + await this.each(areaId, tx => listDue(tx, this.deps.clock.now(), PAGE), 'inbox.due', signal, async ({ kind, id }) => {
       return await this.deps.store.inArea(areaId, async (tx): Promise<Done> => {
         // `skip`: somebody decides it at this moment, or another program is at it
         const now = this.deps.clock.now()
@@ -171,16 +179,18 @@ export class InboxClockwork {
 
   private async mails(areaId: string, options: OutboxOptions, signal?: AbortSignal): Promise<number> {
     let sent = 0
-    let failures = 0
-    try {
-      while (!signal?.aborted && failures < MOST_FAILURES) {
-        const result = await sendNext(this.deps, areaId, options)
-        if (result === 'nothing') break
-        failures = result === 'failed' ? failures + 1 : 0
-        if (result === 'sent') sent++
+    for (const next of [sendNext, sendNextOutside]) {
+      let failures = 0
+      try {
+        while (!signal?.aborted && failures < MOST_FAILURES) {
+          const result = await next(this.deps, areaId, options)
+          if (result === 'nothing') break
+          failures = result === 'failed' ? failures + 1 : 0
+          if (result === 'sent') sent++
+        }
+      } catch (error) {
+        this.failed('people.mails_failed', error, { area: areaId })
       }
-    } catch (error) {
-      this.failed('people.mails_failed', error, { area: areaId })
     }
     return sent
   }

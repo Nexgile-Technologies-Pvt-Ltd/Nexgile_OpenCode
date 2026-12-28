@@ -5,8 +5,10 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { groupOf, isValid, randomFrom, valueOf } from '@nexgile/agent-spec/testing'
 import { studioProjectPath } from '../../paths'
-import { canBeTest, idFrom, testOf } from '../as-test'
-import { asJson, draftOf, LONGEST_TYPED, mayStayEmpty, readInput, type InputDraft } from '../input'
+import { canBeTest, handedInOf, idFrom, testOf } from '../as-test'
+import type { StudioTryFile } from '@nexgile/platform-client'
+import type { GivenFile } from '../../given/given'
+import { asJson, draftOf, filesInField, isKeptInput, LONGEST_TYPED, mayStayEmpty, readInput, textInField, withFilesIn, withTyped, type InputDraft } from '../input'
 import { placeOf, queryOf } from '../place'
 import { areasFor, inputOfStep, stepToBeginAt, thingOf, thingsOf } from '../start'
 import { fieldsOfStep, endedWith, isOfInterest, namesOf, needsSomebody, tookMs, wordsOfTool } from '../steps'
@@ -85,7 +87,7 @@ const read = (draft: InputDraft) => readInput(FORM, FIELDS, draft)
 describe('the input', () => {
   test('of fields becomes values of their kinds, and an empty field is not there', () => {
     expect(read(typed({ name: 'Lamp', count: ' 3 ', price: '12.50', day: '2027-02-15', ready: 'false', tags: '["a"]', 'customer.country': 'DE', 'customer.note': '  ' }))).toEqual({
-      ok: true, input: { name: 'Lamp', count: 3, price: '12.50', day: '2027-02-15', ready: false, tags: ['a'], customer: { country: 'DE' } },
+      ok: true, input: { name: 'Lamp', count: 3, price: '12.50', day: '2027-02-15', ready: false, tags: ['a'], customer: { country: 'DE' } }, files: [],
     })
   })
   test('says at each field what is wrong: missing, of another kind, or what the form of the package refuses', () => {
@@ -103,18 +105,18 @@ describe('the input', () => {
     for (const text of ['[]', '1', 'null', '"x"']) expect(wrong(text), text).toEqual([{ why: 'no_group' }])
     expect(wrong('{"name":"a","customer":{"country":"IT"}}')).toEqual([{ text: expect.stringMatching(/^customer\.country: /) }])
     expect(wrong('{"name":"a","customer":{"country":"DE"},"tags":[1]}')).toEqual([{ text: expect.stringMatching(/^tags\.0: /) }])
-    expect(read({ as: 'json', text: '{"name":"a","customer":{"country":"DE"}}' })).toEqual({ ok: true, input: { name: 'a', customer: { country: 'DE' } } })
+    expect(read({ as: 'json', text: '{"name":"a","customer":{"country":"DE"}}' })).toEqual({ ok: true, input: { name: 'a', customer: { country: 'DE' } }, files: [] })
   })
   test('of an earlier try stands in the fields, or as JSON when they cannot hold it, or as a file when it is long', () => {
     const value = { name: 'Lamp', count: 3, ready: true, tags: ['a', 'b'], customer: { country: 'DE' } }
-    const draft = draftOf(FIELDS, value, 'before')
+    const draft = draftOf(FORM, FIELDS, value, 'before')
     expect(draft).toEqual(typed({ name: 'Lamp', count: '3', ready: 'true', tags: '["a","b"]', 'customer.country': 'DE' }))
-    expect(read(draft)).toEqual({ ok: true, input: value })
+    expect(read(draft)).toEqual({ ok: true, input: value, files: [] })
     // a value that no field shows, an empty text and a null would be lost without a word
-    for (const lost of [{ ...value, more: 1 }, { ...value, name: '' }, { ...value, day: null }, [1]]) expect(draftOf(FIELDS, lost, 'before'), JSON.stringify(lost)).toEqual({ as: 'json', text: JSON.stringify(lost, null, 2) })
+    for (const lost of [{ ...value, more: 1 }, { ...value, name: '' }, { ...value, day: null }, [1]]) expect(draftOf(FORM, FIELDS, lost, 'before'), JSON.stringify(lost)).toEqual({ as: 'json', text: JSON.stringify(lost, null, 2) })
     const long = { ...value, name: 'x'.repeat(LONGEST_TYPED) }
-    expect(draftOf(FIELDS, long, 'before')).toEqual({ as: 'file', name: 'before', bytes: JSON.stringify(long, null, 2).length, value: long })
-    expect(draftOf(FIELDS, undefined, 'before')).toEqual(typed({}))
+    expect(draftOf(FORM, FIELDS, long, 'before')).toEqual({ as: 'file', name: 'before', bytes: JSON.stringify(long, null, 2).length, value: long })
+    expect(draftOf(FORM, FIELDS, undefined, 'before')).toEqual(typed({}))
   })
   test('has null in a field that has to be there, may be null and is empty, and the page says that it can stay empty', () => {
     const text = { type: 'string' } as const
@@ -122,9 +124,9 @@ describe('the input', () => {
     const schema: ObjectData = { type: 'object', properties: { id: text, manager: { ...text, nullable: true }, from: country, to: { ...country, nullable: true }, over: country }, required: ['id', 'manager', 'from', 'to'] }
     const fields = fieldPlaces(schema)
     const given = (all: Record<string, string>) => readInput(schema, fields, typed(all))
-    expect(given({ id: 'a', 'from.code': 'DE' })).toEqual({ ok: true, input: { id: 'a', manager: null, from: { code: 'DE', note: null }, to: null } })
+    expect(given({ id: 'a', 'from.code': 'DE' })).toEqual({ ok: true, input: { id: 'a', manager: null, from: { code: 'DE', note: null }, to: null }, files: [] })
     expect(given({ id: 'a', manager: 'Ada', 'from.code': 'DE', 'to.code': 'FR', 'over.code': 'IT' })).toEqual({
-      ok: true, input: { id: 'a', manager: 'Ada', from: { code: 'DE', note: null }, to: { code: 'FR', note: null }, over: { code: 'IT', note: null } },
+      ok: true, input: { id: 'a', manager: 'Ada', from: { code: 'DE', note: null }, to: { code: 'FR', note: null }, over: { code: 'IT', note: null } }, files: [],
     })
     expect(given({ id: 'a' })).toEqual({ ok: false, fields: new Map([['from.code', { why: 'missing' }]]), other: [] })
     expect(fields.filter(({ id }) => !mayStayEmpty(schema, id)).map(({ id }) => id)).toEqual(['id', 'from.code'])
@@ -137,22 +139,94 @@ describe('the input', () => {
       const value = valueOf(schema, random)
       if (!isValid(schema, value)) continue
       const fields = fieldPlaces(schema)
-      const draft = draftOf(fields, value, 'before')
+      const draft = draftOf(schema, fields, value, 'before')
       if (draft.as === 'fields') inFields++
-      expect([seed, readInput(schema, fields, draft)]).toEqual([seed, { ok: true, input: value as never }])
-      expect([seed, JSON.parse(asJson(fields, draft))]).toEqual([seed, value])
+      expect([seed, readInput(schema, fields, draft)]).toEqual([seed, { ok: true, input: value as never, files: [] }])
+      expect([seed, JSON.parse(asJson(schema, fields, draft))]).toEqual([seed, value])
     }
     expect(inFields).toBeGreaterThan(1_500)
     // 1.234 can be two amounts for a person, and the fields say which one it is
     const weight: ObjectData = { type: 'object', properties: { weight: { type: 'string', format: 'decimal' }, note: { type: 'string' } } }
-    const again = draftOf(fieldPlaces(weight), { weight: '1.234', note: '1.234' }, 'before')
-    expect([again, readInput(weight, fieldPlaces(weight), again)]).toEqual([typed({ weight: '1.2340', note: '1.234' }), { ok: true, input: { weight: '1.2340', note: '1.234' } }])
+    const again = draftOf(weight, fieldPlaces(weight), { weight: '1.234', note: '1.234' }, 'before')
+    expect([again, readInput(weight, fieldPlaces(weight), again)]).toEqual([typed({ weight: '1.2340', note: '1.234' }), { ok: true, input: { weight: '1.2340', note: '1.234' }, files: [] }])
     // a text of one space is a text, and an empty field would lose it
-    expect(draftOf(FIELDS, { name: ' ' }, 'before').as).toBe('json')
+    expect(draftOf(FORM, FIELDS, { name: ' ' }, 'before').as).toBe('json')
   })
   test('goes from the fields to JSON without what does not fit', () => {
-    expect(JSON.parse(asJson(FIELDS, typed({ name: 'Lamp', count: 'three', 'customer.country': 'DE' })))).toEqual({ name: 'Lamp', customer: { country: 'DE' } })
-    expect(asJson(FIELDS, { as: 'json', text: '{ not yet' })).toBe('{ not yet')
+    expect(JSON.parse(asJson(FORM, FIELDS, typed({ name: 'Lamp', count: 'three', 'customer.country': 'DE' })))).toEqual({ name: 'Lamp', customer: { country: 'DE' } })
+    expect(asJson(FORM, FIELDS, { as: 'json', text: '{ not yet' })).toBe('{ not yet')
+    expect(JSON.parse(asJson(FORM, FIELDS, { as: 'file', name: 'before', bytes: 9, value: { name: 'Lamp' } }))).toEqual({ name: 'Lamp' })
+  })
+})
+
+describe('an input with files', () => {
+  const file = (more: object = {}) => ({ type: 'string', format: 'file', ...more }) as const
+  const schema = {
+    type: 'object', properties: { subject: { type: 'string' }, letter: file({ types: ['application/pdf', 'text/*'], max_bytes: 1_000 }), order: { type: 'object', properties: { photos: { type: 'array', items: file({ types: ['image/*'] }), maxItems: 2 } } } }, required: ['letter'],
+  } as unknown as ObjectData
+  const fields = fieldPlaces(schema)
+  const KEPT = { id: OTHER, name: 'letter.pdf', type: 'application/pdf', bytes: 900, addedAt: AT, addedBy: null, goneAt: LATER }
+  const here = { kept: [KEPT] }
+  const draft = (files: Record<string, readonly GivenFile[]>, typed: Record<string, string> = {}): InputDraft => ({ as: 'fields', typed, files })
+  const wrongIn = (given: ReturnType<typeof readInput>) => (given.ok ? null : [Object.fromEntries([...given.fields].map(([id, wrong]) => [id, 'file' in wrong ? ('why' in wrong.file ? wrong.file.why : wrong.file) : wrong])), given.other])
+
+  test('goes as the values and the files beside them, each at its place', () => {
+    expect(readInput(schema, fields, draft({ letter: [{ name: 'letter.pdf', file: OTHER }], 'order.photos': [{ name: 'a.jpg' }, { name: 'b.png' }] }, { subject: 'Broken' }), here)).toEqual({
+      ok: true, input: { subject: 'Broken', order: { photos: [] } }, files: [{ path: ['letter'], name: 'letter.pdf', file: OTHER }, { path: ['order', 'photos', 0], name: 'a.jpg' }, { path: ['order', 'photos', 1], name: 'b.png' }],
+    })
+  })
+  test('says at its field what is wrong: none, too many, another kind, and one that is gone', () => {
+    expect(wrongIn(readInput(schema, fields, draft({}), here))).toEqual([{ letter: { why: 'missing' } }, []])
+    expect(wrongIn(readInput(schema, fields, draft({ letter: [{ name: 'a.zip' }], 'order.photos': [{ name: 'a.jpg' }, { name: 'b.jpg' }, { name: 'c.jpg' }] }), here))).toEqual([{ letter: 'kind', 'order.photos': { text: expect.stringMatching(/2/) } }, []])
+    expect(wrongIn(readInput(schema, fields, draft({ letter: [{ name: 'letter.pdf', file: TRY }] }), here))).toEqual([{ letter: 'gone' }, []])
+    // the service still says so when nobody knows the list
+    expect(readInput(schema, fields, draft({ letter: [{ name: 'letter.pdf', file: TRY }] }), { kept: null }).ok).toBe(true)
+  })
+  test('of JSON: a file is its name and its text, a text alone is a file, and what is wrong names its place', () => {
+    const of = (value: object) => readInput(schema, fields, { as: 'json', text: JSON.stringify(value) }, here)
+    expect(of({ letter: { name: 'a.pdf', text: 'Broken.' } })).toEqual({ ok: true, input: {}, files: [{ path: ['letter'], name: 'a.pdf', text: 'Broken.' }] })
+    expect(of({ letter: 'Broken.' })).toEqual({ ok: true, input: {}, files: [{ path: ['letter'], name: 'letter.txt', text: 'Broken.' }] })
+    expect(wrongIn(of({ letter: 7 }))).toEqual([{}, [{ text: expect.stringMatching(/^letter: /) }]])
+    expect(of({ letter: { name: 'a.zip' } })).toMatchObject({ ok: false, other: [{ file: { why: 'kind', name: 'a.zip' } }] })
+  })
+  test('in an area that takes none is its text, as before', () => {
+    expect(readInput(schema, fields, draft({ letter: [{ name: 'a.pdf', text: 'Broken.' }] }), 'texts')).toEqual({ ok: true, input: { letter: 'Broken.' }, files: [] })
+    expect(readInput(schema, fields, typed({ letter: 'Broken.' }), 'texts')).toEqual({ ok: true, input: { letter: 'Broken.' }, files: [] })
+    // only its name is known here
+    expect(wrongIn(readInput(schema, fields, draft({ letter: [{ name: 'letter.pdf', file: OTHER }] }), 'texts'))).toEqual([{ letter: { why: 'missing' } }, []])
+    const asFile: InputDraft = { as: 'json', text: '{ "letter": { "name": "a.pdf", "text": "Broken." } }' }
+    expect(readInput(schema, fields, asFile, 'texts')).toEqual({ ok: true, input: { letter: 'Broken.' }, files: [] })
+    expect(readInput(schema, fields, asFile).ok).toBe(false)
+    // the switch is off: a field for a file is one for a text
+    expect(readInput(schema, fields, typed({ letter: 'Broken.' }))).toEqual({ ok: true, input: { letter: 'Broken.' }, files: [] })
+  })
+  test('the text of another area becomes a file, and the file its text, without a word lost', () => {
+    const text = typed({ letter: 'Broken.' }) as Extract<InputDraft, { as: 'fields' }>
+    expect(filesInField(text, 'letter')).toEqual([{ name: 'letter.txt', text: 'Broken.' }])
+    expect(readInput(schema, fields, text, here)).toEqual({ ok: true, input: {}, files: [{ path: ['letter'], name: 'letter.txt', text: 'Broken.' }] })
+    const file = withFilesIn(text, 'letter', [{ name: 'a.pdf', text: 'Broken lamp.' }]) as typeof text
+    expect([textInField(file, 'letter'), textInField(withTyped(file, 'letter', 'New.') as typeof text, 'letter'), filesInField(withTyped(file, 'letter', 'New.') as typeof text, 'letter')]).toEqual(['Broken lamp.', 'New.', [{ name: 'letter.txt', text: 'New.' }]])
+    expect(filesInField(withFilesIn(file, 'letter', []) as typeof text, 'letter')).toEqual([])
+  })
+  test('of an earlier try stands in its fields again, also a long one, and as JSON when something else does not fit', () => {
+    const one = { name: 'a.pdf', text: 'Broken.' }
+    const long = { ...one, text: 'x'.repeat(LONGEST_TYPED) }
+    expect(draftOf(schema, fields, { subject: 'Broken', letter: long }, 'before')).toEqual(draft({ letter: [long] }, { subject: 'Broken' }))
+    // without the file, the rest is as long as a page can hold, or one letter longer
+    const subject = 'x'.repeat(LONGEST_TYPED - JSON.stringify({ subject: '' }).length)
+    expect([subject, `${subject}x`].map((words) => draftOf(schema, fields, { subject: words, letter: one }, 'before').as)).toEqual(['fields', 'file'])
+    // what looks like a file in a field for a text is none
+    expect(draftOf(schema, fields, { subject: { name: 'a.pdf' }, letter: one }, 'before').as).toBe('json')
+    const value = { subject: 'Broken', letter: one, order: { photos: [{ name: 'a.jpg', file: OTHER }] } }
+    const again = draftOf(schema, fields, value, 'before')
+    expect(again).toEqual(draft({ letter: [one], 'order.photos': [{ name: 'a.jpg', file: OTHER }] }, { subject: 'Broken' }))
+    expect(readInput(schema, fields, again, { kept: null })).toMatchObject({ ok: true, input: { subject: 'Broken' }, files: [{ path: ['letter'] }, { path: ['order', 'photos', 0], file: OTHER }] })
+    expect(JSON.parse(asJson(schema, fields, again, here))).toEqual(value)
+    expect(draftOf(schema, fields, { letter: { name: 'a.pdf' }, more: 1 }, 'before')).toEqual({ as: 'json', text: JSON.stringify({ letter: { name: 'a.pdf' }, more: 1 }, null, 2) })
+  })
+  test('that nobody has sent yet is taken back only when it is one', () => {
+    expect([draft({ letter: [{ name: 'a.pdf' }] }), typed({ a: 'b' }), { as: 'json', text: '{' }].map(isKeptInput)).toEqual([true, true, true])
+    for (const odd of [{ as: 'fields', typed: {}, files: [] }, { as: 'fields', typed: {}, files: { letter: 'a' } }, { as: 'fields', typed: {}, files: { letter: [{ name: 1 }] } }, { as: 'fields', typed: { a: 1 } }]) expect(isKeptInput(odd), JSON.stringify(odd)).toBe(false)
   })
 })
 
@@ -230,7 +304,7 @@ describe('a test case of a try', () => {
     step({ key: 'book', kind: 'action', asks: [approval({}, { state: 'given' })], tools: [{ key: 'b', kind: 'action', id: 'book-refund', input: { value: {} }, state: 'done', output: null, problem: null }] }), step({ key: 'booked', kind: 'end' }),
   ]
   const yes = said(1, { do: 'decide', ask: 'ask-1', answer: 'yes', reason: null })
-  const made = (more: Parameters<typeof seen>[0] = {}, title = 'Lamp arrived broken') => testOf(REFUND.package, seen({ try: tried(DONE), steps: STEPS, said: [yes], ...more }), INPUT, title)
+  const made = (more: Parameters<typeof seen>[0] = {}, title = 'Lamp arrived broken') => testOf(REFUND.package, seen({ try: tried(DONE), steps: STEPS, said: [yes], ...more }), { input: INPUT, files: [] }, title, () => null)
   const testIn = ({ text, path }: ReturnType<typeof made>) => { if (!text.ok) throw new Error(text.problem); return readPackage(new Map([...REFUND.package.files, [path, new TextEncoder().encode(text.text)]])) }
 
   test('has the same input, who answered, the end that was reached and what was done, and the package can read it', () => {
@@ -262,6 +336,8 @@ describe('a test case of a try', () => {
     }
     // three at once, the third one was answered first, and then the others come one by one
     expect(notes(asked('ask-finance/3', 0, 1), asked('ask-finance/10', 2, 3), asked('ask-finance/2', 0, 4), asked('ask-finance/1', 0, 5))).toEqual(['ask-finance/1', 'ask-finance/2', 'ask-finance/3', 'ask-finance/10'])
+    // one that is asked in the moment in which the first one was answered did not wait beside it
+    expect(notes(asked('ask-finance/2', 0, 1), asked('ask-finance/1', 1, 2))).toEqual(['ask-finance/2', 'ask-finance/1'])
     // in a run of its own each
     expect(notes(asked('pay/10>ask-finance', 0, 1), asked('pay/9>ask-finance', 0, 2))).toEqual(['pay/9>ask-finance', 'pay/10>ask-finance'])
     // the first item asks again, which it does in a test only after all items were answered once
@@ -282,12 +358,37 @@ describe('a test case of a try', () => {
     const { package: { model } } = testIn(made({ try: tried({ ...DONE, start: { kind: 'agent', id: 'letter-reader' } }), steps: [step({ key: 'agent', id: 'letter-reader', kind: 'agent' })], said: [] }))
     expect(model.tests['lamp-arrived-broken']).toMatchObject({ agent: 'letter-reader', input: INPUT, expect: { state: 'done' } })
   })
-  test('gives a file in its input: with the text that the person wrote, because a try takes no file', () => {
+  test('gives a file in its input: with the text that the person wrote, because the area took no file', () => {
     const agent = REFUND.package.model.agents['letter-reader']!
     const takesFile = { ...REFUND.package, model: { ...MODEL, agents: { ...MODEL.agents, 'letter-reader': { ...agent, input: { ...agent.input!, properties: { letter: { type: 'string', format: 'file' } } } } } } } as typeof REFUND.package
-    const of = (input: object) => testOf(takesFile, seen({ try: tried({ ...DONE, start: { kind: 'agent', id: 'letter-reader' } }), said: [] }), input, 'A letter')
+    const of = (input: object) => testOf(takesFile, seen({ try: tried({ ...DONE, start: { kind: 'agent', id: 'letter-reader' } }), said: [] }), { input, files: [] }, 'A letter', () => null)
     expect(testIn(of({ letter: 'The lamp arrived broken.' })).package.model.tests['a-letter']!.input as object).toEqual({ letter: { name: 'letter.txt', text: 'The lamp arrived broken.' } })
     expect(testIn(of({ letter: { name: 'letter.pdf', text: 'Broken.' } })).package.model.tests['a-letter']!.input as object).toEqual({ letter: { name: 'letter.pdf', text: 'Broken.' } })
+  })
+  test('with files: a made-up one as it is, one that was handed in as somebody says, and out of nothing when nobody did', () => {
+    const agent = MODEL.agents['letter-reader']!
+    const file = { type: 'string', format: 'file' } as const
+    const pack = { ...REFUND.package, model: { ...MODEL, agents: { ...MODEL.agents, 'letter-reader': { ...agent, input: { type: 'object', properties: { letter: file, photos: { type: 'array', items: file } } } } } } } as unknown as typeof REFUND.package
+    const files = [{ path: ['letter'], name: 'letter.pdf', text: 'The lamp arrived broken.' }, { path: ['photos', 0], name: 'real.jpg', file: OTHER }, { path: ['photos', 1], name: 'b.jpg' }]
+    const all = seen({ try: tried({ ...DONE, start: { kind: 'agent', id: 'letter-reader' } }), said: [] })
+    const inputOf = (kept: Parameters<typeof testOf>[4]) => testIn(testOf(pack, all, { input: { photos: [] }, files }, 'A letter', kept)).package.model.tests['a-letter']!.input as object
+    expect(inputOf(() => null)).toEqual({ letter: { name: 'letter.pdf', text: 'The lamp arrived broken.' }, photos: [{ name: 'b.jpg' }] })
+    expect(inputOf((id) => (id === OTHER ? { name: 'real.jpg' } : null))).toEqual({ letter: { name: 'letter.pdf', text: 'The lamp arrived broken.' }, photos: [{ name: 'real.jpg' }, { name: 'b.jpg' }] })
+    // nothing of the file stands in the package that nobody took in
+    const { text } = testOf(pack, all, { input: { photos: [] }, files }, 'A letter', () => null)
+    expect(text.ok && text.text).not.toMatch(/real|0000-0000/)
+  })
+  test('with the file of an answer, and each handed-in file is asked about once', () => {
+    const ask = question({}, {}, { id: 'ask-2', role: 'role:finance-lead', state: 'answered' })
+    const files = [{ path: ['proof'], name: 'proof.pdf', file: OTHER }]
+    // what the service says about a file: which one of Studio it is
+    const gave = (number: number, answer: Record<string, string>, files: StudioTryFile[], more: object = {}) => ({ ...said(number, { do: 'answer', ask: 'ask-2', answer }, more), what: { do: 'answer', ask: 'ask-2', answer, files } as const })
+    const all = seen({ try: tried(DONE), steps: [step({ key: 'ask-finance', kind: 'ask', asks: [ask] })], said: [gave(1, { note: 'We call' }, files), gave(2, {}, [{ path: ['proof'], name: 'no.pdf', file: TRY }], { problem: 'It does not fit.' })] })
+    expect(handedInOf(all, [{ path: ['a'], name: 'proof.pdf', file: OTHER }, { path: ['b'], name: 'made.pdf', text: 'x' }])).toEqual([{ id: OTHER, name: 'proof.pdf' }])
+    const answers = (kept: Parameters<typeof testOf>[4]) => { const { text } = testOf(REFUND.package, all, { input: INPUT, files: [] }, 'Paid later', kept); return text.ok ? text.text : text.problem }
+    expect(answers(() => null)).not.toContain('proof')
+    expect(answers(() => ({ name: 'proof.pdf', text: 'Paid.' }))).toMatch(/proof:\s*\{?\s*name: proof\.pdf,?\s*text: Paid\./)
+    expect(answers(() => ({ name: 'proof.pdf' }))).toMatch(/proof:\s*\{?\s*name: proof\.pdf\s*(?!.*text:)/)
   })
   test('the end and the answers of a workflow inside do not count as its own without a word', () => {
     const inner = made({ steps: [step({ key: 'pay>book', id: 'book', asks: [approval({}, { state: 'given' })] }), step({ key: 'pay>booked', id: 'booked', kind: 'end' })] })

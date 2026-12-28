@@ -14,6 +14,8 @@
  * - `expectNoDocumentAction(page, id)`: the document is open, and none of its menus has it.
  * - `expectFocusAt(page, id)`: the focus is where a person would press it again: on its button, or on the one that opens its menu.
  * - `runSelectionAction(page, id)`: the same at selected text, where some stand behind More. `selectionActions(page)`: the ids of all.
+ * - `pressStep(page, phase, action)`, `stepAction`, `focusStep`, `stepsOffered(page, phase)`: Approve, Send back and the others of a phase.
+ * - `inDocumentMenu(page, selector)`: what is no registered action, such as the plus for an API contract. `isInDocumentMenu`: whether it is there.
  * - `chooseMode(page, mode)`: Editing, Suggesting or Viewing. `modesOffered(page)`: which of them a person may choose.
  * - `approvedNotice(page)`: what says that the document is approved and cannot be edited.
  */
@@ -30,7 +32,7 @@ const entries = (page: Page) => page.locator('[data-page-bar-entries]').or(page.
 const idsIn = (place: Locator) => place.locator('[data-document-action]').evaluateAll((all) => all.map((e) => e.getAttribute('data-document-action')!))
 const agentTab = (page: Page) => page.locator('[data-frame-tab="agent"], [data-frame-open="agent"]')
 /** Whether this is a page of the new screens. The document is open. */
-const isNewPage = async (page: Page) => (await page.locator('[data-document-frame]').count()) > 0
+export const isNewPage = async (page: Page) => (await page.locator('[data-document-frame]').count()) > 0
 
 /** Opens one menu after the other and looks into it, until `look` answers true. Then this menu stays open. */
 async function lookInto(page: Page, look: (entries: Locator, menu: Locator) => Promise<boolean>, open = (menu: Locator) => menu.click()): Promise<boolean> {
@@ -80,12 +82,17 @@ export async function focusDocumentAction(page: Page, id: string): Promise<void>
   await expectDocumentAction(page, id)
   const button = toolbar(page).locator(`[data-document-action="${id}"]`)
   if ((await button.count()) > 0) return await button.focus()
+  await focusEntry(page, `[data-document-action="${id}"]`)
+}
+
+/** To an entry of a menu with the keyboard alone. */
+async function focusEntry(page: Page, selector: string): Promise<void> {
   await lookInto(
     page,
     async (open) => {
-      if ((await idsIn(open)).indexOf(id) < 0) return false
       const all = open.locator('[role^="menuitem"]')
-      const at = await all.evaluateAll((every, wanted) => every.findIndex((one) => one.getAttribute('data-document-action') === wanted), id)
+      const at = await all.evaluateAll((every, wanted) => every.findIndex((one) => one.matches(wanted)), selector)
+      if (at < 0) return false
       for (let i = 0; i <= at; i++) {
         if (i > 0) await page.keyboard.press('ArrowDown')
         // a menu that the keyboard has opened begins at its first entry
@@ -146,6 +153,59 @@ export async function runSelectionAction(page: Page, id: string): Promise<void> 
     return await moreAtSelection(page).locator(`[data-document-action="${id}"]`).click()
   }
   await button.click()
+}
+
+/** What is no registered action, such as the way to Build or the plus for an API contract: an entry of the menu on the new screens, which is open then; on the page itself before. */
+export async function inDocumentMenu(page: Page, selector: string): Promise<Locator> {
+  await expect(page.locator('[data-document-frame], [data-document-toolbar]').first()).toBeVisible({ timeout: 30_000 })
+  if (!(await isNewPage(page))) return page.locator(selector)
+  await lookInto(page, async () => true)
+  return entries(page).locator(selector)
+}
+
+const stepSelector = (isNew: boolean, phase: string, action: string) =>
+  isNew ? `[data-step-action="${action}"][data-step-phase="${phase}"]` : `[data-workflow-phase="${phase}"] [data-step-action="${action}"]`
+
+/** Presses what a person may do with a phase, such as `approve`: an entry of the menu on the new screens, a button of its step before. */
+export async function pressStep(page: Page, phase: string, action: string): Promise<void> {
+  await (await stepAction(page, phase, action)).click()
+}
+
+/** That entry or button. On the new screens its menu is open. */
+export async function stepAction(page: Page, phase: string, action: string): Promise<Locator> {
+  await expect.poll(() => stepsOffered(page, phase), { timeout: 15_000 }).toContain(action)
+  return await inDocumentMenu(page, stepSelector(await isNewPage(page), phase, action))
+}
+
+/** With the keyboard: it has the focus, and Enter presses it. `tabTo` is the test's own way to a button. */
+export async function focusStep(page: Page, phase: string, action: string, tabTo: TabTo): Promise<void> {
+  await expect.poll(() => stepsOffered(page, phase), { timeout: 15_000 }).toContain(action)
+  await focusInDocumentMenu(page, stepSelector(await isNewPage(page), phase, action), tabTo)
+}
+
+/** Whether a person finds it there. It leaves the menu closed. */
+export async function isInDocumentMenu(page: Page, selector: string): Promise<boolean> {
+  const isThere = (await (await inDocumentMenu(page, selector)).count()) > 0
+  if (await isNewPage(page)) await closeDocumentMenu(page)
+  return isThere
+}
+type TabTo = (page: Page, button: Locator) => Promise<unknown>
+
+/** `inDocumentMenu` with the keyboard. */
+export async function focusInDocumentMenu(page: Page, selector: string, tabTo: TabTo): Promise<void> {
+  if (await isNewPage(page)) await focusEntry(page, selector)
+  else await tabTo(page, page.locator(selector))
+}
+
+/** What a person may do with a phase now. It leaves the menu closed. */
+export async function stepsOffered(page: Page, phase: string): Promise<string[]> {
+  await expect(page.locator('[data-document-frame], [data-document-toolbar]').first()).toBeVisible({ timeout: 30_000 })
+  const isNew = await isNewPage(page)
+  if (isNew) await lookInto(page, async () => true)
+  const place = isNew ? entries(page).locator(`[data-step-phase="${phase}"]`) : page.locator(`[data-workflow-phase="${phase}"] [data-step-action]`)
+  const steps = await place.evaluateAll((all) => all.map((one) => one.getAttribute('data-step-action')!))
+  if (isNew) await closeDocumentMenu(page)
+  return steps
 }
 
 /** Entries of the menu on the new screens, radio buttons of before. */

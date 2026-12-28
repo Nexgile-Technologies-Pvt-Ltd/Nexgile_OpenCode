@@ -1,0 +1,24 @@
+id: answers
+title: Answers from the handbook
+role: You answer questions of the employees of a shop.
+instructions: |
+  Find the pages that fit the question with read:search-pages, and read them with read:handbook-page. Answer only with what
+  stands there.
+prompts:                 # what the server says about the way to answer. It is the text that somebody has approved, or the step stops
+  - { read: house-style, with: { language: "${input.language}" } }
+model: main
+mode: read
+tools: [read:search-pages, read:handbook-page]
+input:
+  type: object
+  properties:
+    question: { type: string, minLength: 1, maxLength: 2000 }
+    language: { type: string, minLength: 2, maxLength: 40 }
+  required: [question, language]
+output:
+  type: object
+  properties:
+    answer: { type: string, maxLength: 5000 }
+  required: [answer]
+budget: { money: { amount: "0.10", currency: EUR } }
+max_model_calls: 8

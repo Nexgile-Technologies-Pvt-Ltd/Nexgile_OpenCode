@@ -10,6 +10,8 @@ fields:
   currency: { type: string }
   line: { type: integer, title: Line, description: Its place., nullable: false, enum: [1, 2], minimum: 1, maximum: 2, column: LINE_NO, personal: false, ignore_changes: false }
   open: { type: boolean, title: Open, description: Still open., nullable: false, column: OPEN, personal: false, ignore_changes: true }
+  asked: { type: string, format: sql, database: postgres, maxLength: 4000 }
+  contract: { type: string, format: openapi }
   tags: { type: array, title: Tags, description: Words., nullable: true, items: { type: string }, minItems: 0, maxItems: 5, column: TAGS, personal: false, ignore_changes: true }
   scan: { type: string, title: Scan, description: On paper., nullable: true, format: file, types: [application/pdf, image/*], max_bytes: 5000000, column: SCAN, personal: true, ignore_changes: false }
   buyer: { type: object, title: Buyer, description: Who ordered., nullable: true, properties: { name: { type: string } }, required: [name], column: BUYER, personal: true, ignore_changes: false }

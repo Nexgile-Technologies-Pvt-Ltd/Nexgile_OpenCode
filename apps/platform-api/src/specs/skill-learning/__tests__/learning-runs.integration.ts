@@ -45,7 +45,7 @@ describe('eleven chats, eight with the same question', () => {
     const places = numbersOf(first, FOLLOW_UP)
     expect(places).toHaveLength(8)
     const noted = ok(await x.call(run.turn, 'note_learning_patterns', { patterns: [{ ...NOTE, places }] }))
-    expect(noted.structuredContent).toEqual({ patterns: [{ no: 1, places: 8, people: 3, days: 8, enough: true }], kept: 1 })
+    expect(noted.structuredContent).toEqual({ patterns: [{ no: 1, places: 8, people: 3, days: 8, enough: true }], again: [], kept: 1 })
     await x.runs.end(run)
 
     // the run goes on with its second answer, which has the pattern with the words of its places

@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type ApprovedVersion, type ContentAnswer, type FoundDocument, type FoundWrite, type Json, type JsonObject, NotNow, type RunScope, TOO_MANY_CALLS, type ToolCall, type ToolConnector, type ToolOutcome } from '../contracts/index.ts'
+import { type AnsweredBack, type ApprovedVersion, type AskedBack, type ContentAnswer, type FoundDocument, type FoundWrite, type Json, type JsonObject, NotNow, type RunScope, TOO_MANY_CALLS, type ToolCall, type ToolConnector, type ToolOutcome } from '../contracts/index.ts'
 import { NoRoom } from '../engine/large.ts'
 import { type Evidence, untilItAnswers } from '../ledger/index.ts'
 import { SETTINGS_AWAY } from '../connectors/failure.ts'
@@ -38,8 +38,22 @@ export interface Asking {
   accounts: Accounts
   /** For the try of a draft: a connection that is not for tests is not called. */
   onlyForTests: boolean
+  /** `RunFacts.passOn` */
+  passOn?: ToolCall['passOn'] | null
   signal: AbortSignal
   note(answer: ContentAnswer): Promise<void>
+  /** Only of the call itself, and of no check beside it. */
+  back?: Back
+}
+
+/** For a system that can ask something back before it does the work. */
+export interface Back {
+  /** What people have answered so far, the first round first, with the true values. */
+  answers: readonly AnsweredBack[]
+  /** `ToolCall.isAskedAnew` */
+  isAskedAnew?: true
+  /** Keeps the next question, so that a person gets it. Gives the words why nobody can be asked, or null. */
+  keep(asks: AskedBack): Promise<string | null>
 }
 
 /** What the call of an action needs beside what the package says. */
@@ -67,7 +81,7 @@ export class Systems {
   /** One read. Rejects when the content of the answer cannot be checked. `onlyPages`: for a decision, the approved documents that may be in the answer. */
   async read(asking: Asking, tool: PreparedRead, input: JsonObject, forPerson: string | null, onlyPages?: readonly ApprovedVersion[]): Promise<Seen> {
     const outcome = await this.call('read', asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: whole(tool, READ_WITHIN_MS), ...(onlyPages && { onlyPages }) })
-    if (outcome.kind !== 'done') return { ...outcome, message: await this.words(asking, outcome.message) }
+    if (outcome.kind !== 'done') return { ...outcome, message: await this.wordsOf(asking, outcome) }
     // one that does not tell its documents has not heard that only some of them may be used
     if (onlyPages && !outcome.documents) return { kind: 'refused', code: 'no_documents', message: `The connection "${tool.connection.name}" cannot say which documents it gives, so nothing of it can be used for a decision.` }
     const fits = fitData(tool.output, outcome.output)
@@ -114,7 +128,8 @@ export class Systems {
       return { kind: 'not_sent', code: SETTINGS_AWAY, message: `The settings of the connection "${tool.connection.name}" cannot be read at the moment.` }
     })
     if (outcome.kind === 'done') return { saw: 'said_done', output: await this.answerOf(asking, tool, outcome.output), notes: wordsFrom(outcome.notes) }
-    const said = { code: outcome.code, message: await this.words(asking, outcome.message) }
+    // nobody hears this question again when it gets lost here
+    const said = { code: outcome.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(asking, outcome)) }
     return outcome.kind === 'not_known' ? { saw: 'unclear', ...said } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: BY_SYSTEM } : { notArrived: true as const }), ...(outcome.ofAttempt && { ofAttempt: true as const }) }
   }
 
@@ -201,6 +216,18 @@ export class Systems {
     }
   }
 
+  /** The words of an outcome. When the system asks something back, its question is kept first, so that a person gets it. */
+  private async wordsOf(asking: Asking, outcome: Exclude<ToolOutcome, { kind: 'done' }>): Promise<string> {
+    const asks = 'asks' in outcome ? outcome.asks : undefined
+    if (asks && asking.back) {
+      // `state` is for the system alone and nobody reads it, so it stays as it came
+      const requests = await this.shown(asking, asks.requests)
+      const why = requests ? await asking.back.keep({ ...asks, requests: requests.value as AskedBack['requests'] }) : 'A check of the content refuses what the system asks back, so nobody can answer it.'
+      if (why !== null) return why
+    }
+    return this.words(asking, outcome.message)
+  }
+
   /** What a system wrote goes to a model and into the record, so it is checked as everything from outside. */
   private async words(asking: Asking, text: string): Promise<string> {
     const shown = await this.shown(asking, text).catch(() => null)
@@ -235,7 +262,7 @@ export class Systems {
   }
 
   /** The connector and the call as it gets it, or why nothing can be sent. */
-  private async wayTo({ scope: { areaId, caseId, runId }, requestKey, accounts, onlyForTests }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>, hasInput = true): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
+  private async wayTo({ scope: { areaId, caseId, runId }, requestKey, accounts, onlyForTests, passOn, back }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>, hasInput = true): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
     const { name, kind } = tool.connection
     const own = tool.kind === 'read' ? tool.own : null
     const account = accounts.get(name)
@@ -250,7 +277,7 @@ export class Systems {
     if (connector.kind !== kind) return { kind: 'not_sent', code: 'other_connection', message: otherKind(name, connector.kind, kind) }
     const sent = hasInput ? sentData(tool.input, given.input) : { ok: true as const, value: given.input as Json }
     if (!sent.ok) return { kind: 'not_sent', code: 'bad_input', message: `The connection "${name}" cannot take this input: ${whereOf(sent.problems)}` }
-    return { connector, call: { ...given, areaId, connection: account, operation: tool.operation, from: { runId, requestKey }, outputSchema: tool.output as JsonObject | null, input: sent.value as JsonObject } }
+    return { connector, call: { ...given, areaId, connection: account, operation: tool.operation, from: { runId, requestKey }, ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), outputSchema: tool.output as JsonObject | null, input: sent.value as JsonObject } }
   }
 
   /** No connector holds a run up, and none brings it down. */

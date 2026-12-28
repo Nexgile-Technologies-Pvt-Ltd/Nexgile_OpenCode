@@ -1,0 +1,365 @@
+/**
+ * One theme beside the list (FDB-2): the question first, then what people said, how often, and what it is connected with. The
+ * fields, the business case, the links and the history of the page of before stand in "More", which is open when it holds something.
+ */
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ChevronDown, FileText, History, Link2, ListChecks, Pencil, SquareKanban, WandSparkles } from 'lucide-react'
+import { createIdempotencyKey, THEME_STATUSES, type GivenThemeAnswer, type SpecProjectDetail, type ThemeReport, type ThemeStatus, type ThemeVerdictAnswerKind, type WorkItemDetail } from '@nexgile/platform-client'
+import { Notice } from '../../../pages/page-parts'
+import { usePagedList } from '../../../settings/components/use-paged-list'
+import type { CurrentOrg } from '../../../shell/OrgRoute'
+import { navigateShell } from '../../../shell/router'
+import { serverNow } from '../../../server-clock'
+import type { RowAction } from '../../components/ListRow'
+import { ShellLink, SkeletonRows } from '../../components/parts'
+import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LINK, SPECS_SECTION } from '../../components/specs-styles'
+import { offerLinking } from '../../connections/pressed-place'
+import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
+import { runWords } from '../../items/model'
+import { RunInCloudDialog } from '../../items/RunInCloudDialog'
+import { specPath, workItemPath } from '../../paths'
+import { Submitter } from '../../submission'
+import { FeedbackLinksView } from '../FeedbackLinks'
+import { feedbackProblem, THEME_STATUS_KEYS, type FeedbackProblem } from '../model'
+import { FeedbackProblemNotice, LabelledSelect, ThemeStatusBadge } from '../parts'
+import { useThemeWork, type ThemeViewProps } from '../ThemePage'
+import { ThemeDetails } from '../theme-fields'
+import { countsWords } from '../ThemesPage'
+import { Connected } from './Connected'
+import { HowOften } from './HowOften'
+import { answerProblem, holdsMore } from './model'
+import type { Movable, Moves } from './moves'
+import { DotsMenu } from './parts'
+import { ThemeHistory } from './ThemeHistory'
+import { WhatNext, type AnswerInput } from './WhatNext'
+import { WhatPeopleSaid } from './WhatPeopleSaid'
+
+/** What people said: a few to begin with, so that the rest of the theme stays near, then many at a time. */
+const FIRST_REPORTS = 8
+const MORE_REPORTS = 50
+/** While the agent looks into it, the theme is read again; after this many times somebody has to ask. */
+const LOOKING_MS = 4_000
+const LOOKING_READS = 75
+
+export interface ThemePaneProps {
+  org: CurrentOrg
+  project: SpecProjectDetail
+  client: SpecsClient
+  themeKey: string
+  canTriage: boolean
+  moves: Moves
+  chosen: ReadonlyMap<string, Movable>
+  onChoose(item: Movable, isChosen: boolean): void
+  onMove(items: readonly Movable[]): void
+  /** Something of the theme changed that the list beside it shows too. */
+  onChanged(): void
+  /** Its name, once it is there. */
+  onTitle(title: string | null): void
+  /** The pane took the place of the list: the focus goes to its name. */
+  takesFocus: boolean
+}
+
+/** What was folded away in the screen of the question: every field and action that the page of before had. */
+function More({ view, isOpen, onToggle }: { view: ThemeViewProps; isOpen: boolean; onToggle(): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { theme, canTriage, busy } = view
+  return (
+    <section className="flex min-w-0 flex-col gap-3" data-desk-more={isOpen ? 'open' : 'closed'}>
+      <h3>
+        <button type="button" aria-expanded={isOpen} aria-controls={id} onClick={onToggle} className="flex min-h-9 items-center gap-1.5 rounded-md pr-2 text-label font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11" data-desk-more-toggle="">
+          <ChevronDown aria-hidden="true" className={`size-4 ${isOpen ? '' : '-rotate-90 rtl:rotate-90'}`} />
+          {t('specs.feedback.desk.more.title')}
+        </button>
+      </h3>
+      {isOpen && (
+        <div id={id} className="flex min-w-0 flex-col gap-4">
+          <section className={SPECS_SECTION} aria-label={t('specs.feedback.desk.more.about')}>
+            <h4 className={SPECS_HEADING}><FileText aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.feedback.desk.more.about')}</h4>
+            {theme.description ? <p className="max-w-3xl whitespace-pre-wrap wrap-anywhere text-label" dir="auto" data-theme-description="">{theme.description}</p> : <p className="text-label-sm text-secondary">{t('specs.feedback.desk.more.noDescription')}</p>}
+            <p className="text-label-sm text-secondary" data-theme-counts="">{countsWords(theme.counts, t)}</p>
+            {canTriage && (
+              <div className="flex"><LabelledSelect inPanel id="theme-status" label={t('specs.feedback.field.status')} value={theme.status} disabled={Boolean(busy)} onChange={(event) => view.onStatus(event.target.value as ThemeStatus)} data-theme-set-status="">
+                {THEME_STATUSES.map((s) => <option key={s} value={s}>{t(THEME_STATUS_KEYS[s])}</option>)}
+              </LabelledSelect></div>
+            )}
+          </section>
+          <ThemeDetails
+            theme={theme}
+            orgSlug={view.orgSlug}
+            projectKey={view.projectKey}
+            canTriage={canTriage}
+            choices={view.choices ?? { people: [], features: [] }}
+            busy={busy === 'fields'}
+            briefProblem={view.briefProblem ?? null}
+            onChange={(body, then) => view.onFields?.(body, then)}
+          />
+          {view.businessCase}
+          <section className={SPECS_SECTION} aria-label={t('specs.feedback.item.links')} data-feedback-section="links">
+            <h4 className={SPECS_HEADING}><Link2 aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.feedback.item.links')}</h4>
+            <FeedbackLinksView orgSlug={view.orgSlug} projectKey={view.projectKey} links={theme.links} canTriage={canTriage} busy={busy} onRemove={view.onRemoveLink} />
+            {view.addLink}
+          </section>
+          {view.mentionedIn}
+        </div>
+      )}
+    </section>
+  )
+}
+
+type Dialog = { kind: 'loading'; key: string } | { kind: 'run'; item: WorkItemDetail } | null
+
+export function ThemePane({ org, project, client, themeKey, canTriage, moves, chosen, onChoose, onMove, onChanged, onTitle, takesFocus }: ThemePaneProps) {
+  const { t } = useTranslation()
+  const { load, read, change, view } = useThemeWork({ org, project, themeKey, client, withLists: false })
+  const theme = view?.theme ?? null
+  const themeId = theme?.id ?? null
+  const [now, setNow] = useState(serverNow)
+  const [giving, setGiving] = useState<ThemeVerdictAnswerKind | null>(null)
+  const [problem, setProblem] = useState<FeedbackProblem | null>(null)
+  const [wasDecided, setWasDecided] = useState(false)
+  const [isAsking, setIsAsking] = useState(false)
+  const [dialog, setDialog] = useState<Dialog>(null)
+  const [started, setStarted] = useState<string | null>(null)
+  const [more, setMore] = useState<boolean | null>(null)
+  const [showsHistory, setShowsHistory] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const moreRef = useRef<HTMLDivElement>(null)
+  // what came of a press far down in "More" is said at the top: the page shows it
+  const outcome = useRef<HTMLDivElement>(null)
+  const made = view?.made
+  const refused = view?.problem
+  useEffect(() => {
+    if (made || refused) outcome.current?.scrollIntoView({ block: 'nearest' })
+  }, [made, refused])
+
+  const [total, setTotal] = useState(0)
+  const [reports, reportList] = usePagedList<ThemeReport>(`${org.orgId}:${themeId ?? ''}`, async (cursor) => {
+    if (!themeId) return new Promise<never>(() => {})
+    const page = await client.call('specs.themeAnswers.reports', { params: { orgId: org.orgId, themeId }, query: cursor ? { limit: MORE_REPORTS, cursor } : { limit: FIRST_REPORTS } })
+    setTotal(page.total)
+    return page
+  })
+
+  const refresh = useCallback(async () => {
+    await Promise.all([read(), reportList.refresh()])
+    setNow(serverNow())
+  }, [read, reportList])
+  // a work item that was finished, a new message, a decision in another window
+  useProjectEvents(org.orgId, project.id, () => void refresh())
+  // what was moved belongs to another theme now
+  const moved = useRef(moves.result)
+  useEffect(() => {
+    if (moved.current === moves.result) return
+    moved.current = moves.result
+    if (moves.result) void refresh()
+  }, [moves.result, refresh])
+
+  const isLooking = theme?.look.pending ?? false
+  const looks = useRef(0)
+  useEffect(() => {
+    if (!isLooking) {
+      looks.current = 0
+      return
+    }
+    if (looks.current >= LOOKING_READS) return
+    const timer = setTimeout(() => {
+      looks.current++
+      void read()
+    }, LOOKING_MS)
+    return () => clearTimeout(timer)
+    // each answer that still says so waits for the next one
+  }, [isLooking, theme, read])
+
+  const title = theme?.title ?? null
+  useEffect(() => onTitle(title), [title, onTitle])
+  const isThere = theme !== null
+  useEffect(() => {
+    if (isThere && takesFocus) heading.current?.focus({ preventScroll: true })
+  }, [isThere, takesFocus])
+
+  // **Link something** of the sheet of connections, which is closed by then
+  useEffect(() => {
+    if (!isThere || !canTriage) return
+    return offerLinking({
+      documentId: null,
+      link: () => {
+        setMore(true)
+        setTimeout(() => {
+          const links = moreRef.current?.querySelector('[data-feedback-section="links"]')
+          links?.scrollIntoView({ block: 'center' })
+          links?.querySelector<HTMLElement>('select, input')?.focus({ preventScroll: true })
+        }, 100)
+      },
+    })
+  }, [isThere, canTriage])
+
+  // one request at a time, and the same one again keeps its key: a lost answer makes one decision
+  const [submitter] = useState(() => new Submitter<{ themeId: string; input: AnswerInput }, GivenThemeAnswer>(({ themeId, input }, idempotencyKey) => client.call('specs.themeAnswers.give', { params: { orgId: org.orgId, themeId }, body: input }, { idempotencyKey })))
+
+  const openRun = useCallback(
+    (key: string) => {
+      setDialog({ kind: 'loading', key })
+      client.call('specs.workItems.get', { params: { orgId: org.orgId, key } }).then(
+        (item) => setDialog({ kind: 'run', item }),
+        (error: unknown) => {
+          setDialog(null)
+          setProblem(feedbackProblem(error))
+        },
+      )
+    },
+    [client, org.orgId],
+  )
+
+  async function give(input: AnswerInput) {
+    if (!theme || submitter.busy) return
+    setGiving(input.answer)
+    setProblem(null)
+    setWasDecided(false)
+    setStarted(null)
+    const outcome = await submitter.submit({ themeId: theme.id, input })
+    setGiving(null)
+    if (outcome.kind === 'busy') return
+    if (outcome.kind === 'done') {
+      const { given } = outcome.value
+      change((current) => ({ ...current, next: { ...current.next, current: given } }))
+      setNow(serverNow())
+      if (given.answer === 'fix' && !given.asked && theme.next.fix === 'may' && given.workItem) openRun(given.workItem.key)
+    } else {
+      const found = answerProblem(outcome.error)
+      if (found.decided) {
+        const { current } = found.decided
+        setWasDecided(true)
+        change((theme) => ({ ...theme, next: { ...theme.next, current } }))
+      } else setProblem(found.problem)
+    }
+    void refresh()
+    onChanged()
+  }
+
+  async function ask() {
+    if (!theme || isAsking) return
+    setIsAsking(true)
+    setProblem(null)
+    try {
+      const look = await client.call('specs.themeVerdicts.ask', { params: { orgId: org.orgId, themeId: theme.id } }, { idempotencyKey: createIdempotencyKey() })
+      change((current) => ({ ...current, look }))
+    } catch (error) {
+      setProblem(feedbackProblem(error))
+    } finally {
+      setIsAsking(false)
+    }
+  }
+
+  async function removeQuotes(report: ThemeReport) {
+    setProblem(null)
+    for (const quoteId of report.quoteIds) {
+      try {
+        await client.call('specs.themeQuotes.delete', { params: { orgId: org.orgId, quoteId } })
+      } catch (error) {
+        const found = feedbackProblem(error)
+        // removed by somebody else meanwhile: gone either way
+        if (!found.gone) setProblem(found)
+      }
+    }
+    void refresh()
+    onChanged()
+  }
+
+  if (load.status === 'notFound') return <p className="p-4 text-label" role="status" data-desk-missing="">{t('specs.feedback.desk.missing', { key: themeKey })}</p>
+  if (load.status === 'error') return <FeedbackProblemNotice problem={load.problem} onRetry={() => void read()} />
+  if (!theme || !view) return <SkeletonRows rows={5} label={t('specs.feedback.theme.loading')} />
+
+  const isMoreOpen = more ?? (holdsMore(theme) || (typeof window !== 'undefined' && window.location.hash === '#case'))
+  const showMore = (part?: string) => {
+    setMore(true)
+    setTimeout(() => (part ? moreRef.current?.querySelector(part) : moreRef.current)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 0)
+  }
+  const actions: RowAction[] = [
+    ...(canTriage
+      ? [
+          { id: 'edit', label: t('specs.feedback.desk.menu.edit'), icon: Pencil, run: () => { view.onEdit() } },
+          { id: 'fields', label: t('specs.feedback.desk.menu.fields'), icon: ListChecks, run: () => showMore('[data-theme-details]') },
+        ]
+      : [{ id: 'fields', label: t('specs.feedback.desk.menu.fieldsRead'), icon: ListChecks, run: () => showMore('[data-theme-details]') }]),
+    { id: 'history', label: t('specs.feedback.desk.menu.history'), icon: History, run: () => setShowsHistory(true) },
+    ...(canTriage
+      ? [
+          ...(theme.status !== 'archived' ? [{ id: 'look', label: t('specs.feedback.desk.menu.look'), icon: WandSparkles, run: () => void ask() }] : []),
+          { id: 'work-item', label: t('specs.feedback.desk.menu.workItem'), icon: SquareKanban, apart: true, run: () => view.onCreateWorkItem() },
+          { id: 'spec', label: t('specs.feedback.desk.menu.spec'), icon: FileText, run: () => view.onCreateSpec() },
+        ]
+      : []),
+  ]
+  return (
+    <article className="@container flex min-w-0 flex-col gap-4" aria-labelledby="desk-theme-title" data-theme-page={theme.key}>
+      <header className="flex min-w-0 items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="flex flex-wrap items-center gap-2 text-label-sm text-secondary"><span>{t('specs.feedback.desk.theme', { key: theme.key })}</span>{theme.status !== 'open' && <ThemeStatusBadge status={theme.status} />}</p>
+          <h2 id="desk-theme-title" ref={heading} tabIndex={-1} className="text-title wrap-anywhere outline-none" dir="auto">{theme.title}</h2>
+        </div>
+        <DotsMenu label={t('specs.rows.menuOf', { name: theme.title })} actions={actions} isBusy={busyInMenu(view.busy)} data-desk-theme-menu={theme.key} />
+      </header>
+      {view.editing}
+      <div aria-live="polite" ref={outcome} className="flex scroll-my-20 flex-col gap-2 empty:hidden" data-theme-outcome="">
+        {view.made && (
+          <Notice tone="info">
+            {view.made.kind === 'work_item' ? <>{t('specs.feedback.theme.madeWorkItem')} <ShellLink href={workItemPath(org.slug, project.key, view.made.key)} className={`${SPECS_LINK} font-mono`}>{view.made.key}</ShellLink></> : <>{t('specs.feedback.theme.madeSpec')} <ShellLink href={specPath(org.slug, project.key, view.made.slug)} className={SPECS_LINK}>{view.made.slug}</ShellLink></>}
+          </Notice>
+        )}
+        {started && <Notice tone="info">{t('specs.feedback.desk.started')} <ShellLink href={workItemPath(org.slug, project.key, started)} className={`${SPECS_LINK} font-mono`} data-desk-started="">{started}</ShellLink></Notice>}
+        <FeedbackProblemNotice problem={view.problem ?? null} />
+      </div>
+      <WhatNext orgSlug={org.slug} projectKey={project.key} theme={theme} canTriage={canTriage} now={now} giving={giving} problem={problem} wasDecided={wasDecided} isAsking={isAsking} onAnswer={(input) => void give(input)} onAsk={() => void ask()} onStart={openRun} />
+      <div className="grid min-w-0 grid-cols-1 items-start gap-4 @xl:grid-cols-[minmax(0,1fr)_minmax(14rem,20rem)]">
+        <WhatPeopleSaid
+          orgSlug={org.slug}
+          projectKey={project.key}
+          themeId={theme.id}
+          now={now}
+          canTriage={canTriage}
+          list={reports}
+          total={total}
+          chosen={chosen}
+          saving={moves.saving}
+          onChoose={onChoose}
+          onMove={onMove}
+          onTakeOut={(item) => void moves.move([item], null)}
+          onRemoveQuotes={(report) => void removeQuotes(report)}
+          onMore={() => void reportList.loadMore()}
+          onRetry={() => void (reports.status === 'error' ? reportList.load() : reportList.refresh())}
+        />
+        <div className="flex min-w-0 flex-col gap-4">
+          <HowOften often={theme.next.often} />
+          <Connected org={org} project={project} theme={theme} client={client} />
+        </div>
+      </div>
+      <div ref={moreRef} className="scroll-mt-16"><More view={view} isOpen={isMoreOpen} onToggle={() => setMore(!isMoreOpen)} /></div>
+      {showsHistory && <ThemeHistory orgId={org.orgId} themeId={theme.id} orgSlug={org.slug} projectKey={project.key} client={client} onClose={() => setShowsHistory(false)} />}
+      {dialog?.kind === 'loading' && <p role="status" className="sr-only">{t('specs.pieces.waiting')}</p>}
+      {dialog?.kind === 'run' && (
+        <RunInCloudDialog
+          client={client}
+          orgId={org.orgId}
+          orgSlug={org.slug}
+          projectKey={project.key}
+          itemKey={dialog.item.key}
+          about={runWords(dialog.item)}
+          assumptions={dialog.item.assumptions}
+          oddities={dialog.item.oddities}
+          onClose={() => setDialog(null)}
+          onStarted={() => {
+            setStarted(dialog.item.key)
+            setDialog(null)
+            void refresh()
+          }}
+          onView={() => navigateShell(workItemPath(org.slug, project.key, dialog.item.key))}
+        />
+      )}
+    </article>
+  )
+}
+
+/** The menu waits only for what it starts itself. */
+const busyInMenu = (busy: ThemeViewProps['busy']): boolean => busy === 'work_item' || busy === 'spec'

@@ -89,7 +89,7 @@ const notedJson = (row: db.Noted | undefined, folders: FolderNames) => ({
 
 const HOW = { tried: 'tried', released: 'released', draft: 'draft' } as const
 
-export function ownItem({ item, at }: AgentFound, note: db.Noted | undefined, folders: FolderNames, told: Told, now: number): StudioRegistryOwn {
+export function ownItem({ item, at }: AgentFound, note: db.Noted | undefined, folders: FolderNames, told: Told, looked: ReadonlySet<string>, now: number): StudioRegistryOwn {
   const places = told.placesOf.get(`${item.project.id} ${item.id}`) ?? []
   const works = places.flatMap((place) => told.works.get(place) ?? [])
   const heard = places.flatMap((place) => told.heard.get(place) ?? [])
@@ -99,7 +99,7 @@ export function ownItem({ item, at }: AgentFound, note: db.Noted | undefined, fo
   return {
     kind: 'own', agent: item, ...notedJson(note, folders),
     ...(item.stage === 'works' ? atWork(at.filter(({ isTest }) => !isTest), item.id, told, now) : { state: HOW[item.stage], sign: null, heardAt: null }),
-    use: places.length > 0 ? sumOf(works) : null, lastUsedAt: lastUsedAt?.toISOString() ?? null, isUnused,
+    use: places.length > 0 ? sumOf(works) : null, lastUsedAt: lastUsedAt?.toISOString() ?? null, isUnused, onlyLooks: looked.has(item.project.id),
   }
 }
 
@@ -108,7 +108,7 @@ export function outsideItem(row: db.OutsideRow, folders: FolderNames): StudioReg
   const sign = signJson(row)
   return {
     kind: 'outside', outside: { id, name, platform, address, purpose, does, sees, contractUntil, cardAddress }, ...notedJson(row, folders),
-    state: !sign ? 'not_asked' : sign.answers ? 'answers' : 'no_answer', sign, heardAt: null, use: null, lastUsedAt: null, isUnused: false,
+    state: !sign ? 'not_asked' : sign.answers ? 'answers' : 'no_answer', sign, heardAt: null, use: null, lastUsedAt: null, isUnused: false, onlyLooks: false,
   }
 }
 
@@ -156,7 +156,8 @@ export async function everything(tx: OrgTx, now: number): Promise<Everything> {
   const names = new Map(folders.map(({ id, name }) => [id, name]))
   const notes = new Map((await db.listNotes(tx)).map((note) => [`${note.projectId} ${note.agent}`, note]))
   const told = toldOf(agents, await db.projectsOfPackages(tx), { runtimes, works: await db.worksSince(tx, daysAgo(now, L.days)), heard: await db.heardOfAgents(tx) })
-  const own = agents.map((found) => rowOf(ownItem(found, notes.get(`${found.item.project.id} ${found.item.id}`), names, told, now), found))
+  const looked = await db.lookedAt(tx)
+  const own = agents.map((found) => rowOf(ownItem(found, notes.get(`${found.item.project.id} ${found.item.id}`), names, told, looked, now), found))
   const outside = (await db.listOutside(tx)).map((row) => rowOf(outsideItem(row, names)))
   return { rows: [...own, ...outside], folders, waiting, isCut }
 }

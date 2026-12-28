@@ -6,24 +6,26 @@
  * "Status is now set by people" once someone changed the item's status during the run, why a run ended (with the way to
  * trust the repository when that was missing), and the history of earlier runs.
  *
- * `useCloudRuns` reads the item's runs (`specs.cloudRuns.list`), again every 5 s while one is active, or finished a
+ * `useCloudRuns` reads the item's runs (`specs.cloudRuns.list`), and again (`run/run-live.ts`) while one is active, or finished a
  * moment ago with its pull request still to come (`awaitsPullRequest`), or finished and its thread goes on
  * (`threadGoesOn`), and the tab is visible, and when the page's project events say something changed.
+ *
+ * On the new screens a run with steps is `run/CloudRunBox.tsx` instead (CWK-2).
  */
 import { forwardRef, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CloudRun } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
-import { formatList } from '../../format'
 import { nameProps } from '../../shell/display'
-import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { activeRunOf, awaitsPullRequest, canStop, CLOUD_RUN_POLL_MS, costValues, HELD_KEYS, openThreadHref, resumeHref, runEndKey, runStatusKey, threadGoesOn, trustHref, waitsForRoom, waitsForTurn, waitsForWork } from './cloud-run-model'
+import { activeRunOf, awaitsPullRequest, canStop, costValues, openThreadHref, resumeHref, runEndKey, runStatusKey, trustHref } from './cloud-run-model'
 import { serverNow } from '../../server-clock'
+import { AnswerOrder, readAgainAfter, useReadAgain } from './run/run-live'
+import { asksInThread, RUN_LINK, RunNotes, RunWays } from './run/RunNotes'
 
 /** Who started a run, in words. */
 function requesterWords(run: CloudRun, t: (key: string) => string): string {
@@ -67,17 +69,11 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
   const run = runs[0]
   if (!run) return null
   const earlier = runs.slice(1)
-  const end = runEndKey(run)
-  const thread = openThreadHref(orgSlug, run)
-  const trust = trustHref(orgSlug, projectKey, run)
-  const resume = resumeHref(orgSlug, run)
   const stop = canStop(run, me, allowed)
   const started = run.startedAt ?? run.createdAt
   const lookingForPr = awaitsPullRequest(run, now)
-  const held = waitsForRoom(run)
   // nothing moves until someone answers: the way to the question is the one thing to press
-  const goesOn = threadGoesOn(run)
-  const asks = (run.status === 'needs_you' || goesOn === 'asks') && thread !== null
+  const asks = asksInThread(orgSlug, run)
   const review = props.inReview && run.status === 'finished' ? run.prUrl : null
   return (
     <section aria-labelledby={`${id}-h`} className="flex flex-col gap-3 rounded-lg border border-border p-4" data-cloud-run={run.id} data-run-status={run.status}>
@@ -114,8 +110,12 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
             <dd className="break-all font-mono" data-run-branch="">{run.branch ?? t('specs.cloudRun.panel.none')}</dd>
           </>
         )}
-        <dt className="font-medium text-foreground/70">{t('specs.cloudRun.panel.cost')}</dt>
-        <dd data-run-cost="">{t('specs.cloudRun.panel.costValue', costValues(run))}</dd>
+        {run.seesCosts && (
+          <>
+            <dt className="font-medium text-foreground/70">{t('specs.cloudRun.panel.cost')}</dt>
+            <dd data-run-cost="">{t('specs.cloudRun.panel.costValue', costValues(run))}</dd>
+          </>
+        )}
         {/* A run that only reads makes neither a branch nor a pull request: "None yet" would promise one */}
         {run.mode !== 'chat' && (
           <>
@@ -133,36 +133,15 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
           <time dateTime={started} className="text-foreground/70">{relativeTime(started, now, locale) ?? ''}</time>
         </dd>
       </dl>
-      {run.statusSync === 'off' && <p className="text-label-sm" data-run-status-by-people="">{t('specs.cloudRun.panel.statusByPeople')}</p>}
-      {end && (
-        <div className="flex flex-col gap-1 text-label-sm" data-run-end={run.errorCode ?? 'other'}>
-          <p className="font-medium">{t(end)}</p>
-          {trust ? <p className="text-foreground/70">{t('specs.cloudRun.panel.trustHint')}</p> : run.errorMessage && run.errorMessage !== t(end) && <p className="whitespace-pre-line break-words text-foreground/70">{run.errorMessage}</p>}
-          {resume && <p className="text-foreground/70">{t('specs.cloudRun.panel.resumeHint')}</p>}
-        </div>
-      )}
-      {run.status === 'finished' && run.mode === 'chat' && <p className="text-label-sm" data-run-answered="">{t('specs.cloudRun.panel.answered')}</p>}
-      {run.status === 'finished' && run.mode !== 'chat' && !run.prUrl && !lookingForPr && run.errorMessage && (
-        <div className="flex min-w-0 flex-col gap-1 text-label-sm" data-run-no-pr="">
-          <p>{t('specs.cloudRun.panel.noPullRequest')}</p>
-          <AnswerMarkdown text={run.errorMessage} citations={[]} place={null} />
-        </div>
-      )}
-      {waitsForWork(run) && <p className="text-label-sm" data-run-waits-for-work="">{t('specs.cloudRun.panel.waitsForWork', { keys: formatList(run.waitsFor.slice(0, 5)), count: run.waitsFor.length })}</p>}
-      {held && <p className="text-label-sm" data-run-held={held}>{t(HELD_KEYS[held])}</p>}
-      {waitsForTurn(run) && <p className="text-label-sm" data-run-waits="">{t('specs.cloudRun.panel.waitsForTurn')}</p>}
-      {goesOn === 'works' && <p className="text-label-sm" data-run-works-again="">{t('specs.cloudRun.panel.worksAgain')}</p>}
-      {asks && <p className="text-label-sm" data-run-asks="">{t('specs.cloudRun.panel.needsYou')}</p>}
-      {(thread || stop || trust || resume || review) && (
+      <RunNotes orgSlug={orgSlug} projectKey={projectKey} run={run} now={now} />
+      {(openThreadHref(orgSlug, run) || trustHref(orgSlug, projectKey, run) || resumeHref(orgSlug, run) || stop || review) && (
         <div className="flex flex-wrap gap-2">
           {review && (
-            <a href={review} target="_blank" rel="noopener noreferrer" className={asks ? 'inline-flex h-8 items-center rounded-md border border-border px-3 text-label-sm hover:bg-foreground/5' : `${PRIMARY_BUTTON_CLASS} h-8 px-3 text-label-sm`} data-run-review="">
+            <a href={review} target="_blank" rel="noopener noreferrer" className={asks ? RUN_LINK : `${PRIMARY_BUTTON_CLASS} h-8 px-3 text-label-sm`} data-run-review="">
               {t('specs.cloudRun.panel.reviewPullRequest')}
             </a>
           )}
-          {trust && <ShellLink href={trust} className="inline-flex h-8 items-center rounded-md border border-border px-3 text-label-sm hover:bg-foreground/5" data-run-trust="">{t('specs.cloudRun.panel.trust')}</ShellLink>}
-          {resume && <ShellLink href={resume} className="inline-flex h-8 items-center rounded-md border border-border px-3 text-label-sm hover:bg-foreground/5" data-run-resume="">{t('specs.cloudRun.panel.openWorkspace')}</ShellLink>}
-          {thread && <ShellLink href={thread} className={asks ? `${PRIMARY_BUTTON_CLASS} h-8 px-3 text-label-sm` : 'inline-flex h-8 items-center rounded-md border border-border px-3 text-label-sm hover:bg-foreground/5'} data-run-open-thread="">{t('specs.cloudRun.panel.openThread')}</ShellLink>}
+          <RunWays orgSlug={orgSlug} projectKey={projectKey} run={run} />
           {stop && (
             <SecondaryButton onClick={() => props.onStop(run)} disabled={stopping} aria-disabled={stopping} data-run-stop="">
               {stopping ? t('specs.cloudRun.panel.stopping') : t('specs.cloudRun.panel.stop')}
@@ -183,7 +162,7 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
                   {why && <span>{t(why)}</span>}
                   <span {...nameProps(requesterWords(r, t))} />
                   <time dateTime={r.createdAt} className="text-foreground/70">{relativeTime(r.createdAt, now, locale) ?? ''}</time>
-                  <span>{t('specs.cloudRun.panel.costValue', costValues(r))}</span>
+                  {r.seesCosts && <span>{t('specs.cloudRun.panel.costValue', costValues(r))}</span>}
                   {r.prUrl && <PullRequestLink url={r.prUrl} />}
                 </li>
               )
@@ -204,13 +183,14 @@ export interface CloudRunsState {
   stop(run: CloudRun): Promise<void>
 }
 
-/** The item's runs: read when the page opens, every 5 s while one is active, its pull request is on its way or its thread goes on (tab visible), and on `reload()`. */
+/** The item's runs: read when the page opens, again after each answer while the newest one moves (`readAgainAfter`), and on `reload()`. */
 export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string, on = true): CloudRunsState {
   const [runs, setRuns] = useState<CloudRun[]>([])
   const [loaded, setLoaded] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [stopping, setStopping] = useState(false)
   const live = useRef(true)
+  const order = useRef(new AnswerOrder())
   useEffect(() => {
     live.current = true
     return () => {
@@ -220,14 +200,15 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
 
   const reload = useCallback(async () => {
     if (!on) return
+    const counts = order.current.ask()
     try {
       const answer = await client.call('specs.cloudRuns.list', { params: { orgId, key: itemKey }, query: { limit: 20 } })
-      if (!live.current) return
+      if (!live.current || !counts()) return
       setRuns(answer.runs)
       setLoaded(true)
       setProblem(p => (p?.retryable ? null : p))
     } catch (error) {
-      if (!live.current) return
+      if (!live.current || !counts()) return
       const found = specsProblem(error)
       setLoaded(true)
       if (!found.silent) setProblem({ ...found, retryable: true })
@@ -237,15 +218,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
   useEffect(() => {
     void reload()
   }, [reload])
-
-  const active = activeRunOf(runs) !== null || (runs[0] !== undefined && (awaitsPullRequest(runs[0], serverNow()) || threadGoesOn(runs[0]) !== null))
-  useEffect(() => {
-    if (!active) return
-    const timer = setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') void reload()
-    }, CLOUD_RUN_POLL_MS)
-    return () => clearInterval(timer)
-  }, [active, reload])
+  useReadAgain(reload, readAgainAfter(activeRunOf(runs) ?? runs[0], serverNow()))
 
   const stop = useCallback(async (run: CloudRun) => {
     setStopping(true)
@@ -253,7 +226,8 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
     try {
       const answer = await client.call('specs.cloudRuns.stop', { params: { orgId, runId: run.id } })
       if (!live.current) return
-      setRuns(list => list.map(r => (r.id === answer.run.id ? answer.run : r)))
+      // Asked for now: no read that began before counts any more
+      if (order.current.ask()()) setRuns(list => list.map(r => (r.id === answer.run.id ? answer.run : r)))
     } catch (error) {
       if (!live.current) return
       const found = specsProblem(error)

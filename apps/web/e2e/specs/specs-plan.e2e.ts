@@ -11,6 +11,7 @@
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { inDocumentMenu } from './support/document-actions.ts'
 import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -52,10 +53,10 @@ test('a spec becomes an epic with its stories and tasks, from the approval to th
   await approve(team, target, 'design')
 
   // Beside the documents: what the approval is going to make
-  await openShown(page, team, specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements'), page.locator('[data-plan-tab-link]'))
-  await page.locator('[data-plan-tab-link]').click()
+  await openShown(page, team, specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements'), page.locator('[data-editor-ready="true"]'))
+  await (await inDocumentMenu(page, '[data-plan-tab-link]')).click()
   await expect(page).toHaveURL(url => url.pathname === planPath(team, target))
-  await expect(page.locator('[data-plan-tab-link]')).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('[data-plan-tab-link]').first()).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('[data-plan-story]')).toHaveCount(3)
   await expect(story(page, '1')).toContainText('A customer opens a return')
   await expect(story(page, '1')).toContainText(en('specs.plan.fromWithCriteria_other', { id: '1', count: 2 }))

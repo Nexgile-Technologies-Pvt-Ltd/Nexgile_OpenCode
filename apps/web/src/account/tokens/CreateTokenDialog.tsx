@@ -12,11 +12,12 @@
  */
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ApiTokenScope, ApiTokenScopeInfo, MemberStanding, OrgRole } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPES, type ApiTokenScope, type ApiTokenScopeInfo, type MemberStanding, type OrgRole } from '@nexgile/platform-client'
 import { KeyRound, LockKeyhole } from 'lucide-react'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useSetFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { spaceWording } from '../../shell/space-wording'
 import {
@@ -24,6 +25,7 @@ import {
   EXPIRY_DAY_CHOICES,
   expiryDateBounds,
   initialTokenForm,
+  offeredScopes,
   scopeAllowed,
   scopeGroups,
   TOKEN_NAME_MAX,
@@ -70,10 +72,14 @@ export interface CreateTokenDialogProps {
 
 export const TOKEN_FIELD = 'h-10 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function CreateTokenDialog({ orgId, space, role, scopes, scopeNotAllowed, create, onCreated, onClose, title, children, describe = tokenProblem, usage }: CreateTokenDialogProps) {
+export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPES, scopeNotAllowed, create, onCreated, onClose, title, children, describe = tokenProblem, usage }: CreateTokenDialogProps) {
   const { t } = useTranslation()
   const wording = space ? spaceWording(space) : {}
   const id = useId()
+  // OPN-1: Studio takes tokens only once both are on
+  const studioOn = useSetFlag('studio.enabled', orgId)
+  const studioTokens = useSetFlag('studio.gaps.opn', orgId)
+  const studio = studioOn && studioTokens
   const [values, setValues] = useState<TokenFormValues>(initialTokenForm)
   const [checks, setChecks] = useState<TokenFormProblems>({})
   const [problem, setProblem] = useState<TokenProblem | null>(null)
@@ -120,7 +126,7 @@ export function CreateTokenDialog({ orgId, space, role, scopes, scopeNotAllowed,
   const scopesError = fieldProblem('scopes')
   const expiryError = fieldProblem('expiry')
   const expiryValue = values.expiry.kind === 'days' ? String(values.expiry.days) : 'date'
-  const groups = scopeGroups(scopes)
+  const groups = scopeGroups(offeredScopes(scopes, studio))
   const available = groups.flatMap(group => group.scopes).filter(info => scopeAllowed(info, role))
   const firstScope = available[0]
   const selected = available.filter(info => values.scopes.includes(info.scope)).length

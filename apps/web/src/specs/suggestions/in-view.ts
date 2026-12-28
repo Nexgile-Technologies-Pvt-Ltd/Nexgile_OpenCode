@@ -6,6 +6,7 @@ import { useEffect } from 'react'
 import type { Editor } from '@tiptap/core'
 import { showSpecSidePanel } from '../editor/registries'
 import { suggestionOf } from '../paths'
+import { askForSuggestion } from './asked'
 import { showSuggestion } from './SuggestionsPanel'
 
 /** How long the page waits for the text of a suggestion. */
@@ -26,12 +27,18 @@ export function whenThere(editor: Pick<Editor, 'on' | 'off' | 'isDestroyed'>, sh
   return stop
 }
 
+/** RVW-4: the Suggestions tab with this suggestion: in the text while it waits, in the list of the tab once it is decided. Returns what stops the search in the text. */
+export function openSuggestion(editor: Editor | null, id: string): () => void {
+  showSpecSidePanel('suggestions')
+  askForSuggestion(id)
+  return editor ? whenThere(editor, () => showSuggestion(editor, id)) : () => undefined
+}
+
 /** On the page of a document of any kind: the suggestion that the page's address names, with the Suggestions tab beside it. */
 export function useSuggestionOfAddress(editor: Editor | null): void {
   useEffect(() => {
     const asked = editor ? suggestionOf(window.location.search) : null
     if (!editor || !asked) return
-    showSpecSidePanel('suggestions')
-    return whenThere(editor, () => showSuggestion(editor, asked))
+    return openSuggestion(editor, asked)
   }, [editor])
 }

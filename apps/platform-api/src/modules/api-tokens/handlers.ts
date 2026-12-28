@@ -6,7 +6,8 @@
  *   Creating needs a sign-in within the last 15 minutes (`reauth_required`); at most 20 active personal tokens per
  *   person and organisation (409 `token_limit`); the name is unique among the person's active tokens there (409
  *   `name_taken`). Where the company's sign-in is enforced for the person, a token of theirs would be refused on every
- *   route (PLT-18), so none is made (409 `sso_enforced`).
+ *   route (PLT-18), so none is made (409 `sso_enforced`). While Studio takes no tokens (`studio.gaps.opn`, OPN-1), none is made with a
+ *   right for it (403 `feature_disabled`).
  * - `orgs.apiTokens.*`: owners and admins (`api_token.service.manage`) list the organisation's service tokens and its
  *   members' personal tokens, create service tokens with a role no higher than their own (403 `role_above_creator`),
  *   at most the plan's `api_tokens.service.max` active ones (PLT-11; 402 `quota_exceeded`), and revoke any of them.
@@ -14,7 +15,7 @@
  * The secret is in the 201 answer only (`Cache-Control: no-store`); `Idempotency-Key` is refused on both create
  * routes. Every create and revoke is audited (`api_token.created`, `api_token.revoked`) in the change's transaction.
  */
-import { API_TOKEN_EXPIRY_DAYS, ORG_ROLES, PERSONAL_TOKENS_MAX, type ApiTokenScope, type OrgRole, type ROUTES } from '@nexgile/platform-client'
+import { API_TOKEN_EXPIRY_DAYS, ORG_ROLES, PERSONAL_TOKENS_MAX, STUDIO_SCOPES, type ApiTokenScope, type OrgRole, type ROUTES } from '@nexgile/platform-client'
 import type { OrgTx, Tx } from '@nexgile/db'
 import { auditActor } from '../../audit/route-hook.ts'
 import { orgScope } from '../../authz/authorize.ts'
@@ -263,6 +264,10 @@ export function apiTokenHandlers(deps: AppDeps): {
         const use = await deps.authorizer.check(tx, asToken, 'org.read', { orgId: tx.orgId })
         if (!use.allow && use.reason === 'sso_required') {
           throw conflict('sso_enforced', 'This organisation requires signing in through its single sign-on provider, so a personal token of yours would be refused there. Ask an owner or an admin for a service token.')
+        }
+        if (body.scopes.some((scope) => (STUDIO_SCOPES as readonly string[]).includes(scope))) {
+          const off = deps.flags.firstDisabled(['studio.enabled', 'studio.gaps.opn'], { orgId: tx.orgId, userId })
+          if (off) throw new ApiError('feature_disabled', 'Studio takes no API tokens in this organisation.', { details: { flag: off } })
         }
         await lockFor(tx, userId)
         return create(ctx, tx, { kind: 'personal', userId, name: body.name, scopes: body.scopes, role: null, expiresInDays: body.expiresInDays ?? API_TOKEN_EXPIRY_DAYS.default, createdBy: userId })

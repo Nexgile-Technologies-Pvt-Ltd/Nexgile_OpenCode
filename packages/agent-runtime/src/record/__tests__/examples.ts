@@ -8,6 +8,7 @@ const at = '2026-12-04T10:30:00.000Z'
 
 export const EXAMPLES: readonly RunEvent[] = [
   { type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'person', id: 'person-1' }, input: { customer: 'Ada Example', order: 4711, amounts: [12.5, 0], note: null } },
+  { type: 'run.started', v: 2, workflow: 'refund', startedBy: { kind: 'api', id: 'key-1' }, input: { order: 4711 }, headers: { 'x-acme-tenant': 'the shop of Ada Example' } },
   { type: 'file.given', v: 1, file: 'file-1', field: 'papers.2', name: 'Invoice of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-of-ada', lookedBy: 'ClamAV' },
   { type: 'step.started', v: 1, step: 'check-order', kind: 'agent' },
   { type: 'step.finished', v: 1, step: 'check-order', result: 'failed', output: 'Ada Example has asked twice', problem, observationIds: ['observation-1'] },
@@ -84,6 +85,11 @@ export const EXAMPLES: readonly RunEvent[] = [
   },
   { type: 'question.asked', v: 1, questionId: 'question-1', step: 'ask', title: 'Which address of Ada Example is right?', role: 'service', deadline: at },
   { type: 'question.answered', v: 1, questionId: 'question-1', result: 'answered', answer: { address: '1 Example Street' }, person: 'person-3' },
+  { type: 'outside.asked', v: 1, outsideId: 'outside-1', about: 'question', askedId: 'question-1', address: 'ada@example.test', name: 'Ada Example', language: 'en', until: at, link: 1, by: null, refused: null },
+  { type: 'outside.sent', v: 1, outsideId: 'outside-1', kind: 'asked', link: 1, address: 'ada@example.test', subject: 'A question to Ada Example', text: 'Dear Ada Example,\n\nwhich address is right?' },
+  { type: 'outside.opened', v: 1, outsideId: 'outside-1', codeSentAt: at },
+  { type: 'outside.answered', v: 1, outsideId: 'outside-1', address: 'ada@example.test', openedAt: at, saw: 'Which address of Ada Example is right?' },
+  { type: 'outside.ended', v: 1, outsideId: 'outside-2', result: 'taken_back', by: 'person-3' },
   {
     type: 'content.checked',
     v: 1,

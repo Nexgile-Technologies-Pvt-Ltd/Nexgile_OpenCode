@@ -158,6 +158,7 @@ function fields(name: string): string {
     'facts-call': format.FactsReadCallSchema,
     'record-call': format.RecordActionCallSchema,
     'function-call': format.FunctionCallSchema,
+    'app-call': format.AppReadCallSchema,
     table: format.TableSchema,
     'test-documents': format.TestDocumentSchema,
     file: format.TestFileSchema,

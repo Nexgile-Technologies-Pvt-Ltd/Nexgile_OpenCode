@@ -119,6 +119,8 @@ Prices are US dollars for one million tokens, written as text, so that nothing i
 
 Every request that was sent is in the record with its model, also the ones that failed. The version that the vendor names in its answer is kept with it.
 
+**An answer in pieces.** Every vendor sends its answer piece by piece, and the Runtime waits for the whole one. Only where a [person reads along](conversations.md#while-the-answer-is-written) does it pass the pieces on as they come. A reader can also say that it has read enough: the call ends then, what came is counted by its length, and the record has it as an answer that was ended. A call of which something was shown is not made again by itself.
+
 An entry for the operators is one row in the table `troubles` for each connection and model. When the same happens again, the row counts it. An operator takes note of it; when it happens after that, it is new again. [runtime.md](runtime.md#what-an-operator-has-to-repair) has the routes.
 
 ## What a vendor would refuse
@@ -179,6 +181,7 @@ import { networkSettings, openNetwork } from '@nexgile/agent-runtime/http'
 
 - In the program, `runtime.models` is the client and `runtime.network.fetch` the way to the outside (`apps/agent-runtime/src/models-part.ts`). Use this `fetch` for every call that leaves the program.
 - `createModelClient(parts)` gives the `ModelClient` of the contracts. Vendors are reached only through Pi's adapters (`@earendil-works/pi-ai`).
+- `models.call(request, signal, watch)`: `watch.text(piece)` gets the text as it comes, and `watch.enough` ends the call with `ended: 'enough'`. The calls that nobody watches are as they were.
 - `packages/agent-runtime/src/testing/vendors.ts` starts made-up vendors on this machine: all five kinds, with each failure. Use it for a test that needs a real connection, and `ScriptedModel` for all others.
 - Both refuse a request that a real vendor would refuse. `packages/agent-runtime/src/testing/vendor-rules.ts` has the rules as the vendors publish them, with the pages. When a vendor refuses something that they let pass, add the rule there first. For a model that you write yourself in a test, call `mustBeTaken(request)`.
 - Tests: `bun test ./packages/agent-runtime/src/models ./packages/agent-runtime/src/http`.

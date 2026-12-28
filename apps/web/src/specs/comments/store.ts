@@ -24,6 +24,8 @@ export interface CommentStore {
   refresh(): Promise<void>
   /** Puts a thread as the server answered it (after a change of this person's). */
   upsert(thread: SpecCommentThread): void
+  /** RVW-4: puts threads as a change of this person's left them, and reads again: an answer that was under way before it is dropped. */
+  change(threads: readonly SpecCommentThread[]): void
   list(): readonly SpecCommentThread[]
   get(id: string): SpecCommentThread | undefined
   loaded(): boolean
@@ -31,7 +33,9 @@ export interface CommentStore {
   failed(): unknown
   /** Where each placed thread's text is (`from`, `to`), set by the highlights. */
   placed(): ReadonlyMap<string, { from: number; to: number }>
-  setPlaced(placed: ReadonlyMap<string, { from: number; to: number }>): void
+  /** RVW-4: the findings whose words are others by now than those that their change was offered for. */
+  outdated(): ReadonlySet<string>
+  setPlaced(placed: ReadonlyMap<string, { from: number; to: number }>, outdated?: ReadonlySet<string>): void
   selected(): string | null
   select(id: string | null): void
   /** RVW-2: how the person looks at the findings: the marks in the text, the bar and the list show it alike. */
@@ -60,6 +64,7 @@ export interface CommentStore {
   revision(): number
 }
 
+const NONE: ReadonlySet<string> = new Set()
 /** A page of threads (the panel reads them all: at most 2,000 a document). */
 const PAGE = 500
 /** Events are settled this long before the threads are read again. */
@@ -82,6 +87,7 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
   let isLoaded = false
   let failure: unknown = null
   let placedMap: ReadonlyMap<string, { from: number; to: number }> = new Map()
+  let outdatedSet: ReadonlySet<string> = new Set()
   let selectedId: string | null = null
   let shownView = ALL_FINDINGS
   let reviewed: string | null = null
@@ -147,6 +153,13 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
     emit()
   }
 
+  /** Whether the event is about these threads: one of them changed, or (RVW-4) a suggestion where one that is open offers a change. */
+  const tellsOf = ({ type, documentId: changed }: ProjectEvent): boolean => {
+    if (type === 'comment.changed') return changed === undefined || changed === documentId
+    if (type !== 'suggestion.changed') return false
+    return [...threads.values()].some(({ status, offer, other }) => status === 'open' && ((offer !== null && changed === documentId) || (other?.readable === true && other.offer !== null && other.document?.id === changed)))
+  }
+
   let watchers = 0
   let stream: { close(): void } | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -160,14 +173,25 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
       rev++
       emit()
     },
+    change(changed) {
+      threads = new Map(threads)
+      for (const thread of changed) threads.set(thread.id, thread)
+      round++
+      rev++
+      emit()
+      void refresh()
+    },
     list: () => [...threads.values()],
     get: (id) => threads.get(id),
     loaded: () => isLoaded,
     failed: () => failure,
     placed: () => placedMap,
-    setPlaced(next) {
-      if (next.size === placedMap.size && [...next].every(([id, r]) => placedMap.get(id)?.from === r.from && placedMap.get(id)?.to === r.to)) return
+    outdated: () => outdatedSet,
+    setPlaced(next, outdated = NONE) {
+      const isSame = next.size === placedMap.size && [...next].every(([id, r]) => placedMap.get(id)?.from === r.from && placedMap.get(id)?.to === r.to)
+      if (isSame && outdated.size === outdatedSet.size && [...outdated].every((id) => outdatedSet.has(id))) return
       placedMap = next
+      outdatedSet = outdated
       emit()
     },
     selected: () => selectedId,
@@ -204,8 +228,7 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
         stream = { close: () => clearInterval(poll) }
       } else if (watchers === 1 && projectId !== null && (options.subscribe !== undefined || typeof (globalThis as { EventSource?: unknown }).EventSource === 'function')) {
         stream = subscribeEvents(orgId, projectId, (e: ProjectEvent) => {
-          if (e.type !== 'comment.changed' || (e.documentId !== undefined && e.documentId !== documentId)) return
-          if (timer) return
+          if (timer || !tellsOf(e)) return
           timer = setTimeout(() => {
             timer = null
             void refresh()

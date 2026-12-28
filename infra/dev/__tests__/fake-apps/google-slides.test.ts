@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { startFakeApps, type FakeApps } from '../../fake-apps.ts'
 import { googleOf, refusal } from './google-help.ts'
+import { notRefused, type Wrong } from './help.ts'
 
 let apps: FakeApps
 beforeAll(async () => {
@@ -192,4 +193,36 @@ describe('requests', () => {
     expect([late[0]!.status, late[0]!.body.error.status]).toEqual([429, 'RESOURCE_EXHAUSTED'])
     expect(await many(100, () => call(mia, 'GET', `${V1}/${id}?fields=title`))).toEqual([])
   })
+})
+
+it('names what is wrong in a request, and changes nothing', async () => {
+  const [first, second] = (await get()).slides
+  const box = first.pageElements[0].objectId
+  await batch({ createImage: { objectId: 'image_1', url: 'https://acme.test/logo.png', elementProperties: { pageObjectId: first.objectId } } }, { createTable: { objectId: 'table_1', rows: 1, columns: 1, elementProperties: { pageObjectId: first.objectId } } })
+  const before = (await get()).revisionId
+  const row = (what: string, request: unknown, says: string): Wrong => [what, () => batch({ createSlide: {} }, request), 400, says]
+  const cut = (what: string, textRange: unknown, says: string) => row(what, { deleteText: { objectId: box, textRange } }, says)
+  const on = { elementProperties: { pageObjectId: first.objectId } }
+  expect(await notRefused([
+    row('text in a picture', { insertText: { objectId: 'image_1', text: 'x' } }, 'does not allow text editing'),
+    row('a cell of a shape', { insertText: { objectId: box, cellLocation: {}, text: 'x' } }, 'cellLocation must not be set'),
+    row('rows of a table that is not there', { insertTableRows: { tableObjectId: 'nothing', cellLocation: {} } }, 'The object (nothing) could not be found'),
+    cut('all, and from a place', { type: 'ALL', startIndex: 1 }, 'has no'),
+    cut('to the end, and to a place', { type: 'FROM_START_INDEX', startIndex: 0, endIndex: 2 }, 'has no'),
+    cut('a range without its end', { type: 'FIXED_RANGE', startIndex: 0 }, 'needs an endIndex'),
+    cut('a start behind the text', { type: 'FROM_START_INDEX', startIndex: 99 }, 'less than the existing text length'),
+    cut('an end before the start', { type: 'FIXED_RANGE', startIndex: 3, endIndex: 3 }, 'less than the end index'),
+    row('a shape on no page', { createShape: { shapeType: 'TEXT_BOX' } }, 'pageObjectId is needed'),
+    row('a shape on a page that is not there', { createShape: { shapeType: 'TEXT_BOX', elementProperties: { pageObjectId: 'nowhere' } } }, 'The page (nowhere) could not be found'),
+    row('a shape of no type', { createShape: { shapeType: 'a box', ...on } }, 'A shape type is needed'),
+    row('a table without rows', { createTable: { rows: 0, columns: 1, ...on } }, 'at least one row and one column'),
+    row('a slide behind the last', { createSlide: { insertionIndex: 9 } }, 'number of slides (4)'),
+    row('places without a layout', { createSlide: { placeholderIdMappings: [{ layoutPlaceholder: { type: 'TITLE' }, objectId: 'title_9' }] } }, 'when slideLayoutReference is specified'),
+    row('a copy with a name for nothing', { duplicateObject: { objectId: box, objectIds: { nothing: 'other_1' } } }, 'The object (nothing) could not be found'),
+    row('a copy of nothing', { duplicateObject: { objectId: 'nothing' } }, 'The object (nothing) could not be found'),
+    row('to move a slide that is not there', { updateSlidesPosition: { slideObjectIds: ['nothing'], insertionIndex: 0 } }, 'The object (nothing) could not be found'),
+    row('to move a slide behind the last', { updateSlidesPosition: { slideObjectIds: [second.objectId], insertionIndex: 9 } }, 'number of slides (4)'),
+    row('points that are not there', { createParagraphBullets: { objectId: box, textRange: { type: 'ALL' }, bulletPreset: 'BULLET_STAR' } }, 'BULLET_STAR'),
+  ])).toEqual([])
+  expect((await get()).revisionId).toBe(before)
 })

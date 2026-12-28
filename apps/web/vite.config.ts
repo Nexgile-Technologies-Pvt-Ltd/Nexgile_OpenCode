@@ -21,6 +21,7 @@ import { webBuildGuards } from './build/guards'
 import { localeSplitChunk, webLocaleSplit } from './build/locale-split'
 import { noEvalChunk } from './build/no-eval-chunk'
 import { webSecurity } from './build/csp-plugin'
+import { webFeedbackButton } from './build/feedback-button'
 import { webFontNotices } from './build/font-notices'
 import { devRunnerProxyEntry, sharedFlyProxyEntry, viteProxyEntries } from './build/dev-proxy'
 import { webThirdPartyLicenses } from './vite-plugins/third-party-licenses'
@@ -67,6 +68,8 @@ export default defineConfig(({ command }): UserConfig => ({
     webBuildGuards(),
     // WEB-10: the page's policy and headers (dist/_headers.json; the development policy on the dev server)
     webSecurity(),
+    // BTN-2: the script of the feedback button for customers' own pages, every released version, at /button/
+    webFeedbackButton(),
     webFontNotices(),
     notices.plugin(),
     notices.devPlugin(),

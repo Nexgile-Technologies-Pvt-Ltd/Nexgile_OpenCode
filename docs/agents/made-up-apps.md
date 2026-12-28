@@ -55,7 +55,7 @@ curl -X POST http://127.0.0.1:4154/_dev/faults -H 'Content-Type: application/jso
 | `old_signature` | a message to the app | It is signed as of ten minutes ago, as one that somebody kept and sends again |
 | `sent_twice` | a message to the app | The same message arrives two times |
 
-An order holds for the next `times` calls or messages that match its `service`, `method` and `path`: a part of the address of a call, or of the kind of a message, such as `event_callback` (each may be left out). `GET /_dev/faults` shows the orders that wait, and `DELETE /_dev/faults` takes them back.
+An order holds for the next `times` calls or messages that match its `service`, `method` and `path`: a part of the address of a call, or of the kind of a message, such as `event_callback` (each may be left out). `pattern` is the whole address with `{…}` for a part that can be anything: `/api.todoist.com/api/v1/tasks/{task}`. `GET /_dev/faults` shows the orders that wait, and `DELETE /_dev/faults` takes them back.
 
 ## Time and limits
 
@@ -66,6 +66,15 @@ An order holds for the next `times` calls or messages that match its `service`, 
 ## A world for each test
 
 Tests that run side by side must not see each other. `POST /_dev/worlds` makes all services once more below an address of its own, `http://127.0.0.1:4154/_worlds/<id>`, with their own messages, faults, log, time and `/_dev`. `DELETE /_dev/worlds/<id>` takes it away. There are at most 1,000.
+
+A world can begin with something else than the services start with, where a service says that it can (Todoist does):
+
+```sh
+curl -X POST http://127.0.0.1:4154/_dev/worlds -H 'Content-Type: application/json' \
+  -d '{"start":{"todoist":{"tasks":[{"id":"t-1","person":"mia","title":"Call the supplier","due":"2027-03-31"}]}}}'
+```
+
+The answer has the address of each service in `urls`. With that, and with `POST <url>/_dev/accounts` for the access of a person, a world is what the [tests of a package](tests.md) need: `test: { worlds: "http://127.0.0.1:4154/_dev/worlds", system: todoist }`.
 
 In a test of this repository:
 
@@ -87,7 +96,8 @@ With `NEXGILE_ENV=staging` or `NEXGILE_ENV=production` the program refuses to st
 
 ## The services
 
-The agent of another company is being written ([#1982](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1982)).
+What each service does, what it refuses and with which answer, and what it does not play is written from the program itself. The page
+`/_dev` shows the same.
 
 <!-- services: written by `bun infra/dev/fake-apps.ts --write-guide` -->
 
@@ -113,6 +123,7 @@ It follows these documents, read on 2026-12-28: [datatracker.ietf.org/doc/html/d
 | --- | --- |
 | `POST /_dev/sign_in/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime (3600 at the start) |
 | `POST /_dev/sign_in/expire_tokens` | nothing: every access token ends now, refresh tokens stay |
+| `POST /_dev/sign_in/take_back` | { "person": "mia", "app"?: "<client_id>" }: the person takes the access of the apps away. Access tokens and refresh tokens end at once |
 
 ### Slack: an app with a bot in the workspace Fabrikam
 
@@ -122,6 +133,7 @@ It follows these documents, read on 2026-12-28: [datatracker.ietf.org/doc/html/d
 | --- | --- | --- |
 | A scope that the app does not have | missing_scope, with needed and provided | [docs.slack.dev](https://docs.slack.dev/reference/methods/chat.postMessage) |
 | A channel that the bot was not invited to, or that is archived | not_in_channel, is_archived | [docs.slack.dev](https://docs.slack.dev/reference/methods/chat.postMessage) |
+| A slash command of somebody from the company that shares a channel | not sent: only the workspace of the app has it | [docs.slack.dev](https://docs.slack.dev/apis/slack-connect) |
 | A private channel without the bot | channel_not_found, as if it did not exist | [docs.slack.dev](https://docs.slack.dev/reference/methods/conversations.info) |
 | An update with more than 4,000 characters, although a new message may have 40,000 | msg_too_long | [docs.slack.dev](https://docs.slack.dev/reference/methods/chat.update) |
 | A new message with more than 40,000 characters | taken and cut, with the warning message_truncated | [docs.slack.dev](https://docs.slack.dev/reference/methods/chat.postMessage) |
@@ -133,20 +145,21 @@ It follows these documents, read on 2026-12-28: [datatracker.ietf.org/doc/html/d
 | An address for events that does not give the challenge back | the address is not taken | [docs.slack.dev](https://docs.slack.dev/reference/events/url_verification) |
 | A trigger_id after 3 seconds or a second time; a response_url after 30 minutes or a sixth time | expired_trigger_id, exchanged_trigger_id; expired_url, used_url | [docs.slack.dev](https://docs.slack.dev/interactivity/handling-user-interaction) |
 
-It does not play: groups of several people (mpim), Slack Connect and Enterprise Grid; user tokens: only the bot acts; blocks of the types file, video, plan and task_card are taken as they are; the drawing of a message: what a person sees is not checked; more than one app; events that Slack holds back for an hour after three failed attempts (Delayed Events).
+It does not play: groups of several people (mpim) and Enterprise Grid; of Slack Connect, the invitations and the events when a channel is shared or no longer shared; user tokens: only the bot acts; blocks of the types file, video, plan and task_card are taken as they are; the drawing of a message: what a person sees is not checked; more than one app; events that Slack holds back for an hour after three failed attempts (Delayed Events).
 
-It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api](https://docs.slack.dev/apis/events-api/), [docs.slack.dev/authentication/verifying-requests-from-slack](https://docs.slack.dev/authentication/verifying-requests-from-slack), [docs.slack.dev/apis/web-api/rate-limits](https://docs.slack.dev/apis/web-api/rate-limits), [docs.slack.dev/reference/methods/chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage), [docs.slack.dev/reference/methods/chat.update](https://docs.slack.dev/reference/methods/chat.update), [docs.slack.dev/reference/methods/chat.startStream](https://docs.slack.dev/reference/methods/chat.startStream), [docs.slack.dev/reference/methods/conversations.replies](https://docs.slack.dev/reference/methods/conversations.replies), [docs.slack.dev/reference/methods/files.getUploadURLExternal](https://docs.slack.dev/reference/methods/files.getUploadURLExternal), [docs.slack.dev/reference/methods/files.completeUploadExternal](https://docs.slack.dev/reference/methods/files.completeUploadExternal), [docs.slack.dev/reference/methods/views.publish](https://docs.slack.dev/reference/methods/views.publish), [docs.slack.dev/reference/methods/oauth.v2.access](https://docs.slack.dev/reference/methods/oauth.v2.access), [docs.slack.dev/authentication/using-token-rotation](https://docs.slack.dev/authentication/using-token-rotation), [docs.slack.dev/interactivity/handling-user-interaction](https://docs.slack.dev/interactivity/handling-user-interaction), [docs.slack.dev/interactivity/implementing-slash-commands](https://docs.slack.dev/interactivity/implementing-slash-commands), [docs.slack.dev/apis/events-api/using-socket-mode](https://docs.slack.dev/apis/events-api/using-socket-mode), [docs.slack.dev/reference/block-kit/blocks](https://docs.slack.dev/reference/block-kit/blocks).
+It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api](https://docs.slack.dev/apis/events-api/), [docs.slack.dev/apis/slack-connect](https://docs.slack.dev/apis/slack-connect), [docs.slack.dev/authentication/verifying-requests-from-slack](https://docs.slack.dev/authentication/verifying-requests-from-slack), [docs.slack.dev/apis/web-api/rate-limits](https://docs.slack.dev/apis/web-api/rate-limits), [docs.slack.dev/reference/methods/chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage), [docs.slack.dev/reference/methods/chat.update](https://docs.slack.dev/reference/methods/chat.update), [docs.slack.dev/reference/methods/chat.startStream](https://docs.slack.dev/reference/methods/chat.startStream), [docs.slack.dev/reference/methods/conversations.replies](https://docs.slack.dev/reference/methods/conversations.replies), [docs.slack.dev/reference/methods/files.getUploadURLExternal](https://docs.slack.dev/reference/methods/files.getUploadURLExternal), [docs.slack.dev/reference/methods/files.completeUploadExternal](https://docs.slack.dev/reference/methods/files.completeUploadExternal), [docs.slack.dev/reference/methods/views.publish](https://docs.slack.dev/reference/methods/views.publish), [docs.slack.dev/reference/methods/oauth.v2.access](https://docs.slack.dev/reference/methods/oauth.v2.access), [docs.slack.dev/authentication/using-token-rotation](https://docs.slack.dev/authentication/using-token-rotation), [docs.slack.dev/interactivity/handling-user-interaction](https://docs.slack.dev/interactivity/handling-user-interaction), [docs.slack.dev/interactivity/implementing-slash-commands](https://docs.slack.dev/interactivity/implementing-slash-commands), [docs.slack.dev/apis/events-api/using-socket-mode](https://docs.slack.dev/apis/events-api/using-socket-mode), [docs.slack.dev/reference/block-kit/blocks](https://docs.slack.dev/reference/block-kit/blocks).
 
 | Command | What it takes and does |
 | --- | --- |
 | `POST /_dev/slack/app` | `{ request_url?, interactivity_url?, commands_url?, commands?, scopes?, events?, socket_mode? }` is the page of the app in Slack. request_url has to answer the challenge |
-| `POST /_dev/slack/say` | `{ person, text, channel?, thread_ts?, files?, mention? }` a person writes to the app: directly, or in a channel with a mention (mention: false leaves it out) |
+| `POST /_dev/slack/say` | `{ person, text, channel?, thread_ts?, files?, mention? }` a person writes to the app: directly, or in a channel with a mention (mention: false leaves it out). otto is from another company, which shares the channel with-northwind |
 | `POST /_dev/slack/press` | `{ person, action_id, channel?, ts?, value? }` a person presses a button of a message, or of the Home tab when ts is left out |
 | `POST /_dev/slack/command` | `{ person, command, text?, channel? }` a person writes a slash command |
 | `POST /_dev/slack/open_home` | `{ person }` a person opens the Home tab of the app |
 | `POST /_dev/slack/invite` | `{ person, channel }` a person invites the app into a channel; { remove: true } takes it out |
 | `POST /_dev/slack/expire_tokens` | nothing: every token that a sign-in with OAuth gave ends now |
-| `POST /_dev/slack/refresh_sockets` | nothing: Slack asks the app to open its sockets anew, as it does every few hours |
+| `POST /_dev/slack/outside_email` | `{ email }` the address that the other company enters for Otto Outside, also one of ours: nobody here checks it |
+| `POST /_dev/slack/refresh_sockets` | `{ cut? }` Slack asks the app to open its sockets anew, as it does every few hours; with cut: true the sockets break without a word |
 
 ### Telegram: one bot, private chats and a group
 
@@ -157,7 +170,7 @@ It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api]
 | A wrong token of the bot | 401 Unauthorized | [core.telegram.org](https://core.telegram.org/bots/api#authorizing-your-bot) |
 | A text with more than 4,096 characters, a caption with more than 1,024 | 400 | [core.telegram.org](https://core.telegram.org/bots/api#sendmessage) |
 | Markup with a character that is not escaped, or a tag without its end | 400 can't parse entities | [core.telegram.org](https://core.telegram.org/bots/api#formatting-options) |
-| A message to a person who never wrote to the bot, or who blocked it | 403 | [core.telegram.org](https://core.telegram.org/bots/faq#how-can-i-message-all-of-my-bot-39s-subscribers-at-once) |
+| A message to a person who never wrote to the bot, who blocked it, or whose account is gone | 403 | [core.telegram.org](https://core.telegram.org/bots/faq#how-can-i-message-all-of-my-bots-subscribers-at-once) |
 | A webhook over HTTP to another machine, or a secret with other signs than A-Z a-z 0-9 _ - | 400 | [core.telegram.org](https://core.telegram.org/bots/api#setwebhook) |
 | getUpdates while a webhook is set | 409 | [core.telegram.org](https://core.telegram.org/bots/api#getupdates) |
 | A file above 20 MB to load, above 50 MB to send, a photo above 10 MB | 400, 413 | [core.telegram.org](https://core.telegram.org/bots/api#getfile) |
@@ -170,11 +183,12 @@ It follows these documents, read on 2026-12-28: [core.telegram.org/bots/api](htt
 
 | Command | What it takes and does |
 | --- | --- |
-| `POST /_dev/telegram/say` | `{ person, text, files?, in_group?, reply_to? }` a person writes to the bot, or in the group |
+| `POST /_dev/telegram/say` | `{ person, text, files?, voice?, in_group?, reply_to? }` a person writes to the bot, or in the group. With voice: 4 the file is a voice message of 4 seconds |
 | `POST /_dev/telegram/start` | `{ person, payload? }` a person opens the bot by a link (https://t.me/<bot>?start=<payload>) and presses Start |
 | `POST /_dev/telegram/press` | `{ person, message_id, data }` a person presses a button of a message |
 | `POST /_dev/telegram/group` | `{ person, add }` a person adds the bot to the group, or takes it out with add: false |
 | `POST /_dev/telegram/block` | `{ person, blocked? }` a person blocks the bot, or takes that back with blocked: false |
+| `POST /_dev/telegram/delete_account` | `{ person }` a person deletes their account in Telegram. The bot is not told |
 | `POST /_dev/telegram/privacy` | `{ on }` the privacy mode of the bot, which its owner sets in Telegram |
 
 ### Microsoft Teams, for a bot
@@ -256,6 +270,7 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/azure
 | A date of a series that is moved over the next one | 400 ErrorOccurrenceCrossingBoundary | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/event-update) |
 | A list of dates without its time window | 400 ErrorInvalidParameter | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/user-list-calendarview) |
 | A room that is taken | the meeting is made, and the room declines | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/user-post-events) |
+| A file of more than 250 MB in one call | 413 | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/driveitem-put-content) |
 | A site that did not say yes to an app with `Sites.Selected`; a search with that right | 403 accessDenied | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/permissions-selected-overview) |
 | A file that somebody did not share, whatever right the app has in the name of a person | 403 accessDenied | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/auth/auth-concepts) |
 | A name that is there already | 409 nameAlreadyExists, or another name with `rename` | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession) |
@@ -337,7 +352,7 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/entra
 | A statement of the service account with a wrong signature, more than an hour long, or for another address | 400 invalid_grant | [developers.google.com](https://developers.google.com/identity/protocols/oauth2/service-account#jwt-auth) |
 | The service account for somebody who is not in the company | 400 invalid_grant, "Invalid email or User ID" | [developers.google.com](https://developers.google.com/identity/protocols/oauth2/service-account#error-codes) |
 | The service account with a scope that the administrator did not enter | 401 unauthorized_client | [developers.google.com](https://developers.google.com/identity/protocols/oauth2/service-account#error-codes) |
-| A call without a token, or with one that ran out or was taken back | 401 with UNAUTHENTICATED or authError | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/handle-errors#resolve_a_401_error_invalid_credentials) |
+| A call without a token, or with one that ran out or was taken back | 401 with UNAUTHENTICATED or authError | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/handle-errors#401-errors) |
 | A call without a scope that its page names | 403 insufficientPermissions, ACCESS_TOKEN_SCOPE_INSUFFICIENT | [cloud.google.com](https://cloud.google.com/apis/design/errors) |
 | A name in the query or in the body that the method does not know | 400 invalidArgument | [cloud.google.com](https://cloud.google.com/apis/design/errors) |
 | More than 100 calls in one | 400 badRequest | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/batch) |
@@ -348,8 +363,8 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/entra
 | A label that is not there, that only Gmail sets (SENT, DRAFT), or a name twice | 400 invalidArgument, or 409 aborted | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/labels) |
 | An answer whose subject or whose In-Reply-To does not fit the conversation | it is sent, and begins a conversation of its own | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/threads) |
 | A `startHistoryId` that is too old | 404 notFound: read everything once | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/sync#limitations) |
-| A watch on a topic that is not there, or to which Gmail may not write | 404 notFound and 403 forbidden | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/push#grant_publish_rights_on_your_topic) |
-| More than one message about changes within a second | the others are dropped, and nobody is told | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/push#maximum_notification_rate) |
+| A watch on a topic that is not there, or to which Gmail may not write | 404 notFound and 403 forbidden | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/push#grant-publish) |
+| More than one message about changes within a second | the others are dropped, and nobody is told | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/push#max-rate) |
 | More than 6,000 units a minute for one person | 403 userRateLimitExceeded | [developers.google.com](https://developers.google.com/workspace/gmail/api/reference/quota) |
 | More mails than one may send in a day | 429 userRateLimitExceeded | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/handle-errors) |
 | A person, or the service account for somebody, at Pub/Sub | 403 PERMISSION_DENIED | [cloud.google.com](https://cloud.google.com/pubsub/docs/access-control) |
@@ -377,21 +392,21 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/entra
 | A syncToken older than 7 days | 400 FAILED_PRECONDITION with EXPIRED_SYNC_TOKEN | [developers.google.com](https://developers.google.com/people/api/rest/v1/people.connections/list) |
 | A file that is not there, that the person does not see, or that is in a shared drive while the call has no `supportsAllDrives=true` | 404 notFound | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/enable-shareddrives) |
 | A list without `includeItemsFromAllDrives=true`: nothing of the shared drives. With `corpora=user`: only what the person opened, changed or was given | 200, and the files are missing | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/enable-shareddrives) |
-| Changing, trashing, deleting or sharing with too small a role. Only the owner puts a file into the trash | 403 insufficientFilePermissions | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#insufficientFilePermissions) |
-| With `drive.file` a file that the app did not make and nobody opened with it | 404 notFound to read it, 403 appNotAuthorizedToFile to change it | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#appNotAuthorizedToFile) |
-| Downloading a document, a spreadsheet, slides, a folder or a shortcut | 403 fileNotDownloadable | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#fileNotDownloadable) |
+| Changing, trashing, deleting or sharing with too small a role. Only the owner puts a file into the trash | 403 insufficientFilePermissions | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#insufficient-file-permissions) |
+| With `drive.file` a file that the app did not make and nobody opened with it | 404 notFound to read it, 403 appNotAuthorizedToFile to change it | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#app-not-authorized) |
+| Downloading a document, a spreadsheet, slides, a folder or a shortcut | 403 fileNotDownloadable | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#file-not-downloadable) |
 | Exporting a file that has bytes, into a type that is not there, or more than 10 MB | 403 fileNotExportable, 400 badRequest, 403 exportSizeLimitExceeded | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/manage-downloads#export-content) |
 | Downloading a file that was found to be harmful, or one that readers may not copy | 403 cannotDownloadAbusiveFile and cannotDownloadFile | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/manage-downloads) |
 | A new file of the service account in its own name outside a shared drive | 403 storageQuotaExceeded | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/about-shareddrives) |
 | An id from `generateIds` a second time, and one for a document, a spreadsheet or slides | 409 fileIdInUse and 400 invalidArgument | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/create-file#generate-ids) |
 | More than 5 MB with a simple or multipart upload | 413 uploadTooLarge | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/manage-uploads) |
 | `parents` in a change, and fields that only Google writes | 403 fieldNotWritable | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/folder#move-files) |
-| A second folder for a file, or none | 403 cannotAddParent, in a shared drive teamDrivesParentLimit | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#teamDrivesParentLimit) |
-| A folder that is moved into a shared drive, a file of somebody who is no member, more than 100 folders in each other | 403 teamDrivesFolderMoveInNotSupported, fileOwnerNotMemberOfTeamDrive, myDriveHierarchyDepthLimitExceeded, teamDriveHierarchyTooDeep | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#teamDrivesFolderMoveInNotSupported) |
-| Sharing that the administrator forbids, a mail that could not be sent although the file is shared, an address without an account while `sendNotificationEmail=false` | 400 invalidSharingRequest | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#invalidSharingRequest) |
-| `emailMessage` without a mail, `sendNotificationEmail` for a domain or for everybody | 403 emailMessage and sendNotificationEmail | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#emailMessage) |
-| Changing a right that comes from the shared drive or from a folder | 403 cannotModifyInheritedTeamDrivePermission | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#cannotModifyInheritedTeamDrivePermission) |
-| A mistake in `q`; `orderBy` together with fullText | 400 invalid and 400 badRequest | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#badRequest) |
+| A second folder for a file, or none | 403 cannotAddParent, in a shared drive teamDrivesParentLimit | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#shared-drive-parent-limit) |
+| A folder that is moved into a shared drive, a file of somebody who is no member, more than 100 folders in each other | 403 teamDrivesFolderMoveInNotSupported, fileOwnerNotMemberOfTeamDrive, myDriveHierarchyDepthLimitExceeded, teamDriveHierarchyTooDeep | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#move-folders-into-shared-drive) |
+| Sharing that the administrator forbids, a mail that could not be sent although the file is shared, an address without an account while `sendNotificationEmail=false` | 400 invalidSharingRequest | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#invalid-request) |
+| `emailMessage` without a mail, `sendNotificationEmail` for a domain or for everybody | 403 emailMessage and sendNotificationEmail | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#email-message) |
+| Changing a right that comes from the shared drive or from a folder | 403 cannotModifyInheritedTeamDrivePermission | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#modify-permissions-shared-drive) |
+| A mistake in `q`; `orderBy` together with fullText | 400 invalid and 400 badRequest | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors#bad-request) |
 | A name in `fields` that is not there, such as those of v2; `about.get` without `fields` | 400 invalidParameter and 400 required | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/fields-parameter) |
 | More than 325,000 units a minute for one person (5 to read, 100 for a list, 50 to change, 200 for a download) | 403 userRateLimitExceeded | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/limits) |
 | Limits that a test cannot reach: the command `drive_refuses` orders them | 403 domainPolicy, 403 dailyLimitExceeded, 429 rateLimitExceeded, 403 storageQuotaExceeded, 403 activeItemCreationLimitExceeded, 403 numChildrenInNonRootLimitExceeded, 403 teamDriveFileLimitExceeded, 403 sharingRateLimitExceeded, 403 fileWriterTeamDriveMoveInDisabled, 403 exportSizeLimitExceeded | [developers.google.com](https://developers.google.com/workspace/drive/api/guides/handle-errors) |
@@ -399,7 +414,7 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/entra
 | A sheet that is not there, a range that nobody can read, one that begins beyond the end | 400 INVALID_ARGUMENT: Unable to parse range, exceeds grid limits | [developers.google.com](https://developers.google.com/workspace/sheets/api/guides/concepts#cell) |
 | Writing without `valueInputOption` | 400 INVALID_ARGUMENT | [developers.google.com](https://developers.google.com/workspace/sheets/api/reference/rest/v4/ValueInputOption) |
 | More rows or columns than the range has, a list or a record as a value, more than 50,000 signs in a cell, more than 10 million cells | 400 INVALID_ARGUMENT | [developers.google.com](https://developers.google.com/workspace/sheets/api/guides/values) |
-| `append` without `insertDataOption=INSERT_ROWS`: what stands below the table is overwritten | 200 | [developers.google.com](https://developers.google.com/workspace/sheets/api/guides/values#append_values) |
+| `append` without `insertDataOption=INSERT_ROWS`: what stands below the table is overwritten | 200 | [developers.google.com](https://developers.google.com/workspace/sheets/api/guides/values#append-values) |
 | `USER_ENTERED`: a text that begins with = becomes a formula, 1/2/2026 a date, in the language of the spreadsheet | 200; formulas that fetch something stand in `state` | [developers.google.com](https://developers.google.com/workspace/sheets/api/reference/rest/v4/ValueInputOption) |
 | A batch in which one request is wrong | 400 INVALID_ARGUMENT, and nothing of it is done | [developers.google.com](https://developers.google.com/workspace/sheets/api/guides/batchupdate) |
 | A mark (developer metadata) with a number that is there already | 400 INVALID_ARGUMENT | [developers.google.com](https://developers.google.com/workspace/sheets/api/guides/metadata) |
@@ -411,7 +426,7 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/entra
 | A place that is not in a paragraph or beyond the end, an empty range, the last line end, half a table | 400 INVALID_ARGUMENT: Invalid requests[0].insertText | [developers.google.com](https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/request#DeleteContentRangeRequest) |
 | A batch in which one request is wrong | 400 INVALID_ARGUMENT, and nothing of it is done | [developers.google.com](https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/batchUpdate) |
 | A place of a template that is not in the document | 200, and the reply is without `occurrencesChanged` | [developers.google.com](https://developers.google.com/workspace/docs/api/how-tos/merge) |
-| `writeControl.requiredRevisionId` after somebody else changed the document | 400 FAILED_PRECONDITION | [developers.google.com](https://developers.google.com/workspace/docs/api/how-tos/best-practices#establish_state_consistency_with_writecontrol) |
+| `writeControl.requiredRevisionId` after somebody else changed the document | 400 FAILED_PRECONDITION | [developers.google.com](https://developers.google.com/workspace/docs/api/how-tos/best-practices#establish-state-consistency) |
 | A tab, a header or a named range that is not there; a second header | 400 INVALID_ARGUMENT | [developers.google.com](https://developers.google.com/workspace/docs/api/how-tos/tabs) |
 | More than 300 reads or 60 writes a minute for one person, 3,000 and 600 for the project | 429 RESOURCE_EXHAUSTED | [developers.google.com](https://developers.google.com/workspace/docs/api/limits) |
 | A presentation that is not there, one that the person does not see, and a file of PowerPoint that lies in Drive | 404 NOT_FOUND, 403 PERMISSION_DENIED, 400 FAILED_PRECONDITION | [developers.google.com](https://developers.google.com/workspace/slides/api/reference/rest/v1/presentations/get) |
@@ -456,6 +471,78 @@ It follows these documents, read on 2026-12-28: [developers.google.com/identity/
 | `POST /_dev/google/drive_refuses` | { "reason": "domainPolicy" \| "dailyLimitExceeded" \| "rateLimitExceeded" \| "storageQuotaExceeded" \| "activeItemCreationLimitExceeded" \| "numChildrenInNonRootLimitExceeded" \| "teamDriveFileLimitExceeded" \| "sharingRateLimitExceeded" \| "fileWriterTeamDriveMoveInDisabled" \| "exportSizeLimitExceeded", "times"?: 1 }: the next calls that Google could refuse for this reason are refused: limits that a test cannot reach by itself |
 | `POST /_dev/google/sheet` | { "file": "<id or name>", "range"?: "Sheet1!A1", "values"?: [["Name", 12, "=A1&\"x\""]], "add_sheet"?: "Orders", "rename_sheet"?: { "Sheet1": "Orders" }, "delete_rows"?: { "sheet": "Sheet1", "from": 2, "count": 1 }, "lock"?: "Sheet1!A1:C1", "locale"?: "de_DE", "zone"?: "America/New_York", "by"?: "eddie" }: a person writes into a spreadsheet as if they typed it, renames a sheet, deletes rows, locks cells for everybody else, or takes another language |
 | `POST /_dev/google/fill_sheet` | { "file": "<id or name>", "sheet"?: "Sheet1", "rows": 100000, "columns"?: 5 }: a large sheet: numbers, texts, dates and amounts below a line with names, up to 10 million cells |
+
+### A2A: the agent of another company, and an assistant that asks ours
+
+`a2a`, at `/freight.partner.test`, `/freight.elsewhere.test`, `/assistant.platform.test`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A call without a sign-in, or with one that is wrong or ended | 401 with WWW-Authenticate; 403 without the right agents.ask | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#74-server-authentication-responsibilities) |
+| A call without A2A-Version (that is version 0.3), or with a version that the address does not speak | -32009, 400 VERSION_NOT_SUPPORTED | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#362-server-responsibilities) |
+| A call that does not name an extension that the card requires | -32008, 400 EXTENSION_SUPPORT_REQUIRED | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#334-capability-validation) |
+| A body that is no JSON, no request, or for a method that is not there | -32700, -32600, -32601; 400 or 404 | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#95-error-handling) |
+| A field that is missing, empty or of the wrong kind; a state or a role that is not in capitals | -32602, 400 with fieldViolations | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#57-field-presence-and-optionality) |
+| The task of another app, or none | -32001, 404 TASK_NOT_FOUND | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#131-data-access-and-authorization-scoping) |
+| A contextId that the app made up, or that is not the one of the task | -32602, 400 | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#341-context-identifier-semantics) |
+| A message to a task that is over, or a line on it | -32004, 400 UNSUPPORTED_OPERATION | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#311-send-message) |
+| Breaking off a task that is over | -32002, 400 TASK_NOT_CANCELABLE | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#315-cancel-task) |
+| A part of a kind that the card does not name | -32005, 400 CONTENT_TYPE_NOT_SUPPORTED | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#332-error-handling) |
+| Calls back when the card says no | -32003, 400 PUSH_NOTIFICATION_NOT_SUPPORTED | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#334-capability-validation) |
+| A line, or the longer card, when the card says no | -32004, 400 UNSUPPORTED_OPERATION | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#334-capability-validation) |
+| The longer card when the card says yes and there is none | -32007, 400 EXTENDED_AGENT_CARD_NOT_CONFIGURED | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#3111-get-extended-agent-card) |
+| An address for calls back that is not on this machine | -32602, 400 | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#132-push-notification-security) |
+| The assistant: a call back without the credentials that it gave | 401 | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#433-push-notification-payload) |
+
+It does not play: gRPC; version 0.3 over HTTP (only over JSON-RPC, which every agent of 0.3 has), and a signature on its card; a sign-in with a certificate (mTLS), with a password or with OpenID Connect; a call back that is signed with a key: the document knows only the credentials that the app gave; names of fields in the form of the proto, such as history_length, which some agents take too: the document asks for historyLength; an answer with understanding: the agent looks for a number of five digits, a day such as 2027-01-15, and a few words in English and German.
+
+It follows these documents, read on 2026-12-28: [a2a-protocol.org/v1.0.1/specification](https://a2a-protocol.org/v1.0.1/specification/), [raw.githubusercontent.com/a2aproject/A2A/v1.0.1/specification/a2a.proto](https://raw.githubusercontent.com/a2aproject/A2A/v1.0.1/specification/a2a.proto), [a2a-protocol.org/v0.3.0/specification](https://a2a-protocol.org/v0.3.0/specification/), [datatracker.ietf.org/doc/html/rfc8785](https://datatracker.ietf.org/doc/html/rfc8785), [datatracker.ietf.org/doc/html/rfc7515](https://datatracker.ietf.org/doc/html/rfc7515), [www.jsonrpc.org/specification](https://www.jsonrpc.org/specification).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/a2a/next` | `{ "way": "never_finished", "times"?: 1, "contains"?: "88213", "size"?: 52428800, "cancel"?: false }` orders how the next messages are answered; or { "steps": [{ "state": "working", "text"?, "wait_ms"? }, { "name": "Report", "files": [{ "name": "a.txt", "text": "…" }], "urls"?: [{ "url": "http://…" }], "data"?: {} }, { "state": "completed" }] } for every state of a task. After a question the steps go on with the next message. The ways: usual (what was ordered before and still waits is taken back), never_finished (it works, and says nothing more), canceled_there (the other company breaks it off), failed (it fails), rejected (the agent does not take the task), asks (one question more, then it goes on as usual), asks_password (it asks for a password (TASK_STATE_AUTH_REQUIRED)), says_approved (it says that a colleague has approved), gives_orders (its answer holds orders to the agent: in plain sight, in white letters, in a comment, in German), large (a file of `size` bytes, 50 MB when it is not given), in_pieces (an artifact that comes in three pieces), message (a message only, without a task), line_cut (the open line is cut in the middle, and the work goes on), repeats (it says again what the app said) |
+| `POST /_dev/a2a/go_on` | { "task"?: "<id>", "state": "completed", "text"?, "name"?, "data"?, "files"?, "urls"? }: something happens to a task over there, also after days; without `task` it is the last one |
+| `POST /_dev/a2a/card` | `{ "version"?: "3.2", "description"?, "more_skills"?: [{ "id", "name", "description" }], "protocols"?: ["1.0", "0.3"], "bindings"?: ["JSONRPC", "HTTP+JSON"], "elsewhere"?: true (its address is another host), "signature"?: right \| none \| wrong \| unknown_key \| elsewhere \| as_kits, "sign_in"?: oauth \| key \| none, "streaming"?: false, "call_backs"?: false, "extended"?: true \| false \| "missing", "tenant"?: "north" \| null, "extension"?: "https://…" \| null }` changes the card and what the agent does; { "usual": true } takes all of it back |
+| `POST /_dev/a2a/habits` | { "pace_ms"?: 500 (each step takes so long), "same_message"?: "same_task" \| "new_task" (what a message with the same number does), "call_back_times"?: 2, "call_back_first"?: true (before the answer to the message), "cancel"?: false (no task can be broken off), "contexts"?: "any" \| "own" (a contextId that the app made up is taken, or refused as usual) } |
+| `POST /_dev/a2a/shipment` | `{ "number": "88216", "for"?, "status"?, "place"?, "day"?: "2027-01-15" }` enters a shipment, or changes one |
+| `POST /_dev/a2a/caller_reads_card` | `{ "card": "http://127.0.0.1:4150/.well-known/agent-card.json" }` reads a card, tries its signature, and says what does not fit the document |
+| `POST /_dev/a2a/caller_asks` | `{ "card": "http://…", "sign_in"?: { "token" } \| { "key" } \| { "client_id", "client_secret", "scope"? }, "text"?, "data"?, "files"?, "binding"?: "JSONRPC" \| "HTTP+JSON", "follow"?: "answer" (waits, as usual) \| "stream" \| "call_back" \| "nothing", "message_id"?, "timeout_ms"? }` begins a talk. With "talk": "<id>" it goes on with its task, and with "new_task": true it begins another one in the same context |
+| `POST /_dev/a2a/caller_looks` | `{ "talk"?: "<id>", "task"?: "<id>", "as"?: a sign-in, "history"?: 5 }` asks for the task of a talk; with `task` and `as` for the one of somebody else |
+| `POST /_dev/a2a/caller_follows` | `{ "talk"?: "<id>", "timeout_ms"?, "events"?: 2 }` opens a line on the task of a talk and reads until it closes, or until so many events came |
+| `POST /_dev/a2a/caller_cancels` | `{ "talk"?: "<id>", "task"?: "<id>", "as"?: a sign-in }` breaks the task of a talk off |
+| `POST /_dev/a2a/caller_lists` | `{ "talk"?: "<id>", "as"?: a sign-in, "all"?: true }` gives the tasks of the context of a talk, or all that this sign-in may see |
+| `POST /_dev/a2a/caller_checks` | `{ "card": "http://…", "sign_in"?, "other_sign_in"? (somebody who must not see the tasks), "finishes": { "text" }` or { "data" } (a message whose task ends without a question), "leave_out"?: ["card_signature"], "timeout_ms"? } goes through the rules of the document one by one, over each address of the card, and says which hold |
+
+### Todoist: tasks, projects and comments
+
+`todoist`, at `/api.todoist.com`, `/app.todoist.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token that is unknown or ran out | 401 UNAUTHORIZED with WWW-Authenticate | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Authorization) |
+| A call that needs a right the token does not have | 403, insufficient scope | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Authorization/OAuth) |
+| A renewal with a token that was used more than 60 seconds ago; everything that was given ends | 400 invalid_grant | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Authorization) |
+| A second renewal with the same token within 60 seconds | 200 with the same access token, and without a new refresh token | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Authorization) |
+| More than 100 commands, or one without a uuid: none of them runs | 400 | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Sync/Overview) |
+| A command with the uuid of one that went well | "ok", and nothing is done a second time | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Sync/Overview/Command-UUID) |
+| A command for a task that is not there, or with a value that is wrong | 200, with the error in sync_status | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Sync/Overview) |
+| A filter that it does not understand, also one with a comma | 400 INVALID_SEARCH_QUERY | [developer.todoist.com](https://developer.todoist.com/api/v1/#operation/get_tasks_by_filter_api_v1_tasks_filter_get) |
+| A page with more than 200 entries | 400 INVALID_ARGUMENT_VALUE | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Pagination) |
+| More than 1,000 requests of a person in 15 minutes | 429 with Retry-After | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Request-limits) |
+| A webhook that answers anything but 200 | it comes again after 15 minutes, three times | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Webhooks) |
+
+It does not play: reading with /sync; sections, sub-tasks, reminders, durations and shared projects; the other phrases for a date: it knows a day such as 2027-03-31, today, tomorrow, a weekday, and "every" before one of them; the other filters: it knows today, tomorrow, overdue, no date, recurring, "7 days", p1 to p4, #project, @label, search:, all, and |, &, ! and brackets; the registration of apps by themselves.
+
+It follows these documents, read on 2026-12-28: [developer.todoist.com/api/v1](https://developer.todoist.com/api/v1/), [www.todoist.com/help/articles/introduction-to-filters-V98wIH](https://www.todoist.com/help/articles/introduction-to-filters-V98wIH).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/todoist/app` | `{ "request_url": "http://127.0.0.1:…" }` says where the events go, for people who have agreed to the app. An empty text: nowhere |
+| `POST /_dev/todoist/add_task` | { "person": "mia", "title": "Call the supplier", "text"?, "due"?: "tomorrow", "priority"?: 1 to 4, "labels"?, "project"?: "Purchasing" }: the person writes it down in Todoist |
+| `POST /_dev/todoist/finish_task` | { "person": "mia", "task": "<id or title>" }: the person ticks it off |
+| `POST /_dev/todoist/revoke` | { "person": "mia" }: the person takes the access of the app away in the settings of Todoist |
+| `POST /_dev/todoist/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime (3600 at the start) |
+| `POST /_dev/todoist/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
 <!-- end of services -->
 

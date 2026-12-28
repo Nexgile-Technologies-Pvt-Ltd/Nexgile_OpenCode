@@ -766,8 +766,8 @@ test('a file that a person gave with an answer: whoever sees the answer or appro
 
   const saves = async (on: Page, box: Locator) => {
     const link = box.getByRole('link', { name: /Notice/ })
-    // what nobody sees in a name is shown, and nothing of it is a format
-    await expect(link).toHaveText('<b>Notice [U+202E]gpj.html')
+    // a sign that turns the letters around never comes into a name, and nothing of it is a format
+    await expect(link).toHaveText('<b>Notice gpj.html')
     await settled(on)
     const before = on.url()
     // it comes in the tab that the link opens
@@ -890,6 +890,42 @@ test('which of two approved documents is right: an operator who is not asked rea
   await page.goto(place(bench, id))
   await expect(main(page)).toContainText('within 30 days')
   await expect(page.getByRole('radio', { name: 'B: Returns 2026' })).toBeVisible()
+})
+
+test('a business system asks something back: the page says whose words these are, and whoever is asked can say that they do not answer', async ({ context, bench }) => {
+  const role = newRole()
+  const form = { type: 'object', properties: { floor: { type: 'string', title: 'Floor', description: 'On which floor the room is.', enum: ['ground', 'first'] } }, required: ['floor'] }
+  const asks = async (caseKey: string) => (await bench.tell('question', { role, form, caseKey, details: { floor: { options: { ground: 'Ground floor', first: 'First floor' } } }, system: 'rooms', title: 'The system "rooms" asks something back', text: 'For which floor?' })).id
+  const [answered, declined] = [await asks('M-1'), await asks('M-2')]
+  const { page } = await open(bench, context, role, declined)
+  await expect(h1(page)).toHaveText('The system "rooms" asks something back')
+  await expect(main(page)).toContainText('From the system “rooms”. Nobody here has checked these words.')
+  await expectAccessible(page)
+  // the form is not looked at: nothing goes to the system but that nobody answers
+  await settled(page)
+  await page.getByRole('button', { name: 'Do not answer' }).click()
+  await expect(main(page).getByText('“The system "rooms" asks something back” is over without an answer. The system hears that.')).toBeVisible()
+  await page.goto(place(bench, declined))
+  await expect(main(page)).toContainText('Nothing was answered. “rooms” was told so.')
+  await expect(page.getByRole('button', { name: 'Do not answer' })).toHaveCount(0)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await expect(main(page)).toContainText('„rooms“')
+  await expectAccessible(page)
+  await page.getByRole('combobox', { name: 'Sprache' }).selectOption('English')
+
+  await page.goto(place(bench, answered))
+  await settled(page)
+  await page.getByRole('radio', { name: 'First floor' }).check()
+  await page.getByRole('button', { name: 'Send the answer' }).click()
+  await expect(main(page).getByText('Your answer to “The system "rooms" asks something back” is in.')).toBeVisible()
+  await page.goto(place(bench, answered))
+  await expect(main(page)).toContainText('First floor')
+
+  // the question of a workflow has only the one button
+  const { id: own } = await bench.tell('question', { role, form })
+  await page.goto(place(bench, own))
+  await expect(page.getByRole('button', { name: 'Send the answer' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Do not answer' })).toHaveCount(0)
 })
 
 test('a file that is missing: the keyboard goes to its field, also when the page takes its time to ask what holds', async ({ context, bench }) => {

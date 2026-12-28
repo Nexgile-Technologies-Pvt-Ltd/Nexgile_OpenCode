@@ -70,7 +70,7 @@ export async function listHeldValues(tx: AreaTx, runId: string, page: { after?: 
       union all
       select 'question', id, title, request, request_digest, request_size, answer, answer_digest, answer_size, ended_reason from questions where area_id = ${tx.area} and run_id = ${runId}
     ), held as (
-      select 'run' as held, id as name, jsonb_build_array(input, output, error) as vals, jsonb_build_array(jsonb_build_array(input_digest, input_size), jsonb_build_array(output_digest, output_size)) as large
+      select 'run' as held, id as name, jsonb_build_array(input, output, error, passed_on) as vals, jsonb_build_array(jsonb_build_array(input_digest, input_size), jsonb_build_array(output_digest, output_size)) as large
         from runs where area_id = ${tx.area} and id = ${runId}
       union all
       select 'step', key || '#' || attempt, jsonb_build_array(input, output, error), jsonb_build_array(jsonb_build_array(input_digest, input_size), jsonb_build_array(output_digest, output_size))
@@ -80,6 +80,8 @@ export async function listHeldValues(tx: AreaTx, runId: string, page: { after?: 
         from action_attempts where area_id = ${tx.area} and run_id = ${runId}
       union all
       select 'read', id, input, '[]' from observations where area_id = ${tx.area} and run_id = ${runId}
+      union all
+      select 'question', request_key || '#' || retries || '.' || round, asks::jsonb, '[]' from asked_back where area_id = ${tx.area} and run_id = ${runId}
       union all
       select 'wait', step, to_jsonb(key), '[]' from event_waits where area_id = ${tx.area} and run_id = ${runId}
       union all
@@ -130,7 +132,7 @@ export async function listHiddenValues(tx: AreaTx, caseId: string): Promise<Hidd
 export async function listFilesOfCase(tx: AreaTx, caseId: string): Promise<Array<QuestionFile & { runId: string }>> {
   return all(
     await sqlOf(tx)<QuestionFile & { runId: string }>`
-      select f.id, f.question_id as "questionId", f.person_id as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.added_at as "addedAt", q.run_id as "runId"
+      select f.id, f.question_id as "questionId", coalesce('outside:' || f.outside_id, f.person_id) as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.told, f.added_at as "addedAt", q.run_id as "runId"
       from runs r join questions q on q.area_id = r.area_id and q.run_id = r.id join question_files f on f.area_id = q.area_id and f.question_id = q.id
       where r.area_id = ${tx.area} and r.case_id = ${caseId} order by f.added_at, f.id`,
   )

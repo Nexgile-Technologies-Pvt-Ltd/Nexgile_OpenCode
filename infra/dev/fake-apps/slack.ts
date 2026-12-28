@@ -29,6 +29,9 @@ export const DEV_SLACK_APP = {
 export const SLACK_SCOPES = ['app_mentions:read', 'channels:history', 'channels:read', 'chat:write', 'commands', 'files:read', 'files:write', 'groups:history', 'groups:read', 'im:history', 'im:read', 'im:write', 'users:read', 'users:read.email'] as const
 export const SLACK_EVENTS = ['app_mention', 'message.im', 'app_home_opened'] as const
 const TEAM = { id: 'T0MADEUPTM', domain: 'fabrikam', name: 'Fabrikam' } as const
+/** Another company, with which one channel is shared (Slack Connect). Its people write there, and to the bot. */
+const PARTNER = { id: 'T0MADEUPNW', domain: 'northwind', name: 'Northwind' } as const
+const teamOf = (person: Person) => (person.outside ? PARTNER : TEAM)
 const BOT = { user: 'U0MADEUPBOT', bot: 'B0MADEUPBOT' } as const
 export const slackUser = (person: Person): string => idOf('U0', person.email)
 
@@ -54,7 +57,7 @@ interface Message {
   only: string | null
   streaming: boolean
 }
-interface Channel { id: string; name: string; type: 'channel' | 'group' | 'im' | 'mpim'; members: Set<string>; archived: boolean; messages: Message[] }
+interface Channel { id: string; name: string; type: 'channel' | 'group' | 'im' | 'mpim'; members: Set<string>; archived: boolean; shared: boolean; messages: Message[] }
 
 class No extends Error {
   constructor(readonly error: string, readonly more: Record<string, unknown> = {}) {
@@ -200,13 +203,15 @@ export function createSlack(around: Around): AppService {
   let triggers: Map<string, { until: number; used: boolean; user: string }>
   let statuses: Map<string, string>
   let problems: string[]
-  const sockets = new Set<{ send(text: string): void; close(): void }>()
+  let outsideEmail: string | null
+  const sockets = new Set<{ send(text: string): void; close(): void; cut(): void }>()
   const tickets = new Set<string>()
   const waiting = new Map<string, (answer: SentAnswer) => void>()
   const doors = new WebSocketServer({ noServer: true })
   let last = 0
 
   const everybody = () => PEOPLE.filter(p => !p.outside)
+  const partners = () => PEOPLE.filter(p => p.outside)
   function reset(): void {
     grants = new Grants(now)
     app = { scopes: [...SLACK_SCOPES], events: [...SLACK_EVENTS], requestUrl: null, interactivityUrl: null, commandsUrl: null, commands: ['/agents'], socketMode: false, installed: true }
@@ -219,19 +224,21 @@ export function createSlack(around: Around): AppService {
     triggers = new Map()
     statuses = new Map()
     problems = []
+    outsideEmail = null
     for (const socket of sockets) socket.close()
     sockets.clear()
     tickets.clear()
     for (const done of waiting.values()) done({ status: 0, headers: {}, body: '', problem: 'no_connection' })
     waiting.clear()
     const all = everybody().map(slackUser)
-    const open = (name: string, type: Channel['type'], members: string[], archived = false) => channels.set(idOf('C0', name), { id: idOf('C0', name), name, type, members: new Set(members), archived, messages: [] })
+    const open = (name: string, type: Channel['type'], members: string[], more: Partial<Channel> = {}) => channels.set(idOf('C0', name), { id: idOf('C0', name), name, type, members: new Set(members), archived: false, shared: false, messages: [], ...more })
     open('general', 'channel', [...all, BOT.user])
     open('finance', 'channel', [...all.slice(0, 5), BOT.user])
     // The bot is not in these: a public channel that it was not invited to, and a private one that it cannot see
     open('random', 'channel', all)
     open('board', 'group', all.slice(0, 2))
-    open('old-project', 'channel', [...all, BOT.user], true)
+    open('old-project', 'channel', [...all, BOT.user], { archived: true })
+    open('with-northwind', 'channel', [...all.slice(0, 5), ...partners().map(slackUser), BOT.user], { shared: true })
   }
   reset()
 
@@ -242,10 +249,11 @@ export function createSlack(around: Around): AppService {
     last = Math.max(last + 1, now().getTime() * 1000)
     return `${Math.floor(last / 1_000_000)}.${String(last % 1_000_000).padStart(6, '0')}`
   }
-  const userOf = (id: string) => everybody().find(p => slackUser(p) === id)
+  /** Somebody of the workspace, or of the company that shares a channel. */
+  const userOf = (id: string) => PEOPLE.find(p => slackUser(p) === id)
   function direct(user: string): Channel {
     const id = idOf('D0', user)
-    const found = channels.get(id) ?? { id, name: '', type: 'im' as const, members: new Set([user, BOT.user]), archived: false, messages: [] }
+    const found = channels.get(id) ?? { id, name: '', type: 'im' as const, members: new Set([user, BOT.user]), archived: false, shared: userOf(user)?.outside === true, messages: [] }
     channels.set(id, found)
     return found
   }
@@ -288,9 +296,10 @@ export function createSlack(around: Around): AppService {
     url_private: `${at('files.slack.com')}/files-pri/${TEAM.id}-${file.id}/${encodeURIComponent(file.name)}`, url_private_download: `${at('files.slack.com')}/files-pri/${TEAM.id}-${file.id}/download/${encodeURIComponent(file.name)}`, permalink: `${at('fabrikam.slack.com')}/files/${file.by}/${file.id}`, file_access: 'visible',
   })
   const messageShown = (m: Message, channel: Channel) => {
+    const author = userOf(m.user)
     const replies = channel.messages.filter(r => r.thread === m.ts && r.ts !== m.ts && !r.deleted && r.only === null)
     return {
-      type: 'message', user: m.user, ts: m.ts, text: m.text, team: TEAM.id, ...(m.bot ? { bot_id: BOT.bot, app_id: DEV_SLACK_APP.appId } : {}), ...(m.blocks ? { blocks: m.blocks } : {}), ...(m.thread ? { thread_ts: m.thread } : replies.length > 0 ? { thread_ts: m.ts } : {}),
+      type: 'message', user: m.user, ts: m.ts, text: m.text, team: author ? teamOf(author).id : TEAM.id, ...(author && channel.shared ? { user_team: teamOf(author).id, source_team: teamOf(author).id } : {}), ...(m.bot ? { bot_id: BOT.bot, app_id: DEV_SLACK_APP.appId } : {}), ...(m.blocks ? { blocks: m.blocks } : {}), ...(m.thread ? { thread_ts: m.thread } : replies.length > 0 ? { thread_ts: m.ts } : {}),
       ...(replies.length > 0 ? { reply_count: replies.length, reply_users: [...new Set(replies.map(r => r.user))], latest_reply: replies.at(-1)!.ts } : {}), ...(m.files.length > 0 ? { files: m.files.map(id => fileShown(files.get(id)!)) } : {}), ...(m.edited ? { edited: { user: m.user, ts: m.edited } } : {}),
     }
   }
@@ -339,19 +348,19 @@ export function createSlack(around: Around): AppService {
 
   const EVENT_SCOPE: Record<string, string | null> = { app_mention: 'app_mentions:read', 'message.im': 'im:history', 'message.channels': 'channels:history', 'message.groups': 'groups:history', app_home_opened: null, member_joined_channel: 'channels:read' }
   /** Sends an event when the app asked for its kind and has the right that it needs. `named`: `message.im` for an event of the type `message`. */
-  function event(named: string, inner: Record<string, unknown>): Promise<SentAnswer> | null {
+  function event(named: string, inner: Record<string, unknown>, shared = false): Promise<SentAnswer> | null {
     const scope = EVENT_SCOPE[named]
     if (!app.installed || !app.events.includes(named) || (scope && !app.scopes.includes(scope))) return null
     const envelope = {
       token: DEV_SLACK_APP.verificationToken, team_id: TEAM.id, context_team_id: TEAM.id, api_app_id: DEV_SLACK_APP.appId, event: inner, type: 'event_callback', event_id: `Ev0${String(around.next()).padStart(8, '0')}`, event_time: Math.floor(now().getTime() / 1000),
-      authorizations: [{ enterprise_id: null, team_id: TEAM.id, user_id: BOT.user, is_bot: true, is_enterprise_install: false }], is_ext_shared_channel: false,
+      authorizations: [{ enterprise_id: null, team_id: TEAM.id, user_id: BOT.user, is_bot: true, is_enterprise_install: false }], is_ext_shared_channel: shared,
     }
     return post(`event_callback/${named}`, app.requestUrl, envelope, null, 'events_api', AGAIN_MS)
   }
   const kindOfMessage = (channel: Channel) => ({ im: 'message.im', channel: 'message.channels', group: 'message.groups', mpim: 'message.mpim' })[channel.type]
   /** What the app itself did in a conversation comes back to it as an event too, with its `bot_id`: an app that answers every message talks to itself. */
   function echo(channel: Channel, inner: Record<string, unknown>): void {
-    around.later(() => event(kindOfMessage(channel), { ...inner, channel: channel.id, event_ts: stamp(), channel_type: channel.type }), 0)
+    around.later(() => event(kindOfMessage(channel), { ...inner, channel: channel.id, event_ts: stamp(), channel_type: channel.type }, channel.shared), 0)
   }
   function add(channel: Channel, of: Partial<Message> & Pick<Message, 'user' | 'text'>): Message {
     const message: Message = { ts: stamp(), bot: false, blocks: null, thread: null, files: [], edited: null, deleted: false, only: null, streaming: false, ...of }
@@ -428,11 +437,11 @@ export function createSlack(around: Around): AppService {
     return text
   }
   const shown = (person: Person) => ({
-    id: slackUser(person), team_id: TEAM.id, name: person.key, deleted: false, real_name: person.name, tz: 'Europe/Berlin', tz_label: 'Central European Time', tz_offset: 3600, is_admin: person.key === 'adam', is_owner: person.key === 'olivia', is_bot: false, is_app_user: false, is_restricted: false, is_ultra_restricted: false,
+    id: slackUser(person), team_id: teamOf(person).id, name: person.key, deleted: false, real_name: person.name, tz: 'Europe/Berlin', tz_label: 'Central European Time', tz_offset: 3600, ...(person.outside ? { is_stranger: false } : {}), is_admin: person.key === 'adam', is_owner: person.key === 'olivia', is_bot: false, is_app_user: false, is_restricted: false, is_ultra_restricted: false,
     // "users:read.email" is asked for beside "users:read": without it the address is missing, and nothing says so
-    profile: { real_name: person.name, display_name: person.key, real_name_normalized: person.name, display_name_normalized: person.key, team: TEAM.id, ...(app.scopes.includes('users:read.email') ? { email: person.email } : {}) },
+    profile: { real_name: person.name, display_name: person.key, real_name_normalized: person.name, display_name_normalized: person.key, team: teamOf(person).id, ...(app.scopes.includes('users:read.email') ? { email: person.outside ? (outsideEmail ?? person.email) : person.email } : {}) },
   })
-  const channelShown = (c: Channel) => ({ id: c.id, ...(c.type === 'im' ? { user: [...c.members].find(m => m !== BOT.user) } : { name: c.name, name_normalized: c.name }), is_channel: c.type === 'channel', is_group: c.type === 'group', is_im: c.type === 'im', is_mpim: c.type === 'mpim', is_private: c.type !== 'channel', is_archived: c.archived, is_member: c.members.has(BOT.user), created: 1_760_000_000, context_team_id: TEAM.id })
+  const channelShown = (c: Channel) => ({ id: c.id, ...(c.type === 'im' ? { user: [...c.members].find(m => m !== BOT.user) } : { name: c.name, name_normalized: c.name }), is_channel: c.type === 'channel', is_group: c.type === 'group', is_im: c.type === 'im', is_mpim: c.type === 'mpim', is_private: c.type !== 'channel', is_archived: c.archived, is_member: c.members.has(BOT.user), created: 1_760_000_000, context_team_id: TEAM.id, is_shared: c.shared, is_ext_shared: c.shared, is_org_shared: false, is_pending_ext_shared: false, ...(c.shared ? { conversation_host_id: TEAM.id, shared_team_ids: [TEAM.id, PARTNER.id], connected_team_ids: [PARTNER.id] } : {}) })
 
   const METHODS: Record<string, Method> = {
     'auth.test': { json: true, token: 'bot', tier: null, needs: [], run: () => ({ url: 'https://fabrikam.slack.com/', team: TEAM.name, user: 'nexgile_agents', team_id: TEAM.id, user_id: BOT.user, bot_id: BOT.bot, is_enterprise_install: false }) },
@@ -685,7 +694,7 @@ export function createSlack(around: Around): AppService {
     'views.publish': {
       json: true, token: 'bot', tier: 4, needs: ['user_id', 'view'],
       run(args) {
-        if (!userOf(String(args.user_id))) throw new No('user_not_found')
+        if (!everybody().some(p => slackUser(p) === args.user_id)) throw new No('user_not_found')
         const view = viewOf(args.view, 'home')
         const before = homes.get(String(args.user_id))
         if (args.hash !== undefined && args.hash !== before?.hash) throw new No('hash_conflict')
@@ -894,16 +903,16 @@ export function createSlack(around: Around): AppService {
     if (!found.members.has(slackUser(person))) throw new BadCommand(`${person.name} is not in ${found.name || found.id}`)
     return found
   }
-  const inSlack = (value: unknown): Person => {
+  const inSlack = (value: unknown, what: string): Person => {
     const person = personOf(value)
-    if (person.outside) throw new BadCommand(`${person.name} is not in the workspace`)
+    if (person.outside) throw new BadCommand(`${person.name} is not in the workspace: ${what}`)
     return person
   }
   const outcome = (answer: SentAnswer | null) => (answer === null ? { sent: false, why: app.socketMode || app.requestUrl ? 'the app did not ask for this event, or lacks the right for it' : 'no address is entered: POST /_dev/slack/app { "request_url": … }' } : { sent: true, answer: { status: answer.status, problem: answer.problem, body: answer.body.slice(0, 2000) } })
 
   async function say(input: Input): Promise<unknown> {
     onlyFields(input, 'person', 'channel', 'text', 'thread_ts', 'files', 'mention')
-    const person = inSlack(input.person)
+    const person = personOf(input.person)
     const channel = place(input, person)
     const text = textIn(input, 'text', '')
     const given = filesIn(input)
@@ -921,14 +930,14 @@ export function createSlack(around: Around): AppService {
     const message = add(channel, { user: slackUser(person), text: `${mention ? `<@${BOT.user}> ` : ''}${escaped(text)}`, files: shared, thread: messageIn(channel, thread)?.thread ?? thread })
     const inner = { ...messageShown(message, channel), ...(shared.length > 0 ? { subtype: 'file_share' } : { client_msg_id: crypto.randomUUID() }), channel: channel.id, event_ts: message.ts }
     // A mention makes two events when the app asked for both kinds: one `app_mention` and one `message`, with two event ids
-    const sent = [mention && channel.members.has(BOT.user) ? event('app_mention', { ...inner, type: 'app_mention', subtype: undefined }) : null, channel.members.has(BOT.user) ? event(kindOfMessage(channel), { ...inner, channel_type: channel.type }) : null].filter(s => s !== null)
+    const sent = [mention && channel.members.has(BOT.user) ? event('app_mention', { ...inner, type: 'app_mention', subtype: undefined }, channel.shared) : null, channel.members.has(BOT.user) ? event(kindOfMessage(channel), { ...inner, channel_type: channel.type }, channel.shared) : null].filter(s => s !== null)
     const answers = await Promise.all(sent)
     return { channel: channel.id, ts: message.ts, ...outcome(answers[0] ?? null) }
   }
 
   async function press(input: Input): Promise<unknown> {
     onlyFields(input, 'person', 'channel', 'ts', 'action_id', 'value')
-    const person = inSlack(input.person)
+    const person = personOf(input.person)
     const user = slackUser(person)
     const id = textIn(input, 'action_id')
     const onHome = input.ts === undefined
@@ -940,7 +949,7 @@ export function createSlack(around: Around): AppService {
     const found = blocks.flatMap(b => [...((b.elements as Array<Record<string, unknown>> | undefined) ?? []), b.accessory as Record<string, unknown> | undefined].filter(e => e?.action_id === id && (input.value === undefined || e.value === input.value)).map(e => ({ block: b, element: e! })))[0]
     if (!found) throw new BadCommand(`nothing there has the action_id ${id}`)
     const payload = {
-      type: 'block_actions', user: { id: user, username: person.key, name: person.key, team_id: TEAM.id }, api_app_id: DEV_SLACK_APP.appId, token: DEV_SLACK_APP.verificationToken, trigger_id: trigger(user), team: { id: TEAM.id, domain: TEAM.domain }, enterprise: null, is_enterprise_install: false,
+      type: 'block_actions', user: { id: user, username: person.key, name: person.key, team_id: teamOf(person).id }, api_app_id: DEV_SLACK_APP.appId, token: DEV_SLACK_APP.verificationToken, trigger_id: trigger(user), team: { id: TEAM.id, domain: TEAM.domain }, enterprise: null, is_enterprise_install: false,
       ...(message && channel
         ? { container: { type: 'message', message_ts: message.ts, channel_id: channel.id, is_ephemeral: message.only !== null, ...(message.thread ? { thread_ts: message.thread } : {}) }, channel: { id: channel.id, name: channel.name || 'directmessage' }, message: messageShown(message, channel), response_url: answerUrl('actions', channel, user, message) }
         : { container: { type: 'view', view_id: idOf('V0', user) }, view: { id: idOf('V0', user), team_id: TEAM.id, hash: view!.hash, ...view!.view } }),
@@ -953,7 +962,8 @@ export function createSlack(around: Around): AppService {
 
   async function command(input: Input): Promise<unknown> {
     onlyFields(input, 'person', 'channel', 'command', 'text')
-    const person = inSlack(input.person)
+    // "Slash commands are not shared", also not in a channel that is: https://docs.slack.dev/apis/slack-connect
+    const person = inSlack(input.person, 'slash commands are not shared')
     const user = slackUser(person)
     const channel = place(input, person)
     const name = textIn(input, 'command')
@@ -1038,7 +1048,7 @@ export function createSlack(around: Around): AppService {
       // A ticket opens one socket, once; "up to 10 open WebSocket connections at the same time"
       if (path !== '/link/' || !tickets.delete(ticket) || sockets.size >= 10) return false
       doors.handleUpgrade(request, socket, head, (ws) => {
-        const mine = { send: (text: string) => ws.send(text), close: () => ws.close() }
+        const mine = { send: (text: string) => ws.send(text), close: () => ws.close(), cut: () => ws.terminate() }
         sockets.add(mine)
         ws.on('message', (data: { toString(): string }) => {
           const body = jsonOf(Buffer.from(data.toString()))
@@ -1051,18 +1061,19 @@ export function createSlack(around: Around): AppService {
     },
     state: () => ({
       app: { ...app }, sockets: sockets.size,
-      channels: [...channels.values()].map(c => ({ id: c.id, name: c.name, type: c.type, members: [...c.members], archived: c.archived, messages: c.messages.map(m => ({ ...m, files: m.files.map(id => files.get(id)!.name) })) })),
+      channels: [...channels.values()].map(c => ({ id: c.id, name: c.name, type: c.type, members: [...c.members], archived: c.archived, shared: c.shared, messages: c.messages.map(m => ({ ...m, files: m.files.map(id => files.get(id)!.name) })) })),
       files: [...files.values()].map(f => ({ id: f.id, name: f.name, type: f.type, size: f.size, by: f.by, shared: f.shared, ...(f.bytes && f.bytes.byteLength <= 4096 ? { text: Buffer.from(f.bytes).toString('utf8') } : {}) })),
       homes: Object.fromEntries([...homes].map(([user, home]) => [user, home.view])), opened, statuses: Object.fromEntries(statuses), problems,
     }),
-    signIns: () => ({ app: DEV_SLACK_APP, workspace: TEAM, bot_user: BOT, scopes: app.scopes, events: app.events, api: at('slack.com') + '/api/', authorize: `${at('slack.com')}/oauth/v2/authorize`, people: Object.fromEntries(everybody().map(p => [p.key, slackUser(p)])), channels: Object.fromEntries([...channels.values()].filter(c => c.name).map(c => [c.name, c.id])) }),
+    signIns: () => ({ app: DEV_SLACK_APP, workspace: TEAM, other_workspace: PARTNER, bot_user: BOT, scopes: app.scopes, events: app.events, api: at('slack.com') + '/api/', authorize: `${at('slack.com')}/oauth/v2/authorize`, people: Object.fromEntries(PEOPLE.map(p => [p.key, slackUser(p)])), channels: Object.fromEntries([...channels.values()].filter(c => c.name).map(c => [c.name, c.id])) }),
     guide: {
-      follows: ['https://docs.slack.dev/apis/events-api/', 'https://docs.slack.dev/authentication/verifying-requests-from-slack', 'https://docs.slack.dev/apis/web-api/rate-limits', `${API}/chat.postMessage`, `${API}/chat.update`, `${API}/chat.startStream`, `${API}/conversations.replies`, `${API}/files.getUploadURLExternal`, `${API}/files.completeUploadExternal`, `${API}/views.publish`, `${API}/oauth.v2.access`, 'https://docs.slack.dev/authentication/using-token-rotation', 'https://docs.slack.dev/interactivity/handling-user-interaction', 'https://docs.slack.dev/interactivity/implementing-slash-commands', 'https://docs.slack.dev/apis/events-api/using-socket-mode', 'https://docs.slack.dev/reference/block-kit/blocks'],
+      follows: ['https://docs.slack.dev/apis/events-api/', 'https://docs.slack.dev/apis/slack-connect', 'https://docs.slack.dev/authentication/verifying-requests-from-slack', 'https://docs.slack.dev/apis/web-api/rate-limits', `${API}/chat.postMessage`, `${API}/chat.update`, `${API}/chat.startStream`, `${API}/conversations.replies`, `${API}/files.getUploadURLExternal`, `${API}/files.completeUploadExternal`, `${API}/views.publish`, `${API}/oauth.v2.access`, 'https://docs.slack.dev/authentication/using-token-rotation', 'https://docs.slack.dev/interactivity/handling-user-interaction', 'https://docs.slack.dev/interactivity/implementing-slash-commands', 'https://docs.slack.dev/apis/events-api/using-socket-mode', 'https://docs.slack.dev/reference/block-kit/blocks'],
       read: '2026-12-28',
-      notPlayed: ['groups of several people (mpim), Slack Connect and Enterprise Grid', 'user tokens: only the bot acts', 'blocks of the types file, video, plan and task_card are taken as they are', 'the drawing of a message: what a person sees is not checked', 'more than one app', 'events that Slack holds back for an hour after three failed attempts (Delayed Events)'],
+      notPlayed: ['groups of several people (mpim) and Enterprise Grid', 'of Slack Connect, the invitations and the events when a channel is shared or no longer shared', 'user tokens: only the bot acts', 'blocks of the types file, video, plan and task_card are taken as they are', 'the drawing of a message: what a person sees is not checked', 'more than one app', 'events that Slack holds back for an hour after three failed attempts (Delayed Events)'],
       refusals: [
         { what: 'A scope that the app does not have', answer: 'missing_scope, with needed and provided', document: `${API}/chat.postMessage` },
         { what: 'A channel that the bot was not invited to, or that is archived', answer: 'not_in_channel, is_archived', document: `${API}/chat.postMessage` },
+        { what: 'A slash command of somebody from the company that shares a channel', answer: 'not sent: only the workspace of the app has it', document: 'https://docs.slack.dev/apis/slack-connect' },
         { what: 'A private channel without the bot', answer: 'channel_not_found, as if it did not exist', document: `${API}/conversations.info` },
         { what: 'An update with more than 4,000 characters, although a new message may have 40,000', answer: 'msg_too_long', document: `${API}/chat.update` },
         { what: 'A new message with more than 40,000 characters', answer: 'taken and cut, with the warning message_truncated', document: `${API}/chat.postMessage` },
@@ -1077,14 +1088,14 @@ export function createSlack(around: Around): AppService {
     },
     commands: {
       app: { takes: '{ request_url?, interactivity_url?, commands_url?, commands?, scopes?, events?, socket_mode? } is the page of the app in Slack. request_url has to answer the challenge', run: settings },
-      say: { takes: '{ person, text, channel?, thread_ts?, files?, mention? } a person writes to the app: directly, or in a channel with a mention (mention: false leaves it out)', run: say },
+      say: { takes: '{ person, text, channel?, thread_ts?, files?, mention? } a person writes to the app: directly, or in a channel with a mention (mention: false leaves it out). otto is from another company, which shares the channel with-northwind', run: say },
       press: { takes: '{ person, action_id, channel?, ts?, value? } a person presses a button of a message, or of the Home tab when ts is left out', run: press },
       command: { takes: '{ person, command, text?, channel? } a person writes a slash command', run: command },
       open_home: {
         takes: '{ person } a person opens the Home tab of the app',
         async run(input) {
           onlyFields(input, 'person')
-          const user = slackUser(inSlack(input.person))
+          const user = slackUser(inSlack(input.person, 'the app has no Home tab there'))
           const home = homes.get(user)
           return outcome((await event('app_home_opened', { type: 'app_home_opened', user, channel: direct(user).id, event_ts: stamp(), tab: 'home', ...(home ? { view: { id: idOf('V0', user), team_id: TEAM.id, hash: home.hash, ...home.view } } : {}) })) ?? null)
         },
@@ -1093,19 +1104,32 @@ export function createSlack(around: Around): AppService {
         takes: '{ person, channel } a person invites the app into a channel; { remove: true } takes it out',
         async run(input) {
           onlyFields(input, 'person', 'channel', 'remove')
-          const person = inSlack(input.person)
+          const person = inSlack(input.person, 'only its members invite an app of it')
           const channel = place(input, person)
           if (input.remove === true) channel.members.delete(BOT.user)
           else channel.members.add(BOT.user)
-          return outcome(input.remove === true ? null : await event('member_joined_channel', { type: 'member_joined_channel', user: BOT.user, channel: channel.id, channel_type: channel.type === 'group' ? 'G' : 'C', team: TEAM.id, inviter: slackUser(person), event_ts: stamp() }))
+          return outcome(input.remove === true ? null : await event('member_joined_channel', { type: 'member_joined_channel', user: BOT.user, channel: channel.id, channel_type: channel.type === 'group' ? 'G' : 'C', team: TEAM.id, inviter: slackUser(person), event_ts: stamp() }, channel.shared))
         },
       },
       expire_tokens: { takes: 'nothing: every token that a sign-in with OAuth gave ends now', run: () => ({ ended: grants.endAll() }) },
+      outside_email: {
+        takes: '{ email } the address that the other company enters for Otto Outside, also one of ours: nobody here checks it',
+        run(input) {
+          onlyFields(input, 'email')
+          outsideEmail = textIn(input, 'email')
+        },
+      },
       refresh_sockets: {
-        takes: 'nothing: Slack asks the app to open its sockets anew, as it does every few hours',
-        run() {
+        takes: '{ cut? } Slack asks the app to open its sockets anew, as it does every few hours; with cut: true the sockets break without a word',
+        run(input) {
+          onlyFields(input, 'cut')
           const count = sockets.size
           for (const socket of [...sockets]) {
+            if (input.cut === true) {
+              sockets.delete(socket)
+              socket.cut()
+              continue
+            }
             socket.send(JSON.stringify({ type: 'disconnect', reason: 'refresh_requested', debug_info: { host: 'made-up' } }))
             socket.close()
           }

@@ -45,7 +45,7 @@ export function readOldSystemQuery(search: string): OldSystemQuery {
 }
 
 /** What the steps keep in the address for themselves: it goes with the step. */
-const OF_A_STEP = ['show', 'repository', 'owner', 'pieces', 'sheet'] as const
+const OF_A_STEP = ['show', 'repository', 'owner', 'rules', 'pieces', 'sheet'] as const
 
 /** The query of the page with another system or step; what is not the page's (`?chat=`) stays. */
 export function oldSystemSearch(q: OldSystemQuery, search = ''): string {
@@ -96,6 +96,8 @@ const REASON_KEYS = {
   texts_to_accept: 'specs.oldSystem.reason.textsToAccept',
   areas_failed: 'specs.oldSystem.reason.areasFailed',
   without_run: 'specs.oldSystem.reason.withoutRun',
+  rules_to_decide: 'specs.oldSystem.reason.rulesToDecide',
+  rules_left: 'specs.oldSystem.reason.rulesLeft',
   features_left: 'specs.oldSystem.reason.featuresLeft',
   no_handbook: 'specs.oldSystem.reason.noHandbook',
   points: 'specs.oldSystem.reason.points',
@@ -113,7 +115,7 @@ function countOf(step: OldSystemStep): number {
   if (step.step === 'read') return step.numbers?.repositories.failed ?? 0
   if (step.step === 'sort') return step.numbers?.person ?? 0
   if (step.step === 'write') return (step.reason === 'areas_failed' ? step.numbers?.areas.failed : step.reason === 'texts_to_accept' ? step.numbers?.toAccept : step.numbers?.toReview) ?? 0
-  if (step.step === 'check') return step.numbers ? step.numbers.features - step.numbers.looked : 0
+  if (step.step === 'check') return (step.reason === 'rules_to_decide' ? step.numbers?.rules?.person : step.reason === 'rules_left' ? step.numbers?.rules?.left : step.numbers && step.numbers.features - step.numbers.looked) ?? 0
   return step.step === 'experts' ? (step.numbers?.toRead ?? 0) : 0
 }
 export function reasonWords(step: OldSystemStep): Words | null {
@@ -152,7 +154,13 @@ export function cardOf(step: OldSystemStep, t: Translate): Card {
       return { main: formatNumber(rules), line }
     }
     case 'check': {
-      const { looked, same, different, onlyDocument, onlyCode } = step.numbers
+      const { rules, looked, same, different, onlyDocument, onlyCode } = step.numbers
+      if (rules && rules.withCode > rules.left) {
+        // the rules that wait for somebody say more than those that are settled
+        const line = rules.person > 0 ? t('specs.oldSystem.card.agreeAndPerson', n(rules.person)) : rules.again > 0 ? t('specs.oldSystem.card.agreeWrittenAgain', n(rules.again)) : t('specs.oldSystem.card.agree', n(rules.agree))
+        return { main: formatNumber(rules.agree), line }
+      }
+      if (rules && rules.withCode > 0) return notYet('specs.oldSystem.card.checkRulesLater')
       const again = different + onlyDocument + onlyCode
       if (looked === 0) return notYet('specs.oldSystem.card.checkLater')
       return { main: formatNumber(same), line: again > 0 ? t('specs.oldSystem.card.agreeAndAgain', n(again)) : t('specs.oldSystem.card.agree', n(same)) }

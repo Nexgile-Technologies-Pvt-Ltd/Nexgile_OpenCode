@@ -95,6 +95,7 @@ const dataTypes: Record<string, Shape> = {
       sent_as: value(onTheWay(unclear), { ...optional, only: true }),
       types: choices,
       max_bytes: value(onTheWay(more(count)), optional),
+      database: value(onTheWay(unclear), optional),
     },
   },
   integer: { name: 'data', fields: { type: id, enum: choices, minimum: value(range.min, optional), maximum: value(range.max, optional) } },
@@ -162,10 +163,12 @@ const http = {
 } satisfies Shape['fields']
 const TOOL: Shape = { name: 'call', fields: { tool: value(unclear), digest: value(unclear) } }
 const FUNCTION: Shape = { name: 'call', fields: { function: value(unclear), version: value(unclear) } }
+/** What a ready connection does. */
+const APP = { action: value(unclear), version: value(unclear), values: { as: 'values', one: unclear, optional: true } } satisfies Shape['fields']
 /** What a read gives at most, and how old it may be. */
 const rows = { limit: value(more(count)), behind: time(more(level((old) => (old === undefined ? 0 : durationMs(old as string)!))), optional) } satisfies Shape['fields']
 
-const callForm = (call: JsonObject): string => ('method' in call ? 'http' : 'tool' in call ? 'tool' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table')
+const callForm = (call: JsonObject): string => ('action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table')
 
 const READ_CALL: Shape = {
   name: 'call',
@@ -189,8 +192,11 @@ const READ_CALL: Shape = {
       },
       query: { name: 'call', fields: { query: value(unclear), person: value(guards(), optional), ...rows } },
       search: { name: 'call', fields: { search: value(unclear), by: value(unclear, absent('words')), limit: rows.limit } },
+      resource: { name: 'call', fields: { resource: value(unclear) } },
+      prompt: { name: 'prompt', fields: { prompt: value(unclear), digest: value(unclear), values: { as: 'values', one: unclear, optional: true } } },
       facts: { name: 'call', fields: { facts: value(unclear), to: value(unclear, optional), steps: value(more(count)), limit: rows.limit } },
       function: FUNCTION,
+      app: { name: 'call', fields: { ...APP, limit: value(more(count), optional) } },
     },
   },
 }
@@ -205,11 +211,33 @@ const ACTION_CALL: Shape = {
       tool: TOOL,
       record: { name: 'call', fields: { table: value(unclear), change: value(unclear), record: value(unclear, optional), values: { as: 'values', one: unclear } } },
       function: FUNCTION,
+      app: { name: 'call', fields: APP },
     },
   },
 }
 
 // --- Actions ----------------------------------------------------------------------------------------------------------------------------
+
+/** What a person outside reads before they answer, and what stands in a mailbox. */
+const mailText: Field = { as: 'text', risk: unclear }
+const MAIL_WORDS: Shape = { name: 'mail', fields: { subject: mailText, text: mailText, page: { ...mailText, optional: true } } }
+const QUESTION_WORDS: Shape = {
+  name: 'mail',
+  and: MAIL_WORDS,
+  // the words around the same fields and choices: what an answer means stands in the form
+  fields: { fields: value(neutral, { ...optional, covers: ['label', 'help', 'options'] }) },
+}
+const mailWith = (words: Shape): Field => {
+  const language: Field = { as: 'group', shape: words, risk: unclear, optional: true }
+  return { as: 'group', shape: { name: 'mail', fields: { texts: { as: 'group', shape: { name: 'mail.texts', fields: { en: language, de: language } } }, allow: { as: 'set', one: gives(), optional: true } } }, risk: unclear, optional: true }
+}
+/** More people outside who can answer, and more that they can open. */
+const outside: Field = {
+  as: 'group',
+  shape: { name: 'outside', fields: { people: { as: 'items', covers: ['email', 'name', 'language'], like: (person) => String(person.email), one: gives() }, files: { as: 'set', one: gives(), optional: true } } },
+  risk: gives(),
+  optional: true,
+}
 
 const twice = (length: Json): string => `${Number((length as string).slice(0, -1)) * 2}${(length as string).slice(-1)}`
 const giveUp = time(more(duration), { absent: (parent) => twice(parent.deadline!) })
@@ -239,6 +267,8 @@ const APPROVAL: Shape = {
             }),
             { ...optional, covers: ['max_amount', 'max_amount.amount', 'max_amount.currency', 'reason'] },
           ),
+          mail: mailWith(MAIL_WORDS),
+          outside,
         },
       },
     },
@@ -357,6 +387,7 @@ const AGENT: Shape = {
     tools: { as: 'set', one: more(writes) },
     knows: { as: 'set', one: neutral, optional: true },
     skills: { as: 'set', one: neutral, optional: true },
+    prompts: { as: 'items', covers: ['read', 'with'], like: (prompt) => prompt.read as string, one: neutral, optional: true },
     memory: { as: 'group', optional: true, shape: { name: 'agent.memory', fields: { about: value(more(level((field) => (field === undefined ? 1 : 0))), optional), what: text, keep: time(more(duration)) } } },
     input: { as: 'data', in: 'input', optional: true },
     output: { as: 'data', in: 'output' },
@@ -405,6 +436,18 @@ const TRIGGER_KINDS: Record<string, Shape> = {
   manual: { name: 'trigger', fields: { kind: id, open_to: { as: 'set', one: gives(), optional: true } } },
   api: { name: 'trigger', fields: { kind: id } },
   event: { name: 'trigger', fields: { kind: id, proof: value(more(rank('signature', 'access_key'))) } },
+  // something else begins the work from now on
+  app: {
+    name: 'trigger',
+    fields: {
+      kind: id,
+      connection: value(forAction),
+      start: value(forAction),
+      version: value(forAction),
+      with: { as: 'values', one: forAction, optional: true },
+      input: { as: 'values', one: forAction, optional: true },
+    },
+  },
   schedule: {
     name: 'trigger',
     fields: {
@@ -500,6 +543,8 @@ export const STEP: Shape = {
         deadline: time(more(duration)),
         stand_in: value(guards(), optional),
         give_up: giveUp,
+        mail: mailWith(QUESTION_WORDS),
+        outside,
         on_failure,
       }),
       choose: step({
@@ -558,7 +603,7 @@ const WORKFLOW: Shape = {
 // --- The files that a package has once, skills, documents with their facts, and tests --------------------------------------------------------------------------------
 
 const MANIFEST: Shape = { name: 'manifest', fields: { format: id, name: value(), version: value(), title: value(), description: text, owner: value() } }
-const CONNECTION: Shape = { name: 'connection', what: 'connection', fields: { kind: value(unclear), title: value(neutral, optional), description: optionalText, access: value(more(rank('person', 'itself'))) } }
+const CONNECTION: Shape = { name: 'connection', what: 'connection', fields: { kind: value(unclear), app: value(unclear, optional), title: value(neutral, optional), description: optionalText, access: value(more(rank('person', 'itself'))) } }
 const MODEL: Shape = { name: 'model', what: 'model', fields: { description: optionalText, tested_with: value(neutral, optional), reserve: value(neutral, optional) } }
 const SKILL: Shape = { name: 'skill', fields: { name: id, description: text, body: text } }
 const THING: Shape = { name: 'thing', what: 'thing', fields: { kind: value(), name: value(), also: { as: 'set', one: neutral, optional: true }, about: value(neutral, optional) } }

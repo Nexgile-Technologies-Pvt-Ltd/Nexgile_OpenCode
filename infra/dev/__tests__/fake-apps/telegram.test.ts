@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { DEV_TELEGRAM_BOT, PEOPLE, startFakeApps, telegramUser, type FakeApps } from '../../fake-apps.ts'
 import { parseMarkup } from '../../fake-apps/telegram.ts'
-import { ask, form, LONG_TEXT, startApp, type TestApp } from './help.ts'
+import { ask, form, LONG_TEXT, notRefused, startApp, type TestApp, type Wrong } from './help.ts'
 
 const SECRET = 'made-up_webhook-secret'
 const HEADER = 'x-telegram-bot-api-secret-token'
@@ -94,6 +94,56 @@ describe('what a person says', () => {
     expect((await bot('getWebhookInfo')).body.result).toMatchObject({ url: '', pending_update_count: 1 })
   })
 
+  it('waits while the bot does not take it, and comes to the webhook or by getUpdates', async () => {
+    const waits = async () => (await bot('getWebhookInfo')).body.result.pending_update_count
+    app.answers = () => new Response(null, { status: 503 })
+    await say({ text: 'one' })
+    await apps.forward(1000)
+    expect(app.seen).toHaveLength(2)
+    expect(apps.log.filter(e => e.way === 'send').map(e => e.attempt)).toEqual([1, 2])
+    expect(await waits()).toBe(1)
+    // Hours later
+    for (const ms of [5000, 30_000, 120_000, 600_000]) await apps.forward(ms)
+    expect(app.seen).toHaveLength(6)
+    app.answers = null
+    await apps.forward(3_600_000)
+    expect(await waits()).toBe(0)
+    expect(new Set(app.seen.map(s => s.body.update_id)).size).toBe(1)
+
+    // Without the webhook it waits for getUpdates, and a new webhook takes what still waits, once
+    app.answers = () => new Response(null, { status: 503 })
+    await say({ text: 'two' })
+    await say({ text: 'three' })
+    await bot('deleteWebhook')
+    await apps.forward(1000)
+    const updates = (await bot('getUpdates')).body.result
+    expect(updates.map((u: any) => u.message.text)).toEqual(['two', 'three'])
+    await bot('getUpdates', { offset: updates[1].update_id })
+    app.seen.length = 0
+    app.answers = null
+    await bot('setWebhook', { url: `${app.url}/hook`, secret_token: SECRET })
+    await apps.settle()
+    expect(app.seen.map(s => s.body.message.text)).toEqual(['three'])
+    expect(await waits()).toBe(0)
+  })
+
+  it('is thrown away after a day', async () => {
+    await bot('deleteWebhook')
+    await say({ text: 'nobody asks' })
+    await apps.forward(86_400_000)
+    expect((await bot('getUpdates')).body.result).toEqual([])
+  })
+
+  it('may be a voice message, whose sound the bot loads', async () => {
+    await say({ files: [{ name: 'voice.ogg', text: 'made-up sound' }], voice: 4 })
+    const { message } = app.seen[0]!.body
+    expect(message.voice).toMatchObject({ duration: 4, mime_type: 'audio/ogg', file_size: 13 })
+    expect(message).not.toHaveProperty('document')
+    const { file_path } = (await bot('getFile', { file_id: message.voice.file_id })).body.result
+    expect((await ask(`${apps.at('api.telegram.org')}/file/bot${DEV_TELEGRAM_BOT.token}/${file_path}`)).text).toBe('made-up sound')
+    await expect(say({ text: 'x', voice: 4 })).rejects.toThrow('voice')
+  })
+
   it('may be answered in the answer to the webhook itself', async () => {
     app.answers = () => Response.json({ method: 'sendMessage', chat_id: id('mia'), text: 'at once' })
     await say({ text: 'hi' })
@@ -159,6 +209,7 @@ describe('it refuses', () => {
 
   it('markup that is not right', () => {
     for (const text of ['<b>open', '<b>x</i>', '</b>', '<script>x</script>', 'a < b', '<br>']) expect(() => parseMarkup(text, 'HTML'), text).toThrow("can't parse entities")
+    expect(() => parseMarkup('*a _b* c_', 'MarkdownV2')).toThrow("Can't find end of Italic entity at byte offset 3")
     for (const text of ['Done.', '1+1', 'a-b', '*open', '_x', '[a](b', '(x)', '#1', 'a!']) expect(() => parseMarkup(text, 'MarkdownV2'), text).toThrow("can't parse entities")
     expect(parseMarkup('*Paid* 120\\.50 \\(`a.b-c`\\) [here](https://x.test/a\\)b)', 'MarkdownV2')).toEqual({
       text: 'Paid 120.50 (a.b-c) here',
@@ -177,6 +228,9 @@ describe('it refuses', () => {
     expect(await no(bot('sendMessage', { ...mia(), text: 'hi' }))).toEqual([403, 'Forbidden: bot was blocked by the user'])
     await apps.do('telegram', 'block', { person: 'mia', blocked: false })
     expect((await bot('sendMessage', { ...mia(), text: 'hi' })).body.ok).toBe(true)
+    await apps.do('telegram', 'delete_account', { person: 'mia' })
+    expect(await no(bot('sendMessage', { ...mia(), text: 'hi' }))).toEqual([403, 'Forbidden: user is deactivated'])
+    await expect(say({ text: 'x' })).rejects.toThrow('no account')
     expect(await no(bot('sendMessage', { chat_id: 1, text: 'hi' }))).toEqual([400, 'Bad Request: chat not found'])
     expect(await no(bot('sendMessage', { text: 'hi' }))).toEqual([400, 'Bad Request: chat_id is empty'])
   })
@@ -238,4 +292,43 @@ describe('it refuses', () => {
     expect(inGroup.length).toBe(1)
     expect(inGroup[0]!.body.parameters.retry_after).toBeGreaterThan(1)
   })
+})
+
+it('says what is wrong in a call', async () => {
+  apps.limits(false)
+  const row = (what: string, method: string, body: unknown, says: string, status = 400): Wrong => [what, () => bot(method, body), status, says]
+  await apps.do('telegram', 'start', { person: 'mia' })
+  await apps.do('telegram', 'group', { person: 'mia', add: true })
+  const keyboard = { inline_keyboard: [[{ text: 'Yes', callback_data: 'yes' }]] }
+  const text = (await bot('sendMessage', { ...mia(), text: 'x', reply_markup: keyboard })).body.result.message_id
+  const sent = new FormData()
+  sent.set('chat_id', String(id('mia')))
+  sent.set('document', new Blob(['a']), 'a.txt')
+  const file = (await bot('sendDocument', sent)).body.result.message_id
+  await apps.do('telegram', 'press', { person: 'mia', message_id: text, data: 'yes' })
+  const press = app.seen.at(-1)!.body.callback_query.id
+  const group = (apps.state('telegram').group as any).id
+  expect(await notRefused([
+    row('buttons that are a text', 'sendMessage', { ...mia(), text: 'x', reply_markup: 'yes or no' }, "can't parse reply keyboard markup JSON object"),
+    row('buttons that are no list', 'sendMessage', { ...mia(), text: 'x', reply_markup: { inline_keyboard: { text: 'x' } } }, "can't parse inline keyboard button"),
+    row('one row in place of rows', 'sendMessage', { ...mia(), text: 'x', reply_markup: { inline_keyboard: [{ text: 'x' }] } }, "can't parse inline keyboard button"),
+    row('a message to answer that is a text', 'sendMessage', { ...mia(), text: 'x', reply_parameters: 'the last one' }, "can't parse reply parameters JSON object"),
+    row('no file', 'sendDocument', mia(), 'there is no document in the request'),
+    row('kinds of news that are a text', 'setWebhook', { url: `${app.url}/telegram`, allowed_updates: 'message' }, "can't parse allowed_updates"),
+    row('a draft in a group', 'sendMessageDraft', { chat_id: group, draft_id: 1, text: 'x' }, 'private chats only'),
+    row('a change into nothing', 'editMessageText', { ...mia(), message_id: text, text: ' ' }, 'message text is empty'),
+    row('a new text for a file', 'editMessageText', { ...mia(), message_id: file, text: 'x' }, 'there is no text in the message to edit'),
+    row('the same buttons again', 'editMessageReplyMarkup', { ...mia(), message_id: text, reply_markup: keyboard }, 'message is not modified'),
+    row('an answer to a message that is not there', 'sendMessage', { ...mia(), text: 'x', reply_parameters: { message_id: 999_999 } }, 'message to be replied not found'),
+    row('a sign of dancing', 'sendChatAction', { ...mia(), action: 'dancing' }, 'wrong parameter action'),
+    row('a file that is not there', 'getFile', { file_id: 'none' }, 'invalid file_id'),
+    row('201 characters after a press', 'answerCallbackQuery', { callback_query_id: press, text: 'x'.repeat(201) }, 'MESSAGE_TOO_LONG'),
+    row('to leave a chat with one person', 'leaveChat', mia(), "can't be changed in private chats"),
+    row('a command with a space', 'setMyCommands', { commands: [{ command: 'open invoices', description: 'x' }] }, 'BOT_COMMAND_INVALID'),
+    ['a body that is no JSON', () => ask(`${apps.at('api.telegram.org')}/bot${DEV_TELEGRAM_BOT.token}/getMe`, 'POST', '[]', { 'content-type': 'application/json' }), 400, "can't parse JSON object"],
+    ['a call with DELETE', () => ask(`${apps.at('api.telegram.org')}/bot${DEV_TELEGRAM_BOT.token}/getMe`, 'DELETE'), 404, 'Not Found'],
+  ])).toEqual([])
+  expect(() => parseMarkup('*a _b* c_', 'MarkdownV2')).toThrow()
+  await apps.do('telegram', 'group', { person: 'mia', add: false })
+  expect(await no(bot('sendMessage', { chat_id: group, text: 'x' }))).toEqual([403, 'Forbidden: bot is not a member of the supergroup chat'])
 })

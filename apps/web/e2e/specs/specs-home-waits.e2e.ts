@@ -1,0 +1,622 @@
+/**
+ * SHL-3 (#1873): "Waits for you" on a project's home, on the local stack.
+ *
+ * - One of each of the 14 kinds: the button of the first line is pressed again and again. Each opens the place where the thing is
+ *   done with one press, the thing is done there, and coming back its line is gone, without a reload, until nothing waits.
+ * - In real documents: the open comment, the passage of a difference, the suggestion and the approval stand in view, two of them in
+ *   the same document.
+ * - Somebody was faster: the place opens and a line says who and when. Not today: with its way back, in a second tab too.
+ * - 0, 1, 5, 6 and 300 lines; one kind of them; a list, a part of it and a press that fail or take 3 seconds.
+ * - A Viewer, a deputy, somebody of another organisation, and a team without the new screens.
+ * - From 320 to 1440 pixels, light and dark, by keyboard; the agent's box holds the question and nothing is sent.
+ */
+import { randomUUID } from 'node:crypto'
+import type { Locator, Page } from '@playwright/test'
+import { PROJECT_WAIT_KINDS, type ProjectWaitKind } from '@nexgile/platform-client'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { signedInRequestContext } from '../support/people.ts'
+import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
+import { shareConnection } from './support/chat-turns.ts'
+import { basketDifference, basketShop, found, marksOn, REQUIREMENT } from './support/differences.ts'
+import { seedDocuments } from './support/spec-editor.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { makeWaits, type MakeWait } from './support/waits.ts'
+
+const EDITOR = 'editor@acme.test'
+const MIA = 'member@acme.test'
+const VIEWER = 'viewer@acme.test'
+const OUTSIDE = 'member@globex.test'
+const soon = { timeout: 15_000 }
+
+const w = (key: string, values?: Record<string, string | number>) => en(`specs.project.waits.${key}`, values)
+const home = (team: SpecsTeam, key: string) => specsPaths.project(team.orgSlug, key)
+const card = (page: Page) => page.locator('section[data-waits]')
+const read = (page: Page, count?: number) => page.locator(count === undefined ? 'section[data-waits]:not([data-waits=""])' : `section[data-waits="${count}"]`)
+const rows = (page: Page) => page.locator('[data-wait]')
+const row = (page: Page, kind: ProjectWaitKind) => page.locator(`[data-wait-kind="${kind}"]`)
+const kinds = (page: Page) => rows(page).evaluateAll((all) => all.map((li) => (li as HTMLElement).dataset.waitKind))
+const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+/** The page was not loaded again since `mark`. */
+const mark = (page: Page) => page.evaluate(() => void ((window as unknown as { still: boolean }).still = true))
+const isSamePage = (page: Page) => page.evaluate(() => (window as unknown as { still?: boolean }).still === true)
+
+/** The team with a project of one Editor, for whom things wait, and the ids that a maker needs. */
+async function shopOf(team: SpecsTeam, key: string, person = EDITOR) {
+  const project = await createProject(team, { name: 'Web shop', key })
+  await addProjectMember(team, project.id, person, 'editor')
+  return { project, url: home(team, key), o: { orgId: team.orgId, projectId: project.id, person: userIdOf(team, person), other: team.owner.userId }, page: team.people[person]!.page }
+}
+
+/** Two documents of a spec; the passages that something is about stand far down. */
+async function savedBasket(team: SpecsTeam, projectId: string, name = 'Saved basket') {
+  const spec = await createSpec(team, projectId, { name, type: 'feature' })
+  const documentOf = (kind: string) => spec.documents.find((d) => d.kind === kind)!.id
+  const many = Array.from({ length: 24 }, (_, i) => `${i + 1}. WHEN basket number ${i + 1} is opened THE SYSTEM SHALL show what is in it`)
+  await seedDocuments(team, [
+    { document: documentOf('requirements'), markdown: ['# Requirements Document', '', '## Requirements', '', '### Requirement 1: The basket stays', '', '#### Acceptance Criteria', '', `1. ${REQUIREMENT}`, ...many.map((line, i) => line.replace(/^\d+/, String(i + 2))), ''].join('\n') },
+    { document: documentOf('design'), markdown: ['# Design Document', '', '## Overview', '', ...many.map((line) => `${line.slice(line.indexOf('WHEN'))}.\n`), '## Clearing job', '', 'The job runs every night.', ''].join('\n') },
+  ])
+  return { spec, requirements: documentOf('requirements'), design: documentOf('design') }
+}
+
+/** The Owner suggests other words at the end of the design. */
+const suggestHourly = (team: SpecsTeam, design: string) =>
+  clientOf(team).call('specs.suggestions.create', { params: { orgId: team.orgId, documentId: design }, body: { kind: 'replace', anchor: { quote: { exact: 'The job runs every night.' } }, text: 'The job runs every hour.' } })
+
+/** What each button opens, and how the thing is done there by hand. */
+const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; does(page: Page): Promise<void> }>> = {
+  urgent_fix: {
+    opens: (page) => page.locator('[data-urgent-fix]'),
+    async does(page) {
+      await page.locator('[data-urgent-withdraw-open]').click()
+      await page.locator('[data-urgent-withdraw-note]').fill('It was planned')
+      await page.locator('[data-urgent-withdraw]').click()
+      await expect(page.locator('[data-urgent-closed]')).toBeVisible()
+    },
+  },
+  contract_clause: {
+    opens: (page) => page.locator('[data-settings-dialog="demand"]'),
+    async does(page) {
+      const dialog = page.locator('[data-settings-dialog="demand"]')
+      await dialog.locator('[data-demand-field="state"]').selectOption('refused')
+      await dialog.locator('[data-demand-field="reason"]').fill('It is not part of the contract any more')
+      await dialog.locator('[data-demand-save]').click()
+      await expect(dialog).toHaveCount(0)
+    },
+  },
+  restricted_text: {
+    opens: (page) => page.locator('[data-held-text]'),
+    async does(page) {
+      await page.locator('[data-held-cancel]').click()
+      await expect(page.locator('[data-held-text]')).toHaveCount(0)
+    },
+  },
+  expert_question: {
+    opens: (page) => page.locator('[data-expert-question]'),
+    async does(page) {
+      for (const left of [1, 0]) {
+        await page.locator('[data-expert-text]').fill('Nothing, the shop sleeps.')
+        await page.locator('[data-expert-send]').click()
+        await expect(left ? page.locator(`[data-expert-questions="${left}"]`) : page.locator('[data-expert-thanks]')).toBeVisible()
+      }
+    },
+  },
+  rule_check: {
+    // the rules come first here, whatever questions wait beside them
+    opens: (page) => page.locator('[data-rule-check] [data-answer="right"]'),
+    async does(page) {
+      // a press in the first moment of a rule does nothing
+      await expect(async () => {
+        await page.locator('[data-rule-check] [data-answer="right"]').click({ timeout: 1_000 })
+        await expect(page.locator('[data-rule-checks-answered="1"]')).toBeVisible({ timeout: 1_000 })
+      }).toPass(soon)
+    },
+  },
+  question_set: {
+    opens: (page) => page.locator('[data-answer-sheet="ready"]'),
+    async does(page) {
+      await page.locator('[data-answer-words]').fill('The customer')
+      await page.locator('[data-answer-next]').click()
+      await expect(page.getByText(en('specs.questionSets.mine.thanks'))).toBeVisible()
+    },
+  },
+  automation_call: {
+    opens: (page) => page.locator('[data-run-call-approve]'),
+    async does(page) {
+      await page.locator('[data-run-call-reject]').click()
+      await page.locator('[data-run-call-reject-confirm]').click()
+      await expect(page.locator('[data-run-call-approve]')).toHaveCount(0)
+    },
+  },
+  blocked_item: {
+    opens: (page) => page.locator('[data-item-field="status"]'),
+    async does(page) {
+      await page.locator('[data-item-field="status"]').selectOption('in_progress')
+      await expect(page.getByText('The bank has not answered.')).toHaveCount(0)
+    },
+  },
+  comment: {
+    opens: (page) => page.locator('[data-comment-thread-view]').getByText('How long does the basket stay?'),
+    async does(page) {
+      const view = page.locator('[data-comment-thread-view]')
+      await view.locator('[data-comment-input]').last().fill('For 90 days.')
+      await view.locator('[data-comment-send]').last().click()
+      await expect(view.locator('[data-comment-id]')).toHaveCount(2)
+    },
+  },
+  approval: {
+    opens: (page) => page.locator('[data-workflow-phase="requirements"] [data-step-action="approve"]'),
+    async does(page) {
+      await page.locator('[data-workflow-phase="requirements"] [data-step-action="approve"]').click()
+      await page.locator('[data-approve-confirm]').click()
+      await expect(page.locator('[data-approve-confirm]')).toHaveCount(0)
+    },
+  },
+  difference: {
+    opens: (page) => page.locator('[data-difference-page] [data-difference-question]'),
+    // what each answer does there is for `specs-differences.e2e.ts`; here the person's client gives one
+    does: async () => {},
+  },
+  status_proposal: {
+    opens: (page) => page.locator('[data-proposal-reject]'),
+    async does(page) {
+      await page.locator('[data-proposal-reject]').click()
+      await expect(page.locator('[data-proposal-reject]')).toHaveCount(0)
+    },
+  },
+  skill_proposal: {
+    opens: (page) => page.locator('[data-side-sheet^="proposal"]').getByText('Name the case that it fails.'),
+    async does(page) {
+      const sheet = page.locator('[data-side-sheet^="proposal"]')
+      await sheet.getByRole('button', { name: en('specs.automations.learned.reject.open') }).click()
+      await sheet.getByRole('button', { name: en('specs.automations.learned.reject.do') }).click()
+      await expect(sheet.locator('[data-proposal-decided]')).toBeVisible()
+    },
+  },
+  suggestion: {
+    opens: (page) => page.locator('[data-suggestion-id]').getByText('every hour').first(),
+    async does(page) {
+      await page.locator('[data-suggestion-id] [data-suggestion-reject]').first().click()
+      await expect(page.locator('[data-suggestion-reject]')).toHaveCount(0)
+    },
+  },
+}
+
+const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'status_proposal', 'skill_proposal', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
+
+test('one of each kind: the first button of the home opens the exact place, the thing is done there, and coming back the line is gone, until nothing waits', async ({ browser, specsTeam }) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await setNewScreens(team, true)
+  const { project, url, o, page } = await shopOf(team, 'EACH')
+  const real = await savedBasket(team, project.id)
+  await makeWaits(o, [['oneOfEach', { specId: real.spec.id, requirements: real.requirements, design: real.design }]])
+  await suggestHourly(team, real.design)
+  const { items } = await clientOf(team).call('specs.specs.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })
+  const pay = items.find((s) => s.title === 'Pay by card')!
+  const asked = await clientOf(team).call('specs.specs.get', { params: { orgId: team.orgId, specId: pay.id } })
+  await seedDocuments(team, [{ document: asked.documents.find((d) => d.kind === 'requirements')!.id, markdown: '# Requirements Document\n\n## Requirements\n\n### Requirement 1: Pay\n\n#### Acceptance Criteria\n\n1. THE SYSTEM SHALL take a card\n' }])
+
+  await openShown(page, team, url, read(page, IN_ORDER.length))
+  await mark(page)
+  for (const [at, kind] of IN_ORDER.entries()) {
+    await test.step(kind, async () => {
+      await expect.poll(() => kinds(page), soon).toEqual(IN_ORDER.slice(at, at + 5))
+      await rows(page).first().locator('[data-wait-go]').click()
+      await expect(PLACES[kind].opens(page).first()).toBeInViewport({ timeout: 20_000 })
+      await PLACES[kind].does(page)
+      if (kind === 'difference') {
+        const { items: open } = await clientOf(team, page).call('specs.differences.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })
+        await clientOf(team, page).call('specs.differences.decide', { params: { orgId: team.orgId, projectId: project.id, number: open[0]!.number }, body: { answer: 'code_wrong', reason: 'We promised 90 days.' } })
+      }
+      await page.goBack()
+      await expect(read(page, IN_ORDER.length - at - 1)).toBeVisible(soon)
+      await expect(row(page, kind)).toHaveCount(0)
+      await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
+    })
+  }
+  await expect(card(page).locator('[data-waits-none]')).toContainText(w('none'))
+  await expect(card(page).locator('[data-waits-last]')).toHaveCount(2)
+  await expect(card(page).locator('[data-waits-walk]')).toHaveCount(0)
+  expect(await isSamePage(page), 'no reload').toBe(true)
+})
+
+test('in real documents the open comment, the passage that differs, the suggestion and the approval stand in view with one press; two of them in the same document', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await setNewScreens(team, true)
+  const { project, url, page } = await shopOf(team, 'TEXT')
+  const { spec, requirements, design } = await savedBasket(team, project.id)
+  const at = { orgId: team.orgId, documentId: requirements }
+  const quote = (exact: string) => ({ type: 'quote' as const, quote: { exact, prefix: '', suffix: '' } })
+  const ask = `@[Eddie Editor](user:${userIdOf(team, EDITOR)})`
+  await clientOf(team).call('specs.comments.createThread', { params: at, body: { anchor: quote('basket number 22 is opened'), body: `Which one is number 22, ${ask}?`, kind: 'unclear' } })
+  await clientOf(team).call('specs.comments.createThread', { params: at, body: { anchor: quote('basket number 3 is opened'), body: `And number 3, ${ask}?` } })
+  await suggestHourly(team, design)
+  await clientOf(team).call('specs.approvals.updatePolicy', { params: { orgId: team.orgId, specId: spec.id }, body: { approvers: [userIdOf(team, EDITOR)] } })
+  await clientOf(team).call('specs.phases.requestReview', { params: { orgId: team.orgId, specId: spec.id, phase: 'requirements' }, body: { userIds: [userIdOf(team, EDITOR)] } })
+  const text = page.locator('[data-spec-editor-content]')
+  const press = async (kind: ProjectWaitKind, words: string) => {
+    await openShown(page, team, url, read(page))
+    await row(page, kind).filter({ hasText: words }).locator('[data-wait-go]').click()
+  }
+
+  await openShown(page, team, url, read(page, 4))
+  await expect(row(page, 'comment')).toHaveCount(2)
+  // what is wrong with a passage has the chip that it has in its text
+  await expect(row(page, 'comment').first()).toContainText(en('specs.pieces.kind.unclear'))
+  await expect(row(page, 'comment').first().locator('[data-wait-go]')).toHaveAccessibleName(w('of', { action: w('action.answer'), name: await row(page, 'comment').first().locator('[data-wait-title]').innerText() }))
+  await expect(rows(page).first()).toContainText('Olivia Owner')
+
+  const view = page.locator('[data-comment-thread-view]')
+  for (const [words, passage] of [['Which one is number 22', 'basket number 22 is opened'], ['And number 3', 'basket number 3 is opened']] as const) {
+    await press('comment', words)
+    await expect(view.getByText(words)).toBeInViewport({ timeout: 20_000 })
+    await expect(text.getByText(passage).first()).toBeInViewport(soon)
+  }
+
+  await press('suggestion', 'Saved basket')
+  await expect(page.locator('[data-suggestion-id]').first()).toBeInViewport({ timeout: 20_000 })
+  await expect(text.getByText('The job runs every').first()).toBeInViewport(soon)
+
+  await press('approval', 'Saved basket')
+  await expect(page.locator('[data-workflow-phase="requirements"] [data-step-action="approve"]')).toBeInViewport({ timeout: 20_000 })
+
+  await test.step('a difference with the code: the mark is open at its passage', async () => {
+    const shop = await basketShop(team, fakeGithub, { [EDITOR]: 'editor' })
+    await found(shop, [basketDifference(shop)])
+    await expect.poll(async () => (await marksOn(shop, shop.requirements)).length, soon).toBe(1)
+    const responsible = (await clientOf(team).call('specs.differences.get', { params: { orgId: team.orgId, projectId: shop.project.id, number: 1 } })).responsible
+    const who = responsible?.userId === userIdOf(team, EDITOR) ? page : team.owner.page
+    await openShown(who, team, home(team, shop.project.key), read(who))
+    await expect(row(who, 'difference')).toContainText(w('chip.codeDiffers'))
+    await row(who, 'difference').locator('[data-wait-go]').click()
+    await expect(who.locator('[data-comment-thread-view] [data-difference-state="open"]')).toBeInViewport({ timeout: 20_000 })
+    await expect(who.locator('[data-comment-thread-view] [data-open-difference="1"]')).toBeVisible()
+    await expect(who.locator('[data-spec-editor-content]').getByText(REQUIREMENT)).toBeInViewport(soon)
+  })
+})
+
+/** The home is told of changes at once, so its answer is held back while somebody else is faster. */
+async function holdHome(page: Page, projectId: string): Promise<() => Promise<void>> {
+  const answer = new RegExp(`/api/v1/orgs/[^/]+/spec-projects/${projectId}/(home|waits)(\\?|$)`)
+  let open = () => {}
+  const isOpen = new Promise<void>((done) => (open = done))
+  await page.route(answer, async (route) => {
+    await isOpen
+    await route.continue().catch(() => {})
+  })
+  return async () => {
+    open()
+    await page.unroute(answer)
+  }
+}
+
+test('somebody was faster a second ago: the button opens the place, and a line says who did it; a thing that is still there says nothing', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await setNewScreens(team, true)
+  const { project, url, o, page } = await shopOf(team, 'FAST')
+  const { requirements, design } = await savedBasket(team, project.id)
+  const [, item] = await makeWaits(o, [['aSuggestion', design], ['aBlockedItem', { title: 'Send the receipt' }], ['aComment', requirements, { body: 'How long does the basket stay?' }]])
+  const toast = page.locator('[data-sonner-toast]')
+
+  await openShown(page, team, url, read(page, 3))
+  const letGo = await holdHome(page, project.id)
+  const { items } = await clientOf(team).call('specs.workItems.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })
+  const blocked = items.find((i) => i.id === item)!
+  await clientOf(team).call('specs.workItems.update', { params: { orgId: team.orgId, key: blocked.key }, body: { version: blocked.version, status: 'done' } })
+  await row(page, 'blocked_item').locator('[data-wait-go]').click()
+  await expect(page.locator('[data-item-field="status"]')).toHaveValue('done', { timeout: 20_000 })
+  await expect(toast).toContainText('Olivia Owner')
+  await expect(toast).toHaveCount(1)
+  await letGo()
+  await page.goBack()
+  await expect(read(page, 2)).toBeVisible(soon)
+  await expect(toast).toHaveCount(0, { timeout: 20_000 })
+
+  // this one still waits
+  await row(page, 'suggestion').locator('[data-wait-go]').click()
+  await expect(page.locator('[data-suggestion-id]').first()).toBeVisible({ timeout: 20_000 })
+  await holds(() => toast.count(), 0, 1_000, 'the lines that say who was faster')
+})
+
+test('Not today: the line goes, in a second tab too, and comes back with Undo, from the page of what was put off, and never twice', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await setNewScreens(team, true)
+  const { url, project, o, page } = await shopOf(team, 'LATER')
+  const { requirements } = await savedBasket(team, project.id)
+  await makeWaits(o, [['aBlockedItem', { title: 'Send the receipt' }], ['aBlockedItem', { title: 'Print the label' }], ['aComment', requirements, {}]])
+  const put = (within: Page, title: string) => rows(within).filter({ hasText: title }).locator('[data-wait-put]')
+  await openShown(page, team, url, read(page, 3))
+  const second = await page.context().newPage()
+  await openShown(second, team, url, read(second, 3))
+
+  let asked = 0
+  page.on('request', (request) => {
+    if (request.method() === 'PUT' && request.url().includes('/put-off')) asked++
+  })
+  await put(page, 'Send the receipt').dblclick()
+  await expect(read(page, 2)).toBeVisible()
+  await expect(page.locator('[data-waits-said]')).toContainText('Send the receipt')
+  await expect(page.locator('[data-waits-put-off]')).toHaveText(w('putOff_one', { count: 1 }))
+  expect(asked, 'two presses ask once').toBe(1)
+  await reloadShown(second, team, read(second, 2))
+  await expect(put(second, 'Send the receipt')).toHaveCount(0)
+
+  await page.locator('[data-waits-undo]').click()
+  await expect(read(page, 3)).toBeVisible()
+  await expect(page.locator('[data-waits-said] p')).toHaveCount(0)
+  await expect(page.locator('[data-waits-put-off]')).toHaveCount(0)
+
+  // put off again, and brought back where all of them stand
+  await put(page, 'Print the label').press('Enter')
+  await expect(read(page, 2)).toBeVisible()
+  // the keyboard goes on at the line that took its place
+  await expect(rows(page).nth(1).locator('[data-wait-put]')).toBeFocused()
+  await page.locator('[data-waits-put-off]').click()
+  await expect(page.locator('[data-waits-page]')).toBeVisible()
+  await expect(rows(page)).toHaveCount(1)
+  await expect(page.locator('[data-waits-only="put_off"]')).toHaveAttribute('aria-current', 'page')
+  await rows(page).locator('[data-wait-put="back"]').click()
+  await expect(rows(page)).toHaveCount(0)
+  await expect(page.locator('[data-waits-none]')).toHaveText(w('nonePutOff'))
+  await page.goBack()
+  await expect(read(page, 3)).toBeVisible(soon)
+
+  // everything put off: it says so, and not that nothing waits
+  for (const left of [2, 1, 0]) {
+    await rows(page).first().locator('[data-wait-put]').click()
+    await expect(read(page, left)).toBeVisible()
+  }
+  await expect(page.locator('[data-waits-none]')).toContainText(w('noneToday'))
+  await second.close()
+})
+
+test('0, 1, 5, 6 and 300 lines, one kind of them, two for the same document, and an address that asks for a kind that is none', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await setNewScreens(team, true)
+  const { project, url, o, page } = await shopOf(team, 'MANY')
+  const { requirements } = await savedBasket(team, project.id)
+  await openShown(page, team, url, read(page, 0))
+  await expect(page.locator('[data-waits-none]')).toContainText(w('none'))
+  await expect(page.locator('[data-waits-all], [data-waits-walk], [data-waits-missing]')).toHaveCount(0)
+
+  const items = (count: number) => Array.from({ length: count }, (_, i): MakeWait => ['aBlockedItem', { title: `Send receipt ${i + 1}` }])
+  await makeWaits(o, [['aComment', requirements, {}]])
+  await reloadShown(page, team, read(page, 1))
+  await expect(page.locator('[data-waits-walk="1"]')).toHaveText(w('walk.one'))
+  await expect(page.locator('[data-waits-all]')).toHaveCount(0)
+
+  // a second one for the same document
+  await makeWaits(o, [['aComment', requirements, { body: 'And who may empty it?' }], ...items(3)])
+  await reloadShown(page, team, read(page, 5))
+  await expect(rows(page)).toHaveCount(5)
+  await expect(row(page, 'comment')).toHaveCount(2)
+  await expect(page.locator('[data-waits-walk="5"]')).toHaveText(w('walk.five'))
+  await expect(page.locator('[data-waits-all]')).toHaveCount(0)
+
+  await makeWaits(o, [['aBlockedItem', { title: 'Send receipt 4' }]])
+  await reloadShown(page, team, read(page, 6))
+  await expect(rows(page)).toHaveCount(5)
+  await expect(page.locator('[data-waits-all]')).toHaveText(w('showAll', { n: 6 }))
+  await page.locator('[data-waits-all]').click()
+  await expect(page.locator('[data-waits-page]')).toBeVisible()
+  await expect(rows(page)).toHaveCount(6)
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+
+  await makeWaits(o, items(294))
+  await reloadShown(page, team, rows(page).first())
+  await expect(page.locator('[data-waits-only="all"] [data-waits-count]')).toHaveAttribute('data-waits-count', '300')
+  await expect(rows(page)).toHaveCount(50)
+  for (let shown = 100; shown <= 300; shown += 50) {
+    await page.locator('[data-waits-more]').click()
+    await expect(rows(page)).toHaveCount(shown)
+  }
+  await expect(page.locator('[data-waits-more]')).toHaveCount(0)
+  const ids = await rows(page).evaluateAll((all) => all.map((li) => (li as HTMLElement).dataset.wait))
+  expect(new Set(ids).size, 'none twice').toBe(300)
+
+  await page.locator('[data-waits-only="comment"]').click()
+  await expect(rows(page)).toHaveCount(2)
+  await expect(page).toHaveURL(/\?kind=comment$/)
+  await reloadShown(page, team, rows(page).first())
+  await expect(rows(page)).toHaveCount(2)
+  await openShown(page, team, `${url}/waits?kind=everything%3Cb%3E`, rows(page).first())
+  await expect(page.locator('[data-waits-only="all"]')).toHaveAttribute('aria-current', 'page')
+  await openShown(page, team, url, read(page, 300))
+  await expect(rows(page)).toHaveCount(5)
+  await expect(page.locator('[data-waits-all]')).toHaveText(w('showAll', { n: 300 }))
+})
+
+test('a part that could not be read is named, and the rest is there; nothing comes at all; three seconds for each answer; a press that fails', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await setNewScreens(team, true)
+  const { project, url, o, page } = await shopOf(team, 'DOWN')
+  await makeWaits(o, [['aBlockedItem', { title: 'Send the receipt' }], ['aBlockedItem', { title: 'Print the label' }]])
+  const homeAnswer = `**/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/home**`
+  const down = { status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'down', requestId: randomUUID() } }) }
+  team.people[EDITOR]!.consoleGuard.allow(/status of 500/)
+
+  let isBroken = true
+  await page.route(homeAnswer, async (route) => {
+    const response = await route.fetch()
+    const body = (await response.json()) as { waits: { missing: string[] } }
+    if (isBroken) body.waits.missing = ['difference', 'suggestion']
+    await route.fulfill({ response, json: body })
+  })
+  await openShown(page, team, url, read(page, 2))
+  const missing = page.locator('[data-waits-missing]')
+  await expect(missing).toContainText(w('kind.difference'))
+  await expect(missing).toContainText(w('kind.suggestion'))
+  await expect(rows(page)).toHaveCount(2)
+  isBroken = false
+  await missing.getByRole('button', { name: w('tryAgain') }).click()
+  await expect(missing).toHaveCount(0)
+  await page.unroute(homeAnswer)
+
+  // three seconds: a waiting state with the heading, and then the lines
+  await page.route(homeAnswer, async (route) => {
+    await new Promise((done) => setTimeout(done, 3_000))
+    await route.continue()
+  })
+  await page.reload()
+  await expect(card(page)).toHaveAttribute('aria-busy', 'true')
+  await expect(card(page).getByRole('heading', { name: w('heading') })).toBeVisible()
+  await expect(card(page).locator('[data-waits-none]')).toHaveCount(0)
+  await expect(read(page, 2)).toBeVisible({ timeout: 15_000 })
+  await page.unroute(homeAnswer)
+
+  // Not today: slow, pressed twice, asked once; then one that fails says so and keeps the line
+  const putOff = '**/put-off'
+  let asked = 0
+  await page.route(putOff, async (route) => {
+    asked++
+    await new Promise((done) => setTimeout(done, 3_000))
+    await route.continue()
+  })
+  const line = rows(page).filter({ hasText: 'Send the receipt' })
+  await line.locator('[data-wait-put]').dblclick()
+  await expect(line.locator('[data-wait-put]')).toBeDisabled()
+  await expect(line.locator('[data-wait-put]')).toHaveText(w('putting'))
+  await expect(read(page, 1)).toBeVisible(soon)
+  expect(asked).toBe(1)
+  await page.unroute(putOff)
+  await page.route(putOff, (route) => route.fulfill(down))
+  await rows(page).first().locator('[data-wait-put]').click()
+  await expect(page.locator('.web-request-error')).toBeVisible()
+  await expect(rows(page)).toHaveCount(1)
+  await expect(rows(page).locator('[data-wait-put]')).toBeEnabled()
+  await page.unroute(putOff)
+
+  // the page of the whole list
+  const list = `**/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/waits**`
+  await page.route(list, (route) => route.fulfill(down))
+  await openShown(page, team, `${url}/waits`, page.locator('[data-waits-page] [data-specs-problem]'))
+  await page.unroute(list)
+  await page.locator('[data-waits-page] [data-specs-problem]').getByRole('button').click()
+  await expect(rows(page)).toHaveCount(1)
+})
+
+test('a Viewer sees what a Viewer may do, a deputy what waits for the person they stand in for, another organisation nothing, and without the new screens the blocks are as before', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  await setNewScreens(team, true)
+  const { project, url, o, page } = await shopOf(team, 'ROLE')
+  await addProjectMember(team, project.id, MIA, 'editor')
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  const real = await savedBasket(team, project.id)
+  await makeWaits(o, [['anApproval', { title: 'Pay by card' }], ['aSuggestion', real.design], ['aBlockedItem', {}]])
+  await makeWaits({ ...o, person: userIdOf(team, VIEWER) }, [['aComment', real.requirements, { body: 'Victor, is this right?' }], ['anApproval', { title: 'Pay later' }]])
+  await openShown(page, team, url, read(page, 3))
+
+  const viewer = team.people[VIEWER]!.page
+  await openShown(viewer, team, url, read(viewer))
+  await expect(rows(viewer)).toHaveCount(1)
+  await expect(row(viewer, 'comment')).toContainText('Victor, is this right?')
+  await expect(viewer.locator('main')).not.toContainText('Pay by card')
+
+  const mia = team.people[MIA]!.page
+  await openShown(mia, team, url, read(mia))
+  await expect(row(mia, 'approval')).toHaveCount(0)
+  const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+  await clientOf(team, team.people[EDITOR]).call('specs.deputies.set', { params: { orgId: team.orgId }, body: { deputyUserId: userIdOf(team, MIA), from: day(0), until: day(6), timeZone: 'UTC', projectIds: null } }, { idempotencyKey: randomUUID() })
+  await reloadShown(mia, team, row(mia, 'approval'))
+  await expect(row(mia, 'approval')).toContainText('Pay by card')
+
+  const outside = await signedInRequestContext(OUTSIDE)
+  for (const path of ['waits', 'home', `waits/blocked_item/${randomUUID()}`]) {
+    const answer = await outside.request.get(`/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/${path}`)
+    expect([path, answer.status()]).toEqual([path, 404])
+    expect(await answer.text()).not.toContain('Web shop')
+  }
+  await outside.request.dispose()
+
+  await setNewScreens(team, false)
+  await openShown(page, team, url, page.locator('[data-attention="approvals"]'))
+  await expect(card(page)).toHaveCount(0)
+  team.people[EDITOR]!.consoleGuard.allow(/status of 404/)
+  await openShown(page, team, `${url}/waits`, page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') }))
+})
+
+/** What is cut or stands outside the box, and what is too small for a thumb. */
+const wrongIn = (root: Locator, isPhone: boolean) =>
+  root.evaluate((element, thumb) => {
+    const wrong: string[] = []
+    if (document.documentElement.scrollWidth > window.innerWidth) wrong.push('the page scrolls sideways')
+    const box = element.getBoundingClientRect()
+    for (const part of element.querySelectorAll<HTMLElement>('a, button, span, h2, p')) {
+      const p = part.getBoundingClientRect()
+      if (p.width === 0 || getComputedStyle(part).position === 'absolute') continue
+      const words = (part.textContent ?? '').slice(0, 40)
+      if (p.left < box.left - 1 || p.right > box.right + 1) wrong.push(`"${words}" stands outside`)
+      if (thumb && part.matches('a[data-wait-go], button, a[data-waits-all], a[data-waits-put-off]') && p.height < 44) wrong.push(`"${words}" is ${Math.round(p.height)} high`)
+    }
+    // no two parts of a line lie over each other
+    for (const line of element.querySelectorAll('[data-wait]')) {
+      const parts = [...line.children].map((c) => c.getBoundingClientRect())
+      parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => a.right > b.left + 1 && b.right > a.left + 1 && a.bottom > b.top + 1 && b.bottom > a.top + 1 && wrong.push('two parts of a line overlap')))
+    }
+    return wrong
+  }, isPhone)
+
+test('from 320 to 1440 pixels and with zoom, light and dark, long names, by keyboard; the agent gets the question, and nothing is sent until the person sends it', async ({ browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
+  await setNewScreens(team, true)
+  const { project, url, o, page } = await shopOf(team, 'SIZE')
+  const real = await savedBasket(team, project.id, 'Basket')
+  const long = 'Rechnungszustellungsbestätigungsschreiben'
+  await makeWaits(o, [
+    ['oneOfEach', { specId: real.spec.id, requirements: real.requirements, design: real.design }],
+    ['aBlockedItem', { title: `${long}${long}${long}`, reason: `${long} ${long} أهلا بالعالم`, dueOn: '2026-01-05', priority: 'urgent' }],
+  ])
+  await suggestHourly(team, real.design)
+  for (const [width, height] of [[1440, 900], [1280, 800], [720, 450], [640, 400], [390, 844], [320, 700]] as const) {
+    await page.setViewportSize({ width, height })
+    await openShown(page, team, url, read(page, 15))
+    expect(await wrongIn(card(page), width < 640), `the home at ${width} pixels`).toEqual([])
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      await expectNoSeriousViolations(page, { include: 'section[data-waits]' })
+    }
+    await openShown(page, team, `${url}/waits`, rows(page).nth(14))
+    expect(await wrongIn(page.locator('[data-waits-page]'), false), `the list at ${width} pixels`).toEqual([])
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      await expectNoSeriousViolations(page, { include: '[data-waits-page]' })
+    }
+    await page.emulateMedia({ colorScheme: 'light' })
+  }
+  expect(new Set(await kinds(page)), 'every kind is on it').toEqual(new Set(PROJECT_WAIT_KINDS))
+
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openShown(page, team, url, read(page, 15))
+  // by keyboard: the two buttons of each line, in their order
+  await rows(page).first().locator('[data-wait-put]').focus()
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press('Tab')
+    await expect(rows(page).nth(i).locator('[data-wait-go]')).toBeFocused()
+    await page.keyboard.press('Tab')
+    if (i < 4) await expect(rows(page).nth(i + 1).locator('[data-wait-put]')).toBeFocused()
+  }
+  const walk = page.locator('[data-waits-walk="5"]')
+  await expect(walk).toBeFocused()
+  const chats = async () => (await clientOf(team, page).call('specs.agentChats.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })).items
+  await page.keyboard.press('Enter')
+  const box = page.locator('[data-agent-drawer] [data-chat-question]')
+  await expect(box).toHaveValue(w('walk.prompt_other', { count: 5 }))
+  await expect(box).toBeFocused()
+  await holds(async () => (await chats()).length, 0, 1_000, 'the chats with the agent')
+  await page.keyboard.press('Control+Enter')
+  await expect.poll(async () => (await chats()).length, soon).toBe(1)
+  await expect(page.locator('[data-agent-drawer]')).toContainText(w('walk.prompt_other', { count: 5 }))
+  // the list is there beside it, as it was: the agent decides nothing
+  await expect(read(page, 15)).toBeVisible()
+})

@@ -3,7 +3,7 @@ import { createPublicKey, verify, type JsonWebKey } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { madeUpCertificate, signedInWith } from '../../../../apps/platform-api/test/fakes/certificate.ts'
 import { cardProblem, DEV_ENTRA, DEV_TEAMS_BOT, entraId, PEOPLE, startFakeApps, teamsUser, type FakeApps } from '../../fake-apps.ts'
-import { ask, bearer, form, LONG_TEXT, startApp, until, type Got, type Seen, type TestApp } from './help.ts'
+import { ask, bearer, form, LONG_TEXT, notRefused, startApp, until, type Got, type Seen, type TestApp, type Wrong } from './help.ts'
 
 const { bot, tenantId, connections } = DEV_ENTRA
 let apps: FakeApps
@@ -264,6 +264,7 @@ describe('what the bot writes', () => {
     expect(named('Refunds').messages.at(-1)).toMatchObject({ only: 'mia', text: 'only for you' })
     expect(await refused(call('POST', path, { type: 'message', text: 'x' }))).toEqual([400, 'Bad Argument'])
     expect(await refused(call('POST', path, { type: 'message', text: 'x', recipient: { id: teamsUser(person('victor')) } }))).toEqual([400, 'Bad Argument'])
+    expect((await call('POST', path, { type: 'message', text: 'x' })).text).toContain('recipient of a targeted message is missing')
     expect(await refused(call('PUT', `/conversations/${encodeURIComponent(id)}/activities/${sent.body.id}?isTargetedActivity=true`, { type: 'message', text: 'x', recipient: { id: teamsUser(person('mia')) } }))).toEqual([400, 'Bad Argument'])
     await expect(apps.do('teams', 'react', { person: 'mia', id: sent.body.id })).resolves.toMatchObject({ sent: true })
     await apps.forward(25 * 3_600_000)
@@ -490,5 +491,72 @@ describe('a sign-in without a second password', () => {
     await apps.do('teams', 'bot', { sign_in_without_password: false })
     expect(await client(signIn())).toContain('does not allow')
     expect(await refused(send(named('Finance/General').id, signIn()))).toEqual([400, 'Bad Argument'])
+  })
+})
+
+describe('what is wrong in a call', () => {
+  const GROWS = 'application/vnd.microsoft.teams'
+  const at = (id: string) => `/conversations/${encodeURIComponent(id)}`
+
+  it('is named for a message', async () => {
+    await apps.do('teams', 'bot', { supports_files: true })
+    await say({ text: 'x' })
+    const { id } = named('personal', 'mia')
+    const channel = named('Finance/General').id
+    const mine = (await send(id, { text: 'mine' })).body.id
+    const row = (what: string, body: Record<string, unknown>, says: string): Wrong => [what, () => send(id, { text: 'x', ...body }), 400, says]
+    const file = (what: string, kind: string, attachment: Record<string, unknown>, says: string) => row(what, { attachments: [{ contentType: `${GROWS}.${kind}`, ...attachment }] }, says)
+    apps.limits(false)
+    expect(await notRefused([
+      ['a thread that is not there', () => send(`${channel};messageid=1`, { text: 'x' }), 404, 'ConversationNotFound'],
+      ['a thread in a chat', () => send(`${id};messageid=${mine}`, { text: 'x' }), 404, 'ConversationNotFound'],
+      ['an answer to nothing', () => call('POST', `${at(id)}/activities/1`, { type: 'message', text: 'x' }), 404, 'ActivityNotFoundInConversation'],
+      row('a sign-in without a connection', { attachments: [{ contentType: 'application/vnd.microsoft.card.oauth', content: {} }] }, 'has a connectionName'),
+      file('a file without its size', 'card.file.consent', { name: 'a.txt', content: {} }, 'a content with sizeInBytes'),
+      file('a file without its address', 'card.file.info', { name: 'a.txt', content: { uniqueId: 'x' } }, 'has a contentUrl'),
+      row('a mention of nobody', { entities: [{ type: 'mention', text: 'x' }] }, 'mentioned with an id'),
+      ['a message to one person, in a chat of two', () => call('POST', `${at(id)}/activities?isTargetedActivity=true`, { type: 'message', text: 'x', recipient: { id: teamsUser(person('mia')) } }), 400, 'goes to a group chat or a channel'],
+      ['a message that becomes a sign of typing', () => call('PUT', `${at(id)}/activities/${mine}`, { type: 'typing' }), 400, 'A message is replaced by a message'],
+      ['an address of another company', () => ask(`${apps.at('smba.trafficmanager.net')}/emea/${DEV_ENTRA.otherTenantId}/v3${at(id)}/members`, 'GET', undefined, bearer(access)), 404, 'does not begin with the serviceUrl'],
+      ['members in pages of nothing', () => call('GET', `${at(id)}/pagedmembers?pageSize=0`), 400, 'pageSize is a whole number'],
+      ['members from a place that is none', () => call('GET', `${at(id)}/pagedmembers?continuationToken=x`), 400, 'Invalid continuation token'],
+      ['an address that is not there', () => call('GET', '/nothing'), 404, 'There is no GET'],
+      ['a team that is not there', () => call('GET', '/teams/19%3Anone%40thread.tacv2'), 404, 'Team not found'],
+      ['a team without the app', () => call('GET', `/teams/${encodeURIComponent(named('Everybody/General').id)}`), 403, 'BotNotInConversationRoster'],
+      ['a picture that is not there', () => call('GET', '/attachments/none'), 404, 'The attachment was not found'],
+    ])).toEqual([])
+    expect(named('personal', 'mia').messages.at(-1)).toMatchObject({ id: mine, text: 'mine' })
+  })
+
+  it('is named for text that grows', async () => {
+    await say({ text: 'x' })
+    await say({ in: 'Refunds', text: 'x' })
+    const [{ id }, group] = [named('personal', 'mia'), named('Refunds')]
+    const grow = (conversation: string, body: Record<string, unknown>, info: Record<string, unknown>) => send(conversation, { type: 'typing', text: 'One', entities: [{ type: 'streaminfo', ...info }], ...body })
+    const row = (what: string, body: Record<string, unknown>, info: Record<string, unknown>, says: string, status = 400, to = id): Wrong => [what, () => grow(to, body, info), status, says]
+    apps.limits(false)
+    const streamId = (await grow(id, {}, { streamType: 'streaming', streamSequence: 1 })).body.id
+    const next = { streamId, streamType: 'streaming' }
+    expect(await notRefused([
+      row('a kind that is not there', {}, { streamType: 'slow', streamSequence: 1 }, 'streamType is'),
+      row('a message in the middle', { type: 'message' }, { streamType: 'streaming', streamSequence: 1 }, 'Only the final activity'),
+      row('in a group, to no message', {}, { streamType: 'streaming', streamSequence: 1 }, 'replyToId is required', 400, group.id),
+      row('the end of nothing', { type: 'message' }, { streamType: 'final' }, 'streamId is required'),
+      row('an end with another text', { type: 'message', text: 'Two' }, { streamId, streamType: 'final' }, 'should contain the previously streamed content', 403),
+      row('a step without its number', {}, next, 'streamSequence is a whole number'),
+      row('more than 100 kB', { text: `One${'x'.repeat(52_000)}` }, { ...next, streamSequence: 2 }, 'Message size too large', 403),
+    ])).toEqual([])
+  })
+
+  it('is named for a new conversation', async () => {
+    await say({ text: 'x' })
+    const row = (what: string, body: Record<string, unknown>, says: string, status = 400): Wrong => [what, () => call('POST', '/conversations', { bot: { id: DEV_TEAMS_BOT.id }, ...body }), status, says]
+    const channel = (id: string, more = {}) => ({ isGroup: true, channelData: { channel: { id } }, activity: { type: 'message', text: 'x' }, ...more })
+    expect(await notRefused([
+      row('in a channel that is not there', channel('19:none@thread.tacv2'), 'ConversationNotFound', 404),
+      row('in a team without the app', channel(named('Everybody/General').id), 'BotNotInConversationRoster', 403),
+      row('without a first message', channel(named('Finance/General').id, { activity: undefined }), 'begins with an activity'),
+      row('without the company', { members: [{ id: entraId(person('mia')) }] }, 'the tenant is missing'),
+    ])).toEqual([])
   })
 })

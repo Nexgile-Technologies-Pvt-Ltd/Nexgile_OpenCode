@@ -66,8 +66,10 @@ const shown = async (id: string, orgId = A, who: Person = c.members.A.viewer) =>
 const refusal = (sent: { status: number; body: any }) => [sent.status, sent.body?.error?.code, sent.body?.error?.details?.reason ?? null]
 
 const FILES = [{ path: 'agents/reader.yaml', content: 'id: reader\ntitle: Reader 🧾\n' }]
+/** What people write on the picture, which no Runtime gets. */
+const NOTE = { path: 'notes/who-pays.yaml', content: 'id: who-pays\ntext: Who pays?\nat: { workflow: refund, x: 10, y: 10 }\nby: Olivia Owner\non: 2026-12-28\n' }
 async function project(orgId = A, who: Person = c.members.A.editor): Promise<string> {
-  const res = await w.call(who, 'POST', `/api/v1/orgs/${orgId}/studio/projects`, { title: 'Refunds', files: FILES })
+  const res = await w.call(who, 'POST', `/api/v1/orgs/${orgId}/studio/projects`, { title: 'Refunds', files: [...FILES, NOTE] })
   expect(res.status).toBe(201)
   return res.body.id
 }
@@ -677,7 +679,7 @@ describe('the list of releases', () => {
   beforeAll(() => {
     const log = createCapturingLogger({ env: 'test', version: 'test' })
     link = new StudioLinkService({
-      db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, logger: log.logger, now: () => w.clock.now, keepers: {}, enabled: () => true, releases: list,
+      db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: log.logger, now: () => w.clock.now, keepers: {}, enabled: () => true, releases: list,
       encryptForOrg: (tx, ctx, plain) => w.deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => w.deps.keys.decryptForOrg(tx, ctx, value),
     })
     app = w.app({ deps: { studioLink: link } })
@@ -776,7 +778,7 @@ describe('organisations', () => {
     const flags = new FlagService({ env: 'test', source: switches, logger: log.logger })
     await flags.start()
     const link = new StudioLinkService({
-      db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, logger: log.logger, now: () => w.clock.now, keepers: {}, enabled: (orgId) => flags.isEnabled('studio.enabled', { orgId }),
+      db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: log.logger, now: () => w.clock.now, keepers: {}, enabled: (orgId) => flags.isEnabled('studio.enabled', { orgId }),
       encryptForOrg: (tx, ctx, plain) => w.deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => w.deps.keys.decryptForOrg(tx, ctx, value),
     })
     try {
@@ -820,7 +822,7 @@ test('a Runtime that nobody brought up to date: what the first programs sent is 
 test('a question with nothing new stays open, and ends when the process stops', async () => {
   const log = createCapturingLogger({ env: 'test', version: 'test' })
   const link = new StudioLinkService({
-    db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, logger: log.logger, now: () => w.clock.now, keepers: {}, enabled: () => true,
+    db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: log.logger, now: () => w.clock.now, keepers: {}, enabled: () => true,
     encryptForOrg: (tx, ctx, plain) => w.deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => w.deps.keys.decryptForOrg(tx, ctx, value),
   })
   const program = (await connected()).at(w.app({ deps: { studioLink: link } }))
@@ -845,12 +847,12 @@ test('one Runtime that asks without end is told to wait; the others are not', as
 test('the routes are those of the messages, with their sizes', () => {
   const link = Object.values(STUDIO_LINK_ROUTES)
   expect(link.map((route) => `${route.method} ${route.path}`).sort()).toEqual([
-    'GET /api/v1/studio-link/orders/:orderId/package', 'GET /api/v1/studio-link/releases/:digest', 'POST /api/v1/studio-link/agents', 'POST /api/v1/studio-link/ask', 'POST /api/v1/studio-link/numbers', 'POST /api/v1/studio-link/orders/:orderId/answer', 'POST /api/v1/studio-link/orders/:orderId/progress', 'POST /api/v1/studio-link/pair',
+    'GET /api/v1/studio-link/orders/:orderId/files/:fileId', 'GET /api/v1/studio-link/orders/:orderId/package', 'GET /api/v1/studio-link/releases/:digest', 'POST /api/v1/studio-link/agents', 'POST /api/v1/studio-link/ask', 'POST /api/v1/studio-link/numbers', 'POST /api/v1/studio-link/orders/:orderId/answer', 'POST /api/v1/studio-link/orders/:orderId/progress', 'POST /api/v1/studio-link/pair',
   ])
   expect(STUDIO_LINK_ROUTES['studioLink.ask'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.askBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.agents'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.agentsBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.answer'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.resultBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.progress'].maxBodyBytes).toBeGreaterThan(TRY_LIMITS.progressBytes)
   // nobody can approve, stop, activate or read anything in a Runtime: this is all there is
-  expect(Object.keys(ROUTES).filter((id) => id.startsWith('studioLink.')).sort()).toEqual(['studioLink.agents', 'studioLink.answer', 'studioLink.ask', 'studioLink.numbers', 'studioLink.package', 'studioLink.pair', 'studioLink.progress', 'studioLink.release'])
+  expect(Object.keys(ROUTES).filter((id) => id.startsWith('studioLink.')).sort()).toEqual(['studioLink.agents', 'studioLink.answer', 'studioLink.ask', 'studioLink.file', 'studioLink.numbers', 'studioLink.package', 'studioLink.pair', 'studioLink.progress', 'studioLink.release'])
 })

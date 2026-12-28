@@ -19,7 +19,8 @@
  * RVW-3, on the skills' test set (`specs-projects/greenfield-findings`, whose "Basket merge" is the page of the target picture):
  * without an AI connection the drawer says what to do. The review leaves 2 that contradict, 3 that are missing and 2 unclear, each with its
  * kind, its other place and its change in fields and no label in the text; the document stays as it is. After one is called not a problem,
- * two people review at the same moment: nothing is added, and the agent hears the reason. A project's own old copy of the skill, which
+ * two people review at the same moment: nothing is added, and the agent hears the reason. RVW-4: when the words of a finding are others by
+ * then, **Write it again** asks the agent for this one, and its new change is taken with one press. A project's own old copy of the skill, which
  * writes labels, still gets kinds. What a model calls wrongly, or about a document that the person may not read, is refused and leaves nothing.
  * A clean document gets no comment.
  */
@@ -34,8 +35,8 @@ import { en } from '../support/session-checks.ts'
 import { documentAction, documentActions, expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { bar, cards } from './support/findings.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
-import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, setNewScreens, showThisPage, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -63,10 +64,18 @@ async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'base
   })
 }
 
+/** Closes the agent's drawer; on a page of the new screens (PGE-1) it is a tab beside **This page**, which has no such button. */
+async function closeDrawer(page: Page): Promise<void> {
+  const close = drawer(page).locator('[data-agent-drawer-close]')
+  if (await close.isVisible()) await close.click()
+  else await showThisPage(page)
+}
+
 /** Opens a page of the project and waits for its editor. */
 async function openAt(page: Page, path: string): Promise<void> {
   await page.goto(path)
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  await showThisPage(page)
   await expectDocumentAction(page, 'agent.chat')
 }
 
@@ -133,7 +142,7 @@ test('GRN-4.3: Review with agent beside Analyze requirements and on each documen
   await expect(drawer(editor).locator('[data-chat-skill="review-design"]')).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   expect(sends, 'nothing was sent').toBe(0)
-  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  await closeDrawer(editor)
 
   // each kind a review skill reviews has it, beside Analyze where Analyze is; a tasks document has neither
   for (const [path, skill, analyze] of [
@@ -148,7 +157,7 @@ test('GRN-4.3: Review with agent beside Analyze requirements and on each documen
     if (analyze) expect(here.indexOf('agent.review')).toBe(here.indexOf('agent.analyze') + 1)
     await runDocumentAction(editor, ACTION)
     await expect(drawer(editor).locator(`[data-chat-skill="${skill}"]`)).toBeVisible()
-    await drawer(editor).locator('[data-agent-drawer-close]').click()
+    await closeDrawer(editor)
   }
   await openAt(editor, at('/s/checkout/tasks'))
   expect(await documentActions(editor)).not.toContain('agent.review')
@@ -183,7 +192,7 @@ test('GRN-4.3: Review with agent beside Analyze requirements and on each documen
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
-  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  await closeDrawer(editor)
   await editor.setViewportSize({ width: 1280, height: 800 })
 
   // the project's copy of Review design deleted: the request alone, no skill chosen
@@ -255,7 +264,7 @@ test.describe('GRN-4.3: a review run from the toolbar, with runner containers', 
       [true, 'open'],
       [true, 'open'],
     ])
-    await drawer(commenter).locator('[data-agent-drawer-close]').click()
+    await closeDrawer(commenter)
 
     // the threads, on their passages, with the Agent badge; the Conflict's link opens the requirements
     await commenter.locator('[data-side-panel-tab="comments"]').click()
@@ -329,7 +338,7 @@ async function review(page: Page, says: string): Promise<void> {
   const answer = drawer(page).locator('[data-chat-message="agent"]').last()
   await expect(answer).toHaveAttribute('data-answer-status', 'done', { timeout: 420_000 })
   await expect(answer).toContainText(says)
-  await drawer(page).locator('[data-agent-drawer-close]').click()
+  await closeDrawer(page)
 }
 
 test.describe('RVW-3: the review writes kinds, other places and changes, with runner containers', () => {
@@ -340,13 +349,25 @@ test.describe('RVW-3: the review writes kinds, other places and changes, with ru
   ] as const
   const LEFT = 'I left 7 comments: 2 contradict, 3 missing, 2 unclear.'
   const REASON = 'Both numbers are shown, and the customer picks one.'
+  // RVW-4: the words that somebody wrote after the review, and the change that the agent offers for them then
+  const NOW = 'WHEN the baskets have become one THEN the shop SHALL keep the new basket on this telephone only.'
+  const SAVED = 'WHEN the baskets have become one THEN the shop SHALL save the new basket with the account of the customer.'
+  const AGAIN = 'I wrote the change again for the words of now.'
 
   test('the page of the picture gets 2 contradict, 3 missing and 2 unclear; after "Not a problem" a review of two people at once adds nothing', async ({ browser, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {
     test.setTimeout(900_000)
     let built: BuiltSkillProject | null = null
     const results: string[][] = []
+    const asked: string[] = []
     const model = await scriptedModel((body) => {
-      if (!built || !offeredToolName(body, /comment_on_document$/) || !lastUserText(body).includes(REQUEST)) return undefined
+      if (!built || !offeredToolName(body, /comment_on_document$/)) return undefined
+      if (lastUserText(body).includes('does not fit any more')) {
+        asked.push(lastUserText(body))
+        const [call] = commentsOnPlanted(built, 'basket-merge/requirements').slice(1)
+        const again = { ...call!, arguments: { ...call!.arguments, quote: { exact: NOW }, offer: { change: 'replace', text: SAVED, label: 'Save it with the account' } } }
+        return answersSoFar(body) === 0 ? { toolCalls: [offeredAs(body, again)] } : { content: AGAIN }
+      }
+      if (!lastUserText(body).includes(REQUEST)) return undefined
       const document = built.documentIds[built.fixture.documents.find((d) => d.spec?.slug === 'basket-merge')!.id]!
       const step = answersSoFar(body)
       if (step === 0) return { toolCalls: [{ name: 'list_document_comments', arguments: { document } }, { name: 'read_spec_document', arguments: { document } }].map((c) => offeredAs(body, c)) }
@@ -374,7 +395,7 @@ test.describe('RVW-3: the review writes kinds, other places and changes, with ru
     await runDocumentAction(editor, ACTION)
     await expect(drawer(editor)).toContainText(/AI connection/i)
     await expect(drawer(editor).locator('[data-chat-send]')).toHaveCount(0)
-    await drawer(editor).locator('[data-agent-drawer-close]').click()
+    await closeDrawer(editor)
     await shareConnection(team, model)
     await openAt(editor, path)
 
@@ -429,6 +450,32 @@ test.describe('RVW-3: the review writes kinds, other places and changes, with ru
     await expect(cards(commenter)).toHaveCount(0)
     await commenter.locator('[data-side-panel-tab="comments"]').click()
     await expect(cards(commenter)).toHaveCount(6)
+
+    // RVW-4: the words of one were changed since, so its change is not put there: the agent is asked for this one finding
+    const clash = written.find((t) => t.offer?.label === 'Save it with the account')!
+    const card = editor.locator(`[data-finding-card="${clash.id}"]`)
+    await expect(card.locator('[data-offer-main]')).toHaveText('Save it with the account')
+    await selectText(editor, 'on this device only')
+    await editor.keyboard.type('on this telephone only')
+    await card.locator('[data-offer-again]').click({ timeout: 30_000 })
+    await expect(box(editor)).toHaveValue(/does not fit any more[^]*on this device only[^]*on this telephone only/)
+    expect(asked, 'nothing is sent before the person sends it').toEqual([])
+    await untilStored(team, documentId, (markdown) => markdown.includes('on this telephone only'), 'the other words')
+    await drawer(editor).locator('[data-chat-send]').click()
+    const answer = drawer(editor).locator('[data-chat-message="agent"]').last()
+    await expect(answer).toContainText(AGAIN, { timeout: 420_000 })
+    await closeDrawer(editor)
+    // the same finding has the new change: taken and accepted it is in the text, from the agent and by this person
+    await card.locator('[data-offer-main]').click({ timeout: 15_000 })
+    await card.locator('[data-offer-accept]').click()
+    await expect(card).toHaveCount(0)
+    const markdown = await untilStored(team, documentId, (text) => text.includes(SAVED), 'the change that was written again')
+    expect(markdown).not.toContain('on this telephone only')
+    const { items } = await clientOf(team).call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'all' } })
+    expect(items.map((one) => [one.source, one.authorUserId, one.status, one.answersThreadId, one.afterText])).toEqual([['agent', team.people[EDITOR]!.userId, 'accepted', clash.id, SAVED]])
+    const settled = (await threads()).find((t) => t.id === clash.id)!
+    expect([settled.status, settled.resolvedBy, settled.comments.some((one) => one.body.includes('written again'))]).toEqual(['resolved', team.people[EDITOR]!.userId, true])
+    expect((await threads()).length, 'the agent added no other finding').toBe(7)
   })
 
   test("an old copy of the skill keeps its labels and gets kinds; wrong calls and a page that the person may not read leave nothing; a clean page gets no comment", async ({ browser, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {

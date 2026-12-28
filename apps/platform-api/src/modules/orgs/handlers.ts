@@ -19,6 +19,8 @@
  * PUT    /api/v1/orgs/:orgId/settings/time-zone             orgs.timeZone.set         org.update (TRC-4)
  * GET    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.get  org.read (DRD-9)
  * PUT    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.set  org.update (DRD-9)
+ * GET    /api/v1/orgs/:orgId/settings/real-test-data        orgs.realTestData.get      org.read (OLD-8)
+ * PUT    /api/v1/orgs/:orgId/settings/real-test-data        orgs.realTestData.set      test_data.real (OLD-8)
  * GET    /api/v1/orgs/:orgId/settings/keep-recordings       orgs.keepRecordings.get     org.read (DRD-14)
  * PUT    /api/v1/orgs/:orgId/settings/keep-recordings       orgs.keepRecordings.set     org.update (DRD-14)
  * GET    /api/v1/orgs/:orgId/settings/personal-data         orgs.personalData.get     org.read (DSI-6)
@@ -65,6 +67,7 @@ import { notifyInvitation, notifyMemberJoined, notifyOrgDeletionScheduled } from
 import { createOrgDeletionRequest } from '../../privacy/requests.ts'
 import { membershipEnd } from './ending.ts'
 import { lastDayOf } from './last-day.ts'
+import { realTestDataAllowed } from '../../testing/test-data/store.ts'
 import { decodeCursor, foldedName, OrgStore, type Actor, type InvitationRow, type MemberRow, type OrgRow } from './store.ts'
 
 type Routes = typeof ROUTES
@@ -148,6 +151,8 @@ export function orgHandlers(
   'orgs.timeZone.set': HandlerDef<Routes['orgs.timeZone.set']>
   'orgs.refuseSecretFiles.get': HandlerDef<Routes['orgs.refuseSecretFiles.get']>
   'orgs.refuseSecretFiles.set': HandlerDef<Routes['orgs.refuseSecretFiles.set']>
+  'orgs.realTestData.get': HandlerDef<Routes['orgs.realTestData.get']>
+  'orgs.realTestData.set': HandlerDef<Routes['orgs.realTestData.set']>
   'orgs.keepRecordings.get': HandlerDef<Routes['orgs.keepRecordings.get']>
   'orgs.keepRecordings.set': HandlerDef<Routes['orgs.keepRecordings.set']>
   'orgs.personalData.get': HandlerDef<Routes['orgs.personalData.get']>
@@ -413,6 +418,25 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         return { enabled: await store.setKeepRecordings(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
+      },
+    },
+
+    // OLD-8: whether the owners may bring the data of real people into tests
+    'orgs.realTestData.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { enabled: await realTestDataAllowed(orgScope(ctx).tx) }
+      },
+    },
+
+    'orgs.realTestData.set': {
+      authz: { action: 'test_data.real', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return { enabled: await store.setRealTestData(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
       },
     },
 

@@ -24,6 +24,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -202,7 +203,7 @@ test('a spec goes to Bitbucket and back: one pull request, a second export updat
   await expect(row.locator('[data-repo-status="neverSynced"]')).toHaveText(en('specs.repo.status.neverSynced'))
 
   // a token that only reads: no commit, no pull request, and which scope is missing
-  await row.locator(`[data-repo-export="${repo.fullName}"]`).click()
+  await (await inDocumentMenu(page, `[data-repo-export="${repo.fullName}"]`)).click()
   await exporting.locator('[data-export-start]').click()
   const problem = exporting.locator('[data-repo-problem="export"]')
   await expect(problem).toBeVisible({ timeout: 60_000 })
@@ -234,7 +235,7 @@ test('a spec goes to Bitbucket and back: one pull request, a second export updat
   await caretAtEndOf(page, 'without a password.')
   await page.keyboard.type(' It works once.')
   await untilStored(team, requirements, (md) => md.includes('without a password. It works once.'), 'the changed requirement')
-  await row.locator(`[data-repo-export="${repo.fullName}"]`).click()
+  await (await inDocumentMenu(page, `[data-repo-export="${repo.fullName}"]`)).click()
   await expect(exporting.locator('[data-export-base]')).toHaveValue('main')
   await exporting.locator('[data-export-start]').click()
   await expect(done).toBeVisible({ timeout: 60_000 })
@@ -245,14 +246,14 @@ test('a spec goes to Bitbucket and back: one pull request, a second export updat
   // a Viewer has no Export
   const viewer = team.people[VIEWER]!.page
   await openShown(viewer, team, `${path}/requirements`, viewer.locator(`[data-repo-row="${repo.fullName}"]`))
-  await expect(viewer.locator('[data-repo-export], [data-repo-import]')).toHaveCount(0)
+  expect(await isInDocumentMenu(viewer, '[data-repo-export], [data-repo-import]')).toBe(false)
 
   // the merge, and a tick on main that comes back
   await repo.pullRequests({ merge: number })
   const stored = await storedMarkdown(team, tasks)
   await repo.commit({ '.nexgile/specs/demo/tasks.md': stored.replace('- [ ] 1. Build', '- [x] 1. Build') })
   await reloadShown(page, team, row)
-  await row.locator(`[data-repo-import="${repo.fullName}"]`).click()
+  await (await inDocumentMenu(page, `[data-repo-import="${repo.fullName}"]`)).click()
   const importing = dialog(page, 'spec-import')
   await expect(importing.locator('[data-import-ref]')).toHaveValue('main')
   await page.setViewportSize({ width: 320, height: 800 })
@@ -270,7 +271,7 @@ test('a spec goes to Bitbucket and back: one pull request, a second export updat
   try {
     await expect(async () => {
       await reloadShown(page, team, row)
-      await row.locator(`[data-repo-export="${repo.fullName}"]`).click()
+      await (await inDocumentMenu(page, `[data-repo-export="${repo.fullName}"]`)).click()
       await exporting.locator('[data-export-start]').click()
       await expect(problem).toHaveAttribute('data-problem-key', 'specs.repo.errors.disabled', { timeout: 5_000 })
     }).toPass({ timeout: 60_000 })
@@ -375,7 +376,7 @@ test('a repository of a Bitbucket Data Center server: a link to code, the covera
   const problem = exporting.locator('[data-repo-problem="export"]')
   const done = exporting.locator('[data-export-done]')
   await openShown(page, team, `${specsPaths.spec(team.orgSlug, 'BBS', 'demo')}/tasks`, row)
-  await row.locator(`[data-repo-export="${repository.fullName}"]`).click()
+  await (await inDocumentMenu(page, `[data-repo-export="${repository.fullName}"]`)).click()
   await exporting.locator('[data-export-start]').click()
   await expect(problem).toHaveAttribute('data-problem-key', 'specs.repo.errors.bitbucketScopeMissing', { timeout: 60_000 })
   await expect(problem).toContainText('Repository write')
@@ -394,7 +395,7 @@ test('a repository of a Bitbucket Data Center server: a link to code, the covera
   await pullRequests({ merge: number })
   await order('server_commit', { ...at, files: { '.nexgile/specs/demo/tasks.md': (await storedMarkdown(team, tasks)).replace('- [ ] 1. Build', '- [x] 1. Build') } })
   await reloadShown(page, team, row)
-  await row.locator(`[data-repo-import="${repository.fullName}"]`).click()
+  await (await inDocumentMenu(page, `[data-repo-import="${repository.fullName}"]`)).click()
   const importing = dialog(page, 'spec-import')
   await importing.locator('[data-import-preview]').click()
   await expect(importing.locator('[data-import-file=".nexgile/specs/demo/tasks.md"]')).toHaveAttribute('data-import-status', 'tasks_status_only')

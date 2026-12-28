@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'chats' | 'documents' | 'given' | 'judges'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'chats' | 'documents' | 'given' | 'judges' | 'mails'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -31,6 +31,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   chats: { title: 'Agents that people talk with', about: 'In a conversation no workflow stands around the agent. What it may do there has to be decided in the files of its tools.' },
   given: { title: 'Files that people give', about: 'What a step hands on is the number of the file. An agent reads the text behind it when [its field says that it holds a file](agent-step.md#a-file-in-the-input).' },
   judges: { title: 'Judges', about: 'A judge says whether an answer is good, where no business system shows it ([Judges](judges.md)). One that cannot judge leaves its test without a result.' },
+  mails: { title: 'Emails, and answers from outside', about: 'An email that says something waits can be read by many people, and whoever answers from outside the company has no account here. [The guide of the answers from outside](outside-answers.md) says what they see.' },
   documents: { title: 'Documents', about: 'What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first.' },
 }
 
@@ -170,6 +171,16 @@ export const CODES = codes({
     says: 'A call has the form of another kind of system than its connection.',
     why: 'A database has no methods and paths, and a web service has no tables.',
   },
+  READ_CHANGES_SOMETHING: {
+    group: 'names', severity: 'error',
+    says: 'A read calls something of a ready connection that changes data there.',
+    why: 'A read has no limit and no approval, and is not taken back. The change would happen without any of them, so the Runtime refuses it.',
+  },
+  ACTION_CHANGES_NOTHING: {
+    group: 'names', severity: 'error',
+    says: 'An action calls something of a ready connection that only reads.',
+    why: 'A person would approve something that does not happen, and it would count against a limit.',
+  },
   JUDGE_IS_THE_WRITER: {
     group: 'judges', severity: 'warning',
     says: 'The model that judges is also the model of an agent, and the judge does not say that this is allowed.',
@@ -307,6 +318,12 @@ export const CODES = codes({
     why: 'Who reads the file takes the team for more dangerous than it is, and the next helper gets the right without a decision.',
   },
 
+  PROMPT_DOES_NOT_FIT: {
+    group: 'names', severity: 'error',
+    says: 'A prompt of an MCP server is used in a way that does not fit: a read that gives no prompt, a value that is missing or that the prompt does not have, or an "output" without the field "text".',
+    why: 'The agent would start without a part of its instructions, so the Runtime would refuse each run.',
+  },
+
   MEMORY_WITHOUT_SUBJECT: {
     group: 'memory', severity: 'error',
     says: 'The memory of an agent is about a field that is not in every input as a text or a whole number.',
@@ -325,8 +342,8 @@ export const CODES = codes({
   },
   CHAT_WITHOUT_INPUT: {
     group: 'chats', severity: 'error',
-    says: 'People can talk with an agent whose memory, or that of a helper, is about a field of its input.',
-    why: 'Nobody gives an input in a conversation, so nobody could say whose memory it is. The agent could not answer one message.',
+    says: 'People can talk with an agent whose memory, or that of a helper, is about a field of its input, or whose prompt takes a value from there.',
+    why: 'Nobody gives an input in a conversation, so nobody could say whose memory it is or what the value is. The agent could not answer one message.',
   },
 
   NO_DOCUMENTS: {
@@ -388,6 +405,32 @@ export const CODES = codes({
     group: 'documents', severity: 'warning',
     says: 'Between a decision by documents and an action, another agent says something itself.',
     why: 'It can say something else than what was decided, and nobody has held it to the documents. The action waits for a person every time.',
+  },
+
+  MAIL_VALUE: {
+    group: 'mails', severity: 'error',
+    says: 'The subject or the text of an email holds a value that can say too much, and the package does not name its kind.',
+    why: 'Whoever may read the mailbox reads an amount, a name or a letter. The page behind the link opens only with a code.',
+  },
+  OUTSIDE_ALONE: {
+    group: 'mails', severity: 'error',
+    says: 'Somebody outside the company could approve an action alone that nobody can take back.',
+    why: 'Who has lost their mailbox to somebody else has given away the approval too. For such an action one yes always comes from inside.',
+  },
+  OUTSIDE_ADDRESS: {
+    group: 'mails', severity: 'error',
+    says: 'The fixed address of somebody outside is no email address.',
+    why: 'Nobody would be asked, in no case.',
+  },
+  OUTSIDE_LANGUAGE: {
+    group: 'mails', severity: 'error',
+    says: 'Somebody outside reads a language in which the email has no text.',
+    why: 'They would get the text in the first language, without a word to anybody.',
+  },
+  OUTSIDE_NO_FILE: {
+    group: 'mails', severity: 'error',
+    says: 'What the page shows as a file is no file that a person gave.',
+    why: 'The page would show a file that nobody can open.',
   },
 })
 export type CheckCode = keyof typeof CODES

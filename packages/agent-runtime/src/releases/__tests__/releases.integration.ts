@@ -9,8 +9,9 @@ import { addTestRun, createTestStore, openConnections, type TestStore } from '..
 import { handbookFiles } from '../../testing/handbook.ts'
 import { CannotRun } from '../../interpreter/index.ts'
 import { setStopIn } from '../../stops/index.ts'
+import { OutsideRules } from '../../people/index.ts'
 import { type InstallResult, StoredReleases, type ReleasesOptions } from '../index.ts'
-import { refundFiles, releaseOfFormat, type TestKey, testKey, testRelease } from '../testing/index.ts'
+import { exampleFiles, refundFiles, releaseOfFormat, type TestKey, testKey, testRelease } from '../testing/index.ts'
 
 /** In the example, the agent reads invoices and the workflow books. */
 const NO_ACCESS = [
@@ -65,7 +66,7 @@ describe('install', () => {
     expect(release).toMatchObject({ package: 'refund', version: '1.0.0', state: 'installed', signer: 'Finance', installedBy: 'mia', installedAt: NOW, needsConnections: ['ledgerly'], archive: { digest: sha256(archive), size: archive.length } })
     expect(release.keyIds).toHaveLength(1)
     expect(isNew).toBe(true)
-    expect(missing).toEqual({ connections: ['ledgerly'], models: [], reserves: [], access: NO_ACCESS, features: [] })
+    expect(missing).toEqual({ connections: ['ledgerly'], models: [], reserves: [], access: NO_ACCESS, asks: null, features: [], accounts: [] })
     expect(await activeId()).toBeNull()
     expect(await events()).toEqual([
       { type: 'release.installed', actor: MIA, details: { releaseId: release.id, package: 'refund', version: '1.0.0', digest: release.digest, signer: 'Finance', keyIds: [...release.keyIds], releasedBy: 'person:mia@acme.test', from: 'upload' } },
@@ -187,7 +188,7 @@ describe('activate', () => {
     await inArea((tx) => putConnection(tx, { name: 'ledgerly', kind: 'sql', settings: {}, by: 'mia', at: NOW }))
     const without = releasesWith([key.trust], { models: () => ({}), dollarsFor: () => null })
     expect(await lacking(releasesWith([key.trust], { dollarsFor: () => '1.10' }))).toMatchObject([{ rates: [] }])
-    expect(await lacking(without)).toEqual([{ id: now.id, connections: ['ledgerly'], models: ['main'], reserves: ['reserve'], access: NO_ACCESS, features: [], rates: ['EUR'] }])
+    expect(await lacking(without)).toEqual([{ id: now.id, connections: ['ledgerly'], models: ['main'], reserves: ['reserve'], access: NO_ACCESS, asks: null, features: [], accounts: [], rates: ['EUR'] }])
     // a case that is open holds its old version in use. The one that nobody has activated lacks nothing for anybody
     await addTestRun(t.store, area, { releaseId: old.id })
     expect((await lacking(without)).map(({ id }) => id)).toEqual([now.id, old.id])
@@ -256,6 +257,26 @@ describe('activate', () => {
     expect(await releases.activate({ areaId: area, releaseId: release.id, ...by })).toMatchObject({ kind: 'active', missing: { access: NO_ACCESS } })
     await openConnections(t.store, area, readPackage(refundFiles()).package.model as AgentPackage)
     expect(await missing()).toEqual([])
+  })
+
+  test('says what the area does not allow of its emails and of the people outside whom it asks. That stops nobody from activating it', async () => {
+    await sql`insert into people (id, issuer, subject, name, created_at) values ('mia', 'https://id.example.com', 'mia', 'Mia', now()) on conflict do nothing`
+    const { release } = await installed(await testRelease(key, { files: exampleFiles('offer') }))
+    const [on, rules] = [releasesWith([key.trust], { features: (id) => (id === area ? ['flows'] : []) }), new OutsideRules({ store: t.store, clock })]
+    const asks = async (from = on) => (await from.missing(area, release.digest))!.asks
+    const allow = async (domain: string, packages: string[] | null) => expect(await rules.allowDomain(area, { domain, packages, seen: null, reason: 'Our auditor', actor: MIA })).toBe('done')
+    expect(await asks(releases)).toEqual({ isOff: true, kinds: [], domains: [], hasNoDomain: false })
+    expect(await asks()).toEqual({ isOff: false, kinds: ['amount'], domains: ['auditor.test'], hasNoDomain: true })
+    await allow('partner.test', null)
+    // a domain for another package is none for this one
+    await allow('auditor.test', ['refund'])
+    expect(await asks()).toEqual({ isOff: false, kinds: ['amount'], domains: ['auditor.test'], hasNoDomain: false })
+    await rules.allowKinds(area, { kinds: ['amount'], seen: null, reason: 'Our auditor', actor: MIA })
+    const [seen] = (await rules.look(area)).domains
+    expect(await rules.allowDomain(area, { domain: 'auditor.test', packages: ['refund', 'offer'], seen: seen!.addedAt, reason: 'Our auditor', actor: MIA })).toBe('done')
+    expect(await asks()).toBeNull()
+    // a package without them needs nothing
+    expect((await on.missing(area, (await installed(await testRelease(key))).release.digest))!.asks).toBeNull()
   })
 
   test('needs a model for each role that an agent uses. A missing reserve is only said', async () => {

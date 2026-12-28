@@ -11,7 +11,7 @@
  * next calls or messages, lets a made-up person do something, and then compares what the agent said with what was really done:
  *
  *   POST   /_dev/<service>/<command>  a person does something, or a setting of the app: { "person": "mia", "text": "…" } for /_dev/slack/say
- *   POST   /_dev/faults         { "fault": "lost_answer", "times": 1, "service"?, "method"?, "path"? } orders a fault (`FAULTS` in fake-apps/core.ts)
+ *   POST   /_dev/faults         { "fault": "lost_answer", "times": 1, "service"?, "method"?, "path"?, "pattern"? } orders a fault (`FAULTS` in fake-apps/core.ts)
  *   GET    /_dev/faults         the orders that still wait
  *   DELETE /_dev/faults         takes every order back
  *   GET    /_dev/state          the true state of every service, or of one: /_dev/state?service=slack
@@ -35,34 +35,38 @@ import { request as httpsRequest } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
-import { BadCommand, BadOrder, CALL_FAULTS, FAULTS, FaultQueue, formOf, isRecord, jsonOf, Limits, mediaType, PEOPLE, SEND_FAULTS, SERVICE_NAMES, wrongShape, type Answer, type AppCall, type AppService, type Around, type Entry, type FaultKind, type FaultOrder, type Send, type SentAnswer, type ServiceName, type Signed } from './fake-apps/core.ts'
+import { BadCommand, BadOrder, CALL_FAULTS, FAULTS, FaultQueue, formOf, isRecord, jsonOf, Limits, mediaType, PEOPLE, personOf, SEND_FAULTS, SERVICE_NAMES, wrongShape, type Answer, type AppCall, type AppService, type Around, type Entry, type FaultKind, type FaultOrder, type Send, type SentAnswer, type ServiceName, type Signed } from './fake-apps/core.ts'
 import { createSignIn, escapeHtml } from './fake-apps/oauth.ts'
+import { createA2a } from './fake-apps/a2a.ts'
 import { createGoogle } from './fake-apps/google.ts'
 import { createMicrosoft } from './fake-apps/microsoft.ts'
 import { createSlack } from './fake-apps/slack.ts'
 import { createTeams } from './fake-apps/teams.ts'
 import { createTelegram } from './fake-apps/telegram.ts'
+import { createTodoist } from './fake-apps/todoist.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
 export { BadCommand, BadOrder, FAULT_KINDS, FAULTS, madeUpAddress, PEOPLE, SERVICE_NAMES, type Entry, type FaultKind, type FaultOrder, type ServiceName } from './fake-apps/core.ts'
+export { ELSEWHERE_HOST, FREIGHT_HOST, FREIGHT_KEYS, KEY_HEADER as FREIGHT_KEY_HEADER } from './fake-apps/a2a/card.ts'
 export { DEV_GOOGLE } from './fake-apps/google.ts'
 export { DEV_ENTRA, entraId } from './fake-apps/microsoft.ts'
 export { DEV_SIGN_IN, SIGN_IN_HOST } from './fake-apps/oauth.ts'
 export { DEV_SLACK_APP, slackSignature, slackUser } from './fake-apps/slack.ts'
 export { cardProblem, DEV_TEAMS_BOT, teamsUser } from './fake-apps/teams.ts'
 export { DEV_TELEGRAM_BOT, telegramUser } from './fake-apps/telegram.ts'
+export { DEV_TODOIST, todoistSignature, todoistUser } from './fake-apps/todoist.ts'
 
 export const FAKE_APPS_PORT = 4154
 export const FAKE_APPS_PORT_VARIABLE = 'NEXGILE_DEV_APPS_PORT'
 
 const LOG_KEPT = 20_000
 const LOG_SHOWN = 500
-/** Above the largest file that one of the services takes in one call (Telegram: 50 MB), so that the service itself refuses it. */
-const LARGEST_BODY = 64 * 1024 * 1024
+/** Above the largest file that one of the services takes in one call (OneDrive: 250 MB), so that the service itself refuses it. */
+const LARGEST_BODY = 256 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Partial<Record<ServiceName, (around: Around) => AppService>> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft, google: createGoogle }
+const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist }
 
 /** What a test does with the services in its own process. */
 export interface Apps {
@@ -75,13 +79,13 @@ export interface Apps {
   /** A made-up person does something, or a setting of an app, as `POST /_dev/<service>/<command>`. Throws `BadCommand`. */
   do(service: ServiceName, command: string, input?: Record<string, unknown>): Promise<any>
   /** Orders a fault, as `POST /_dev/faults`. Throws `BadOrder`. */
-  fault(order: { fault: FaultKind; times?: number; service?: ServiceName; method?: string; path?: string; ms?: number; retry_after?: number; size?: number; as?: 'json' | 'text' | 'broken_json' }): FaultOrder
+  fault(order: { fault: FaultKind; times?: number; service?: ServiceName; method?: string; path?: string; pattern?: string; ms?: number; retry_after?: number; size?: number; as?: 'json' | 'text' | 'broken_json' }): FaultOrder
   waitingFaults(): FaultOrder[]
   clearFaults(): number
   state(service: ServiceName): any
   signIns(service: ServiceName): any
   /** Does now what waits for its time; the answer is how much that was. */
-  settle(): Promise<number>
+  settle(withinMs?: number): Promise<number>
   /** The time of the services goes on, and what falls into it is done. */
   forward(ms: number): Promise<number>
   limits(on: boolean): void
@@ -89,11 +93,14 @@ export interface Apps {
 }
 export interface World extends Apps {
   readonly id: string
+  /** Where each service of this world is reached: the host of the vendor comes behind it. It is what a connection of a test needs (docs/agents/tests.md). */
+  readonly urls: Readonly<Record<string, string>>
   close(): void
 }
 export interface FakeApps extends Apps {
   readonly port: number
-  openWorld(): World
+  /** `start`: what a service begins with, by its name, where it says that it can (`begin`). */
+  openWorld(start?: Record<string, unknown>): World
   /** Nobody answers any more, as when a service is away. Nothing is lost. */
   pause(): Promise<void>
   resume(): Promise<void>
@@ -129,6 +136,9 @@ async function send(response: ServerResponse, answer: Answer, head = false): Pro
     await answer.stream({
       write(text) {
         if (!response.destroyed) response.write(text)
+      },
+      cut() {
+        response.destroy()
       },
       closed,
     })
@@ -210,12 +220,13 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
     if (log.length > LOG_KEPT) log.splice(0, log.length - LOG_KEPT)
     return full
   }
-  function later(run: () => unknown, ms: number): void {
-    const entry: Waiting = { run, at: now().getTime() + ms, timer: setTimeout(() => {
+  const later = (run: () => unknown, ms: number): void => wait(run, now().getTime() + ms)
+  function wait(run: () => unknown, at: number): void {
+    const entry: Waiting = { run, at, timer: setTimeout(() => {
       waiting.delete(entry)
       const work = Promise.resolve(run()).catch(failed).finally(() => running.delete(work))
       running.add(work)
-    }, ms) }
+    }, Math.max(0, at - now().getTime())) }
     waiting.add(entry)
   }
   const failed = (error: unknown) => options.log?.(`[fake-apps] failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`)
@@ -235,7 +246,7 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
     const answer = await once()
     if (fault?.fault === 'sent_twice') await once()
     const wait = message.again?.[number - 1]
-    if ((answer.status < 200 || answer.status > 299) && wait !== undefined && !message.stops?.(answer) && life === mine) later(() => attempt(message, number + 1, answer.problem === 'timeout' ? 'http_timeout' : answer.problem === 'no_connection' ? 'connection_failed' : 'http_error'), wait)
+    if (!(message.isGood?.(answer) ?? (answer.status >= 200 && answer.status <= 299)) && wait !== undefined && !message.stops?.(answer) && life === mine) later(() => attempt(message, number + 1, answer.problem === 'timeout' ? 'http_timeout' : answer.problem === 'no_connection' ? 'connection_failed' : 'http_error'), wait)
     return answer
   }
 
@@ -243,16 +254,13 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
     base,
     at: host => `${base()}/${host}`,
     now,
-    send: message => attempt(message, 1, null),
+    send: message => attempt(message, message.attempt ?? 1, null),
     later,
     service: <T>(name: ServiceName) => services.get(name) as T,
     limits,
     next: () => ++counted,
   }
-  for (const name of SERVICE_NAMES) {
-    const create = CREATE[name]
-    if (create) services.set(name, create(around))
-  }
+  for (const name of SERVICE_NAMES) services.set(name, CREATE[name](around))
   const byHost = new Map([...services.values()].flatMap(service => service.hosts.map(host => [host, service] as const)))
 
   async function run(due: (entry: Waiting) => boolean): Promise<number> {
@@ -266,6 +274,10 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
     for (const entry of chosen) await entry.run()
     return chosen.length
   }
+  function settle(withinMs?: number): Promise<number> {
+    const until = now().getTime() + (withinMs ?? Infinity)
+    return run(entry => entry.at <= until)
+  }
   async function forward(ms: number): Promise<number> {
     ahead += ms
     const until = now().getTime()
@@ -274,7 +286,7 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
     for (const entry of [...waiting]) {
       clearTimeout(entry.timer)
       waiting.delete(entry)
-      later(entry.run, Math.max(0, entry.at - until))
+      wait(entry.run, entry.at)
     }
     return done
   }
@@ -299,12 +311,13 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
 
   const COMMANDS: Record<string, string> = {
     'POST /_dev/<service>/<command>': 'a person does something, or a setting of the app: see the commands of each service',
-    'POST /_dev/faults': '{ fault, times?, service?, method?, path?, ms?, retry_after?, size?, as? } orders a fault for the next `times` calls or messages that match (1 when it is not given)',
+    'POST /_dev/faults': '{ fault, times?, service?, method?, path?, pattern?, ms?, retry_after?, size?, as? } orders a fault for the next `times` calls or messages that match (1 when it is not given). `path` is a part of the address, `pattern` all of it with {…} for a part that can be anything',
     'GET /_dev/faults': 'the orders that still wait',
     'DELETE /_dev/faults': 'takes every order back',
     'GET /_dev/state': 'the true state of every service; ?service=slack for one',
     'GET /_dev/log': `the last ${LOG_SHOWN} calls of apps and messages to apps`,
-    'POST /_dev/settle': 'does now what the services would do later, such as sending a message again',
+    'POST /_dev/settle': '{ within_ms? } does now what the services would do later, such as sending a message again, or only what falls into this time',
+    'POST /_dev/accounts': '{ system, account } gives the access of a person at a service, as its sign-in would, for a test that runs for this person',
     'POST /_dev/clock': '{ forward_ms } lets the time of the services go on, and does what falls into it',
     'POST /_dev/limits': '{ on } turns the limits of the vendors off, or on again',
     'POST /_dev/reset': 'back to what it starts with',
@@ -396,8 +409,18 @@ ${sections.join('\n')}
           })
         case '/_dev/settle':
           return await takes(['POST'], async () => {
-            const count = await run(() => true)
+            const { within_ms: ms, ...rest } = await read()
+            if ((ms !== undefined && !(typeof ms === 'number' && Number.isInteger(ms) && ms >= 0)) || Object.keys(rest).length > 0) throw new BadCommand('the body is { "within_ms": <a whole number of milliseconds> }, or nothing')
+            const count = await settle(ms as number | undefined)
             return done({ done: count, waiting: waiting.size })
+          })
+        case '/_dev/accounts':
+          return await takes(['POST'], async () => {
+            const { system, account, ...rest } = await read()
+            if (typeof system !== 'string' || typeof account !== 'string' || Object.keys(rest).length > 0) throw new BadCommand('the body is { "system": "todoist", "account": "mia" }')
+            const service = services.get(system as ServiceName)
+            if (!service?.account) throw new BadCommand(`${JSON.stringify(system.slice(0, 40))} gives no account here: ${[...services.values()].filter(one => one.account).map(({ name }) => name).join(', ')} does`)
+            return { status: 200, headers: { 'cache-control': 'no-store' }, body: service.account(personOf(account)) }
           })
         case '/_dev/clock':
           return await takes(['POST'], async () => {
@@ -450,7 +473,7 @@ ${sections.join('\n')}
       entry.status = result.status
       await send(response, result, method === 'HEAD')
     }
-    const fault = faults.take('call', { service: service.name, method, path: `${call.host}${call.path}` })
+    const fault = faults.take('call', { service: service.name, method, path: `${call.host}${call.path}`, fixed: service.fixed })
     entry.fault = fault?.fault ?? null
     if (fault) options.log?.(`[fake-apps] ${fault.fault} on ${entry.what}`)
     switch (fault?.fault) {
@@ -505,7 +528,7 @@ ${sections.join('\n')}
     clearFaults: () => faults.clear(),
     state: name => has(name).state(),
     signIns: name => has(name).signIns(),
-    settle: () => run(() => true),
+    settle,
     forward,
     limits(on) {
       limits.on = on
@@ -545,7 +568,7 @@ ${Object.entries(commands).map(([key, value]) => `| \`POST /_dev/${name}/${key}\
 }
 
 const WORLD_COMMANDS = {
-  'POST /_dev/worlds': 'makes a world: a set of all services for one test, below an address of its own, with its own state, faults, log, time and commands',
+  'POST /_dev/worlds': '{ start? } makes a world: a set of all services for one test, below an address of its own, with its own state, faults, log, time and commands',
   'GET /_dev/worlds': 'the worlds that there are',
   'DELETE /_dev/worlds/<id>': 'takes one away',
 }
@@ -555,15 +578,21 @@ export async function startFakeApps(options: FakeAppsOptions = {}): Promise<Fake
   const main = createSet(options, () => origin, WORLD_COMMANDS)
   const worlds = new Map<string, { world: World; set: ReturnType<typeof createSet> }>()
 
-  function openWorld(): World {
+  function openWorld(start: Record<string, unknown> = {}): World {
     if (worlds.size >= MOST_WORLDS) throw new BadCommand(`there are ${MOST_WORLDS} worlds already: DELETE /_dev/worlds/<id> takes one away`)
     const id = crypto.randomUUID()
     const url = `${origin}/_worlds/${id}`
     const set = createSet(options, () => url)
+    for (const [name, value] of Object.entries(start)) {
+      const service = set.services.get(name as ServiceName)
+      if (!service?.begin) throw new BadCommand(`nobody can say with what ${JSON.stringify(name.slice(0, 40))} begins: that is possible for ${[...set.services.values()].filter(one => one.begin).map(one => one.name).join(', ')}`)
+      service.begin(value)
+    }
     const world: World = {
       ...set.apps,
       id,
       url,
+      urls: Object.fromEntries([...set.services.keys()].map(name => [name, url])),
       close() {
         // What waits for its time is not done any more
         set.apps.reset()
@@ -574,14 +603,16 @@ export async function startFakeApps(options: FakeAppsOptions = {}): Promise<Fake
     return world
   }
 
-  function devWorlds({ method, path, headers }: Asked): Answer | null {
+  function devWorlds({ method, path, headers, body }: Asked): Answer | null {
     if (path === '/_dev/worlds') {
       if (method === 'GET') return { status: 200, body: { worlds: [...worlds.values()].map(({ world }) => ({ id: world.id, url: world.url })) } }
       if (method !== 'POST') return { status: 405, headers: { allow: 'GET, POST' }, body: { error: `${path} takes GET, POST` } }
       if (headers['sec-fetch-site'] === 'cross-site') return { status: 403, body: { error: 'a page of another site cannot give commands here' } }
       try {
-        const { id, url } = openWorld()
-        return { status: 201, body: { id, url } }
+        const given = body.byteLength === 0 ? {} : jsonOf(body)
+        if (!isRecord(given) || !isRecord(given.start ?? {}) || Object.keys(given).some(key => key !== 'start')) throw new BadCommand('the body is { "start": { "todoist": … } }, or nothing')
+        const { id, url, urls } = openWorld((given.start ?? {}) as Record<string, unknown>)
+        return { status: 201, body: { id, url, urls } }
       } catch (error) {
         if (!(error instanceof BadCommand)) throw error
         return { status: 400, body: { error: error.message } }

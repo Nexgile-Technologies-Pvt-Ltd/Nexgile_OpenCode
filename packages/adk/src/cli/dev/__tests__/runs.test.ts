@@ -165,16 +165,35 @@ test('a run is started in the name of the person when its workflow needs somebod
   expect(sent).toEqual([{ input: { order: 'A' }, package: 'orders', trial: true }, { input: { order: 'A' }, package: 'orders', trial: true, inMyName: true }])
 })
 
-test('a test that gives a file in its input starts nothing here, and one that has the file in an answer does', async () => {
-  const sent: unknown[] = []
-  const person = { call: (_: string, { body }: { body?: { input: unknown } } = {}) => (sent.push(body!.input), Promise.resolve({ runId: 'r1' })) } as unknown as Person
-  const file = { name: 'letter.pdf', text: 'Hello.' }
+test('the files that a test gives in its input are handed in first, and their numbers stand in the input', async () => {
+  const [files, sent]: [unknown[], unknown[]] = [[], []]
+  const call = (route: string, { body, query }: { body: { input: unknown } | Uint8Array; query?: object }) => {
+    if (body instanceof Uint8Array) return Promise.resolve({ id: `file-${files.push([route, query, new TextDecoder().decode(body)])}` })
+    sent.push(body.input)
+    return Promise.resolve({ runId: 'r1' })
+  }
+  const person = { call } as unknown as Person
+  const file = { name: 'letter.md', text: 'Grüße.' }
+  const text = { type: 'string', format: 'file' }
   const pkg = {
     manifest: { name: 'post' }, connections: {}, actions: {},
-    workflows: { post: { id: 'post', input: { type: 'object', properties: { letter: { type: 'string', format: 'file' }, order: { type: 'string' } } }, steps: [] } },
-    tests: { given: { workflow: 'post', input: { order: 'A', letter: file } }, asked: { workflow: 'post', input: { order: 'A' }, answers: [{ step: 'ask', value: { letter: file } }] } },
+    workflows: { post: { id: 'post', input: { type: 'object', properties: { letter: text, papers: { type: 'array', items: text }, order: { type: 'string' } } }, steps: [] } },
+    tests: {
+      given: { id: 'given', workflow: 'post', input: { order: 'A', letter: file, papers: [{ name: 'a.txt', text: 'a' }, { name: 'b.txt', text: '' }] } },
+      photo: { id: 'photo', workflow: 'post', input: { papers: [file, { name: 'photo.jpg' }] } },
+      asked: { id: 'asked', workflow: 'post', input: { order: 'A' }, answers: [{ step: 'ask', value: { letter: file } }] },
+    },
   } as unknown as AgentPackage
-  expect(await startWith(person, pkg, 'given').catch((err: Error) => err.message)).toBe('The test given gives a file in its input, at input.letter. Only "nexgile-agents test" can do that: nobody can bring a file along when a run begins. A step can ask for it.')
-  await startWith(person, pkg, 'asked')
-  expect(sent).toEqual([{ order: 'A' }])
+  const start = (name: string, takesFiles: boolean) => startWith(person, pkg, name, { takesFiles }).catch((err: Error) => err.message)
+  expect(await start('given', false)).toBe('The test given gives a file in its input, at input.letter. Write "features: [files]" into your settings, .nexgile-dev.yaml, and a run can begin with one.')
+  expect(await start('photo', true)).toBe('The test photo gives only the name of photo.jpg, at input.papers[1], so there is nothing to hand in. Begin the run in the Console, with a file of yours.')
+  expect(await start('asked', false)).toBeUndefined()
+  expect([files, sent]).toEqual([[], [{ order: 'A' }]])
+
+  expect(await start('given', true)).toBeUndefined()
+  const route = '/api/v1/areas/:area/files'
+  expect(files).toEqual([[route, { name: 'letter.md', size: '8' }, 'Grüße.'], [route, { name: 'a.txt', size: '1' }, 'a'], [route, { name: 'b.txt', size: '0' }, '']])
+  expect(sent[1]).toEqual({ order: 'A', letter: 'file-1', papers: ['file-2', 'file-3'] })
+  // the package itself stays as it is, for the next time
+  expect(pkg.tests.given!.input).toMatchObject({ letter: file })
 })

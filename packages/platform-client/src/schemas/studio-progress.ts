@@ -10,6 +10,7 @@ import { Id, Timestamp } from './common.ts'
 import { StudioAgentPlace } from './studio-agents.ts'
 import { STUDIO_RELEASE_STATES } from './studio-releases.ts'
 import { STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
+import { studioRead } from './studio-rights.ts'
 
 export const STUDIO_PROGRESS_LIMITS = {
   /** Projects of one answer, those that changed last first. */
@@ -74,6 +75,6 @@ export type StudioProgressList = z.infer<typeof StudioProgressList>
 
 export const STUDIO_PROGRESS_ROUTES = {
   'studio.progress.list': defineRoute({
-    id: 'studio.progress.list', auth: 'session', scope: 'org', method: 'GET', path: '/api/v1/orgs/:orgId/studio/progress', params: z.strictObject({ orgId: Id }), query: StudioProgressQuery, response: StudioProgressList,
+    id: 'studio.progress.list', ...studioRead, method: 'GET', path: '/api/v1/orgs/:orgId/studio/progress', params: z.strictObject({ orgId: Id }), query: StudioProgressQuery, response: StudioProgressList,
   }),
 } as const

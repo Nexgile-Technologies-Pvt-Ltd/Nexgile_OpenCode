@@ -51,6 +51,7 @@ import { holds } from '../support/waits.ts'
 import { stack } from '../support/stack.ts'
 import { pdfFile, type PdfPage } from '../../../platform-api/src/knowledge/__tests__/pdf-file.ts'
 import { addProjectMember, apiTokenOf, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { expectOpenTab } from './support/project-tabs.ts'
 
 const FIXTURES = join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures')
 /** An AWS access key shape, joined at run time so no scanner sees one in the source (as SAG-02's tests do). */
@@ -81,7 +82,7 @@ test('a DOCX and a note become Ready and searchable; versions download; a secret
   await addProjectMember(team, project.id, VIEWER, 'viewer')
 
   await page.goto(knowledgePath(team.orgSlug, project.key))
-  await expect(page.locator('[data-project-tab="knowledge"]')).toHaveAttribute('aria-current', 'page')
+  await expectOpenTab(page, 'knowledge')
   await expect(page.locator('[data-knowledge-empty]')).toBeVisible()
   await expect(page.locator('[data-knowledge-choose]')).toBeVisible()
   await expectNoSeriousViolations(page)

@@ -391,3 +391,17 @@ exports[`a new thing in "judges" is there under its name, and asks for what is a
   },
 }
 `;
+
+exports[`a new thing in "notes" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [
+    "text",
+    "at",
+    "by",
+    "on",
+  ],
+  "value": {
+    "id": "something-new",
+  },
+}
+`;

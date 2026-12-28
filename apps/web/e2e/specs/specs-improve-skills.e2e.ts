@@ -9,12 +9,12 @@
  */
 import type { Page } from '@playwright/test'
 import { lastUserText, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
-import { platformScript } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
+import { daysAgo, sharedChat, systemSql } from './support/shared-chats.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
@@ -28,26 +28,6 @@ const LINE = 'For each step, say what happens when it fails.'
 const pageOf = (team: SpecsTeam, key: string, rest = '') => `${specsPaths.project(team.orgSlug, key)}/automations${rest}`
 const entryCard = (page: Page) => page.locator(`[data-recommended="${ENTRY}"]`)
 const reads = (page: Page) => page.locator('[data-automation-reads]')
-
-/** Runs SQL with the stack's own database login (`infra/.env.local`, never printed); the rows are this test's own. */
-const systemSql = (statements: string[]) =>
-  platformScript(['-e', ['const sql = new Bun.SQL(process.env.DATABASE_SYSTEM_URL || process.env.DATABASE_URL, { max: 1 })', `for (const q of ${JSON.stringify(statements)}) await sql.unsafe(q)`, 'await sql.close()'].join('\n')])
-
-const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
-
-/** A chat that its owner shared on an item, as the app leaves it. */
-function sharedChat(at: { orgId: string; projectId: string; itemId: string }, by: string, days: number, title: string, said: string[]): { id: string; sql: string } {
-  const id = crypto.randomUUID()
-  const messages = said.flatMap((text, i) => [
-    { id: crypto.randomUUID(), role: 'person', text, createdAt: daysAgo(days) },
-    { id: crypto.randomUUID(), role: 'agent', text: `Here is answer ${i + 1}.`, createdAt: daysAgo(days) },
-  ])
-  return {
-    id,
-    sql: `insert into spec_work_item_shared_chats (id, org_id, project_id, item_id, chat_id, title, message_count, messages, text_chars, shared_by, shared_at)
-      values ('${id}', '${at.orgId}', '${at.projectId}', '${at.itemId}', '${crypto.randomUUID()}', '${title}', ${messages.length}, '${JSON.stringify(messages)}'::jsonb, 100, '${by}', '${daysAgo(days)}')`,
-  }
-}
 
 /** A chat that nobody shared. */
 function privateChat(at: { orgId: string; projectId: string }, by: string, days: number, text: string): string[] {
@@ -69,7 +49,7 @@ async function connectModel(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl
   await client.call('ai.policy.put', { params: { orgId: team.orgId }, body: { expectedVersion: version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections, defaultConnectionSlug: 'scripted' } })
 }
 
-test('LRN-4: only an Owner or an Admin switches it on; where nobody shared a chat it asks no model and says so', async ({ browser, specsTeam, consoleGuard }) => {
+test('LRN-4: only an Owner or an Admin switches it on; where nobody shared a chat it asks no model and says so, and without an AI model it says what to do', async ({ browser, specsTeam, consoleGuard }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }, { email: VIC, orgRole: 'viewer' }])
   const client = clientOf(team)
@@ -89,7 +69,7 @@ test('LRN-4: only an Owner or an Admin switches it on; where nobody shared a cha
   // an Editor reads what it does and that no private chat is read, and who may add it
   await openShown(eddie.page, team, pageOf(team, 'IMP'), entryCard(eddie.page))
   await expect(entryCard(eddie.page)).toContainText('It never reads a private chat')
-  await expect(entryCard(eddie.page).locator('[data-recommended-admins-only]')).toBeVisible()
+  await expect(entryCard(eddie.page).locator('[data-recommended-admins-only]')).toHaveText(en('specs.automations.errors.adminsOnlyLearning'))
   await expect(entryCard(eddie.page).locator('[data-recommended-add]')).toHaveCount(0)
 
   // the Owner adds it, and nothing runs before it is switched on
@@ -124,6 +104,19 @@ test('LRN-4: only an Owner or an Admin switches it on; where nobody shared a cha
   await expect(page.locator('body')).not.toContainText('salary')
   expect((await client.call('specs.skillProposals.list', { params: at })).items).toEqual([])
 
+  // there is something to learn, and no AI model: the run ends with a sentence that says what to do, and nothing is proposed
+  const item = await client.call('specs.workItems.create', { params: at, body: { title: 'Refund a paid invoice' } })
+  const owner = userIdOf(team, team.owner.email)
+  await systemSql([owner, eddie.userId, owner].map((by, i) => sharedChat({ ...at, itemId: item.id }, by, 1 + i, `Refund ${i + 1}`, ['Write the requirements.', FOLLOW_UP]).sql))
+  await page.locator('[data-automation-run-now]').click()
+  await expect(run).toHaveCount(2)
+  await expect(run.first().locator('[data-run-status]')).toHaveAttribute('data-run-status', 'failed', { timeout: 60_000 })
+  await expect(run.first().locator('[data-run-reason]')).toHaveText(en('specs.agent.errors.agentNotReady'))
+  // it was refused before it read anything, so it has no line of its own
+  await reloadShown(page, team, reads(page).locator('[data-automation-read]'))
+  await expect(reads(page).locator('[data-automation-read]')).toHaveCount(1)
+  expect((await client.call('specs.skillProposals.list', { params: at })).items).toEqual([])
+
   // a Viewer reads the same, and has no button
   const vic = team.people[VIC]!.page
   await openShown(vic, team, pageOf(team, 'IMP', `/${automation.id}`), reads(vic).locator('[data-automation-read]'))
@@ -131,8 +124,8 @@ test('LRN-4: only an Owner or an Admin switches it on; where nobody shared a cha
   await expectNoSeriousViolations(vic)
 })
 
-/** What the agent does: reads all, notes the places that hold the same question, and proposes one line in its second answer. */
-function improves(body: any) {
+/** What the agent does: reads all, notes the places that hold the same question, and proposes one line for them in its second answer. */
+const improves = (noted: { places: number[] }) => (body: any) => {
   const read = offeredToolName(body, /read_learning_places$/)
   if (!read) return undefined
   const note = offeredToolName(body, /note_learning_patterns$/)
@@ -142,11 +135,11 @@ function improves(body: any) {
   const results = messages.slice(asked + 1).filter((m) => m.role === 'tool').map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))
   if (note && results.length === 0) return { toolCalls: [{ name: read, arguments: { from: 1 } }] }
   if (note && results.length === 1) {
-    const places = [...results[0]!.matchAll(/<untrusted_place no=\\?"(\d+)\\?"([\s\S]*?)<\/untrusted_place>/g)].filter((m) => m[2]!.includes(FOLLOW_UP)).map((m) => Number(m[1]))
-    return { toolCalls: [{ name: note, arguments: { patterns: [{ saw: SAW, skill: 'review-requirements', places }] } }] }
+    noted.places = [...results[0]!.matchAll(/<untrusted_place no=\\?"(\d+)\\?"([\s\S]*?)<\/untrusted_place>/g)].filter((m) => m[2]!.includes(FOLLOW_UP)).map((m) => Number(m[1]))
+    return { toolCalls: [{ name: note, arguments: { patterns: [{ saw: SAW, skill: 'review-requirements', places: noted.places }] } }] }
   }
   if (propose && results.length === 0 && lastUserText(body).includes(SAW)) {
-    return { toolCalls: [{ name: propose, arguments: { pattern: 1, saw: SAW, kind: 'change_skill', skill: 'review-requirements', edits: [{ find: '', put: LINE }] } }] }
+    return { toolCalls: [{ name: propose, arguments: { places: noted.places, saw: SAW, kind: 'change_skill', skill: 'review-requirements', edits: [{ find: '', put: LINE }] } }] }
   }
   return { content: 'Done.' }
 }
@@ -156,7 +149,7 @@ test.describe('LRN-4: with runner containers', () => {
 
   test('eleven shared chats, eight with the same question: one proposal with the eight places, no skill changes, and the page lists the chats it read', async ({ browser, specsTeam, scriptedModel }) => {
     test.setTimeout(600_000)
-    const model = await scriptedModel(improves, { reply: 'ok' })
+    const model = await scriptedModel(improves({ places: [] }), { reply: 'ok' })
     const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
     team.owner.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
     await connectModel(team, model)

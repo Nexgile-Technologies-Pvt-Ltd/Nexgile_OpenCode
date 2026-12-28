@@ -64,6 +64,26 @@ Each message of the person is one run of the agent, with one step. So stops, bud
 
 A person who sends the same request again, because the line was gone, uses the same `Idempotency-Key` and gets the same message back. So a message is there once, and has one answer.
 
+## While the answer is written
+
+The words appear as the model says them. Whoever has the conversation open sees them come, in every window and with every program of the Runtime, and sees too which tool the agent uses and what it wants a person to approve.
+
+- **Nothing is shown that is taken back later.** The [content checks](content-checks.md#text-that-is-still-being-written) look at the text before anybody sees it, and hold back its last words as long as a number, a name or a link could still begin in them. So the text always stays a few words behind the model. An area that lets something [outside](content-checks.md) judge an answer, such as a rule about topics, shows it only when it is whole.
+- **What an agent says before it uses a tool** belongs to the answer. What it says afterwards comes below it.
+- **When the model breaks off** before anything was shown, the step asks it again by itself. When something was shown, the person decides: the text stays with the mark "failed", and **Try again** is offered.
+- **After a cut the page goes on** behind the last event that it has seen. When the program that worked is stopped or killed, another one takes over the answer. It may write it anew: the text on the page then changes from the place where the two differ.
+
+A model that cannot send its answer in pieces sends it whole, and it appears at once.
+
+## Stop an answer
+
+**Stop** ends all answers of the conversation that are on their way, wait in the line, or wait for a person. It works within a moment, whichever program is at work:
+
+- The call of the model ends. What it has said until then is paid, and counted by its length, because a vendor names the numbers only at the end.
+- What was shown stays, with the state `stopped`, and the agent knows in the next message how far it came. Nothing is added to it later.
+- An action that has begun in another system is not broken off. It comes to its end, and the answer shows it as done. An action that waits for an approval is not done any more, and the question to the approver is withdrawn.
+- The next message can be sent at once. It is answered when such an action has come to its end.
+
 ## Files in a message
 
 Where the area has [`files`](files.md) switched on beside `chat`, a message can bring up to 10 files of at most 25 MB, also without a word. The person [hands each one in first](files.md#hand-in-a-file) and names its number in `files`. Whoever may talk with an agent of the area may hand in files.
@@ -105,6 +125,8 @@ For people who are signed in, below `/api/v1/areas/<area>`. An access key cannot
 | `PATCH /conversations/<id>` `{ title }` | Another title. The first one is made from the first message, by no model |
 | `POST /conversations/<id>/messages` `{ text, files }` | The next message, at most 100,000 characters. `files` can be left out, and `text` when there are files |
 | `GET /conversations/<id>/messages` | The newest messages with their answers, or a page `after` or `before` one |
+| `GET /conversations/<id>/events` | What happens, [while it happens](#the-stream-of-events) |
+| `POST /conversations/<id>/stop` `{ turn }` | [Stops](#stop-an-answer) the answers that are not there yet, or only the one to the message `turn` |
 | `POST /conversations/<id>/again` | The last answer has failed: try again |
 | `POST /conversations/<id>/end` | It takes no message any more, and can still be read |
 | `DELETE /conversations/<id>` | Deletes it |
@@ -118,6 +140,7 @@ A message that is refused is not written down. The error has a sentence for the 
 | --- | --- |
 | `empty`, `too_long` | There is no letter and no file in it, or it has more than 100,000 characters |
 | `content_refused` | The content checks of the area do not let it in |
+| `header_wrong` | A header of the request that [goes on to a system](starts.md#headers-that-go-on-to-the-systems) cannot go through. Each message brings its own |
 | `files_wrong` | A file cannot come with it. `fields` names each of them, such as `files.0`, with a sentence and one of [these codes](files.md#what-a-start-says-about-its-files) |
 | `files_wait` | 503: the program that looks for viruses is not done yet. Send it again after the seconds in `Retry-After` |
 | `ended` | The conversation has ended |
@@ -128,15 +151,44 @@ A message that is refused is not written down. The error has a sentence for the 
 | `not_failed`, `result_unknown` | Of `again`: there is an answer, or nobody knows yet whether an action has happened |
 | `busy` | Two did the same at this moment. Send it again |
 
+## The stream of events
+
+`GET /conversations/<id>/events` answers with `text/event-stream`, the format that every browser reads. Each event has its `type` as its name and JSON as its data. All but `state` have a number, which counts up in the conversation.
+
+| Event | Says |
+| --- | --- |
+| `turn.began` | The agent is at the message `turn` |
+| `text` | From the character `from` on, the answer is `text`. What stood there before gives way. Mostly `from` is the end of the answer |
+| `source` | What the agent has read, with the number of its sign in the text. It comes before the sign |
+| `tool.began`, `tool.ended` | A tool with its title. `call` is the same in both. `state` says whether an action was `done`, `not_done`, or nobody knows yet (`unknown`) |
+| `approval` | A person has to approve an action (`open`), or no longer (`over`) |
+| `turn.ended` | The answer is there (`answered`) or was `stopped`. The messages have it as it stays |
+| `turn.failed` | There is no answer, with the `problem` in one sentence and `canTryAgain` |
+| `state` | How an answer stands that is not there yet: `in_line`, `works`, `waits`, `held`. Without a number, and once more after each cut |
+| `again` | What came before this number is not kept any more. Read the messages, and go on from here |
+| `alive` | Nothing. It comes at once and every 15 seconds, so that nothing on the way takes the connection for dead |
+
+1. Read `GET /conversations/<id>/messages`. Its `events` is the number up to which these messages say everything.
+2. Open `/events?after=<events>`. After a cut, send the number of the last event in `Last-Event-ID`, as `EventSource` of a browser does by itself, or in `after`.
+3. The Runtime ends each stream after 10 minutes at most, and when it is told to stop. Each new one looks again who asks. A stream also ends within a minute after the person has signed out.
+
+**Where a proxy holds streams back or cuts them,** ask `/events?as=list&after=<number>` once a second. The answer is JSON at once: `{ events, last }`, and `last` goes into the next request. The Console finds out by itself: when nothing comes within 3 seconds, or three streams in a row are cut, it asks instead, and tries a stream again after five minutes. [Behind a proxy](runtime.md#behind-a-proxy) says what a proxy needs.
+
+One person can have 20 streams open, and one program 2,000. Whoever wants more gets 429 `too_many` and can ask for the list. The events of an answer are deleted some minutes after it is over. What was shown of one that never came to its end stays in the messages.
+
 ## For developers
 
 - `packages/agent-runtime/src/conversations`: `Conversations` has everything that a person can do, and `Talks` (`talks.ts`) is the smaller part that a [channel](channels.md) needs. `StoredChatTurns` (`turns.ts`) gives the interpreter what was said before, and writes the answer.
 - `apps/agent-runtime/src/conversations-part.ts` puts them together with the program, `routes/conversations.ts` has the routes.
-- The tables `conversations` and `conversation_turns` are in `migrations/0077_conversations.sql`, all their SQL in `src/store/conversations.ts`.
+- The tables `conversations` and `conversation_turns` are in `migrations/0077_conversations.sql`, all their SQL in `src/store/conversations.ts`. The events are in `conversation_events` (`migrations/0084_conversation_events.sql`, `src/store/conversation-events.ts`).
+- From the model to the page: `src/models/client.ts` gives the pieces to whoever watches a call, `src/content-checks/settled.ts` says how much of them can be shown, `live-answer.ts` of the [agent step](agent-step.md) does so every 40 milliseconds at most, `answer-reader.ts` turns it into events and writes these down, and `live-talks.ts` (`LiveTalks`) brings them to the windows of every program: PostgreSQL tells each one with `NOTIFY` that there is something new, and one that missed it looks every 5 seconds.
+- `apps/agent-runtime/src/http/event-streams.ts` (`EventStreams`) is for every route whose answer stays open: signs of life, limits, and an end when the sign-in ends.
+- `apps/agent-console/src/api/follow-talk.ts` (`followTalk`) follows a conversation in a browser, over a stream or by asking.
+- `apps/agent-runtime/scripts/measure-streams.ts` measures how many open pages one program holds
 - `apps/agent-runtime/src/__tests__/helpdesk.ts` is the example `helpdesk` for tests: a made-up model that follows a script, a made-up finance system, and `Talker`, a person who writes.
 - `conversations-killed.integration.ts` stops and kills the real program while people write. Run it after a change of what begins or ends an answer.
 
-What is not there yet: words that appear one by one ([#1984](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1984)), forms and questions of the agent ([#1985](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1985)), the page for employees ([#1986](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1986)), and a summary of long conversations ([#1987](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1987)).
+What is not there yet: forms and questions of the agent ([#1985](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1985)), the page for employees ([#1986](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1986)), and a summary of long conversations ([#1987](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1987)).
 
 ## In code
 

@@ -534,6 +534,72 @@ describe('the business systems of an area', () => {
   })
 })
 
+describe('a ready connection of an area', () => {
+  const TASKS = `    features: [connections]
+    connections:
+      to-do:
+        kind: app
+        settings: { app: todoist, sign_in: key, actions: [find-tasks, make-task], only: { make-task: { project: [p-1] } } }
+        secret: { env: TASKS_KEY }
+`
+  const withThem = (change: (text: string) => string = (text) => text) => but('  sales:\n', `${change(TASKS)}  sales:\n`)
+  const own = '{ app: todoist, sign_in: key, actions: [find-tasks, make-task], only: { make-task: { project: [p-1] } } }'
+
+  test('is read as it is written: its addresses and its rights stand in the catalogue, not here', () => {
+    expect(read(withThem()).areas[0]!.connections).toEqual([
+      { name: 'to-do', kind: 'app', settings: { app: 'todoist', sign_in: 'key', actions: ['find-tasks', 'make-task'], only: { 'make-task': { project: ['p-1'] } } }, forTests: false, secret: { env: 'TASKS_KEY' } },
+    ])
+  })
+
+  const field = 'areas.finance.connections.to-do'
+  test.each<[string, string, string, string, string]>([
+    ['without its switch', '    features: [connections]\n', '', `${field}.kind`, 'Write "features: [connections]" beside "connections" to switch them on'],
+    ['a system that the catalogue does not have', 'app: todoist', 'app: todolist', `${field}.settings.app`, 'has no system "todolist"'],
+    ['an action that the system does not have', '[find-tasks, make-task]', '[find-tasks, fly]', `${field}.settings.actions.1`, 'Todoist has no action "fly"'],
+    ['a bound that nobody can hold', '{ project: [p-1] }', '{ title: [x] }', `${field}.settings.only.make-task.title`, 'Nobody can hold "title"'],
+    ['a field that the system does not have', 'sign_in: key,', 'sign_in: key, fields: { site: acme },', `${field}.settings.fields.site`, 'has no such field'],
+    ['a sign-in that the system does not have', 'sign_in: key', 'sign_in: { program: { client_id: x } }', `${field}.settings.sign_in`, 'does not sign in like this'],
+    ['an address that somebody writes down', 'app: todoist,', 'app: todoist, url: https://example.com,', `${field}.settings.url`, 'is not a setting'],
+    ['no secret', '        secret: { env: TASKS_KEY }\n', '', `${field}.secret`, 'is missing'],
+    ['a start that the system does not have', 'sign_in: key,', 'sign_in: key, starts: [task-lost],', `${field}.settings.starts.0`, 'Todoist has no start "task-lost"'],
+    ['a bound of a start that nobody can hold', 'make-task: { project: [p-1] }', 'task-finished: { title: [x] }', `${field}.settings.only.task-finished.title`, 'Nobody can hold "title"'],
+    ['the secret of the events itself', '{ env: TASKS_KEY }\n', '{ env: TASKS_KEY }\n        events: { secret: hidden-word }\n', `${field}.events.secret`, 'is a secret'],
+    ['events without their secret', '{ env: TASKS_KEY }\n', '{ env: TASKS_KEY }\n        events: { oldSecret: { env: X } }\n', `${field}.events.secret`, 'write { env: NAME }'],
+    ['the secret itself', '{ env: TASKS_KEY }', 'hidden-word', `${field}.secret`, 'is a secret'],
+    ['a made-up copy that is not marked as one', 'app: todoist,', 'app: todoist, made_up: "http://127.0.0.1:4154",', `${field}.settings.made_up`, 'Write "test: true" beside "settings"'],
+    ['a made-up copy without encryption on another machine', own, `{ app: todoist, sign_in: key, made_up: "http://copy.example.com" }\n        test: true`, `${field}.settings.made_up`, 'is not encrypted'],
+  ])('%s', (_, from, to, at, says) => {
+    expect(TASKS).toContain(from)
+    expect(problems(withThem((text) => text.replace(from, to)))).toMatchObject([{ field: at, line: expect.any(Number), message: expect.stringContaining(says) }])
+  })
+
+  test('says where the secrets of its events lie, and what may start a run', () => {
+    const [found] = read(withThem((text) => text.replace('sign_in: key,', 'sign_in: key, starts: [task-finished],').replace('{ env: TASKS_KEY }\n', '{ env: TASKS_KEY }\n        events: { secret: { env: NEW }, oldSecret: { file: ./old } }\n'))).areas[0]!.connections
+    expect(found).toMatchObject({ settings: { starts: ['task-finished'] }, secret: { env: 'TASKS_KEY' }, events: { places: [{ env: 'NEW' }, { file: './old' }] } })
+  })
+
+  test('may lead to a made-up copy for tests, and to one that is made for each test', () => {
+    const [marked, made] = ['test: true', 'test: { worlds: "http://127.0.0.1:4154/_dev/worlds", system: todoist }'].map((line, index) =>
+      read(withThem((text) => (index === 0 ? text.replace('app: todoist,', 'app: todoist, made_up: "http://127.0.0.1:4154",') : text).replace('{ env: TASKS_KEY }\n', `{ env: TASKS_KEY }\n        ${line}\n`))).areas[0]!.connections[0]!)
+    expect([marked!.forTests, marked!.settings.made_up, made!.forTests, made!.test]).toEqual([true, 'http://127.0.0.1:4154', false, { worlds: 'http://127.0.0.1:4154/_dev/worlds', system: 'todoist', leaveOut: [] }])
+  })
+
+  test('says for its tests whose account the one of the area is, because nobody can agree there', () => {
+    const WORLDS = 'worlds: "http://127.0.0.1:4154/_dev/worlds", system: todoist'
+    const at = (signIn: string, line: string, more = '') => withThem((text) => text.replace('sign_in: key', `sign_in: ${signIn}${more}`).replace('{ env: TASKS_KEY }\n', `{ env: TASKS_KEY }\n        test: ${line}\n`))
+    const byConsent = '{ area: { client_id: nexgile } }'
+    // a made-up copy for every day, and one of its own for each test
+    const [both] = read(at(byConsent, `{ ${WORLDS}, account: mia }`, ', made_up: "http://127.0.0.1:4154"')).areas[0]!.connections
+    expect([both!.forTests, both!.test]).toEqual([true, { worlds: 'http://127.0.0.1:4154/_dev/worlds', system: 'todoist', leaveOut: [], account: 'mia' }])
+    for (const [signIn, line, says] of [
+      [byConsent, `{ ${WORLDS} }`, 'is missing: whose account over there is the one of the area'],
+      ['key', `{ ${WORLDS}, account: mia }`, 'is only for a connection with "sign_in: { area: … }"'],
+      ['{ person: { client_id: nexgile } }', `{ ${WORLDS}, account: mia }`, 'is only for a connection with "sign_in: { area: … }"'],
+    ] as const)
+      expect(problems(at(signIn, line))).toMatchObject([{ field: `${field}.test.account`, line: expect.any(Number), message: expect.stringContaining(says) }])
+  })
+})
+
 describe('the action workers of an area', () => {
   const WORKERS = `    connections:
       prices:

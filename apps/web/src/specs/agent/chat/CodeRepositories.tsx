@@ -92,7 +92,7 @@ function CodeReadLine({ code, reads, locale }: { code: CodeRepositories; reads: 
         if (event.target === event.currentTarget && now !== isOpen) setChosen({ wants, isOpen: now })
       }}
     >
-      <summary className="cursor-pointer rounded-sm outline-none wrap-anywhere focus-visible:ring-2 focus-visible:ring-accent max-sm:py-2 pointer-coarse:py-2" data-chat-code-line="">
+      <summary className="cursor-pointer rounded-sm outline-none wrap-anywhere focus-visible:ring-2 focus-visible:ring-accent max-sm:py-3.5 pointer-coarse:py-3.5" data-chat-code-line="">
         {codeReadLine(code.repositories, t, locale)}
       </summary>
       <div tabIndex={0} role="region" aria-label={t('specs.codeRead.listLabel')} className="mt-1.5 flex max-h-60 min-w-0 flex-col gap-3 overflow-y-auto rounded-md border border-border p-2.5 outline-none [scrollbar-width:thin] focus-visible:ring-2 focus-visible:ring-accent" data-chat-code-list="">

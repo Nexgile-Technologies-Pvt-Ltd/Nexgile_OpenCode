@@ -18,6 +18,8 @@ from nexgile_adk.entries import Action, Read, Rule
 from nexgile_adk.errors import WrongPackage
 from nexgile_adk.expr import Expr, Reference, RunReference, StepReference
 from nexgile_adk.form import FormField
+from nexgile_adk.mail import Mail
+from nexgile_adk.outside import Outside
 from nexgile_adk.part import (
     Condition,
     Duration,
@@ -423,6 +425,8 @@ class Steps:
         deadline: Duration,
         stand_in: Role | None = None,
         give_up: Duration | None = None,
+        mail: Mail | None = None,
+        outside: Outside | None = None,
         title: str | None = None,
         description: str | None = None,
         after: Sequence[StepReference | str] | None = None,
@@ -431,13 +435,15 @@ class Steps:
     ) -> Step:
         """A person answers a question. The answers are the output of the step.
 
-        After the ``deadline`` the ``stand_in`` is asked too, and after ``give_up`` the step fails.
+        After the ``deadline`` the ``stand_in`` is asked too, and after ``give_up`` the step fails. ``mail`` is the email in your own words,
+        and ``outside`` are people outside the company who may answer.
         """
         return Step(
             self,
             self._add(
                 id, "ask", title, description, after, when, to=to, question=question, form=[field.value for field in form],
-                deadline=duration_text(deadline), stand_in=stand_in, give_up=maybe_duration(give_up), on_failure=on_failure,
+                deadline=duration_text(deadline), stand_in=stand_in, give_up=maybe_duration(give_up),
+                mail=None if mail is None else mail.value, outside=None if outside is None else outside.value, on_failure=on_failure,
             ),
         )  # fmt: skip
 

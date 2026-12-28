@@ -1,0 +1,53 @@
+/**
+ * What a person does with a work item on the new screens (WRK-2): a field that has no value is not there, so it is added first; one that
+ * is written is text until it is pressed; what is done with the item as a whole is in the menu of the line above it. `at`: the side
+ * sheet, or the page.
+ */
+import { expect, type Locator, type Page } from '@playwright/test'
+
+export type ItemPlace = Page | Locator
+const pageOf = (at: ItemPlace): Page => ('page' in at ? at.page() : at)
+
+const CHOSEN = ['assignee', 'priority', 'phase', 'type']
+/** The state, or a field that is chosen from a list, and one that is being written. */
+export const itemField = (at: ItemPlace, name: string): Locator => at.locator(`[data-item-field="${name}"]`)
+export const itemRow = (at: ItemPlace, name: string): Locator => at.locator(`[data-item-field-row="${name}"]`)
+/** The fields that are shown, in their order. */
+export const itemRows = (at: ItemPlace): Promise<string[]> => at.locator('[data-item-field-row]').evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.itemFieldRow!))
+
+/** Opens **Add a field** and chooses something in it. */
+export async function addToItem(at: ItemPlace, what: string): Promise<void> {
+  await at.locator('[data-item-add-field]').click()
+  await pageOf(at).locator(`[data-item-add="${what}"]`).click()
+}
+
+/** Gives a field a value, whether it has one or not. For a list: the value, or `{ label }`. Written ones are saved with Enter. */
+export async function setItemField(at: ItemPlace, name: string, value: string | { label: string }): Promise<void> {
+  const page = pageOf(at)
+  if (name === 'status') {
+    await itemField(at, name).selectOption(value)
+    return
+  }
+  if (CHOSEN.includes(name)) {
+    if ((await itemField(at, name).count()) > 0) return void (await itemField(at, name).selectOption(value))
+    await addToItem(at, name)
+    const entry = typeof value === 'string' ? page.locator(`[data-item-add-value="${value}"]`) : page.locator('[data-item-add-value]').filter({ hasText: value.label })
+    await entry.click()
+    return
+  }
+  const open = at.locator(`[data-item-field-open="${name}"]`)
+  if ((await open.count()) > 0) await open.click()
+  else await addToItem(at, name)
+  await expect(itemField(at, name)).toBeFocused()
+  await itemField(at, name).fill(typeof value === 'string' ? value : value.label)
+  await itemField(at, name).press('Enter')
+}
+
+/** Chooses something in the menu of the line above the item. */
+export async function inItemMenu(at: ItemPlace, entry: string): Promise<void> {
+  await at.locator('[data-item-menu], [data-page-bar-menu]').click()
+  await pageOf(at).locator(`[data-page-bar-entries] ${entry}`).click()
+}
+
+/** A day (`2027-01-09`) as an item shows it. */
+export const shownDay = (day: string): string => new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))

@@ -72,6 +72,9 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   const newest = new Map<string, StepState>()
   const actions = new Map<string, EventOf<'action.asked'>>()
   const questions = new Map<string, string>()
+  const approvals = new Map<string, string>()
+  /** What somebody outside the company was asked about: the step, or the request of the action. */
+  const outside = new Map<string, { step: string | undefined } | { requestKey: string | undefined }>()
   const answered = new Set<string>()
   const unknown = new Set<string>()
   const openLoops: StepState[] = []
@@ -157,6 +160,12 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
       case 'question.asked':
         questions.set(event.questionId, event.step)
         break
+      case 'approval.asked':
+        approvals.set(event.approvalId, event.requestKey)
+        break
+      case 'outside.asked':
+        outside.set(event.outsideId, event.about === 'question' ? { step: questions.get(event.askedId) } : { requestKey: approvals.get(event.askedId) })
+        break
       case 'question.answered':
         answered.add(event.questionId)
         break
@@ -173,6 +182,10 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
     }
   }
 
+  const stepOfOutside = (about: NonNullable<ReturnType<typeof outside.get>>): string | null => {
+    const key = 'step' in about ? about.step : actions.get(about.requestKey ?? '')?.step
+    return key === undefined ? null : stepOfKey(key)
+  }
   return {
     steps,
     action: (requestKey) => actions.get(requestKey),
@@ -183,6 +196,8 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
     isKnown: events.every(({ event }) => event.type !== 'newer'),
     stepOf(event) {
       if (event.type === 'newer') return null
+      const about = 'outsideId' in event ? outside.get(event.outsideId) : undefined
+      if (about) return stepOfOutside(about)
       const key = 'step' in event && event.step !== null ? event.step : 'questionId' in event ? questions.get(event.questionId) : 'requestKey' in event && event.requestKey !== null ? actions.get(event.requestKey)?.step : undefined
       return key === undefined ? null : stepOfKey(key)
     },

@@ -1,0 +1,243 @@
+/** The way to a system of the catalogue: the tests that every connector passes, and what only a ready connection has. */
+import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
+import { connectorTests, type ConnectorRig } from '../../../testing/index.ts'
+import { closedPort } from '../../http/__tests__/world.ts'
+import { appSettingsProblem, openApp, rightsLackingIn } from '../index.ts'
+import { ODD } from './odd-app.ts'
+import { callOf, connectorTo, OddSystem, settingsAt, text } from './system.ts'
+
+const open: OddSystem[] = []
+const systemOf = async (...accounts: string[]): Promise<OddSystem> => {
+  const system = await OddSystem.open()
+  for (const account of accounts) system.accounts.set(`key-of-${account}`, account)
+  open.push(system)
+  return system
+}
+afterAll(() => Promise.all(open.map((system) => system.close())))
+const done = (outcome: ToolOutcome) => {
+  if (outcome.kind !== 'done') throw new Error(`It should be done: ${JSON.stringify(outcome)}`)
+  return outcome
+}
+
+for (const [write, knowsKeys] of [['make-record', true], ['make-marked', false]] as const) describe(`the shared tests of connectors, with "${write}"`, () => {
+  connectorTests(async (): Promise<ConnectorRig> => {
+    const system = await OddSystem.open()
+    const secret = 'key-of-mia'
+    system.accounts.set(secret, 'mia')
+    const settings = settingsAt(system.url)
+    const connection = { settings, secret }
+    const outputSchema: JsonObject = { type: 'object', properties: { id: text, name: text }, required: ['id'] }
+    return {
+      connector: connectorTo({ odd: connection }),
+      read: (id): ToolCall => callOf('read-record', { id }, { outputSchema: { ...outputSchema, required: ['id', 'name'] } }),
+      write: (id): ToolCall => callOf(write, { id }, { outputSchema, attemptId: `a-${id}`, key: knowsKeys ? `key-${id}` : null }),
+      knowsKeys,
+      // a system that knows our key keeps no number of ours that we could ask for
+      findsAnswersOnly: knowsKeys,
+      foreignOperation: { method: 'GET', path: '/records' },
+      records: async () => [...system.records.keys()],
+      calls: async () => system.calls.length,
+      async fault(kind) {
+        settings.made_up = kind === 'not_reachable' ? `http://127.0.0.1:${await closedPort()}` : system.url
+        system.fault = kind
+      },
+      secret,
+      close: () => system.close(),
+    }
+  })
+})
+
+test('two hundred calls through two accounts of the same system at once never mix', async () => {
+  const system = await systemOf('sales', 'support')
+  const connector = connectorTo({ sales: { settings: settingsAt(system.url), secret: 'key-of-sales' }, support: { settings: settingsAt(system.url), secret: 'key-of-support' } })
+  const work = Array.from({ length: 200 }, (_, index) => ({ connection: index % 2 === 0 ? 'sales' : 'support', isRead: index % 4 < 2, index }))
+  await Promise.all(work.map(async ({ connection, isRead, index }) => {
+    const outcome = isRead ? await connector.read(callOf('pages-by-skip', {}, { connection })) : await connector.write(callOf('make-record', { id: `n-${index}` }, { connection, key: `k-${index}` }))
+    expect(done(outcome).output).toEqual(isRead ? [{ id: connection }] : { id: `n-${index}` })
+    if (!isRead) expect(system.records.get(`n-${index}`)!.by).toBe(connection)
+  }))
+  expect(system.calls.length).toBe(200)
+  expect(system.calls.filter(({ account }) => account === 'sales').length).toBe(100)
+})
+
+test('two accounts that sign in as programs get their own tokens, also when both ask at the same moment', async () => {
+  const system = await systemOf()
+  const as = (client_id: string) => settingsAt(system.url, { sign_in: { program: { client_id } } })
+  const connector = connectorTo({ one: { settings: as('client-1'), secret: 's' }, two: { settings: as('client-2'), secret: 's' } })
+  await Promise.all(Array.from({ length: 40 }, (_, index) => connector.read(callOf('pages-by-skip', {}, { connection: index % 2 === 0 ? 'one' : 'two' }))))
+  expect(system.tokens).toBe(2)
+})
+
+describe('what does not leave', () => {
+  let system: OddSystem
+  beforeEach(async () => { system = await systemOf('mia') })
+  const to = (more: JsonObject = {}) => connectorTo({ odd: { settings: settingsAt(system.url, more), secret: 'key-of-mia' } })
+
+  test('a package that means another system, an action or a version that is not there, and one that is not what the package says', async () => {
+    const connector = to()
+    expect(await connector.read(callOf('read-record', { id: 'r-1' }, {}, { app: 'todoist' }))).toMatchObject({ kind: 'not_sent', code: 'other_connection', message: expect.stringContaining('Odd Records') })
+    expect(await connector.read(callOf('fly', {}))).toMatchObject({ kind: 'not_sent', code: 'no_action' })
+    expect(await connector.read(callOf('read-record', { id: 'r-1' }, {}, { version: '9' }))).toMatchObject({ kind: 'not_sent', code: 'no_action' })
+    expect(await connector.read(callOf('delete-record', { id: 'r-1' }))).toMatchObject({ kind: 'not_sent', code: 'bad_operation' })
+    expect(await connector.write(callOf('read-record', { id: 'r-1' }))).toMatchObject({ kind: 'not_sent', code: 'bad_operation' })
+    expect(system.calls).toEqual([])
+  })
+
+  test('an action that the area does not allow', async () => {
+    const connector = to({ actions: ['read-record'] })
+    expect(await connector.write(callOf('make-record', { id: 'r-2' }))).toMatchObject({ kind: 'not_sent', code: 'action_not_allowed' })
+    expect((await connector.read(callOf('read-record', { id: 'r-1' }))).kind).toBe('done')
+    expect(system.calls.length).toBe(1)
+  })
+
+  test('a mail to an address that no administrator has allowed, however it is written', async () => {
+    const mail = (to: string[], more: JsonObject = {}) => callOf('send-mail', { to, ...more })
+    expect(await to().write(mail(['mia@acme.test']))).toMatchObject({ kind: 'not_sent', code: 'value_not_allowed', message: expect.stringContaining('"only"') })
+    const connector = to({ only: { 'send-mail': { to: ['acme.test', '@Globex.test'], project: ['p-1', 'p-2'] } } })
+    const refused = ['eve@evil.test', 'mia@acme.test.evil.test', 'mia@sub.acme.test', 'mia@acme.test, eve@evil.test', 'Mia <eve@evil.test>', 'mia@acme.test@evil.test', '"mia@acme.test"@evil.test', 'mia', '', 'mia@acme.test\neve@evil.test', 'mia@acme.test;eve@evil.test', 'mia(eve@evil.test)@acme.test', 'mia@аcme.test']
+    for (const address of refused) expect({ address, ...(await connector.write(mail(['gus@globex.test', address], { project: 'p-1' }))) }).toMatchObject({ address, kind: 'not_sent', code: 'value_not_allowed' })
+    for (const project of ['p-3', 'P-1', '']) expect(await connector.write(mail(['mia@acme.test'], { project }))).toMatchObject({ kind: 'not_sent', code: 'value_not_allowed' })
+    // without a project the system would take one of its own
+    expect(await connector.write(mail(['mia@acme.test']))).toMatchObject({ kind: 'not_sent', code: 'value_not_allowed' })
+    expect(system.calls).toEqual([])
+    await connector.write(mail(['Mia.Member+x@ACME.test', 'gus@globex.test'], { project: 'p-2' }))
+    expect(system.calls.length).toBe(1)
+  })
+
+  test('an input that does not fit, with the field and what is possible, and never its value', async () => {
+    const connector = to()
+    const bad = async (input: JsonObject) => ((await connector.write(callOf('make-record', input))) as { message: string }).message
+    expect(await bad({ id: 'r-2', name: 'x'.repeat(101) })).toBe('"make-record" does not take this input: "name" has a value that is not possible there. It can have at most 100 characters.')
+    expect(await bad({ id: 'r-2', state: 'secret-state' })).toBe('"make-record" does not take this input: "state" has to be one of "open", "closed".')
+    expect(await bad({ id: 'r-2', amount: '12.123456789' })).not.toContain('12.123')
+    expect(await connector.read(callOf('pages-by-header', {}))).toMatchObject({ kind: 'refused', code: 'bad_input', message: expect.stringContaining('"text" is empty') })
+    expect(system.calls).toEqual([])
+  })
+})
+
+test('the values of the package go in, and what the input has by the same name', async () => {
+  const system = await systemOf('mia')
+  const connector = connectorTo({ odd: { settings: settingsAt(system.url), secret: 'key-of-mia' } })
+  const outcome = await connector.write(callOf('make-record', { invoice: 'i-7', amount: 12.5 }, { key: 'k' }, { values: { id: 'new-${input.invoice}', state: 'closed' } }))
+  expect(done(outcome).output).toEqual({ id: 'new-i-7' })
+  // an amount that the gateway made a number is an amount again, and goes as this system takes it
+  expect(JSON.parse(system.calls[0]!.body)).toEqual({ id: 'new-i-7', amount: 12.5, state: 2 })
+})
+
+describe('rights', () => {
+  const programme = async (scope: string | null, more: JsonObject = {}) => {
+    const system = await systemOf()
+    system.scope = scope
+    return { system, connector: connectorTo({ odd: { settings: settingsAt(system.url, { sign_in: { program: { client_id: 'c' } }, only: { 'send-mail': { to: ['acme.test'] } }, ...more }), secret: 's' } }) }
+  }
+
+  const lackingOf = (granted: string | null, more: JsonObject = {}) => rightsLackingIn(openApp({ ...settingsAt('http://127.0.0.1:1'), ...more }, { odd: ODD })!, granted)
+
+  test('one that the account does not have is named before anything leaves, with where to get it', async () => {
+    const { system, connector } = await programme('Records.Read openid')
+    expect((await connector.read(callOf('read-record', { id: 'r-1' }))).kind).toBe('done')
+    const calls = system.calls.length
+    expect(await connector.write(callOf('send-mail', { to: ['mia@acme.test'] }))).toEqual({
+      kind: 'not_sent', code: 'right_missing',
+      message: 'The account of the connection "odd" may not do this in Odd Records. It needs the rights "Read and change records" (records.write) and "Send mail" (mail.send). An administrator of Odd Records gives it here: https://admin.odd.example.test/rights',
+    })
+    expect(system.calls.length).toBe(calls)
+    expect(await connector.account('office', 'odd', null)).toEqual({ ok: true, id: 'client_credentials', name: 'Account client_credentials', granted: 'Records.Read openid' })
+    expect(lackingOf('Records.Read openid')).toEqual({ system: 'Odd Records', rights: [{ right: 'mail.send', title: ODD.rights['mail.send']!.title }, { right: 'records.write', title: ODD.rights['records.write']!.title }], page: 'https://admin.odd.example.test/rights' })
+  })
+
+  test('a larger right has the smaller ones in it, and a service that says nothing is asked', async () => {
+    for (const scope of ['records.all', null]) {
+      const { system, connector } = await programme(scope)
+      expect((await connector.write(callOf('make-record', { id: 'r-2' }, { key: 'k' }))).kind).toBe('done')
+      expect(await connector.account('office', 'odd', null)).toMatchObject({ ok: true, granted: scope })
+      expect(lackingOf(scope, { actions: ['make-record'] })).toBeNull()
+      expect(system.records.size).toBe(2)
+    }
+  })
+
+  test('only the rights of the allowed actions are missing, and only they are asked for', async () => {
+    expect(lackingOf('records.read', { actions: ['read-record', 'make-record'] })?.rights.map(({ right }) => right)).toEqual(['records.write'])
+    expect(lackingOf('records.read', { actions: ['read-record'] })).toBeNull()
+    const scopeOf = (actions?: string[], way = 'person') => (openApp({ ...settingsAt('http://127.0.0.1:1'), sign_in: { [way]: { client_id: 'c' } }, ...(actions && { actions }) }, { odd: ODD })!.sign_in as Record<string, { scope: string }>)[way]!.scope
+    expect(scopeOf(['read-record'])).toBe('offline records.read')
+    expect(scopeOf(['read-record', 'make-record'])).toBe('offline records.write')
+    expect(scopeOf()).toBe('offline mail.send records.write')
+    expect(scopeOf([])).toBe('offline')
+    // what begins work is named by itself
+    const startsOf = (starts?: string[], actions?: string[]) => [...(openApp({ ...settingsAt('http://127.0.0.1:1'), ...(starts && { starts }), ...(actions && { actions }) }, { odd: ODD })!.allowed.starts ?? ['all'])]
+    expect([startsOf(), startsOf([]), startsOf(['mail-came']), startsOf(undefined, ['read-record']), startsOf(['mail-came'], [])]).toEqual([['all'], [], ['mail-came'], [], ['mail-came']])
+    expect(lackingOf('records.read', { actions: ['read-record'], starts: ['mail-came'] })?.rights.map(({ right }) => right)).toEqual(['mail.send'])
+    expect(scopeOf(['read-record'], 'area')).toBe('offline records.read')
+  })
+})
+
+test('with the account of a person: their own token, renewed once, and never the one of the connection', async () => {
+  const system = await systemOf('mia')
+  const settings = settingsAt(system.url, { sign_in: { person: { client_id: 'c' } } })
+  let renewed = 0
+  const connector = connectorTo({ odd: { settings, secret: 'old', scope: 'records.read', async renew() { renewed++; return 'key-of-mia' } } })
+  expect(done(await connector.read(callOf('pages-by-skip', {}, { forPerson: 'person-1' }))).output).toEqual([{ id: 'mia' }])
+  expect(renewed).toBe(1)
+  expect(await connector.read(callOf('pages-by-skip'))).toMatchObject({ kind: 'not_sent', code: 'bad_connection' })
+  expect(await connector.write(callOf('make-record', { id: 'r-2' }, { forPerson: 'person-1' }))).toMatchObject({ kind: 'not_sent', code: 'right_missing' })
+  const ofAll = connectorTo({ odd: { settings: settingsAt(system.url), secret: 'key-of-mia' } })
+  expect(await ofAll.read(callOf('pages-by-skip', {}, { forPerson: 'person-1' }))).toMatchObject({ kind: 'not_sent', code: 'bad_connection' })
+})
+
+test('a change is refused when somebody else was faster, and only a change that carries the version is about the same record', async () => {
+  const system = await systemOf('mia')
+  const connector = connectorTo({ odd: { settings: settingsAt(system.url), secret: 'key-of-mia' } })
+  const read = callOf('read-record', { id: 'r-1' })
+  const { version } = done(await connector.read(read))
+  expect(version).toBe('v-1')
+  const change = callOf('change-record', { id: 'r-1', name: 'New' }, { expectVersion: version })
+  const same = (one: ToolCall, other: ToolCall) => connector.isSameRecord!(one, other)
+  expect(same(read, change)).toBeTrue()
+  expect(same(callOf('read-record', { id: 'r-2' }), change)).toBeFalse()
+  expect(same(callOf('read-record', { number: 'r-1' }, {}, { values: { id: '${input.number}' } }), change)).toBeTrue()
+  expect(same(callOf('pages-by-skip'), change)).toBeFalse()
+  expect(same(read, callOf('delete-record', { id: 'r-1' }))).toBeFalse()
+  expect(same({ ...read, operation: { method: 'GET', path: '/' } }, change)).toBeFalse()
+  expect(same(callOf('read-record', {}), change)).toBeFalse()
+  expect((await connector.write(change)).kind).toBe('done')
+  expect(await connector.write(change)).toMatchObject({ kind: 'refused', code: 'version_changed' })
+  expect(system.records.get('r-1')!.name).toBe('New')
+})
+
+test('a release that names an older version of an action gets that one', async () => {
+  const system = await systemOf('mia')
+  await connectorTo({ odd: { settings: settingsAt(system.url), secret: 'key-of-mia' } }).write(callOf('delete-record', { id: 'r-1' }, {}, { version: '2' }))
+  expect(system.calls.map(({ method, path }) => `${method} ${path}`)).toEqual(['POST /api/v2/records/r-1/delete'])
+})
+
+test('settings that are wrong say where and what is right', () => {
+  const problem = (more: JsonObject) => appSettingsProblem({ ...settingsAt('http://127.0.0.1:1'), ...more }, { odd: ODD })
+  expect(problem({})).toBeNull()
+  expect(problem({ app: 'nothing' })).toBe('"app": The catalogue here has no system "nothing". There is "odd".')
+  expect(problem({ sign_in: 'none' })).toStartWith('"sign_in": Say how the Runtime signs in: key,')
+  expect(problem({ fields: { mail: 'mia@acme.test' } })).toBe('"fields.site": is missing: Name of the site, such as "acme".')
+  for (const site of ['evil.test/', 'a.evil.test#', 'a b', 'a@evil.test', '-a', 'a:1', '..', 'a%2f']) expect(problem({ fields: { site, mail: 'mia@acme.test' } })).toStartWith('"fields.site": is not in the form')
+  expect(problem({ fields: { site: 'acme', mail: 'mia@acme.test', more: 'x' } })).toStartWith('"fields.more": Odd Records has no such field.')
+  expect(problem({ actions: ['read-record', 'fly'] })).toStartWith('"actions.1": Odd Records has no action "fly".')
+  expect(problem({ only: { 'send-mail': { text: ['x'] } } })).toBe('"only.send-mail.text": Nobody can hold "text" of "send-mail" to a list. That is possible for "to", "project".')
+  expect(problem({ only: { fly: {} } })).toBe('"only.fly": Odd Records has no action and no start "fly".')
+  expect(problem({ only: { 'record-changed': { state: ['open'] } } })).toBeNull()
+  expect(problem({ only: { 'record-changed': { id: ['r-1'] } } })).toBe('"only.record-changed.id": Nobody can hold "id" of "record-changed" to a list. That is possible for "state".')
+  expect(problem({ only: { 'mail-came': { id: ['r-1'] } } })).toBe('"only.mail-came.id": Nobody can hold "id" of "mail-came" to a list.')
+  expect(problem({ starts: ['record-changed', 'fly'] })).toStartWith('"starts.1": Odd Records has no start "fly".')
+  expect(problem({ made_up: 'http://fakes.example.test:4154' })).toStartWith('"made_up": This address is not encrypted.')
+  expect(problem({ url: 'https://evil.test' })).not.toBeNull()
+  // a system that signs in in one way only says which
+  const { consent: _, program: __, ...key } = ODD.sign_in
+  expect(appSettingsProblem({ ...settingsAt('http://127.0.0.1:1'), sign_in: { person: { client_id: 'c' } } }, { odd: { ...ODD, sign_in: key } })).toBe('"sign_in": Odd Records does not sign in like this. It takes key.')
+})
+
+test('without a made-up copy, every address is the one of the vendor', () => {
+  const { url, sign_in, hosts, at_once } = openApp({ app: 'odd', sign_in: { program: { client_id: 'c' } }, fields: { site: 'acme', mail: 'mia@acme.test' } }, { odd: ODD })!
+  expect(url).toBe('https://acme.odd.example.test/api/v2')
+  expect(sign_in).toEqual({ oauth: { token_url: 'https://login.odd.example.test/token', client_id: 'c', scope: 'records.all', audience: 'odd' } })
+  expect(hosts.files).toEqual({ url: 'https://files.odd.example.test', real: 'https://files.odd.example.test' })
+  expect(at_once).toBe(50)
+})

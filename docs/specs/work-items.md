@@ -233,6 +233,26 @@ has. The list keeps its filters, order, groups and place.
 - The address of the list with the open item (`…/items?sheet=item:SHOP-2`) can be copied. The item's own address opens its page, as before,
   where **Open in the list** leads to the sheet. On a phone the sheet is a page.
 
+**What stands where in an item.** With the [new screens](screen-pieces.md#the-switch), on its page and in the sheet alike:
+
+- The line at the top has the key and the state. A press on the state lists the states: those that come next first, then the others. Blocked asks for the
+  reason before it is stored. The three dots have everything that is done with the whole item: Work on this, Start agent chat, Urgent fix, Ask
+  another project, Copy the link, Cancel item, Delete item.
+- The main part says what to do: the title, the purpose, **Done when** (the acceptance lines, then the criteria of its requirements), "Not part
+  of this" (out of scope), the run, the sub-tasks and **Talk** (the comments). Each line of Done when has a circle that a person ticks when it holds, and its
+  [tests](tests.md#tests-in-a-work-item). A text of more than twelve lines is folded, with **Read on**. The small pen beside
+  a text changes it; a press on the title changes the title. An item without a purpose and without criteria says **Say what has to be done**.
+  **Let the agent propose criteria** opens the agent with the question written down; the person sends it.
+- At the right stand the fields that have a value, one line each. A press on a value changes it. **Add a field** has all others, in groups. A field that is emptied
+  leaves the column. **What it rests on** has the requirements, the Context and the web addresses in one list. **Code** has the pull requests
+  and the threads.
+- Below stand, each folded and with its number, only the sections with something in them: what is kept on purpose in the code (open from the start, because
+  whoever builds it has to see it), assumptions, attachments, requests between projects, shared chats, mentions and the history.
+- A change shows at once and is stored behind it. One that is refused is taken back, and a notice above the item names the field and the value
+  that was chosen, with **Try again** and **Discard**.
+- What a ticket sets has a link to the ticket in the place of the control. A Viewer reads everything as text.
+- Where the item has less than 640 pixels, the fields are chips under the title, and what it rests on follows the main part.
+
 **Diagrams in an item.** With the [new screens](screen-pieces.md#the-switch), a ```` ```mermaid ```` block in Purpose, Out of scope or
 a comment is drawn, as in a [design document](design-documents.md) and with the same limits. A press opens it large, to
 make it larger, copy its text or save it as a picture; its text stands folded under it. A block that cannot be drawn shows its
@@ -251,7 +271,9 @@ flowchart LR
 
 **Done while it still waits for something.** Setting an item to Done by hand, while an item it waits for is not Done or
 Canceled or a request to another project is open, asks first and says what is open: **Mark as Done anyway** saves it,
-**Cancel** leaves the status as it was. The table, My work, the board and a bulk edit ask the same. A merged pull request,
+**Cancel** leaves the status as it was. The table, My work, the board and a bulk edit ask the same. With the new screens
+the question also names the lines of Done when that no test checks and nobody ticked, and those with a failed test
+([tests.md](tests.md#tests-in-a-work-item)). A merged pull request,
 a ticket in Jira, a ticked box in `tasks.md` and an accepted proposal of an agent set Done without asking.
 
 **Delete item** (Admins and Owners) asks first, then removes the item for good with its description, comments, files and

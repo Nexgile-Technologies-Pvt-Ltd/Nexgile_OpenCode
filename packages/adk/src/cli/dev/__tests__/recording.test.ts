@@ -113,7 +113,7 @@ test('the settings that change what a run does go into the recording and come ba
   expect(settingsToRecord(file({}))).toEqual({ time_zone: new Intl.DateTimeFormat().resolvedOptions().timeZone })
 
   const pkg = { connections: { connections: { ledgerly: { kind: 'http' }, tools: { kind: 'mcp' }, orders: { kind: 'sql' }, share: { kind: 'sharepoint' } } }, agents: { a: { model: 'main' }, b: { model: 'judge' } } } as unknown as AgentPackage
-  const { value } = settingsOfReplay({ settings } as Recording, 'x.json', pkg) as unknown as { value: { connections: object; models: { exchangeRates: object; roles: object } } }
+  const { value } = settingsOfReplay({ settings, runs: [{}] } as Recording, 'x.json', pkg) as unknown as { value: { connections: object; models: { exchangeRates: object; roles: object } } }
   expect(value).toMatchObject({ timeZone: 'Asia/Tokyo', content: own.content })
   expect(value.models.exchangeRates).toEqual({ EUR: '1.1' })
   expect(Object.keys(value.connections)).toEqual(['ledgerly', 'tools', 'orders'])
@@ -121,16 +121,28 @@ test('the settings that change what a run does go into the recording and come ba
   expect(JSON.stringify(value).match(/https?:[^"]+/g)!.every((address) => address.startsWith('http://127.0.0.1:9'))).toBe(true)
 })
 
-describe('files that people gave with their answers', () => {
+test('a ready connection gets settings that fit the system that the package names, and its switch', () => {
+  const pkg = (kind: object) => ({ connections: { connections: { 'to-do': kind } }, agents: {} }) as unknown as AgentPackage
+  const valueOf = (kind: object, files: string[] = []) => settingsOfReplay({ settings: { time_zone: 'UTC' }, runs: [{}, { files: files.map((name) => ({ name })) }] } as Recording, 'x.json', pkg(kind)).value as { features?: string[]; connections: Record<string, unknown> }
+  expect(valueOf({ kind: 'app', app: 'todoist' })).toMatchObject({ features: ['connections'], connections: { 'to-do': { kind: 'app', test: true, settings: { app: 'todoist', sign_in: 'key', made_up: 'http://127.0.0.1:9' }, secret: { env: 'NEXGILE_DEV_KEY' } } } })
+  // an older Runtime does not know the word "features", so it stands there only when it is needed
+  expect(valueOf({ kind: 'http' })).not.toHaveProperty('features')
+  // a file of an answer needs no switch, and neither does that of a step with the name "input"
+  expect(valueOf({ kind: 'http' }, ['ask/letter', 'input/letter'])).not.toHaveProperty('features')
+  expect(valueOf({ kind: 'http' }, ['input/letter@9f86d081884c7d65']).features).toEqual(['files'])
+  expect(valueOf({ kind: 'app', app: 'todoist' }, ['input/letter@9f86d081884c7d65']).features).toEqual(['connections', 'files'])
+})
+
+describe('files that people gave with their answers, and with which runs began', () => {
   const at = '2026-12-25T09:04:12.106Z'
   const file = (name: string, id: string, text: string) => ({ kind: 'file' as const, run: 'r1', name, id, file: `${text}.txt`, type: 'text/plain', base64: btoa(text) })
-  const recorded = async (lines: readonly TapeLine[], answer: Record<string, string>) => {
+  const recorded = async (lines: readonly TapeLine[], answer: Record<string, string>, input: RecordedRun['input'] = {}) => {
     const folder = mkdtempSync(join(tmpdir(), 'nexgile-recording-'))
     try {
       const place = { path: (name: string) => join(folder, name) } as Place
       const path = join(folder, 'one.json')
       const recorder = new Recorder({ path, name: 'one.json', place, settings: () => ({ time_zone: 'UTC' }), package: () => ({ pkg: { manifest: { name: 'refund' } } as AgentPackage, version: '1.0.0' }), tell: () => {} })
-      const start: TapeLine = { kind: 'start', run: 'r1', case: 'c1', workflow: 'refund', input: {}, at }
+      const start: TapeLine = { kind: 'start', run: 'r1', case: 'c1', workflow: 'refund', input, at }
       writeFileSync(join(folder, TAPE), [start, ...lines].map((line) => `${JSON.stringify(line)}\n`).join(''))
       recorder.ended({ id: 'r1', name: 'INV-1', workflow: 'refund', inner: [], startedBy: 'developer@localhost', people: [{ step: 'ask', about: 'question', by: 'developer@localhost', answer }], steps: [step('ask', { output: answer })], result: 'done', output: answer, misfit: null })
       await recorder.idle()
@@ -146,6 +158,14 @@ describe('files that people gave with their answers', () => {
     expect(run.files).toEqual([{ name: 'ask/letter', file: 'new.txt', type: 'text/plain', base64: btoa('new') }])
     const named = { letter: '${ask/letter.file}', note: 'x' }
     expect([run.people[0], run.steps[0]!.output, run.output]).toEqual([{ step: 'ask', about: 'question', by: 'developer@localhost', answer: named }, named, named])
+  })
+
+  test('one with which the run began stands there by its place in the input and its digest, and what the run did with it has the same name (FIL-1)', async () => {
+    const [name, input] = ['input/papers/0@9f86d081884c7d65', { papers: ['${input/papers/0@9f86d081884c7d65.file}'] }]
+    const run = await recorded([file(name, 'file-1', 'bill')], { which: 'file-1' }, input)
+    expect(run.input).toEqual(input)
+    expect(run.files).toEqual([{ name, file: 'bill.txt', type: 'text/plain', base64: btoa('bill') }])
+    expect(run.output).toEqual({ which: input.papers[0] })
   })
 
   test('a run without one is written as before', async () => {

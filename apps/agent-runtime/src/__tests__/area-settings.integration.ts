@@ -89,8 +89,21 @@ describe('one administrator', () => {
     expect((await list(program, ada)).observationDays).toMatchObject({ value: 30, change: { number: 3, backTo: 1, by, approvedBy: { id: w.max.id, name: 'Max' } } })
     // nothing is gone, and the record has each of them
     expect((await call(program, ada, 'GET', `${FINANCE}/changes`)).body.changes.map(({ number }: any) => number)).toEqual([3, 2, 1])
-    const events = await t.owner`select event->>'type' as type from area_events where area_id = 'finance' and event->>'type' like 'setting.%' order by seq`.catch(() => null)
-    if (events) expect(events.map(({ type }: any) => type)).toEqual(['setting.changed', 'setting.changed', 'setting.proposed', 'setting.changed'])
+    const events = (await t.owner`select type from area_events where area_id = 'finance' and type like 'setting.%' order by number`) as Array<{ type: string }>
+    expect(events.map(({ type }) => type)).toEqual(['setting.changed', 'setting.changed', 'setting.proposed', 'setting.changed'])
+  })
+
+  test('what a page shows of a setting can be saved again as it is: a page changes one thing in it and sends the whole', async () => {
+    const { program, ada } = w
+    for (const { name, value, may, change } of Object.values(await list(program, ada))) {
+      if (value === null || may === 'locked') continue
+      const { status, body } = await call(program, ada, 'PUT', `${FINANCE}/${name}`, { value, replaces: change?.number ?? null, reason: 'x' })
+      if (status !== 409) expect([name, body]).toEqual([name, expect.objectContaining({ state: 'changed' })])
+    }
+    const { content } = await list(program, ada)
+    const stricter = { ...content.value, places: { ...content.value.places, to_model: { ...content.value.places.to_model, secret: 'refuse' } } }
+    expect((await set(program, ada, 'content', stricter)).body).toMatchObject({ state: 'changed' })
+    expect((await list(program, ada)).content.value.places.to_model.secret).toBe('refuse')
   })
 
   test('is refused with the reason and the field, and nothing changes', async () => {
@@ -125,7 +138,9 @@ describe('one administrator', () => {
   })
 
   test('another area hears nothing of it, by no address and no number', async () => {
-    const { program } = w
+    const { program, ada } = w
+    // it is there for whoever belongs here: otherwise 404 below would say nothing
+    for (const path of ['', '/changes', '/changes/1', '/proposals']) expect([path, (await call(program, ada, 'GET', `${FINANCE}${path}`)).status]).toEqual([path, 200])
     const sue = await addPerson(program, 'Sue', { sales: ['administrator'] })
     const paths = [['GET', ''], ['GET', '/changes'], ['GET', '/changes/1'], ['GET', '/proposals'], ['PUT', '/observationDays'], ['POST', '/observationDays/back'], ['POST', '/proposals/x/approve'], ['POST', '/proposals/x/refuse']] as const
     for (const [method, path] of paths) {
@@ -191,6 +206,23 @@ describe('two administrators', () => {
       expect(refusal(await call(program, max, 'POST', `${FINANCE}/proposals/${proposal}/approve`, { digest: asked.digest }))).toMatchObject({ status: 404, reason: 'not_there' })
     }
     expect(program.runtime.areaSettings.of('finance', 'confirmWithinDays')).toBe(3)
+  })
+
+  test('an area that is stopped: a change is taken and works, the stop stays, and lifting it changes no setting', async () => {
+    const t = await createInstallation(lines())
+    installed.push(t)
+    t.env.MODEL_KEY = SECRET
+    const program = await t.start({ parts: ({ areaSettingsPart, stopKeeper }) => [areaSettingsPart, stopKeeper] })
+    const [ada, otto] = [await addPerson(program, 'Ada', { finance: ['administrator'] }), await addPerson(program, 'Otto', { finance: ['operator'] })]
+    const stops = '/api/v1/areas/finance/stops'
+    const { body: { stop } } = await call(program, otto, 'POST', stops, { covers: 'area', id: null, form: 'pause', reason: 'We look at it' })
+    const held = (await call(program, ada, 'GET', stops)).body.stops
+    expect(held).toMatchObject([{ stopId: stop.stopId, covers: 'area' }])
+    expect((await set(program, ada, 'observationDays', 30)).body).toMatchObject({ state: 'changed', number: 1 })
+    expect(program.runtime.areaSettings.of('finance', 'observationDays')).toBe(30)
+    expect((await call(program, ada, 'GET', stops)).body.stops).toEqual(held)
+    expect((await call(program, otto, 'DELETE', `${stops}/${stop.stopId}`, { reason: 'Looked at' })).status).toBe(204)
+    expect([(await call(program, ada, 'GET', stops)).body.stops, program.runtime.areaSettings.of('finance', 'observationDays')]).toEqual([[], 30])
   })
 })
 
@@ -370,7 +402,7 @@ test('no secret stands in the tables, in the log, in an answer or in an error', 
   const answers: string[] = []
   const wrong: Array<[string, unknown]> = [
     ['models.main', { connection: 'house', model: SECRET }], ['models.main', { connection: 'house', model: 'x', key: SECRET }], ['content', { own: [{ name: 'Key', words: [SECRET], then: 'refuse' }] }],
-    ['content', { password: 'made-up-hidden-word' }], ['pageOwners', [SECRET]],
+    ['content', { password: 'made-up-hidden-word' }], ['content', { places: { to_model: { secret: SECRET } } }], ['pageOwners', [SECRET]],
   ]
   for (const [name, value] of wrong) {
     const answer = await set(program, ada, name, value)

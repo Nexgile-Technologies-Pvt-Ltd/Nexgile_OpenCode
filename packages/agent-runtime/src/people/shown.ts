@@ -14,6 +14,12 @@ export interface AskedBack {
   answeredBy: string | null
 }
 
+/** A file with which the run began. The approver could open it, and its digest says later which one that was. */
+export interface BegunWith {
+  name: string
+  digest: string | null
+}
+
 export const EFFECT_WORDS: Record<ApprovalRequest['effect'], string> = {
   reversible: 'Can be undone.',
   compensated: 'Cannot be undone. A second action can make up for it.',
@@ -38,7 +44,7 @@ const valueLine = (value: Json): string => {
 const limitLine = ({ use: { counter, max, currency, per }, left }: LimitLeft): string =>
   `Limit: ${max}${currency === null ? '' : ` ${currency}`} for ${per === 'case' ? 'this case' : `each ${per}`}, ${line(counter.slice(counter.lastIndexOf('/') + 1))}. Left before this: ${left}`
 
-export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = []): string {
+export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = []): string {
   const lines = [line(request.title)]
   if (request.amount !== null) lines.push(`Amount: ${request.amount.value} ${request.amount.currency}`)
   lines.push(...limits.map(limitLine), EFFECT_WORDS[request.effect])
@@ -52,6 +58,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
     if (alike.length > 0) lines.push(`    Letters of another alphabet that look like Latin ones: ${alike.map(nameOfSign).join(', ')}`)
   }
   if (request.observationIds.length > 0) lines.push(`Rests on: ${request.observationIds.join(', ')}`)
+  lines.push(...files.map(({ name, digest }) => `Began with the file: ${valueLine(name)}, SHA-256 ${digest}`))
   if (request.ownAllowed) lines.push(`Own requests may be approved: ${line(request.ownAllowed)}`)
   for (const q of askedBack) {
     lines.push(`Asked back by ${line(q.askedBy)}: ${line(q.asked)}`)

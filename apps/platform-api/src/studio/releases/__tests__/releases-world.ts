@@ -2,6 +2,7 @@
 import { expect } from 'bun:test'
 import { madeUpPart } from '@nexgile/agent-runtime/releases/testing'
 import { readPackage } from '@nexgile/agent-spec/files'
+import type { JudgeResult } from '@nexgile/agent-spec/judges'
 import { digestPackage } from '@nexgile/agent-spec/release'
 import type { PackageTest } from '@nexgile/agent-spec/schema'
 import { makeReport, writeReport, type ReportInput, type TestedRun } from '@nexgile/agent-spec/test-report'
@@ -29,17 +30,19 @@ export interface ReportOptions extends Partial<Omit<ReportInput, 'package' | 'di
   models?: Record<string, string>
   /** In a package with a team: the tests that one agent alone does not pass. */
   aloneFails?: string[]
+  /** What the judges said in each of the three runs of each test. */
+  judges?: readonly JudgeResult[][]
 }
 
 export async function reportOf(files: PackageFiles, options: ReportOptions): Promise<Uint8Array> {
-  const { at = new Date(), failed = [], locked = [], before, costUsd = '0.01', models = { main: 'made-up' }, aloneFails, ...more } = options
+  const { at = new Date(), failed = [], locked = [], before, costUsd = '0.01', models = { main: 'made-up' }, aloneFails, judges, ...more } = options
   const [read, digest] = [readPackage(files), await digestPackage(files)]
   if (!read.ok || !digest.ok) throw new Error('nobody can test this package')
   const pkg = read.package.model
   const runs = (cost: string, bad: readonly string[]): TestedRun[] =>
     [...Object.keys(pkg.tests), ...locked.map(({ id }) => id)].flatMap((test) => [1, 2, 3].map((run) => {
       const isBad = run === 2 && bad.includes(test)
-      return { test, result: isBad ? 'failed' as const : 'passed' as const, failures: isBad ? [{ check: 'result', forbidden: false, step: null, message: `${test} ended as "refused", and "booked" was expected.` }] : [], problem: null, costUsd: cost, ms: 900 }
+      return { test, result: isBad ? 'failed' as const : 'passed' as const, failures: isBad ? [{ check: 'result', forbidden: false, step: null, message: `${test} ended as "refused", and "booked" was expected.` }] : [], problem: null, costUsd: cost, ms: 900, ...(judges && { judges: judges[run - 1]! }) }
     }))
   const part = { ...madeUpPart(pkg, models, at), results: runs(costUsd, failed), before: before ? { ...before, results: runs('0.01', []) } : null }
   return writeReport(await makeReport({ package: pkg, digest: digest.digest, locked, parts: [part], ...(aloneFails && { oneAgent: { outcome: 'compared' as const, message: null, results: runs('0.004', aloneFails).map((run) => ({ ...run, ms: 400 })) } }), madeAt: at, madeBy: 'person:tester@acme.test', program: { name: 'nexgile-agents', version: '0.1.0' }, ...more }))

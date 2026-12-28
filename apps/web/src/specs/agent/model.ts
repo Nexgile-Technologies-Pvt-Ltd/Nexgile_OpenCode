@@ -160,6 +160,10 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   // RUL-9: the agent compares old specs with today's documents
   compare_old_specs: 'specs.agent.panel.kindCompareOldSpecs',
   sort_code: 'specs.agent.panel.kindSortCode',
+  skill_try: 'specs.agent.panel.kindSkillTry',
+  // OLD-3: the agent reads rules beside their code, and writes those again that are wrong
+  check_rules: 'specs.agent.panel.kindCheckRules',
+  rewrite_rules: 'specs.agent.panel.kindRewriteRules',
 }
 
 export function isActive(job: Pick<AgentJob, 'status'> | null): boolean {

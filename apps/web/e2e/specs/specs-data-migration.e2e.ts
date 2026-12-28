@@ -18,6 +18,7 @@ import type { CreateRehearsalBody, Spec } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { setFlag } from '../support/admin.ts'
 import { en } from '../support/session-checks.ts'
+import { inDocumentMenu, pressStep } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, openSpec, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
@@ -234,7 +235,7 @@ test('a policy that asks for a rehearsal: the last phase says why it waits, and 
   const spec = await aMigration(team)
   const page = team.owner.page
   await openSpec(page, team, KEY, spec.slug, 'requirements')
-  await page.locator('[data-approval-policy-open]').click()
+  await (await inDocumentMenu(page, '[data-approval-policy-open]')).click()
   const settings = page.locator('[data-settings-dialog="approval-policy"]')
   await settings.locator('[data-policy-block="rehearsal"]').check()
   await expectNoSeriousViolations(page)
@@ -245,12 +246,12 @@ test('a policy that asks for a rehearsal: the last phase says why it waits, and 
   const step = (phase: string) => page.locator(`[data-workflow-phase="${phase}"]`)
   const approve = page.locator('[data-settings-dialog="approve-phase"]')
   for (const phase of ['requirements', 'design']) {
-    await step(phase).locator('[data-step-action="approve"]').click()
+    await pressStep(page, phase, 'approve')
     await expect(approve.locator('[data-approve-rehearsal]')).toHaveCount(0)
     await approve.locator('[data-approve-confirm]').click()
     await expect(step(phase)).toHaveAttribute('data-state', 'approved')
   }
-  await step('tasks').locator('[data-step-action="approve"]').click()
+  await pressStep(page, 'tasks', 'approve')
   await expect(approve.locator('[data-approve-rehearsal="none"]')).toHaveText(en('specs.migration.errors.rehearsalNone'))
   await approve.locator('[data-approve-confirm]').click()
   await expect(approve.getByRole('alert')).toContainText(en('specs.migration.errors.rehearsalNone'))
@@ -260,13 +261,13 @@ test('a policy that asks for a rehearsal: the last phase says why it waits, and 
   // a rehearsal someone else enters: the page hears of it
   await enter(team, spec, { heldOn: daysAgo(1), checks: [HELD[0]!, { ...HELD[1]!, new: '1048576.11' }] })
   await expect(summary(page)).toHaveAttribute('data-rehearsals-summary', 'failed', { timeout: 10_000 })
-  await step('tasks').locator('[data-step-action="approve"]').click()
+  await pressStep(page, 'tasks', 'approve')
   await expect(approve.locator('[data-approve-rehearsal="failed"]')).toBeVisible()
   await page.keyboard.press('Escape')
   await enter(team, spec)
   await expect(summary(page)).toHaveAttribute('data-rehearsals-summary', 'held', { timeout: 10_000 })
   await expect(page.locator('[data-rehearsal-delete]')).toHaveCount(2)
-  await step('tasks').locator('[data-step-action="approve"]').click()
+  await pressStep(page, 'tasks', 'approve')
   await expect(approve.locator('[data-approve-rehearsal="held"]')).toBeVisible()
   await approve.locator('[data-approve-confirm]').click()
   await expect(step('tasks')).toHaveAttribute('data-state', 'approved')
@@ -287,7 +288,7 @@ test('a usual spec has no rehearsals; with the switch off the template is not of
   await read
   await expect(page.locator('[data-workflow-phase="requirements"]')).toBeVisible()
   await expect(section(page)).toHaveCount(0)
-  await page.locator('[data-approval-policy-open]').click()
+  await (await inDocumentMenu(page, '[data-approval-policy-open]')).click()
   await expect(page.locator('[data-policy-block="comments"]')).toBeVisible()
   await expect(page.locator('[data-policy-block="rehearsal"]')).toHaveCount(0)
   await page.keyboard.press('Escape')

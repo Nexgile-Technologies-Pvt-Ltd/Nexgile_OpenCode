@@ -128,7 +128,7 @@ for (const [name, button] of Object.entries(BUTTONS)) {
       expect(wrong.sent()).toBe(1)
     })
 
-    if (!button.endsSession) {
+    if (!button.endsSession && !button.isOfStranger) {
       test('the session is over', async ({ bench, context }) => {
         const wrong = await pressed(button, 'signed out', bench, context)
         const dialog = wrong.page.getByRole('dialog', { name: 'You are signed out' })
@@ -156,8 +156,8 @@ test('on a phone, the button of a dialog stays under the finger while it is sent
 })
 
 test('each request of the Console that changes something has its button here', () => {
-  // a search whose text is too long for an address
-  const CHANGES_NOTHING: readonly string[] = ['pages.find']
+  // a search whose text is too long for an address, and what a link is good for, which stands in no address
+  const CHANGES_NOTHING: readonly string[] = ['pages.find', 'outside_page.look']
   // a file goes on by itself after each of these faults, without a press. start-with-file.e2e.ts breaks it at each place
   const BY_ITSELF: readonly string[] = ['files.begin', 'files.go_on', 'files.drop']
   const files = readdirSync(SOURCES, { recursive: true, encoding: 'utf8' }).filter((file) => /\.tsx?$/.test(file) && !/__tests__|api[\\/]routes\.ts$/.test(file))

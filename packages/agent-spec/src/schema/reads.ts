@@ -38,5 +38,8 @@ export type Read = z.infer<typeof ReadSchema>
  */
 export const mayFindNothing = ({ call, output }: Pick<Read, 'call' | 'output'>): boolean => output.type !== 'array' && ('columns' in call || ('query' in call && 'limit' in call))
 
-/** What the documents of a read are for, or null when it reads no documents. A fact out of a document explains, like the document itself. */
-export const useOf = (read: Pick<Read, 'call' | 'use'>): DocumentUse | null => ('search' in read.call ? (read.use ?? 'explain') : 'facts' in read.call ? 'explain' : null)
+/**
+ * What the documents of a read are for, or null when it reads no documents. A fact out of a document explains, like the document itself, and so
+ * does a text of an MCP server: nobody has approved it.
+ */
+export const useOf = (read: Pick<Read, 'call' | 'use'>): DocumentUse | null => ('search' in read.call ? (read.use ?? 'explain') : 'facts' in read.call || 'resource' in read.call ? 'explain' : null)

@@ -1,0 +1,329 @@
+/**
+ * OLD-3 (#1948) in the web app on the local stack (a fresh organisation per test, SPC-16's `specsTeam`; the demo system
+ * `policy-demo` on the fake GitHub): each rule read beside its code.
+ *
+ * - **A run that checks the rules that are there**, by keyboard from the page of the runs: refused while no rule has a line of
+ *   code; its rules, its money, a start without an AI connection; a Viewer has no button; the switch off; discarded; axe, 320 px.
+ * - **What waits for a person** (rules set to that state in the database, the decisions through the real API): each text with what
+ *   was said of it, one kept and one taken by keyboard with the focus on the next rule, one that somebody else decided meanwhile,
+ *   an answer that fails and is asked again; the filter in the address; a Viewer; axe in light and dark, 390 and 320 px;
+ *   the mark at the rule in its document.
+ * - **The whole of it** (with runner containers, a scripted model): a run finds a wrong rule, has it written again and read again, asks a
+ *   person about one it cannot tell, and makes an open point of a confirmed one; the marks at the rules, and the step "Check" of an old system.
+ *
+ * What the agents are told, the course of a rule, rights, budgets, stops and other organisations are tested in platform-api
+ * (`rule-verdicts.integration.ts`).
+ */
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Page } from '@playwright/test'
+import { setFlag } from '../support/admin.ts'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import type { FakeGithubHelpers } from '../support/fixtures.ts'
+import { runnerContainers } from '../support/runners.ts'
+import { en } from '../support/session-checks.ts'
+import { sideways } from '../support/sideways.ts'
+import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
+import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
+import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+
+const EDITOR = 'editor@acme.test'
+const VIEWER = 'viewer@acme.test'
+const PEOPLE = [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }] as const
+const KEY = 'POL'
+const w = (key: string, values?: Record<string, string | number>) => en(`specs.recovery.rules.${key}`, values)
+const c = (key: string, values?: Record<string, string | number>) => en(`specs.recovery.check.${key}`, values)
+
+const PROGRAM = 'cobol/PRMDUE02.cbl'
+const FILE = readFileSync(join(import.meta.dirname, '../../../../infra/dev/fixtures/policy-demo', PROGRAM), 'utf8').split('\n')
+/** From the line with these words, so many lines. */
+const lines = (words: string, count: number) => {
+  const from = FILE.findIndex((l) => l.includes(words)) + 1
+  return { path: PROGRAM, lineFrom: from, lineTo: from + count - 1, quote: FILE.slice(from - 1, from - 1 + count).join('\n') }
+}
+const FIRST = { ref: 'REQ-REM-001', text: 'The first reminder is sent when a premium is more than 14 days late.', code: lines('WS-DAYS-LATE > 14', 4) }
+const FEE = { ref: 'REQ-REM-002', text: 'The second reminder adds 4.00 to the premium.', right: 'The second reminder adds 5.00 to the premium.', code: lines('WS-DAYS-LATE > 28', 5) }
+const LAPSE = { ref: 'REQ-REM-003', text: 'A contract ends after 60 days without money.', right: 'A contract ends after 60 days without money and two reminders, unless its savings pay the premium.', code: lines('WS-DAYS-LATE > 60', 6) }
+const FREE = { ref: 'REQ-REM-004', text: 'The first reminder costs 2.00.', code: lines('WS-DAYS-LATE > 14', 4) }
+const RULES = [FIRST, FEE, LAPSE, FREE]
+const TEXT = ['# Reminders', '', '## Requirements', '', ...RULES.map((r) => `- ${r.ref}: ${r.text}`), ''].join('\n')
+
+const home = (team: SpecsTeam) => `${specsPaths.project(team.orgSlug, KEY)}/recovery`
+const documentUrl = (team: SpecsTeam) => `${specsPaths.project(team.orgSlug, KEY)}/features/reminders`
+const dialog = (page: Page) => page.locator('dialog[open]')
+const press = (page: Page, button: string) => page.locator(`[data-recovery-press="${button}"]`)
+const run = (page: Page, state: string) => page.locator(`[data-recovery-run-state="${state}"]`)
+const rule = (page: Page, ref: string) => page.locator(`[data-recovery-rule="${ref}"]`)
+const show = (page: Page) => page.locator('[data-recovery-rules-show]')
+const said = (page: Page) => page.locator('[data-recovery-rules-said]')
+const fits = (page: Page, what: string) => expect.poll(() => sideways(page), { message: `${what} fits` }).toEqual([])
+async function fitsNarrow(page: Page, what: string): Promise<void> {
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await fits(page, `${what} at ${width} px`)
+  }
+  await page.setViewportSize({ width: 1280, height: 900 })
+}
+
+/** A project with the demo system, and a feature document with four rules that name no code yet. */
+async function reminders(team: SpecsTeam, fakeGithub: FakeGithubHelpers) {
+  const client = clientOf(team)
+  const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['policy-demo'] })
+  const project = await createProject(team, { name: 'Policy administration', key: KEY, visibility: 'private' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  const params = { orgId: team.orgId, projectId: project.id }
+  await client.call('specs.repositories.connect', { params, body: { gitRepositoryId: repositories[0]!.id } })
+  const { id: documentId } = await client.call('specs.projectDocs.create', { params, body: { kind: 'feature', name: 'reminders', title: 'Reminders' } })
+  await seedDocument(team, documentId, TEXT)
+  /** Names the lines of code of these rules. */
+  const nameCode = async (rules: ReadonlyArray<(typeof RULES)[number]>) => {
+    for (const r of rules) await client.call('specs.sources.create', { params: { orgId: team.orgId, documentId }, body: { anchor: r.ref, target: { kind: 'code', ...r.code } } }, { idempotencyKey: randomUUID() })
+  }
+  return { client, params, documentId, nameCode }
+}
+
+test('OLD-3: a run that checks the rules, by keyboard: nothing to check, its rules and money, no AI connection, a reader, the switch, discarded; axe; 320 px', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [...PEOPLE])
+  const { nameCode } = await reminders(team, fakeGithub)
+  const { page: editor, consoleGuard } = team.people[EDITOR]!
+  const [viewer, owner] = [team.people[VIEWER]!.page, team.owner.page]
+  consoleGuard.allow(/\/recovery-runs(?:\/[0-9a-f-]{36}\/start)? /)
+  consoleGuard.allow(/409/)
+
+  // no rule has a line of code: it is said, and nothing is planned
+  await openShown(editor, team, home(team), editor.locator('[data-recovery-check]'))
+  await editor.locator('[data-recovery-check]').focus()
+  await editor.keyboard.press('Enter')
+  await expect(dialog(editor)).toContainText(c('onlyNew'))
+  // what a run may cost is said by who manages the project
+  await expect(dialog(editor).locator('[data-recovery-amount]')).toHaveCount(0)
+  await expectNoSeriousViolations(editor, { include: 'dialog[open]' })
+  await fitsNarrow(editor, 'the question')
+  await editor.locator('[data-recovery-save]').click()
+  await expect(dialog(editor)).toContainText(en('specs.recovery.errors.noRules'))
+  await editor.keyboard.press('Escape')
+  await expect(dialog(editor)).toHaveCount(0)
+  await expect(editor.locator('[data-recovery-check]')).toBeFocused()
+
+  await nameCode(RULES)
+  await editor.keyboard.press('Enter')
+  await editor.locator('[data-recovery-save]').focus()
+  await editor.keyboard.press('Enter')
+  await expect(run(editor, 'planned')).toBeVisible({ timeout: 30_000 })
+  await expect(editor).toHaveURL(/recovery\?run=/)
+  await expect(editor.locator('[data-recovery-now]')).toHaveText(`${c('now.planned_other', { number: 4 })} ${c('now.waitsForBudget')}`)
+  // nothing of areas and documents
+  await expect(editor.locator('[data-recovery-areas], [data-recovery-left-out], [data-recovery-documents-of]')).toHaveCount(0)
+  await expect(editor.locator('[data-recovery-estimate="assumed"]')).toContainText(c('assumed'))
+  await expect(editor.locator('[data-recovery-rules-none]')).toHaveText(w('none.person'))
+  await show(editor).selectOption('open')
+  await expect(editor).toHaveURL(/rules=open/)
+  await expect(editor.locator('[data-recovery-rule]')).toHaveCount(4)
+  await reloadShown(editor, team, rule(editor, FEE.ref))
+  await expect(show(editor)).toHaveValue('open')
+  await rule(editor, FEE.ref).locator('[data-rule-more]').focus()
+  await editor.keyboard.press('Enter')
+  await expect(rule(editor, FEE.ref).locator('[data-rule-code-lines="1"] a')).toHaveAttribute('href', new RegExp(`/${PROGRAM}#L${FEE.code.lineFrom}-L${FEE.code.lineTo}$`))
+  await expectNoSeriousViolations(editor, { include: 'main' })
+  await fitsNarrow(editor, 'the plan')
+
+  // the owner says what it may cost, and the editor's page follows
+  await openShown(owner, team, home(team), press(owner, 'budget'))
+  await press(owner, 'budget').click()
+  await owner.locator('[data-recovery-amount]').fill('3')
+  await owner.locator('[data-recovery-save]').click()
+  await expect(dialog(owner)).toHaveCount(0)
+  await press(editor, 'start').click()
+  await expect(dialog(editor)).toContainText(c('start.text_other', { number: 4, budget: '$3.00' }))
+  await expectNoSeriousViolations(editor, { include: 'dialog[open]' })
+  await editor.locator('[data-recovery-save]').click()
+  await expect(dialog(editor)).toContainText(en('specs.recovery.errors.agentNotReady'))
+  await editor.keyboard.press('Escape')
+
+  // a Viewer reads all of it and has nothing to press
+  await openShown(viewer, team, `${home(team)}?rules=all`, viewer.locator('[data-recovery-rule]').first())
+  await expect(viewer.locator('[data-recovery-rule]')).toHaveCount(4)
+  await expect(viewer.locator('[data-recovery-press], [data-recovery-check], [data-recovery-plan], [data-rule-choose]')).toHaveCount(0)
+
+  // given up: nothing was checked
+  await press(editor, 'stop').click()
+  await expect(dialog(editor)).toContainText(c('stop.planned'))
+  await editor.locator('[data-recovery-save]').click()
+  await expect(run(editor, 'stopped')).toBeVisible()
+  await expect(editor.locator('[data-recovery-now]')).toHaveText(c('now.discarded'))
+  await expect(editor.locator('[data-recovery-rules]')).toHaveCount(0)
+  await expect(editor.locator('[data-recovery-check]')).toBeVisible()
+
+  // the switch: no run can be planned that checks rules; what is there can be read
+  await setFlag('specs.rule_verdicts', '--deny-org', team.orgSlug)
+  try {
+    await expect(async () => {
+      await reloadShown(editor, team, run(editor, 'stopped'))
+      await expect(editor.locator('[data-recovery-plan]')).toBeVisible({ timeout: 2_000 })
+      await expect(editor.locator('[data-recovery-check]')).toHaveCount(0, { timeout: 1_000 })
+    }).toPass({ timeout: 60_000 })
+  } finally {
+    await setFlag('specs.rule_verdicts', '--remove-deny-org', team.orgSlug)
+  }
+})
+
+test('OLD-3: a person decides: a text kept, one taken, one that was decided meanwhile, an answer that fails; the filter; a reader; axe; narrow; the mark at the rule', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [...PEOPLE])
+  const { client, params, documentId, nameCode } = await reminders(team, fakeGithub)
+  await nameCode(RULES)
+  const { id: runId } = await client.call('specs.recovery.create', { params, body: { kind: 'check' } })
+  // the run has ended, and each rule waits for a person; the agents that get there run in platform-api's own tests
+  const version = (text: string, verdict: string, why: string, needs: string | null = null) => ({ text, verdict, says: 'It sends a letter and adds 5.00.', why, needs, at: '2026-12-28T09:00:00.000Z' })
+  const versions = { [FIRST.ref]: [version(FIRST.text, 'cannot_tell', '', 'DATEDAYS')], [FEE.ref]: [version(FEE.text, 'wrong', 'The amount is another one.'), version(FEE.right, 'cannot_tell', '')], [LAPSE.ref]: [version(LAPSE.text, 'not_whole', 'Two reminders are missing.'), version(LAPSE.right, 'cannot_tell', '')], [FREE.ref]: [version(FREE.text, 'wrong', 'The first one is free.')] }
+  await systemSql([
+    `update recovery_runs set state = 'done', started_at = now(), started_by = created_by, ended_at = now() where id = ${literal(runId)}`,
+    ...Object.entries(versions).map(([ref, all]) => `update rule_verdicts set state = 'person', reason = '${all.length > 1 ? 'rounds' : 'cannot_tell'}', verdict = '${all.at(-1)!.verdict}', versions = ${literal(JSON.stringify(all))}::jsonb, checked_at = now(), commit_sha = '${'a'.repeat(40)}' where run_id = ${literal(runId)} and anchor = ${literal(ref)}`),
+  ])
+  const { page: editor, consoleGuard } = team.people[EDITOR]!
+  const viewer = team.people[VIEWER]!.page
+  consoleGuard.allow(/409|503|ERR_FAILED/)
+
+  // those that wait are shown first, and are open
+  await openShown(editor, team, `${home(team)}?run=${runId}`, rule(editor, FEE.ref))
+  await expect(editor.locator('[data-recovery-rule-numbers="0/0/4"]')).toContainText(w('person_other', { number: 4 }))
+  await expect(rule(editor, FEE.ref).locator('[data-rule-version]')).toHaveCount(2)
+  await expect(rule(editor, FEE.ref)).toContainText('The amount is another one.')
+  for (const scheme of ['light', 'dark'] as const) {
+    await editor.emulateMedia({ colorScheme: scheme })
+    await expectNoSeriousViolations(editor, { include: '[data-recovery-rules]' })
+  }
+  await editor.emulateMedia({ colorScheme: 'light' })
+  await fitsNarrow(editor, 'the rules')
+  await openShown(viewer, team, `${home(team)}?run=${runId}`, rule(viewer, FEE.ref))
+  await expect(viewer.locator('[data-rule-choose]')).toHaveCount(0)
+
+  // kept as it was: the rule goes from the list, and the focus is on the one that follows
+  await rule(editor, FIRST.ref).locator('[data-rule-choose="0"]').focus()
+  await editor.keyboard.press('Enter')
+  await expect(said(editor)).toHaveText(w('chosen.stays', { rule: FIRST.ref }))
+  await expect(rule(editor, FIRST.ref)).toHaveCount(0)
+  await expect(rule(editor, FEE.ref)).toBeFocused()
+  await expect(rule(viewer, FIRST.ref)).toHaveCount(0, { timeout: 15_000 })
+
+  // the text of the agent: it waits in the document, whose words stay until somebody accepts it. A second press is none
+  await rule(editor, FEE.ref).locator('[data-rule-choose="1"]').focus()
+  await editor.keyboard.press('Enter')
+  await editor.keyboard.press('Enter')
+  await expect(said(editor)).toHaveText(w('chosen.suggested', { rule: FEE.ref }))
+  await expect(rule(editor, LAPSE.ref)).toBeFocused()
+  expect(await storedMarkdown(team, documentId)).toBe(TEXT)
+  const waiting = (await client.call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })).items
+  expect(waiting).toHaveLength(1)
+
+  // the platform does not answer: said, and pressed again
+  await editor.route('**/rules/*/decision', (route) => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'x', requestId: 'r' } } }), { times: 1 })
+  await rule(editor, LAPSE.ref).locator('[data-rule-choose="0"]').click()
+  await expect(editor.locator('.web-request-error')).toContainText(en('specs.project.errors.unavailable'))
+  await expect(rule(editor, LAPSE.ref)).toBeVisible()
+
+  // somebody else decided it meanwhile
+  const verdict = (await client.call('specs.ruleVerdicts.list', { params: { ...params, runId }, query: { state: 'person' } })).items.find((r) => r.ref === LAPSE.ref)!
+  await editor.route('**/rules?*', (route) => route.abort())
+  await client.call('specs.ruleVerdicts.decide', { params: { ...params, runId, verdictId: verdict.id }, body: { version: 0 } })
+  await rule(editor, LAPSE.ref).locator('[data-rule-choose="1"]').click()
+  await expect(editor.locator('[data-recovery-rules]')).toContainText(w('error.state'))
+  await editor.unrouteAll({ behavior: 'ignoreErrors' })
+  await expect(rule(editor, LAPSE.ref)).toHaveCount(0, { timeout: 15_000 })
+
+  // the last one: the focus goes to the heading
+  await rule(editor, FREE.ref).locator('[data-rule-choose="0"]').focus()
+  await editor.keyboard.press('Enter')
+  await expect(editor.locator('[data-recovery-rules-none]')).toHaveText(w('none.person'))
+  await expect(editor.locator('[data-recovery-rules] h2')).toBeFocused()
+
+  // what was decided, by whom; the filter is in the address
+  await show(editor).selectOption('decided')
+  await expect(editor.locator('[data-recovery-rule]')).toHaveCount(4)
+  await expect(rule(editor, FEE.ref)).toContainText('Eddie')
+  await expect(editor.locator('[data-rule-choose]')).toHaveCount(0)
+  await expect(editor).toHaveURL(/rules=decided/)
+
+  // at the rule in its document
+  await rule(editor, FEE.ref).locator('[data-rule-document]').click()
+  await expect(editor).toHaveURL(/\/features\/reminders\?place=REQ-REM-002/)
+  await openShown(viewer, team, documentUrl(team), viewer.locator('[data-editor-ready="true"]'))
+  await viewer.locator('[data-side-panel-tab="feature-rules"]').click()
+  const mark = viewer.locator('[data-rule-code]')
+  await expect(mark).toHaveCount(4)
+  await expect(viewer.locator('[data-rules-code="0/4"]')).toBeVisible()
+  await expect(viewer.locator('[data-rule-code="wrong"]')).toHaveCount(2)
+  // that a person looked at it is said beside what the agent said
+  await expect(viewer.locator('[data-rule-code-chosen]')).toHaveCount(3)
+  await expect(viewer.locator('[data-rule-code-suggested]')).toHaveText(en('specs.rules.code.chosenWait'))
+  await expectNoSeriousViolations(viewer, { include: '[data-rules]' })
+})
+
+test.describe('With runner containers', () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  test('OLD-3: a run reads each rule beside its code: one is written again and agrees, one asks a person, a confirmed one becomes an open point; the marks; the step "Check"', async ({ browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {
+    test.setTimeout(900_000)
+    consoleGuard.allow(/ERR_NETWORK_CHANGED/)
+    const team = await specsTeam(browser, [...PEOPLE])
+    for (const person of Object.values(team.people)) person.consoleGuard.allow(/ERR_NETWORK_CHANGED/)
+    const model = await scriptedModel((body) =>
+      ruleAnswer(
+        promptOf(body),
+        (words) => (words === FIRST.text || words === FEE.right ? { verdict: 'agrees' } : words === LAPSE.text ? { verdict: 'cannot_tell', needs: 'YEAREND1' } : { verdict: 'wrong', why: 'The amount is another one.' }),
+        () => FEE.right,
+      ), { reply: 'ok' })
+    await shareConnection(team, model)
+    await setNewScreens(team, true)
+    const { client, params, documentId, nameCode } = await reminders(team, fakeGithub)
+    await nameCode(RULES)
+    const { items } = await client.call('specs.featureRules.list', { params: { orgId: team.orgId, documentId } })
+    const free = items.find((r) => r.ref === FREE.ref)!
+    await client.call('specs.featureRules.confirm', { params: { orgId: team.orgId, documentId, ruleId: free.id }, body: { text: free.text } })
+    const [editor, viewer] = [team.people[EDITOR]!.page, team.people[VIEWER]!.page]
+
+    const { id: runId } = await client.call('specs.recovery.create', { params, body: { kind: 'check', budgetUsd: 5 } })
+    await openShown(editor, team, `${home(team)}?run=${runId}`, press(editor, 'start'))
+    await openShown(viewer, team, `${home(team)}?run=${runId}&rules=all`, viewer.locator('[data-recovery-rule]').first())
+    await press(editor, 'start').click()
+    await editor.locator('[data-recovery-save]').click()
+    await expect(run(editor, 'running')).toBeVisible()
+    await expect(editor.locator('#recovery-run-title')).toBeFocused()
+
+    // both pages follow to the end
+    await expect(run(editor, 'done')).toBeVisible({ timeout: 600_000 })
+    await expect(editor.locator('[data-recovery-rule-numbers]')).toHaveAttribute('data-recovery-rule-numbers', '2/1/2')
+    await expect(viewer.locator('[data-recovery-rule-numbers="2/1/2"]')).toBeVisible({ timeout: 20_000 })
+    await expect(viewer.locator('[data-recovery-rule-state="agrees"]')).toHaveCount(2)
+    await expect(rule(viewer, FEE.ref)).toContainText(w('state.writtenAgain'))
+    await expect(rule(viewer, FEE.ref)).toContainText(w('suggested'))
+    await expect(rule(editor, LAPSE.ref)).toContainText('YEAREND1')
+    await expect(rule(editor, FREE.ref).locator('[data-rule-choose]')).toHaveCount(0)
+    await expect(rule(editor, FREE.ref).locator('[data-rule-point]')).toHaveAttribute('href', /\/open-points\/OP-1$/)
+    expect(await storedMarkdown(team, documentId)).toBe(TEXT)
+
+    // the marks at the rules
+    await openShown(viewer, team, documentUrl(team), viewer.locator('[data-editor-ready="true"]'))
+    await viewer.locator('[data-side-panel-tab="feature-rules"]').click()
+    await expect(viewer.locator('[data-rule-code]')).toHaveCount(4)
+    await expect(viewer.locator('[data-rule-code-suggested]')).toHaveCount(1)
+    await expect(viewer.locator('[data-rule-code-point="1"]')).toHaveCount(1)
+
+    // the step "Check" of the old system: the same numbers, and the rule that waits is decided there
+    await client.call('specs.oldSystem.create', { params, body: { name: 'Policies' } })
+    await openShown(editor, team, `${specsPaths.project(team.orgSlug, KEY)}/old-system?step=check`, editor.locator('[data-old-step-work="check"]'))
+    const card = editor.locator('[data-old-step="check"]')
+    await expect(card.locator('[data-old-step-main]')).toHaveText('2')
+    await expect(card).toHaveAttribute('data-state', 'needs_you')
+    await expect(editor.locator('[data-old-fact="person"] dd')).toHaveText('2')
+    await expectNoSeriousViolations(editor, { include: 'main' })
+    await fitsNarrow(editor, 'the step "Check"')
+    await rule(editor, LAPSE.ref).locator('[data-rule-choose="0"]').click()
+    await expect(editor.locator('[data-old-fact="person"] dd')).toHaveText('1', { timeout: 15_000 })
+    await expect(editor.locator('[data-old-fact="decided"] dd')).toHaveText('1')
+  })
+})

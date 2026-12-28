@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { chunkMarkdown } from '../chunker.ts'
 import { convertTranscript } from '../convert/transcript.ts'
-import { BLOCK_CHARS, clock, speakerName, speakersIn, transcriptMarkdown, withSpeakerNames, type SpokenLine } from '../convert/transcript-text.ts'
+import { BLOCK_CHARS, clock, saidIn, speakerName, speakersIn, transcriptMarkdown, withSpeakerNames, type SpokenLine } from '../convert/transcript-text.ts'
 
 const vtt = (...lines: string[]) => convertTranscript(['WEBVTT', '', ...lines, ''].join('\n'), 'text/vtt')
 const srt = (...lines: string[]) => convertTranscript([...lines, ''].join('\n'), 'application/x-subrip')
@@ -165,5 +165,61 @@ describe('naming the speakers', () => {
     const one = withSpeakerNames(markdown, new Map([['Speaker 2', 'Speaker 1']]))
     expect(speakersIn(one)).toEqual([expect.objectContaining({ label: 'Speaker 1', turns: 4 })])
     expect(headings(one)[0]).toBe('## 00:00:00 Speaker 1')
+  })
+})
+
+describe('who said a sentence, and when', () => {
+  /** The blocks of a transcript as the search has them: a heading without its marks, and the text under it. */
+  const blocks = (markdown: string) => chunkMarkdown(markdown).map((c) => ({ heading: c.headingPath.at(-1)!, text: c.text }))
+  const [talk, alone, nobody] = blocks(transcriptMarkdown([line(750, 'Anna Schmidt', 'How long may it stay?'), line(756, 'Ben', '14 days, & **30** for members.'), line(758, 'Ben', 'No longer.'), line(760, null, 'Hm.'), line(1000, 'Schmidt, Anna', 'A long time later.'), line(3661, null, 'Nobody.')]))
+
+  test('the turn the words stand in', () => {
+    expect(talk!.heading).toBe('00:12:30 Anna Schmidt, Ben')
+    expect(saidIn(talk!.heading, talk!.text, 'How long may it stay?')).toMatchObject({ speaker: 'Anna Schmidt', second: 750 })
+    expect(saidIn(talk!.heading, talk!.text, '14 days, & **30** for members.')).toMatchObject({ speaker: 'Ben', second: 756 })
+    // as somebody copied it from the page: without marks, in other letters, with the name before it
+    expect(saidIn(talk!.heading, talk!.text, '14 DAYS, & 30 for members. No longer.')).toMatchObject({ speaker: 'Ben', second: 756 })
+    expect(saidIn(talk!.heading, talk!.text, '**Ben** (00:12:36): 14 days, & **30** for members.')).toMatchObject({ speaker: 'Ben', second: 756 })
+    expect(saidIn(talk!.heading, talk!.text, 'Hm.')).toMatchObject({ speaker: null, second: 760 })
+  })
+
+  test('one voice stands in the heading, and a name may have a comma', () => {
+    expect(saidIn(alone!.heading, alone!.text, 'A long time later.')).toMatchObject({ speaker: 'Schmidt, Anna', second: 1000 })
+    expect(saidIn(nobody!.heading, nobody!.text, 'Nobody.')).toMatchObject({ speaker: null, second: 3661 })
+    expect(saidIn('100:00:01 Anna', 'x', 'x')).toMatchObject({ speaker: 'Anna', second: 360_001 })
+  })
+
+  test('words over two turns begin in the first; a turn that was cut in two is one', () => {
+    const over = 'How long may it stay before the customer has to bring it back to us?'
+    const text = `**Anna** (00:00:02): Hello.\n\n**Ben** (00:00:05): Now. ${over}\n\nAnd what does that cost?\n\n**Anna** (00:00:09): Nothing.`
+    expect(saidIn('00:00:02 Anna, Ben', text, `${over} And what does that cost? Nothing.`)).toMatchObject({ speaker: 'Ben', second: 5 })
+    expect(saidIn('00:00:02 Anna, Ben', text, 'And what does that cost?')).toMatchObject({ speaker: 'Ben', second: 5 })
+    expect(saidIn('00:00:02 Anna, Ben', text, 'Nothing. And the rest of it stood in the next block.')).toMatchObject({ speaker: 'Anna', second: 9 })
+  })
+
+  test('without the words only the time of the block is known, and nobody is made up', () => {
+    expect(saidIn(talk!.heading, talk!.text, 'We never said this.')).toMatchObject({ speaker: null, second: 750 })
+    expect(saidIn(talk!.heading, null, 'How long may it stay?')).toMatchObject({ speaker: null, second: 750 })
+    expect(saidIn('00:16:40 Anna', null, 'A long time later.')).toMatchObject({ speaker: 'Anna', second: 1000 })
+  })
+
+  test('any other heading is no meeting', () => {
+    for (const heading of ['Rules', '', '10:30 Agenda', '1:02:03 Anna', 'At 00:12:30 Anna']) expect(saidIn(heading, talk!.text, 'How long may it stay?')).toBeNull()
+  })
+
+  test('a source that names the whole line: its words have no marks, and the sentence stands without the name', () => {
+    const words = (quote: string, text = talk!.text) => saidIn(talk!.heading, text, quote)
+    const ben = { speaker: 'Ben', second: 756, words: '14 days, & 30 for members.' }
+    expect(words('Ben (00:12:36): 14 days, & 30 for members.')).toEqual(ben)
+    expect(words('**Ben** (00:12:36): 14 days, & 30 for members.')).toEqual(ben)
+    // named otherwise since then: the time finds it
+    expect(words('Speaker 2 (00:12:36): 14 days, & 30 for members.')).toEqual(ben)
+    // it begins in the turn before, whose end stands there: nothing of it is taken away
+    for (const quote of ['may it stay? Ben (00:12:36): 14 days, & 30', 'stay? Speaker 2 (00:12:36): 14 days']) expect(words(quote)).toEqual({ speaker: 'Anna Schmidt', second: 750, words: quote })
+    // the turn before ends with the name that follows
+    expect(saidIn('00:00:01 Anna, Ben Weber', '**Anna** (00:00:01): Then ask Ben\n\n**Ben Weber** (00:00:04): Fourteen days.', 'Ben Weber (00:00:04): Fourteen days.')).toEqual({ speaker: 'Ben Weber', second: 4, words: 'Fourteen days.' })
+    // a time in brackets that is no turn's, and words that nobody said then
+    for (const quote of ['It stands there (00:12:37): 14 days', 'Ben (00:12:36): never']) expect(words(quote)).toEqual({ speaker: null, second: 750, words: quote })
+    expect(words('14 days, & 30')!.words).toBe('14 days, & 30')
   })
 })

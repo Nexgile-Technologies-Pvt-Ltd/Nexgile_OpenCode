@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { startFakeApps, type FakeApps } from '../../fake-apps.ts'
 import { graphOf, refusal } from './graph-help.ts'
-import { startApp, type TestApp } from './help.ts'
+import { notRefused, startApp, type TestApp, type Wrong } from './help.ts'
 
 const BERLIN = 'W. Europe Standard Time'
 const NEW_YORK = 'Eastern Standard Time'
@@ -215,4 +215,27 @@ it('tells an app that a meeting is new, was changed and is gone', async () => {
   await call(mia, 'DELETE', `/me/events/${id}`)
   await apps.settle()
   expect(app.seen.filter(s => s.body?.value).map(s => [s.body.value[0].changeType, s.body.value[0].resourceData['@odata.type'], s.body.value[0].resourceData.id])).toEqual(['created', 'updated', 'deleted'].map(kind => [kind, '#Microsoft.Graph.Event', id]))
+})
+
+it('says what is wrong in a call', async () => {
+  const row = (what: string, fields: Record<string, unknown>, says: string): Wrong => [what, () => make(fields), 400, says]
+  const series = (what: string, recurrence: unknown, says: string) => row(what, { recurrence }, says)
+  const range = { type: 'noEnd', startDate: '2027-01-12' }
+  const id = (await make()).body.id
+  const places = await asApp('Place.Read.All')
+  expect(await notRefused([
+    row('a start that is a text', { start: '2027-01-12T10:00:00' }, "'start' is"),
+    row('a text that is a text', { body: 'x' }, "'body' is"),
+    series('a series of nothing', {}, "'recurrence' is"),
+    series('every week on no day', { pattern: { type: 'weekly', interval: 1, daysOfWeek: [] }, range }, "'daysOfWeek' is required"),
+    series('an end that is no day', { pattern: { type: 'daily', interval: 1 }, range: { ...range, type: 'endDate', endDate: 'soon' } }, "'endDate' is a date"),
+    row('people that are a text', { attendees: 'adam' }, "'attendees' is a list"),
+    row('501 people', { attendees: people(...Array.from({ length: 501 }, (_, i) => `p${i}@northwind.test`)) }, 'at most 500 attendees'),
+    row('a person who is neither', { attendees: [{ ...people('admin@acme.test')[0], type: 'maybe' }] }, 'required, optional or resource'),
+    ['a view from a day in words', () => get('/me/calendarView?startDateTime=yesterday&endDateTime=2027-01-12'), 400, "'startDateTime' is no date"],
+    ['a view of six years', () => get('/me/calendarView?startDateTime=2027-01-01&endDateTime=2033-01-01'), 400, '1825 days'],
+    ['the dates of a series without a time', () => get(`/me/events/${id}/instances`), 400, 'startDateTime and endDateTime are required'],
+    ['a room that is not there', () => get('/places/room-paris@fabrikam.test', {}, places), 404, 'does not exist'],
+  ])).toEqual([])
+  expect(calendar('mia')).toHaveLength(1)
 })

@@ -8,12 +8,12 @@
 import { edit, undo, type Change, type Command, type Edited, type EditProblem } from '@nexgile/agent-spec/edit'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import type { Undecided } from '@nexgile/agent-spec/merge'
-import { STUDIO_PROJECT_LIMITS } from '@nexgile/platform-client'
+import { STUDIO_PROJECT_LIMITS, type StudioSave } from '@nexgile/platform-client'
 import { statusOf } from '../../shell/errors'
 import { textOf, type CodeSnapshot, type CodeStore } from '../code/code-store'
 import type { KeptDraft } from '../code/kept-drafts'
 import type { SecretLine } from '../code/secrets'
-import { isPassing } from '../studio-errors'
+import { isPassing, lockedOf } from '../studio-errors'
 
 export interface EditSnapshot {
   code: CodeSnapshot
@@ -48,6 +48,8 @@ export interface EditStoreDeps {
   history?: UndoHistory
   /** Keys and passwords in what is about to be saved. */
   secretsIn?(code: CodeSnapshot): Promise<readonly SecretLine[]>
+  /** Whether a lock holds one of these files now (ORG-4), as far as the page knows. */
+  isHeld?(files: readonly string[]): boolean
   /** Resolves after this time, or when `wake` is called. */
   wait?(ms: number, wake: Promise<void>): Promise<void>
 }
@@ -176,7 +178,18 @@ export class EditStore {
     // Back to what the version says: there is nothing to tell of
     this.words = code.getSnapshot().changes.size === 0 ? [] : [...this.words, words]
     this.tell()
-    this.save()
+    if (!this.isHeld()) this.save()
+  }
+
+  /** A lock refused the last save and still holds what is changed: each further change would only be refused again. */
+  isHeld(): boolean {
+    const { refused, changes } = this.deps.code.getSnapshot()
+    return lockedOf(refused) !== null && this.deps.isHeld?.([...changes.keys()]) === true
+  }
+
+  /** What is not saved, to save it somewhere else. */
+  toSave(): StudioSave {
+    return this.deps.code.toSave(messageOf(this.words))
   }
 
   /** Saves what is not saved yet. By itself after each change, and by the person after something was in the way. */
@@ -214,8 +227,8 @@ export class EditStore {
       const { refused, toDecide } = code.getSnapshot()
       if (toDecide.size > 0) return onSaved()
       if (!isPassing(refused)) {
-        // The page finds out what became of the project, for example that somebody deleted it
-        if (statusOf(refused) === 404 || statusOf(refused) === 403) onSaved()
+        // The page finds out what became of the project, for example that somebody deleted or locked it
+        if (statusOf(refused) === 404 || statusOf(refused) === 403 || lockedOf(refused)) onSaved()
         return
       }
       if (!this.isOpen) return

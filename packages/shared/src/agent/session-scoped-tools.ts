@@ -81,6 +81,7 @@ export {
   setThreadReportCallbacks,
   getThreadReportCallbacks,
   isThreadSession,
+  threadHasRunSteps,
   setSessionUnwatched,
   isUnwatchedSession,
   setSessionForSpecsAgent,
@@ -220,7 +221,7 @@ function convertResult(result: ToolResult): { content: Array<{ type: 'text'; tex
 // ============================================================
 
 /** Profile inputs for the session tool set (see `getSessionToolDefs` in session-tools-core). */
-export type SessionToolProfileOptions = Pick<SessionToolFilterOptions, 'profile' | 'hasEnabledSources' | 'hasProject' | 'memory' | 'includeThreadReport' | 'forThread' | 'includeAttemptCompletion' | 'includeTeamTools' | 'forSpecsAgent' | 'forSpecsHelper' | 'includeHelpers'>;
+export type SessionToolProfileOptions = Pick<SessionToolFilterOptions, 'profile' | 'hasEnabledSources' | 'hasProject' | 'memory' | 'includeThreadReport' | 'includeRunSteps' | 'forThread' | 'includeAttemptCompletion' | 'includeTeamTools' | 'forSpecsAgent' | 'forSpecsHelper' | 'includeHelpers'>;
 
 // Cache tools by session to avoid recreating them on every query.
 // We cache the tools array (expensive to build) but NOT the MCP server wrapper,
@@ -287,6 +288,7 @@ export function getSessionScopedTools(
   // The memory policy (mode, account memory) decides which memory tools are offered.
   const memoryKey = (profileOptions?.memory ? `::memory:${profileOptions.memory.mode}:${profileOptions.memory.accountMemory ? 1 : 0}` : '')
     + (profileOptions?.includeThreadReport ? '::thread' : '')
+    + (profileOptions?.includeRunSteps ? '::steps' : '')
     + (profileOptions?.forThread ? '::unwatched' : '')
     + (profileOptions?.includeTeamTools ? '::team' : '')
     + (profileOptions?.forSpecsAgent ? '::specs' : '')

@@ -11,9 +11,13 @@
  * the run's answer from its Finished, so that is handed over first and Resolved after it. A change that leaves the state as it was last sent sends nothing, except what the thread has spent: that is handed over at
  * most every `WORK_ITEM_SPEND_MIN_MS`, so that the item's page shows the cost of a run that works. A thread first
  * seen already resolved (after a restart) is remembered without being sent.
+ *
+ * CWK-2: the steps of a thread that has them go the same way, on their own (`emitSteps`): at most one report every 2 s, and one
+ * that only says what they cost every 15 s. The plan goes with the first report that has it, and with the first after a restart.
  */
 import { readThreadsIndex } from '@nexgile/shared/threads'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
+import { workItemThreadSteps, workItemThreadStepsKey, type WorkItemThreadSteps } from '@nexgile/shared/threads/run-steps'
 import { workItemThreadChange, workItemThreadChangeKey, type WorkItemThreadChange } from '@nexgile/shared/threads/work-items'
 
 /** At most one change per thread is handed over in this time. */
@@ -23,6 +27,12 @@ export const WORK_ITEM_SPEND_MIN_MS = 15_000
 
 /** A change as the host gets it: the thread's change, with its workspace and project. */
 export interface WorkItemThreadChanged extends WorkItemThreadChange {
+  workspaceId: string
+  projectId: string
+}
+
+/** The steps of a thread's run as the host gets them. */
+export interface WorkItemThreadStepsChanged extends WorkItemThreadSteps {
   workspaceId: string
   projectId: string
 }
@@ -48,6 +58,15 @@ interface Sent {
   pending?: { timer: unknown; spend: boolean }
 }
 
+interface SentSteps {
+  key: string
+  at: number
+  spentUsd: number
+  /** The round whose plan was sent. */
+  planOf?: number
+  timer?: unknown
+}
+
 /** Whether a thread that is resolved by itself reported Finished without the platform having heard it. */
 function finishedUnsaid(thread: ThreadRecord, lastSent: WorkItemThreadChange['state']): boolean {
   return thread.resolvedBy === 'auto' && !!thread.resolvedAt && thread.lastReport?.report.outcome === 'finished' && lastSent !== 'finished' && lastSent !== 'resolved'
@@ -55,6 +74,7 @@ function finishedUnsaid(thread: ThreadRecord, lastSent: WorkItemThreadChange['st
 
 export class WorkItemThreadEvents {
   private readonly sent = new Map<string, Sent>()
+  private readonly sentSteps = new Map<string, SentSteps>()
   private readonly timers: WorkItemEventTimers
 
   constructor(
@@ -62,6 +82,8 @@ export class WorkItemThreadEvents {
       /** The project's workspace folder and slug, or null when it is gone. */
       project(workspaceId: string, projectId: string): { root: string; slug: string } | null
       emit(change: WorkItemThreadChanged): void
+      /** Where the host takes the steps of runs. */
+      emitSteps?(steps: WorkItemThreadStepsChanged): void
       log?: { warn(message: string): void }
       timers?: WorkItemEventTimers
     },
@@ -71,13 +93,52 @@ export class WorkItemThreadEvents {
 
   /** A project's threads changed: hand over what changed of its work item threads. */
   changed(workspaceId: string, projectId: string): void {
-    for (const thread of this.read(workspaceId, projectId)) this.consider(workspaceId, projectId, thread)
+    for (const thread of this.read(workspaceId, projectId)) {
+      this.considerSteps(workspaceId, projectId, thread)
+      this.consider(workspaceId, projectId, thread)
+    }
   }
 
   /** Stops the waiting changes (tests, and a service that goes away). */
   dispose(): void {
     for (const entry of this.sent.values()) if (entry.pending) this.timers.clearTimeout(entry.pending.timer)
     this.sent.clear()
+    for (const entry of this.sentSteps.values()) if (entry.timer !== undefined) this.timers.clearTimeout(entry.timer)
+    this.sentSteps.clear()
+  }
+
+  private considerSteps(workspaceId: string, projectId: string, thread: ThreadRecord): void {
+    if (!this.deps.emitSteps) return
+    const steps = workItemThreadSteps(thread, new Date(this.timers.now()))
+    if (!steps) return
+    const id = `${workspaceId}/${projectId}/${thread.id}`
+    const last = this.sentSteps.get(id)
+    const key = workItemThreadStepsKey(steps)
+    const same = last?.key === key
+    // After a restart, a thread long since resolved tells the platform nothing new
+    if (!last && thread.resolvedAt) {
+      this.sentSteps.set(id, { key, at: 0, spentUsd: steps.spentUsd, planOf: steps.round })
+      return
+    }
+    if (last && same && last.spentUsd === steps.spentUsd) return
+    const wait = last ? last.at + (same ? WORK_ITEM_SPEND_MIN_MS : WORK_ITEM_EVENT_MIN_MS) - this.timers.now() : 0
+    if (last?.timer !== undefined) this.timers.clearTimeout(last.timer)
+    if (last && wait > 0) {
+      last.timer = this.timers.setTimeout(() => {
+        last.timer = undefined
+        const now = this.read(workspaceId, projectId).find(th => th.id === thread.id)
+        if (now) this.considerSteps(workspaceId, projectId, now)
+      }, wait)
+      return
+    }
+    const { plan, ...rest } = steps
+    const withPlan = plan !== undefined && last?.planOf !== steps.round
+    this.sentSteps.set(id, { key, at: this.timers.now(), spentUsd: steps.spentUsd, ...(withPlan ? { planOf: steps.round } : last?.planOf !== undefined ? { planOf: last.planOf } : {}) })
+    try {
+      this.deps.emitSteps({ ...rest, ...(withPlan ? { plan } : {}), workspaceId, projectId })
+    } catch (error) {
+      this.deps.log?.warn(`[threads] the steps of ${thread.id} were not sent: ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
 
   private read(workspaceId: string, projectId: string): ThreadRecord[] {

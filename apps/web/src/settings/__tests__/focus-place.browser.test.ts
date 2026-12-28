@@ -63,6 +63,25 @@ describe.skipIf(typeof browser === 'string')('the focus after a row is gone', ()
     expect(await focusedAfter({})).toBe('BUTTON Remove')
   }, 60_000)
 
+  test('an option of a list was chosen, and the dialog asks about it: the list has the focus again', async () => {
+    const page: Page = await (browser as Browser).newPage()
+    try {
+      await page.setContent(PAGE)
+      // a select drawn by the page has its options in the page: the chosen one has the focus when `change` comes
+      await page.evaluate(`
+        document.getElementById('card').insertAdjacentHTML('beforeend', '<select id="who"><option>All</option><option tabindex="0">Some</option></select>')
+        window.held = focusPlace(document.querySelector('#who option + option'))
+        document.body.insertAdjacentHTML('beforeend', '<dialog><button>Sure</button></dialog>')
+        document.querySelector('dialog').showModal()
+        document.querySelector('dialog').remove()
+        window.held.restore()
+      `)
+      expect(await page.evaluate(() => document.activeElement!.id)).toBe('who')
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
+
   test('the row is gone, before the dialog closes or when the list is read again: the heading of the list', async () => {
     expect(await focusedAfter({ before: `document.getElementById('ada').remove()` })).toBe('H2 Member directory')
     expect(await focusedAfter({ after: `setTimeout(() => document.getElementById('ada').remove(), 150)` })).toBe('H2 Member directory')

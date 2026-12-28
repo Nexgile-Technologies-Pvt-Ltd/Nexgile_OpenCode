@@ -185,7 +185,9 @@ When the area has this part on, a file that a person gives [with an answer](appr
 ## Who can open a file
 
 - Until a run begins with it: who handed it in.
-- Afterwards: who sees [what the run began with](database.md#who-reads-what-was-read), whoever has to decide or answer something that names the file, and an access key that sees the runs of the area.
+- Afterwards: who sees [what the run began with](database.md#who-reads-what-was-read), whoever decides about an action of the run, whoever is asked a question that names the file, and an access key that sees the runs of the area.
+
+An action rests on the files as it rests on what the run has read. So the page of an approval has a list **The files it began with**, and a stand-in sees it once they are asked. The decision keeps the name and the SHA-256 of each. When an approver must not see a file, let the workflow start another one for the part that they decide about, and leave the file out of its input: a run that another one has started shows only the files that its own input names. An input of more than 64 KB names none.
 
 The record of the run has `file.given` for each file, behind its beginning: the field, the name, the kind, the size, the SHA-256 and the program that looked for viruses. So it can be shown later that the file in your archive is the one with which the run began.
 

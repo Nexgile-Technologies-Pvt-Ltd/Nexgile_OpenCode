@@ -62,8 +62,14 @@ export async function planSteps(env: Pick<OldSystemEnv, 'db' | 'flagEnabled'>, t
   }
   // a project has one run at a time: with another one at work this system's is planned when somebody asks for it
   if (env.flagEnabled(RECOVERY_FLAG) && (await newestRunId(tx, projectId, ids)) === null && !(await readActiveRun(tx, projectId))) {
-    await createRun(env.db, tx, ctx, actor, { enabled: true, mayPlan: true, maySetBudget: false }, projectId, { repositoryIds: [...ids] })
+    await createRun(env.db, tx, ctx, actor, { enabled: true, mayCheck: true, mayPlan: true, maySetBudget: false }, projectId, { repositoryIds: [...ids] })
   }
+}
+
+/** OLD-3: a run that checks the rules that are there; a project has one run at a time, so while another one goes on it is planned later. */
+export async function planChecks(env: OldSystemEnv, tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string): Promise<void> {
+  if (await readActiveRun(tx, projectId)) return
+  await createRun(env.db, tx, ctx, actor, { enabled: true, mayCheck: true, mayPlan: true, maySetBudget: false }, projectId, { kind: 'check' })
 }
 
 async function withoutSort(tx: OrgTx, ids: readonly string[]): Promise<string[]> {
@@ -139,16 +145,17 @@ export async function deleteSystem(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
 
 /** What the next step may cost, what it cost, and what is left of it will cost: as its own page says it. */
 async function moneyOf(env: OldSystemEnv, tx: OrgTx, facts: SystemFacts, viewer: OldSystemViewer): Promise<OldSystemNext['money']> {
-  const { next, sorts, run, plan } = facts
+  const { next, sorts, plan } = facts
   if (!next || next.action === 'plan') return null
   const userId = viewer.userId
   if (next.step === 'sort') {
     const { budgetUsd, spentUsd, estimate } = await sortJson(tx, sorts.find((s) => s.id === next.id)!, { userId, enabled: true, mayRun: true })
     return { budgetUsd, spentUsd, estimate }
   }
-  if (next.step === 'write') {
+  if (next.step === 'write' || next.step === 'check') {
     const at = new Date(env.now())
-    const { budgetUsd, spentUsd, estimate } = await runJson(tx, run!, { enabled: true, mayPlan: true, maySetBudget: true }, at, () => env.dayLimit(tx, run!, at))
+    const run = next.step === 'write' ? facts.run : facts.checkRun
+    const { budgetUsd, spentUsd, estimate } = await runJson(tx, run!, { enabled: true, mayCheck: true, mayPlan: true, maySetBudget: true }, at, () => env.dayLimit(tx, run!, at))
     return { budgetUsd, spentUsd, estimate: estimate && { lowUsd: Math.max(0, estimate.lowUsd - spentUsd), highUsd: Math.max(0, estimate.highUsd - spentUsd), measured: estimate.basis === 'measured' } }
   }
   const { budgetUsd, spentUsd, estimate } = await planJson(tx, plan!, { userId, enabled: true, mayRun: true })
@@ -176,7 +183,8 @@ async function systemJson(env: OldSystemEnv, tx: OrgTx, system: SystemRow, viewe
       step: next.step,
       action: next.action,
       id: next.id,
-      repositoryIds: next.action !== 'plan' ? [] : next.step === 'sort' ? await withoutSort(tx, ids) : ids,
+      // a check reads the rules of the project, whatever repositories they are from
+      repositoryIds: next.action !== 'plan' || next.step === 'check' ? [] : next.step === 'sort' ? await withoutSort(tx, ids) : ids,
       money: viewer.mayEdit ? await moneyOf(env, tx, facts, viewer) : null,
     },
     spentUsd: viewer.mayEdit ? usd(facts.paidUsd + facts.looksUsd) : null,

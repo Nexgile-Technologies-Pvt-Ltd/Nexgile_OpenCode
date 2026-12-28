@@ -65,6 +65,8 @@ export interface FeedbackItemViewProps {
   quoteForm?: ReactNode
   /** The documents that mention it. */
   mentionedIn?: ReactNode
+  /** FDB-2: it stands beside the list, which leads to the other pages. */
+  isBeside?: boolean
   /** The quote just made (its theme's key), or the quote being removed. */
   quoted?: string | null
   quoteBusy?: string | null
@@ -116,10 +118,10 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
   const shownThemes = themes.filter((th) => th.status !== 'archived' || th.id === item.theme?.id)
   return (
     <div className="@container flex min-w-0 flex-col gap-4" data-feedback-item={item.key}>
-      <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current={null} />
+      {!props.isBeside && <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current={null} />}
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2 text-label-sm">
-          <span className="font-mono" data-feedback-key="">{item.key}</span>
+          {!props.isBeside && <span className="font-mono" data-feedback-key="">{item.key}</span>}
           <StatusBadge status={item.status} />
           {item.kind && <KindBadge kind={item.kind} />}
           <span>{t(SOURCE_KEYS[item.source])}</span>
@@ -212,7 +214,23 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
 
 type Load = { status: 'loading' } | { status: 'notFound' } | { status: 'error'; problem: FeedbackProblem } | { status: 'ready'; item: FeedbackItem }
 
-function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; project: SpecProjectDetail; itemKey: string; client: SpecsClient }) {
+interface ItemControllerProps {
+  org: CurrentOrg
+  project: SpecProjectDetail
+  itemKey: string
+  client: SpecsClient
+  /** What stands around the item: the page of before, or its place beside the list. */
+  frame(title: string | null, children: ReactNode): ReactNode
+  /** There is no such item, or the person may not see it. */
+  missing: ReactNode
+  isBeside?: boolean
+  /** Its status or its theme changed here. */
+  onChanged?(): void
+  /** Another value: the item was changed beside this page, so it is read again. */
+  round?: unknown
+}
+
+function ItemController({ org, project, itemKey, client, frame, missing, isBeside = false, onChanged, round }: ItemControllerProps) {
   const { t } = useTranslation()
   const canTriage = mayTriage(project)
   const me = useSession().session?.user.id ?? ''
@@ -248,20 +266,20 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
     void read()
   }, [read])
   useAppliedFeedback(org.orgId, () => void read())
+  const seenRound = useRef(round)
+  useEffect(() => {
+    if (seenRound.current === round) return
+    seenRound.current = round
+    void read()
+  }, [round, read])
   useEffect(() => {
     void client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then((answer) => setThemes(answer.items), () => {})
   }, [client, org.orgId, project.id])
   // the agent drawer reads this item first (AGT-1)
   useAgentContext(load.status === 'ready' ? { context: { kind: 'feedbackItem', itemId: load.item.id }, label: `${load.item.key} ${load.item.title}` } : null)
 
-  if (load.status === 'notFound') return <NotFoundPage />
-  if (load.status !== 'ready') {
-    return (
-      <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={itemKey}>
-        {load.status === 'loading' ? <SkeletonRows rows={3} label={t('specs.feedback.item.loading')} /> : <FeedbackProblemNotice problem={load.problem} onRetry={() => void read()} />}
-      </ProjectFrame>
-    )
-  }
+  if (load.status === 'notFound') return missing
+  if (load.status !== 'ready') return frame(null, load.status === 'loading' ? <SkeletonRows rows={3} label={t('specs.feedback.item.loading')} /> : <FeedbackProblemNotice problem={load.problem} onRetry={() => void read()} />)
   const item = load.item
 
   async function change(body: { status?: FeedbackStatus; themeId?: string | null; duplicateOf?: string | null }) {
@@ -272,6 +290,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
     try {
       const answer = await client.call('specs.feedback.update', { params: { orgId: org.orgId, itemId: item.id }, body: { ...body, updatedAt: item.updatedAt } })
       setLoad({ status: 'ready', item: answer.item })
+      onChanged?.()
     } catch (error) {
       const found = feedbackProblem(error)
       const current = detailsOf(error)?.current as FeedbackItem | undefined
@@ -349,9 +368,10 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
     }
   }
 
-  return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={item.title}>
+  return frame(
+    item.title,
       <FeedbackItemView
+        isBeside={isBeside}
         orgSlug={org.slug}
         projectKey={project.key}
         item={item}
@@ -381,11 +401,65 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
             else withLinks(item.links.filter((l) => l.id !== linkId))
           })
         }}
-      />
-    </ProjectFrame>
+      />,
+  )
+}
+
+/** FDB-2: the item beside the list of themes and new messages. */
+export function FeedbackItemPane({ org, project, client, itemKey, round, onChanged, onTitle, takesFocus }: Pick<ItemControllerProps, 'org' | 'project' | 'client' | 'itemKey' | 'round'> & { onChanged(): void; onTitle(title: string | null): void; takesFocus: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <ItemController
+      org={org}
+      project={project}
+      client={client}
+      itemKey={itemKey}
+      isBeside
+      round={round}
+      onChanged={onChanged}
+      missing={<p className="p-4 text-label" role="status" data-desk-missing="">{t('specs.feedback.desk.missing', { key: itemKey })}</p>}
+      frame={(title, children) => <ItemFrame itemKey={itemKey} title={title} onTitle={onTitle} takesFocus={takesFocus}>{children}</ItemFrame>}
+    />
+  )
+}
+
+function ItemFrame({ itemKey, title, onTitle, takesFocus, children }: { itemKey: string; title: string | null; onTitle(title: string | null): void; takesFocus: boolean; children: ReactNode }) {
+  const { t } = useTranslation()
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => onTitle(title), [title, onTitle])
+  const isThere = title !== null
+  useEffect(() => {
+    if (isThere && takesFocus) heading.current?.focus({ preventScroll: true })
+  }, [isThere, takesFocus])
+  return (
+    <article className="flex min-w-0 flex-col gap-4" aria-labelledby={isThere ? 'desk-item-title' : undefined}>
+      {isThere && (
+        <header className="flex min-w-0 flex-col gap-0.5">
+          <p className="text-label-sm text-secondary">{t('specs.feedback.desk.item', { key: itemKey })}</p>
+          <h2 id="desk-item-title" ref={heading} tabIndex={-1} className="text-title wrap-anywhere outline-none" dir="auto">{title}</h2>
+        </header>
+      )}
+      {children}
+    </article>
   )
 }
 
 export default function FeedbackItemPage({ projectKey, itemKey, client = platform }: { projectKey: string; itemKey: string; client?: SpecsClient }) {
-  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ItemController key={`${org.orgId}:${project.id}:${itemKey}`} org={org} project={project} itemKey={itemKey} client={client} />} />
+  return (
+    <WithProject
+      projectKey={projectKey}
+      client={client}
+      render={(org, project) => (
+        <ItemController
+          key={`${org.orgId}:${project.id}:${itemKey}`}
+          org={org}
+          project={project}
+          itemKey={itemKey}
+          client={client}
+          missing={<NotFoundPage />}
+          frame={(title, children) => <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={title ?? itemKey}>{children}</ProjectFrame>}
+        />
+      )}
+    />
+  )
 }

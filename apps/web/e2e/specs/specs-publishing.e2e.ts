@@ -19,7 +19,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { browserStorageText, en } from '../support/session-checks.ts'
-import { approvedNotice, chooseMode } from './support/document-actions.ts'
+import { approvedNotice, chooseMode, closeDocumentMenu, inDocumentMenu, isInDocumentMenu, isNewPage, pressStep } from './support/document-actions.ts'
 import { chosenPlace, ownPlace, sharePointFolder, type Place } from './support/own-place.ts'
 import { caretAtEndOf, editorSpec, seedDocument, SPEC_NAME, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, openSpec, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -47,7 +47,10 @@ const field = (page: Page, name: string) => page.locator(`[data-connection-field
 const card = (page: Page) => page.locator('[data-publish-target]')
 const line = (page: Page) => page.locator('[data-publication]')
 const step = (page: Page, phase: string) => page.locator(`[data-workflow-phase="${phase}"]`)
-const act = (page: Page, action: 'publish' | 'stop') => line(page).locator(`[data-publication-action="${action}"]`)
+const actionOf = (action: 'publish' | 'stop') => `[data-publication-action="${action}"]`
+/** Publish or Stop publishing: in the line, and in the menu of the document on the new screens, which is open then. */
+const act = async (page: Page, action: 'publish' | 'stop') => ((await isNewPage(page)) ? await inDocumentMenu(page, actionOf(action)) : line(page).locator(actionOf(action)))
+const expectNoAct = async (page: Page, action: 'publish' | 'stop') => expect.poll(() => isInDocumentMenu(page, actionOf(action))).toBe(false)
 
 async function expectNoOverflow(page: Page): Promise<void> {
   await page.setViewportSize({ width: 320, height: 720 })
@@ -162,7 +165,7 @@ test('an Owner adds a space, the requirements are approved, and their page is th
     await openSpec(page, team, 'PUB', target.spec.slug, 'requirements')
     await expect(line(page)).toHaveAttribute('data-publication', 'nothing')
     await expect(line(page)).toContainText(p('state.nothing', { place: 'Approved specs' }))
-    await step(page, 'requirements').locator('[data-step-action="approve"]').click()
+    await pressStep(page, 'requirements', 'approve')
     await dialog(page, 'approve-phase').locator('[data-approve-confirm]').click()
     // it is seen without a reload
     await expect(line(page)).toHaveAttribute('data-publication', 'waiting')
@@ -223,7 +226,7 @@ test('a page that was deleted there, an account that was switched off, chosen sp
   await test.step('only chosen specs: nothing is published until an Admin presses Publish', async () => {
     await openSpec(page, team, 'PUB', target.spec.slug, 'requirements')
     await expect(line(page)).toHaveAttribute('data-publication', 'off')
-    await act(page, 'publish').press('Enter')
+    await (await act(page, 'publish')).press('Enter')
     await expect(line(page)).toHaveAttribute('data-publication', /waiting|published/)
     await published(page)
     await expect(line(page)).toContainText('Freigegebene Spezifikationen 🗂️')
@@ -244,7 +247,7 @@ test('a page that was deleted there, an account that was switched off, chosen sp
     await expectNoSeriousViolations(other)
     await expectNoOverflow(other)
     await other.close()
-    await act(page, 'publish').click()
+    await (await act(page, 'publish')).click()
     await published(page)
     const now = (await publicationOf(team, target)).documents[0]!
     expect(now.url).not.toBe(url)
@@ -282,12 +285,15 @@ test('a page that was deleted there, an account that was switched off, chosen sp
   })
 
   await test.step('stopped, by keyboard: no approval changes the page any more, and the line still leads to it', async () => {
-    await act(page, 'stop').press('Enter')
+    await (await act(page, 'stop')).press('Enter')
     await expect(line(page)).toHaveAttribute('data-publication', 'off')
     await expect(line(page).locator('[data-publication-link="requirements"]')).toHaveAttribute('href', url)
-    await expect(act(page, 'publish')).toHaveText(p('spec.publish'))
-    // the focus stays at the line, not at the top of the page
-    expect(await page.evaluate(() => document.activeElement?.closest('[data-publication]') !== null || document.activeElement?.querySelector('[data-publication]') !== null)).toBe(true)
+    await expect(await act(page, 'publish')).toHaveText(p('spec.publish'))
+    if (await isNewPage(page)) {
+      await closeDocumentMenu(page)
+      await expect(page.locator('[data-page-bar-menu]')).toBeFocused()
+      // the focus stays at the line, not at the top of the page
+    } else expect(await page.evaluate(() => document.activeElement?.closest('[data-publication]') !== null || document.activeElement?.querySelector('[data-publication]') !== null)).toBe(true)
     await reloadShown(page, team, line(page))
     await expect(line(page)).toHaveAttribute('data-publication', 'off')
   })
@@ -295,7 +301,7 @@ test('a page that was deleted there, an account that was switched off, chosen sp
   await test.step('with the kill switch off nothing can be published; the place can still be removed, and the page stays', async () => {
     await setFlag('specs.publishing', '--deny-org', team.orgSlug)
     await reloadShown(page, team, line(page).locator('[data-publication-off]'))
-    await expect(act(page, 'publish')).toHaveCount(0)
+    await expectNoAct(page, 'publish')
     await openShown(page, team, `${specsPaths.project(team.orgSlug, 'PUB')}/settings/general`, page.locator('[data-settings-tab="members"]'))
     await expect(page.locator('[data-settings-tab="publishing"]')).toHaveCount(0)
     await openShown(page, team, connections(team), card(page))
@@ -336,11 +342,11 @@ test('somebody changes a number in the page there: a comment, then a suggestion;
     await published(page)
     url = (await publicationOf(team, target)).documents[0]!.url
     await change('500 euros', '700 euros')
-    await act(page, 'publish').press('Enter')
+    await (await act(page, 'publish')).press('Enter')
     await expect(line(page)).toHaveAttribute('data-publication', 'edited', { timeout: PUBLISH_MS })
     await expect(line(page)).toContainText(p('state.edited', { place: 'Approved specs' }))
     await expect(line(page).locator('[data-publication-edits="1"]')).toBeVisible()
-    await expect(act(page, 'publish')).toHaveCount(0)
+    await expectNoAct(page, 'publish')
     await tab('comments').click()
     await expect(page.locator('[data-comment-thread-author]')).toHaveText([en('specs.comments.source.publishedPage')])
     await page.locator('[data-comment-thread-item] button').press('Enter')

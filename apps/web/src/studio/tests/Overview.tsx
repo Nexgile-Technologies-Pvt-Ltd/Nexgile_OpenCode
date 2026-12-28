@@ -21,12 +21,14 @@ interface OverviewProps {
   heading: RefObject<HTMLHeadingElement>
   tests: StudioTests
   mayEdit: boolean
+  /** The part is switched on (QUA-1). */
+  hasJudges: boolean
   onChanged(): void
   /** Reads the newest version of the project. */
   onReload(): Promise<void>
 }
 
-export function Overview({ client, params, hrefOf, onMove, heading, tests, mayEdit, onChanged, onReload }: OverviewProps) {
+export function Overview({ client, params, hrefOf, onMove, heading, tests, mayEdit, hasJudges, onChanged, onReload }: OverviewProps) {
   const { t } = useTranslation()
   return (
     <>
@@ -41,6 +43,12 @@ export function Overview({ client, params, hrefOf, onMove, heading, tests, mayEd
         )}
         {mayEdit && <ShellLink href={hrefOf({ page: 'new' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-new-set="">{t('studio.tests.sets.new')}</ShellLink>}
       </Section>
+      {hasJudges && (
+        <Section title={t('studio.judges.title')} name="judges">
+          <p className="text-secondary">{t('studio.judges.overview')}</p>
+          <ShellLink href={hrefOf({ page: 'judges' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-to-judges="">{t('studio.judges.toJudges')}</ShellLink>
+        </Section>
+      )}
       <div className="grid min-w-0 gap-4 lg:grid-cols-2">
         <OfPackage client={client} params={params} tests={tests} mayEdit={mayEdit} onChanged={onChanged} onReload={onReload} />
         <Section title={t('studio.tests.untouched.title')} name="untouched">

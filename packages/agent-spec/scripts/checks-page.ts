@@ -9,7 +9,7 @@
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { EXAMPLES, EXPRESSION_EXAMPLES, FILE_EXAMPLES, filesWith, type Example } from '../src/check/examples/index.ts'
+import { EXAMPLE_APPS, EXAMPLES, EXPRESSION_EXAMPLES, FILE_EXAMPLES, filesWith, type Example } from '../src/check/examples/index.ts'
 import { checkPackage, CODE_GROUPS, CODES, EXPRESSION_CODES, FILE_CODES, type CodeGroup, type Finding } from '../src/check/index.ts'
 import { written } from '../src/signs/index.ts'
 import { filesOf } from './check-folder.ts'
@@ -29,7 +29,7 @@ const linesOf = (bytes: Uint8Array | undefined): string[] => (bytes ? new TextDe
 function shown(example: Example): { finding: Finding; file: string; wrong: string[]; diff: string[] } {
   const files = filesWith(good(example.base), example, example.changes)
   const repaired = example.repair ? filesWith(files, example, example.repair) : good(example.base)
-  const { findings } = checkPackage(files, { cedar })
+  const { findings } = checkPackage(files, { cedar, apps: EXAMPLE_APPS })
   if (findings.length !== 1) throw new Error(`${example.code} ${example.name} has ${findings.length} findings.`)
   const { file } = (example.repair ?? example.changes)[0]
   const [wrong, right] = [linesOf(files.get(file)), linesOf(repaired.get(file))]

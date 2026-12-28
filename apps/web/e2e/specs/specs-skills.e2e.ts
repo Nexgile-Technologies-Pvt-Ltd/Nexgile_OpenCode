@@ -44,7 +44,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
-import { goToProjectTab } from './support/project-tabs.ts'
+import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
@@ -92,7 +92,7 @@ test('an Editor creates "Write API errors" in Design; it opens in the editor; tw
   await editor.goto(specsPaths.project(team.orgSlug, 'SK'))
   await goToProjectTab(editor, 'skills')
   await expect(editor).toHaveURL(/\/specs\/SK\/skills$/)
-  await expect(editor.locator('[data-project-tab="skills"]')).toHaveAttribute('aria-current', 'page')
+  await expectOpenTab(editor, 'skills')
   await expect(editor.locator('[data-skill]')).toHaveCount(BUILTIN_SKILLS.length)
   await expect(editor.locator('[data-skill-protected]')).toHaveCount(WRITING_RULES.length)
   await expect(editor.locator('[data-skills-empty]')).toHaveCount(0)
@@ -112,7 +112,7 @@ test('an Editor creates "Write API errors" in Design; it opens in the editor; tw
   await expect(editor).toHaveURL(/\/specs\/SK\/skills\/write-api-errors$/)
   await expect(editor.locator('[data-project-doc="write-api-errors"]')).toHaveAttribute('data-project-doc-kind', 'skill')
   await expect(editor.locator('[data-project-doc="write-api-errors"]')).toContainText('.nexgile/skills/write-api-errors/SKILL.md')
-  await expect(editor.locator('[data-project-tab="skills"]')).toHaveAttribute('aria-current', 'page')
+  await expectOpenTab(editor, 'skills')
   await expect(editor.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   const listed = await skills(team, project.id)
   expect(listed.map((s) => ({ name: s.name, title: s.title, category: s.category, issues: s.issues }))).toEqual([{ name: 'write-api-errors', title: 'Write API errors', category: 'design', issues: [] }])
