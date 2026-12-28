@@ -36,6 +36,20 @@ const signedRight = (seen: Seen): boolean => {
 }
 
 describe('what a person says', () => {
+  it('what the bot said itself is told by itself, and settle waits for an answer that is still on its way', async () => {
+    let answer = () => {}
+    app.answers = () => new Promise<Response>(done => (answer = () => done(new Response())))
+    expect((await post('chat.postMessage', { channel: channel('finance').id, text: 'done' })).body.ok).toBe(true)
+    await until(() => app.seen.length === 1)
+    let settled = false
+    const settling = apps.settle().then(() => (settled = true))
+    await ask(`${apps.url}/_dev/log`)
+    expect(settled).toBe(false)
+    answer()
+    await settling
+    expect(apps.log.filter(e => e.way === 'send').at(-1)).toMatchObject({ status: 200 })
+  })
+
   it('arrives as an event that the check of this repository takes', async () => {
     const said = await say({ text: 'Is invoice 4711 paid? <b> & more' })
     expect(said).toMatchObject({ sent: true, answer: { status: 200 } })

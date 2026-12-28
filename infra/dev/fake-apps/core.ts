@@ -192,15 +192,26 @@ export function decoded(part: string): string {
   }
 }
 
-/** The path of a call held against `/v1/users/{user}/messages`: the named parts, decoded; null when it is another path. A `{+name}` takes slashes too. `loose`: capitals and small letters are the same. */
+const patterns = new Map<string, { names: string[]; test: RegExp }>()
+/**
+ * The path of a call held against `/v1/users/{user}/messages`: the named parts, decoded; null when it is another path. A `{+name}`
+ * takes slashes too, a `{*name}` everything but a colon. `loose`: capitals and small letters are the same.
+ */
 export function partsOf(path: string, pattern: string, loose = false): Record<string, string> | null {
-  const names: string[] = []
-  const source = pattern.replace(/[.*?^$()|[\]\\]/g, '\\$&').replace(/\{(\+?)([a-zA-Z_]+)\}/g, (_all, plus: string, name: string) => {
-    names.push(name)
-    return plus ? '(.+)' : '([^/]+)'
-  })
-  const found = new RegExp(`^${source}$`, loose ? 'i' : '').exec(path)
-  return found ? Object.fromEntries(names.map((name, i) => [name, decoded(found[i + 1]!)])) : null
+  const key = `${loose}/${pattern}`
+  let known = patterns.get(key)
+  if (!known) {
+    const names: string[] = []
+    const source = pattern.replace(/\{([+*]?)([a-zA-Z_]+)\}|[.*?^$()|[\]\\]/g, (all, kind: string | undefined, name: string | undefined) => {
+      if (name === undefined) return `\\${all}`
+      names.push(name)
+      return kind === '+' ? '(.+)' : kind === '*' ? '([^:]+)' : '([^/]+)'
+    })
+    known = { names, test: new RegExp(`^${source}$`, loose ? 'i' : '') }
+    patterns.set(key, known)
+  }
+  const found = known.test.exec(path)
+  return found ? Object.fromEntries(known.names.map((name, i) => [name, decoded(found[i + 1]!)])) : null
 }
 
 export type FormValue = string | FileIn

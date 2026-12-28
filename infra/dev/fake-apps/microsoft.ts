@@ -7,6 +7,7 @@
 import type { AppService, Around, Refusal } from './core.ts'
 import { createEntra, ENTRA_FOLLOWS, ENTRA_REFUSALS, FILE_HOSTS, LOGIN_HOST, MAIL_HOST, SignInError, tokenOf, type Entra } from './microsoft/entra.ts'
 import { FileHost } from './microsoft/file-host.ts'
+import { createFiles, FILES_FOLLOWS, FILES_REFUSALS } from './microsoft/files.ts'
 import { createGraph, createPeople, DOCS, GRAPH_HOST, GraphError, tooMany } from './microsoft/graph.ts'
 import { CALENDAR_FOLLOWS, CALENDAR_REFUSALS, createCalendar } from './microsoft/calendar.ts'
 import { createMail, MAIL_FOLLOWS, MAIL_REFUSALS, type MailArea } from './microsoft/mail.ts'
@@ -27,6 +28,7 @@ const REFUSALS: readonly Refusal[] = [
   { what: 'More than 20 calls in one', answer: '400 BadRequest', document: `${DOCS}/json-batching` },
   ...MAIL_REFUSALS,
   ...CALENDAR_REFUSALS,
+  ...FILES_REFUSALS,
 ]
 
 export function createMicrosoft(around: Around): MicrosoftService {
@@ -39,6 +41,7 @@ export function createMicrosoft(around: Around): MicrosoftService {
     base => (subscriptions = createSubscriptions(base)),
     base => (mail = createMail(base, subscriptions)),
     base => createCalendar(base, mail, subscriptions),
+    base => createFiles(base, mail, subscriptions),
   ])
 
   return {
@@ -63,9 +66,9 @@ export function createMicrosoft(around: Around): MicrosoftService {
     state: () => ({ entra: entra.state(), ...Object.assign({}, ...graph.areas.map(area => area.state())) }),
     signIns: () => entra.signIns(),
     guide: {
-      follows: [...ENTRA_FOLLOWS, `${DOCS}/errors`, `${DOCS}/permissions-reference`, `${DOCS}/query-parameters`, `${DOCS}/json-batching`, ...MAIL_FOLLOWS, ...CALENDAR_FOLLOWS],
+      follows: [...ENTRA_FOLLOWS, `${DOCS}/errors`, `${DOCS}/permissions-reference`, `${DOCS}/query-parameters`, `${DOCS}/json-batching`, ...MAIL_FOLLOWS, ...CALENDAR_FOLLOWS, ...FILES_FOLLOWS],
       read: '2026-12-28',
-      notPlayed: ['a password, a second factor or a rule of conditional access', 'an app of several tenants, an app without a secret, a credential of another sign-in service (federated)', 'code_challenge_method plain, response_mode form_post', 'the addresses below /beta', 'an error for a name in $select that Graph does not know', 'a mail in MIME format from the app, an item or a link as an attachment, delta queries, rules, focused inbox', 'findMeetingTimes, a series of months or years, files at an event, more than one calendar of a person', 'resource data in a notification, and the slow and drop states of an endpoint'],
+      notPlayed: ['a password, a second factor or a rule of conditional access', 'an app of several tenants, an app without a secret, a credential of another sign-in service (federated)', 'code_challenge_method plain, response_mode form_post', 'the addresses below /beta', 'an error for a name in $select that Graph does not know', 'a mail in MIME format from the app, an item or a link as an attachment, delta queries, rules, focused inbox', 'findMeetingTimes, a series of months or years, files at an event, more than one calendar of a person', 'hashes, versions, copies and check-out of a file, a file as PDF, OneDrive for private persons', 'resource data in a notification, and the slow and drop states of an endpoint'],
       refusals: REFUSALS,
     },
     commands: Object.assign({}, entra.commands, ...graph.areas.map(area => area.commands)),

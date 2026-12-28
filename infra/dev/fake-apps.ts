@@ -195,6 +195,7 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
   const limits = new Limits(now)
   const log: Entry[] = []
   const waiting = new Set<Waiting>()
+  const running = new Set<Promise<unknown>>()
   const services = new Map<ServiceName, AppService>()
   let seq = 0
   let counted = 0
@@ -210,7 +211,8 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
   function later(run: () => unknown, ms: number): void {
     const entry: Waiting = { run, at: now().getTime() + ms, timer: setTimeout(() => {
       waiting.delete(entry)
-      void Promise.resolve(run()).catch(failed)
+      const work = Promise.resolve(run()).catch(failed).finally(() => running.delete(work))
+      running.add(work)
     }, ms) }
     waiting.add(entry)
   }
@@ -257,6 +259,8 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
       clearTimeout(entry.timer)
       waiting.delete(entry)
     }
+    // What began by itself a moment ago ends too, so whoever asked sees all of it
+    await Promise.all(running)
     for (const entry of chosen) await entry.run()
     return chosen.length
   }
