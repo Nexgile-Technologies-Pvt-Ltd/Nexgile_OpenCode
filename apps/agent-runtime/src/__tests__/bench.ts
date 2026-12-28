@@ -238,7 +238,7 @@ const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${mcpIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${mcpIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -289,6 +289,8 @@ const service = await startFakeSignIn({
     { email: 'owner@acme.test', name: 'Olivia Owner' },
     { email: 'nobody@acme.test', name: 'Nora Nobody' },
     { email: 'admin@acme.test', name: 'Adam Admin' },
+    // whoever signs in here is afterwards in the lists of each area where the settings name them, so a test about one area takes somebody of that area alone
+    { email: 'linda@acme.test', name: 'Linda Lagoon' },
   ],
 })
 /** A collector of the customer, which takes everything. */

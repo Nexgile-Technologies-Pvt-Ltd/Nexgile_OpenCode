@@ -233,9 +233,9 @@ test('while the Runtime does not answer or answers slowly, the page says so', as
   await expect(rows(page, OWN)).toHaveCount(3)
 })
 
-test('the whole way: Adam writes, signs in with the link, sees both names, writes the number, and is answered', async ({ page, bench }) => {
+test('the whole way: Linda writes, signs in with the link, sees both names, writes the number, and is answered', async ({ page, bench }) => {
   const id = crypto.randomUUID()
-  const chat = async (text: string) => bench.tell('writes', { area: 'lagoon', kind: 'slack', id, name: 'adam.a', text })
+  const chat = async (text: string) => bench.tell('writes', { area: 'lagoon', kind: 'slack', id, name: 'linda.l', text })
   const says = async (count: number): Promise<string> => {
     await expect.poll(async () => (await bench.tell('channelSays', { area: 'lagoon', kind: 'slack', link: id })).texts.length).toBe(count)
     return (await bench.tell('channelSays', { area: 'lagoon', kind: 'slack', link: id })).texts.at(-1)
@@ -245,10 +245,10 @@ test('the whole way: Adam writes, signs in with the link, sees both names, write
   const { link } = await bench.tell('channelSays', { area: 'lagoon', kind: 'slack', link: id })
   await page.goto(link)
   // the made-up service of the company lists its people
-  await page.getByText('admin@acme.test').click()
+  await page.getByText('linda@acme.test').click()
   await expect(page.getByRole('heading', { level: 1, name: 'Is this you?' })).toBeVisible()
-  await expect(page.getByText('adam.a')).toBeVisible()
-  await expect(page.getByText('Adam Admin')).toBeVisible()
+  await expect(page.getByText('linda.l')).toBeVisible()
+  await expect(page.getByText('Linda Lagoon')).toBeVisible()
   for (const colorScheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme })
     await expectAccessible(page)
@@ -264,13 +264,13 @@ test('the whole way: Adam writes, signs in with the link, sees both names, write
   await fits(page)
   if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/chn1-number.png` })
   await chat(await code.innerText())
-  expect(await says(2)).toBe('You are linked with the account of Adam Admin. Now ask your question.')
+  expect(await says(2)).toBe('You are linked with the account of Linda Lagoon. Now ask your question.')
   await chat('What is open for ACME?')
   expect(await says(3)).toContain('Who should answer?')
   await chat('1')
   expect(await says(4)).toBe('About "What is open for ACME?"')
   await page.goto(`${bench.address}/areas/lagoon/channels`)
-  await expect(rows(page, OWN).nth(1)).toContainText('Linked as adam.a since')
+  await expect(rows(page, OWN).nth(1)).toContainText('Linked as linda.l since')
   // back to the page of the link, or a reload of it: it is over
   await page.goto(link)
   await expect(page.getByRole('heading', { level: 1, name: 'This link does not work any more' })).toBeVisible()
