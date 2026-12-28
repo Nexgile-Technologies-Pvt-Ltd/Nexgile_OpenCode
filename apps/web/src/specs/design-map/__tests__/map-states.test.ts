@@ -163,7 +163,7 @@ test('the open part names only the work that none of its pieces names', () => {
 
 describe('the line at the lower end', () => {
   const difference = (number: number, boxes: string[], more: Partial<DesignMap['differences'][number]> = {}): DesignMap['differences'][number] => ({ number, state: 'waits', isMine: false, boxes, ...more })
-  const mark = (number: number, boxes: string[]): DesignMap['marks'][number] => ({ pointId: work(number).id, number, title: `Odd ${number}`, why: null, verdict: null, by: null, at: LOOKED, boxes })
+  const mark = (number: number, boxes: string[]): DesignMap['marks'][number] => ({ pointId: work(number).id, number, title: `Odd ${number}`, why: null, verdict: null, by: null, at: LOOKED, until: null, question: null, difference: null, boxes })
   const boxes = [box('Shop', { pieces: 1, missing: 1 }), box('Job', { kind: 'job', level: 'piece', parent: 'name:shop', missing: 1 }), box('Mail', { missing: 3 })]
   test('a difference that waits comes first, at its piece, with the mark of the same box', () => {
     const level = system(boxes, [], { differences: [difference(4, ['name:shop', 'name:job']), difference(5, ['name:mail'])], marks: [mark(1, ['name:mail']), mark(2, ['name:job'])] })
