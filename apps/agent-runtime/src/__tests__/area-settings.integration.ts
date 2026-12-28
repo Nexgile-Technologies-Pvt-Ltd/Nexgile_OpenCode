@@ -125,7 +125,9 @@ describe('one administrator', () => {
   })
 
   test('another area hears nothing of it, by no address and no number', async () => {
-    const { program } = w
+    const { program, ada } = w
+    // it is there for whoever belongs here: otherwise 404 below would say nothing
+    for (const path of ['', '/changes', '/changes/1', '/proposals']) expect([path, (await call(program, ada, 'GET', `${FINANCE}${path}`)).status]).toEqual([path, 200])
     const sue = await addPerson(program, 'Sue', { sales: ['administrator'] })
     const paths = [['GET', ''], ['GET', '/changes'], ['GET', '/changes/1'], ['GET', '/proposals'], ['PUT', '/observationDays'], ['POST', '/observationDays/back'], ['POST', '/proposals/x/approve'], ['POST', '/proposals/x/refuse']] as const
     for (const [method, path] of paths) {

@@ -29,6 +29,8 @@ export interface ReasonDialogProps {
   confirm: string
   /** Of that button, when it is another one than that of the first. */
   confirmLook?: Look
+  /** On the button that does nothing, where "Go back" would read like what the other one does. */
+  leave?: string
   /** Null: nobody has to say why. What the person writes then stands in `children`. */
   reasonLabel: string | null
   /** Asked before it is sent: false when something is missing in `children`, which says so itself. */
@@ -70,7 +72,7 @@ export function ReasonDialog({ label, look, offBecause = null, confirmLook = loo
   )
 }
 
-function Asking({ look, title, confirm, reasonLabel, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'offBecause' | 'confirmLook' | 'onOpen'> & { close(): void }) {
+function Asking({ look, title, confirm, leave, reasonLabel, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'offBecause' | 'confirmLook' | 'onOpen'> & { close(): void }) {
   const { voice, address, texts: { t } } = useConsole()
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -181,7 +183,7 @@ function Asking({ look, title, confirm, reasonLabel, isReady, children, send, fa
           <Button type="submit" look={look} disabled={isSending}>
             {confirm}
           </Button>
-          <Button onClick={() => dialog.current?.close()}>{t('reason.back')}</Button>
+          <Button onClick={() => dialog.current?.close()}>{leave ?? t('reason.back')}</Button>
           {/* Away from the buttons: beside them it would push them along, and the second click of a person who clicks twice would hit "Go back" */}
           {isSending && <span className="order-first me-auto max-sm:basis-full text-label text-secondary">{t('reason.sends')}</span>}
         </div>

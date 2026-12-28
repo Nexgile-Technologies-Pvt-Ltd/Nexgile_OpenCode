@@ -786,6 +786,7 @@
   "changes.all": "Alle Änderungen",
   "changes.back": "Hierauf zurückgehen",
   "changes.back.differences": "Was dann anders wäre als jetzt",
+  "changes.back.leave": "So lassen, wie es ist",
   "changes.back.more": "Das ist eine neue Änderung mit dem alten Wert. Aus der Liste wird nichts gelöscht.",
   "changes.back.now": "Diesen Wert wieder nehmen",
   "changes.back.title": "Auf Änderung {{number}} von „{{name}}“ zurückgehen?",

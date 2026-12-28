@@ -82,6 +82,8 @@ test('an administrator changes a setting with a reason, sees it work, and goes b
   await entry(page, 1).getByRole('button', { name: 'Go back to this' }).focus()
   await page.keyboard.press('Enter')
   await expect(dialog(page)).toContainText('Go back to change 1')
+  // the button that does nothing never says what the other one does
+  await expect(dialog(page).getByRole('button')).toHaveText(['Take this value again', 'Leave it as it is'])
   await expect(dialog(page).getByRole('listitem').filter({ hasText: 'Then' })).toContainText(/Now\s*20\s*Then\s*45/)
   await expectAccessible(page)
   await expect(dialog(page).getByLabel(REASON)).toBeFocused()

@@ -178,6 +178,7 @@ export function GoBack({ to, ...props }: SettingButtonProps & { to: number }) {
       confirm={t(to === 0 ? 'changes.toFile.now' : 'changes.back.now')}
       offBecause={sending.offBecause}
       confirmLook="main"
+      leave={t('changes.back.leave')}
       reasonLabel={t('changes.reason')}
       onOpen={sending.open}
       send={(reason) => sending.send((replaces) => client('settings.back', { params: { area, name: setting.name }, body: { to, replaces, reason } }))}
