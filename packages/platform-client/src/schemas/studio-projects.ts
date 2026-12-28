@@ -342,9 +342,16 @@ export const StudioFileProblem = z.strictObject({
 })
 export type StudioFileProblem = z.infer<typeof StudioFileProblem>
 
-/** `?deleted=true`: the deleted ones that can still be brought back. */
-export const StudioProjectsQuery = z.strictObject({ deleted: z.enum(['true', 'false']).default('false') })
-export const StudioProjectList = z.strictObject({ projects: z.array(StudioProject).max(L.projects), limit: Count })
+export const StudioProjectsQuery = z.strictObject({
+  /** `true`: the deleted ones that can still be brought back. */
+  deleted: z.enum(['true', 'false']).default('false'),
+  /** The projects of one page: all of them when it is left out. */
+  limit: z.coerce.number().int().min(1).max(L.projects).default(L.projects),
+  /** `nextCursor` of the page before. */
+  cursor: z.string().max(200).optional(),
+})
+/** The last changed ones first. `limit`: how many an organisation can have. `nextCursor`: null on the last page. */
+export const StudioProjectList = z.strictObject({ projects: z.array(StudioProject).max(L.projects), limit: Count, nextCursor: z.string().nullable().default(null) })
 export type StudioProjectList = z.infer<typeof StudioProjectList>
 
 export const StudioVersionsQuery = z.strictObject({

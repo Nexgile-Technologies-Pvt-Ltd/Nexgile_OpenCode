@@ -1,0 +1,20 @@
+# .gitlab-ci.yml
+#
+# Settings, CI/CD, Variables: STUDIO_URL and STUDIO_PROJECT, and STUDIO_TOKEN with the visibility "Masked and hidden". When you protect the
+# token too, only protected branches get it, so the check of a merge request has none.
+studio:
+  image: alpine:3
+  # one build after the other: the second one is made from what the first one sent
+  resource_group: studio-refunds
+  timeout: 45 minutes
+  before_script:
+    - apk add --no-cache curl jq tar
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: ["agents/refunds/**/*"]
+      variables:
+        STUDIO_UNTIL: check
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: ["agents/refunds/**/*"]
+  script:
+    - sh ci/send-to-studio.sh agents/refunds "gitlab-$CI_JOB_ID" "$CI_COMMIT_TITLE"

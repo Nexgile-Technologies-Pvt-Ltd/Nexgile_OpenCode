@@ -54,6 +54,8 @@ export interface CreateTokenDialogProps {
   role: OrgRole | MemberStanding
   /** The scopes to choose from (default: all of them); a guest is offered those that reach something of their project. */
   scopes?: readonly ApiTokenScopeInfo[]
+  /** The scopes that are ticked at first (default: none). One above the role stays without a tick. */
+  chosen?: readonly ApiTokenScope[]
   /** What a disabled scope says (default: "Your role does not allow this."). */
   scopeNotAllowed?: string
   /** Sends the create; the default makes the person's own token (`me.apiTokens.create`). */
@@ -72,7 +74,7 @@ export interface CreateTokenDialogProps {
 
 export const TOKEN_FIELD = 'h-10 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPES, scopeNotAllowed, create, onCreated, onClose, title, children, describe = tokenProblem, usage }: CreateTokenDialogProps) {
+export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPES, chosen = [], scopeNotAllowed, create, onCreated, onClose, title, children, describe = tokenProblem, usage }: CreateTokenDialogProps) {
   const { t } = useTranslation()
   const wording = space ? spaceWording(space) : {}
   const id = useId()
@@ -80,7 +82,7 @@ export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPE
   const studioOn = useSetFlag('studio.enabled', orgId)
   const studioTokens = useSetFlag('studio.gaps.opn', orgId)
   const studio = studioOn && studioTokens
-  const [values, setValues] = useState<TokenFormValues>(initialTokenForm)
+  const [values, setValues] = useState<TokenFormValues>(() => ({ ...initialTokenForm(), scopes: [...chosen] }))
   const [checks, setChecks] = useState<TokenFormProblems>({})
   const [problem, setProblem] = useState<TokenProblem | null>(null)
   const [busy, setBusy] = useState(false)

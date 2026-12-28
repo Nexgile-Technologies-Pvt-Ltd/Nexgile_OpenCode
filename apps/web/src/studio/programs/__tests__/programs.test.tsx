@@ -1,0 +1,82 @@
+/**
+ * The page "Studio for programs" (OPN-1) without a browser: its address, the rights that are ticked for each role, the words for what only
+ * people do, and the examples. In the browser: apps/web/e2e/studio/programs.e2e.ts. That the files for a build server are right:
+ * packages/platform-client/test/build-server.test.ts.
+ */
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { ReactElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { I18nextProvider } from 'react-i18next'
+import { ORG_ROLES, STUDIO_PEOPLE_ONLY, STUDIO_SCOPES, StudioSent, type OrgRole, type StudioScope } from '@nexgile/platform-client'
+import en from '@nexgile/shared/i18n/locales/en.json'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { matchStudioRoute, studioProgramsPath } from '../../paths'
+import { ANSWER, EXAMPLES, FILES, isExample, requestWith, studioAddress, VALUES } from '../examples'
+import { BuildServer, Rights } from '../ProgramsPage'
+import { chosenRights, OPENS, PEOPLE_ONLY, rightsInAddress } from '../rights'
+
+setupI18n()
+const words = en as Record<string, string>
+const show = (view: ReactElement) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{view}</I18nextProvider>)
+const ADDRESS = studioAddress('https://studio.acme.test', '0198a000-0000-7000-8000-000000000001')
+
+test('the address of the page', () => {
+  expect(studioProgramsPath('a b')).toBe('/o/a%20b/studio/programs')
+  expect(['programs', 'programs/', 'programs/x', 'Programs'].map((rest) => matchStudioRoute(rest).page)).toEqual(['programs', 'programs', 'notFound', 'notFound'])
+})
+
+describe('the rights', () => {
+  test('ticked at first: to read and to write, as far as the role allows it', () => {
+    expect(Object.fromEntries(ORG_ROLES.map((role) => [role, chosenRights('', role)]))).toEqual({
+      owner: ['studio:read', 'studio:write'], admin: ['studio:read', 'studio:write'], editor: ['studio:read', 'studio:write'], viewer: ['studio:read'],
+    })
+  })
+  test('the address names them, and never gives one that the role does not have', () => {
+    const cases: [string, OrgRole, StudioScope[]][] = [
+      ['?rights=read,release', 'editor', ['studio:read', 'studio:release']], ['?rights=release,read', 'editor', ['studio:read', 'studio:release']], ['?rights=', 'owner', []],
+      ['?rights=read,write,release', 'viewer', ['studio:read']], ['?rights=org:read,studio:write,all', 'owner', []], ['?example=gitlab', 'editor', ['studio:read', 'studio:write']],
+    ]
+    for (const [search, role, rights] of cases) expect([search, role, chosenRights(search, role)]).toEqual([search, role, rights])
+    for (const rights of [[], ['studio:release'], [...STUDIO_SCOPES]] as StudioScope[][]) expect(chosenRights(`?rights=${rightsInAddress(rights)}`, 'owner')).toEqual(rights)
+  })
+  test('each right and each thing that only people do has words of its own', () => {
+    expect(PEOPLE_ONLY.map(([why]) => why)).toEqual([...STUDIO_PEOPLE_ONLY])
+    const said = [...Object.values(OPENS), ...PEOPLE_ONLY.map(([, key]) => key)].map((key) => words[key])
+    expect(said.every(Boolean)).toBe(true)
+    expect(new Set(said).size).toBe(STUDIO_SCOPES.length + STUDIO_PEOPLE_ONLY.length)
+  })
+  test('what the role does not allow is locked, and says why', () => {
+    const html = show(<Rights who="viewer" chosen={['studio:read']} onChoose={() => {}} tokens={null} />)
+    const boxes = [...html.matchAll(/<input[^>]*>/g)].map(([box]) => [box.includes('checked=""'), box.includes('disabled=""')])
+    expect(boxes).toEqual([[true, false], [false, true], [false, true]])
+    expect(html.match(/data-programs-locked/g)).toHaveLength(2)
+    expect(show(<Rights who="editor" chosen={[]} onChoose={() => {}} tokens={null} />)).not.toContain('data-programs-locked')
+  })
+})
+
+describe('the examples', () => {
+  test('each has a tab, and shows its file as it is', () => {
+    expect(['request', 'azure', null, '', 'toString'].map(isExample)).toEqual([true, true, false, false, false])
+    for (const open of EXAMPLES) {
+      const html = show(<BuildServer address={ADDRESS} open={open} onOpen={() => {}} />)
+      expect([open, html.match(/role="tab"/g)?.length, html.match(/aria-selected="true"/g)?.length]).toEqual([open, EXAMPLES.length, 1])
+      expect(html).toContain(ADDRESS)
+    }
+    for (const name of Object.values(VALUES)) expect(Object.values(FILES).every(({ text }) => text.includes(name))).toBe(true)
+    for (const { path, text } of Object.values(FILES)) expect([path, text.length > 500, text.endsWith('\n')]).toEqual([path, true, true])
+  })
+  test('the answer is what the platform sends, and the request is that of the documents', () => {
+    const [status, ...json] = ANSWER.split('\n')
+    expect(status).toBe('201')
+    const shown = JSON.parse(json.join('\n')) as Record<string, Record<string, unknown>>
+    for (const name of Object.keys(shown)) expect(Object.keys(StudioSent.shape)).toContain(name)
+    expect(StudioSent.shape.check.parse(shown.check)).toMatchObject(shown.check!)
+    const page = readFileSync(join(import.meta.dir, '../../../../../../docs/agents/build-server.md'), 'utf8')
+    for (const line of requestWith(ADDRESS).split('\n').slice(1).filter(Boolean)) {
+      const part = line.replace(/ \\$/, '').trim().replace('$ID', '$PROJECT')
+      expect([part, page.includes(part)]).toEqual([part, true])
+    }
+  })
+})

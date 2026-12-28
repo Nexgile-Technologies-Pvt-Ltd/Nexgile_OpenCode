@@ -1,7 +1,8 @@
 # From a build server to Studio
 
 Your packages live in Git, and your build server builds and tests everything else. It can do the same with a package: send it to Studio, get the report of
-its tests, ask for the release and see when a Runtime works with it. Four requests are enough. A person still approves and signs.
+its tests, ask for the release and see when a Runtime works with it. Four requests are enough, and [a ready script](#the-ready-script) makes them. A person
+still approves and signs.
 
 This is behind the switch `studio.gaps.opn` ([switches of the new parts](new-parts.md)). What a token may do and what only people do is in
 [Studio for programs](studio-for-programs.md).
@@ -16,9 +17,133 @@ If you only want each push of a branch in Studio, and nothing back, [connect the
 3. Make the project in Studio, or with `POST /api/v1/orgs/{orgId}/studio/projects`, and note its id: it stands in the address of its page.
 4. Connect a [Runtime](connect-studio.md) that runs tests, or run them on the build server ([below](#tests-that-the-build-server-runs-itself)).
 
-In the examples `$STUDIO` is `https://<your Studio>/api/v1/orgs/<id of the organisation>/studio`.
+The page **Studio for programs** in Studio makes the token and shows the examples below with the address of your organisation.
 
-## 1. Send the package
+## The ready script
+
+[`send-to-studio.sh`](../../packages/platform-client/build-server/send-to-studio.sh) does all of it. Copy it into your repository as `ci/send-to-studio.sh`. It
+needs curl, jq and tar, and says at its top which settings it reads.
+
+```sh
+export STUDIO_URL="https://<your Studio>/api/v1/orgs/<id of the organisation>/studio" STUDIO_PROJECT="<id of the project>" STUDIO_TOKEN="<the secret>"
+sh ci/send-to-studio.sh agents/refunds 4711 "A lower limit"
+```
+
+It ends with 0 when all went well, and with 1 when Studio said no. Then it says why, a mistake as `agents/refunds/workflows/refund.yaml:14: …`. When the line
+breaks, it asks again with the same key, so nothing is done twice. With `STUDIO_UNTIL=check` it only looks for mistakes, and with `tests` it stops after the
+report.
+
+### GitHub Actions
+
+```yaml
+# .github/workflows/studio.yml
+#
+# Settings, Secrets and variables, Actions: the variables STUDIO_URL and STUDIO_PROJECT, and the secret STUDIO_TOKEN.
+name: Refunds to Studio
+
+on:
+  push:
+    branches: [main]
+    paths: ["agents/refunds/**"]
+  pull_request:
+    paths: ["agents/refunds/**"]
+
+permissions:
+  contents: read
+
+# one build after the other: the second one is made from what the first one sent
+concurrency:
+  group: studio-refunds-${{ github.ref }}
+
+jobs:
+  studio:
+    # a fork gets no secrets
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Send the package
+        run: sh ci/send-to-studio.sh agents/refunds "github-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "$MESSAGE"
+        env:
+          STUDIO_URL: ${{ vars.STUDIO_URL }}
+          STUDIO_PROJECT: ${{ vars.STUDIO_PROJECT }}
+          STUDIO_TOKEN: ${{ secrets.STUDIO_TOKEN }}
+          STUDIO_UNTIL: ${{ github.event_name == 'pull_request' && 'check' || 'release' }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+```
+
+### GitLab
+
+```yaml
+# .gitlab-ci.yml
+#
+# Settings, CI/CD, Variables: STUDIO_URL and STUDIO_PROJECT, and STUDIO_TOKEN with the visibility "Masked and hidden". When you protect the
+# token too, only protected branches get it, so the check of a merge request has none.
+studio:
+  image: alpine:3
+  # one build after the other: the second one is made from what the first one sent
+  resource_group: studio-refunds
+  timeout: 45 minutes
+  before_script:
+    - apk add --no-cache curl jq tar
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: ["agents/refunds/**/*"]
+      variables:
+        STUDIO_UNTIL: check
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: ["agents/refunds/**/*"]
+  script:
+    - sh ci/send-to-studio.sh agents/refunds "gitlab-$CI_JOB_ID" "$CI_COMMIT_TITLE"
+```
+
+### Azure Pipelines
+
+```yaml
+# azure-pipelines.yml
+#
+# Edit the pipeline, Variables: STUDIO_URL and STUDIO_PROJECT, and STUDIO_TOKEN with "Keep this value secret".
+trigger:
+  # one build after the other: the second one is made from what the first one sent
+  batch: true
+  branches:
+    include: [main]
+  paths:
+    include: [agents/refunds]
+
+pr:
+  branches:
+    include: [main]
+  paths:
+    include: [agents/refunds]
+
+pool:
+  vmImage: ubuntu-latest
+
+jobs:
+  - job: studio
+    timeoutInMinutes: 45
+    steps:
+      - checkout: self
+      - script: sh ci/send-to-studio.sh agents/refunds "azure-$BUILD_BUILDID-$SYSTEM_JOBATTEMPT" "$BUILD_SOURCEVERSIONMESSAGE"
+        displayName: Send the package
+        env:
+          # a secret reaches a script only when it is named here
+          STUDIO_TOKEN: $(STUDIO_TOKEN)
+          ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+            STUDIO_UNTIL: check
+```
+
+Every other build server works the same way: keep the token as a secret, give it to the script as `STUDIO_TOKEN`, and let one build of a package run after
+the other. Never write a text of somebody else, such as the title of a pull request, into the command itself: give it as a variable, as the examples do.
+
+## The four requests
+
+In the examples `$STUDIO` is `https://<your Studio>/api/v1/orgs/<id of the organisation>/studio`. The [OpenAPI file](../cloud/rest-api.md) of your Studio,
+`https://<your Studio>/api/v1/openapi.json?area=studio`, holds every request with an example.
+
+### 1. Send the package
 
 ```sh
 tar -czf refunds.tar.gz -C agents/refunds .
@@ -62,13 +187,13 @@ it is not in the new version either. Only the [notes](notes.md) that people left
 **`tests`** says whether they began. If not, `why` is `not_asked`, `no_tests`, `no_place` (no connected Runtime takes tests), `several_places` (name one) or
 `others_run` (a project has one run at a time), and `message` says it in words. The version is kept in each of these cases.
 
-### The same request twice
+#### The same request twice
 
 With the same `Idempotency-Key` the same request gives the same answer for a day, and the work is done once. Use the number of the build. The same key with
 another package is 409 `idempotency_key_reused`. Without a key nothing bad happens either: exactly the package that is there already makes no new version
 (`saved: false`), and tests that ran for it do not run again (`isNew: false`).
 
-### When somebody changed the project in Studio
+#### When somebody changed the project in Studio
 
 Nobody's work is lost without a word. When the newest version is not the one that a program sent last, the answer is 409 `conflict` with
 `details.reason: changed_since` and the two numbers. An approval of an entry in the map is such a change too, because it is written into its file. Then:
@@ -79,7 +204,7 @@ Nobody's work is lost without a word. When the newest version is not the one tha
   the same place, the answer is 409 with the places.
 - Or say `base=newest`: the package takes the place of whatever is there. The old version stays in the history.
 
-## 2. Wait for the report
+### 2. Wait for the report
 
 ```sh
 curl "$STUDIO/projects/$PROJECT/test-runs/$RUN?wait=45" -H "Authorization: Bearer $TOKEN"
@@ -89,7 +214,7 @@ The request answers as soon as the tests are over, or after `wait` seconds, up t
 `report`, or `failed` or `stopped` without one, and `run.message` says why. `report.result` is `passed`, `failed` or `passed_with_exception`, and
 `report.reasons` says why the tests are not enough for a release. When the connection breaks, ask again: the report stays, for another token too.
 
-### Tests that the build server runs itself
+#### Tests that the build server runs itself
 
 Send the package with `tests=no`, run the [tests](tests.md) with the keys of your models, and add their [report](test-report.md):
 
@@ -99,7 +224,7 @@ curl -X POST "$STUDIO/projects/$PROJECT/test-reports" -H "Authorization: Bearer 
   -d "{\"content\": \"$(base64 -w0 report.json)\"}"
 ```
 
-## 3. Ask for the release
+### 3. Ask for the release
 
 ```sh
 curl -X POST "$STUDIO/projects/$PROJECT/releases" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
@@ -108,7 +233,7 @@ curl -X POST "$STUDIO/projects/$PROJECT/releases" -H "Authorization: Bearer $TOK
 
 409 `conflict` with `details.reason: not_ready` names in `details.needs` everything that is missing, such as an entry of the map that nobody approved.
 
-## 4. Follow it to a Runtime
+### 4. Follow it to a Runtime
 
 ```sh
 curl "$STUDIO/projects/$PROJECT/releases/$RELEASE/progress?until=published&wait=45" -H "Authorization: Bearer $TOKEN"

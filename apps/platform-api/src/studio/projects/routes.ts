@@ -11,6 +11,7 @@ import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { decodeCursor } from '../../modules/orgs/store.ts'
 import { contentDisposition } from '../../modules/storage/object-store.ts'
 import { compareProject } from '../comparison/service.ts'
 import { studioEnv } from '../env.ts'
@@ -69,7 +70,10 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       authz: VIEW,
       rateLimit: READS,
       audit: null,
-      handle: async (ctx, { query }) => ({ projects: (await listProjects(orgScope(ctx).tx, query.deleted === 'true' ? goneBefore(deps.now()) : null)).map(projectJson), limit: L.projects }),
+      async handle(ctx, { query: { deleted, limit, cursor } }) {
+        const { rows, next } = await listProjects(orgScope(ctx).tx, deleted === 'true' ? goneBefore(deps.now()) : null, { limit, after: decodeCursor(cursor) })
+        return { projects: rows.map(projectJson), limit: L.projects, nextCursor: next }
+      },
     },
     'studio.projects.create': {
       authz: CREATE,

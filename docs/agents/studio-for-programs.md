@@ -7,9 +7,16 @@ stays with people: no token approves anything. [From a build server to Studio](b
 This part of Studio is behind the switch `studio.gaps.opn` ([switches of the new parts](new-parts.md)). While it is off for your organisation, no token
 reaches Studio (403 `feature_disabled`), and none can be made with a right for it.
 
+## The page in Studio
+
+**Studio for programs** on the start page of Studio leads to `/o/<organisation>/studio/programs`. It shows the three rights and what only people do. Tick what
+the program needs and press **Make a token**: the token shows once, so copy it into the secrets of your build server. What your role does not allow cannot
+be ticked. Under it stand [the request and the examples for a build server](build-server.md) with the address of your organisation, and the OpenAPI file with
+every request and an example of it (`/api/v1/openapi.json?area=studio`). **All your tokens** leads to your account page, where you take a token back.
+
 ## The three rights
 
-You make the token on your account page, under **API tokens**, and choose under **Studio** what it may do. A route takes exactly one of the three:
+You can make the token on your account page too, under **API tokens**, and choose under **Studio** what it may do. A route takes exactly one of the three:
 
 | A token may | What it opens |
 | --- | --- |

@@ -5,6 +5,7 @@
 import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_PROJECT_LIMITS as L, type OrgRole, type StudioFile, type StudioFileChange, type StudioFileInfo, type StudioMadeBy, type StudioPerson, type StudioProject, type StudioProjectAccessKind, type StudioVersion } from '@nexgile/platform-client'
 import { grantOf } from '../../authz/studio-project.ts'
+import { encodeCursor, type Cursor } from '../../modules/orgs/store.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { intList, textList } from '../lists.ts'
 import type { PackageFile } from './files.ts'
@@ -65,11 +66,20 @@ const projectsWith = (tx: OrgTx) => tx.fragment`
 /** What was deleted before this goes for good (`jobs.ts`). Nobody can bring it back, because parts of it may be gone already. */
 export const goneBefore = (nowMs: number): Date => new Date(nowMs - L.deletedDays * DAY_MS)
 
-/** The organisation's projects, or with `deletedSince` the ones that somebody deleted since then: the last changed first. */
-export function listProjects(tx: OrgTx, deletedSince: Date | null): Promise<ProjectRow[]> {
-  return tx.named('studio.projects.list')<ProjectRow>`
-    select ${projectsWith(tx)} where p.org_id = ${tx.orgId} and (p.deleted_at is not null) = ${deletedSince !== null} and (${deletedSince === null} or p.deleted_at >= ${deletedSince}::timestamptz)
-    order by coalesce(p.deleted_at, p.updated_at) desc, p.id limit ${L.projects}`
+/**
+ * The organisation's projects, or with `deletedSince` the ones that somebody deleted since then: the last changed first. With `limit` a page
+ * of them, and `next` is where the page after it begins. A project that somebody changes meanwhile comes to the front.
+ */
+export async function listProjects(tx: OrgTx, deletedSince: Date | null, { limit = L.projects, after = null }: { limit?: number; after?: Cursor | null } = {}): Promise<{ rows: ProjectRow[]; next: string | null }> {
+  const at = tx.fragment`coalesce(p.deleted_at, p.updated_at)`
+  const rows = await tx.named('studio.projects.list')<ProjectRow & { atUs: string }>`
+    select (extract(epoch from ${at}) * 1000000)::bigint::text as "atUs", ${projectsWith(tx)}
+    where p.org_id = ${tx.orgId} and (p.deleted_at is not null) = ${deletedSince !== null} and (${deletedSince === null} or p.deleted_at >= ${deletedSince}::timestamptz)
+      and (${after === null} or (extract(epoch from ${at}) * 1000000)::bigint < ${after?.us ?? '0'}::bigint or ((extract(epoch from ${at}) * 1000000)::bigint = ${after?.us ?? '0'}::bigint and p.id > ${after?.id ?? null}::uuid))
+    order by ${at} desc, p.id limit ${limit + 1}`
+  const page = rows.slice(0, limit)
+  const last = page.at(-1)
+  return { rows: page.map(({ atUs: _, ...row }) => row), next: rows.length > limit && last ? encodeCursor(last.atUs, last.id) : null }
 }
 
 export async function findProject(tx: OrgTx, id: string): Promise<ProjectRow | null> {
