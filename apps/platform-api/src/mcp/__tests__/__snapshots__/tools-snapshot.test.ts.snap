@@ -32607,7 +32607,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 ],
                 "type": "object",
               },
-              "maxItems": 17,
+              "maxItems": 18,
               "type": "array",
             },
             "keptByLabel": {
@@ -32642,7 +32642,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 ],
                 "type": "string",
               },
-              "maxItems": 17,
+              "maxItems": 18,
               "type": "array",
             },
             "next": {
