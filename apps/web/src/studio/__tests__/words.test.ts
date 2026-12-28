@@ -5,7 +5,7 @@ import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { randomFrom, type Random } from '@nexgile/agent-spec/testing'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { isReshape, reshapeFact } from '../reshape/words'
-import { amountWords, approvalWords, conditionWords, dayWords, durationWords, expressionWords, limitWords, numberWords, scheduleWords, templateWords } from '../words'
+import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, durationWords, expressionWords, limitWords, numberWords, scheduleWords, templateWords, type StepTitles } from '../words'
 
 setupI18n()
 const { t } = i18n
@@ -68,6 +68,32 @@ function madeUp(random: Random, isNumber: boolean, depth: number): string {
     : [() => `(${number()} ${pick(['<', '<=', '==', '!='])} ${number()})`, () => `(${condition()} ${pick(['and', 'or', '==', '!='])} ${condition()})`, () => `(${condition()} ${pick(['and', 'or'])} ${condition()})`, () => `(not ${condition()})`]
   return pick([() => pick(plain), ...ways])()
 }
+
+describe('over the rows of a table', () => {
+  const columns: StepTitles = { columns: new Map([['region', 'Region'], ['net_amount', 'Net amount'], ['state', 'State'], ['shipped_day', 'Shipped day'], ['promised_day', 'Promised day'], ['not', 'Not']]) }
+  const conditions = [
+    ['region == "DE"', 'Region is “DE”'],
+    ['one_of(region, "DE", "AT") and state != "cancelled"', 'Region is one of “DE” or “AT” and State is not “cancelled”'],
+    ['is_missing(shipped_day) or net_amount * 2 > 100', 'Shipped day is missing or Net amount × 2 is more than 100'],
+    ['sales_person == ${person.email} or ${row.not} == ${person.id}', 'sales_person is the email address of the person who asks or Not is the person who asks'],
+    ['days_between(promised_day, today()) > 14', 'the days from Promised day to today is more than 14'],
+  ] as const
+  for (const [source, words] of conditions) test(source, () => expect(conditionWords(t, source, columns)).toBe(words))
+  const formulas = [
+    ['sum(net_amount)', 'the sum of Net amount'],
+    ['100 * count(shipped_day <= promised_day) / count()', '100 × (the number of rows where Shipped day is Promised day or less) ÷ the number of rows'],
+    ['sum(net_amount, region == "DE") / sum(net_amount)', '(the sum of Net amount where Region is “DE”) ÷ the sum of Net amount'],
+    ['average(days_between(promised_day, shipped_day))', 'the average of the days from Promised day to Shipped day'],
+    ['max(net_amount) - min(net_amount)', 'the largest Net amount − the smallest Net amount'],
+    ['count_different(region)', 'the number of different values of Region'],
+    // what is wrong stands there as it is written
+    ['sum(net_amount', 'sum(net_amount'],
+    ['sum(net_amount, region, state)', 'sum(net_amount, region, state)'],
+  ] as const
+  for (const [source, words] of formulas) test(source, () => expect(expressionWords(t, source, columns)).toBe(words))
+  test('a column whose title nobody knows has its name', () => expect(conditionWords(t, 'region == "DE"', COLUMNS)).toBe('region is “DE”'))
+  test('in a workflow a name without a sign is no column', () => expect(conditionWords(t, 'region == "DE"')).toBe('region == "DE"'))
+})
 
 test('two conditions with the same words mean the same', () => {
   const input: ObjectData = {

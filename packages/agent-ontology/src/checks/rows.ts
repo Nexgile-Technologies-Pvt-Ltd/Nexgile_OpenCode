@@ -4,8 +4,11 @@
  * The answers are numbers. Only a few wrong rows are shown, and of them only the columns that the question names: whoever asks leaves out
  * the personal ones, so they do not leave the database.
  */
-import { SqlFailed, type WhyOf } from '../from-sql/connection.ts'
+import { SqlFailed, type SqlConnection, type WhyOf } from '../from-sql/connection.ts'
 import type { NotRead, TableDescription } from '../from-sql/describe.ts'
+import type { Exact } from '../questions/exact.ts'
+import type { NumberQuery } from '../questions/number.ts'
+import type { QuestionSql } from '../questions/sql.ts'
 
 /** Why there is no answer. That is no answer about the entry. */
 export type NoAnswer = NotRead['why']
@@ -78,10 +81,25 @@ export interface Partners {
   withSeveral: Shown[]
 }
 
+/** What the functions of a formula come to, in one row (`writeNumber` of `../questions`). It goes through the whole table. */
+export interface ValuesQuestion {
+  write(sql: QuestionSql): NumberQuery
+}
+
 export interface RowQuestions {
   fill(question: FillQuestion): Promise<Answer<Fill>>
   twice(question: TwiceQuestion): Promise<Answer<Twice>>
   partners(question: PartnersQuestion): Promise<Answer<Partners>>
+  number(question: ValuesQuestion): Promise<Answer<Exact | null>>
+}
+
+/** The same for each database: how it is written lies in its `QuestionSql`. */
+export const numberFrom = (connection: SqlConnection, sql: QuestionSql, whyOf: WhyOf) => ({ write }: ValuesQuestion): Promise<Answer<Exact | null>> => {
+  const { text, values, columns, read } = write(sql)
+  return answered(async () => {
+    const [row] = await connection.query(text, values)
+    return read(columns.map((name) => { const value = row?.[name]; return value === null || value === undefined ? null : String(value) }))
+  }, whyOf)
 }
 
 /** The answer, or why the database refused this question. Everything else is thrown: the connection is gone, or a query of ours is wrong. */
@@ -122,5 +140,6 @@ export function withoutExamples(rows: RowQuestions): RowQuestions {
     fill: (question) => rows.fill(question),
     twice: async (question) => without(await rows.twice({ ...question, show: [] }), { examples: [] }),
     partners: async (question) => without(await rows.partners({ ...question, show: [] }), { without: [], withSeveral: [] }),
+    number: (question) => rows.number(question),
   }
 }

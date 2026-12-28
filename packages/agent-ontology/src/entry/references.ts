@@ -10,6 +10,7 @@ export const REFERENCES: Readonly<Record<EntryKind, readonly (readonly [field: s
   object: [],
   rule: [],
   link: [['from.object', 'object'], ['to.object', 'object']],
+  number: [['object', 'object']],
   read: [['object', 'object']],
   action: [['object', 'object'], ['undo', 'action'], ['check.read', 'read']],
 }

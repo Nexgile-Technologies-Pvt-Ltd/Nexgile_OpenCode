@@ -61,3 +61,45 @@ exports[`what an entry says one entry of each kind, in full 5`] = `
   "valid: From Jan 1, 2027 on, without an end",
 ]
 `;
+
+exports[`what an entry says one entry of each kind, in full 6`] = `
+[
+  "description: What a customer has ordered from us, one row for each order.",
+  "questions: Agents may answer questions out of it, in the connection warehouse. / People also say: sales orders. / For the role sales-de: the rows where Region is “DE”. / For the role sales-person: the rows where Sales person is the email address of the person who asks. / For the role finance-lead: all rows. / Everybody else sees no rows. / A day begins by the clock of Europe/Berlin.",
+  "fields: order_no: a text. Its title: Order number. In its source it is called ord_no. When agents answer questions, they may do this with it: show its values. / order_day: a day and a time. Its title: Order day. When the order came in. It counts by the clock of Hamburg. In its source it is called ord_ts. When agents answer questions, they may do this with it: show its values and group by it. People also say: date of the order. / customer: a text. Its title: Customer. The number of the customer who ordered. In its source it is called cust_id. When agents answer questions, they may do this with it: show its values and join tables by it. / product: a text. Its title: Product. The number of the product. In its source it is called prod_id. When agents answer questions, they may do this with it: show its values and join tables by it. / sales_person: a text. Its title: Sales person. The address of the one who looks after the customer. It says something about a person. In its source it is called rep_mail. No question of an agent ever touches it. / region: a text. Its title: Region. The country to which we deliver. In its source it is called ctry_cd. When agents answer questions, they may do this with it: show its values and group by it. People also say: country and market. Examples: DE, AT, CH, and FR. “DACH” means DE, AT, and CH. “Germany” means DE. / net_amount: a number or an amount in EUR. Its title: Net amount. What the customer pays without tax. In its source it is called net_amt. When agents answer questions, they may do this with it: show its values and add it up. / pieces: a whole number. Its title: Pieces. In its source it is called qty. When agents answer questions, they may do this with it: show its values and add it up. People also say: quantity. Examples: 1 and 12. “a dozen” means 12. / state: one of open, shipped, or cancelled. Its title: State. In its source it is called st. When agents answer questions, they may do this with it: show its values and group by it. / promised_day: a day. Its title: Promised day. The day on which we promised to deliver. In its source it is called prom_dt. When agents answer questions, they may do this with it: show its values and group by it. / shipped_day: a day. It may be empty. Its title: Shipped day. Empty while the goods are still here. In its source it is called ship_dt. When agents answer questions, they may do this with it: show its values and group by it. / bank_account: a text. Its title: Bank account. It says something about a person. In its source it is called iban. No question of an agent ever touches it.",
+  "key: order_no",
+  "table: sales.orders",
+  "owner: the role sales-head",
+  "valid: From Jan 1, 2027 on, without an end",
+]
+`;
+
+exports[`what an entry says one entry of each kind, in full 7`] = `
+[
+  "description: What customers pay for their orders, without tax. An order that was cancelled does not count.",
+  "object: order",
+  "formula: the sum of net_amount",
+  "where: state is not “cancelled”",
+  "unit: EUR",
+  "day: order_day",
+  "also: sales and revenue",
+  "known: 4,812,330.10 from Jan 1, 2025 to Dec 31, 2025",
+  "owner: the role finance-head",
+  "valid: From Jan 1, 2027 on, without an end",
+]
+`;
+
+exports[`what an entry says one entry of each kind, in full 8`] = `
+[
+  "description: Of a hundred orders that have left the house, how many left it on the promised day or before.",
+  "object: order",
+  "formula: 100 × (the number of rows where shipped_day is promised_day or less) ÷ the number of rows",
+  "where: state is “shipped”",
+  "unit: %",
+  "day: shipped_day",
+  "also: delivery on time",
+  "known: 94.2 from Jan 1, 2025 to Dec 31, 2025",
+  "owner: the role sales-head",
+  "valid: From Jan 1, 2027 on, without an end",
+]
+`;

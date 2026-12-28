@@ -12,6 +12,7 @@ docs/agents/expressions.md explains what the language can do. Python gives it it
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, time
@@ -21,7 +22,7 @@ from typing import ClassVar, Final, Literal, NoReturn, TypeAlias
 from nexgile_adk.errors import WrongExpression
 
 __all__ = [
-    "DateUnit", "DeadlineReference", "Expr", "Language", "Operand", "Reference", "RunReference", "Separator", "StepReference", "WrongExpression", "all_of", "any_of",
+    "Column", "DateUnit", "DeadlineReference", "Expr", "Language", "Operand", "Reference", "RunReference", "Separator", "StepReference", "WrongExpression", "all_of", "any_of",
     "base64_decode", "base64_encode", "chunk", "contains", "date_add", "days_between", "decimal", "ends_with", "first", "flatten", "format_date",
     "format_number", "group", "group_sum", "hash_of", "is_missing", "join", "keys", "length", "literal", "lower", "matches", "max_of", "merge",
     "min_of", "month_end", "month_start", "none_of", "number", "one_of", "parse_csv", "parse_date", "parse_json", "parse_number", "pick", "round_to",
@@ -213,6 +214,30 @@ class Reference(Expr):
         if spec:
             raise WrongExpression(f'"{self._text}" is written into the text as it is, so ":{spec}" has no meaning here.')
         return self._text
+
+
+_KEPT: Final = frozenset({"and", "or", "not", "true", "false", "null", "none", "nil", "undefined", "if", "in"})
+
+
+class Column(Reference):
+    """A column of a row, in a condition or a formula about a table. It stands there with its name alone: ``region == "DE"``."""
+
+    __slots__ = ()
+
+    def __init__(self, name: str) -> None:
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) or len(name) > 100:
+            raise WrongExpression(
+                f'{name!r} is no field of an object. It has at most 100 letters a to z, digits and "_", and does not begin with a digit.'
+            )
+        super().__init__(name)
+        # a word of the language needs the sign that it is a column
+        object.__setattr__(self, "_text", f"${{row.{name}}}" if name.lower() in _KEPT else name)
+
+    def __reduce__(self) -> tuple[object, ...]:
+        return Column, self._path
+
+    def __getitem__(self, name: str) -> Reference:
+        raise WrongExpression(f'"{self._text}" is one value of a row, and "{name}" is nothing in it.')
 
 
 class StepReference:
@@ -497,6 +522,16 @@ def is_missing(value: Expr) -> Expr:
     if not isinstance(value, Reference):
         raise WrongExpression("Only a reference can be missing, such as c.input.limit.")
     return _call("is_missing", value)
+
+
+def about_rows(function: str, *given: Expr | None) -> Expr:
+    """A function of a formula, over all rows that count: ``sum(net_amount)``."""
+    for value in given:
+        if value is not None and not isinstance(value, Expr):
+            raise WrongExpression(
+                f"{function}() goes over the rows, and {value!r} is the same in each of them. Name a column: c.{function}(c.row.net_amount)."
+            )
+    return _call(function, *(value for value in given if value is not None))
 
 
 # --- The functions that go through a list. The name of a field stands in quotes, as a path: "amount", "customer.country" --------------------

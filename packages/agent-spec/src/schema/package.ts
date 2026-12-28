@@ -13,6 +13,7 @@ import { JudgeSchema, type PackageJudge } from './judges.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { LinkSchema, type Link } from './links.ts'
 import { NoteSchema, type PackageNote } from './notes.ts'
+import { NumberSchema, type PackageNumber } from './numbers.ts'
 import { ObjectSchema, type BusinessObject } from './objects.ts'
 import { readPart, type PartResult, type Problem } from './problems.ts'
 import { ReadSchema, type Read } from './reads.ts'
@@ -31,6 +32,7 @@ export interface AgentPackage {
   reads: Record<string, Read>
   rules: Record<string, Rule>
   actions: Record<string, Action>
+  numbers: Record<string, PackageNumber>
   policies: Record<string, string>
   connections?: Connections
   models?: Models
@@ -66,6 +68,7 @@ export const PACKAGE_PARTS: { readonly [Name in PartName]: PackagePart } = {
   reads: { title: 'Read', format: 'yaml', schema: ReadSchema, before: 'ontology/reads/', after: '.yaml', max: PACKAGE_LIMITS.entries },
   rules: { title: 'Rule', format: 'yaml', schema: RuleSchema, before: 'ontology/rules/', after: '.yaml', max: PACKAGE_LIMITS.entries },
   actions: { title: 'Action', format: 'yaml', schema: ActionSchema, before: 'ontology/actions/', after: '.yaml', max: PACKAGE_LIMITS.entries },
+  numbers: { title: 'Number', format: 'yaml', schema: NumberSchema, before: 'ontology/numbers/', after: '.yaml', max: PACKAGE_LIMITS.entries },
   policies: { title: 'Policy', format: 'text', schema: PolicySchema, before: 'policies/', after: '.cedar', max: PACKAGE_LIMITS.policies },
   connections: { title: 'Connections', format: 'yaml', schema: ConnectionsSchema, before: 'connections.yaml', max: 1 },
   models: { title: 'Models', format: 'yaml', schema: ModelsSchema, before: 'models.yaml', max: 1 },
@@ -147,7 +150,7 @@ export function readPackageParts(value: AgentPackage, known: ReadonlySet<unknown
   }
   const facts = Object.values(value.facts).reduce((sum, one) => sum + (Array.isArray(one?.facts) ? one.facts.length : 0), 0)
   if (facts > PACKAGE_LIMITS.facts) problems.push({ file: PACKAGE_PARTS.facts.before, path: [], code: 'too_large', message: `At most ${PACKAGE_LIMITS.facts} facts of all documents together are possible. There are ${facts}.` })
-  if (['agents', 'workflows', 'objects', 'links', 'reads', 'rules', 'actions'].every((part) => Object.keys(value[part as PartName] as object).length === 0)) {
+  if (['agents', 'workflows', 'objects', 'links', 'reads', 'rules', 'actions', 'numbers'].every((part) => Object.keys(value[part as PartName] as object).length === 0)) {
     problems.push({ file: filePath('manifest'), path: [], code: 'missing', message: 'This package holds nothing yet. Add an agent in agents/, a workflow in workflows/ or an entry of the business map in ontology/.' })
   }
   return problems.length > 0 ? { ok: false, problems } : { ok: true, value }
@@ -155,5 +158,5 @@ export function readPackageParts(value: AgentPackage, known: ReadonlySet<unknown
 
 /** A package that holds nothing but its head, to be filled. */
 export function emptyPackage(manifest: Manifest): AgentPackage {
-  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {} }
+  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {} }
 }

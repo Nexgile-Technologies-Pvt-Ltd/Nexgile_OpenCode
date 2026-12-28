@@ -1,0 +1,22 @@
+id: product
+title: Products
+description: What we sell.
+table: sales.products
+key: [product_no]
+fields:
+  product_no: { type: string, title: Product number, column: prod_id, agents_may: [show, join] }
+  name: { type: string, title: Name, column: descr, agents_may: [show, group] }
+  group: { type: string, title: Product group, column: grp, also: [category], agents_may: [show, group] }
+  list_price: { type: string, format: decimal, currency_field: price_currency, title: List price, description: "The price of one piece. A sum of it means nothing.", column: lst_prc, agents_may: [show] }
+  price_currency: { type: string, title: Currency of the list price, column: waers, agents_may: [show, group] }
+questions:
+  connection: warehouse
+  also: [articles, goods]
+  rows:
+    - { who: role:sales-de, all: true }
+    - { who: role:sales-person, all: true }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: database, ref: warehouse, place: sales.products }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

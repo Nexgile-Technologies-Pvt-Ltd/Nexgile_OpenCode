@@ -17812,6 +17812,7 @@
                                 "enum": [
                                   "object",
                                   "link",
+                                  "number",
                                   "rule",
                                   "read",
                                   "action"
@@ -18051,6 +18052,7 @@
               "enum": [
                 "object",
                 "link",
+                "number",
                 "rule",
                 "read",
                 "action"
@@ -18088,6 +18090,7 @@
                           "enum": [
                             "object",
                             "link",
+                            "number",
                             "rule",
                             "read",
                             "action"
@@ -18377,6 +18380,7 @@
               "enum": [
                 "object",
                 "link",
+                "number",
                 "rule",
                 "read",
                 "action"

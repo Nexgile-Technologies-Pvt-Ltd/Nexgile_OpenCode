@@ -46,6 +46,10 @@ export interface ExprTypes {
   hasHashKeys?: true
   /** True in the words of an email that says something waits: `${deadline.day}`. */
   hasDeadline?: boolean
+  /** The columns of one table, for a condition over its rows. Then a name without quotes is a column. */
+  row?: ExprType
+  /** The person who asks, for the rows that a role sees. */
+  person?: ExprType
   /** Only inside `each`. `${index}` is known when this is. */
   item?: ExprType
   /** What may have no value as a whole: the result of a read that found nothing, an item of a list that is null. */

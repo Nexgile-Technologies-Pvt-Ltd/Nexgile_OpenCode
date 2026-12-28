@@ -3,10 +3,11 @@ import { asNumber, type SqlConnection } from '../from-sql/connection.ts'
 import { columnOf, type TableDescription } from '../from-sql/describe.ts'
 import { ROWS } from '../from-sql/limits.ts'
 import { equalIn, inAnyOrder, largeOf, shownAs, tableIn, UNKNOWN_SORT, valueOrNull, type ColumnSort, type PartOfTable, type PlainSql } from '../from-sql/plain.ts'
-import { answered, EXAMPLES, perhapsSame, withFewer, type RowQuestions, type Shown } from './rows.ts'
+import type { QuestionSql } from '../questions/sql.ts'
+import { answered, EXAMPLES, numberFrom, perhapsSame, withFewer, type RowQuestions, type Shown } from './rows.ts'
 
 /** `mayRead`: the columns of a table that the account may read, by their names. A right can be for some columns only. */
-export function plainRows(connection: SqlConnection, sql: PlainSql, mayRead: (table: TableDescription) => Promise<ReadonlySet<string>>): RowQuestions {
+export function plainRows(connection: SqlConnection, sql: PlainSql, questions: QuestionSql, mayRead: (table: TableDescription) => Promise<ReadonlySet<string>>): RowQuestions {
   const { whyOf } = sql
   const one = async (query: string, values: readonly (string | number)[] = []): Promise<Record<string, unknown>> => (await connection.query(query, values))[0]!
   const as = (name: string) => sql.quoted(name)
@@ -25,6 +26,7 @@ export function plainRows(connection: SqlConnection, sql: PlainSql, mayRead: (ta
   }
 
   return {
+    number: numberFrom(connection, questions, whyOf),
     async fill({ table, columns, times, today }) {
       const allowed = await answered(() => mayRead(table), whyOf)
       if (!allowed.ok) return allowed

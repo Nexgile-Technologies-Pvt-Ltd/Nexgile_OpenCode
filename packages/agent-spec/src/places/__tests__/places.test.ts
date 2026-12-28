@@ -66,8 +66,10 @@ describe('the example packages', () => {
       for (const [file, content] of files(value)) {
         // the texts of a rule are checked as a whole
         if (file.startsWith('ontology/rules/')) continue
+        // a database works them out (`checkMeanings`), so they are no places of a run
+        const isOverRows = (path: readonly (string | number)[]) => file.startsWith('ontology/objects/') && path[0] === 'questions' && path[1] === 'rows'
         walk(content, [], (text, path) => {
-          if (!text.includes('${')) return
+          if (!text.includes('${') || isOverRows(path)) return
           const isListed = path.some((_, index) => listed.has(`${file} ${path.slice(0, index + 1).join('.')}`))
           if (!isListed) missing.push(`${file} ${path.join('.')}`)
         })

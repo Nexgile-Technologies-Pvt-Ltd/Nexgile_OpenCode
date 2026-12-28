@@ -36,7 +36,7 @@ const typeWords: Phrase = (value, say) => {
 }
 /** Everything about a value except its type and what is inside it: how small and how large it may be, and what somebody wrote about it. */
 function detailWords(value: Json | undefined, say: Speaker): string {
-  const { title, description, nullable, minimum, maximum, minLength, maxLength, minItems, maxItems, currency_field, sent_as, types, max_bytes, database, column, ignore_changes, personal } = fieldsOf(value)
+  const { title, description, nullable, minimum, maximum, minLength, maxLength, minItems, maxItems, currency_field, sent_as, types, max_bytes, database, column, ignore_changes, personal, also, agents_may, examples, value_words } = fieldsOf(value)
   return sentences([
     ...boundWords([
       [minimum, v.bound, 'atLeast'], [maximum, v.bound, 'atMost'],
@@ -54,6 +54,10 @@ function detailWords(value: Json | undefined, say: Speaker): string {
     column === undefined ? '' : say.t('studio.words.data.column', { column: v.plain(column, say) }),
     sent_as === undefined ? '' : say.t('studio.words.data.sentAs', { form: v.word('sentAs')(sent_as, say) }),
     ignore_changes === true ? say.t('studio.words.data.ignoreChanges') : '',
+    agents_may === undefined ? '' : agents_may === 'never' ? say.t('studio.words.data.agentsNever') : say.t('studio.words.data.agentsMay', { rights: v.rights(agents_may, say) }),
+    also === undefined ? '' : say.t('studio.words.data.also', { words: v.names(also, say) }),
+    examples === undefined ? '' : say.t('studio.words.data.examples', { values: v.names(examples, say) }),
+    ...itemsOf(value_words).map((one) => `${v.wordOfValues(one, say)}.`),
   ])
 }
 /** One line for a value, and one for each that is inside it: "sku of each of lines: text." */

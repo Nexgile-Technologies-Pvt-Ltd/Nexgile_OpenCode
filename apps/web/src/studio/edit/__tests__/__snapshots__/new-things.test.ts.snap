@@ -413,3 +413,23 @@ exports[`a new thing in "notes" is there under its name, and asks for what is a 
   },
 }
 `;
+
+exports[`a new thing in "numbers" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [
+    "object",
+    "formula",
+    "source",
+  ],
+  "value": {
+    "id": "something-new",
+    "owner": "person:mia@acme.test",
+    "state": "draft",
+    "title": "Something new",
+    "valid": {
+      "from": "2027-01-31",
+      "until": null,
+    },
+  },
+}
+`;

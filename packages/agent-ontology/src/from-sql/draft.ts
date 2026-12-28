@@ -13,7 +13,8 @@ import { textDigest } from '../entry/canonical.ts'
 import { placeOf, tableIndex, tableKey, type ColumnDescription, type DatabaseReader, type KeyAnswer, type Matches, type NotRead, type SearchAnswer, type TableDescription, type TableName } from './describe.ts'
 import { mayGiveExamples } from './personal.ts'
 import { decideLinks, keyLinks, keyPartGuesses, keyQuestions, countedGuess, sameNumberGuesses, guessesFromSearch, togetherGuesses, linkName, linkQuestions, rootGuesses, valueQuestions, type Answered, type DecidedLinks, type LinkGuess, type OpenQuestion, type TableLink } from './links.ts'
-import { NOTHING_THROWN, PROMPT_VERSION, checkAnswer, jsonIn, modelParts, type DraftModel, type ModelPart, type ThrownAway } from './model.ts'
+import { NOTHING_THROWN, PROMPT_VERSION, QUESTIONS_PROMPT_VERSION, checkAnswer, jsonIn, modelParts, type DraftModel, type ModelPart, type NumberGuess, type ThrownAway } from './model.ts'
+import { numberFind } from './numbers.ts'
 import { Names } from './names.ts'
 import { declaredKey, isNamedLikeCopy, linkFind, linkedColumns, noObjectAmong, objectDraft, unreadWithTies, type FoundKey, type NoObject, type TableMeaning } from './objects.ts'
 
@@ -39,6 +40,8 @@ export interface DraftOptions {
   tables: readonly TableName[]
   /** Left out: only keys, names and matching values. */
   model?: DraftModel
+  /** People will ask questions about these tables: the model is asked for their words, a sentence for each column, and numbers. */
+  questions?: boolean
   /** The setting of the area. Without it, no value of a row is read. */
   exampleValues?: boolean
   /** Different values of a column, at most 100. A column with more of them is no list of choices, and gives none. */
@@ -50,6 +53,8 @@ export interface DraftOptions {
   report?(step: DraftStep, done: number, of: number): void
   /** So many objects are possible. With more of them, nothing is counted or compared, and `TooManyObjects` is thrown. */
   most?: number
+  /** Tables that are described at once. What was read is saved after each part. */
+  describeAtOnce?: number
   /** Questions to the database side by side. */
   atOnce?: number
   /** Columns without a name that says something, whose values are looked for in all tables. */
@@ -64,6 +69,8 @@ export interface DatabaseDrafts {
   links: TableLink[]
   keys: Map<string, FoundKey | null>
   meanings: Map<string, TableMeaning>
+  /** What the model proposes to work out from these tables. */
+  numbers: NumberGuess[]
   questions: OpenQuestion[]
   /** Tables that got no draft, and why. */
   leftOut: { name: TableName; table: string; why: NoObject | NotRead['why']; message?: string }[]
@@ -100,9 +107,10 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
   const wanted = new Map(options.tables.map((table) => [tableKey(table), table]))
   const had = new Set([...progress.tables, ...progress.notRead.map((one) => one.table)].map(tableKey))
   const missing = [...wanted.values()].filter((table) => !had.has(tableKey(table)))
-  for (let at = 0; at < missing.length; at += DESCRIBED_AT_ONCE) {
+  const partSize = options.describeAtOnce ?? DESCRIBED_AT_ONCE
+  for (let at = 0; at < missing.length; at += partSize) {
     report('describe', wanted.size - missing.length + at, wanted.size)
-    const part = await reader.describe(missing.slice(at, at + DESCRIBED_AT_ONCE))
+    const part = await reader.describe(missing.slice(at, at + partSize))
     if (options.exampleValues) await addExamples(reader, part.tables, Math.min(options.maxExamples ?? 30, MOST_EXAMPLES), atOnce, report)
     progress.tables.push(...part.tables)
     progress.notRead.push(...part.notRead)
@@ -184,27 +192,30 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
 
   // 4. The model, for what is left
   const meanings: DatabaseDrafts['meanings'] = new Map()
+  const numbers: NumberGuess[] = []
+  const prompt = options.questions ? QUESTIONS_PROMPT_VERSION : PROMPT_VERSION
   const thrown: ThrownAway = { ...NOTHING_THROWN, examples: [] }
   let unanswered = 0
   let model: DatabaseDrafts['model'] = null
   if (options.model) {
     const known = [...declared.links, ...decided.links]
-    const parts = modelParts(tables, known)
+    const parts = modelParts(tables, known, { questions: options.questions === true })
     const guesses: LinkGuess[] = []
     for (const [index, part] of parts.entries()) {
       report('model', index, parts.length)
-      const answer = await askOnce(options.model, part, progress)
+      const answer = await askOnce(options.model, part, prompt, progress)
       await save()
       const json = answer ? jsonIn(answer.text) : null
       if (!answer || !json) { unanswered++; continue }
-      const checked = checkAnswer(json, part.tables, tables, known, answer.model)
+      const checked = checkAnswer(json, part.tables, tables, known, answer.model, prompt)
       for (const [table, meaning] of checked.meanings) meanings.set(table, meaning)
       guesses.push(...checked.guesses)
+      if (options.questions) numbers.push(...checked.numbers)
       thrown.invented += checked.thrown.invented
       thrown.impossible += checked.thrown.impossible
       thrown.unusable += checked.thrown.unusable
       thrown.examples.push(...checked.thrown.examples.slice(0, 20 - thrown.examples.length))
-      model = { model: answer.model, prompt: PROMPT_VERSION }
+      model = { model: answer.model, prompt }
     }
     // What a model proposes stands behind names and values, so a column that has its link keeps it
     const taken = new Set(known.map((link) => JSON.stringify([tableKey(link.from), link.from.columns])))
@@ -222,7 +233,7 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
   for (const table of tables) if (isNamedLikeCopy(table)) decided.questions.push({ code: 'maybe_copy', table: { schema: table.schema, name: table.name }, place: placeOf(table), text: `"${placeOf(table)}" is named like a copy, and no table was found that it is a copy of. Is it still in use?` })
   for (const table of unread) decided.questions.push({ code: 'unreadable', table: { schema: table.schema, name: table.name }, place: placeOf(table), text: `Nobody has looked at a row of "${placeOf(table)}", because the account may not read it. This draft says only what the database says about the table. Is it needed for this process? Then somebody has to give the account the right to read it.` })
   for (const one of leftOut) if (one.why === 'no_right' || one.why === 'unreadable') decided.questions.push({ code: 'unreadable', table: one.name, place: one.table, text: `The account may not read "${one.table}". Is it needed for this process? Then somebody has to give the account the right to read it.` })
-  return { tables: [...tables, ...unread].sort((a, b) => order(placeOf(a), placeOf(b))), links: [...declared.links, ...decided.links], keys, meanings, questions: decided.questions, leftOut, outside: declared.outside, dropped: decided.dropped, notCompared: byValue.notCompared, thrown, unanswered, usage: progress.usage, model }
+  return { tables: [...tables, ...unread].sort((a, b) => order(placeOf(a), placeOf(b))), links: [...declared.links, ...decided.links], keys, meanings, numbers, questions: decided.questions, leftOut, outside: declared.outside, dropped: decided.dropped, notCompared: byValue.notCompared, thrown, unanswered, usage: progress.usage, model }
 }
 
 const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
@@ -250,8 +261,8 @@ async function addExamples(reader: DatabaseReader, tables: TableDescription[], l
 }
 
 /** Asks a question that has no answer yet, and once more when the answer cannot be read. */
-async function askOnce(model: DraftModel, part: ModelPart, progress: DraftProgress): Promise<{ text: string; model: string } | null> {
-  const name = await textDigest(JSON.stringify([PROMPT_VERSION, part.request]))
+async function askOnce(model: DraftModel, part: ModelPart, prompt: string, progress: DraftProgress): Promise<{ text: string; model: string } | null> {
+  const name = await textDigest(JSON.stringify([prompt, part.request]))
   if (name in progress.answers) return progress.answers[name]!
   for (let attempt = 0; attempt < 2; attempt++) {
     const answer = await model.ask(part.request)
@@ -267,23 +278,35 @@ export interface PlacedDrafts {
   map: BusinessMap
   objects: MergeReport
   links: MergeReport
+  /** With `ask`: the numbers that the model proposed. */
+  numbers: MergeReport
   /** Questions about tables that are no entry. Every other one stands as `open` at its object or link. */
   questions: OpenQuestion[]
   /** Links that could not be written, because a person took the object or the field out of the map. */
   withoutEnd: string[]
+  /** Titles of numbers that the model proposed and that nobody could work out over these tables. */
+  notNumbers: string[]
+}
+
+/** What a person already said for all drafts, such as who is responsible. */
+export interface SaidForAll {
+  owner?: string
+  valid?: Validity
+  /** The connection through which agents shall answer questions out of these tables (`questions` of an object). */
+  ask?: string
 }
 
 /**
  * Puts the drafts into a map: first the objects, then the links with the ids that the objects have there. What a person wrote stays
- * (`mergeDrafts`). `said`: what a person already said for all of them, such as who is responsible.
+ * (`mergeDrafts`).
  */
-export async function placeDrafts(map: BusinessMap, reader: Pick<DatabaseReader, 'name'>, drafts: DatabaseDrafts, by: Extract<Actor, { kind: 'program' }>, at: string, said: { owner?: string; valid?: Validity } = {}): Promise<PlacedDrafts> {
+export async function placeDrafts(map: BusinessMap, reader: Pick<DatabaseReader, 'name'>, drafts: DatabaseDrafts, by: Extract<Actor, { kind: 'program' }>, at: string, { ask, ...said }: SaidForAll = {}): Promise<PlacedDrafts> {
   const withSaid = (find: Find): Find => ({ ...find, content: { ...find.content, ...said } })
   const names = new Names(drafts.tables)
   const made = drafts.tables.map((table) => {
     const name = tableKey(table)
     const meaning = drafts.meanings.get(name)
-    return objectDraft(reader, names, table, { key: drafts.keys.get(name) ?? null, linked: linkedColumns(drafts.links, table), questions: drafts.questions.filter((question) => tableKey(question.table) === name), at, ...(meaning ? { meaning } : {}) })
+    return objectDraft(reader, names, table, { key: drafts.keys.get(name) ?? null, linked: linkedColumns(drafts.links, table), questions: drafts.questions.filter((question) => tableKey(question.table) === name), at, ...(meaning ? { meaning } : {}), ...(ask === undefined ? {} : { ask }) })
   })
   const objects = await mergeDrafts(map, made.map(withSaid), by, at)
   const inMap = new Map(objects.map.entries.map((entry) => [keyOf(entry), entry.content]))
@@ -296,5 +319,13 @@ export async function placeDrafts(map: BusinessMap, reader: Pick<DatabaseReader,
     return find ? [withSaid(find)] : []
   })
   const links = await mergeDrafts(objects.map, finds, by, at)
-  return { map: links.map, objects: objects.report, links: links.report, questions: drafts.questions.filter((question) => !contentOf.has(tableKey(question.table))), withoutEnd }
+  const notNumbers: string[] = []
+  const guessed = ask === undefined ? [] : drafts.numbers.flatMap((guess) => {
+    const object = contentOf.get(tableKey(guess.table))
+    const find = object ? numberFind(reader, guess, object, at) : null
+    if (!find) notNumbers.push(guess.title)
+    return find ? [withSaid(find)] : []
+  })
+  const numbers = await mergeDrafts(links.map, guessed, by, at)
+  return { map: numbers.map, objects: objects.report, links: links.report, numbers: numbers.report, questions: drafts.questions.filter((question) => !contentOf.has(tableKey(question.table))), withoutEnd, notNumbers }
 }

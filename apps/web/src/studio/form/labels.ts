@@ -47,7 +47,7 @@ export function choiceWord(t: TFunction, part: PartName, path: StepPath, value: 
   const name = String(path.at(-1))
   const [parent = part] = around(part, path)
   const group = SAID_ALREADY[`${parent}_${name}`] ?? SAID_ALREADY[name]
-  if (typeof value === 'boolean') return t(value ? 'studio.form.yes' : 'studio.form.no')
+  if (typeof value === 'boolean') return wordOf(t, `studio.form.choice.${name}_${String(value)}`) ?? t(value ? 'studio.form.yes' : 'studio.form.no')
   if (typeof value !== 'string' && typeof value !== 'number') return String(value)
   // an entry of a list of words: the list has the name
   if (typeof path.at(-1) === 'number') return wordOf(t, `studio.form.choice.${parent}_${value}`) ?? String(value)
@@ -58,7 +58,7 @@ export function choiceWord(t: TFunction, part: PartName, path: StepPath, value: 
 }
 
 /** By the first of the forms that a place can have, and where that is not enough by the name of the field. */
-const WAYS: Readonly<Record<string, string>> = { manual: 'start', stop: 'failure', kind: 'source', method: 'call', row_rules: 'person', none: 'key', sum_of: 'limit', never: 'approval', contains: 'check', yes_no: 'scale' }
+const WAYS: Readonly<Record<string, string>> = { step: 'note', manual: 'start', stop: 'failure', kind: 'source', method: 'call', row_rules: 'person', none: 'key', sum_of: 'limit', never: 'approval', contains: 'check', yes_no: 'scale' }
 
 /** The word for one of several forms: "In money" or "How often" for a limit. */
 export function wayWord(t: TFunction, ids: readonly string[], id: string, path: StepPath): string {
@@ -68,7 +68,7 @@ export function wayWord(t: TFunction, ids: readonly string[], id: string, path: 
   if (first === 'agent') return wordOf(t, `studio.canvas.kind.${id}`) ?? id
   return wordOf(t, `studio.form.way.${groupOf(ids, path)}.${id}`) ?? id
 }
-const groupOf = (ids: readonly string[], path: StepPath): string => WAYS[ids[0] ?? ''] ?? (ids.includes('expr') ? 'cell' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
+const groupOf = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' ? 'agents_may' : WAYS[ids[0] ?? '']) ?? (ids.includes('expr') ? 'cell' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
 
 /** What comes with the ready connections (CNX-3): a form offers it only where they are switched on. */
 const OF_CONNECTIONS: ReadonlySet<string> = new Set(['call.action', 'key.connection', 'start.app'])

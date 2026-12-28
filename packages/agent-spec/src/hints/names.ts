@@ -34,7 +34,7 @@ function fieldsOf(shape: unknown): Name[] {
   return Object.entries(fieldsAt(shape, ['properties'])).map(([name, value]) => ({ name, ...(isFields(value) && about(value)), isRequired: required.includes(name), shape: value }))
 }
 /** The fields of a business object. */
-const fieldsOfObject = (here: Here, id: string, before = ''): Name[] => Object.entries(fieldsAt(here.value('objects', id), ['fields'])).map(([name, value]) => ({ name: before + name, ...(isFields(value) && about(value)) }))
+const fieldsOfObject = (here: Here, id: string, before = ''): Name[] => Object.entries(fieldsAt(here.value('objects', id), ['fields'])).map(([name, value]) => ({ name: before + name, ...(isFields(value) && about(value)), shape: value }))
 const inputOf = (here: Here, part: PartName, id: string): Name[] => (id === '' ? [] : fieldsOf(here.value(part, id).input))
 
 const PART_OF: Readonly<Record<string, PartName>> = { agent: 'agents', read: 'reads', rule: 'rules', action: 'actions', workflow: 'workflows', object: 'objects' }
@@ -105,7 +105,11 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       return typeof last === 'string' && last !== 'object' && PART_OF[last] && (last === kind || !isKind(kind)) ? things(here, PART_OF[last]) : null
     }
     case 'objects':
+      if (where === 'questions.connection') return connections(here, 'sql')
       return where === 'key.*' ? Object.entries(fieldsAt(file, ['fields'])).map(([name, value]) => ({ name, ...(isFields(value) && about(value)) })).filter(({ name }) => !listAt(file, ['key']).includes(name)) : null
+    case 'numbers':
+      if (where === 'object') return things(here, 'objects').filter(({ name }) => isFields(here.value('objects', name).questions))
+      return where === 'day' ? fieldsOfObject(here, textAt(file, ['object'])).filter(({ shape }) => /^date(?:-time)?$/.test(textAt(shape, ['format']))) : null
     case 'facts': {
       if (path.length === 3 && path[0] === 'things' && last === 'kind') return things(here, 'objects')
       if (where === 'facts.*.link') return things(here, 'links')
@@ -152,6 +156,14 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       return where === 'at.step' ? stepsOf(here.value('workflows', textAt(file, ['at', 'workflow']))).flatMap(named) : null
     default: return null
   }
+}
+
+/** What a condition over rows or a formula can name here: the columns of its table, by their bare names. Null for every other place. */
+export function columnsAt(here: Here, path: ProblemPath): { columns: Name[]; isFormula: boolean; hasPerson: boolean } | null {
+  const where = patternOf(path)
+  if (here.part === 'objects' && where === 'questions.rows.*.where') return { columns: Object.entries(fieldsAt(here.file, ['fields'])).map(([name, value]) => ({ name, ...(isFields(value) && about(value)), shape: value })), isFormula: false, hasPerson: true }
+  if (here.part !== 'numbers' || !['formula', 'where', 'known.where'].includes(where)) return null
+  return { columns: fieldsOfObject(here, textAt(here.file, ['object'])), isFormula: where === 'formula', hasPerson: false }
 }
 
 /** The names of the fields of a group that belongs to something else: the input of what a step uses. Null when the names are free. */

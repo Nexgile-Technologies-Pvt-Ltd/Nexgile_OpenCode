@@ -1823,6 +1823,8 @@ The base tables:
   order. `spec_review_passes`: what somebody skipped, asked somebody about or answered with a comment. `spec_suggestions` gets
   `settles_thread_ids`, the other findings that an answer settles. Everything goes with the document; people are set to null, and what
   somebody skipped goes with them. Expand only.
+- `0463_studio_map_numbers.sql` (DAT-4, [../agents/questions.md](../agents/questions.md)) lets the business map hold numbers with one meaning, and entries
+  that wait alone because they say who sees which rows.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

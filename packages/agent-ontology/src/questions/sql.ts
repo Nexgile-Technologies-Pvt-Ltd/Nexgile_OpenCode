@@ -1,0 +1,171 @@
+/**
+ * What a condition or a formula over the rows of a table needs of each database. Everything here is an expression, and no value of a package is
+ * ever written into one: `part` and `same` get the place of a text, and days and numbers are put together from their digits.
+ *
+ * What the parts mean is the same for all of them and stands in `write.ts`. A new system is one more object of this kind.
+ */
+import type { ColumnSort } from '../from-sql/plain.ts'
+import type { DatabaseEngine } from '../from-sql/describe.ts'
+
+/** By which clock a column writes its times. `instant`: it knows its zone. `local`: it has the time of a wall clock. `day`: it holds days alone. */
+export type TimeSort = 'instant' | 'local' | 'day'
+
+/** Gives a text its place beside the query. Each call is a place of its own, because some systems count the places and not the names. */
+export type PlaceText = () => string
+
+export interface QuestionSql {
+  quoted(name: string): string
+  /** The place of a value, counted from 1. */
+  place(at: number): string
+  /** A column as a text, whatever it holds. */
+  text(name: string, sort: ColumnSort): string
+  /** Whether something stands in a column. A text without a letter is nothing. */
+  hasValue(name: string, sort: ColumnSort): string
+  /**
+   * Whether a column holds this text: what the database takes as equal, as long as the letters are the same ones. With an accent or without, it
+   * is another word. Capital letters are left to the database, so that this gives the rows that the reports of the company count.
+   */
+  same(name: string, sort: ColumnSort, text: PlaceText): string
+  /** The same for two columns, which can have different orders of letters. */
+  sameColumns(left: string, right: string): string
+  /** The same, and capitals never count: for an address of a person. */
+  sameAddress(name: string, sort: ColumnSort, text: PlaceText): string
+  /** A text by which its different values are told apart, in the way of `same`. */
+  apart(text: string): string
+  /** Where a text begins in another one, counted from 1, or 0. */
+  position(whole: string, part: string): string
+  /** A column with numbers, so that nothing is lost when it is added up or multiplied. */
+  number(name: string, sort: ColumnSort): string
+  /** How many rows have something here. */
+  count(what: string): string
+  /** Divided by nothing or by zero it is no value. */
+  divided(left: string, right: string): string
+  /** Whether a column says yes. */
+  yes(name: string, sort: ColumnSort): string
+  timeSort(sort: ColumnSort): TimeSort
+  /** `2027-03-31` as a day. */
+  fixedDay(day: string): string
+  /** `2027-03-31 22:00:00` as a time that is compared with this column. Of an `instant` it is the time in UTC. */
+  fixedTime(time: string, sort: ColumnSort): string
+  /** The time of an `instant` column by the clock of UTC. */
+  inUtc(name: string): string
+  later(time: string, minutes: string): string
+  dayOf(time: string): string
+  daysBetween(from: string, to: string): string
+  /** A number of the answer as a text with all its digits. */
+  written(number: string): string
+}
+
+const isLongText = (type: string): boolean => /^(?:n?text|xml|json)\b/i.test(type)
+
+const postgres: QuestionSql = {
+  quoted: (name) => `"${name.replaceAll('"', '""')}"`,
+  place: (at) => `$${at}`,
+  text: (name, { type }) => (/^(?:text|character varying)/.test(type) ? name : `${name}::text`),
+  hasValue: (name, { kind }) => (kind === 'text' ? `btrim(${name}::text) <> ''` : `${name} is not null`),
+  same: (name, sort, text) => `${postgres.text(name, sort)} = ${text()}`,
+  sameColumns: (left, right) => `${left} collate "C" = ${right} collate "C"`,
+  sameAddress: (name, sort, text) => `lower(${postgres.text(name, sort)}) = lower(${text()})`,
+  apart: (text) => text,
+  position: (whole, part) => `strpos(${whole}, ${part})`,
+  number: (name) => `${name}::numeric`,
+  count: (what) => `count(${what})`,
+  divided: (left, right) => `${left} / nullif(${right}, 0)`,
+  yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
+  timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /with time zone|^timestamptz/.test(type) ? 'instant' : 'local'),
+  fixedDay: (day) => `date '${day}'`,
+  fixedTime: (time, sort) => (postgres.timeSort(sort) === 'instant' ? `timestamptz '${time}+00'` : `timestamp '${time}'`),
+  inUtc: (name) => `(${name} at time zone 'UTC')`,
+  later: (time, minutes) => `(${time} + ${minutes} * interval '1 minute')`,
+  dayOf: (time) => `(${time})::date`,
+  daysBetween: (from, to) => `(${to} - ${from})`,
+  written: (number) => `(${number})::text`,
+}
+
+/** The letters of a text without their size, one by one. Both ways, because "ı" is "I" in capitals and "İ" is "i" in small letters. */
+const lettersOfMysql = (made: 'upper' | 'lower', text: string): string => `${made}(convert(${text} using utf8mb4)) collate utf8mb4_bin`
+const sameInMysql = (left: string, right: () => string): string => (['upper', 'lower'] as const).map((made) => `${lettersOfMysql(made, left)} = ${lettersOfMysql(made, right())}`).join(' and ')
+
+const mysql: QuestionSql = {
+  quoted: (name) => `\`${name.replaceAll('`', '``')}\``,
+  place: () => '?',
+  text: (name, { kind }) => (kind === 'text' ? name : `cast(${name} as char)`),
+  hasValue: (name, { kind }) => (kind === 'text' ? `trim(${name}) <> ''` : `${name} is not null`),
+  // the first part finds it with an index, and the others look at the letters
+  same: (name, sort, text) => `(${mysql.text(name, sort)} = ${text()} and ${sameInMysql(mysql.text(name, sort), text)})`,
+  sameColumns: (left, right) => `(${sameInMysql(left, () => right)})`,
+  sameAddress: (name, sort, text) => `(${sameInMysql(mysql.text(name, sort), text)})`,
+  apart: (text) => lettersOfMysql('upper', text),
+  position: (whole, part) => `locate(${lettersOfMysql('upper', part)}, ${lettersOfMysql('upper', whole)})`,
+  number: (name, { kind, type }) => (/^(?:float|double|real)/i.test(type) ? `cast(${name} as decimal(65, 15))` : kind === 'integer' || kind === 'boolean' ? `cast(${name} as decimal(30, 0))` : name),
+  count: (what) => `count(${what})`,
+  // it has only four digits more than the first number
+  divided: (left, right) => `cast(${left} as decimal(65, 20)) / nullif(${right}, 0)`,
+  yes: (name) => `${name} <> 0`,
+  timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^timestamp/i.test(type) ? 'instant' : 'local'),
+  fixedDay: (day) => `date '${day}'`,
+  // the session has the clock of UTC
+  fixedTime: (time) => `timestamp '${time}'`,
+  inUtc: (name) => name,
+  later: (time, minutes) => `(${time} + interval ${minutes} minute)`,
+  dayOf: (time) => `cast(${time} as date)`,
+  daysBetween: (from, to) => `datediff(${to}, ${from})`,
+  written: (number) => `cast(${number} as char)`,
+}
+
+const wide = (text: string): string => `cast(${text} as nvarchar(max)) collate Latin1_General_100_CI_AS`
+const letters = (text: string): string => `upper(${wide(text)}) collate Latin1_General_100_BIN2`
+
+const sqlserver: QuestionSql = {
+  quoted: (name) => `[${name.replaceAll(']', ']]')}]`,
+  place: (at) => `@p${at}`,
+  text: (name, { kind, type }) => (kind === 'text' && !isLongText(type) ? name : `cast(${name} as nvarchar(max))`),
+  hasValue: (name, sort) => (sort.kind === 'text' ? `${sqlserver.text(name, sort)} <> ''` : `${name} is not null`),
+  same: (name, sort, text) => `(${sqlserver.text(name, sort)} = ${text()} and ${letters(name)} = ${letters(text())})`,
+  sameColumns: (left, right) => `${letters(left)} = ${letters(right)}`,
+  sameAddress: (name, _, text) => `${letters(name)} = ${letters(text())}`,
+  apart: letters,
+  position: (whole, part) => `charindex(${part}, ${wide(whole)})`,
+  number: (name, { kind, type }) => (/^(?:float|real)/i.test(type) ? `cast(${name} as decimal(38, 10))` : /money/i.test(type) ? `cast(${name} as decimal(19, 4))` : kind === 'integer' || kind === 'boolean' ? `cast(${name} as decimal(19, 0))` : name),
+  count: (what) => `count_big(${what})`,
+  divided: (left, right) => `cast(${left} as decimal(38, 12)) / nullif(${right}, 0)`,
+  yes: (name) => `${name} = 1`,
+  timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^datetimeoffset/i.test(type) ? 'instant' : 'local'),
+  fixedDay: (day) => `cast('${day}' as date)`,
+  fixedTime: (time, sort) => (sqlserver.timeSort(sort) === 'instant' ? `cast('${time.replace(' ', 'T')}+00:00' as datetimeoffset(0))` : `cast('${time.replace(' ', 'T')}' as datetime2(0))`),
+  inUtc: (name) => `cast(switchoffset(${name}, 0) as datetime2)`,
+  later: (time, minutes) => `dateadd(minute, ${minutes}, cast(${time} as datetime2))`,
+  dayOf: (time) => `cast(${time} as date)`,
+  daysBetween: (from, to) => `datediff(day, ${from}, ${to})`,
+  written: (number) => `cast(${number} as varchar(80))`,
+}
+
+const isClob = (type: string): boolean => /^N?CLOB/i.test(type)
+
+const oracle: QuestionSql = {
+  quoted: (name) => `"${name.replaceAll('"', '""')}"`,
+  place: (at) => `:${at}`,
+  // a CHAR is as long as its column says, whatever stands in it
+  text: (name, { type }) => (/^N?CHAR\b/i.test(type) ? `rtrim(${name})` : isClob(type) ? `dbms_lob.substr(${name}, 1000, 1)` : /^N?VARCHAR/i.test(type) ? name : `to_char(${name})`),
+  hasValue: (name, sort) => (sort.kind === 'text' ? `trim(${oracle.text(name, sort)}) is not null` : `${name} is not null`),
+  same: (name, sort, text) => `${oracle.text(name, sort)} = ${text()}`,
+  sameColumns: (left, right) => `to_nchar(${left}) collate binary = to_nchar(${right}) collate binary`,
+  sameAddress: (name, sort, text) => `lower(${oracle.text(name, sort)}) = lower(${text()})`,
+  apart: (text) => text,
+  position: (whole, part) => `instr(${whole}, ${part})`,
+  number: (name, { type }) => (/^(?:BINARY_|FLOAT)/i.test(type) ? `cast(${name} as number)` : /^BOOLEAN/i.test(type) ? `to_number(${name})` : name),
+  count: (what) => `count(${what})`,
+  divided: (left, right) => `${left} / nullif(${right}, 0)`,
+  yes: (name, { type }) => (/^BOOLEAN/i.test(type) ? name : `${name} <> 0`),
+  // `DATE` has a time there
+  timeSort: ({ type }) => (/ZONE/i.test(type) ? 'instant' : 'local'),
+  fixedDay: (day) => `date '${day}'`,
+  fixedTime: (time, sort) => (oracle.timeSort(sort) === 'instant' ? `timestamp '${time} +00:00'` : /^DATE/i.test(sort.type) ? `to_date('${time}', 'YYYY-MM-DD HH24:MI:SS')` : `timestamp '${time}'`),
+  inUtc: (name) => `sys_extract_utc(${name})`,
+  later: (time, minutes) => `(${time} + numtodsinterval(${minutes}, 'MINUTE'))`,
+  dayOf: (time) => `trunc(cast(${time} as date))`,
+  daysBetween: (from, to) => `(${to} - ${from})`,
+  written: (number) => `to_char(${number}, 'TM9')`,
+}
+
+export const QUESTION_SQL: Readonly<Record<DatabaseEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql }

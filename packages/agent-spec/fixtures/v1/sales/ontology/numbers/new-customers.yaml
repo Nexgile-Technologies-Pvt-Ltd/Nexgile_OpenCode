@@ -1,0 +1,12 @@
+id: new-customers
+title: New customers
+description: The companies that became a customer in that time.
+object: customer
+formula: count()
+unit: customers
+day: since
+known: { from: 2025-01-01, to: 2025-12-31, where: 'segment == "key"', is: "17" }
+state: approved
+source: { kind: person, ref: The head of sales }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

@@ -19,6 +19,13 @@ describe('who uses it', () => {
     expect(tested!.through).toEqual([{ part: 'workflows', id: 'refund', title: 'Refund a customer' }])
   })
 
+  test('a table: the numbers that are worked out over it, and a database: the tables that are asked', () => {
+    const sales = readPackage(example('v1/sales')).package.model as AgentPackage
+    expect(says(sales, 'objects', 'order')).toEqual(['links/order-customer', 'links/order-product', 'numbers/orders-on-time', 'numbers/turnover'])
+    expect(says(sales, 'connections', 'warehouse')).toEqual(expect.arrayContaining(['objects/customer', 'objects/order', 'objects/product', 'objects/order > numbers/turnover']))
+    expect(namedBy(sales, { part: 'numbers', id: 'turnover' })).toEqual([{ part: 'objects', id: 'order', title: 'Orders' }])
+  })
+
   test('the tests of a rule or an action alone', () => {
     const alone = { title: 'T', input: {}, expect: { state: 'done' as const } }
     const model = { ...refund, tests: { ...refund.tests, one: { id: 'one', rule: 'refund-allowed', ...alone }, two: { id: 'two', action: 'book-refund', ...alone } } }

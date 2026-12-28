@@ -48,7 +48,7 @@ const byName = <T>(named: { readonly [name: string]: T }): [string, T][] => Obje
 
 const samePlace = (a: CodePlace, b: CodePlace | null): boolean => b !== null && a.file === b.file && a.line === b.line && a.column === b.column
 
-const PART_WORDS: Record<EntryPart, string> = { objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', agents: 'agent', workflows: 'workflow', skills: 'skill', documents: 'document', facts: 'list of facts', policies: 'policy', tests: 'test', judges: 'judge' }
+const PART_WORDS: Record<EntryPart, string> = { objects: 'object', links: 'link', numbers: 'number', reads: 'read', rules: 'rule', actions: 'action', agents: 'agent', workflows: 'workflow', skills: 'skill', documents: 'document', facts: 'list of facts', policies: 'policy', tests: 'test', judges: 'judge' }
 const aPart = (part: EntryPart) => `${'aeiou'.includes(PART_WORDS[part][0]!) ? 'an' : 'a'} ${PART_WORDS[part]}`
 
 /**
@@ -81,7 +81,7 @@ function write(description: PackageDescription): { result: BuildResult; places: 
   const byKey = new Map<string, Entry>()
   const queue: Entry[] = []
   // people write notes on the picture in Studio, and nobody in code
-  const model: Record<EntryPart | 'notes', Record<string, unknown>> & { manifest?: unknown; connections?: unknown; models?: unknown } = { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {} }
+  const model: Record<EntryPart | 'notes', Record<string, unknown>> & { manifest?: unknown; connections?: unknown; models?: unknown } = { agents: {}, workflows: {}, objects: {}, links: {}, numbers: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {} }
 
   const add = (entry: Entry, where: string, from: Entry | null): void => {
     const key = `${entry.part}/${entry.id}`

@@ -1,0 +1,15 @@
+id: turnover
+title: Turnover
+description: What customers pay for their orders, without tax. An order that was cancelled does not count.
+object: order
+formula: sum(net_amount)
+where: state != "cancelled"
+unit: EUR
+day: order_day
+also: [sales, revenue]
+known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
+state: approved
+source: { kind: person, ref: The head of finance, quote: Cancelled orders are no turnover. }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }
+approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true }

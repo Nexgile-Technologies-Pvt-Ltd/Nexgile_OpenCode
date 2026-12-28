@@ -1,0 +1,47 @@
+id: order
+title: Orders
+description: What a customer has ordered from us, one row for each order.
+table: sales.orders
+key: [order_no]
+fields:
+  order_no: { type: string, title: Order number, column: ord_no, agents_may: [show] }
+  order_day:
+    type: string
+    format: date-time
+    title: Order day
+    description: When the order came in. It counts by the clock of Hamburg.
+    column: ord_ts
+    also: [date of the order]
+    agents_may: [show, group]
+  customer: { type: string, title: Customer, description: The number of the customer who ordered., column: cust_id, agents_may: [show, join] }
+  product: { type: string, title: Product, description: The number of the product., column: prod_id, agents_may: [show, join] }
+  sales_person: { type: string, title: Sales person, description: The address of the one who looks after the customer., column: rep_mail, personal: true, agents_may: never }
+  region:
+    type: string
+    title: Region
+    description: The country to which we deliver.
+    column: ctry_cd
+    also: [country, market]
+    agents_may: [show, group]
+    examples: [DE, AT, CH, FR]
+    value_words:
+      - { word: DACH, values: [DE, AT, CH] }
+      - { word: Germany, values: [DE] }
+  net_amount: { type: string, format: decimal, currency: EUR, title: Net amount, description: What the customer pays without tax., column: net_amt, agents_may: [show, add_up] }
+  pieces: { type: integer, title: Pieces, column: qty, also: [quantity], agents_may: [show, add_up], examples: [1, 12], value_words: [{ word: a dozen, values: [12] }] }
+  state: { type: string, enum: [open, shipped, cancelled], title: State, column: st, agents_may: [show, group] }
+  promised_day: { type: string, format: date, title: Promised day, description: The day on which we promised to deliver., column: prom_dt, agents_may: [show, group] }
+  shipped_day: { type: string, format: date, nullable: true, title: Shipped day, description: Empty while the goods are still here., column: ship_dt, agents_may: [show, group] }
+  bank_account: { type: string, title: Bank account, column: iban, personal: true, agents_may: never }
+questions:
+  connection: warehouse
+  also: [sales orders]
+  time_zone: Europe/Berlin
+  rows:
+    - { who: role:sales-de, where: region == "DE" }
+    - { who: role:sales-person, where: "sales_person == ${person.email}" }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: database, ref: warehouse, place: sales.orders }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

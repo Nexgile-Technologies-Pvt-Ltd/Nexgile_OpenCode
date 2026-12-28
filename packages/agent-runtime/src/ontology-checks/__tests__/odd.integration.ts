@@ -176,7 +176,7 @@ describe('a check that cannot run is no pass', () => {
   })
 
   test('one that takes longer than 30 seconds, whoever is slow', async () => {
-    const never: RowQuestions = { fill: () => new Promise(() => {}), twice: () => new Promise(() => {}), partners: () => new Promise(() => {}) }
+    const never: RowQuestions = { fill: () => new Promise(() => {}), twice: () => new Promise(() => {}), partners: () => new Promise(() => {}), number: () => new Promise(() => {}) }
     const [number, party] = [object('number', 'numbers', ['id'], ['id']), object('party', 'parties', ['id', 'ref'], ['id'])]
     const start = performance.now()
     const found = await check([number, party, link('ref', ['party', 'ref'], ['number', 'id'])], { rows: never, timeoutMs: 100 })

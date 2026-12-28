@@ -29,6 +29,7 @@ const FIXES: Record<ExprCode, string> = {
   wrong_arguments: 'correct what stands between the brackets of the function',
   wrong_currency: 'use amounts of one currency, because nothing is converted',
   never_equal: 'compare with one of the possible values',
+  not_allowed: 'use another column, or change what its table allows',
   bad_pattern: 'correct the pattern',
   may_be_missing: 'make sure that the value is always there',
   may_be_too_long: 'write the same length in both schemas',

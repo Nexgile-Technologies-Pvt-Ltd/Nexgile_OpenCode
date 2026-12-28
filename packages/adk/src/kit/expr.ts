@@ -7,7 +7,7 @@
  * write down what is done with them. So only the methods of these objects mean something. A sign of JavaScript (`>`, `+`, `==`) fails with
  * a sentence that says so, and `if`, `&&`, `||` and `!` are found afterwards: what they looked at is not part of the result.
  */
-import { dataOfType, functionOf, parseExpression, typeOfData, type CheckedArg } from '@nexgile/agent-spec/expr'
+import { dataOfType, functionOf, isKeptWord, parseExpression, typeOfData, type CheckedArg } from '@nexgile/agent-spec/expr'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { placeIn, type CodePlace } from './place.ts'
 import { dataOf, objectOf, type Day, type DecimalText, type Field, type Fields, type FieldSpec, type Holds, type HoldsOf, type Shape } from './data.ts'
@@ -657,7 +657,8 @@ export type Condition = BooleanExpr | string
 type Kind = 'text' | 'integer' | 'decimal' | 'boolean' | 'date' | 'time' | 'list' | 'object' | 'unknown'
 
 type Node =
-  | { kind: 'ref'; path: string }
+  /** `bare`: a column of a row, which stands in a condition or a formula with its name alone. */
+  | { kind: 'ref'; path: string; bare?: true }
   | { kind: 'lit'; text: string }
   | { kind: 'op'; level: number; op: string; left: Node; right: Node }
   | { kind: 'not'; of: Node }
@@ -714,7 +715,8 @@ function levelOf(node: Node): number {
 function write(node: Node): string {
   switch (node.kind) {
     case 'ref':
-      return `\${${node.path}}`
+      // a column with the name of a word of the language needs the sign that it is a column
+      return !node.bare ? `\${${node.path}}` : isKeptWord(node.path) ? `\${row.${node.path}}` : node.path
     case 'lit':
       return node.text
     case 'call':
@@ -814,8 +816,9 @@ function term(inner: Inner, method?: (...args: unknown[]) => unknown): unknown {
       }
       inner.used = true
       if (!children.has(name)) {
-        const path = inner.node.kind === 'ref' ? `${inner.node.path}.${name}` : name
-        children.set(name, term(made({ node: { kind: 'ref', path }, kind: kindOf(known?.properties[name]), schema: known?.properties[name], of: `"${name}" of ${inner.of}` }), !known && OR_A_FIELD.has(name) ? (methods[name] as () => unknown).bind(methods) : undefined))
+        const from = inner.node.kind === 'ref' ? inner.node : null
+        const node: Node = { kind: 'ref', path: from?.path ? `${from.path}.${name}` : name, ...(from?.bare ? { bare: true } : {}) }
+        children.set(name, term(made({ node, kind: kindOf(known?.properties[name]), schema: known?.properties[name], of: `"${name}" of ${inner.of}` }), !known && OR_A_FIELD.has(name) ? (methods[name] as () => unknown).bind(methods) : undefined))
       } else {
         const child = innerOf(children.get(name))!
         child.used = false
@@ -1261,6 +1264,20 @@ export const pathOf = (value: unknown): string | null => {
 /** The object for something that is calculated and has a name from then on. It keeps its kind, also when no schema is known. */
 export function namedValue(path: string, value: unknown, schema: DataSchema | undefined, of: string): never {
   return term({ node: { kind: 'ref', path }, kind: schema ? kindOf(schema) : (innerOf(value)?.kind ?? 'unknown'), schema, of, used: true }) as never
+}
+
+/** One row of the table of an object. Its columns are written with their names alone: `region == "DE"`. */
+export function rowOf<F extends Shape>(fields: F, of: string): ObjectExpr<F> {
+  const schema = objectOf(fields)
+  return term({ node: { kind: 'ref', path: '', bare: true }, kind: 'object', schema, of, used: true }) as ObjectExpr<F>
+}
+
+/** What a formula says about all rows: `sum(net_amount, region == "DE")`. */
+export const ofRows = (name: string, kind: 'integer' | 'decimal', value: unknown, only: unknown): never => {
+  const inner = value === undefined ? null : innerOf(value)
+  if (value !== undefined && !inner) throw new ExpressionError(`${name}() needs a column of the row or something that is calculated from one, such as row.net_amount.`)
+  if (inner) inner.used = true
+  return result({ kind: 'call', name, args: [...(inner ? [inner.node] : []), ...(only === undefined ? [] : [conditionNode(only, `${name}()`)])] }, kind)
 }
 
 /** A schema of the format, and not a shape of the kit with a field that is called "type". */

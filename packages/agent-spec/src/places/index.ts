@@ -33,9 +33,11 @@ import type { AppTrigger, DataStep, Step, StepPath, Workflow } from '../schema/w
 import { checkRule } from '../tables/index.ts'
 import { checkAddress } from './address.ts'
 import { checkHttpCall } from './http.ts'
+import { checkMeanings } from './meanings.ts'
 import { checkDatabaseRead } from './reads.ts'
 
 export { checkHttpCall, sentAs } from './http.ts'
+export { checkRowsOfRoles } from './meanings.ts'
 
 export type PlacePath = (string | number)[]
 
@@ -735,6 +737,7 @@ export function checkExpressions(pkg: AgentPackage, seen?: (place: Place & { fil
     add(filePath('reads', id), checkAddress(read))
   }
   for (const [id, action] of Object.entries(pkg.actions)) add(filePath('actions', id), checkHttpCall(action))
+  found.push(...checkMeanings(pkg))
   for (const place of placesOf(pkg, apps)) {
     const check = checkPlace(place)
     seen?.(place, check)

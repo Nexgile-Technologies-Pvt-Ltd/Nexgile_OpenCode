@@ -19,7 +19,7 @@ export const PACKAGE_LIMITS = {
 
   agents: 50,
   workflows: 100,
-  /** Objects, reads, rules and actions, each. */
+  /** Objects, links, reads, rules, actions and numbers, each. */
   entries: 1_000,
   policies: 500,
   /** Characters of one policy file. */
@@ -39,6 +39,13 @@ export const PACKAGE_LIMITS = {
   factsOfDocument: 2_000,
   /** Other names of one thing. */
   otherNames: 20,
+  /** What a table says for questions: example values of a column, words for its values, values of one such word, and roles with rows of their own. */
+  exampleValues: 20,
+  valueWords: 100,
+  wordValues: 100,
+  roleRows: 50,
+  /** Characters of the unit of a number. */
+  unit: 40,
   /** What one read of the facts gives, and how many links it goes from one thing to another. */
   factsOfRead: 200,
   factSteps: 4,

@@ -7,7 +7,7 @@
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, largest, link, list, money, not, object, oneOf, openapi, optional, person, policy, read, role, rule, skill, smallest, sql, testCase, text, time, today, uri, workflow, workingDaysBetween } from '@nexgile/adk'
+import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, largest, link, list, money, not, number, object, oneOf, openapi, optional, person, policy, read, role, rule, skill, smallest, sql, testCase, text, time, today, uri, workflow, workingDaysBetween } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -39,6 +39,27 @@ export const customer = object('customer', {
 export const invoiceCustomer = link('invoice-customer', {
   from: { object: invoice, fields: ['customerId'] }, to: { object: customer, fields: ['id'] }, many: 'from',
   state: 'draft', source: { kind: 'database', ref: 'finance', foundBy: { method: 'key' } }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+})
+// @end
+
+// @example map.ts object
+export const order = object('order', {
+  table: 'sales.orders', key: ['id'],
+  fields: { id: 'text', day: 'date', region: 'text', netAmount: decimal({ currency: 'EUR' }), state: oneOf('open', 'shipped', 'cancelled') },
+  questions: {
+    connection: 'warehouse',
+    columns: { day: { agentsMay: ['show', 'group'] }, region: { agentsMay: ['show', 'group'], also: ['country'] }, netAmount: { agentsMay: ['show', 'add_up'] } },
+    rows: [{ who: role('sales-de'), where: ({ row }) => row.region.is('DE') }, { who: role('finance-lead'), all: true }],
+  },
+  state: 'approved', source: { kind: 'database', ref: 'warehouse' }, owner: role('sales-head'), valid: { from: '2026-01-01', until: null },
+})
+// @end
+
+// @example map.ts number
+export const turnover = number('turnover', {
+  object: order, formula: ({ row, sum }) => sum(row.netAmount), where: ({ row }) => row.state.isNot('cancelled'),
+  unit: 'EUR', day: 'day', also: ['sales', 'revenue'], known: { from: '2025-01-01', to: '2025-12-31', is: '4812330.10' },
+  state: 'approved', source: { kind: 'person', ref: 'The head of finance' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
 })
 // @end
 
@@ -425,9 +446,9 @@ export const everyExample = agentPackage({
   title: 'Every example',
   description: 'Every example of the kit in one package.',
   owner: role('finance-head'),
-  connections: { ledgerly: { kind: 'http', access: 'itself' }, worker: { kind: 'worker', access: 'itself' } },
+  connections: { ledgerly: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'itself' }, worker: { kind: 'worker', access: 'itself' } },
   models: { main: {} },
-  contents: [refund, steps, invoiceCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy],
+  contents: [turnover, refund, steps, invoiceCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy],
 })
 
 /** Writes the package into a folder. */

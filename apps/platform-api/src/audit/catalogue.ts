@@ -541,7 +541,7 @@ const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 
 const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug'] as const
 
 /** ONT-6: an entry of a business map as a file of a package names it. */
-const MapEntryName = z.string().max(80).regex(/^(object|link|read|rule|action)\/.{1,64}$/)
+const MapEntryName = z.string().max(80).regex(/^(object|link|number|read|rule|action)\/.{1,64}$/)
 /** EVL-4: what settled cases test. */
 const TestedName = z.string().max(80).regex(/^(rule|agent|workflow)\/.{1,64}$/)
 const MapDigest = z.string().max(71).regex(/^sha256:[0-9a-f]{64}$/)

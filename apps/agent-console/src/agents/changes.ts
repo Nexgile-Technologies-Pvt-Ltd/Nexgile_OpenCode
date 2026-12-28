@@ -20,7 +20,7 @@ export interface ChangeWords {
   after: string | null
 }
 
-const PART_THINGS: Readonly<Record<string, string>> = { actions: 'action', agents: 'agent', connections: 'connection', links: 'link', manifest: 'manifest', models: 'model', objects: 'object', policies: 'policy', reads: 'read', rules: 'rule', skills: 'skill', tests: 'test', workflows: 'workflow' }
+const PART_THINGS: Readonly<Record<string, string>> = { actions: 'action', agents: 'agent', connections: 'connection', links: 'link', manifest: 'manifest', models: 'model', numbers: 'number', objects: 'object', policies: 'policy', reads: 'read', rules: 'rule', skills: 'skill', tests: 'test', workflows: 'workflow' }
 /** A thing inside a file, by the key under which its name stands. The rest are fields of something. */
 const INSIDE_THINGS: Readonly<Record<string, string>> = { step: 'step', trigger: 'trigger', branch: 'branch', row: 'row', form_field: 'form_field', connection: 'connection', model: 'model', statement: 'policy.statement' }
 

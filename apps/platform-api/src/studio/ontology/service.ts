@@ -214,7 +214,7 @@ async function approvalOf(at: Situation, body: { seen: string; note: string }): 
   const responsible = ownerOf(row.entry)
   const owner = responsible?.startsWith('person:') ? await ownerPersonOf(tx, project.id, responsible) : null
   const given = row.digest === null ? [] : await approvalsOf(tx, project.id, key, row.digest, row.countsFrom)
-  const problems = problemsOf(row.entry.kind, row.entry.content)
+  const problems = await problemsOf(tx, project.id, row.entry)
   const today = earliestToday(env.now())
   const needed = neededFor(row.entry, await peopleForFinal(tx, head))
   const [block] = blocksOf(row, caller, { today, problems, owner, given, needed })

@@ -8,6 +8,7 @@ import {
   bringsIn, count, duration, flip, forAction, forOthers, gives, guards, ifMatters, largest, least, less, letsThrough, level, money, more, neutral, onTheWay, rank, smallest, unclear, whenDone, yes,
   type Compare, type RiskRule,
 } from './risk.ts'
+import { compareConditions } from './conditions.ts'
 import type { ChangeKind, Thing } from './types.ts'
 
 export type JsonObject = { [key: string]: Json }
@@ -17,6 +18,8 @@ interface Optional {
   optional?: true
   /** What holds when the field is left out. */
   absent?: (parent: JsonObject) => Json
+  /** Only a field of these types has it. */
+  types?: readonly string[]
 }
 
 export type Field =
@@ -26,8 +29,8 @@ export type Field =
   | ({ as: 'value'; risk: RiskRule; covers?: readonly string[]; means?: (value: Json | undefined) => Json | undefined; same?: (a: Json, b: Json) => boolean; only?: true } & Optional)
   /** A text for people or for a model, in which single words change. */
   | ({ as: 'text'; risk?: RiskRule } & Optional)
-  /** A condition or a calculation. The same one with other spaces is no change. */
-  | ({ as: 'expression'; risk: RiskRule } & Optional)
+  /** A condition or a calculation. The same one with other spaces is no change. `inRows`: one over the rows of a table. */
+  | ({ as: 'expression'; risk: RiskRule; inRows?: true } & Optional)
   /** A group of fields. */
   | ({ as: 'group'; shape: Shape; risk?: RiskRule } & Optional)
   /** Values without an order, each there once. `whole`: leaving the list out is not the same as an empty list. `expressions`: each is one. */
@@ -37,7 +40,7 @@ export type Field =
   /** Things with an id or a name. `ordered`: another order means something else, and then it is this risk. */
   | ({ as: 'things'; by: 'id' | 'name'; shape: Shape; one: RiskRule; ordered?: (parent: JsonObject) => boolean; moved?: RiskRule } & Optional)
   /** Things without a name. `like`: what two of them share when one is the other one, changed. `expression`: the field that holds one. */
-  | ({ as: 'items'; covers: readonly string[]; like: (item: JsonObject) => string; one: RiskRule; expression?: string } & Optional)
+  | ({ as: 'items'; covers: readonly string[]; like: (item: JsonObject) => string; one: RiskRule; expression?: string; inRows?: true } & Optional)
   /** The shape of an input, an output or a field. */
   | ({ as: 'data'; in?: Thing['what'] } & Optional)
   | ({ as: 'limits'; covers: readonly string[] } & Optional)
@@ -106,6 +109,13 @@ const dataTypes: Record<string, Shape> = {
 }
 export const DATA: Shape = { name: 'data', fields: dataCommon, forms: { of: (data) => data.type as string, shapes: dataTypes, risk: onTheWay(unclear) } }
 
+/** What agents may do with a column: more of it is riskier. One thing instead of another is neither. */
+const rights: Compare = (before, after) => {
+  const [was, is] = [before, after].map((may) => (Array.isArray(may) ? may : [])) as [Json[], Json[]]
+  const [gone, come] = [was.some((right) => !is.includes(right)), is.some((right) => !was.includes(right))]
+  return gone && come ? null : come ? 1 : gone ? -1 : 0
+}
+
 const OBJECT_FIELD: Shape = {
   name: 'object_field',
   what: 'field',
@@ -114,6 +124,11 @@ const OBJECT_FIELD: Shape = {
     column: value(neutral, optional),
     personal: value(less(yes), absent(false)),
     ignore_changes: value(more(yes), absent(false)),
+    also: { as: 'set', one: neutral, optional: true },
+    agents_may: value(more(rights), { ...absent('never'), same: (a, b) => rights(a, b) === 0 }),
+    examples: { as: 'set', one: neutral, optional: true, types: ['string', 'integer'] },
+    // another meaning of a word gives another answer
+    value_words: { as: 'items', covers: ['word', 'values'], like: (item) => String(item.word), one: unclear, optional: true, types: ['string', 'integer'] },
   },
 }
 
@@ -316,16 +331,51 @@ const ACTION: Shape = {
 
 // --- The rest of the business map -------------------------------------------------------------------------------------------------------
 
+/** More rows for a role are riskier. Undefined: the role is not named, and sees none. */
+const seesRows: RiskRule = (before, after) => {
+  if (before === undefined || after === undefined) return before === undefined ? 'riskier' : 'safer'
+  const [was, is] = [before, after].map((rows) => own(rows, 'where') as string | undefined)
+  const change = compareConditions(was, is, { inRows: true })
+  return change === 'wider' ? 'riskier' : change === 'narrower' ? 'safer' : change === 'same' ? 'neutral' : 'unclear'
+}
+const QUESTIONS: Shape = {
+  name: 'object.questions',
+  fields: {
+    connection: value(unclear),
+    also: { as: 'set', one: neutral, optional: true },
+    rows: { as: 'items', covers: ['who', 'where', 'all'], like: (rows) => String(rows.who), one: seesRows, expression: 'where', inRows: true },
+    time_zone: value(neutral, optional),
+  },
+}
 const OBJECT: Shape = {
   name: 'object',
   and: HOLDING_ENTRY,
-  fields: { table: value(neutral, optional), key: value(unclear), fields: { as: 'things', by: 'name', shape: OBJECT_FIELD, one: neutral } },
+  fields: {
+    table: value(neutral, optional),
+    key: value(unclear),
+    fields: { as: 'things', by: 'name', shape: OBJECT_FIELD, one: neutral },
+    questions: { as: 'group', optional: true, risk: gives(), shape: QUESTIONS },
+  },
 }
 const linkEnd = (side: string): Field => ({ as: 'group', shape: { name: `link.${side}`, fields: { object: value(), fields: value() } } })
 const LINK: Shape = {
   name: 'link',
   and: ENTRY,
   fields: { from: linkEnd('from'), to: linkEnd('to'), many: value(), when: value(neutral, { ...optional, covers: ['field', 'equals'] }) },
+}
+const NUMBER: Shape = {
+  name: 'number',
+  and: HOLDING_ENTRY,
+  fields: {
+    object: value(unclear),
+    formula: { as: 'expression', risk: unclear, inRows: true },
+    where: { as: 'expression', risk: unclear, inRows: true, optional: true },
+    unit: value(unclear, optional),
+    day: value(unclear, optional),
+    also: { as: 'set', one: neutral, optional: true },
+    // without it nobody notices that the number is worked out in a wrong way
+    known: value(guards(), { ...optional, covers: ['from', 'to', 'where', 'is'] }),
+  },
 }
 const READ: Shape = {
   name: 'read',
@@ -689,11 +739,12 @@ export const FILES = {
   manifest: { shape: MANIFEST, one: neutral },
   agents: { shape: AGENT, one: more(level((agent) => (own(agent, 'mode') === 'act' ? 1 : 0))) },
   workflows: { shape: WORKFLOW, one: byWeight },
-  objects: { shape: OBJECT, one: neutral },
+  objects: { shape: OBJECT, one: more(level((object) => (own(object, 'questions') === undefined ? 0 : 1))) },
   links: { shape: LINK, one: neutral },
   reads: { shape: READ, one: neutral },
   rules: { shape: RULE, one: neutral },
   actions: { shape: ACTION, one: gives() },
+  numbers: { shape: NUMBER, one: neutral },
   connections: { shape: { name: 'connections', fields: { connections: { as: 'things', by: 'name', shape: CONNECTION, one: gives() } } }, one: neutral },
   models: { shape: { name: 'models', fields: { models: { as: 'things', by: 'name', shape: MODEL, one: neutral } } }, one: neutral },
   skills: { shape: SKILL, one: neutral },

@@ -1295,6 +1295,104 @@ it. Whoever may see the case can: the Console shows the file wherever its number
 
 <!-- end -->
 
+## Questions about tables
+
+What the business map says about the tables that agents are asked about, and about the [numbers with one meaning](questions.md). Whether
+the database has these tables and columns, and whether a number comes out as its known answer, the [checks of the map](map-checks.md) find
+out: they need the database.
+
+<!-- codes: questions -->
+
+### TABLE_NOT_ASKED
+
+A number is worked out over an object that agents are not asked about. Nobody has said in which database its table lies and which rows a person sees. The number could never be worked out.
+
+`ontology/objects/order.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   bank_account: { type: string, title: Bank account, column: iban, personal: true, agents_may: never }
++questions:
++  connection: warehouse
++  also: [sales orders]
++  time_zone: Europe/Berlin
++  rows:
++    - { who: role:sales-de, where: region == "DE" }
++    - { who: role:sales-person, where: "sales_person == ${person.email}" }
++    - { who: role:finance-lead, all: true }
+ state: approved
+```
+
+- **The check says:** The number "turnover" is worked out over "order", and agents are not asked about this object.
+- **Repair:** Add "questions" to ontology/objects/order.yaml: the connection in which its table lies, and which rows each role sees.
+
+### TABLE_ANSWERS_NOTHING
+
+**A warning.** Agents may be asked about a table, and no role sees a row of it, or no field says what they may do with it. What nobody allows is refused. People ask, and the answer is always that there is nothing.
+
+`ontology/objects/order.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   time_zone: Europe/Berlin
+-  rows: []
++  rows:
++    - { who: role:sales-de, where: region == "DE" }
++    - { who: role:sales-person, where: "sales_person == ${person.email}" }
++    - { who: role:finance-lead, all: true }
+ state: approved
+```
+
+- **The check says:** Agents may be asked about "order", and no role sees a row of it. Every answer would be empty.
+- **Repair:** Write in line 40 of ontology/objects/order.yaml which rows a role sees: { who: role:sales, where: region == "DE" }, or { who: role:finance, all: true } for every row.
+
+### SAME_WORD
+
+**A warning.** One word means two tables, two columns of a table, two numbers, or a number and a column. Whoever asks for "sales" gets one of the two, and the answer does not look wrong.
+
+`ontology/objects/order.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+     - { word: Germany, values: [DE] }
+-net_amount: { type: string, format: decimal, currency: EUR, title: Net amount, description: What the customer pays without tax., column: net_amt, also: [sales], agents_may: [show, add_up] }
++net_amount: { type: string, format: decimal, currency: EUR, title: Net amount, description: What the customer pays without tax., column: net_amt, agents_may: [show, add_up] }
+ pieces: { type: integer, title: Pieces, column: qty, also: [quantity], agents_may: [show, add_up], examples: [1, 12], value_words: [{ word: a dozen, values: [12] }] }
+```
+
+- **The check says:** "sales" means the number "turnover" and the column "net_amount". Whoever asks for "sales" can get the wrong one.
+- **Repair:** Take "sales" away from one of the two, or write a longer word: in line 30 of ontology/objects/order.yaml, or in ontology/numbers/turnover.yaml.
+
+### NUMBER_WITHOUT_ANSWER
+
+**A warning.** A number has no known answer. With one right answer, the checks of the map see before a release that a number is worked out in a wrong way. Without it, somebody has to see it in an answer.
+
+`ontology/numbers/turnover.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ also: [sales, revenue]
++known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
+ state: approved
+```
+
+- **The check says:** Nobody has said one right answer of the number "turnover", so nothing shows when it is worked out in a wrong way.
+- **Repair:** Add "known" to ontology/numbers/turnover.yaml: the days of a time that is over ("from" and "to"), and the answer that finance or its owner has for them ("is").
+
+### LINK_NOT_JOINED
+
+**A warning.** A link joins two tables that agents are asked about, and one of its columns may not be used for that. A question that needs both tables is refused, although the map shows that they belong together.
+
+`ontology/objects/order.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   agents_may: [show, group]
+-customer: { type: string, title: Customer, description: The number of the customer who ordered., column: cust_id, agents_may: [show] }
++customer: { type: string, title: Customer, description: The number of the customer who ordered., column: cust_id, agents_may: [show, join] }
+ product: { type: string, title: Product, description: The number of the product., column: prod_id, agents_may: [show, join] }
+```
+
+- **The check says:** Agents are asked about "order" and "customer", and may not join them by this link: "customer" of "order" does not say "join".
+- **Repair:** Add "join" to "agents_may" of "customer" in ontology/objects/order.yaml, or write agents_may: never there when nobody may ask about both at once.
+
+<!-- end -->
+
 ## Judges
 
 A judge says whether an answer is good, where no business system shows it. One that cannot judge leaves its test without a result. What a
@@ -1422,6 +1520,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `wrong_value` | A fixed value is not possible here. | `amount: "0.00"` | This is less than 0.01. At "steps[3].branches[0].steps[0].with.amount" in workflows/refund.yaml: write at least 0.01. |
 | `wrong_currency` | Amounts in two currencies are compared or added. | `limit: { sum_of: "${input.amount}", currency: USD, max: "5000.00", per: day, for: agent }` | This amount is in EUR, and the limit counts USD. Nothing is converted. At "limit.sum_of" in ontology/actions/book-refund.yaml: use amounts of one currency, because nothing is converted. |
 | `never_equal` | A field is compared with a value that it never has. | `check: { read: get-refund, expect: "${output.status} == 'done'" }` | This value is never "done". It is one of "none", "booked". At "check.expect" in ontology/actions/book-refund.yaml: write one of "none", "booked". |
+| `not_allowed` | A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it. | `pieces: { type: integer, title: Pieces, column: qty, also: [...` | "pieces" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Take another column, or add "add_up" when a sum of it means something. At "formula" in ontology/numbers/turnover.yaml: take another column, or add "add_up" when a sum of it means something. |
 | `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
 | `wrong_arguments` | A function gets too much or too little. | `decimal() > 500` | Write decimal(text). Nothing stands between its brackets. At "approval.when" in ontology/actions/book-refund.yaml: write decimal(text). |
 | `bad_pattern` | The pattern of `matches` cannot be read. | `matches(${input.invoiceId}, 'INV-(')` | A "(" is not closed. Write "\\(" for the sign itself. At "approval.when" in ontology/actions/book-refund.yaml: write "\\(" for the sign itself. |

@@ -2974,7 +2974,7 @@ const ReadBusinessMapInput = z
   .strictObject({
     find: z.string().trim().min(1).max(200).refine(oneLine, { message: 'must not contain control characters' }).optional().describe('Words that stand in the id, the title or the description of an entry'),
     entries: z
-      .array(z.string().max(300).regex(/^(object|link|read|rule|action)\/[^/\s]+$/, { message: 'is not the name of an entry such as object/invoice' }))
+      .array(z.string().max(300).regex(/^(object|link|number|read|rule|action)\/[^/\s]+$/, { message: 'is not the name of an entry such as object/invoice' }))
       .min(1)
       .max(30)
       .optional()
@@ -6900,7 +6900,7 @@ export const SPECS_MCP_TOOLS = {
     studioOnly: true,
     title: 'Read the business map',
     description:
-      'The entries of the business map of this project: objects, links, reads, rules and actions, with their states. Without entries: names and titles, all of them or those with your words. With entries: each of them in full, as the file of the package that it is. Look here before you write a new entry.',
+      'The entries of the business map of this project: objects, links, reads, rules, actions and numbers with one meaning, with their states. Without entries: names and titles, all of them or those with your words. With entries: each of them in full, as the file of the package that it is. Look here before you write a new entry.',
     input: ReadBusinessMapInput,
     output: ReadBusinessMapOutput,
   }),

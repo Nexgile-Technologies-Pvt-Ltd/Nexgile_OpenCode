@@ -8,9 +8,16 @@ import { limitsOf, type Action, type AskMail, type Limit, type MailLanguage, typ
 import { isReshape, reshapeWords } from './reshape/words'
 import { activeLanguage, formatDate, formatDateTime, formatLanguageName, formatList, numberFormat } from '../format'
 
-/** The titles of the steps that an expression can name, by id. In the file of an action there are none, and `input` is what the action gets. */
-export type StepTitles = ReadonlyMap<string, string> | 'action'
+/**
+ * The titles of the steps that an expression can name, by id. In the file of an action there are none, and `input` is what the action gets.
+ * An expression over the rows of a table (`columns`) names its columns instead, which have titles too.
+ */
+export type StepTitles = ReadonlyMap<string, string> | 'action' | { columns: ReadonlyMap<string, string> }
 const NONE: StepTitles = new Map()
+/** The columns by the names that they have in the file. */
+export const COLUMNS: StepTitles = { columns: new Map() }
+const columnsOf = (titles: StepTitles): ReadonlyMap<string, string> | null => (typeof titles === 'object' && 'columns' in titles ? titles.columns : null)
+const parsed = (source: string, titles: StepTitles) => parseExpression(source, { inRows: columnsOf(titles) !== null })
 
 const COMPARE = {
   '==': 'studio.words.compare.is', '!=': 'studio.words.compare.isNot', '<': 'studio.words.compare.less', '<=': 'studio.words.compare.atMost',
@@ -34,6 +41,10 @@ const OF_LISTS = new Set([...LISTS, 'sum', 'join'])
 const isReshapeCall = (expr: Expr): boolean => expr.kind === 'call' && isReshape(expr.name)
 /** A call whose words are a sentence of their own, so that inside of another one they stand in brackets. */
 const isLong = (expr: Expr): boolean => (expr.kind === 'call' && LISTS.has(expr.name)) || isReshapeCall(expr)
+/** Functions that go through the rows of a table. Each can have a condition behind its value, and `count` has only that. */
+const OF_ROWS: Readonly<Record<string, string>> = {
+  sum: 'studio.words.rows.sum', average: 'studio.words.rows.average', min: 'studio.words.rows.min', max: 'studio.words.rows.max', count: 'studio.words.rows.count', count_different: 'studio.words.rows.different',
+}
 
 const NUMBER = /^-?\d+(\.\d+)?$/
 /** More digits than `Intl` keeps. */
@@ -58,13 +69,15 @@ function referenceWords(t: TFunction, reference: Reference, titles: StepTitles):
       if (titles === 'action') return field ? t('studio.words.text', { text: field }) : t('studio.words.from.wholeAction')
       return field ? t('studio.words.from.input', { field }) : t('studio.words.from.wholeInput')
     case 'steps': {
-      const step = (titles !== 'action' && titles.get(reference.step)) || reference.step
+      const step = (titles instanceof Map && titles.get(reference.step)) || reference.step
       return field ? t('studio.words.from.step', { field, step }) : t('studio.words.from.wholeStep', { step })
     }
     case 'item': return field ? t('studio.words.from.item', { field }) : t('studio.words.from.wholeItem')
     case 'output': return field ? t('studio.words.from.output', { field }) : t('studio.words.from.wholeOutput')
     case 'index': return t('studio.words.from.index')
     case 'deadline': return reference.field === 'day' ? t('studio.words.from.deadlineDay') : t('studio.words.from.deadlineTime')
+    case 'row': return columnsOf(titles)?.get(field) ?? field
+    case 'person': return t(reference.field === 'email' ? 'studio.words.from.personEmail' : 'studio.words.from.personId')
     case 'run': return reference.field === 'caseId' ? t('studio.words.from.case') : reference.field === 'startedAt' ? t('studio.words.from.start') : t('studio.words.from.run')
   }
 }
@@ -103,6 +116,16 @@ function listWords(t: TFunction, { name, args }: Extract<Expr, { kind: 'call' }>
   }
 }
 
+/** "the sum of Net amount where State is “shipped”". */
+function rowsWords(t: TFunction, { name, args }: Extract<Expr, { kind: 'call' }>, titles: StepTitles): string | null {
+  const [value, condition] = name === 'count' ? [undefined, args[0]] : args
+  const what = value ? valueWords(t, value, titles) : ''
+  const when = condition ? conditionOf(t, condition, titles) : ''
+  if (what === null || when === null || args.length > (name === 'count' ? 1 : 2)) return null
+  const words = t(OF_ROWS[name]!, { value: what })
+  return when ? t('studio.words.rows.where', { value: words, condition: when }) : words
+}
+
 /** Null for what has no words: then the expression is shown as it is written. */
 function valueWords(t: TFunction, expr: Expr, titles: StepTitles): string | null {
   const words = (inner: Expr) => valueWords(t, inner, titles)
@@ -125,13 +148,15 @@ function valueWords(t: TFunction, expr: Expr, titles: StepTitles): string | null
         const inner = withoutSilent(one)
         const text = words(inner)
         // "a + b × 2" is not "(a + b) × 2", and "a − (b − c)" is not "a − b − c"
-        const isLoose = isReshapeCall(inner) || inner.kind === 'math' && ((expr.op === '*' || expr.op === '/') && isSum(inner) || (isRight && expr.op !== '+' && !(expr.op === '*' && inner.op === '*')))
+        const isWithCondition = columnsOf(titles) !== null && inner.kind === 'call' && inner.args.length > (inner.name === 'count' ? 0 : 1)
+        const isLoose = isWithCondition || isReshapeCall(inner) || inner.kind === 'math' && ((expr.op === '*' || expr.op === '/') && isSum(inner) || (isRight && expr.op !== '+' && !(expr.op === '*' && inner.op === '*')))
         return text && (isLoose ? `(${text})` : text)
       }
       const [left, right] = [side(expr.left, false), side(expr.right, true)]
       return left && right && `${left} ${{ '+': '+', '-': '−', '*': '×', '/': '÷' }[expr.op]} ${right}`
     }
     case 'call': {
+      if (columnsOf(titles) !== null && Object.hasOwn(OF_ROWS, expr.name)) return rowsWords(t, expr, titles)
       if (OF_LISTS.has(expr.name)) return listWords(t, expr, titles)
       const inBrackets = (arg: Expr) => (isLong(arg) ? words(arg) && `(${words(arg)})` : words(arg))
       if (isReshape(expr.name)) return reshapeWords(t, expr, inBrackets)
@@ -183,21 +208,21 @@ function conditionOf(t: TFunction, expr: Expr, titles: StepTitles): string | nul
 /** A condition in words; as it is written when it has no words, or has a mistake. */
 export function conditionWords(t: TFunction, source: string, titles: StepTitles = NONE): string {
   if (source === 'always') return t('studio.words.always')
-  const parsed = parseExpression(source)
-  return (parsed.ok ? conditionOf(t, parsed.expr, titles) : null) ?? source
+  const read = parsed(source, titles)
+  return (read.ok ? conditionOf(t, read.expr, titles) : null) ?? source
 }
 
 /** True or false for a condition that says the same each time: "always", "true". Null for any other one. */
 export function fixedCondition(source: string): boolean | null {
   if (source === 'always') return true
-  const parsed = parseExpression(source)
-  return parsed.ok && parsed.expr.kind === 'literal' && parsed.expr.type === 'boolean' ? parsed.expr.value : null
+  const read = parseExpression(source)
+  return read.ok && read.expr.kind === 'literal' && read.expr.type === 'boolean' ? read.expr.value : null
 }
 
 /** A value in words, such as the list that `each` goes through. */
 export function expressionWords(t: TFunction, source: string, titles: StepTitles = NONE): string {
-  const parsed = parseExpression(source)
-  return (parsed.ok ? valueWords(t, parsed.expr, titles) : null) ?? source
+  const read = parsed(source, titles)
+  return (read.ok ? valueWords(t, read.expr, titles) : null) ?? source
 }
 
 /** A text with `${…}` in it, with words in their place. */

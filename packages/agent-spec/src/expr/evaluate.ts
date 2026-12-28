@@ -24,6 +24,9 @@ export interface ExprValues {
   input?: unknown
   output?: unknown
   item?: unknown
+  /** One row of a table, by the names of its columns. */
+  row?: unknown
+  person?: { id: string; email: string | null }
   /** The place of the item in the list, from 0. */
   index?: number
   steps?: Readonly<Record<string, StepResult>>
@@ -196,6 +199,7 @@ class Evaluator {
       case 'run': return { json: run?.[reference.field] }
       case 'deadline': return { json: this.values.deadline?.[reference.field] }
       case 'index': return { json: this.values.index }
+      case 'person': return { json: this.values.person?.[reference.field] }
       case 'steps': {
         const { step } = reference
         const result = fieldOf(this.values.steps, step) as StepResult | undefined

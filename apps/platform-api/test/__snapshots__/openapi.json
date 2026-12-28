@@ -61490,6 +61490,7 @@
               "enum": [
                 "action",
                 "rule",
+                "number",
                 "link",
                 "read",
                 "object"
@@ -61585,6 +61586,7 @@
                             "enum": [
                               "action",
                               "rule",
+                              "number",
                               "link",
                               "read",
                               "object"
@@ -61623,6 +61625,7 @@
                                 "enum": [
                                   "action",
                                   "money",
+                                  "access",
                                   "guess"
                                 ]
                               },
@@ -61734,6 +61737,7 @@
                                 "enum": [
                                   "action",
                                   "rule",
+                                  "number",
                                   "link",
                                   "read",
                                   "object"
@@ -61968,6 +61972,7 @@
                             "enum": [
                               "action",
                               "rule",
+                              "number",
                               "link",
                               "read",
                               "object"
@@ -62057,6 +62062,7 @@
                           "enum": [
                             "action",
                             "rule",
+                            "number",
                             "link",
                             "read",
                             "object"
@@ -62216,6 +62222,7 @@
                             "enum": [
                               "action",
                               "rule",
+                              "number",
                               "link",
                               "read",
                               "object"
@@ -62332,6 +62339,7 @@
                           "enum": [
                             "action",
                             "rule",
+                            "number",
                             "link",
                             "read",
                             "object"
@@ -62488,6 +62496,7 @@
                             "enum": [
                               "action",
                               "rule",
+                              "number",
                               "link",
                               "read",
                               "object"
@@ -62629,6 +62638,7 @@
                           "enum": [
                             "action",
                             "rule",
+                            "number",
                             "link",
                             "read",
                             "object"
@@ -62763,6 +62773,7 @@
               "enum": [
                 "action",
                 "rule",
+                "number",
                 "link",
                 "read",
                 "object"
@@ -62793,6 +62804,7 @@
                       "enum": [
                         "action",
                         "rule",
+                        "number",
                         "link",
                         "read",
                         "object"
@@ -62831,6 +62843,7 @@
                           "enum": [
                             "action",
                             "money",
+                            "access",
                             "guess"
                           ]
                         },
@@ -62991,6 +63004,7 @@
                             "enum": [
                               "action",
                               "rule",
+                              "number",
                               "link",
                               "read",
                               "object"
@@ -63748,6 +63762,7 @@
               "enum": [
                 "action",
                 "rule",
+                "number",
                 "link",
                 "read",
                 "object"
@@ -64276,6 +64291,7 @@
                             "enum": [
                               "action",
                               "rule",
+                              "number",
                               "link",
                               "read",
                               "object"

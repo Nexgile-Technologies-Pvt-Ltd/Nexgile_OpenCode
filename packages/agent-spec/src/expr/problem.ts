@@ -23,6 +23,8 @@ export type ExprCode =
   | 'wrong_arguments'
   | 'wrong_currency'
   | 'never_equal'
+  /** A column is used in a way that its table does not allow, or a word that a database does not know. */
+  | 'not_allowed'
   | 'bad_pattern'
   | 'may_be_missing'
   | 'may_be_too_long'

@@ -20,6 +20,7 @@ import { checkNames } from './names.ts'
 import { checkOrder } from './order.ts'
 import { documentProblems, fileProblems, readingOf, repairOf } from './reading.ts'
 import { checkPeople } from './people.ts'
+import { checkQuestions } from './questions.ts'
 import { checkRights } from './rights.ts'
 import { checkMail, checkOutside } from './mails.ts'
 import { checkMemory } from './memory.ts'
@@ -104,6 +105,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   }, apps)
   for (const problem of [...documentProblems(pkg), ...fileProblems(pkg)]) addUnplaced({ severity: 'error', ...problem, fix: repairOf(problem) }, problem.code)
   checkNames(known, add)
+  checkQuestions(known, add)
   const brokenOrders = checkOrder(known, conditions, add)
   conditions.report(add)
   const consequences = new Consequences(known, brokenOrders)

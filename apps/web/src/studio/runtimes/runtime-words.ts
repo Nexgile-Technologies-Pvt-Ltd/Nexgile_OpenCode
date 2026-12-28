@@ -66,6 +66,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'search.no_pgvector': 'studio.runtimes.trouble.search.no_pgvector',
   'secret.line_break': 'studio.runtimes.trouble.secret.line_break',
   'secret.unreadable': 'studio.runtimes.trouble.secret.unreadable',
+  'start.not_asked': 'studio.runtimes.trouble.start.not_asked',
   'start.refused': 'studio.runtimes.trouble.start.refused',
   'studio.clock': 'studio.runtimes.trouble.studio.clock',
   'studio.refused': 'studio.runtimes.trouble.studio.refused',

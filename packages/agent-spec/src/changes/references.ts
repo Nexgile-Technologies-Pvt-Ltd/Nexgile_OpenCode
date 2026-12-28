@@ -52,6 +52,9 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
       if (step.kind === 'code') add('connections', step.connection, [...path, 'connection'], here)
     })
   },
+  objects(object: Model['objects'][string], add) {
+    add('connections', object.questions?.connection, ['questions', 'connection'])
+  },
   links(link: Model['links'][string], add) {
     add('objects', link.from.object, ['from', 'object'])
     add('objects', link.to.object, ['to', 'object'])
@@ -70,6 +73,9 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     add('actions', action.undo, ['undo'])
     add('reads', action.check.read, ['check', 'read'])
     action.depends_on?.forEach((field, index) => add('objects', field.includes('.') ? field.slice(0, field.indexOf('.')) : undefined, ['depends_on', index]))
+  },
+  numbers(number: Model['numbers'][string], add) {
+    add('objects', number.object, ['object'])
   },
   models({ models }: NonNullable<Model['models']>, add) {
     for (const [role, model] of Object.entries(models)) add('models', model.reserve, ['models', role, 'reserve'])

@@ -57,6 +57,7 @@ export const EXPRESSION_EXAMPLES: readonly Example[] = [
   one('wrong_arguments', 'nothing-between-the-brackets', approval('decimal() > 500'), AT_APPROVAL),
   one('wrong_currency', 'the-limit-counts-another-currency', swap(BOOK, 'limit: { sum_of: "${input.amount}", currency: EUR,', 'limit: { sum_of: "${input.amount}", currency: USD,'), { file: BOOK, path: 'limit.sum_of' }),
   one('never_equal', 'a-value-that-is-not-possible', swap(BOOK, `expect: "\${output.status} == 'booked'"`, `expect: "\${output.status} == 'done'"`), { file: BOOK, path: 'check.expect' }),
+  { code: 'not_allowed', name: 'a-price-has-no-sum', base: 'sales', changes: [swap('ontology/numbers/turnover.yaml', 'formula: sum(net_amount)', 'formula: sum(pieces) * 5'), swap('ontology/numbers/turnover.yaml', 'unit: EUR\n', ''), swap('ontology/objects/order.yaml', 'also: [quantity], agents_may: [show, add_up]', 'also: [quantity], agents_may: [show]')], repair: [swap('ontology/objects/order.yaml', 'also: [quantity], agents_may: [show]', 'also: [quantity], agents_may: [show, add_up]')], at: { file: 'ontology/numbers/turnover.yaml', path: 'formula' } },
   one('bad_pattern', 'a-pattern-with-an-open-bracket', approval("matches(${input.invoiceId}, 'INV-(')"), AT_APPROVAL),
   one('may_be_missing', 'the-invoice-may-be-missing', swap(REFUND, `    read: get-invoice
     with:

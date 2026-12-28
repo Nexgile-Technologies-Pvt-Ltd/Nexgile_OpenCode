@@ -26,29 +26,35 @@ from nexgile_adk import (
     WrongPackage,
     agent,
     agent_package,
+    all_rows,
     build,
     business_object,
     call,
     connection,
     data,
+    expr,
     form,
     helper,
     judge,
     judging,
+    known,
     limit,
     model,
     money,
     person,
     policy,
+    questions,
     read,
     retry,
     role,
+    rows,
     skill,
     source,
     team,
     testing,
     workflow,
 )  # fmt: skip
+from nexgile_adk import number as a_number
 from nexgile_adk._yaml import block
 from nexgile_adk.expr import length, parse_json, where
 from nexgile_adk.part import duration_text, json_of
@@ -585,3 +591,90 @@ def test_what_cannot_be_a_judge_is_said() -> None:
     with pytest.raises(WrongExpression, match="A float loses digits"):
         judging.number(max=0.5)  # type: ignore[arg-type]
     assert says(lambda: judge("Not An Id", check=judging.language("de"))).startswith("'Not An Id' cannot be the id of a judge.")
+
+
+# --- Questions in plain language ----------------------------------------------------------------------------------------------------------
+
+
+def wrong(value: Any) -> Any:
+    """What the type check would refuse."""
+    return value
+
+
+def asked(**fields: Any) -> dict[str, Any]:
+    columns = {
+        "id": data.text(),
+        "net": data.decimal("EUR"),
+        "state": data.text(),
+        "ordered": data.date(),
+        "shipped": data.date(optional=True),
+    }
+    return {
+        "key": ["id"],
+        "table": "orders",
+        "fields": {**columns, **fields},
+        "source": source("database", "erp"),
+        "owner": LEAD,
+        "valid_from": "2027-01-01",
+    }
+
+
+def test_conditions_and_formulas_have_the_bare_names_of_the_columns() -> None:
+    seen = [
+        rows(
+            role("a"),
+            lambda c: expr.all_of(c.row.state == c.person.id, expr.any_of(expr.one_of(c.row["not"], 1, 2), expr.is_missing(c.row.shipped))),
+        ),
+        rows(role("b"), lambda c: expr.none_of(expr.days_between(c.row.ordered, expr.today()) > 3)),
+        rows(role("c"), 'state == "open"'),
+        all_rows(role("d")),
+    ]
+    asking = questions("erp", seen, also=["sales"], time_zone="Europe/Berlin")
+    assert asking.value == {
+        "connection": "erp",
+        "also": ["sales"],
+        "rows": [
+            {"who": "role:a", "where": "state == ${person.id} and (one_of(${row.not}, 1, 2) or is_missing(shipped))"},
+            {"who": "role:b", "where": "not days_between(ordered, today()) > 3"},
+            {"who": "role:c", "where": 'state == "open"'},
+            {"who": "role:d", "all": True},
+        ],
+        "time_zone": "Europe/Berlin",
+    }
+    order = business_object("order", questions=asking, **asked())
+    head: dict[str, Any] = {"object": order, "source": source("person", "Mia"), "owner": LEAD, "valid_from": "2027-01-01"}
+    formulas: list[tuple[Any, str]] = [
+        (lambda c: c.average(expr.days_between(c.row.ordered, c.row.shipped)), "average(days_between(ordered, shipped))"),
+        (lambda c: c.max(c.row.net) - c.min(c.row.net, c.row.state == "open"), 'max(net) - min(net, state == "open")'),
+        (lambda c: c.count_different(c.row.state) + c.count(), "count_different(state) + count()"),
+        ("sum(net)", "sum(net)"),
+    ]
+    for formula, text in formulas:
+        assert a_number("one", formula=formula, **head).value["formula"] == text
+    one = a_number("one", formula="count()", where=lambda c: c.row.net > 5, known=known(7, where=lambda c: c.row.state == "open"), **head)
+    assert (one.value["where"], one.value["known"]) == ("net > 5", {"where": 'state == "open"', "is": "7"})
+    assert sorted(packed(one).files) == ["agent-package.yaml", "ontology/numbers/one.yaml", "ontology/objects/order.yaml"]
+
+
+@pytest.mark.parametrize(
+    ("make", "says"),
+    [
+        (lambda: rows(LEAD, lambda c: c.row.address.city == "Ulm"), '"address" is one value of a row, and "city" is nothing in it.'),
+        (lambda: rows(LEAD, lambda c: c.row["net amount"] > 1), 'net amount\' is no field of an object.'),
+        (lambda: rows(LEAD, lambda c: c.row[wrong(3)] > 1), "3 is no field of an object."),
+        (lambda: a_number("one", formula=lambda c: c.sum(wrong("net")), object="order", source=source("person", "Mia"), owner=LEAD, valid_from="2027-01-01"), "sum() goes over the rows, and 'net' is the same in each of them. Name a column: c.sum(c.row.net_amount)."),
+        (lambda: data.field(data.text(), agents_may=wrong("show")), 'agents_may is "never", or a list such as ["show", "group"]. Here it is \'show\'.'),
+        (lambda: known("7", from_=datetime(2025, 1, 1)), "is a moment, and here stands a day"),
+        (lambda: known(wrong(0.5)), "A float loses digits"),
+    ],
+)  # fmt: skip
+def test_what_is_wrong_in_a_question_is_refused_with_what_to_write(make: Callable[[], Any], says: str) -> None:
+    with pytest.raises((WrongPackage, WrongExpression)) as error:
+        make()
+    assert says in str(error.value)
+
+
+def test_a_column_says_what_people_call_it_and_its_values() -> None:
+    region = data.field(data.text(), agents_may=["show", "group"], also=["country"], examples=["DE"], value_words={"DACH": ["DE", "AT"]})
+    assert region.value["value_words"] == [{"word": "DACH", "values": ["DE", "AT"]}]
+    assert data.field(data.text(), agents_may="never").value == {"type": "string", "agents_may": "never"}

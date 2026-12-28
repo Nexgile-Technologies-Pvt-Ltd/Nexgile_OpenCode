@@ -27,19 +27,23 @@ export interface Estimate {
  * three characters here, because names such as `KUNNR` are cut into many.
  */
 const TOKENS = { tableIn: 45, columnIn: 22, tableOut: 70, columnOut: 14, question: 900 }
+/** For questions of people, each column gets a sentence and its words, and each table some numbers. */
+const FOR_QUESTIONS = { ...TOKENS, tableOut: 150, columnOut: 45, question: 1_600 }
 const CHARACTERS_OF_A_TOKEN = 3
 const TABLES_OF_A_QUESTION = 25
 const TOKENS_OF_A_QUESTION = 8_000
+const COLUMNS_OF_A_QUESTION = 160
 const OBJECTS_OF_A_PACKAGE = 1_000
 
-export function estimateDraft(chosen: readonly Pick<TableListing, 'columns'>[], price: ModelPrice | null, withModel: boolean): Estimate {
+export function estimateDraft(chosen: readonly Pick<TableListing, 'columns'>[], price: ModelPrice | null, withModel: boolean, { questions: forQuestions = false }: { questions?: boolean } = {}): Estimate {
+  const tokens = forQuestions ? FOR_QUESTIONS : TOKENS
   const columns = chosen.reduce((sum, table) => sum + table.columns, 0)
-  const data = chosen.length * TOKENS.tableIn + columns * TOKENS.columnIn
-  const questions = !withModel || chosen.length === 0 ? 0 : Math.max(Math.ceil(chosen.length / TABLES_OF_A_QUESTION), Math.ceil(data / TOKENS_OF_A_QUESTION))
+  const data = chosen.length * tokens.tableIn + columns * tokens.columnIn
+  const questions = !withModel || chosen.length === 0 ? 0 : Math.max(Math.ceil(chosen.length / TABLES_OF_A_QUESTION), Math.ceil(data / TOKENS_OF_A_QUESTION), forQuestions ? Math.ceil(columns / COLUMNS_OF_A_QUESTION) : 0)
   // Each question also names up to 300 keys of other tables
   const others = questions * Math.min(300, Math.max(0, chosen.length - TABLES_OF_A_QUESTION)) * 12
-  const inputTokens = questions === 0 ? 0 : data + questions * TOKENS.question + others
-  const outputTokens = questions === 0 ? 0 : chosen.length * TOKENS.tableOut + columns * TOKENS.columnOut
+  const inputTokens = questions === 0 ? 0 : data + questions * tokens.question + others
+  const outputTokens = questions === 0 ? 0 : chosen.length * tokens.tableOut + columns * tokens.columnOut
   return { tables: chosen.length, columns, tooManyForOnePackage: chosen.length > OBJECTS_OF_A_PACKAGE, modelQuestions: questions, inputTokens, outputTokens, cost: price && questions > 0 ? costOf(inputTokens, outputTokens, price) : null }
 }
 

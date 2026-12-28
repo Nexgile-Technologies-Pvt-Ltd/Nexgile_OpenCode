@@ -9,6 +9,8 @@ import type { RowQuestions } from './rows.ts'
 export interface DatabaseToCheck {
   reader: DatabaseReader
   rows: RowQuestions
+  /** By which clock it writes a time without a zone: `Europe/Berlin`. UTC when nobody says it. */
+  zone?: string
 }
 
 /** What the check of the table said, and the table when everything that the object needs is there. */
@@ -21,8 +23,11 @@ export const sourcesIn = (content: EntryContent): { kind?: string; ref?: string;
   const { source } = content
   return (Array.isArray(source) ? source : [source]).filter((one) => typeof one === 'object' && one !== null)
 }
-/** The names of the databases that an entry names as its source. */
-export const databasesOf = (content: EntryContent): string[] => sourcesIn(content).flatMap(({ kind, ref }) => (kind === 'database' && ref !== undefined ? [ref] : []))
+/** The names of the databases that an entry names as its source, and the connection by which agents may ask for its rows. */
+export function databasesOf(content: EntryContent): string[] {
+  const { connection } = (typeof content.questions === 'object' && content.questions !== null ? content.questions : {}) as { connection?: unknown }
+  return [...new Set([...sourcesIn(content).flatMap(({ kind, ref }) => (kind === 'database' && ref !== undefined ? [ref] : [])), ...(typeof connection === 'string' ? [connection] : [])])]
+}
 const tableOf = (object: EntryContent): string | undefined => (typeof object.table === 'string' ? object.table : sourcesIn(object).find(({ kind }) => kind === 'database')?.place)
 
 /** Looks up every table of these objects at once, and says for each whether it is as the entry describes it. */

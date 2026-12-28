@@ -1,13 +1,13 @@
 /**
- * What the files of a package may say, for the assistant's model (STU-3): the pages that people read, docs/agents/package-format.md and
- * expressions.md, in parts, so that the model reads only what it needs. The lists of fields in them are made from the schemas.
+ * What the files of a package may say, for the assistant's model (STU-3): the pages that people read, docs/agents/package-format.md,
+ * expressions.md and questions.md, in parts, so that the model reads only what it needs. The lists of fields in them are made from the schemas.
  */
 import { readFileSync } from 'node:fs'
 import { STUDIO_FORMAT_PARTS, type StudioFormatPart } from '@nexgile/platform-client'
 
 interface Part {
   about: string
-  page?: 'package-format' | 'expressions'
+  page?: 'package-format' | 'expressions' | 'questions'
   /** Headings of the page. A part has the text under each of them, up to the next heading. */
   headings: string[]
 }
@@ -19,6 +19,8 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   steps: { about: 'the kinds of steps, and the form of a question to a person', headings: ['The kinds of steps', 'The form of a question'] },
   map: { about: 'the business map: what every entry says, objects and links', headings: ['The business map', 'What every entry says', 'Business objects', 'Links'] },
   reads: { about: 'reads and rules, with decision tables', headings: ['Reads', 'Rules'] },
+  questions: { about: 'tables that agents may be asked about: what a question may do with each column, words that people use, which rows each role sees, and conditions over rows', page: 'questions', headings: ['A table that may be asked', 'Which rows a person sees', 'A condition over rows', 'A number with one meaning'] },
+  numbers: { about: 'a number with one meaning, such as turnover: every field of its file', headings: ['Numbers'] },
   documents: { about: 'the documents of a package that a read can search, and the facts out of them, for questions whose answer goes over several documents', headings: ['Documents', 'Facts'] },
   actions: { about: 'actions: key, check, limit and approval', headings: ['Actions'] },
   calls: { about: 'the calls of reads and actions, connections, models and policies', headings: ['Calls', 'Connections and models', 'Policies'] },

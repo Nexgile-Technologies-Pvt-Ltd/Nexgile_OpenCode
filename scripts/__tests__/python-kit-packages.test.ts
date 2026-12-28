@@ -63,6 +63,8 @@ test.skipIf(!uv).each([
   ['offer', 'tests/packages/offer.py'],
   // a step that puts lists together and reshapes them
   ['orders', 'tests/packages/orders.py'],
+  // what tables mean, whose rows a role sees, and numbers that have one meaning
+  ['sales', 'tests/packages/sales.py'],
 ])('the package %s in Python says the same as the one in YAML, with the bytes that TypeScript writes', async (name, source) => {
   const folder = mkdtempSync(join(tmpdir(), 'nexgile-python-'))
   try {

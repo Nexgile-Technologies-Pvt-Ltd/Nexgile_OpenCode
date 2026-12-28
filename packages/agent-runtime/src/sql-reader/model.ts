@@ -1,6 +1,6 @@
 /** The models of the Runtime (RTM-5) as the one that helps with drafts: the customer's own connection, its key and its prices. */
 import type { DraftModel } from '@nexgile/agent-ontology/from-sql'
-import type { ModelClient, ModelFailure } from '../contracts/index.ts'
+import type { Decimal, ModelClient, ModelFailure } from '../contracts/index.ts'
 
 export class DraftModelFailed extends Error {
   override name = 'DraftModelFailed'
@@ -12,22 +12,33 @@ export class DraftModelFailed extends Error {
   }
 }
 
+export interface DraftModelOptions {
+  /** The role in the settings of the area. */
+  role?: string
+  /** What may go to the model by the rules of the area. Throws `DraftModelFailed` when nothing may. */
+  allowed?(text: string): Promise<string>
+  /** After each call, also one that failed: what it cost in US dollars. */
+  onCost?(usd: Decimal): void
+}
+
 /** `releaseDigest` says who asks: drafts are made without a release, so the reserve model is never taken for them. */
-export function draftModel(client: ModelClient, areaId: string, signal?: AbortSignal): DraftModel {
+export function draftModel(client: Pick<ModelClient, 'call'>, areaId: string, signal?: AbortSignal, { role = 'main', allowed, onCost }: DraftModelOptions = {}): DraftModel {
   return {
     async ask({ instructions, text, answer, maxOutputTokens }) {
+      const data = allowed ? await allowed(text) : text
       const said = await client.call(
         {
           areaId,
           releaseDigest: 'drafts of the business map',
-          role: 'main',
+          role,
           instructions: `${instructions}\n\nThe JSON Schema of your answer:\n${JSON.stringify(answer)}`,
-          messages: [{ role: 'user', text }],
+          messages: [{ role: 'user', text: data }],
           tools: [],
           maxOutputTokens,
         },
         signal,
       )
+      if (said.costUsd !== null) onCost?.(said.costUsd)
       if (said.kind === 'failed') throw new DraftModelFailed(said.code, said.message)
       const { input, output, cacheRead, cacheWrite } = said.usage
       // An answer that was cut has no closing bracket, so it is asked for once more and then counted as unanswered

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { checkMap, databasesOf, reportOn, RESULTS_FORMAT, resultsFile, sayReport, withResults, type AnsweredRecords, type Looks } from '@nexgile/agent-ontology/checks'
 import { keyOf, reviewRank, type BusinessMap, type CheckResult, type MapEntry } from '@nexgile/agent-ontology/entry'
+import { isZone } from '@nexgile/agent-spec/expr'
 import { bytesOfDraft, type PackageFiles } from '@nexgile/agent-spec/files'
 import { LARGEST_PAST_FILE, readPastFile, type PastFile } from '@nexgile/agent-spec/make-tests'
 import { digestOf, pathOf } from '../../map/state.ts'
@@ -58,8 +59,9 @@ export const mapCheckWith = (calls?: SystemCalls): Command => ({
   summary: 'Check the business map against real data, before a person reads it',
   words: '[folder]',
   options: {
-    'from-sql': { value: '<variable>', says: 'For objects and links: the name of the variable with the address of their database: PostgreSQL, SQL Server, Oracle, MySQL or MariaDB.' },
+    'from-sql': { value: '<variable>', says: 'For objects, links and numbers: the variable with the address of their database: PostgreSQL, SQL Server, Oracle, MySQL or MariaDB.' },
     name: { value: '<name>', says: 'What the entries call this database, as in "map draft". Without it, the name of the database.' },
+    'time-zone': { value: '<zone>', says: 'For numbers: the clock of times that this database writes without a zone, such as Europe/Berlin. Without it, UTC.' },
     cases: { value: '<file>', says: 'For rules: settled cases of the past, as CSV or JSON. A column belongs to a field when it has its name.' },
     ...calls?.options,
     entry: { value: '<entry>', many: true, says: 'Only this one, such as link/customer-of-order, or the path of its file.' },
@@ -91,9 +93,11 @@ export const mapCheck = mapCheckWith()
 
 /** `knowsSystems`: this program can call systems, also when nobody named one. */
 async function checkWith(systems: OpenedSystems | null, { words, options, lists, switches }: Call, around: Surroundings, knowsSystems: boolean): Promise<Result> {
-  const { 'from-sql': variable, name, cases: file, results: forStudio } = options
-  if (variable === undefined && file === undefined && !systems) throw wrongUse(`Say what to check with: --from-sql <variable> for objects and links, --cases <file> for rules, ${knowsSystems ? '--connection <name>=<file> for reads and actions, or several of them' : 'or both'}.`)
+  const { 'from-sql': variable, name, 'time-zone': zone, cases: file, results: forStudio } = options
+  if (variable === undefined && file === undefined && !systems) throw wrongUse(`Say what to check with: --from-sql <variable> for objects, links and numbers, --cases <file> for rules, ${knowsSystems ? '--connection <name>=<file> for reads and actions, or several of them' : 'or both'}.`)
   if (name !== undefined && variable === undefined) throw wrongUse('--name belongs to --from-sql.')
+  if (zone !== undefined && variable === undefined) throw wrongUse('--time-zone belongs to --from-sql.')
+  if (zone !== undefined && !isZone(zone)) throw wrongUse(`"${zone.slice(0, 80)}" is no time zone. Write a name such as Europe/Berlin, or UTC.`)
   if (switches.has('with-examples') && forStudio === undefined) throw wrongUse('--with-examples belongs to --results. Without --results, the examples are always written.')
   if (switches.has('with-examples') && switches.has('without-examples')) throw wrongUse('--with-examples and --without-examples do not go together.')
   const examples = forStudio === undefined ? !switches.has('without-examples') : switches.has('with-examples')
@@ -119,7 +123,7 @@ async function checkWith(systems: OpenedSystems | null, { words, options, lists,
   const called = systems ? await systems.check({ map, files: read.folder.files, only, report }) : null
   const look = (databases: Parameters<typeof checkMap>[0]['databases']): Promise<Looks> =>
     checkMap({ map, databases, today: today(), only, examples, report, ...(cases ? { cases } : {}), ...(called ? { records: called.records } : {}) })
-  const [others, rights] = database ? await database.use(async (opened) => [await look(new Map([[database.name, opened]])), await aboutAccount(opened)] as const) : [await look(new Map()), []]
+  const [others, rights] = database ? await database.use(async (opened) => [await look(new Map([[database.name, { ...opened, ...(zone === undefined ? {} : { zone }) }]])), await aboutAccount(opened)] as const) : [await look(new Map()), []]
   const looks: Looks = new Map([...others, ...(called?.looks ?? [])])
 
   // that can take minutes. A file that somebody has changed meanwhile keeps what they wrote, and its entry gets no result
@@ -145,9 +149,9 @@ async function checkWith(systems: OpenedSystems | null, { words, options, lists,
     await writeWhole([{ path: resolve(around.cwd, forStudio), bytes: new TextEncoder().encode(`${JSON.stringify(file, null, 1)}\n`) }], 'replace', (path) => shown(path, around.cwd))
   }
   const found = checked.sort((a, b) => reviewRank(a) - reviewRank(b) || compareText(a.content.title, b.content.title)).map((entry) => {
-    const { object, link, rule } = looks.get(keyOf(entry))!
+    const { object, link, rule, number } = looks.get(keyOf(entry))!
     const results = entry.checks!.results
-    return { entry: keyOf(entry), title: entry.content.title, file: folder.show(pathOf(entry.kind, entry.content.id)), outcome: outcomeOf(results), state: entry.state, results, ...(object ? { object } : {}), ...(link ? { link } : {}), ...(rule ? { rule } : {}) }
+    return { entry: keyOf(entry), title: entry.content.title, file: folder.show(pathOf(entry.kind, entry.content.id)), outcome: outcomeOf(results), state: entry.state, results, ...(object ? { object } : {}), ...(link ? { link } : {}), ...(rule ? { rule } : {}), ...(number ? { number } : {}) }
   })
   const number = (outcome: Outcome) => found.filter((one) => one.outcome === outcome).length
   const [good, bad, open] = [number('passed'), number('failed'), number('not_run')]
@@ -186,10 +190,10 @@ function refusePlace(word: string, folder: string, around: Surroundings): void {
 function chooseIn(map: BusinessMap, { wanted, database, cases, systems }: { wanted: string[] | undefined; database: string | null; cases: boolean; systems: ReadonlySet<string> | null }): ReadonlySet<MapEntry> {
   const known = new Set(map.entries.map(keyOf))
   for (const key of wanted ?? []) if (!known.has(key)) throw wrongUse(`There is no ${key} in the package.`)
-  const inside = new Map(map.entries.filter(({ kind }) => kind === 'object').map(({ content }) => [content.id, databasesOf(content)]))
-  // a link lies where its objects do, also one that a person wrote
-  const placesOf = ({ kind, content }: MapEntry): string[] => (kind === 'link' ? [content.from, content.to].flatMap((side) => inside.get((side as { object?: string } | undefined)?.object ?? '') ?? []) : databasesOf(content))
-  const isInDatabase = (entry: MapEntry) => database !== null && (entry.kind === 'object' || entry.kind === 'link') && placesOf(entry).includes(database)
+  const inside = new Map<unknown, string[]>(map.entries.filter(({ kind }) => kind === 'object').map(({ content }) => [content.id, databasesOf(content)]))
+  // a link and a number lie where their objects do, also one that a person wrote
+  const placesOf = ({ kind, content }: MapEntry): string[] => (kind === 'link' ? [content.from, content.to].flatMap((side) => inside.get((side as { object?: string } | undefined)?.object) ?? []) : kind === 'number' ? inside.get(content.object) ?? [] : databasesOf(content))
+  const isInDatabase = (entry: MapEntry) => database !== null && (entry.kind === 'object' || entry.kind === 'link' || entry.kind === 'number') && placesOf(entry).includes(database)
   const isCalled = ({ kind, content }: MapEntry) => (kind === 'read' || kind === 'action') && systems !== null && systems.has(String(content.connection))
   const read = new Set(map.entries.flatMap((entry) => (entry.kind === 'read' && isCalled(entry) && typeof entry.content.object === 'string' ? [entry.content.object] : [])))
   const isAnswered = ({ kind, content }: MapEntry) => kind === 'object' && read.has(content.id) && databasesOf(content).length === 0
@@ -203,6 +207,6 @@ function chooseIn(map: BusinessMap, { wanted, database, cases, systems }: { want
   if (systems && !possible.some(isCalled)) throw wrongUse(`No read and no action of this map uses ${[...systems].map((name) => `"${name}"`).join(', ')}.`)
   const chosen = new Set(wanted ? possible.filter((entry) => wanted.includes(keyOf(entry))) : possible)
   const left = (wanted ?? []).filter((key) => ![...chosen].some((entry) => keyOf(entry) === key))
-  if (left.length > 0) throw wrongUse(`${left.join(', ')} cannot be checked with this: a database is for objects and links, --cases is for rules, and reads and actions are checked ${systems ? 'with their connection' : 'in a Runtime'}.`)
+  if (left.length > 0) throw wrongUse(`${left.join(', ')} cannot be checked with this: a database is for objects, links and numbers, --cases is for rules, and reads and actions are checked ${systems ? 'with their connection' : 'in a Runtime'}.`)
   return chosen
 }

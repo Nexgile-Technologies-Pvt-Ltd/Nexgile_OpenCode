@@ -54,12 +54,14 @@ export interface TextOptions {
   max: number
   /** 'one' for a title, 'many' for instructions. */
   lines?: 'one' | 'many'
+  /** What to say about a number in its place. */
+  notNumber?: (value: number) => string
 }
 
 /** A text that is not empty, with a maximum in characters. */
-export function text({ max, lines = 'many' }: TextOptions) {
+export function text({ max, lines = 'many', notNumber }: TextOptions) {
   return z
-    .string()
+    .string(notNumber && { error: ({ input }) => (typeof input === 'number' ? notNumber(input) : undefined) })
     .superRefine((value, ctx) => {
       if (value.trim() === '') {
         ctx.addIssue({ code: 'custom', message: 'This text is empty. Write it, or leave the field out if it is not required.' })

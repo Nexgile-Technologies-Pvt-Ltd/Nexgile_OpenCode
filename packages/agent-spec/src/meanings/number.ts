@@ -1,0 +1,195 @@
+/**
+ * The formula of a number: `sum(net_amount)`, `count(shipped_day <= promised_day) / count()`. What stands inside a function is worked out for
+ * each row, and what stands outside is one value. So a column alone, without a function around it, is a mistake.
+ */
+import { checkTree, closest, parseExpression, type Expr, type ExprField, type ExprProblem, type ExprType } from '../expr/index.ts'
+import type { PackageNumber } from '../schema/numbers.ts'
+import { checkRowsTree, checkRows, columnOf, columnsIn, currencyOf, fixedIn, inWordsOfRows, isNever, partsOf, rightsOf, rowTypes, type AskedTable, type Columns } from './rows.ts'
+
+export const NUMBER_FUNCTIONS = ['sum', 'average', 'min', 'max', 'count', 'count_different'] as const
+export type NumberFunction = (typeof NUMBER_FUNCTIONS)[number]
+/** How each of them is written and what it gives, for a message and for whoever writes one. */
+export const NUMBER_HELP: Readonly<Record<NumberFunction, { usage: string; help: string }>> = {
+  sum: { usage: 'sum(amount) or sum(amount, condition)', help: 'All values of the rows added up. Of no row it is 0.' },
+  average: { usage: 'average(amount) or average(amount, condition)', help: 'The sum divided by the number of rows that have a value.' },
+  min: { usage: 'min(value) or min(value, condition)', help: 'The smallest value.' },
+  max: { usage: 'max(value) or max(value, condition)', help: 'The largest value.' },
+  count: { usage: 'count() for all rows, or count(condition)', help: 'How many rows there are, or how many fit a condition.' },
+  count_different: { usage: 'count_different(column) or count_different(column, condition)', help: 'How many different values a column has. An empty one does not count.' },
+}
+/** What can be worked out for each row beside + - * /: how long something took. */
+const IN_EACH_ROW: ReadonlySet<string> = new Set(['days_between', 'today'])
+const isFunction = (name: string): name is NumberFunction => (NUMBER_FUNCTIONS as readonly string[]).includes(name)
+
+export interface CheckedFormula {
+  /** Null when there is an error. */
+  expr: Expr | null
+  /** What it gives. Null when a mistake hides it. */
+  type: ExprType | null
+  columns: string[]
+  errors: ExprProblem[]
+  warnings: ExprProblem[]
+}
+
+class Formula {
+  readonly errors: ExprProblem[] = []
+  readonly warnings: ExprProblem[] = []
+  /** The value of each function, as a column of one row that has them all. */
+  private readonly values: Record<string, ExprField> = {}
+  private readonly text: string
+  private readonly table: AskedTable
+  private readonly fixed: ReadonlyMap<string, string>
+
+  constructor(text: string, table: AskedTable, fixed: ReadonlyMap<string, string>) {
+    this.text = text
+    this.table = table
+    this.fixed = fixed
+  }
+
+  private say(code: ExprProblem['code'], message: string, { from, to }: Expr): null {
+    this.errors.push({ code, message, from, to })
+    return null
+  }
+
+  /** The formula with one value in the place of each function, so that the language itself checks what stands between them. */
+  check(expr: Expr): ExprType | null {
+    const outer = this.outside(expr)
+    if (!outer || this.errors.length > 0) return null
+    const { type, errors } = checkTree(outer, this.text, { row: { kind: 'object', fields: this.values } }, { result: ['whole', 'decimal', 'money'] })
+    this.errors.push(...errors)
+    return type
+  }
+
+  private outside(expr: Expr): Expr | null {
+    switch (expr.kind) {
+      case 'literal': return expr.type === 'whole' || expr.type === 'decimal' ? expr : this.say('wrong_type', 'A formula is made of numbers.', expr)
+      case 'minus': {
+        const of = this.outside(expr.of)
+        return of && { ...expr, of }
+      }
+      case 'math': {
+        const [left, right] = [this.outside(expr.left), this.outside(expr.right)]
+        return left && right && { ...expr, left, right }
+      }
+      case 'reference': {
+        const name = columnOf(expr)
+        return this.say('not_allowed', name === null ? 'The person who asks changes which rows count, and never how a number is worked out.' : `"${name}" has another value in each row. Say what to make of them, such as sum(${name}) or count_different(${name}).`, expr)
+      }
+      case 'call': return this.call(expr)
+      default: return this.say('not_allowed', 'A formula gives one number. Put a condition inside a function: count(condition).', expr)
+    }
+  }
+
+  private call(expr: Extract<Expr, { kind: 'call' }>): Expr | null {
+    const { name, args } = expr
+    if (!isFunction(name)) {
+      const near = closest(name, NUMBER_FUNCTIONS)
+      return this.say('unknown_function', `"${name}" is no function of a formula. ${near ? `Did you mean ${near}?` : `There are ${NUMBER_FUNCTIONS.join(', ')}.`}`, expr)
+    }
+    const [value, condition, more] = name === 'count' ? [undefined, args[0], args[1]] : args
+    if (more !== undefined || (name !== 'count' && value === undefined)) return this.say('wrong_arguments', `Write ${NUMBER_HELP[name].usage}.`, expr)
+    if (condition) {
+      const column = columnOf(condition)
+      if (name === 'count' && column !== null && Object.hasOwn(this.table.fields, column) && this.table.fields[column]!.type !== 'boolean') return this.say('wrong_arguments', `"${column}" is no condition. Write count() for all rows, count(not is_missing(${column})) for those that have one, or count_different(${column}) for its different values.`, condition)
+      const checked = checkRowsTree(condition, this.text, this.table, { fixed: this.fixed })
+      this.errors.push(...checked.errors)
+      this.warnings.push(...checked.warnings)
+    }
+    const type = name === 'count' || !value ? { kind: 'whole' as const } : this.inEachRow(name, value, condition)
+    if (type === null) return null
+    const key = String(Object.keys(this.values).length)
+    this.values[key] = { type }
+    return { kind: 'reference', reference: { root: 'row', path: [key] }, from: expr.from, to: expr.to }
+  }
+
+  /** What a function other than `count` gives, or null when it cannot be worked out. */
+  private inEachRow(name: Exclude<NumberFunction, 'count'>, value: Expr, condition: Expr | undefined): ExprType | null {
+    const { fields } = this.table
+    const inner = [...partsOf(value)].find((part) => part.kind === 'call' && !IN_EACH_ROW.has(part.name))
+    if (inner?.kind === 'call') return this.say('not_allowed', isFunction(inner.name) ? `"${inner.name}" stands inside "${name}", and each of them goes through all rows. Write them side by side.` : `"${inner.name}" is not possible inside "${name}". Only + - * / and days_between are.`, inner)
+    const never = columnsIn(value).find((column) => Object.hasOwn(fields, column) && isNever(fields[column]))
+    if (never !== undefined) return this.say('not_allowed', `Agents may never use "${never}", so no number is made of it. Say in its table what they may do ("agents_may"), or take another column.`, value)
+    // sum(net_amount, currency == "EUR") fixes the currency for this function alone
+    const fixed = new Map([...this.fixed, ...fixedIn([condition])])
+    const { type, errors, warnings } = checkTree(value, this.text, { row: rowTypes(fields, fixed) })
+    this.errors.push(...errors.map((problem) => inWordsOfRows(problem, value, fields)))
+    this.warnings.push(...warnings.filter(({ code }) => code !== 'may_be_missing'))
+    if (!type || errors.length > 0) return null
+    const column = columnOf(value)
+    if (name === 'count_different') return column === null ? this.say('wrong_arguments', `Write ${NUMBER_HELP[name].usage}. Different values are counted of one column.`, value) : type.kind === 'list' || type.kind === 'object' ? this.say('wrong_type', `"${column}" holds several values in one row, so nobody can say how many are different.`, value) : { kind: 'whole' }
+    if (name === 'min' || name === 'max') return type.kind === 'whole' || type.kind === 'decimal' || type.kind === 'money' ? this.inOneCurrency(type, value, fields) : this.say('wrong_type', `A number comes out of a formula, and "${name}" of ${column === null ? 'this' : `"${column}"`} is none.`, value)
+    if (type.kind !== 'whole' && type.kind !== 'decimal' && type.kind !== 'money') return this.say('wrong_type', `${column === null ? 'This' : `"${column}"`} is no number, so it cannot be added up.`, value)
+    if (column !== null && !rightsOf(fields[column]).includes('add_up')) return this.say('not_allowed', `"${column}" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Take another column, or add "add_up" when a sum of it means something.`, value)
+    const one = this.inOneCurrency(type, value, fields)
+    return one && name === 'average' && one.kind === 'whole' ? { kind: 'decimal' } : one
+  }
+
+  private inOneCurrency(type: ExprType, value: Expr, fields: Columns): ExprType | null {
+    if (type.kind !== 'money' || type.currency !== null) return type
+    const amount = columnsIn(value).find((name) => currencyOf(fields, name) !== undefined)
+    const holder = amount === undefined ? undefined : currencyOf(fields, amount)
+    return this.say('wrong_currency', `The amounts in "${amount}" are in the currency that "${holder}" names in each row, and two currencies cannot be added up. Let only one count: ${holder} == "EUR" in "where".`, value)
+  }
+}
+
+/** Checks a formula over the rows of a table. `fixed`: what `fixedIn` gives for the conditions that always hold. */
+export function checkFormula(text: string, table: AskedTable, fixed: ReadonlyMap<string, string> = new Map()): CheckedFormula {
+  const parsed = parseExpression(text, { inRows: true })
+  if (!parsed.ok) return { expr: null, type: null, columns: [], errors: [parsed.problem], warnings: [] }
+  const formula = new Formula(text, table, fixed)
+  const type = formula.check(parsed.expr)
+  const isGood = formula.errors.length === 0 && type !== null
+  return { expr: isGood ? parsed.expr : null, type: isGood ? type : null, columns: columnsIn(parsed.expr), errors: formula.errors, warnings: formula.warnings }
+}
+
+export interface NumberProblem extends ExprProblem {
+  /** The field of the entry. */
+  path: string[]
+  severity: 'error' | 'warning'
+}
+
+export interface CheckedNumber {
+  /** Null when there is an error. */
+  formula: Expr | null
+  where: Expr | null
+  /** Only the rows of the known answer, beside its days. */
+  knownWhere: Expr | null
+  /** The currency in which it comes out, when it is money. */
+  currency: string | null
+  columns: string[]
+  problems: NumberProblem[]
+}
+
+/** Checks a number against the table over which it is worked out. */
+export function checkNumber(number: Pick<PackageNumber, 'formula' | 'where' | 'unit' | 'day' | 'known'>, table: AskedTable): CheckedNumber {
+  const problems: NumberProblem[] = []
+  const add = (path: string[], { errors, warnings }: { errors: readonly ExprProblem[]; warnings: readonly ExprProblem[] }) =>
+    problems.push(...errors.map((one) => ({ ...one, path, severity: 'error' as const })), ...warnings.map((one) => ({ ...one, path, severity: 'warning' as const })))
+  const wrong = (path: string[], code: ExprProblem['code'], message: string) => add(path, { errors: [{ code, message, from: 0, to: 0 }], warnings: [] })
+
+  const parsed = number.where === undefined ? null : parseExpression(number.where, { inRows: true })
+  const fixed = fixedIn([parsed?.ok ? parsed.expr : null])
+  const where = number.where === undefined ? null : checkRows(number.where, table, { fixed })
+  if (where) add(['where'], where)
+  const formula = checkFormula(number.formula, table, fixed)
+  add(['formula'], formula)
+  const currency = formula.type?.kind === 'money' ? formula.type.currency : null
+  if (currency !== null && number.unit !== undefined && number.unit !== currency) wrong(['unit'], 'wrong_currency', `This number comes out in ${currency}, and "unit" says "${number.unit}". Nothing is converted. Write ${currency}, or take "unit" out.`)
+
+  const { day, known } = number
+  if (day !== undefined) {
+    const field = Object.hasOwn(table.fields, day) ? table.fields[day] : undefined
+    if (!field) {
+      const near = closest(day, Object.keys(table.fields))
+      wrong(['day'], 'unknown_field', `This table has no column "${day}".${near ? ` Did you mean "${near}"?` : ''}`)
+    } else if (field.type !== 'string' || (field.format !== 'date' && field.format !== 'date-time')) wrong(['day'], 'wrong_type', `"${day}" holds no day and no time. Name a column with "format: date" or "format: date-time".`)
+    else if (isNever(field)) wrong(['day'], 'not_allowed', `Agents may never use "${day}", so nobody could ask for a day of it.`)
+  }
+  const knownWhere = known?.where === undefined ? null : checkRows(known.where, table, { fixed })
+  if (knownWhere) add(['known', 'where'], knownWhere)
+  return {
+    formula: formula.expr, where: where?.expr ?? null, knownWhere: knownWhere?.expr ?? null, currency,
+    columns: [...new Set([...formula.columns, ...(where?.columns ?? []), ...(knownWhere?.columns ?? []), ...(day === undefined ? [] : [day])])],
+    problems,
+  }
+}

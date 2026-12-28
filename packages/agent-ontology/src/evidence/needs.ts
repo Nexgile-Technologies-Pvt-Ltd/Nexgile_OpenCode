@@ -1,11 +1,12 @@
 /** What each entry of a package needs of its sources: which columns, which operation with which fields, which sentence. */
+import { checkNumber } from '@nexgile/agent-spec/meanings'
 import { pathFields, sourcesOf, type AgentPackage, type DataSchema, type Source } from '@nexgile/agent-spec/schema'
 import { routeOf } from '../from-openapi/operations.ts'
 
-export const ENTRY_PARTS = ['objects', 'links', 'rules', 'reads', 'actions'] as const
+export const ENTRY_PARTS = ['objects', 'links', 'numbers', 'rules', 'reads', 'actions'] as const
 export type EntryPart = (typeof ENTRY_PARTS)[number]
 /** As the Runtime names an entry: `object/invoice`. */
-export const ENTRY_KIND: Record<EntryPart, string> = { objects: 'object', links: 'link', rules: 'rule', reads: 'read', actions: 'action' }
+export const ENTRY_KIND: Record<EntryPart, string> = { objects: 'object', links: 'link', numbers: 'number', rules: 'rule', reads: 'read', actions: 'action' }
 
 export interface ColumnNeed {
   name: string
@@ -84,6 +85,7 @@ export function needsOf(pkg: AgentPackage): EntryNeeds[] {
       const needs = new Needs(pkg)
       if (part === 'objects') needs.ofObject(id, pkg.objects[id]!)
       if (part === 'links') needs.ofLink(pkg.links[id]!)
+      if (part === 'numbers') needs.ofNumber(pkg.numbers[id]!)
       if (part === 'reads') needs.ofRead(pkg.reads[id]!)
       if (part === 'actions') needs.ofAction(pkg.actions[id]!)
       for (const source of sourcesOf(entry)) needs.ofSource(source)
@@ -104,7 +106,7 @@ class Needs {
     const columnOf = (name: string): string => object.fields[name]?.column ?? name
     for (const { ref, place } of this.databasesOf(id, object)) {
       const table = object.table ?? place
-      if (table !== undefined) this.table(ref, { table, columns, key: object.key.map(columnOf) })
+      if (table !== undefined) this.table(ref, { table, columns, ...(object.key.length > 0 ? { key: object.key.map(columnOf) } : {}) })
     }
     for (const source of sourcesOf(object)) {
       const operation = source.kind === 'service' ? operationAt(source.place) : null
@@ -123,6 +125,22 @@ class Needs {
     for (const ref of new Set(refs)) {
       this.table(ref, { table: from.table, columns: [...columns, ...(link.when ? columnsOf(from, [link.when.field]) : [])].map((name) => ({ name })), link: { columns, to: to.table, toColumns } })
       this.table(ref, { table: to.table, columns: toColumns.map((name) => ({ name })) })
+    }
+  }
+
+  /** The columns that the formula and its conditions name, so that whoever answers for a number hears when one of them goes. */
+  ofNumber(number: AgentPackage['numbers'][string]): void {
+    const object = this.pkg.objects[number.object]
+    if (!object) return
+    const columns = checkNumber(number, object).columns.flatMap((name): ColumnNeed[] => {
+      const field = object.fields[name]
+      if (!field) return []
+      const { column, ...shape } = field
+      return [{ name: column ?? name, shape }]
+    })
+    for (const { ref, place } of this.databasesOf(number.object, object)) {
+      const table = object.table ?? place
+      if (table !== undefined) this.table(ref, { table, columns })
     }
   }
 
@@ -187,11 +205,12 @@ class Needs {
     }
   }
 
-  /** The connections in which an object lies: those that its sources name, and those with which a read gives it. */
+  /** The connections in which an object lies: those that its sources name, those with which a read gives it, and the one that agents may ask. */
   private databasesOf(id: string, object: AgentPackage['objects'][string]): { ref: string; place?: string }[] {
     const named = sourcesOf(object).filter(({ kind, ref }) => kind === 'database' && this.isKind(ref, 'sql')).map(({ ref, place }) => ({ ref, ...(place === undefined ? {} : { place }) }))
     const read = Object.values(this.pkg.reads).filter(({ connection, call, object: gives }) => gives === id && 'columns' in call && call.table === object.table && this.isKind(connection, 'sql')).map(({ connection }) => ({ ref: connection }))
-    return [...named, ...read].filter(({ ref }, index, all) => all.findIndex((one) => one.ref === ref) === index)
+    const asked = object.questions && this.isKind(object.questions.connection, 'sql') ? [{ ref: object.questions.connection }] : []
+    return [...named, ...read, ...asked].filter(({ ref }, index, all) => all.findIndex((one) => one.ref === ref) === index)
   }
 
   private isKind(connection: string, kind: 'http' | 'sql'): boolean {

@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'chats' | 'documents' | 'given' | 'judges' | 'mails'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'chats' | 'documents' | 'given' | 'judges' | 'mails' | 'questions'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -29,6 +29,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   teams: { title: 'Teams of agents', about: 'An agent that asks others can never give them more than it has itself, and only one of them changes an object at a time.' },
   memory: { title: 'What agents remember', about: 'What an agent knows of one customer never stands in the case of another one.' },
   chats: { title: 'Agents that people talk with', about: 'In a conversation no workflow stands around the agent. What it may do there has to be decided in the files of its tools.' },
+  questions: { title: 'Questions about tables', about: 'What the business map says about the tables that agents are asked about, and about the numbers with one meaning ([Questions about data](questions.md)).' },
   given: { title: 'Files that people give', about: 'What a step hands on is the number of the file. An agent reads the text behind it when [its field says that it holds a file](agent-step.md#a-file-in-the-input).' },
   judges: { title: 'Judges', about: 'A judge says whether an answer is good, where no business system shows it ([Judges](judges.md)). One that cannot judge leaves its test without a result.' },
   mails: { title: 'Emails, and answers from outside', about: 'An email that says something waits can be read by many people, and whoever answers from outside the company has no account here. [The guide of the answers from outside](outside-answers.md) says what they see.' },
@@ -351,6 +352,32 @@ export const CODES = codes({
     why: 'Nobody gives an input in a conversation, so nobody could say whose memory it is or what the value is. The agent could not answer one message.',
   },
 
+  TABLE_NOT_ASKED: {
+    group: 'questions', severity: 'error',
+    says: 'A number is worked out over an object that agents are not asked about.',
+    why: 'Nobody has said in which database its table lies and which rows a person sees. The number could never be worked out.',
+  },
+  TABLE_ANSWERS_NOTHING: {
+    group: 'questions', severity: 'warning',
+    says: 'Agents may be asked about a table, and no role sees a row of it, or no field says what they may do with it.',
+    why: 'What nobody allows is refused. People ask, and the answer is always that there is nothing.',
+  },
+  SAME_WORD: {
+    group: 'questions', severity: 'warning',
+    says: 'One word means two tables, two columns of a table, two numbers, or a number and a column.',
+    why: 'Whoever asks for "sales" gets one of the two, and the answer does not look wrong.',
+  },
+  NUMBER_WITHOUT_ANSWER: {
+    group: 'questions', severity: 'warning',
+    says: 'A number has no known answer.',
+    why: 'With one right answer, the checks of the map see before a release that a number is worked out in a wrong way. Without it, somebody has to see it in an answer.',
+  },
+  LINK_NOT_JOINED: {
+    group: 'questions', severity: 'warning',
+    says: 'A link joins two tables that agents are asked about, and one of its columns may not be used for that.',
+    why: 'A question that needs both tables is refused, although the map shows that they belong together.',
+  },
+
   NO_DOCUMENTS: {
     group: 'documents', severity: 'error',
     says: 'A read searches in the documents of the package, and the package has none.',
@@ -466,6 +493,7 @@ export const EXPRESSION_CODES = {
   wrong_value: 'A fixed value is not possible here.',
   wrong_currency: 'Amounts in two currencies are compared or added.',
   never_equal: 'A field is compared with a value that it never has.',
+  not_allowed: 'A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it.',
   unknown_function: 'There is no function with this name.',
   wrong_arguments: 'A function gets too much or too little.',
   bad_pattern: 'The pattern of `matches` cannot be read.',

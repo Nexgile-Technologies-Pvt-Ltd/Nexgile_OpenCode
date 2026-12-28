@@ -20,7 +20,7 @@ import type { ProjectRow } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import { changedFiles, digestOf, lockMap, readEntries, readHead, setHead, writeEntries, type MapHead, type MapRow, type NewRow } from './store.ts'
 
-const PARTS: Readonly<Record<EntryKind, PartName>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions' }
+const PARTS: Readonly<Record<EntryKind, PartName>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers' }
 const KINDS = new Map(Object.entries(PARTS).map(([kind, part]) => [part as PartName, kind as EntryKind]))
 
 export const partOfKind = (kind: EntryKind): PartName => PARTS[kind]
