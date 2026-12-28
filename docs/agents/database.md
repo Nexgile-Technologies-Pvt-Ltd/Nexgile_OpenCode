@@ -100,6 +100,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `quality_days`, `quality_day_scores` | How many runs of a day were judged, their scores and the marks of people, for each agent, release and judge. No content | Program, in the transaction that ends a judgement | Always |
 | `quality_costs` | What the judges of an agent cost on a day | Program | Always |
 | `run_marks` | Whether a person found a run good, and one line why, encrypted with the key of the case | People who see the run | As `quality_runs`, or until the person takes it back |
+| `case_tests` | Tests that people [make of real cases](case-tests.md): how far each one is, who made it and who agreed. What it says is encrypted with the key of the case | Operators | With the records of the run. When the personal data of the case is deleted, a draft goes, and of one that is in Studio stays who gave it out |
 | `run_events` | The [record](record.md) of a run: what happened, in order, each with the digest of the event before it | Program, **only added** | With their run |
 | `area_events` | The record of the area: activations, roles, keys, stops | Program, **only added** | Always |
 | `receivers`, `unsent_events` | The customer's systems that hear of events ([telemetry](telemetry.md)), and which event each of them has not had yet. Only numbers, never a content | Program, a trigger with each event | Until the receiver has the event |

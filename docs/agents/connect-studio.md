@@ -21,10 +21,13 @@ as before, and tells its numbers when the line is back.
 | which version of the [rules of the organisation](content-rules.md) holds there, whether it takes new ones, and which kinds of rules do not hold | the number of the newest version, and its signed file |
 | each step of a [try](try-a-draft.md) with its values, and the result of a try or of tests, because somebody in Studio asked for it | what this person says to the try: yes or no, an answer, "go on now" |
 | the models that an area for tests can try, by their names | |
+| a [test made of a real case](case-tests.md), with made-up data in the place of people and after two people of the area have agreed | |
 | | [the rules and budgets of units](units.md#in-a-runtime): allowed models and ready connections, content rules, and what a unit may still use this month |
 
 **No input, no output and no name** of the real work is in it: no text of a run, no person, no title of an area, no error message. The
-messages have no field for one (`packages/agent-spec/src/studio-link`), and a text in the place of an id is refused.
+messages have no field for one (`packages/agent-spec/src/studio-link`), and a text in the place of an id is refused. The one exception is a
+test that somebody made of a case: it says what happened, without the data of a person, and nothing sends it but the yes of two people. An
+area [switches that off](case-tests.md#switch-it-off).
 
 **Studio cannot** approve, stop, activate or read anything in a Runtime. There is no message for it. The list says which releases exist, and
 which were taken back. An operator of the Runtime [installs and activates](releases.md#four-ways-to-install) them there. When one was taken

@@ -5,7 +5,7 @@
  */
 import { createHash, createPublicKey, verify } from 'node:crypto'
 import { packPackage } from '@nexgile/agent-spec/release'
-import { type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkDay, type StudioLinkOrder, type StudioLinkReleases, type StudioLinkRules, takesOrder, type TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
+import { type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkOrder, type StudioLinkReleases, type StudioLinkRules, takesOrder, type TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 
@@ -51,6 +51,12 @@ export class MadeUpStudio {
   readonly agents = new Map<string, StudioLinkAgent[]>()
   /** False: it is older than the message about agents. */
   knowsAgents = true
+  /** Tests out of real cases, each time that one came. */
+  readonly cases: StudioLinkCase[] = []
+  /** What it says to one: null takes it, a word does not. `older`: it knows no such message. */
+  saysToCases: string | null | 'older' = null
+  /** So long after it has one, it says so: long enough to kill a program between the two. */
+  casesTakeMs: () => number = () => 0
   releases: StudioLinkReleases = { digest: 'e'.repeat(64), releases: [] }
   /** What the units say. Null: it is older than they are, or nobody has said anything. */
   rules: StudioLinkRules | null = null
@@ -182,6 +188,11 @@ export class MadeUpStudio {
       for (const line of days) this.agentDays.set(`${line.day} ${line.area} ${line.package} ${line.agent}`, line)
       for (const { id, agents } of areas) this.agents.set(id, agents)
       return new Response(null, { status: 204 })
+    }
+    if (path === `${LINK}/cases` && this.saysToCases !== 'older') {
+      this.cases.push(JSON.parse(body) as StudioLinkCase)
+      await Bun.sleep(this.casesTakeMs())
+      return Response.json({ problem: this.saysToCases })
     }
     const [, kind, name, what] = /^\/api\/v1\/studio-link\/(releases|orders|content-rules)\/([^/]+)(?:\/(package|answer|progress|files\/[^/]+))?$/.exec(path) ?? []
     if (kind === 'releases') return this.files.has(name!) ? new Response(this.files.get(name!)) : refuse(404, 'not_found')

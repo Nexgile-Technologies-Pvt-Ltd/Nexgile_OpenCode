@@ -7,6 +7,8 @@
  *                                                    the newest list, after 25 seconds when there is nothing new
  * POST /api/v1/studio-link/numbers                   the numbers of the last days
  * POST /api/v1/studio-link/agents                    the numbers of each agent, and whether it answers; an older Studio says 404
+ * POST /api/v1/studio-link/cases                     a test out of a real case, with made-up data in it, to which two people of the Runtime
+ *                                                    have agreed (QUA-3); an older Studio says 404
  * GET  /api/v1/studio-link/releases/:digest          the file of a release that stands in the list
  * GET  /api/v1/studio-link/content-rules/:digest     the signed file of the newest version of the organisation's content rules (SAF-1)
  * GET  /api/v1/studio-link/orders/:orderId/package   the draft that an order is about, as `packPackage` makes it, without a signature
@@ -26,8 +28,9 @@
  * try runs, the person who started it answers what it asks (`said`): that reaches the made-up people of this one try, and nobody else.
  *
  * **What a Runtime tells** is `StudioLinkAsk`, `StudioLinkNumbers` and `StudioLinkAgents`: its version, whether it is ready, the ids of its
- * areas, packages and agents, times and counts. No input, no output and no name has a place in them. Only the result of an order holds more, because somebody in Studio asked
- * for it with a made-up case.
+ * areas, packages and agents, times and counts. No input, no output and no name has a place in them. Two messages hold more: the result of an
+ * order, because somebody in Studio asked for it with a made-up case, and `StudioLinkCase`, a test that two people of the Runtime have looked
+ * through. Studio cannot ask for one: there is no order for it.
  *
  * **Old and new.** A field that the other side does not know is left out of what it reads and is no error, so a field may be added at any
  * time as long as it is optional. What changes the meaning of an order gets a new number, `STUDIO_LINK_VERSION`: each side says the number
@@ -78,6 +81,8 @@ export const STUDIO_LINK_LIMITS = {
   /** An order with its input, and what comes back. */
   orderBytes: 8 * 1024 * 1024,
   resultBytes: 16 * 1024 * 1024,
+  /** Characters of a test out of a real case: as many as a file of a package has bytes. */
+  caseChars: 1024 * 1024,
   /** Characters of a sentence that says why an order was not done. */
   messageChars: 2_000,
   /** Answers of one order `judge`, and how often each of them is judged. */
@@ -257,6 +262,30 @@ export const StudioLinkAgents = z.object({
   areas: z.array(z.object({ id: AreaId, agents: z.array(StudioLinkAgent).max(L.agents) })).max(L.areas),
 })
 export type StudioLinkAgents = z.infer<typeof StudioLinkAgents>
+
+/**
+ * A test out of a real case (QUA-3), as a proposal for the project of its package. Made-up values stand in the place of all that is of a person, and
+ * two people of the Runtime have agreed. The same one can come twice: `id` says which it is.
+ */
+export const StudioLinkCase = z.object({
+  id: Uuid,
+  package: Id,
+  /** The release with which the case ran. */
+  version: PackageVersion,
+  digest: Digest,
+  /** A file of `tests/`. */
+  test: z.string().min(1).max(L.caseChars),
+})
+export type StudioLinkCase = z.infer<typeof StudioLinkCase>
+/**
+ * Why Studio does not take it now. The Runtime tells it again later. `package_unknown`: no project of the organisation has this package. `full`: too
+ * many proposals wait there. `not_usable`: it is no test that this Studio can read.
+ */
+export const STUDIO_LINK_CASE_PROBLEMS = ['package_unknown', 'full', 'not_usable'] as const
+export type StudioLinkCaseProblem = (typeof STUDIO_LINK_CASE_PROBLEMS)[number]
+/** `problem` null: Studio has it. A word that this program does not know is a problem too. */
+export const StudioLinkCaseTaken = z.object({ problem: Word.nullable() })
+export type StudioLinkCaseTaken = z.infer<typeof StudioLinkCaseTaken>
 
 // ── what Studio answers ──────────────────────────────────────────────────────
 

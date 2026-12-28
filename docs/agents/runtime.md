@@ -170,6 +170,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.releasesFolder` | no | A folder whose releases are [installed by themselves](releases.md#four-ways-to-install) |
 | `areas.<id>.documentsFolder` | no | Where the texts of the documents lie that rules quote ([map-watch.md](map-watch.md#the-folder-for-documents)). Without it, nobody notices when a quoted sentence is not there any more, and the owners hear of that after three days |
 | `areas.<id>.pageOwners` | no | The roles that may say which documents agents may decide with, such as `[support-lead]` ([knowledge.md](knowledge.md#who-approves-a-page)). Without it, nobody may |
+| `areas.<id>.testsFromCases` | no | `false`: no [test of a real case](case-tests.md) of this area goes to Studio, and no page can allow it. Without it, two people of the area can agree to one |
 | `areas.<id>.confirmWithinDays` | no | For so many days an entry of the business map stays in use while its owner is asked whether it is still right: 1 to 365, 14 without it ([map-watch.md](map-watch.md#what-a-change-means)) |
 | `areas.<id>.locked` | no | Settings of the area that no page of the Console changes, such as `[content, models.main]` ([area-settings.md](area-settings.md)) |
 | `areas.<id>.twoPeople` | no | Settings for which a change in the Console always needs a second administrator, with the same names |

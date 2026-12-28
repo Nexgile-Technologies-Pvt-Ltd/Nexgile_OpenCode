@@ -8,6 +8,7 @@ import type { RecordListRun } from './record-lists.ts'
 import { forgetMemoryOf } from './agent-memory.ts'
 import { forgetAsked } from './asked-back.ts'
 import { forgetTurns, holdConversationOfCase } from './conversations.ts'
+import { deleteCaseTests, forgetCaseTests } from './case-tests.ts'
 import { forgetScores } from './quality.ts'
 import { forgetReadPages } from './read-pages.ts'
 import { forgetKeptChanges, forgetKeptOfTry } from './kept-values.ts'
@@ -53,6 +54,7 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await forgetReadPages(tx, runIds)
   await forgetTurns(tx, runIds)
   await forgetScores(tx, runIds)
+  await deleteCaseTests(tx, runIds)
   await forgetKeptChanges(tx, runIds)
 }
 
@@ -95,6 +97,7 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
   await forgetReadPages(tx, runs)
   await forgetTurns(tx, runs)
   await forgetScores(tx, runs)
+  await forgetCaseTests(tx, runs)
   await forgetMemoryOf(tx, caseId, runs)
   await forgetKeptChanges(tx, runs)
   await forgetKeptOfTry(tx, caseId)
@@ -119,6 +122,7 @@ export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly st
   await forgetReadPages(tx, runs)
   await forgetTurns(tx, runs)
   await forgetScores(tx, runs)
+  await forgetCaseTests(tx, runs)
   await forgetMemoryOf(tx, caseId, runs)
   return runs
 }

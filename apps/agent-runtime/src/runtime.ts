@@ -3,6 +3,7 @@ import type { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
+import type { CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { CompanyChecks } from '@nexgile/agent-runtime/company-checks'
@@ -142,6 +143,8 @@ export interface Runtime {
   readonly door: DoorHandler
   readonly budgets: BudgetDesk
   readonly quality: QualityDesk
+  /** Real cases that become tests in Studio, once two people agree (QUA-3). */
+  readonly caseTests: CaseTestDesk
   /** What people say to agents, and what these answer. */
   readonly conversations: Conversations
   /** Brings what is said there to the windows of people while it is written. */

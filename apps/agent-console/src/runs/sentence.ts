@@ -275,6 +275,10 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       return contentSentence(event, words)
     case 'conversation.heard':
       return heardSentence(event, words)
+    case 'case.given_out':
+      return say('plain', sentence('runs.story.caseGivenOut', { asked: words.person(event.askedBy), agreed: words.person(event.agreedBy) }), fact('runs.fact.madeUp', replacedText(event.replaced, words) || null), fact('runs.fact.testFile', event.file))
+    case 'case.kept_back':
+      return say('plain', sentence(event.mayHaveLeft ? 'runs.story.caseKeptBackLate' : 'runs.story.caseKeptBack', { who: words.person('id' in actor ? actor.id : '') }))
     case 'run.stopped':
       return say(event.form === 'pause' ? 'waiting' : 'bad', sentence(event.form === 'pause' ? 'runs.story.runPaused' : 'runs.story.runEnded', { who: words.person(event.person) }), fact('runs.fact.reason', event.reason))
     case 'run.continued':
@@ -379,6 +383,10 @@ function heardSentence({ from, summary, leftOut, noSummary }: EventOf<'conversat
 }
 
 /** What the check of the content found: by kind and number, never a value. One event can say several things. */
+/** `2 names and 1 postal address`: what made-up data took the place of. */
+export const replacedText = (replaced: ReadonlyArray<{ kind: string; count: number }>, words: Pick<Words, 't' | 'list'>): string =>
+  words.list(replaced.map(({ kind, count }) => words.t(kind === 'own' ? 'runs.content.kind.ownWord' : (`runs.content.kind.${kind}` as 'runs.content.kind.name'), { count })))
+
 function contentSentence(event: EventOf<'content.checked'>, words: Words): Sentence {
   const { sentence } = bound(words)
   const counted = (found: readonly ContentFinding[]): string => words.list(found.map(({ kind, by, count }) => (kind === 'own' ? words.t('runs.content.kind.own', { count, name: by ?? '' }) : words.t(`runs.content.kind.${kind}`, { count }))))

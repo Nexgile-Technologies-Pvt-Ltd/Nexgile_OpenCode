@@ -17,9 +17,9 @@ import { modelConnectionsKind, problemsWith } from './model-connections.ts'
 import type { SettingOfPages } from './names.ts'
 
 const JUDGE = 'judge'
-type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'observationDays' | 'pageOwners'>
+type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'observationDays' | 'pageOwners' | 'testsFromCases'>
 const WITHOUT_AREA: OfArea = {
-  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [],
+  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], testsFromCases: false,
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
@@ -154,6 +154,17 @@ export function areaSettingKinds({ areas, checks, models, development, signIn }:
           ...(own?.judges.some(({ ready }) => ready !== undefined) && !(JUDGE in (now('models') as object)) ? [{ path: ['judges'], message: 'needs a model that judges: "models.judge"' }] : []),
         ]
       },
+    }),
+    // a file that says no is meant for good: no page lets a case out then
+    testsFromCases: oneKind<boolean>({
+      console: { how: 'stricter', than: 'written', join: (file, own) => file && own },
+      looser: (from, to) => (to && !from ? [{ path: [], message: 'lets tests of real cases go to Studio' }] : []),
+      second: 'looser',
+      forRuns: 'at_once',
+      ofFile: ofFile('testsFromCases'),
+      isInFile: isInFile('testsFromCases'),
+      read: (_id, value) => readValue(AREA_VALUES.testsFromCases, value),
+      write: (value) => value,
     }),
   } satisfies Record<SettingOfPages, SettingKind>
 }

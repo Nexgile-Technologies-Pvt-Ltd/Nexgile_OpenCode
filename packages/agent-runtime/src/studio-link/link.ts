@@ -3,7 +3,7 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
-import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, type StudioLinkArea, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkDay, type StudioLinkNews, type StudioLinkRelease, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, type TryProgress } from '@nexgile/agent-spec/studio-link'
+import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, type StudioLinkArea, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkCase, type StudioLinkDay, type StudioLinkNews, type StudioLinkRelease, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, type TryProgress } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
@@ -28,6 +28,8 @@ export type StudioSaying =
   | { event: 'studio_order_taken'; order: string; kind: string; area: string }
   | { event: 'studio_order_answered'; order: string; answer: string }
   | { event: 'studio_order_stopped'; order: string }
+  | { event: 'studio_case_sent'; test: string }
+  | { event: 'studio_case_waits'; test: string; why: string }
 
 export interface StudioLinkOptions {
   store: Store
@@ -48,6 +50,8 @@ export interface StudioLinkOptions {
   runners?: OrderRunners
   /** The content rules of the whole organisation (SAF-1). */
   contentRules?: Pick<OrganizationRules, 'now' | 'notHeldIn' | 'take' | 'offer' | 'onChange'>
+  /** Tests out of real cases to which two people have agreed (QUA-3): each is given to Studio through `post`, until Studio has it. Left out: no area gives out any. */
+  sendCases?(post: (one: StudioLinkCase) => Promise<string | null>): Promise<{ sent: string[]; waits: Array<{ id: string; problem: string }> }>
   /** The digests of packages that Studio's list calls taken back since this one. It is called before the list is kept, so again after a failure. */
   onTakenBack?(digests: string[]): Promise<void>
   /** Whether the program can work now, and which of its parts cannot. */
@@ -107,7 +111,7 @@ export class StudioLink {
       this.triedRules = null
       this.wake.abort()
     })
-    this.loops = Promise.all([this.askAgainAndAgain(), this.tellAgainAndAgain(teller)])
+    this.loops = Promise.all([this.askAgainAndAgain(), this.tellAgainAndAgain(teller), this.giveAgainAndAgain(teller)])
   }
 
   /** Takes no new order. What is at work may answer until `deadline`; after it, another program goes on with it. */
@@ -475,6 +479,40 @@ export class StudioLink {
         wait = MINUTE
         // the questions say whether Studio is there, and what it does not want
         if (!(err instanceof StudioAway || (err instanceof StudioRefused && err.code !== 'bad_request'))) onError(err)
+      }
+      await pause(clock, wait, signal).catch(() => {})
+    }
+  }
+
+  // ── tests out of real cases ────────────────────────────────────────────────
+
+  /** Gives Studio what two people have agreed to, one after the other. */
+  async giveCases(): Promise<void> {
+    const { sendCases, say } = this.options
+    const link = sendCases && (await this.open())
+    if (!link || link.row.refused !== null) return
+    const { sent, waits } = await sendCases((one) =>
+      link.client.giveCase(one, this.over.signal).catch((err: unknown) => {
+        // a Studio that is older than this message, or whose switch is off there
+        if (err instanceof StudioRefused) return err.code === 'not_found' ? 'studio_too_old' : err.code
+        throw err
+      }))
+    for (const test of sent) say({ event: 'studio_case_sent', test })
+    for (const { id, problem } of waits) say({ event: 'studio_case_waits', test: id, why: problem })
+  }
+
+  private async giveAgainAndAgain(teller: { readonly isTaken: boolean }): Promise<void> {
+    const { clock, onError, sendCases } = this.options
+    const { signal } = this.over
+    while (sendCases && !signal.aborted) {
+      // whoever takes the work over from a program that is gone does not wait first
+      let wait = teller.isTaken ? LOOK_MS : SECOND
+      try {
+        if (teller.isTaken) await this.giveCases()
+      } catch (err) {
+        if (signal.aborted) return
+        wait = MINUTE
+        if (!(err instanceof StudioAway)) onError(err)
       }
       await pause(clock, wait, signal).catch(() => {})
     }

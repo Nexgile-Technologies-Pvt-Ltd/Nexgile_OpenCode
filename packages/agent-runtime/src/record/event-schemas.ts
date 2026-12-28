@@ -59,6 +59,8 @@ const program = z.string().max(300_000)
 const printed = z.string().max(70_000_000)
 const codeFiles = z.array(z.strictObject({ name, bytes: count, digest: name })).max(10_000)
 const milliseconds = z.number().min(0)
+/** Characters of a test that is made of a case: more than a file of a package has. */
+const MOST_GIVEN_OUT = 20_000_000
 const modelCalled = { step: name, role: name, model: model.nullable(), usage: usage.nullable(), costUsd: decimal.nullable(), failure: name.nullable() }
 const decision = z.strictObject({
   person: name,
@@ -479,6 +481,20 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       noSummary: name.nullable(),
     }),
   },
+  'case.given_out': {
+    1: z.strictObject({
+      type: z.literal('case.given_out'),
+      v: v1,
+      test: name,
+      askedBy: name,
+      agreedBy: name,
+      replaced: z.array(z.strictObject({ kind: name, count })).max(100),
+      // whoever has the file finds the case by it
+      digest: personal(name),
+      file: personal(z.string().max(MOST_GIVEN_OUT)),
+    }),
+  },
+  'case.kept_back': { 1: z.strictObject({ type: z.literal('case.kept_back'), v: v1, test: name, mayHaveLeft: z.boolean() }) },
   'run.stopped': {
     1: z.strictObject({
       type: z.literal('run.stopped'),

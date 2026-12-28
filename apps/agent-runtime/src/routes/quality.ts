@@ -20,8 +20,10 @@ import { HttpError } from '../http/errors.ts'
 import { Day, Id, RunNames, runNames, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
-import { maySeeValues, readerOf, runsOf } from '../runs/may-see.ts'
-import { othersDataOf } from '../runs/others-data.ts'
+import { runsOf } from '../runs/may-see.ts'
+import { WORDS, wordsFor } from '../runs/others-data.ts'
+import { caseTestsAre } from '../case-tests-part.ts'
+import { caseTestsOf, OfCaseTest } from '../runs/case-tests-of.ts'
 import { ChangedBy, personOf } from './people.ts'
 import { isThere, noSuchRun, RunPath } from './runs.ts'
 
@@ -151,23 +153,20 @@ const JudgedRun = z.object({
   isLow: z.boolean(),
   judges: z.array(JudgedBy),
   /** `hidden`: the role of the caller does not show the values of a case. `others_data`: something of it was read with the access of somebody else, or said in their conversation. */
-  words: z.enum(['shown', 'hidden', 'others_data']),
+  words: z.enum(WORDS),
+  ...OfCaseTest,
 })
-
-async function wordsFor(runtime: Runtime, area: string, runId: string, caller: Caller): Promise<z.infer<typeof JudgedRun>['words']> {
-  if (!maySeeValues(caller, area)) return 'hidden'
-  return (await othersDataOf(runtime, area, runId, readerOf(caller, area))).isThere ? 'others_data' : 'shown'
-}
 
 async function shownRuns(runtime: Runtime, area: string, rows: readonly JudgedRunRow[], runs: readonly RunSummary[], caller: Caller): Promise<Array<z.input<typeof JudgedRun>>> {
   const titles = await titlesOf(runtime, area)
   const byId = new Map(runs.map((run) => [run.id, run]))
+  const testOf = await caseTestsOf(runtime, area, runs, caller)
   return Promise.all(rows.map(async (row) => {
     const { runId, package: name, agent, day, version, why, state, problem, score, isLow } = row
     const words = await wordsFor(runtime, area, runId, caller)
     const scores = words === 'shown' ? await reasonsOf(runtime.quality.words, area, row) : row.scores.map((one) => ({ ...one, reason: null }))
     return {
-      run: runId, ...runNames(byId.get(runId)), package: name, agent, agentTitle: titles.agent(row), day, version, why, state, problem, score: score === null ? null : round1(score), isLow, words,
+      run: runId, ...runNames(byId.get(runId)), package: name, agent, agentTitle: titles.agent(row), day, version, why, state, problem, score: score === null ? null : round1(score), isLow, words, ...testOf(runId, words),
       judges: scores.map(({ judge, title, result, least, most, goodFrom, problem: none, model, reason, at }) => ({ id: judge, title, result, least, most, goodFrom, problem: none, model, reason, at })),
     }
   }))
@@ -212,6 +211,8 @@ export const qualityRoutes = [
       /** For a new entry. */
       locked: z.boolean(),
       twoPeople: z.boolean(),
+      /** Whether a run can become a test in Studio. `off`: a setting of the area says no. `no_studio`: this Runtime knows none. */
+      caseTests: z.enum(['on', 'off', 'no_studio']),
       agents: z.array(Agent),
     }),
     async handle({ runtime, area }) {
@@ -231,7 +232,7 @@ export const qualityRoutes = [
       const past = [...new Map(rows.filter((row) => row.judged > 0 && row.day >= dayAfter(today, -DAYS_OF_THE_PAST) && !named.has(nameOf(row))).map((row) => [nameOf(row), row])).values()]
       const all = [...settings.map(([id, setting]) => ({ id, setting, package: setting.package, agent: setting.agent })), ...past.map(({ package: name, agent }) => ({ id: null, setting: null, package: name, agent }))]
       return {
-        timeZone, today, ...rulesOf(runtime, area, 'new'),
+        timeZone, today, ...rulesOf(runtime, area, 'new'), caseTests: caseTestsAre(runtime, area),
         agents: all.map(({ id, setting, ...of }) => {
           const its = rows.filter((row) => nameOf(row) === nameOf(of))
           const warnUnder = setting?.warnUnder
@@ -374,6 +375,7 @@ export const qualityRoutes = [
       marks: z.array(Mark),
       /** It is over and no test, and the caller is a person. */
       mayMark: z.boolean(),
+      ...OfCaseTest,
     }),
     async handle({ runtime, area, caller, params: { run: runId } }) {
       const own = runsOf(caller, area)
@@ -382,7 +384,7 @@ export const qualityRoutes = [
       const seesAll = own.forPerson === undefined
       const words = await wordsFor(runtime, area, runId, caller)
       const marks = await marksFor(runtime, area, { runId, caseId: run.caseId }, caller, words)
-      return { judged: seesAll ? await shownRuns(runtime, area, rows, [run], caller) : [], marks: marks.filter(({ isMine }) => seesAll || isMine), mayMark: caller.kind === 'person' && run.endedAt !== null && !run.isTest }
+      return { judged: seesAll ? await shownRuns(runtime, area, rows, [run], caller) : [], marks: marks.filter(({ isMine }) => seesAll || isMine), mayMark: caller.kind === 'person' && run.endedAt !== null && !run.isTest, ...(await caseTestsOf(runtime, area, seesAll ? [run] : [], caller))(runId, words) }
     },
   }),
   route({

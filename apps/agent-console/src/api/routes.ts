@@ -2096,6 +2096,7 @@ export interface ApiRoutes {
       today: string
       locked: boolean
       twoPeople: boolean
+      caseTests: "on" | "off" | "no_studio"
       agents: Array<{
         id: string | null
         package: string
@@ -2249,6 +2250,11 @@ export interface ApiRoutes {
           at: string
         }>
         words: "shown" | "hidden" | "others_data"
+        caseTest: {
+          id: string
+          state: "draft" | "asked" | "agreed" | "sent"
+        } | null
+        mayMakeTest: boolean
       }>
       next: string | null
     }
@@ -2319,6 +2325,11 @@ export interface ApiRoutes {
           at: string
         }>
         words: "shown" | "hidden" | "others_data"
+        caseTest: {
+          id: string
+          state: "draft" | "asked" | "agreed" | "sent"
+        } | null
+        mayMakeTest: boolean
       }>
       marks: Array<{
         by: {
@@ -2331,6 +2342,11 @@ export interface ApiRoutes {
         isMine: boolean
       }>
       mayMark: boolean
+      caseTest: {
+        id: string
+        state: "draft" | "asked" | "agreed" | "sent"
+      } | null
+      mayMakeTest: boolean
     }
   }
   /** Says whether a run was good, with one line why. A person has one mark for a run, and a new one takes the place of the old one. The work in a run with a bad mark is always judged, where the area judges it. */
@@ -2355,6 +2371,369 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: null
+  }
+  /** Makes a draft of a test out of a run that is over, with made-up data in the place of people, or finds the one that somebody has made of it. Nothing leaves the Runtime. */
+  'case_tests.make': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: Record<string, never>
+    answer: {
+      id: string
+      revision: number
+    }
+  }
+  /** The tests that were made out of cases of this area, the newest first, 50 at a time: who made each one, who agreed to it, and whether Studio has it. */
+  'case_tests.list': {
+    params: {
+      area: string
+    }
+    query: {
+      state?: "draft" | "asked" | "agreed" | "sent"
+      before?: string
+    }
+    body: undefined
+    answer: {
+      caseTests: "on" | "off" | "no_studio"
+      tests: Array<{
+        id: string
+        run: string
+        caseKey: string
+        subject: string | null
+        package: string
+        packageTitle: string | null
+        version: string
+        state: "draft" | "asked" | "agreed" | "sent"
+        made: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        }
+        asked: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+        returned: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+        agreed: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+        waits: string | null
+        sentAt: string | null
+      }>
+      next: string | null
+      counts: {
+        draft: number
+        asked: number
+        agreed: number
+        sent: number
+      }
+    }
+  }
+  /** One test out of a case, with each made-up value marked, what a person said would have been right, and what the caller may do with it. */
+  'case_tests.get': {
+    params: {
+      area: string
+      test: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      run: string
+      caseKey: string
+      subject: string | null
+      package: string
+      packageTitle: string | null
+      version: string
+      state: "draft" | "asked" | "agreed" | "sent"
+      made: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      }
+      asked: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      returned: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      agreed: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      waits: string | null
+      sentAt: string | null
+      revision: number
+      may: Array<"change" | "agree" | "return" | "withdraw">
+      words: "shown" | "hidden" | "others_data"
+      open: {
+        shown: {
+          workflow: {
+            id: string
+            title: string
+          }
+          at: string
+          input: Array<{
+            name: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+            value: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+            plain?: string | number | boolean
+          }>
+          files: Array<{
+            name: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+            text: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }> | null
+          }>
+          recorded: Array<{
+            kind: "read" | "action" | "function"
+            id: string
+            title: string
+            after: string | null
+            asked: Array<{
+              name: Array<{
+                text: string
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              }>
+              value: Array<{
+                text: string
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              }>
+              plain?: string | number | boolean
+            }>
+            gave: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }> | null
+            refused: string | null
+          }>
+          documents: Array<{
+            connection: string
+            title: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+            text: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+          }>
+          memory: Array<{
+            agent: string
+            title: string
+            about: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }> | null
+            text: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+          }>
+          kept: Array<{
+            name: string
+            when: "before" | "after"
+            value: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+          }>
+          answers: Array<{
+            step: string
+            title: string
+            by: string | null
+            answer: "yes" | "no" | "none" | null
+            after: string | null
+            value: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }> | null
+            reason: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }> | null
+          }>
+          end: {
+            result: string | null
+            state: string
+            actions: Array<{
+              action: string
+              title: string
+              times: number
+              fields: Array<{
+                name: Array<{
+                  text: string
+                  kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                }>
+                value: Array<{
+                  text: string
+                  kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                }>
+                plain?: string | number | boolean
+              }>
+            }>
+          }
+          replaced: Array<{
+            kind: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            count: number
+          }>
+          could: {
+            results: Array<string>
+            actions: Array<{
+              id: string
+              title: string
+            }>
+          }
+        }
+        notes: Array<"waited_for_event" | "no_known_end" | "file_without_text" | "long_file">
+        judges: Array<{
+          judge: string
+          title: string
+        }>
+        right: {
+          asItWas: boolean
+          text: string
+          result: string | null
+          actions: Array<{
+            action: string
+            times: number
+            at: number | null
+            with: Record<string, unknown>
+          }>
+          unasked: Array<number>
+          judge: string | null
+        } | null
+        why: string | null
+        asks: Array<{
+          check: string
+          reason: string | null
+        }>
+        file: string | null
+      } | null
+    }
+  }
+  /** Deletes a test that Studio does not have yet. The case stays as it is. */
+  'case_tests.withdraw': {
+    params: {
+      area: string
+      test: string
+    }
+    query: {
+      revision: number
+    }
+    body: undefined
+    answer: null
+  }
+  /** Replaces something that a person has found in a draft by made-up data, in every place where it stands. */
+  'case_tests.replace': {
+    params: {
+      area: string
+      test: string
+    }
+    query: undefined
+    body: {
+      revision: number
+      text: string
+    }
+    answer: {
+      revision: number
+    }
+  }
+  /** Says what would have been right, and asks for the second look. With `left`, nothing was done: these texts still have the form of data of a person, and somebody has to replace them first. */
+  'case_tests.ask': {
+    params: {
+      area: string
+      test: string
+    }
+    query: undefined
+    body: {
+      revision: number
+      right: {
+        asItWas?: boolean
+        text?: string
+        result?: string
+        actions?: Array<{
+          action: string
+          times: number
+          at?: number
+          with?: Record<string, unknown>
+        }>
+        unasked?: Array<number>
+        judge?: string
+      }
+    }
+    answer: {
+      revision: number
+      left: Array<string>
+    }
+  }
+  /** Does not agree, and says why: it is a draft again. Whoever asked for the second look takes it back with it, and needs no reason. */
+  'case_tests.return': {
+    params: {
+      area: string
+      test: string
+    }
+    query: undefined
+    body: {
+      revision: number
+      why?: string
+    }
+    answer: {
+      revision: number
+    }
+  }
+  /** The second yes, from somebody else than the one who asked. Now it goes to Studio, and the record keeps who gave it out and every word of it. */
+  'case_tests.agree': {
+    params: {
+      area: string
+      test: string
+    }
+    query: undefined
+    body: {
+      revision: number
+    }
+    answer: {
+      revision: number
+    }
   }
   /** The installed releases, the newest first, with the number of their open runs, and the space that all of them take. */
   'releases.list': {
@@ -10820,6 +11199,14 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'quality.run': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/quality', roles: ['*'] },
   'quality.mark': { method: 'PUT', path: '/api/v1/areas/{area}/runs/{run}/mark', roles: ['*'] },
   'quality.unmark': { method: 'DELETE', path: '/api/v1/areas/{area}/runs/{run}/mark', roles: ['*'] },
+  'case_tests.make': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/case-test', roles: ['operator'] },
+  'case_tests.list': { method: 'GET', path: '/api/v1/areas/{area}/case-tests', roles: ['operator', 'auditor'] },
+  'case_tests.get': { method: 'GET', path: '/api/v1/areas/{area}/case-tests/{test}', roles: ['operator', 'auditor'] },
+  'case_tests.withdraw': { method: 'DELETE', path: '/api/v1/areas/{area}/case-tests/{test}', roles: ['operator'] },
+  'case_tests.replace': { method: 'POST', path: '/api/v1/areas/{area}/case-tests/{test}/replace', roles: ['operator'] },
+  'case_tests.ask': { method: 'POST', path: '/api/v1/areas/{area}/case-tests/{test}/ask', roles: ['operator'] },
+  'case_tests.return': { method: 'POST', path: '/api/v1/areas/{area}/case-tests/{test}/return', roles: ['operator'] },
+  'case_tests.agree': { method: 'POST', path: '/api/v1/areas/{area}/case-tests/{test}/agree', roles: ['operator'] },
   'releases.list': { method: 'GET', path: '/api/v1/areas/{area}/releases', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'releases.install': { method: 'POST', path: '/api/v1/areas/{area}/releases', roles: ['operator'], file: 'application/gzip' },
   'releases.get': { method: 'GET', path: '/api/v1/areas/{area}/releases/{release}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },

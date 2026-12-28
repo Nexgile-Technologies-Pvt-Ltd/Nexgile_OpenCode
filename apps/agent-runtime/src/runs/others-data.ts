@@ -48,6 +48,13 @@ export async function othersDataOf(runtime: Runtime, area: string, runId: string
   return { ...others, isThere: true, isTalk, isIn: (event, number) => isOfTalk(event, reads) || others.isIn(event, number) }
 }
 
+export const WORDS = ['shown', 'hidden', 'others_data'] as const
+/** Whether a caller may read what stands in this run. `hidden`: their role does not show the values of a case. `others_data`: something of it was read with the access of somebody else, or said in their conversation. */
+export async function wordsFor(runtime: Runtime, area: string, runId: string, caller: Caller): Promise<(typeof WORDS)[number]> {
+  if (!maySeeValues(caller, area)) return 'hidden'
+  return (await othersDataOf(runtime, area, runId, readerOf(caller, area))).isThere ? 'others_data' : 'shown'
+}
+
 /** Whose message the run answers, or the one that has started it. Null: it belongs to no conversation. */
 export async function talkerOf({ store }: Pick<Runtime, 'store'>, area: string, runId: string): Promise<string | null> {
   return (await store.inArea(area, (tx) => findConversationOfRun(tx, runId), 'runs.talk'))?.personId ?? null
@@ -87,6 +94,8 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'sources.compared':
     case 'run.started':
     case 'run.finished':
+    // with made-up data in the place of people, and still what they talked about
+    case 'case.given_out':
       return true
     // how many words, and none of them
     case 'file.read':
@@ -105,6 +114,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'conversation.heard':
     case 'run.stopped':
     case 'run.continued':
+    case 'case.kept_back':
       return false
     // whoever adds a kind of event decides here whether it says something of what was said
     default:
@@ -173,6 +183,8 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         // the documents that the person may read, and what they say
         case 'sources.compared':
         case 'run.finished':
+        // a test holds what the systems answered
+        case 'case.given_out':
           return true
         case 'run.started':
         case 'file.given':

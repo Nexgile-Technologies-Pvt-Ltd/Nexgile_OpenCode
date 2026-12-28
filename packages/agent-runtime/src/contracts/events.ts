@@ -51,6 +51,8 @@ export type RunEvent =
   | OutsideEnded
   | ContentChecked
   | ConversationHeard
+  | CaseGivenOut
+  | CaseKeptBack
   | RunStopped
   | RunContinued
   | RunFinished
@@ -707,6 +709,34 @@ interface ConversationHeard {
   noSummary: string | null
 }
 
+/**
+ * Two people have made a test of this case with made-up data in it, and it goes to Studio (QUA-3). Written when the second one says yes, so nothing
+ * leaves that does not stand here. The actor is the one who said yes.
+ */
+interface CaseGivenOut {
+  type: 'case.given_out'
+  v: 1
+  /** The number of the test. */
+  test: string
+  askedBy: string
+  agreedBy: string
+  /** How many values made-up ones took the place of, by their kind: `name`, `id`. */
+  replaced: Array<{ kind: string; count: number }>
+  /** SHA-256 of `file`. */
+  digest: string
+  /** All that goes there, word for word. */
+  file: string
+}
+
+/** The actor took it back before Studio had said that it is there. */
+interface CaseKeptBack {
+  type: 'case.kept_back'
+  v: 1
+  test: string
+  /** It was on its way already, so it can be in Studio all the same. */
+  mayHaveLeft: boolean
+}
+
 /** A person stopped it. `pause` keeps the run, `end` cancels it. */
 interface RunStopped {
   type: 'run.stopped'
@@ -782,6 +812,8 @@ export const RUN_EVENTS = {
   'outside.ended': [1],
   'content.checked': [1],
   'conversation.heard': [1],
+  'case.given_out': [1],
+  'case.kept_back': [1],
   'run.stopped': [1],
   'run.continued': [1],
   'run.finished': [1, 2],

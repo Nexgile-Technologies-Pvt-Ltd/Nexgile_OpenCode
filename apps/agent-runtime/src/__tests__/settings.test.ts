@@ -273,6 +273,12 @@ describe('what happens with personal data in texts', () => {
     expect(sales!.content).toEqual(DEFAULT_CONTENT_POLICY)
   })
 
+  test('tests out of real cases go to Studio, until an area says no: then no page allows it either', () => {
+    const area = (yaml: string) => but('areas:\n  finance:\n', `areas:\n  finance:\n    testsFromCases: ${yaml}\n`)
+    expect([SOUND, area('false'), area('true'), area('null')].map((yaml) => read(yaml).areas.map(({ testsFromCases }) => testsFromCases))).toEqual([[true, true], [false, true], [true, true], [true, true]])
+    for (const wrong of ['off', '"no"', '0', '[]']) expect(problems(area(wrong))).toMatchObject([{ field: 'areas.finance.testsFromCases' }])
+  })
+
   test('an area writes words, patterns and topics of its own', () => {
     const own = "{ own: [{ name: Code names, words: [Project Falcon], then: refuse, places: { to_model: hide } }, { name: Customer number, pattern: 'K-[0-9]{6}' }] }"
     const { places } = DEFAULT_CONTENT_POLICY

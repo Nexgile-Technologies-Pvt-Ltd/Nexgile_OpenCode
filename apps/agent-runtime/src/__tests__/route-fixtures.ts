@@ -13,6 +13,7 @@ import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
 import { inviteOutside, openedBy } from './asked-outside.ts'
+import { caseOut, refundThatWas } from './cases-out.ts'
 import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
 import { fileOfRun, handedIn, photoOfRun } from './handed-in.ts'
@@ -85,6 +86,10 @@ const WHY = 'The ERP books it.'
 const ofHook = (deed: string, body: (hook: WebhookRow) => object) => async (program: Program) => {
   const hook = await hookIn(program)
   return { path: `/api/v1/areas/finance/webhooks/${hook.id}${deed}`, body: body(hook) }
+}
+const ofCase = (state: 'draft' | 'asked', deed: string, more: object = {}) => async (program: Program) => {
+  const { path, revision } = await caseOut(program, state)
+  return { path: `${path}${deed}`, body: { revision, ...more } }
 }
 const lastDay = ({ runtime }: Program) => new Date(runtime.clock.now().getTime() + 30 * 86_400_000).toISOString().slice(0, 10)
 const EVERY_ROLE: readonly Role[] = ['builder', 'approver', 'operator', 'auditor', 'administrator']
@@ -342,6 +347,26 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'quality.runs': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality/runs?low=true') },
   'quality.choices': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality/choices') },
   'quality.run': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/quality` }) },
+  'case_tests.make': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await refundThatWas(program)}/case-test`, body: {} }) },
+  'case_tests.list': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/case-tests') },
+  'case_tests.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: (await caseOut(program, 'asked')).path }) },
+  'case_tests.replace': {
+    who: ['operator'], keys: false, status: 200,
+    async request(program) {
+      const { path, revision } = await caseOut(program, 'draft', await refundThatWas(program, { input: { invoiceId: 'INV-1', reason: 'The gate to the yard is broken' } }))
+      return { path: `${path}/replace`, body: { revision, text: 'gate to the yard' } }
+    },
+  },
+  'case_tests.ask': { who: ['operator'], keys: false, status: 200, request: ofCase('draft', '/ask', { right: { asItWas: true } }) },
+  'case_tests.return': { who: ['operator'], keys: false, status: 200, request: ofCase('asked', '/return', { why: 'The amount is missing.' }) },
+  'case_tests.agree': { who: ['operator'], keys: false, status: 200, request: ofCase('asked', '/agree') },
+  'case_tests.withdraw': {
+    who: ['operator'], keys: false, status: 204,
+    async request(program) {
+      const { path, revision } = await caseOut(program)
+      return { path: `${path}?revision=${revision}` }
+    },
+  },
   'quality.mark': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/mark`, body: { good: false, why: 'Not polite' } }) },
   'quality.unmark': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/mark` }) },
   'budgets.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/budgets') },

@@ -2,6 +2,7 @@
  * The connection with Nexgile Studio in the program (STU-12, docs/agents/connect-studio.md). It has no `check`: agents run without Studio,
  * so it has no say in whether the program is ready.
  */
+import type { CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
@@ -42,7 +43,7 @@ export async function createStudioRules({ settings, store, clock, log }: { setti
 }
 
 /** Null: the settings name no Studio, and the program calls none. */
-export function createStudio({ settings, areaSettings, store, network, releases, runners, code, contentRules, clock, log, health }: { settings: Settings; contentRules: StudioLinkOptions['contentRules'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; code: Pick<CodeDesk, 'whyOff'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
+export function createStudio({ settings, areaSettings, store, network, releases, runners, code, contentRules, caseTests, clock, log, health }: { settings: Settings; contentRules: StudioLinkOptions['contentRules'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; code: Pick<CodeDesk, 'whyOff'>; caseTests: Pick<CaseTestDesk, 'sendAll'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
   if (!settings.studio) return null
   return new StudioLink({
     store, clock, health, runners, contentRules, keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, files: hasFeature(settings, area.id, 'files'), databases: testDatabases(area), get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
@@ -54,7 +55,8 @@ export function createStudio({ settings, areaSettings, store, network, releases,
     async onTakenBack(digests) {
       for (const { id: area } of settings.areas) for (const release of await releases.takeBack(area, digests)) log.warn('release_taken_back', { area, release: release.id, package: release.package, version: release.version })
     },
-    say: ({ event, ...fields }) => log[['studio_away', 'studio_refused', 'studio_clock_wrong', 'studio_numbers_left_out', 'studio_content_rules_not_taken'].includes(event) ? 'warn' : 'info'](event, fields),
+    sendCases: (post) => caseTests.sendAll(post),
+    say: ({ event, ...fields }) => log[['studio_away', 'studio_case_waits', 'studio_refused', 'studio_clock_wrong', 'studio_numbers_left_out', 'studio_content_rules_not_taken'].includes(event) ? 'warn' : 'info'](event, fields),
     onError: (err) => log.error('studio_failed', errorWords(err)),
   })
 }

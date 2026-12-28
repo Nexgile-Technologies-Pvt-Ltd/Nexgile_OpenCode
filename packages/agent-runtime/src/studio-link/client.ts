@@ -4,8 +4,8 @@
  */
 import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
 import {
-  STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, studioLinkSignedText, StudioLinkNews, StudioLinkPaired, StudioLinkTold,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkDay, type StudioLinkPair, type TryProgress,
+  STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, StudioLinkCaseTaken, studioLinkSignedText, StudioLinkNews, StudioLinkPaired, StudioLinkTold,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkPair, type TryProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { RULES_FILE_MOST_BYTES } from '@nexgile/agent-spec/content-rules'
 import type { Clock } from '../contracts/index.ts'
@@ -175,6 +175,14 @@ export class StudioClient {
     const bytes = await this.signed('POST', '/agents', { body: JSON.stringify(agents), ...(signal && { signal }) })
     const told = StudioLinkTold.safeParse(json(bytes))
     return told.data?.leftOut ?? 0
+  }
+
+  /** Gives a test out of a real case. Null: Studio has it, also when it had it before. An older Studio knows no such message: `not_found`. */
+  async giveCase(one: StudioLinkCase, signal?: AbortSignal): Promise<string | null> {
+    const taken = StudioLinkCaseTaken.safeParse(json(await this.signed('POST', '/cases', { body: JSON.stringify(one), ...(signal && { signal }) })))
+    // a page of a proxy that says 200 has not taken it
+    if (!taken.success) throw new StudioAway('not_studio')
+    return taken.data.problem
   }
 
   /** The file of a release that stands in Studio's list. The caller checks its bytes and its signature. */

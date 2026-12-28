@@ -307,6 +307,49 @@ exports[`every event has a sentence in every language en 1`] = `
     With: text Ada Example wants letters on paper."
 ,
   
+"case.given_out: Olivia Owner agreed to a test out of this case that Mia Member has made. It goes to Studio with made-up data in the place of people.
+    (plain)
+    What goes to Studio: title: Ada Example has asked twice"
+,
+  
+"case.given_out: Olivia Owner agreed to a test out of this case that Mia Member has made. It goes to Studio with made-up data in the place of people.
+    (plain)
+    Replaced by made-up data: 1 word of the area’s own rules
+    What goes to Studio: title: Ada Example has asked twice"
+,
+  
+"case.given_out: Olivia Owner agreed to a test out of this case that Mia Member has made. It goes to Studio with made-up data in the place of people.
+    (plain)
+    Replaced by made-up data: 1 number of a customer, an order or a letter
+    What goes to Studio: title: Ada Example has asked twice"
+,
+  
+"case.given_out: Olivia Owner agreed to a test out of this case that Mia Member has made. It goes to Studio with made-up data in the place of people.
+    (plain)
+    Replaced by made-up data: 1 date
+    What goes to Studio: title: Ada Example has asked twice"
+,
+  
+"case.given_out: Olivia Owner agreed to a test out of this case that Mia Member has made. It goes to Studio with made-up data in the place of people.
+    (plain)
+    Replaced by made-up data: 1 text by hand
+    What goes to Studio: title: Ada Example has asked twice"
+,
+  
+"case.given_out: Olivia Owner agreed to a test out of this case that Mia Member has made. It goes to Studio with made-up data in the place of people.
+    (plain)
+    Replaced by made-up data: 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, 6 passwords or keys, 7 names, 8 postal addresses, 9 dates of birth, 10 user names, 11 tax numbers, 12 identity card numbers, 13 health insurance numbers, 14 passport numbers, 15 driving licences, 16 num…
+    What goes to Studio: title: Ada Example has asked twice"
+,
+  
+"case.kept_back: Olivia Owner took the test out of this case back. It was on its way already, so it can be in Studio all the same.
+    (plain)"
+,
+  
+"case.kept_back: Olivia Owner took the test out of this case back. It has not left the Runtime.
+    (plain)"
+,
+  
 "code.asked: The program of the step “add-up” is to run in a sealed box.
     (waiting)
     Program: print("Ada Example")"
@@ -1410,6 +1453,49 @@ exports[`every event has a sentence in every language de 1`] = `
 "memory.used: „Letter reader“ wollte etwas für spätere Fälle behalten, und nichts wurde behalten: jemand hatte den Eintrag 3.1 inzwischen geändert.
     (plain)
     Mit: text Ada Example wants letters on paper."
+,
+  
+"case.given_out: Olivia Owner hat einem Test aus diesem Fall zugestimmt, den Mia Member gemacht hat. Er geht an Studio, mit erfundenen Daten an der Stelle von Personen.
+    (plain)
+    Was an Studio geht: title: Ada Example has asked twice"
+,
+  
+"case.given_out: Olivia Owner hat einem Test aus diesem Fall zugestimmt, den Mia Member gemacht hat. Er geht an Studio, mit erfundenen Daten an der Stelle von Personen.
+    (plain)
+    Durch erfundene Daten ersetzt: 1 Wort aus eigenen Regeln des Bereichs
+    Was an Studio geht: title: Ada Example has asked twice"
+,
+  
+"case.given_out: Olivia Owner hat einem Test aus diesem Fall zugestimmt, den Mia Member gemacht hat. Er geht an Studio, mit erfundenen Daten an der Stelle von Personen.
+    (plain)
+    Durch erfundene Daten ersetzt: 1 Nummer eines Kunden, eines Auftrags oder eines Briefs
+    Was an Studio geht: title: Ada Example has asked twice"
+,
+  
+"case.given_out: Olivia Owner hat einem Test aus diesem Fall zugestimmt, den Mia Member gemacht hat. Er geht an Studio, mit erfundenen Daten an der Stelle von Personen.
+    (plain)
+    Durch erfundene Daten ersetzt: 1 Datum
+    Was an Studio geht: title: Ada Example has asked twice"
+,
+  
+"case.given_out: Olivia Owner hat einem Test aus diesem Fall zugestimmt, den Mia Member gemacht hat. Er geht an Studio, mit erfundenen Daten an der Stelle von Personen.
+    (plain)
+    Durch erfundene Daten ersetzt: 1 Text von Hand
+    Was an Studio geht: title: Ada Example has asked twice"
+,
+  
+"case.given_out: Olivia Owner hat einem Test aus diesem Fall zugestimmt, den Mia Member gemacht hat. Er geht an Studio, mit erfundenen Daten an der Stelle von Personen.
+    (plain)
+    Durch erfundene Daten ersetzt: 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerschei…
+    Was an Studio geht: title: Ada Example has asked twice"
+,
+  
+"case.kept_back: Olivia Owner hat den Test aus diesem Fall zurückgenommen. Er war schon unterwegs und kann deshalb trotzdem in Studio sein.
+    (plain)"
+,
+  
+"case.kept_back: Olivia Owner hat den Test aus diesem Fall zurückgenommen. Er hat die Runtime nicht verlassen.
+    (plain)"
 ,
   
 "code.asked: Das Programm des Schritts „add-up“ soll in einer abgeschlossenen Box laufen.

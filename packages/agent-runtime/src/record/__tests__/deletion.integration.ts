@@ -4,6 +4,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RunScope } from '../../contracts/index.ts'
+import { type Body, closeBody } from '../../case-tests/body.ts'
 import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
 import {
@@ -155,6 +156,19 @@ async function judged({ areaId, runId, caseId }: RunScope, reason: string, why: 
   expect(await markRun({ store, keys: w.keys, clock: w.clock }, areaId, { runId, personId: 'sam', mark: { isGood: false, why } })).toBe(true)
 }
 
+/** A test out of the case (QUA-3), with what stands behind a made-up name, and a key that a person took out. */
+async function caseTest({ areaId, runId, caseId, releaseDigest }: RunScope, state: 'sent' | 'draft', { real, why = null }: { real: string; why?: string | null }): Promise<string> {
+  const { store } = w.t
+  await w.sql`insert into people (id, issuer, subject, email, name, created_at) values ('mia', 'https://id.example.com', 's-2', 'mia@example.com', 'Mia', now()) on conflict do nothing`
+  const id = crypto.randomUUID()
+  const pieces = [{ real, made: 'Nadia Example', kind: 'person', id: 0 }, { real: 'sk-made-up', made: 'xx-made-up', kind: 'secret', id: 1 }, { real: '2026-11-03', made: '2026-12-08', kind: 'date', id: 2 }]
+  const body = { made: { shape: {}, data: { note: 'as it was' }, state: { pieces } }, notes: [], judges: [], right: null, why, asks: [], file: null } as unknown as Body
+  const bytes = await closeBody(store, { areaId, runId }, id, (await store.inArea(areaId, (tx) => readCaseKey(w.keys, tx, { areaId, caseId })))!, body)
+  const [by, at] = state === 'sent' ? ['sam', w.clock.now()] : [null, null]
+  await w.sql`insert into case_tests (area_id, id, run_id, package, version, release_digest, state, body, made_by, made_at, changed_at, asked_by, asked_at, agreed_by, agreed_at, sent_at) values (${areaId}, ${id}, ${runId}, 'refunds', '1.0.0', ${releaseDigest}, ${state}, ${bytes}, 'sam', ${w.clock.now()}, now(), ${by}, ${at}, ${by && 'mia'}, ${at}, ${at})`
+  return id
+}
+
 /** A run that is over, with something in every table that holds what a run did. */
 async function fullRun(): Promise<RunScope> {
   const { store } = w.t
@@ -223,6 +237,9 @@ async function fullRun(): Promise<RunScope> {
   await talk(scope, 1, `${ADA} asks`, `${ADA} was told`)
   await end(scope)
   await judged(scope, `It does not greet ${ADA}`, `${ADA} called again`)
+  // a test out of it is in Studio, and somebody makes another one
+  await caseTest(scope, 'sent', { real: ADA })
+  await caseTest(scope, 'draft', { real: ADA })
   return scope
 }
 
@@ -274,6 +291,7 @@ const TABLES: Record<string, string> = {
   quality_runs: 'x.run_id = $run',
   quality_scores: 'x.run_id = $run',
   run_marks: 'x.run_id = $run',
+  case_tests: 'x.run_id = $run',
   source_answers: 'x.run_id = $run',
   try_worlds: 'x.case_id = $case',
   limit_reservations: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
@@ -295,6 +313,15 @@ async function filesWith(text: string, folder = w.t.folder): Promise<string[]> {
 /** Columns that no person's data is in, and why. A new column of a table above is either emptied or gets a line here. */
 const NOT_PERSONAL: Record<string, string> = {
   'source_answers.package': 'of the package',
+  'case_tests.package': 'of the package',
+  'case_tests.version': 'of the package',
+  'case_tests.release_digest': 'of the package',
+  'case_tests.state': 'a word of ours',
+  'case_tests.problem': 'a word of ours, or of Studio',
+  'case_tests.made_by': 'who did something',
+  'case_tests.asked_by': 'who did something',
+  'case_tests.returned_by': 'who did something',
+  'case_tests.agreed_by': 'who did something',
   'source_answers.agent': 'of the package',
   'source_answers.field': 'of the package',
   'source_answers.first_source': 'the number of a page or of a rule',
@@ -424,6 +451,8 @@ describe('the personal data of a case', () => {
     expect([...(await w.sql`select value from kept_values where name = 'last'`)] as unknown[]).toEqual([{ value: ADA }])
     expect(rows.run_tags).toEqual([])
     expect([rows.quality_runs, rows.quality_scores, rows.run_marks]).toEqual([[], [], []])
+    // that a test was given out, by whom and when, is still there, and not what was in it
+    expect(rows.case_tests!.map((row) => JSON.parse(row))).toEqual([expect.objectContaining({ state: 'sent', body: null, asked_by: 'sam', agreed_by: 'mia' })])
     expect([rows.conversations, rows.conversation_turns, rows.conversation_summaries]).toEqual([[], [], []])
     const files = await filesWith('Ada')
     expect(files.filter((file) => file.includes(scope.runId))).toEqual([])
@@ -462,7 +491,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'read_pages', 'worker_calls', 'agent_memory_entries', 'kept_changes', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'conversation_summaries'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'read_pages', 'worker_calls', 'agent_memory_entries', 'kept_changes', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'conversation_summaries', 'case_tests'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>
@@ -538,11 +567,24 @@ describe('the personal data of a case', () => {
       { kind: 'opinion', areaId: 'finance', runId: run.runId, by: 'person', personId: 'sam', isGood: false, text: 'Ed Lamont called again', at: w.clock.now().toISOString() },
     ] as never)
 
+    // and what somebody has taken out of it for a test: a name can stand there alone, because a person typed it
+    const test = await caseTest(run, 'draft', { real: 'Fay Lamont', why: 'Gil Lamont is still in it' })
+    found.length = 0
+    await look('Fay Lamont')
+    await look('Gil Lamont')
+    expect(found.map(({ caseId, places }) => [caseId, places])).toEqual([[run.caseId, [{ ...row, what: 'test', name: test }]], [run.caseId, [{ ...row, what: 'test', name: test }]]])
+    lines.length = 0
+    await exportCase(options, run, (line) => void lines.push(line))
+    expect(lines.map((line) => JSON.parse(line) as { kind: string }).filter(({ kind }) => kind === 'case-test')).toEqual([
+      { kind: 'case-test', areaId: 'finance', runId: run.runId, test, state: 'draft', by: 'sam', at: w.clock.now().toISOString(), replaced: ['Fay Lamont'], why: 'Gil Lamont is still in it' },
+    ] as never)
+    expect(lines.join('')).not.toContain('sk-made-up')
+
     // whoever has no keys, or may not read everything, gets none of it
     for (const more of [{}, { keys: w.keys, leftOut: () => Promise.resolve(() => false) }]) {
       const others: string[] = []
       await exportRecords({ store: w.t.store, ...more }, { areaId: 'finance' }, (line) => void others.push(line))
-      expect(others.filter((line) => /"kind":"(message|summary|opinion)"|Lamont/.test(line))).toEqual([])
+      expect(others.filter((line) => /"kind":"(message|summary|opinion|case-test)"|Lamont/.test(line))).toEqual([])
     }
   })
 

@@ -4,7 +4,7 @@
  */
 import type { Json, JsonObject } from '../contracts/json.ts'
 import { toArea, type AreaRow } from './areas.ts'
-import { all, one, partOf, sqlOf, type AdminTx } from './internal.ts'
+import { all, one, pageSize, partOf, sqlOf, type AdminTx } from './internal.ts'
 import type { ReceiverName } from './events.ts'
 import type { RulesChangeOfStore, RulesChoiceRow, RulesRow, RulesVersionRow } from './organization-rules.ts'
 import type { KeyRole } from './people.ts'
@@ -885,4 +885,9 @@ export async function addOrganizationRules(tx: AdminTx, row: RulesRow): Promise<
 export async function listRulesForRecord(tx: AdminTx, after: number): Promise<Array<Omit<RulesRow, 'file' | 'keyId' | 'seal'>>> {
   const rows = all(await sqlOf(tx)<Omit<RawRules, 'file' | 'keyId' | 'seal'>>`select change, kind, number, organization, digest, takes, by_id as by, reason, at from organization_rules where change > ${after} order by change`)
   return rows.map((row) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null)) as Omit<RulesRow, 'file' | 'keyId' | 'seal'>)
+}
+
+/** Those that two people have agreed to and Studio does not have, in all areas. The one that waits longest comes first. */
+export async function listCaseTestsForStudio(tx: AdminTx, at: Date, limit?: number): Promise<Array<{ areaId: string; id: string }>> {
+  return all(await sqlOf(tx)<{ areaId: string; id: string }>`select area_id as "areaId", id::text as id from case_tests where state = 'agreed' and next_at <= ${at} order by next_at, id limit ${pageSize(limit)}`)
 }

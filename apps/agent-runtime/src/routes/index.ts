@@ -34,6 +34,7 @@ import { outsideRoutes } from './outside.ts'
 import { pageRoutes } from './pages.ts'
 import { peopleRoutes } from './people.ts'
 import { programRoutes } from './programs.ts'
+import { caseTestRoutes } from './case-tests.ts'
 import { qualityRoutes } from './quality.ts'
 import { recoveryRoutes } from './recovery.ts'
 import { releaseRoutes } from './releases.ts'
@@ -69,6 +70,7 @@ export const ROUTES: readonly Route[] = [
   ...agentRoutes,
   ...budgetRoutes,
   ...qualityRoutes,
+  ...caseTestRoutes,
   ...releaseRoutes,
   ...runTroubleRoutes,
   ...troubleRoutes,
