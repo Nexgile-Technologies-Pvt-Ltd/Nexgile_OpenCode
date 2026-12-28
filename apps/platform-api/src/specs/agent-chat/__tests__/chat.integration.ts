@@ -1313,7 +1313,7 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     expect(made).toMatchObject({ flow: 'design-first', by: P.editor.userId, kind: 'design' })
     // GRN-1.2: it starts with its title only, so the accepted sections are not beside the starter's placeholders
     expect(made!.markdown).toBe(`# Design Document: ${title}\n`)
-    const rows = (await w.t.admin`select author_user_id as author, source, source_ref as ref, status, document_id as doc, after_text as text from spec_suggestions where id = any(${`{${applied.suggestionIds!.join(',')}}`}::uuid[]) order by created_at`) as Array<Record<string, unknown>>
+    const rows = (await w.t.admin`select author_user_id as author, source, source_ref as ref, status, document_id as doc, after_text as text from spec_suggestions where id = any(${`{${applied.suggestionIds!.join(',')}}`}::uuid[]) order by array_position(${`{${applied.suggestionIds!.join(',')}}`}::uuid[], id)`) as Array<Record<string, unknown>>
     expect(rows.map((r) => [r.author, r.source, r.ref, r.status, r.doc])).toEqual(Array(2).fill([P.editor.userId, 'agent', { agentChatId: chatId, agentChatMessageId: messageId }, 'pending', applied.created!.id]))
     expect(String(rows[1]!.text)).toContain('## Not a section')
     // the audit row names what was made

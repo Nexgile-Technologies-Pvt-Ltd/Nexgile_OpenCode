@@ -152,14 +152,15 @@ export async function takeNext(tx: OrgTx, c: WorkItemsContext, actor: WorkItemAc
     // locked, and then looked at once more: a person may have changed it since it was read
     const row = await readItem(tx, next.item.id, { forUpdate: true })
     const isFree = row && (row.status === 'backlog' || row.status === 'ready') && (row.assigneeId === null || row.assigneeId === asked.me)
-    if (isFree) return { next, taken: await take(tx, c, actor, asked.me, row) }
+    if (isFree) return { next, taken: await take(tx, c, actor, row) }
     if (turn >= TRIES) throw new ApiError('version_conflict', 'The work items change at this moment. Ask for the next one again.')
   }
 }
 
-async function take(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, me: string, row: WorkItemRow): Promise<WorkItemRow> {
+async function take(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, row: WorkItemRow): Promise<WorkItemRow> {
   try {
-    return await updateWorkItem(tx, c, actor, row.id, { status: 'in_progress', version: row.version, ...(row.assigneeId === null ? { assigneeId: me } : {}) })
+    // an item that is nobody's is this person's from then on (`claims.ts`)
+    return await updateWorkItem(tx, c, actor, row.id, { status: 'in_progress', version: row.version })
   } catch (err) {
     // JSY-2: its ticket says who has it and how far it is, so it is taken there. No other item is given instead of it.
     if (err instanceof ApiError && err.code === 'set_in_tracker') throw new ApiError('set_in_tracker', `${keyOf(row)} is the next one, and nothing was changed. ${err.message}`, { details: err.details })

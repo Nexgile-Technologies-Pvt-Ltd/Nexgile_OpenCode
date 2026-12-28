@@ -6,11 +6,12 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import type { OrgTx } from '@nexgile/db'
 import { WorkItemNextAnswer, type CreateWorkItemBody, type OAuthScope } from '@nexgile/platform-client'
 import type { SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
-import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { createProject, createSpec, DEFAULT_SPECS_LIMITS, deleteSpec, putMember, type SpecsContext } from '../../store.ts'
 import { takeNext } from '../next.ts'
 import { updateWorkItem } from '../service.ts'
 
@@ -165,7 +166,7 @@ describe('the next one', () => {
     expect((await start(P.mia, p)).item?.key).toBe(free.key)
   })
 
-  test('a sub-item goes before its item, and is of its phase; what a spec or a line says of the end counts', async () => {
+  test('a sub-item goes before its item, and is of its phase; a line that says when it is done counts', async () => {
     const p = await shop()
     const now = await phase(p, 'Saved baskets', -1, 1)
     const parent = await item(p, 'The basket', { phaseId: now })
@@ -177,6 +178,25 @@ describe('the next one', () => {
     await change(silent.id, { status: 'canceled' })
     await change(sub.id, { status: 'done' })
     expect((await route(p)).next.item?.key).toBe(parent.key)
+  })
+
+  test('a criterion of its spec says when an item is done; an item of a deleted spec is nobody’s next one', async () => {
+    const p = await shop()
+    const owner = { userId: P.owner.userId, source: 'person' } as const
+    const asOwner = <T>(work: (tx: OrgTx) => Promise<T>): Promise<T> => w.t.db.withOrg(A, work, { userId: P.owner.userId })
+    const { spec, documents } = await asOwner((tx) => createSpec(tx, sctx, owner, p.id, { name: 'Saved baskets', type: 'feature', description: 'Keep them' }))
+    const requirements = documents.find((d) => d.kind === 'requirements')!
+    const text = '# Requirements Document\n\n### Requirement 1: Keep a basket\n\n#### Acceptance Criteria\n\n1. WHEN a customer signs in THEN THE SYSTEM SHALL show the basket\n'
+    await asOwner((tx) => tx.named('test.requirements')`update spec_documents set markdown = ${text} where id = ${requirements.id}`)
+    const silent = await item(p, 'Of the spec, without a criterion', { specId: spec.id, description: { acceptance: [] } })
+    const said = await item(p, 'Of the spec', { specId: spec.id, requirementIds: ['1.1'], description: { acceptance: [] } })
+    expect((await route(p)).next.item?.key).toBe(said.key)
+    await change(said.id, { status: 'done' })
+    expect((await route(p)).next).toMatchObject({ item: null, way: { key: silent.key, heldBy: 'criteria' } })
+    await change(silent.id, { description: { acceptance: ['It stays for thirty days.'] } })
+    expect((await route(p)).next.item?.key).toBe(silent.key)
+    await asOwner((tx) => deleteSpec(tx, sctx, owner, spec.id))
+    expect((await route(p)).next).toEqual({ item: null, way: null })
   })
 
   test('two phases of today: one answer for the project and one for each; a phase by its name, in any case, or its id', async () => {
@@ -229,6 +249,8 @@ describe('what holds the others up', () => {
     expect((await get(P.editor, p)).why).toEndWith('which is blocked: The bank has to answer')
     await change(one.id, { status: 'in_review' })
     expect(await way()).toMatchObject({ key: one.key, heldBy: 'review' })
+    const said = textOf(await tool(P.editor, 'get_next_work_item', { project: p.key }))
+    expect(said).toMatch(new RegExp(`waits for a review of its pull request\\.\\nhttps?://\\S+/items/${one.key}$`))
     const refused = await start(P.editor, p)
     expect([refused.item, refused.way]).toEqual([null, { key: one.key, title: 'One', url: expect.stringContaining(`/items/${one.key}`), heldBy: 'review' }])
     await change(one.id, { status: 'ready', assigneeId: null, description: { acceptance: [] } })
@@ -257,6 +279,9 @@ describe('what holds the others up', () => {
     expect((await route(p)).next.way).toMatchObject({ heldBy: 'running' })
     await w.t.admin`update work_item_runs set status = 'finished', finished_at = now() where id = ${runs[0]!}`
     expect((await route(p)).next.item?.key).toBe(sub.key)
+    // One run for two items: the second one is busy too
+    await w.t.admin`insert into work_item_run_items (org_id, run_id, item_id, position) values (${A}, ${runs[1]!}, ${sub.id}, 1)`
+    expect((await route(p)).next).toMatchObject({ item: null, way: { heldBy: 'running' } })
   })
 
   test('another project has to answer: its request is named', async () => {
