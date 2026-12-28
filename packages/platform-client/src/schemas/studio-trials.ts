@@ -25,7 +25,7 @@ import { StudioPerson } from './studio-projects.ts'
 import { studioPeople, studioRead } from './studio-rights.ts'
 
 export const STUDIO_TRIAL_LIMITS = {
-  /** Trials of an organisation that were ready once. Another one needs an operator. */
+  /** Trials of an organisation that were ready once. After them comes a Runtime in its own network. */
   perOrganization: 3,
   /** So many days before the end a mail says so. */
   tellDays: 3,
@@ -104,6 +104,8 @@ export const TrialForOperators = z.strictObject({
   id: Id,
   organization: z.string(),
   state: z.enum(STUDIO_TRIAL_STATES),
+  /** Since when it is in this state. */
+  since: Timestamp,
   createdAt: Timestamp,
   endsAt: Timestamp,
   endedAt: Timestamp.nullable(),

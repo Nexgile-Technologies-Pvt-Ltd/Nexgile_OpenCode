@@ -28,7 +28,7 @@ const STREAM_MS = 30_000
 const USED_MS = 30_000
 /** An answer of the machine begins within this time. */
 const ANSWER_MS = 120_000
-const REQUESTS = { limit: 1_200, windowSeconds: 60 }
+export const TRIAL_REQUESTS = { limit: 1_200, windowSeconds: 60 }
 /** One path below ours that a browser may come to beside `enter`: the sign-in of the machine. */
 const SIGN_IN = `${TRIAL_PATHS}/sign-in/authorize`
 
@@ -80,7 +80,7 @@ export class TrialDoor {
 
   private async of(request: Request, url: URL, label: string, meta: DoorMeta): Promise<Response> {
     const { deps } = this.o
-    const { allowed, resetAt } = await deps.rateLimitStore.hit(`trials:${meta.clientIp}`, REQUESTS.limit, REQUESTS.windowSeconds)
+    const { allowed, resetAt } = await deps.rateLimitStore.hit(`trials:${meta.clientIp}`, TRIAL_REQUESTS.limit, TRIAL_REQUESTS.windowSeconds)
     if (!allowed) return this.page(request, 429, { title: 'Too many requests', text: 'Wait a minute, then try again.' }, { 'retry-after': String(Math.max(1, Math.ceil((resetAt - deps.now()) / 1000))) })
     const pass = readCookie(request.headers.get('cookie'), this.cookie)
     if (label === '') return this.noPass(request)
@@ -116,7 +116,8 @@ export class TrialDoor {
       { name: 'studio.trials.enter' },
     )
     if (lasts === null && !(pass !== null && (await this.visitor(label, pass)))) return this.noPass(request)
-    const headers = new Headers({ location: to, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' })
+    // the machine signs the person in without a question, and goes on to the page
+    const headers = new Headers({ location: lasts === null ? to : `/sign-in?${new URLSearchParams({ to })}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' })
     if (lasts !== null) {
       headers.append('set-cookie', this.cookieLine(this.cookie, next, lasts / 1000))
       // it can be somebody else than the last time: their session in the Runtime ends in this browser

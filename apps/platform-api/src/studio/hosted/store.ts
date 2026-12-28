@@ -6,6 +6,7 @@
  * changes holds only while the trial is its own and still in the state that it read. Else `Moved` is thrown, and it reads again.
  */
 import type { Db, OrgTx, Tx } from '@nexgile/db'
+import { textList, uuidList } from '../lists.ts'
 import type { StudioTrialEnd, StudioTrialPart, StudioTrialProblem, StudioTrialState } from '@nexgile/platform-client'
 
 export const TRIAL_TASK = 'studio.trials'
@@ -104,7 +105,7 @@ export async function insertTrial(tx: OrgTx, trial: { id: string; label: string;
 export async function askState(tx: OrgTx, id: string, from: readonly StudioTrialState[], to: 'waking' | 'ending', at: Date, end: { why: StudioTrialEnd; by: string | null } | null = null): Promise<boolean> {
   const rows = await tx.named('studio.trials.ask')`
     update studio_trials set state = ${to}, state_at = ${at}, next_at = ${at}, tries = 0, problem = null, last_used_at = case when ${to} = 'waking' then ${at} else last_used_at end, ended_why = ${end?.why ?? null}, ended_by = ${end?.by ?? null}
-    where org_id = ${tx.orgId} and id = ${id} and state in (select jsonb_array_elements_text(${JSON.stringify(from)}::text::jsonb)) returning 1`
+    where org_id = ${tx.orgId} and id = ${id} and state = any(${textList(tx, from)}) returning 1`
   return rows.length > 0
 }
 
@@ -220,7 +221,7 @@ export async function strangeMachines(db: Db, found: ReadonlyArray<{ machineId: 
   if (found.length === 0) return new Set()
   const known = await db.system(
     TRIAL_TASK,
-    (tx) => tx.named('studio.trials.machines')<{ machineId: string }>`select machine_id::text as "machineId" from studio_trials where machine_id is not null and machine_id::text in (select jsonb_array_elements_text(${JSON.stringify(found.map((one) => one.machineId))}::text::jsonb))`,
+    (tx) => tx.named('studio.trials.machines')<{ machineId: string }>`select machine_id::text as "machineId" from studio_trials where machine_id is not null and machine_id = any(${uuidList(tx, found.map((one) => one.machineId))})`,
     { name: 'studio.trials.machines' },
   )
   const ours = new Set(known.map((one) => one.machineId))

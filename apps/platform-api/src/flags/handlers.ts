@@ -13,6 +13,7 @@ import { joinWaitlist } from '../beta/allowlist.ts'
 import { memberIdOf } from '../authz/authorize.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
+import { TRIALS_FLAG } from '../studio/hosted/routes.ts'
 
 type Routes = typeof ROUTES
 
@@ -21,6 +22,8 @@ export function flagHandlers(deps: AppDeps): {
   'flags.me': HandlerDef<Routes['flags.me']>
   'waitlist.join': HandlerDef<Routes['waitlist.join']>
 } {
+  /** What this installation has no place for is off for everybody, whatever its switch says (HST-1). */
+  const offered = <Flags extends Record<string, boolean>>(flags: Flags): Flags => (deps.config.trials ? flags : { ...flags, [TRIALS_FLAG]: false })
   return {
     'flags.org': {
       authz: { action: 'org.read', orgFrom: 'params.orgId' },
@@ -28,7 +31,7 @@ export function flagHandlers(deps: AppDeps): {
       audit: null,
       async handle(ctx, { params }) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { flags: deps.flags.flagsFor({ orgId: params.orgId, userId: memberIdOf(ctx.principal) }) }
+        return { flags: offered(deps.flags.flagsFor({ orgId: params.orgId, userId: memberIdOf(ctx.principal) })) }
       },
     },
     'flags.me': {
@@ -37,7 +40,7 @@ export function flagHandlers(deps: AppDeps): {
       audit: null,
       async handle(ctx) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { flags: deps.flags.flagsFor({ userId: memberIdOf(ctx.principal) }) }
+        return { flags: offered(deps.flags.flagsFor({ userId: memberIdOf(ctx.principal) })) }
       },
     },
     'waitlist.join': {

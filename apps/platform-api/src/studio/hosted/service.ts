@@ -82,7 +82,7 @@ export async function askForTrial(env: TrialServiceEnv, tx: OrgTx, actor: Studio
   const all = await lockAndCountTrials(tx)
   if (await lockOpenTrial(tx)) return
   if ((await countOwnTrials(tx)) >= L.perOrganization) {
-    throw new ApiError('limit_reached', `This organisation had ${L.perOrganization} trials already. Install a Runtime in your network, or ask us for one more.`, { details: { limit: 'studio_trials_per_org', max: L.perOrganization } })
+    throw new ApiError('limit_reached', `This organisation had ${L.perOrganization} trials already. The next step is a Runtime in your own network.`, { details: { limit: 'studio_trials_per_org', max: L.perOrganization } })
   }
   if (all >= config.most) throw new ApiError('limit_reached', 'All places for trials are taken now. Try again tomorrow.', { details: { limit: 'studio_trials', max: config.most } })
   if ((await countRuntimes(tx)) >= STUDIO_RUNTIME_LIMITS.runtimes) {

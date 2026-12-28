@@ -275,6 +275,14 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.runtimes.newCode': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.takeBack': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.numbers': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
+  'studio.trial.get': 'src/studio/hosted/__tests__/hosted.integration.ts (every answer parsed with its schema)',
+  'studio.trial.create': 'src/studio/hosted/__tests__/hosted.integration.ts (every answer parsed with its schema)',
+  'studio.trial.wake': 'src/studio/hosted/__tests__/hosted.integration.ts (every answer parsed with its schema)',
+  'studio.trial.end': 'src/studio/hosted/__tests__/hosted.integration.ts (every answer parsed with its schema)',
+  'studio.trial.enter': 'src/studio/hosted/__tests__/door.integration.ts (every answer parsed with its schema)',
+  'me.trials.list': 'src/studio/hosted/__tests__/operators.integration.ts (every answer parsed with its schema)',
+  'me.trials.longer': 'src/studio/hosted/__tests__/operators.integration.ts (every answer parsed with its schema)',
+  'me.trials.stop': 'src/studio/hosted/__tests__/operators.integration.ts (every answer parsed with its schema)',
   // OPS-10: an operator route on the internal listener, with the operator token
   'ops.launchStatus': 'internal listener and the operator token: test/launch-status.integration.ts (every answer parsed with its schema)',
 }

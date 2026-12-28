@@ -46,6 +46,8 @@ const KNOWN = ['PROVIDER', 'ADDRESS', 'PLACE', 'IMAGE', 'DAYS', 'LIMIT_USD', 'ID
 const PREFIX = 'STUDIO_TRIALS_'
 /** Its secrets, each also as `<name>_FILE`. */
 export const TRIAL_SECRETS = [`${PREFIX}MODEL_KEY`, `${PREFIX}DATABASE`] as const
+/** What an installation has that does not say it. */
+export const TRIAL_USUAL = { days: 14, limitUsd: 20, idleMinutes: 30, most: 20, hourUsd: 0.03 } as const
 /** The prices of 28 December 2026. The small one is counted at its price for long prompts, so that a trial never costs more than it says. */
 export const DEFAULT_MODELS = 'main=claude-sonnet-5-6:2:10,reserve=claude-opus-5-6:4:20,small=claude-haiku-5-5:0.5:2.5'
 const MODEL = /^([a-z0-9][a-z0-9-]{0,62})=([A-Za-z0-9][A-Za-z0-9._/-]{0,199}):(\d{1,4}(?:\.\d{1,6})?):(\d{1,4}(?:\.\d{1,6})?)$/
@@ -144,11 +146,11 @@ export function parseTrials({ env, nexgileEnv, publicOrigin, runnersOf }: Trials
     runners,
     address: { protocol: url?.protocol === 'http:' ? 'http:' : 'https:', host: url?.host ?? '' },
     place,
-    days: number('DAYS', 14, 1, 90),
-    limitUsd: number('LIMIT_USD', 20, 0.01, 1_000, false),
-    idleMinutes: number('IDLE_MINUTES', 30, 5, 1_440),
-    most: number('MOST', 20, 1, 10_000),
-    hourUsd: number('HOUR_USD', 0.03, 0, 100, false),
+    days: number('DAYS', TRIAL_USUAL.days, 1, 90),
+    limitUsd: number('LIMIT_USD', TRIAL_USUAL.limitUsd, 0.01, 1_000, false),
+    idleMinutes: number('IDLE_MINUTES', TRIAL_USUAL.idleMinutes, 5, 1_440),
+    most: number('MOST', TRIAL_USUAL.most, 1, 10_000),
+    hourUsd: number('HOUR_USD', TRIAL_USUAL.hourUsd, 0, 100, false),
     operators,
     models: { address: modelAddress?.href.replace(/\/+$/, '') ?? '', key, list },
     database,

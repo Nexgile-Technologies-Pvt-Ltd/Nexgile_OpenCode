@@ -84,11 +84,13 @@ describe('a code', () => {
     all.w.clock.now += 61_000
     expect((await all.front(late, { headers: PAGE })!).status).toBe(404)
     // whoever goes back in the browser and is in already comes in
-    expect((await all.front(address, { headers: { ...PAGE, cookie: mine.cookie } })!).status).toBe(303)
+    const back = await all.front(address, { headers: { ...PAGE, cookie: mine.cookie } })!
+    expect([back.status, back.headers.get('location')]).toEqual([303, '/areas'])
   })
 
   test('starts the browser anew: what somebody else left there ends', async () => {
     const answer = await all.front(await codeFor(), { headers: { ...PAGE, cookie: 'session=of-another; nexgile_trial=old; __Host-x=1' } })!
+    expect(answer.headers.get('location')).toBe('/sign-in?to=%2Fareas')
     const cookies = answer.headers.getSetCookie()
     expect(cookies[0]).toMatch(/^nexgile_trial=[\w-]{43}; Path=\/; Max-Age=\d+; HttpOnly; SameSite=Lax$/)
     expect(cookies.slice(1)).toEqual(['session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax', '__Host-x=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax'])

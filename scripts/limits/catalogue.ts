@@ -202,6 +202,7 @@ import {
   STUDIO_PROJECT_LIMITS,
   STUDIO_RELEASE_LIMITS,
   STUDIO_RUNTIME_LIMITS,
+  STUDIO_TRIAL_LIMITS,
   STUDIO_AGENTS_LIMITS,
   STUDIO_REGISTRY_LIMITS,
   STUDIO_ACCESS_LIMITS, STUDIO_LOCK_LIMITS, STUDIO_UNIT_LIMITS, STUDIO_UNIT_RULE_LIMITS,
@@ -295,6 +296,9 @@ import { TRANSCRIBE_RUN_MS } from '../../apps/platform-api/src/knowledge/recordi
 import { RELAY_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/relay/routes.ts'
 import { LISTED_TAKEN_BACK } from '../../apps/platform-api/src/studio/releases/store.ts'
 import { LOOK_LIMITS } from '../../apps/platform-api/src/studio/skills/repository.ts'
+import { TRIAL_REQUESTS } from '../../apps/platform-api/src/studio/hosted/door.ts'
+import { TRIAL_MODEL_BYTES, TRIAL_MODEL_CALLS } from '../../apps/platform-api/src/studio/hosted/models.ts'
+import { TRIAL_USUAL } from '../../apps/platform-api/src/studio/hosted/settings.ts'
 import { LINK_REQUESTS_PER_ADDRESS_MINUTE, LINK_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/studio/runtimes/link-routes.ts'
 import { OPEN_ORDERS, ORDER_DAYS } from '../../apps/platform-api/src/studio/runtimes/orders.ts'
 import { STUDIO_LINK_LIMITS, TRY_LIMITS } from '../../packages/agent-spec/src/studio-link/index.ts'
@@ -593,6 +597,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.projects.*', 'STU-2'],
   ['studio.versions.*', 'STU-2'],
   ['studio.runtimes.*', 'STU-12'],
+  ['studio.trial.*', 'HST-1'],
+  ['me.trials.*', 'HST-1'],
   ['studioLink.*', 'STU-12'],
   ['guest.changeRequests.*', 'SCP-3'],
   ['specs.skills.*', 'SSK-1'],
@@ -1947,6 +1953,22 @@ function runtimeRows(): Limit[] {
   ]
 }
 
+/** HST-1: the Runtimes for trials that Nexgile runs. An installation sets most of them itself. */
+function trialRows(): Limit[] {
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'HST-1' })
+  const full = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: \`${limit}\`)`
+  return [
+    row('Trials that were ready once', 'organisation', num(STUDIO_TRIAL_LIMITS.perOrganization), full('studio_trials_per_org')),
+    row('Trials at once (`STUDIO_TRIALS_MOST`)', 'installation', num(TRIAL_USUAL.most), full('studio_trials')),
+    row('How long a trial lasts (`STUDIO_TRIALS_DAYS`)', 'trial', `${num(TRIAL_USUAL.days)} days`, `it ends, and everything in it is deleted; a mail says so ${num(STUDIO_TRIAL_LIMITS.tellDays)} days before; an operator can let it go on longer`),
+    row('US dollars for the models of a trial (`STUDIO_TRIALS_LIMIT_USD`)', 'trial', num(TRIAL_USUAL.limitUsd), 'the maker of the models is not asked; 403 `permission_error` for its Runtime, whose page says why'),
+    row('How long nobody uses a trial until it sleeps (`STUDIO_TRIALS_IDLE_MINUTES`)', 'trial', duration(TRIAL_USUAL.idleMinutes * 60), 'its machine ends; the next person who opens it wakes it'),
+    row('Calls of a model', 'trial', num(TRIAL_MODEL_CALLS.limit), '429 `rate_limit_error` with `Retry-After`', duration(TRIAL_MODEL_CALLS.windowSeconds)),
+    row('One call of a model', 'request', bytes(TRIAL_MODEL_BYTES), '413 `request_too_large`'),
+    row('Requests to the addresses of trials', 'address', num(TRIAL_REQUESTS.limit), '429 with `Retry-After`', duration(TRIAL_REQUESTS.windowSeconds)),
+  ]
+}
+
 /** STU-10: tries of a draft. */
 function tryRows(): Limit[] {
   const l = STUDIO_TRY_LIMITS
@@ -2084,6 +2106,7 @@ function studioArea(): LimitArea {
       { what: 'Older sets of the rules of one place that are kept', key: 'place', limit: num(STUDIO_UNIT_RULE_LIMITS.kept), window: '—', over: 'the oldest ones go', owner: 'ORG-3' },
       ...tryRows(),
       ...runtimeRows(),
+      ...trialRows(),
     ],
   }
 }

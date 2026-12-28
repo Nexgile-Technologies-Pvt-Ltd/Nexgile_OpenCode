@@ -157,6 +157,15 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       from studio_runtimes where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
+  // HST-1: without its address and its keys, and without what is in the trial, which its people download there
+  studio_trials: {
+    columns: ['id', 'org_id', 'state', 'place', 'asked_by', 'created_at', 'ready_at', 'ends_at', 'limit_usd', 'spent_usd', 'awake_seconds', 'last_used_at', 'runtime_id', 'runtime_version', 'problem', 'ended_at', 'ended_why', 'ended_by', 'proof'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_trials')<Row>`
+      select id, org_id, state, place, asked_by, created_at, ready_at, ends_at, trim_scale(limit_usd)::text as limit_usd, trim_scale(spent_usd)::text as spent_usd, awake_seconds::float8 as awake_seconds, last_used_at,
+        runtime_id, runtime_version, problem, ended_at, ended_why, ended_by, proof
+      from studio_trials where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
   // what somebody typed in and what came back are gone after 30 days, and are not in it
   studio_runtime_orders: {
     columns: ['id', 'org_id', 'runtime_id', 'kind', 'area', 'project_id', 'project_version', 'state', 'failed', 'created_by', 'token_id', 'created_at', 'taken_at', 'ended_at'],

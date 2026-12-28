@@ -118,6 +118,8 @@ export const StudioRuntime = z.strictObject({
     })
     .nullable(),
   areas: z.array(StudioRuntimeArea).max(200),
+  /** It is the one of the trial (`StudioTrial`), which ends with it: it keeps its name and its key, and nobody removes it here. */
+  isTrial: z.literal(true).optional(),
   unit: StudioUnitOfThing.optional(),
 })
 export type StudioRuntime = z.infer<typeof StudioRuntime>

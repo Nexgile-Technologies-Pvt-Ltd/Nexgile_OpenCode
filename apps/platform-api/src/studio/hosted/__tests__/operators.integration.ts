@@ -1,6 +1,6 @@
 /** What the operators of Nexgile see and do with the trials of all organisations (HST-1), and that nobody else learns that there is such a page. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { TrialForOperators, TrialsForOperators } from '@nexgile/platform-client'
+import { TrialForOperators, TrialsForOperators } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { OPERATOR, trialsWorld, type TrialsWorld } from './trials-world.ts'
 
@@ -19,9 +19,13 @@ beforeEach(() => {
 const list = async (query = '', who = operator) => {
   const { status, body } = await all.w.call(who, 'GET', `/api/v1/me/trials${query}`)
   expect(status).toBe(200)
-  return body as TrialsForOperators
+  return TrialsForOperators.parse(body)
 }
-const act = (id: string, what: 'longer' | 'stop', body: unknown, who: Person | null = operator) => all.w.call(who, 'POST', `/api/v1/me/trials/${id}/${what}`, body)
+const act = async (id: string, what: 'longer' | 'stop', body: unknown) => {
+  const res = await all.w.call(operator, 'POST', `/api/v1/me/trials/${id}/${what}`, body)
+  if (res.status === 200) expect(TrialForOperators.parse(res.body)).toEqual(res.body)
+  return res
+}
 const DAY = 86_400_000
 
 test('for everybody else there is nothing here, whatever their role', async () => {
@@ -54,7 +58,7 @@ test('they see whose it is, until when, what it cost and what is wrong, and no n
   const row = page.trials.find(({ id }) => id === mine)!
   // two hours of a machine at 0.03 dollars, and its models
   expect(row).toMatchObject({ organization: c.orgA.name, state: 'ready', costUsd: '1.56', limitUsd: '20', endedAt: null, problem: null })
-  expect(Object.keys(row).sort()).toEqual(['costUsd', 'createdAt', 'endedAt', 'endsAt', 'id', 'limitUsd', 'organization', 'problem', 'state'])
+  expect(Object.keys(row).sort()).toEqual(['costUsd', 'createdAt', 'endedAt', 'endsAt', 'id', 'limitUsd', 'organization', 'problem', 'since', 'state'])
   expect((await list(`?find=${encodeURIComponent(c.orgB.name.toUpperCase())}`)).trials.map(({ id }) => id)).toEqual([theirs!.id])
   expect((await list('?find=%25')).trials).toEqual([])
   expect((await list('?find=_')).trials).toEqual([])

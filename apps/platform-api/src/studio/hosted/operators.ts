@@ -25,6 +25,7 @@ interface Row {
   orgId: string
   organization: string
   state: StudioTrialState
+  since: Date
   createdAt: Date
   endsAt: Date
   endedAt: Date | null
@@ -34,12 +35,12 @@ interface Row {
 }
 
 const rowsWith = (tx: Tx, hourUsd: number, at: Date) => tx.fragment`
-  t.id, t.org_id as "orgId", g.name::text as organization, t.state, t.created_at as "createdAt", t.ends_at as "endsAt", t.ended_at as "endedAt", t.problem, trim_scale(t.limit_usd)::text as "limitUsd",
+  t.id, t.org_id as "orgId", g.name::text as organization, t.state, t.state_at as since, t.created_at as "createdAt", t.ends_at as "endsAt", t.ended_at as "endedAt", t.problem, trim_scale(t.limit_usd)::text as "limitUsd",
   trim_scale(round(t.spent_usd + coalesce((select sum(c.usd) from studio_trial_calls c where c.org_id = t.org_id and c.trial_id = t.id), 0)
     + ${hourUsd}::numeric * (t.awake_seconds + greatest(0, coalesce(extract(epoch from ${at}::timestamptz - t.awake_since), 0))) / 3600, 6))::text as "costUsd"
   from studio_trials t join organizations g on g.id = t.org_id`
 
-const json = ({ orgId: _, createdAt, endsAt, endedAt, ...row }: Row): TrialForOperators => ({ ...row, createdAt: createdAt.toISOString(), endsAt: endsAt.toISOString(), endedAt: endedAt?.toISOString() ?? null })
+const json = ({ orgId: _, since, createdAt, endsAt, endedAt, ...row }: Row): TrialForOperators => ({ ...row, since: since.toISOString(), createdAt: createdAt.toISOString(), endsAt: endsAt.toISOString(), endedAt: endedAt?.toISOString() ?? null })
 
 const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny')
 const nothing = () => new ApiError('not_found')

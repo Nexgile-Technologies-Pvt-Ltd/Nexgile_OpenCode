@@ -9,6 +9,7 @@ import { dbFlagSource } from '../../../flags/store.ts'
 import type { MockHostOp } from '../../../modules/runners/providers/mock-host.ts'
 import type { RunnerHostErrorCode } from '../../../modules/runners/providers/runner-host.ts'
 import { stepTrial, watchTrials } from '../jobs.ts'
+import { TRIAL_RUNTIME_NAME } from '../service.ts'
 import { AFTER_END_MS, DAY, GIVE_UP_MS, workOnTrial } from '../steps.ts'
 import { trialsWorld, type TrialsWorld } from './trials-world.ts'
 
@@ -132,6 +133,28 @@ describe('who may what', () => {
     expect((await all.look()).trial).toBeNull()
   })
 })
+
+test('its Runtime is one of the organisation\'s, says that it is the trial\'s, and changes only with it', async () => {
+  const { w, c } = all
+  const { owner } = c.members.A
+  const id = await all.ready()
+  const path = `/api/v1/orgs/${c.orgA.id}/studio/runtimes`
+  const { runtimeId } = (await all.look()).trial!
+  const its = async () => (await w.call(owner, 'GET', path)).body.runtimes as { id: string; name: string; state: string; isTrial?: true }[]
+  expect(await its()).toMatchObject([{ id: runtimeId, name: TRIAL_RUNTIME_NAME, state: 'connected', isTrial: true }])
+  for (const [method, more, body] of [['PATCH', '', { name: 'Mine' }], ['POST', '/code', undefined], ['POST', '/take-back', undefined], ['DELETE', '', undefined]] as const) {
+    const res = await w.call(owner, method, `${path}/${runtimeId}${more}`, body)
+    expect([method, more, res.status, res.body.error?.details]).toEqual([method, more, 409, { reason: 'trial' }])
+  }
+  expect((await all.look()).trial).toMatchObject({ state: 'ready', runtimeId })
+  // another one is as it always was
+  const made = await w.call(owner, 'POST', path, { name: 'In our network' })
+  expect([made.status, made.body.runtime.isTrial]).toEqual([201, undefined])
+  expect((await w.call(owner, 'DELETE', `${path}/${made.body.runtime.id}`)).status).toBeLessThan(300)
+  await w.call(owner, 'POST', `/api/v1/orgs/${c.orgA.id}/studio/trial/end`, { trialId: id })
+  await all.run(id, 'ended')
+  expect(await its()).toEqual([])
+}, 60_000)
 
 describe('the switches', () => {
   test('without a place for trials, and with the switch of the organisation off, there is nothing', async () => {

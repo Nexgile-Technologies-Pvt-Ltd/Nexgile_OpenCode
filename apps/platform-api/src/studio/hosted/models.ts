@@ -15,8 +15,9 @@ import { CALL_MS, readTrial, TRIAL_TASK } from './store.ts'
 
 /** The Runtime adds `/v1/messages`. */
 export const TRIAL_MODELS_PATH = '/api/v1/studio-trial-models'
-const MOST_BYTES = 32 * 1024 * 1024
-const CALLS = { limit: 600, windowSeconds: 60 }
+export const TRIAL_MODEL_BYTES = 32 * 1024 * 1024
+/** Of one trial. */
+export const TRIAL_MODEL_CALLS = { limit: 600, windowSeconds: 60 }
 /** The most that the maker counts for one picture, as in packages/agent-runtime/src/models/highest-use.ts. */
 const PICTURE_TOKENS = 6_500
 /** What the maker adds around a request. */
@@ -142,15 +143,15 @@ export async function answerForModel(of: TrialModelsOf, request: Request, meta: 
   const key = request.headers.get('x-api-key') ?? ''
   const trialId = trialOfModelsKey(key)
   for (const who of [`ip:${meta.clientIp}`, ...(trialId ? [trialId] : [])]) {
-    const { allowed, resetAt } = await deps.rateLimitStore.hit(`trial-models:${who}`, who === trialId ? CALLS.limit : CALLS.limit * 10, CALLS.windowSeconds)
+    const { allowed, resetAt } = await deps.rateLimitStore.hit(`trial-models:${who}`, who === trialId ? TRIAL_MODEL_CALLS.limit : TRIAL_MODEL_CALLS.limit * 10, TRIAL_MODEL_CALLS.windowSeconds)
     if (!allowed) return no(429, 'rate_limit_error', 'These are too many calls in a minute.', { 'retry-after': String(Math.max(1, Math.ceil((resetAt - deps.now()) / 1000))) })
   }
   const orgId = trialId && (await orgOfKey(of, trialId, key))
   if (!trialId || !orgId) return no(401, 'authentication_error', 'This key does not hold, or its trial is over.')
 
-  if (Number(request.headers.get('content-length') ?? 0) > MOST_BYTES) return no(413, 'request_too_large', 'The request is larger than 32 MB.')
+  if (Number(request.headers.get('content-length') ?? 0) > TRIAL_MODEL_BYTES) return no(413, 'request_too_large', 'The request is larger than 32 MB.')
   const body = await request.arrayBuffer()
-  if (body.byteLength > MOST_BYTES) return no(413, 'request_too_large', 'The request is larger than 32 MB.')
+  if (body.byteLength > TRIAL_MODEL_BYTES) return no(413, 'request_too_large', 'The request is larger than 32 MB.')
   const read = Asked.safeParse(parsed(new TextDecoder().decode(body)))
   if (!read.success) return no(400, 'invalid_request_error', `${read.error.issues[0]?.path.join('.') || 'The request'}: ${read.error.issues[0]?.message ?? 'cannot be read'}`)
   const asked = read.data

@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { StudioTrialLook } from '@nexgile/platform-client'
+import { StudioTrialLook } from '@nexgile/platform-client'
 import { orgsWorld, type OrgsWorld, type Person, twoOrgs, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import type { RunnerStatus } from '../../../modules/runners/provider.ts'
 import { podSecurityFromProfile, type RunnerProfileShape } from '../../../modules/runners/providers/hosted-security.ts'
@@ -80,7 +80,7 @@ export interface TrialsWorld {
   left(): string[]
   /** What the public listener answers before its own routes; null when the request is for somebody else. */
   front(address: string, init?: RequestInit & { ip?: string }): Promise<Response> | null
-  /** Opens the trial as this person, as the page does it. The cookie of their browser. */
+  /** Opens the trial as this person, as the page does it: the cookie of their browser, and the page where the machine's sign-in leads. */
   enter(who?: Person, to?: string, org?: string): Promise<{ address: string; cookie: string; to: string }>
   close(): Promise<void>
 }
@@ -143,12 +143,12 @@ export async function trialsWorld(options: { config?: Partial<TrialsConfig>; hos
     async look(who = c.members.A.owner, org = c.orgA.id) {
       const { status, body, text } = await w.call(who, 'GET', `/api/v1/orgs/${org}/studio/trial`)
       if (status !== 200) throw new Error(`the look answered ${status} ${text}`)
-      return body as StudioTrialLook
+      return StudioTrialLook.parse(body)
     },
     async ask(who = c.members.A.owner, org = c.orgA.id) {
       const { status, body, text } = await w.call(who, 'POST', `/api/v1/orgs/${org}/studio/trial`, {})
       if (status !== 201) throw new Error(`the wish answered ${status} ${text}`)
-      return body as StudioTrialLook
+      return StudioTrialLook.parse(body)
     },
     async run(id, state, by = env, isDone = () => false) {
       const began = w.clock.now
@@ -192,7 +192,7 @@ export async function trialsWorld(options: { config?: Partial<TrialsConfig>; hos
       const res = await world.front(address, { headers: { accept: 'text/html' } })!
       const cookie = res.headers.getSetCookie().find((one) => one.startsWith('nexgile_trial='))?.split(';')[0]
       if (!cookie) throw new Error(`the door answered ${res.status} ${await res.text()} for ${address}`)
-      return { address: new URL(address).origin, cookie, to: res.headers.get('location')! }
+      return { address: new URL(address).origin, cookie, to: new URL(res.headers.get('location')!, address).searchParams.get('to')! }
     },
     async close() {
       host.close()

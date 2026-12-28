@@ -27,9 +27,14 @@ export async function oneRuntime(tx: OrgTx, id: string): Promise<RuntimeRow> {
   return row
 }
 
+/** The Runtime of a trial (HST-1) is for the whole organisation, and changes with the trial alone. */
+export const ofTrial = () => new ApiError('conflict', 'This is the Runtime of your trial. It begins and ends with the trial.', { details: { reason: 'trial' } })
+
+/** To change it. */
 async function hold(tx: OrgTx, id: string): Promise<RuntimeRow> {
   const row = await lockRuntime(tx, id)
   if (!row) throw missing()
+  if (row.isTrial) throw ofTrial()
   return row
 }
 
