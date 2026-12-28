@@ -1,0 +1,46 @@
+/** Files in the call of a read and of an action (FIL-5): where the form offers them, and what they are called there. */
+import { expect, test } from 'bun:test'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { I18nextProvider } from 'react-i18next'
+import { checkPackage } from '@nexgile/agent-spec/check'
+import { edit } from '@nexgile/agent-spec/edit'
+import { readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
+import type { Json } from '@nexgile/agent-spec/schema'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { ThingForm } from '../ThingForm'
+import type { Editing } from '../use-editing'
+import { example } from './examples'
+
+setupI18n()
+const FETCH = 'ontology/reads/get-document.yaml'
+const FILE_IT = 'ontology/actions/file-contract.yaml'
+const signed = example('signed-contract')
+const without = (file: string, path: (string | number)[]): PackageFiles => {
+  const done = edit(signed, { do: 'setField', file, path, value: undefined as unknown as Json })
+  if (!done.ok) throw new Error(done.problem.message)
+  return done.files
+}
+const formOf = (files: PackageFiles, file: string, hasFiles: boolean) => {
+  const { model } = readPackage(files).package
+  const editing = { files, model, findings: checkPackage(files).findings, isLocked: false, hasFiles, run: () => null } as unknown as Editing
+  return renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThingForm editing={editing} file={file} path={[]} title="It" onOpen={() => {}} onNew={() => {}} onRenamed={() => {}} /></I18nextProvider>)
+}
+const offersAs = (html: string) => html.includes('data-more-field="as"') || html.includes('data-field="call.as"')
+
+test('how a file is sent stands there in words, and is offered only where files are switched on', () => {
+  const html = formOf(signed, FILE_IT, true)
+  expect(html).toContain('How a file is sent')
+  expect(/<option value="multipart"[^>]*>([^<]*)</.exec(html)?.[1]?.toLowerCase()).toBe('in a form with parts')
+  // what a file has already stays without the switch
+  expect(offersAs(formOf(signed, FILE_IT, false))).toBe(true)
+  const plain = without(FILE_IT, ['call', 'as'])
+  expect([offersAs(formOf(plain, FILE_IT, true)), offersAs(formOf(plain, FILE_IT, false))]).toEqual([true, false])
+})
+
+test('an answer that is a file is one of the ways to read it, only where files are switched on', () => {
+  const offers = (files: PackageFiles, hasFiles: boolean) => formOf(files, FETCH, hasFiles).includes('>With a file</option>')
+  expect(offers(signed, false)).toBe(true)
+  const done = edit(signed, { do: 'setField', file: FETCH, path: ['call', 'answer'], value: { kind: 'text', limit: 100 } })
+  if (!done.ok) throw new Error(done.problem.message)
+  expect([offers(done.files, true), offers(done.files, false)]).toEqual([true, false])
+})
