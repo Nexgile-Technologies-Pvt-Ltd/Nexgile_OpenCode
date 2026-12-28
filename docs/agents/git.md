@@ -2,7 +2,8 @@
 
 A [project](projects.md) can live in a folder of the customer's own repository. Then each version is one commit there, and a push that
 changes the folder is a new version in Studio. The files are the same bytes on both sides, so a release that somebody builds from the
-repository has the same digest as one that Studio builds ([releases](release.md)).
+repository has the same digest as one that Studio builds ([releases](release.md)). The [notes on the picture](notes.md) go along as files of
+`notes/`, and no release has them. Without Git, a project goes to somebody else as [one file](package-as-file.md).
 
 The code is in `apps/platform-api/src/studio/git`, the schemas are in `packages/platform-client/src/schemas/studio-git.ts`, and the calls to
 the hosts are those that Specs uses (`apps/platform-api/src/specs/repo-sync`): GitHub, GitLab, Azure DevOps, Bitbucket Cloud and Bitbucket

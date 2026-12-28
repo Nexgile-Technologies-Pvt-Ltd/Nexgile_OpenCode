@@ -11,11 +11,13 @@ import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { contentDisposition } from '../../modules/storage/object-store.ts'
 import { compareProject } from '../comparison/service.ts'
 import { studioEnv } from '../env.ts'
 import { locksNow } from '../locks/check.ts'
 import { lockJson } from '../locks/store.ts'
 import { copyProject } from './copy.ts'
+import { downloadVersion } from './download.ts'
 import { bringBackProject, createProject, deleteProject, knownVersion, openProject, restoreVersion, saveVersion, updateProject, type StudioActor } from './service.ts'
 import { keepVersions, listSittings } from './sittings.ts'
 import { changesOf, filesOf, goneBefore, listProjects, listVersions, projectJson, readFiles, versionJson } from './store.ts'
@@ -154,7 +156,7 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       audit: null,
       async handle(ctx, { params }) {
         const { tx } = await readable(ctx, params.projectId, params.version)
-        return { version: params.version, files: await filesOf(tx, params.projectId, params.version) }
+        return { version: params.version, files: await filesOf(tx, params.projectId, params.version, { notes: true }) }
       },
     },
     'studio.versions.file': {
@@ -163,7 +165,7 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       audit: null,
       async handle(ctx, { params, query }) {
         const { tx } = await readable(ctx, params.projectId, params.version)
-        const [file] = await readFiles(tx, params.projectId, params.version, [query.path])
+        const [file] = await readFiles(tx, params.projectId, params.version, [query.path], { notes: true })
         if (!file) throw new ApiError('not_found', 'This version has no such file.')
         return file
       },
@@ -174,7 +176,18 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       audit: null,
       async handle(ctx, { params }) {
         const { tx } = await readable(ctx, params.projectId, params.version)
-        return { version: params.version, files: await readFiles(tx, params.projectId, params.version) }
+        return { version: params.version, files: await readFiles(tx, params.projectId, params.version, null, { notes: true }) }
+      },
+    },
+    'studio.versions.download': {
+      authz: { ...VIEW, transaction: 'authz-only' },
+      rateLimit: PACKAGES,
+      audit: { none: 'writes its own studio.version.downloaded row before the file is sent' },
+      async handle(ctx, { params, query }) {
+        const { name, file } = await downloadVersion(env, deps.db, actorOf(ctx), params, query.as)
+        ctx.responseHeaders.set('Content-Disposition', contentDisposition(name))
+        ctx.responseHeaders.set('Cache-Control', 'private, no-store')
+        return { body: new Response(file as Uint8Array<ArrayBuffer>).body!, contentType: query.as === 'zip' ? 'application/zip' : 'application/gzip' }
       },
     },
     'studio.versions.restore': {

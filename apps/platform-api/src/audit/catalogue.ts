@@ -142,6 +142,7 @@ import {
   STUDIO_REPORT_SOURCES,
   STUDIO_TEST_RULES,
   STUDIO_WHO_WAS_RIGHT,
+  STUDIO_FILE_KINDS,
   STUDIO_MADE_BY,
   STUDIO_PROJECT_ACCESS,
   STUDIO_PROJECT_RIGHTS,
@@ -6445,6 +6446,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ version: Count, restoredFrom: Count, changedFiles: Count }),
     description: 'A person took the files of an old version again, as a new version.',
     sample: { version: 9, restoredFrom: 5, changedFiles: 3 },
+  },
+  'studio.version.downloaded': {
+    targetType: 'studio_project',
+    details: z.strictObject({ version: Count, as: z.enum(STUDIO_FILE_KINDS), files: Count, sizeBytes: Count }),
+    description: 'A person saved a version of a project as one file on their own machine: which version, in which form, how many files are in it and how large it is. From there nobody knows where it goes.',
+    sample: { version: 9, as: 'zip', files: 14, sizeBytes: 21845 },
   },
   'studio.versions.put_together': {
     targetType: 'studio_project',

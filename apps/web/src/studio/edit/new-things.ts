@@ -4,7 +4,7 @@
  */
 import { idFrom, type NewStep } from '@nexgile/agent-spec/edit'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
-import { filePath, PACKAGE_PARTS, partOfPath, type Json, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
+import { filePath, PACKAGE_PARTS, PART_NAMES, partOfPath, type Json, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { newFile } from '@nexgile/agent-spec/starters'
 
 /** Steps with others inside have a place for them from the beginning. */
@@ -18,6 +18,8 @@ export const newStep = (kind: StepKind, title: string, more: Record<string, Json
 
 /** The kinds that a person makes on the canvas, in the order of a new project. The head and what stands in one file are there once. */
 export const isNamed = (part: PartName): boolean => PACKAGE_PARTS[part].after !== undefined || part === 'connections' || part === 'models'
+/** The kinds in the lists of what a project has, and of what can be made. A note is written on the picture, where it stands (`../notes`). */
+export const LISTED_PARTS: readonly PartName[] = PART_NAMES.filter((part) => part !== 'notes')
 
 const NO_FIELDS = { type: 'object', properties: {}, required: [] } satisfies Json
 
@@ -61,8 +63,9 @@ export function newThing(part: PartName, id: string, { title, files, day, workfl
     case 'judges': return { title }
     case 'facts': return { things: {}, facts: [] }
     case 'tests': return { title, ...(workflow !== undefined && { workflow }), input: {}, expect: {} }
-    // A text of its own kind, which names an agent and a read that are there
-    case 'policies': return newFile('policies', id, files, day)
+    // Texts of their own kind, which name what is there: an agent and a read, a workflow
+    case 'policies':
+    case 'notes': return newFile(part, id, files, day)
     case 'manifest': return { format: 'nexgile.agents/v1', name: id, version: '0.1.0', title }
   }
 }

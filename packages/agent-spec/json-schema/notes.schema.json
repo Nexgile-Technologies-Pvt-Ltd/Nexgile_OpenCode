@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "notes/<id>.yaml of the format nexgile.agents/v1. Made by packages/agent-spec/scripts/json-schema.ts, do not edit.",
+  "$ref": "#/$defs/Note",
+  "$defs": {
+    "Note": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The same as the name of the file."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "What it says, in Markdown. \"@[Olivia Owner](user:…)\" tells this person."
+        },
+        "colour": {
+          "type": "string",
+          "enum": [
+            "yellow",
+            "green",
+            "blue",
+            "red",
+            "grey"
+          ],
+          "description": "\"yellow\" when nothing is written."
+        },
+        "at": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "workflow": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*$",
+                  "maxLength": 64,
+                  "description": "A file in workflows/."
+                },
+                "step": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*$",
+                  "maxLength": 64,
+                  "description": "The step that it is about."
+                }
+              },
+              "required": [
+                "workflow",
+                "step"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "workflow": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*$",
+                  "maxLength": 64,
+                  "description": "A file in workflows/."
+                },
+                "x": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000,
+                  "description": "How far from the left edge of the picture."
+                },
+                "y": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000,
+                  "description": "How far from its upper edge."
+                }
+              },
+              "required": [
+                "workflow",
+                "x",
+                "y"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "description": "The step that it is about, or a free place on the picture."
+        },
+        "by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Who wrote it."
+        },
+        "on": {
+          "type": "string",
+          "format": "date",
+          "description": "The day on which it was written."
+        },
+        "answers": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000,
+                "description": "What it says, in Markdown."
+              },
+              "by": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Who wrote it."
+              },
+              "on": {
+                "type": "string",
+                "format": "date",
+                "description": "The day on which it was written."
+              }
+            },
+            "required": [
+              "text",
+              "by",
+              "on"
+            ],
+            "additionalProperties": false
+          },
+          "description": "What others wrote to it, the oldest first."
+        },
+        "closed": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Who closed it."
+            },
+            "on": {
+              "type": "string",
+              "format": "date",
+              "description": "The day on which it was closed."
+            }
+          },
+          "required": [
+            "by",
+            "on"
+          ],
+          "additionalProperties": false,
+          "description": "Nothing is open any more. Without it, the note is open."
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "at",
+        "by",
+        "on"
+      ],
+      "additionalProperties": false,
+      "title": "Note"
+    }
+  }
+}

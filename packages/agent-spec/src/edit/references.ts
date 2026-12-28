@@ -3,7 +3,7 @@ import type { PackageFiles } from '../files/read.ts'
 import { lookAt } from '../files/look.ts'
 import { Here } from '../hints/here.ts'
 import { placesIn } from '../hints/references.ts'
-import { partOfPath } from '../schema/package.ts'
+import { isNotePath, partOfPath } from '../schema/package.ts'
 import { walkSteps, workflowsOf, type StepPath } from '../schema/workflows.ts'
 import type { PlaceOfUse } from './problem.ts'
 import { at, changeTexts, isFields, nameOf, stepAround, stepsIn, textOf, type Fields } from './raw.ts'
@@ -87,6 +87,13 @@ export function testsThatAnswer(files: PackageFiles, workflow: string, ids: Read
     return places.length > 0 ? [{ file, value, places }] : []
   })
 }
+
+/** The notes of people at one step. One that cannot be read stays as it is. */
+export const notesAt = (files: PackageFiles, workflow: string, step: string): { file: string; value: Fields }[] =>
+  [...files.keys()].filter(isNotePath).flatMap((file) => {
+    const value = lookAt(files, file)?.value
+    return isFields(value) && isFields(value.at) && textOf(value.at.workflow) === workflow && textOf(value.at.step) === step ? [{ file, value }] : []
+  })
 
 /** Every use of a step that is not surely finished at that place, and of an item outside of its loop. */
 function tooEarlyIn(files: PackageFiles, file: string, workflow: Fields): PlaceOfUse[] {

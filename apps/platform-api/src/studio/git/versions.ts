@@ -20,7 +20,7 @@ export class VersionFiles {
   /** Path to blob. Version 0 is the empty folder before the first one. */
   async of(version: number): Promise<Map<string, string>> {
     if (version === 0) return new Map()
-    const files = await this.inOrg((tx) => filesOf(tx, this.projectId, version))
+    const files = await this.inOrg((tx) => filesOf(tx, this.projectId, version, { notes: true }))
     const key = (file: { since: number; path: string }): string => `${file.since} ${file.path}`
     const unknown = files.filter((file) => !this.blobs.has(key(file)))
     while (unknown.length > 0) {
@@ -37,6 +37,6 @@ export class VersionFiles {
 
   async texts(version: number, paths: readonly string[]): Promise<Map<string, string>> {
     if (version === 0 || paths.length === 0) return new Map()
-    return new Map((await this.inOrg((tx) => readFiles(tx, this.projectId, version, paths))).map((file) => [file.path, file.content]))
+    return new Map((await this.inOrg((tx) => readFiles(tx, this.projectId, version, paths, { notes: true }))).map((file) => [file.path, file.content]))
   }
 }

@@ -1691,6 +1691,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.tryFiles.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/try-files) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | FIL-1 |
 | `studio.tryFiles.text` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/try-files/:fileId/text) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FIL-1 |
 | `studio.versions.compare` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
+| `studio.versions.download` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/download) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.file` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/file) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.files` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/files) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |

@@ -29,7 +29,7 @@ test.each(GUIDE)('docs/agents/guide/$name: every button and page that it names i
 })
 
 test.each([...pagesIn(DOCS), ...GUIDE])('$name: every link to a page and to its headings leads somewhere', ({ folder, text }) => {
-  const broken = [...text.replaceAll(/```[\s\S]*?```/g, '').matchAll(/\]\((?!https?:)([^)#\s]*)(?:#([^)]+))?\)/g)].filter(([, path, anchor]) => {
+  const broken = [...text.replaceAll(/```[\s\S]*?```/g, '').matchAll(/\]\((?!https?:|user:)([^)#\s]*)(?:#([^)]+))?\)/g)].filter(([, path, anchor]) => {
     const file = path ? join(folder, path) : null
     if (file && !existsSync(file)) return true
     return anchor !== undefined && !anchors(file ? readFileSync(file, 'utf8') : text).has(anchor)

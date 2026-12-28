@@ -2,10 +2,10 @@
 import { forwardRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Boxes, ChevronRight, Plus, TriangleAlert } from 'lucide-react'
-import { PART_NAMES, type PartName } from '@nexgile/agent-spec/schema'
+import type { PartName } from '@nexgile/agent-spec/schema'
 import { isError } from '../canvas/picture'
 import { FOCUS } from '../changes/parts'
-import { idsOf, isNamed } from './new-things'
+import { idsOf, isNamed, LISTED_PARTS } from './new-things'
 import { Panel } from './panel'
 import { PART_ICON } from './part-icons'
 import { partWord, placeOfThing, titleOfThing, type Thing } from './things'
@@ -21,7 +21,7 @@ export const PartsPanel = forwardRef<HTMLHeadingElement, { editing: Editing; onO
   const wordOf = (part: PartName) => (part === 'manifest' ? partWord(t, part) : part === 'connections' || part === 'models' ? t(`studio.edit.parts.${part}`) : t(`studio.code.kinds.${part}`))
   return (
     <Panel ref={heading} stickyHeader kind={<><Boxes aria-hidden="true" className="size-4" />{t('studio.edit.parts.kind')}</>} title={t('studio.edit.parts.title')} onClose={onClose} data-parts="">
-      {PART_NAMES.map((part) => {
+      {LISTED_PARTS.map((part) => {
         const things: Thing[] = isNamed(part) ? idsOf(files, part).map((id) => ({ part, id })) : files.has(placeOfThing({ part, id: '' }).file) ? [{ part, id: '' }] : []
         const Icon = PART_ICON[part]
         const canAdd = isNamed(part) || things.length === 0

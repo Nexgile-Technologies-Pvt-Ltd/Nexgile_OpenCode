@@ -104,6 +104,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `facts/<id>.yaml` | [What one document says](#facts) about the things of the company |
 | `tests/<id>.yaml` | [One test](#tests): a case, and what is true at its end |
 | `judges/<id>.yaml` | [One judge](#judges): how it is decided whether what an agent wrote is good |
+| `notes/<id>.yaml` | [One note](#notes) of a person on the picture of a workflow. No release has them |
 
 The five folders in `ontology` are the business map. Another file, or a file in another folder, is an error.
 
@@ -1777,6 +1778,62 @@ Every check has `kind`.
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `tools` | yes | list: text | Tools in the order in which they have to be used for the first time. Others may stand between them. |
+
+<!-- end -->
+
+## Notes
+
+<!-- example: notes/notes/who-pays.yaml -->
+
+```yaml
+id: who-pays
+text: |
+  **@[Olivia Owner](user:0193f1a0-0000-7000-8000-000000000001):** does the question say who pays for the part?
+
+  - In the first year: we do.
+  - After it: the customer.
+colour: blue
+at: { workflow: spare-part, step: look }
+by: Eddie Editor
+on: 2026-12-28
+answers:
+  - text: Not yet. I add it to the question.
+    by: Olivia Owner
+    on: 2026-12-29
+closed: { by: Olivia Owner, on: 2026-12-30 }
+```
+
+<!-- end -->
+
+What people who build a package write to each other on the picture of a workflow. A note is part of the project, of its files and of its
+Git repository, and of nothing else: the digest does not count it, no release has it and no Runtime gets it, so no agent and no customer ever
+reads one. An archive with a note is refused, because nobody would have signed that note. [Notes](notes.md) says how to use them.
+
+`at` names a step, or a free place on the picture, counted from its upper left corner. A step that gets another id takes its notes along. A
+note whose step or workflow is gone stays, and says so.
+
+<!-- fields: notes -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `id` | yes | text | The same as the name of the file. |
+| `text` | yes | text | What it says, in Markdown. "@[Olivia Owner](user:…)" tells this person. |
+| `colour` |  | `yellow`, `green`, `blue`, `red`, `grey` | "yellow" when nothing is written. |
+| `at` | yes | fields | The step that it is about, or a free place on the picture. |
+| `at.workflow` | yes | text | A file in workflows/. |
+| `at.step` | yes | text | The step that it is about. |
+| `at.workflow` | yes | text | A file in workflows/. |
+| `at.x` | yes | whole number | How far from the left edge of the picture. |
+| `at.y` | yes | whole number | How far from its upper edge. |
+| `by` | yes | text | Who wrote it. |
+| `on` | yes | day | The day on which it was written. |
+| `answers` |  | list: fields | What others wrote to it, the oldest first. |
+| `answers[].text` | yes | text | What it says, in Markdown. |
+| `answers[].by` | yes | text | Who wrote it. |
+| `answers[].on` | yes | day | The day on which it was written. |
+| `closed` |  | fields | Nothing is open any more. Without it, the note is open. |
+| `closed.by` | yes | text | Who closed it. |
+| `closed.on` | yes | day | The day on which it was closed. |
 
 <!-- end -->
 

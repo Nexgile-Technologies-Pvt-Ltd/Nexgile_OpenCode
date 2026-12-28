@@ -53,12 +53,15 @@ export function addThing(files: PackageFiles, part: PartName, id: string, value:
   return new Map([[filePath(part, id), { [nameField(part)]: id, ...(isFields(value) && value), [nameField(part)]: id }]])
 }
 
-/** Every place that names a thing. A file that is half-written says less, and never stops the others. */
-export function usesOfThing(files: PackageFiles, part: PartName, id: string): PlaceOfUse[] {
+/**
+ * Every place that names a thing. A file that is half-written says less, and never stops the others. A note is no use: it stays when its workflow
+ * goes, and only gets the new name (`among`).
+ */
+export function usesOfThing(files: PackageFiles, part: PartName, id: string, among: (kind: PartName) => boolean = (kind) => kind !== 'notes'): PlaceOfUse[] {
   const own = PACKAGE_PARTS[part].after === undefined ? null : filePath(part, id)
   return [...files.keys()].flatMap((file) => {
     const kind = partOfPath(file)?.part
-    const value = kind && file !== own ? lookAt(files, file)?.value : undefined
+    const value = kind && among(kind) && file !== own ? lookAt(files, file)?.value : undefined
     if (kind === undefined || value === undefined || value === null) return []
     try {
       return referencesOf(kind, value as Json).filter((one) => one.part === part && one.id === id).map(({ path, step }) => ({ file, path, uses: id, ...(step && { step }) }))
@@ -114,7 +117,7 @@ export function renameThing(files: PackageFiles, part: PartName, id: string, to:
     next.set(filePath(pair, id), null)
     next.set(filePath(pair, to), { ...value, id: to })
   }
-  for (const { file } of usesOfThing(files, part, id)) {
+  for (const { file } of usesOfThing(files, part, id, () => true)) {
     if (next.has(file)) continue
     const { part: kind } = partOfPath(file)!
     const value = lookAt(files, file)!.value

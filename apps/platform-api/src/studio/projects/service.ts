@@ -163,7 +163,7 @@ export async function bringBackProject(env: StudioEnv, tx: OrgTx, actor: StudioA
 /** Files of the newest version by path: only what decides whether something changed. */
 type Sums = Map<string, { sha256: string; sizeBytes: number }>
 
-const sumsOf = async (tx: OrgTx, projectId: string, version: number): Promise<Sums> => new Map((await filesOf(tx, projectId, version)).map((file) => [file.path, file]))
+const sumsOf = async (tx: OrgTx, projectId: string, version: number): Promise<Sums> => new Map((await filesOf(tx, projectId, version, { notes: true })).map((file) => [file.path, file]))
 
 /** `writtenBy`: everybody beside `actor` whose words these files bring in. None of them approves the release (STU-8). */
 export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, change: Change, madeBy: StudioMadeBy = 'person', writtenBy: readonly string[] = []): Promise<StudioSaved> {
@@ -266,7 +266,7 @@ async function joinBoth(
   tx: OrgTx, project: ProjectRow, { base, before, decided, prefer }: Pick<Change, 'base' | 'before' | 'decided' | 'prefer'>, changed: ReadonlyArray<{ path: string; file: PackageFile | null }>,
 ): Promise<{ files: PackageFile[]; deleted: string[] }> {
   const paths = changed.map(({ path }) => path)
-  const texts = async (version: number): Promise<TextFiles> => new Map((await readFiles(tx, project.id, version, paths)).map((file) => [file.path, file.content]))
+  const texts = async (version: number): Promise<TextFiles> => new Map((await readFiles(tx, project.id, version, paths, { notes: true })).map((file) => [file.path, file.content]))
   const mine: TextFiles = new Map(changed.flatMap(({ path, file }) => (file ? [[path, file.content] as const] : [])))
   const old: TextFiles = before ? new Map(paths.flatMap((path) => (before.has(path) ? [[path, before.get(path)!] as const] : []))) : await texts(base)
   const theirs = await texts(project.version)

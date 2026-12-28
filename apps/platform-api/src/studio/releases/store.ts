@@ -238,10 +238,19 @@ export async function archiveForRuntimes(tx: OrgTx, digest: string): Promise<Uin
 
 // ── who changed it, and who may approve ──────────────────────────────────────
 
+/**
+ * Every version up to this one, but those that changed only notes on the pictures (FLW-8): a release has no note, so whoever answered a question on a
+ * picture may still approve it.
+ */
 export function changedBy(tx: OrgTx, projectId: string, upTo: number): Promise<ChangedBy[]> {
   return tx.named('studio.releases.changed_by')<ChangedBy>`
-    select version, made_by as "madeBy", created_by as "userId", to_jsonb(written_by) as "writtenBy", restored_from as "restoredFrom" from studio_versions
-    where org_id = ${tx.orgId} and project_id = ${projectId} and version <= ${upTo} order by version`
+    with only_notes as (
+      select version from (
+        select from_version as version, path from studio_files where org_id = ${tx.orgId} and project_id = ${projectId}
+        union all select to_version, path from studio_files where org_id = ${tx.orgId} and project_id = ${projectId} and to_version is not null) f
+      group by version having bool_and(path like 'notes/%'))
+    select v.version, v.made_by as "madeBy", v.created_by as "userId", to_jsonb(v.written_by) as "writtenBy", v.restored_from as "restoredFrom" from studio_versions v
+    where v.org_id = ${tx.orgId} and v.project_id = ${projectId} and v.version <= ${upTo} and not exists (select 1 from only_notes n where n.version = v.version) order by v.version`
 }
 
 /** The entries of the map that an approval brought in again after they had been in the package before: their file has a gap between two versions. */

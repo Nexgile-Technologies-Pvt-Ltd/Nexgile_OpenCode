@@ -199,6 +199,12 @@ title: ${title}
 question: Write here one question about the answer of the agent, which a model can answer from the answer itself.
 scale: yes_no
 `,
+  notes: ({ id, first, day, owner }) => `id: ${id}
+text: Write here what the others should know, or what you want to ask.
+at: { workflow: ${first('workflows', 'my-workflow')}, x: 0, y: 0 }
+by: ${owner}
+on: ${day}
+`,
 }
 
 /** `day` is today, as the year, the month and the day. */

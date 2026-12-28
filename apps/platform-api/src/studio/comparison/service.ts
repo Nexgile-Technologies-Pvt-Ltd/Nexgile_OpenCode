@@ -16,13 +16,13 @@ export async function compareProject(tx: OrgTx, userId: string | null, projectId
   await knownVersion(tx, projectId, to)
   if (from !== undefined) await knownVersion(tx, projectId, from)
 
-  const [was, is] = [from === undefined ? [] : await filesOf(tx, projectId, from), await filesOf(tx, projectId, to)]
+  const [was, is] = [from === undefined ? [] : await filesOf(tx, projectId, from, { notes: true }), await filesOf(tx, projectId, to, { notes: true })]
   const [old, now] = [new Map(was.map((file) => [file.path, file.sha256])), new Map(is.map((file) => [file.path, file.sha256]))]
   const different = [...new Set([...old.keys(), ...now.keys()])].filter((path) => old.get(path) !== now.get(path))
-  const after: Texts = (await readFiles(tx, projectId, to)).map((file) => [file.path, file.content])
+  const after: Texts = (await readFiles(tx, projectId, to, null, { notes: true })).map((file) => [file.path, file.content])
   // What is the same on both sides is read from the database once
   const changed = new Set(different)
-  const before: Texts | null = from === undefined ? null : [...after.filter(([path]) => !changed.has(path)), ...(await readFiles(tx, projectId, from, different.filter((path) => old.has(path)))).map((file): Texts[number] => [file.path, file.content])]
+  const before: Texts | null = from === undefined ? null : [...after.filter(([path]) => !changed.has(path)), ...(await readFiles(tx, projectId, from, different.filter((path) => old.has(path)), { notes: true })).map((file): Texts[number] => [file.path, file.content])]
 
   const backwards = from !== undefined && from > to
   const [older, newer] = backwards ? [after, before!] : [before, after]

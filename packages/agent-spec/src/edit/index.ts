@@ -161,8 +161,8 @@ function stepsChanged(files: PackageFiles, command: Extract<Command, { workflow:
       removeStep(value, command.step, command.anyway === true, around)
       return { values }
     case 'renameStep': {
-      const { tests } = renameStep(value, command.step, command.to, around)
-      return { values: new Map([...values, ...tests]), step: find(value, command.to).path }
+      const { others } = renameStep(value, command.step, command.to, around)
+      return { values: new Map([...values, ...others]), step: find(value, command.to).path }
     }
   }
 }

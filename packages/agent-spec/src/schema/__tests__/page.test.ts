@@ -102,7 +102,8 @@ describe('docs/agents/package-format.md', () => {
   test('each link leads to a heading of the page or of another one, or to a file', () => {
     const anchorsOf = (text: string) => [...text.matchAll(/^#+ (.*)$/gm)].map(([, heading]) => heading!.toLowerCase().replace(/[^\p{L}\p{N} -]/gu, '').replaceAll(' ', '-'))
     for (const [, target] of page.matchAll(/\]\(([^)]+)\)/g)) {
-      if (target!.startsWith('https://')) continue
+      // the example of a note names a person
+      if (target!.startsWith('https://') || target!.startsWith('user:')) continue
       const [file, anchor] = target!.split('#') as [string, string?]
       const path = resolve(import.meta.dir, '../../../../../docs/agents', file)
       if (file !== '') expect(existsSync(path), target).toBeTrue()

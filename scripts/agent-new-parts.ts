@@ -389,7 +389,8 @@ export function fieldNames(root = ROOT): string[] {
     for (const inner of Object.values(value)) walk(inner)
   }
   const folder = join(root, 'packages/agent-spec/json-schema')
-  for (const file of readdirSync(folder)) walk(JSON.parse(readFileSync(join(folder, file), 'utf8')))
+  // a note is what people write on the picture: it is in no form, in no kit and in no sentence of a comparison (docs/agents/notes.md)
+  for (const file of readdirSync(folder)) if (file !== 'notes.schema.json') walk(JSON.parse(readFileSync(join(folder, file), 'utf8')))
   return [...names]
 }
 

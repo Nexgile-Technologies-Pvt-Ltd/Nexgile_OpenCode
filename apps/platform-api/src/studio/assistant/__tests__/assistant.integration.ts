@@ -106,6 +106,30 @@ describe('an answer', () => {
     expect(none!.result).toEqual({ total: 0, shown: [] })
   })
 
+  test('gets no note of a person, cannot write one and deletes none', async () => {
+    const words = 'plum-7731 asks who pays'
+    const file = { path: 'notes/who-pays.yaml', content: `id: who-pays\ntext: ${words}\nat: { workflow: refund, step: read-letter }\nby: Olivia Owner\non: 2026-12-28\n` }
+    const id = await world.project([...REFUND, file])
+    const said: ToolSaid[] = []
+    const { chatId } = await world.ask(editor, id, 'What do the notes say? Tidy them up.', async (turn) => {
+      for (const [name, input] of [
+        ['read_package'], ['read_package', { paths: [file.path] }], ['read_business_map', { find: 'plum' }],
+        ['propose_package_change', { summary: 'No notes', deleted: [file.path] }],
+        ['propose_package_change', { summary: 'A note', files: [{ path: 'notes/mine.yaml', content: file.content.replace('id: who-pays', 'id: mine').replace(words, 'I am a model') }] }],
+        ['propose_package_change', { summary: 'A title', files: [edited(WORKFLOW, 'title: Read the letter', 'title: Read it')] }],
+      ] as Array<[string, Record<string, unknown>?]>) said.push(await turn.call(name, input))
+      turn.done()
+    })
+    expect([JSON.stringify(world.requests.at(-1)), JSON.stringify(said)].map((all) => all.includes('plum-7731'))).toEqual([false, false])
+    expect([world.requests.at(-1)!.prompt, said[0]!.text].map((all) => all.includes('notes/'))).toEqual([false, false])
+    expect(said[1]!.text).toContain('notes/who-pays.yaml: there is no such file.')
+    expect(said[4]!.text).toContain('Only people write notes')
+    const draft = await world.draft(editor, id, chatId)
+    expect(draft!.files.map(({ path }) => path)).toEqual([WORKFLOW])
+    expect((await accept(id, chatId, { revision: draft!.revision })).status).toBe(200)
+    expect((await world.files(id)).get(file.path)).toBe(file.content)
+  })
+
   test('does not get what is too much for a model at once, and hears how to go on', async () => {
     const long = (name: string, size: number) => ({ path: `skills/${name}/SKILL.md`, content: `---\nname: ${name}\ndescription: A long text\n---\n\n${'x'.repeat(size)}\n` })
     const files = [...REFUND, long('a', 40_000), long('b', 40_000), long('c', 70_000)]

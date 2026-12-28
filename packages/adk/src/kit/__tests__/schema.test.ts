@@ -24,7 +24,9 @@ type Schema = { [word: string]: any }
 type Schemas = Map<string, Schema>
 
 const FOLDER = resolve(import.meta.dir, '../../../../agent-spec/json-schema')
-const published = (): Schemas => new Map(readdirSync(FOLDER).filter((name) => name.endsWith('.schema.json')).sort().map((name) => [name.replace('.schema.json', ''), withoutNumbers(JSON.parse(readFileSync(join(FOLDER, name), 'utf8')) as Schema)]))
+/** People write notes on the picture in Studio (docs/agents/notes.md). No code makes one, and a release has none, so the kit has no function for them. */
+const BY_PEOPLE = 'notes.schema.json'
+const published = (): Schemas => new Map(readdirSync(FOLDER).filter((name) => name.endsWith('.schema.json') && name !== BY_PEOPLE).sort().map((name) => [name.replace('.schema.json', ''), withoutNumbers(JSON.parse(readFileSync(join(FOLDER, name), 'utf8')) as Schema)]))
 
 /** A definition with a number for a name (`__schema0`) is one that the program made, in each file at another place of the same data. It goes back where it was. */
 function withoutNumbers(root: Schema): Schema {

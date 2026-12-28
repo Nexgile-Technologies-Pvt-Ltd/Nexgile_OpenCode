@@ -214,17 +214,21 @@ export async function advanceProject(tx: OrgTx, projectId: string, v: NewVersion
 const standsIn = (tx: OrgTx, projectId: string, version: number) =>
   tx.fragment`f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.from_version <= ${version} and (f.to_version is null or f.to_version > ${version})`
 
-/** The files of a version without their content, in the order of their paths. */
-export function filesOf(tx: OrgTx, projectId: string, version: number): Promise<StudioFileInfo[]> {
+/**
+ * The files of a version. Without `notes`, those of the notes on the pictures are left out (FLW-8): a release, a test, a try, the assistant and the
+ * store never get one. Only what shows, saves or copies the project itself asks for them.
+ */
+export function filesOf(tx: OrgTx, projectId: string, version: number, { notes = false }: { notes?: boolean } = {}): Promise<StudioFileInfo[]> {
   return tx.named('studio.files.list')<StudioFileInfo>`
-    select f.path, f.size_bytes as "sizeBytes", f.sha256, f.from_version as since from studio_files f where ${standsIn(tx, projectId, version)} order by f.path`
+    select f.path, f.size_bytes as "sizeBytes", f.sha256, f.from_version as since from studio_files f
+    where ${standsIn(tx, projectId, version)} and (${notes} or f.path not like 'notes/%') order by f.path`
 }
 
-/** The files of a version with their content: all of them, or those of `paths`. */
-export function readFiles(tx: OrgTx, projectId: string, version: number, paths: readonly string[] | null = null): Promise<StudioFile[]> {
+/** The files of a version with their content: all of them, or those of `paths`. Without the notes too, unless somebody asks for them. */
+export function readFiles(tx: OrgTx, projectId: string, version: number, paths: readonly string[] | null = null, { notes = false }: { notes?: boolean } = {}): Promise<StudioFile[]> {
   return tx.named('studio.files.read')<StudioFile>`
     select f.path, f.size_bytes as "sizeBytes", f.sha256, f.from_version as since, f.content from studio_files f
-    where ${standsIn(tx, projectId, version)} and (${paths === null} or f.path = any(${textList(tx, paths ?? [])}))
+    where ${standsIn(tx, projectId, version)} and (${notes} or f.path not like 'notes/%') and (${paths === null} or f.path = any(${textList(tx, paths ?? [])}))
     order by f.path`
 }
 

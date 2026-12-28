@@ -146,6 +146,9 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
     case 'judges':
       if (where === 'model') return models(here)
       return where === 'check.tool' || where === 'check.tools.*' ? usable(here) : null
+    case 'notes':
+      if (where === 'at.workflow') return things(here, 'workflows')
+      return where === 'at.step' ? stepsOf(here.value('workflows', textAt(file, ['at', 'workflow']))).flatMap(named) : null
     default: return null
   }
 }

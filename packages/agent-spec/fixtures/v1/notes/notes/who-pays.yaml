@@ -1,0 +1,15 @@
+id: who-pays
+text: |
+  **@[Olivia Owner](user:0193f1a0-0000-7000-8000-000000000001):** does the question say who pays for the part?
+
+  - In the first year: we do.
+  - After it: the customer.
+colour: blue
+at: { workflow: spare-part, step: look }
+by: Eddie Editor
+on: 2026-12-28
+answers:
+  - text: Not yet. I add it to the question.
+    by: Olivia Owner
+    on: 2026-12-29
+closed: { by: Olivia Owner, on: 2026-12-30 }

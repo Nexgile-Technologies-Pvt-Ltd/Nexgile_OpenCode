@@ -114,6 +114,11 @@ export const PACKAGE_LIMITS = {
   judgeExamples: 20,
   judgeWords: 100,
   judgePattern: 500,
+  /** Notes that people write to each other on the pictures of a package, the characters of one, its answers, and how far it can lie from the corner. */
+  notes: 500,
+  noteText: 4_000,
+  noteAnswers: 100,
+  notePlace: 100_000,
   /** The longest text that an agent remembers as one entry, and the most entries about one subject. */
   memoryText: 2_000,
   memoryEntries: 200,

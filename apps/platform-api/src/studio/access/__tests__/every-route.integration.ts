@@ -22,7 +22,7 @@ setDefaultTimeout(900_000)
 /** The right on the project that each route below a project needs, as docs/agents/project-members.md says it. */
 const NEEDS: Record<StudioProjectRight, string> = {
   look: `
-    access.get locks.list projects.get versions.list versions.sittings versions.get versions.files versions.file versions.package versions.compare store.origin texts.ofProject git.get
+    access.get locks.list projects.get versions.list versions.sittings versions.get versions.files versions.file versions.package versions.download versions.compare store.origin texts.ofProject git.get
     map.list map.reviewers map.get map.history map.source tests.get tests.files tests.cases judges.ofProject tries.list tries.look tries.input tryFiles.list releases.page releases.list releases.get releases.file`,
   change: `
     locks.ask projects.update versions.save versions.restore store.take texts.take git.look git.decide map.drafts map.compare map.serviceFile map.checks documents.read

@@ -397,6 +397,9 @@ export const STUDIO_COMPARISON_LIMITS = {
   makers: 20,
   /** Agents, workflows and tests that are named for one change. */
   touched: 20,
+  /** Notes on the pictures that are named, and the characters of each. */
+  notes: 50,
+  noteChars: 300,
 } as const
 const C = STUDIO_COMPARISON_LIMITS
 
@@ -455,6 +458,22 @@ const Users = z.strictObject({ total: Count, first: z.array(z.strictObject({ id:
 export const StudioTouched = z.strictObject({ agents: Users, workflows: Users, tests: Users })
 export type StudioTouched = z.infer<typeof StudioTouched>
 
+export const STUDIO_NOTE_CHANGES = ['written', 'answered', 'closed', 'opened', 'changed', 'deleted'] as const
+export type StudioNoteChangeKind = (typeof STUDIO_NOTE_CHANGES)[number]
+/** What was done with a note on a picture (FLW-8). It is no change of what the package does. */
+export const StudioNoteChange = z.strictObject({
+  what: z.enum(STUDIO_NOTE_CHANGES),
+  id: z.string(),
+  workflow: z.string(),
+  /** Null: it stands at a free place of the picture. */
+  step: z.string().nullable(),
+  /** Who wrote it, answered it or closed it. Null: the files do not say it. */
+  by: z.string().nullable(),
+  /** The beginning of the note, or of the last answer, in Markdown. */
+  text: z.string(),
+})
+export type StudioNoteChange = z.infer<typeof StudioNoteChange>
+
 /** `raised`: an older format, compared as if it had the newest one. `unknown`: a format that this version of the app does not know. */
 export const STUDIO_SIDE_FORMATS = ['current', 'raised', 'unknown'] as const
 export type StudioSideFormat = (typeof STUDIO_SIDE_FORMATS)[number]
@@ -479,8 +498,19 @@ export const StudioComparison = z.strictObject({
   unreadable: z.array(z.strictObject({ file: z.string(), before: z.boolean(), after: z.boolean() })),
   touched: z.array(StudioTouched),
   format: z.strictObject({ before: z.enum(STUDIO_SIDE_FORMATS).nullable(), after: z.enum(STUDIO_SIDE_FORMATS) }),
+  /** Not there when nobody did anything with a note. `total` counts also those that the list has no room for. */
+  notes: z.strictObject({ total: Count, changes: z.array(StudioNoteChange).max(C.notes) }).optional(),
 })
 export type StudioComparison = z.infer<typeof StudioComparison>
+
+// ── a project as one file (FLW-8) ────────────────────────────────────────────
+
+/** How a project is saved as one file. Both hold the same files. */
+export const STUDIO_FILE_KINDS = ['zip', 'tar.gz'] as const
+export type StudioFileKind = (typeof STUDIO_FILE_KINDS)[number]
+/** Why no file is made: something in these files looks like a key or a password. `total` counts all of them. */
+export const StudioFileSecrets = z.strictObject({ reason: z.literal('secret'), files: z.array(z.strictObject({ path: z.string(), line: Count })).max(20), total: Count })
+export type StudioFileSecrets = z.infer<typeof StudioFileSecrets>
 
 const PROJECTS = '/api/v1/orgs/:orgId/studio/projects'
 const PROJECT = `${PROJECTS}/:projectId` as const
@@ -513,6 +543,10 @@ export const STUDIO_PROJECT_ROUTES = {
   'studio.versions.files': defineRoute({ ...own, id: 'studio.versions.files', method: 'GET', path: `${VERSION}/files`, params: ofVersion, response: StudioFileList }),
   'studio.versions.file': defineRoute({ ...own, id: 'studio.versions.file', method: 'GET', path: `${VERSION}/file`, params: ofVersion, query: z.strictObject({ path: Path }), response: StudioFile }),
   'studio.versions.package': defineRoute({ ...own, id: 'studio.versions.package', method: 'GET', path: `${VERSION}/package`, params: ofVersion, response: StudioPackage }),
+  'studio.versions.download': defineRoute({
+    ...own, id: 'studio.versions.download', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${VERSION}/download`, params: ofVersion, query: z.strictObject({ as: z.enum(STUDIO_FILE_KINDS) }),
+    response: { kind: 'stream', contentTypes: ['application/zip', 'application/gzip'] },
+  }),
   'studio.versions.restore': defineRoute({ ...own, id: 'studio.versions.restore', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${VERSION}/restore`, params: ofVersion, body: StudioRestore, response: StudioSaved, idempotency: 'supported' }),
   'studio.versions.compare': defineRoute({ ...own, id: 'studio.versions.compare', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PROJECT}/compare`, params: ofProject, query: StudioCompareQuery, response: StudioComparison }),
 } as const

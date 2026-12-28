@@ -99,6 +99,9 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     add('models', judge.model, ['model'])
     if (judge.check) toolsOfCheck(judge.check, (id, path) => TOOL_PARTS.forEach((part) => add(part, id, ['check', ...path])))
   },
+  notes({ at }: Model['notes'][string], add) {
+    add('workflows', at.workflow, ['at', 'workflow'])
+  },
   policies(text: string, add) {
     for (const [part, id] of policyNames(text)) add(part, id, [])
   },

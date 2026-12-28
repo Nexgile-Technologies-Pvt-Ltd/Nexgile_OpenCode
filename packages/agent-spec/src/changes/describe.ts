@@ -1,6 +1,6 @@
 import { sameBytes } from '../files/memory.ts'
 import type { OpenPackage } from '../files/read.ts'
-import { PACKAGE_PARTS, PART_NAMES, filePath, type PartName } from '../schema/package.ts'
+import { PACKAGE_PARTS, PART_NAMES, filePath, partOfPath, type PartName } from '../schema/package.ts'
 import type { Json } from '../schema/values.ts'
 import { walkSteps, type Workflow } from '../schema/workflows.ts'
 import { compareFields, note, Sink, type At } from './compare.ts'
@@ -15,13 +15,13 @@ import { canonical, pairBy } from './values.ts'
 /** One version of a package, as `readPackage` gives it. */
 export type Version = Pick<OpenPackage, 'model' | 'files' | 'broken'>
 interface File {
-  part: PartName
+  part: Exclude<PartName, 'notes'>
   id?: string
   value: Json
 }
 type Files = Map<string, File>
 
-const EMPTY: Version = { model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {} }, files: new Map(), broken: new Set() }
+const EMPTY: Version = { model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {} }, files: new Map(), broken: new Set() }
 const NOTHING: Around = { weight: 'none', feeds: false, matters: false, wide: false }
 /**
  * The Runtime knows by these ids what was done: the key and the limits of an action, the limits of an agent, the cases of a workflow, and the
@@ -38,6 +38,7 @@ const COUNTED_BY_ID: ReadonlySet<PartName> = new Set(['actions', 'agents', 'work
 export function describeChanges(before: Version | null, after: Version | null): PackageChanges {
   const [was, is] = [before ?? EMPTY, after ?? EMPTY]
   const unreadable = [...new Set([...was.broken, ...is.broken])]
+    .filter((file) => partOfPath(file)?.part !== 'notes')
     .filter((file) => !isSame(was.files.get(file), is.files.get(file)))
     .sort()
     .map((file) => ({ file, before: was.broken.has(file), after: is.broken.has(file) }))
@@ -173,6 +174,8 @@ function inOrder(changes: readonly Change[]): Change[] {
 function filesOf({ model }: Version, hidden: ReadonlySet<string>): Files {
   const files: Files = new Map()
   for (const part of PART_NAMES) {
+    // what people write to each other changes nothing that a package does (`changesOfNotes`)
+    if (part === 'notes') continue
     const value = model[part] as Json | Record<string, Json> | undefined
     if (value === undefined) continue
     const items: [string | undefined, Json][] = PACKAGE_PARTS[part].after === undefined ? [[undefined, value as Json]] : Object.entries(value as Record<string, Json>)

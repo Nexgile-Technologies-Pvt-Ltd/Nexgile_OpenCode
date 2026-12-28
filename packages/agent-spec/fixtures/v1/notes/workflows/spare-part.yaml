@@ -1,0 +1,26 @@
+id: spare-part
+title: Send a spare part
+time_zone: Europe/Berlin
+case: { key: "${input.wishId}" }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    wishId: { type: string, minLength: 1, maxLength: 40 }
+    part: { type: string, minLength: 1, maxLength: 200 }
+  required: [wishId, part]
+steps:
+  - id: look
+    title: Does it go out?
+    kind: ask
+    to: role:service-lead
+    question: "Somebody wants this part: ${input.part}. Does it go out?"
+    form:
+      - { id: answer, label: Does it go out?, kind: choice, required: true, options: [{ value: yes-send, label: Send it }, { value: no-stop, label: Do not send it }] }
+    deadline: 24h
+  - id: done
+    title: Looked at
+    kind: end
+    result: done
+deadline: 3d

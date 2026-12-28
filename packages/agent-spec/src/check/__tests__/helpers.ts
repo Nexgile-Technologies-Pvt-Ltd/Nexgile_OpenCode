@@ -9,7 +9,7 @@ import { checkPackage, type Finding } from '../index.ts'
 
 const read = new Map<string, PackageFiles>()
 /** The files of a good package. */
-export function good(name: Example['base'] | 'smallest' | 'everything' | 'judges'): PackageFiles {
+export function good(name: Example['base'] | 'smallest' | 'everything' | 'judges' | 'notes'): PackageFiles {
   let files = read.get(name)
   if (!files) read.set(name, (files = filesOf(join(fixtureRoot, name))))
   return files
