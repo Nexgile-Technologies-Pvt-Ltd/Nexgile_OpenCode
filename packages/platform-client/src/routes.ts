@@ -18,6 +18,7 @@ import { GIT_ROUTES } from './schemas/git.ts'
 import { GIT_CONNECTION_ROUTES } from './schemas/git-connections.ts'
 import { KNOWLEDGE_CONNECTION_ROUTES } from './schemas/knowledge-connections.ts'
 import { KNOWLEDGE_MAIL_ROUTES } from './schemas/knowledge-mail.ts'
+import { KNOWLEDGE_MEETING_ROUTES } from './schemas/knowledge-meetings.ts'
 import { KNOWLEDGE_THREAD_ROUTES } from './schemas/knowledge-threads.ts'
 import { KNOWLEDGE_PRIVATE_ROUTES } from './schemas/knowledge-private.ts'
 import { KNOWLEDGE_TREE_ROUTES } from './schemas/knowledge-tree.ts'
@@ -263,6 +264,7 @@ export const ROUTES = {
   ...SPECS_SOURCE_QUESTIONS_ROUTES,
   ...SPECS_FIGMA_ROUTES,
   ...SPECS_SYSTEMS_ROUTES,
+  ...KNOWLEDGE_MEETING_ROUTES,
   ...SPECS_PUBLISHING_ROUTES,
   ...SPECS_OPEN_POINT_ROUTES,
   ...SPECS_CHANGE_REQUEST_ROUTES,

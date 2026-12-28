@@ -1068,6 +1068,8 @@ and when: `Marta Lindqvist (00:12:31): How long may a customer keep a hired scaf
 that you find the place in the recording. Short turns stand together, up to two minutes, so that an answer is found with its
 question.
 
+The transcripts of Teams, Zoom and Google Meet can also [come by themselves](meetings-arrive.md) (KNW-6), of the meetings that you choose.
+
 **A recording** (MP3, M4A, WAV or MP4, up to 480 MB and 3 hours) can be added where your operator turned that on for your
 organisation. Use the transcript when there is one: it knows the names, and nobody's voice is uploaded.
 

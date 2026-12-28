@@ -3622,6 +3622,33 @@ async function aSystemSignIn(ctx: TwoOrgContext) {
   return { id, state, ids: [id, ...Object.values(made)] }
 }
 
+/** KNW-6: a Zoom that A connected, where A's person is signed in, with what they chose for A's project and a meeting that waits for them. */
+function arrivingMeetingFixture(build: (m: { projectId: string; connectionId: string; choiceId: string; meetingId: string }) => { params: Record<string, string>; body?: unknown; query?: Record<string, string> }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const { deps, clock, t } = ctx.world
+      const p = await aSpecProject(ctx)
+      const m = { projectId: p.projectId, connectionId: Bun.randomUUIDv7(), choiceId: Bun.randomUUIDv7(), meetingId: Bun.randomUUIDv7() }
+      const [made, userId, now] = [{ place: `a-secret-zoom-${++n}`, words: `a secret word ${n}`, meeting: `A secret meeting ${n}`, stranger: `A Secret Guest ${n}` }, ctx.members.A.owner.userId, new Date(clock.now)]
+      const encrypt = deps.knowledgeConnections.encryptForOrg
+      await t.db.withOrg(
+        A(ctx),
+        (tx) =>
+          insertDocumentConnection(tx, encrypt, {
+            id: m.connectionId, kind: 'zoom_meetings', name: made.place, credential: { people: { clientId: 'a-client', clientSecret: 'a-secret-of-an-app' } }, expiresAt: null, problem: null, checkedAt: now, createdBy: userId, config: { credential: 'people', places: [] },
+          }),
+        { userId },
+      )
+      await t.admin`insert into meeting_choices (id, org_id, project_id, connection_id, user_id, kind, name, is_private, agreed_at, created_at) values (${m.choiceId}, ${A(ctx)}, ${m.projectId}, ${m.connectionId}, ${userId}, 'words', ${made.words}, false, ${now}, ${now})`
+      await t.admin`insert into meeting_arrivals (id, org_id, project_id, connection_id, user_id, external_id, ref, name, started_at, ended_at, outside_count, outside_names, state, is_private, agreed_at, found_at, changed_at)
+        values (${m.meetingId}, ${A(ctx)}, ${m.projectId}, ${m.connectionId}, ${userId}, ${`a-secret-id-${n}`}, '-', ${made.meeting}, ${now}, ${now}, 1, ${`{"${made.stranger}"}`}::text[], 'outside', false, ${now}, ${now}, ${now})`
+      const { params, ...rest } = build(m)
+      const input = (orgId: string) => ({ params: { orgId, ...params }, ...rest })
+      return { input: input(A(ctx)), ids: [...p.ids, m.connectionId, m.choiceId, m.meetingId, ...Object.values(made)], mixed: input(B(ctx)) }
+    },
+  }
+}
+
 /** A system with an MCP server that A connected, with a tool, and A's project whose agent may ask there. */
 function connectedSystemFixture(more: (c: { id: string }) => { params?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture {
   return {
@@ -5882,6 +5909,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.ruleChanges.create': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId }, body: { criterionId: '1.1', ruleId: c.ruleId, action: 'replace' } })),
   'specs.ruleChanges.update': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId }, body: { reason: 'Written by B' } })),
   'specs.ruleChanges.delete': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId } })),
+  // KNW-6: what A's person said about their meetings, and their account there
+  'specs.arrivals.get': arrivingMeetingFixture((m) => ({ params: { projectId: m.projectId } })),
+  'specs.arrivals.series': arrivingMeetingFixture((m) => ({ params: { projectId: m.projectId, connectionId: m.connectionId } })),
+  'specs.arrivals.choose': arrivingMeetingFixture((m) => ({ params: { projectId: m.projectId }, body: { kind: 'ask', connectionId: m.connectionId, isPrivate: false } })),
+  'specs.arrivals.change': arrivingMeetingFixture((m) => ({ params: { projectId: m.projectId, choiceId: m.choiceId }, body: { outsideKnow: true } })),
+  'specs.arrivals.stop': arrivingMeetingFixture((m) => ({ params: { projectId: m.projectId, choiceId: m.choiceId } })),
+  'specs.arrivals.answer': arrivingMeetingFixture((m) => ({ params: { projectId: m.projectId, meetingId: m.meetingId }, body: { answer: 'take', everyoneKnows: true, outsideKnow: true } })),
+  'specs.arrivals.signIn': arrivingMeetingFixture((m) => ({ params: { connectionId: m.connectionId } })),
+  'specs.arrivals.disconnect': arrivingMeetingFixture((m) => ({ params: { connectionId: m.connectionId }, query: { files: 'delete' } })),
   // KNW-4: what was found in a meeting of A, reading it, and suggesting from it
   'specs.meetings.get': meetingFixture((m, ctx) => ({ params: { orgId: A(ctx), projectId: m.projectId, fileId: m.fileId } })),
   'specs.meetings.read': meetingFixture((m, ctx) => ({ params: { orgId: A(ctx), projectId: m.projectId, fileId: m.fileId }, body: { again: true } })),

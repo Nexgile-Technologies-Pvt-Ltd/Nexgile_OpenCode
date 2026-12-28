@@ -535,6 +535,15 @@
   "knowledge_threads": {
     "optional": true
   },
+  "knowledge_meetings": {
+    "optional": true
+  },
+  "meeting_choices": {
+    "optional": true
+  },
+  "meeting_arrivals": {
+    "optional": true
+  },
   "knowledge_version_texts": {
     "optional": true
   },

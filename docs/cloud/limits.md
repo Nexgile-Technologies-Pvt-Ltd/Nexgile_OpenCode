@@ -369,6 +369,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.areas.readers` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/area-readers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-7 |
 | `specs.areas.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/area-members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-7 |
 | `specs.areas.sees` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/people/:userId/sees) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-7 |
+| `specs.arrivals.answer` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/arriving-meetings/meetings/:meetingId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.change` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/arriving-meetings/choices/:choiceId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.choose` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/arriving-meetings/choices) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.disconnect` (DELETE /api/v1/orgs/:orgId/meeting-accounts/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/arriving-meetings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.series` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/arriving-meetings/series/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.signIn` (POST /api/v1/orgs/:orgId/meeting-accounts/:connectionId/sign-in) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.stop` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/arriving-meetings/choices/:choiceId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
 | `specs.attachments.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/attachments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.attachments.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/attachments) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.attachments.delete` (DELETE /api/v1/orgs/:orgId/attachments/:attachmentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |

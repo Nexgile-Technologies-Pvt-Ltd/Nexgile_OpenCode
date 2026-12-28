@@ -4,7 +4,7 @@
  * has too, with the same kind of value, and it has nothing beside it that the page (or `also`) does not name.
  *
  * Read on 22 December 2026, Figma's, Google's and Notion's (SRC-12, #915) the lists and pages of a site (SRC-14, #917) and
- * Slack's and Teams' (SRC-13, #916) on 23 December. When a page changes, change the example and the fake together.
+ * Slack's and Teams' (SRC-13, #916) on 23 December, those about meetings (KNW-6, #1945) on the 28th. When a page changes, change the example and the fake together.
  */
 export interface Documented {
   name: string
@@ -717,5 +717,87 @@ export const TEAMS_ANSWERS = {
     name: 'a dialog whose button was pressed', source: `${TEAMS_PLATFORM}/messaging-extensions/how-to/action-commands/respond-to-task-module-submit`,
     also: { ...from(TEAMS_ACTION, 'type', 'id', 'timestamp', 'channelId', 'locale', 'from', 'recipient', 'channelData', 'conversation', 'value.requestId', 'value.messagePayload', 'value.data') },
     example: { name: 'composeExtension/submitAction', serviceUrl: 'https://smba.trafficmanager.net/amer/', value: { commandId: 'giveKudos', commandContext: 'compose', context: { theme: 'default' }, data: {} }, conversation: { id: '19:7705841b240044b297123ad7f9c99217@thread.skype' } },
+  },
+} satisfies Record<string, Documented>
+
+const ZOOM = 'https://developers.zoom.us/docs/api/meetings/'
+const MEET = 'https://developers.google.com/workspace/meet/api/reference/rest/v2/conferenceRecords'
+const EVENT = 'https://developers.google.com/workspace/calendar/api/v3/reference/events'
+const TRANSCRIPT = `${LEARN}/resources/calltranscript?view=graph-rest-1.0`
+/**
+ * Where people have their meetings (KNW-6, #1945). The pages of Zoom and Google show the fields and their types and no answer, so those
+ * examples have made-up values; of Microsoft's long examples there is what Nexgile reads.
+ */
+export const MEETING_ANSWERS = {
+  calendar: {
+    name: "a person's calendar, with the fields that are asked for", source: `${LEARN}/user-list-calendarview?view=graph-rest-1.0`,
+    also: { ...from(`${LEARN}/resources/event?view=graph-rest-1.0`, 'value.isCancelled', 'value.seriesMasterId', 'value.attendees', 'value.onlineMeetingUrl'), '@odata.nextLink': ODATA },
+    example: {
+      '@odata.context': 'https://graph.microsoft.com/v1.0/$metadata#users(…)/calendarView',
+      value: [{
+        '@odata.etag': 'W/"ZlnW4RIAV06KYYwlrfNZvQAAKGWwbw=="', id: 'AAMkAGI1AAAoZDOFAAA=', subject: 'Orientation', type: 'singleInstance', isOnlineMeeting: true,
+        start: { dateTime: '2017-01-01T10:00:00.0000000', timeZone: 'UTC' }, end: { dateTime: '2017-01-01T11:00:00.0000000', timeZone: 'UTC' },
+        onlineMeeting: { joinUrl: 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_NTg0NmQ3' }, organizer: { emailAddress: { name: 'Mia Member', address: 'mia@fabrikam.test' } },
+      }],
+    },
+  },
+  onlineMeeting: {
+    name: 'a meeting by the address to join it', source: `${LEARN}/onlinemeeting-get?view=graph-rest-1.0`, also: { '@odata.context': ODATA },
+    example: { value: [{ id: 'dc17674c-81d9-4adb-bfb2-8f6a442e4622_19:meeting_MGQ4@thread.v2', creationDateTime: '2020-09-29T22:35:33.1594516Z', startDateTime: '2020-09-29T22:35:31.389759Z', endDateTime: '2020-09-29T23:35:31.389759Z', joinWebUrl: 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_MGQ4', subject: null }] },
+  },
+  transcripts: {
+    name: 'the transcripts of a meeting', source: `${LEARN}/onlinemeeting-list-transcripts?view=graph-rest-1.0`, also: { '@odata.nextLink': ODATA, 'value.meetingOrganizer': TRANSCRIPT },
+    example: {
+      '@odata.context': "https://graph.microsoft.com/v1.0/$metadata#users('ba321e0d')/onlineMeetings('MSo1N2Y5')/transcripts", '@odata.count': 3,
+      value: [{ id: 'MSMjMCMjZDAwYWU3NjUt', meetingId: 'MSo1N2Y5ZGFjYy03MWJm', callId: 'af630fe0-04d3-4559-8cf9-91fe45e36296', createdDateTime: '2021-09-17T06:09:24.8968037Z', endDateTime: '2023-04-10T08:27:25.2346000Z', contentCorrelationId: 'bc842d7a-2f6e-4b18-a1c7-73ef91d5c8e3', transcriptContentUrl: 'https://graph.microsoft.com/v1.0/$metadata#…/content' }],
+    },
+  },
+  transcriptsOff: {
+    name: 'a company that keeps transcripts from programs', source: `${LEARN}/onlinemeeting-list-transcripts?view=graph-rest-1.0`,
+    also: from('https://learn.microsoft.com/en-us/graph/errors', 'error.innerError.date', 'error.innerError.request-id', 'error.innerError.client-request-id'),
+    example: { error: { code: 'Forbidden', message: 'Graph API access to transcripts is disabled for this tenant.', innerError: { code: 'GraphAccessToTranscriptsDisabled' } } },
+  },
+  recordings: {
+    name: "a person's recordings", source: ZOOM,
+    also: from(ZOOM, 'meetings.timezone', 'meetings.recording_files.status'),
+    example: {
+      from: '2026-12-01', to: '2026-12-28', next_page_token: '', page_count: 1, page_size: 30, total_records: 1,
+      meetings: [{
+        account_id: 'Cx3wERazSgup7ZWRHQM8-w', duration: 20, host_id: '_0ctZtY0REqWalTmwvrdIw', id: 6_840_331_990, recording_count: 2, share_url: 'https://example.com/rec/share/abc', start_time: '2026-12-22T05:18:12Z', topic: 'Weekly', total_size: 22, type: '8', uuid: 'BOKXuumlTAGXuqwr3bLyuQ==',
+        recording_files: [{ download_url: 'https://example.com/rec/download/abc', file_extension: 'VTT', file_size: 7220, file_type: 'TRANSCRIPT', id: '72576a1f-4e66-4a77-87c4-f13f9808bd76', meeting_id: 'L0AGOEPVR9m5WSOOs/d+FQ==', play_url: 'https://example.com/rec/play/abc', recording_end: '2026-12-22T05:41:36Z', recording_start: '2026-12-22T05:18:12Z', recording_type: 'audio_transcript' }],
+      }],
+    },
+  },
+  pastParticipants: {
+    name: 'who was in a meeting', source: ZOOM,
+    example: {
+      next_page_token: '', page_count: 1, page_size: 30, total_records: 1,
+      participants: [{ id: '30R7kT7bTIKSNUFEuH_Qlg', name: 'Mia Member', user_id: '27423744', registrant_id: '', user_email: 'mia@fabrikam.test', join_time: '2026-12-22T05:18:12Z', leave_time: '2026-12-22T05:41:36Z', duration: 259, failover: false, status: 'in_meeting', internal_user: false }],
+    },
+  },
+  events: {
+    name: 'the events of a calendar, with the fields that are asked for', source: EVENT, also: from(EVENT, 'items.recurringEventId'),
+    example: {
+      items: [{
+        id: 'c9ab', status: 'confirmed', summary: 'Weekly', start: { dateTime: '2026-12-22T05:00:00Z', timeZone: 'UTC' }, end: { dateTime: '2026-12-22T06:00:00Z', timeZone: 'UTC' }, organizer: { email: 'mia@fabrikam.test', displayName: 'Mia Member' },
+        attendees: [{ email: 'mia@fabrikam.test', displayName: 'Mia Member' }], conferenceData: { conferenceId: 'aaa-bbbb-ccc', conferenceSolution: { key: { type: 'hangoutsMeet' } } },
+      }],
+    },
+  },
+  conferenceRecords: {
+    name: 'the meetings that took place', source: MEET,
+    example: { conferenceRecords: [{ name: 'conferenceRecords/abc', startTime: '2026-12-22T05:00:00Z', endTime: '2026-12-22T06:00:00Z', expireTime: '2027-01-21T06:00:00Z', space: 'spaces/abc' }] },
+  },
+  participants: {
+    name: 'who was in it', source: `${MEET}.participants`, also: from(`${MEET}.participants`, 'participants.anonymousUser', 'participants.phoneUser', 'participants.signedinUser'),
+    example: { participants: [{ name: 'conferenceRecords/abc/participants/1', earliestStartTime: '2026-12-22T05:00:00Z', latestEndTime: '2026-12-22T06:00:00Z' }] },
+  },
+  meetTranscripts: {
+    name: 'its transcripts', source: `${MEET}.transcripts`,
+    example: { transcripts: [{ name: 'conferenceRecords/abc/transcripts/1', state: 'FILE_GENERATED', startTime: '2026-12-22T05:00:00Z', endTime: '2026-12-22T06:00:00Z', docsDestination: { document: 'abc', exportUri: 'https://docs.google.com/document/d/abc/view' } }] },
+  },
+  entries: {
+    name: 'the lines of a transcript', source: `${MEET}.transcripts.entries`,
+    example: { transcriptEntries: [{ name: 'conferenceRecords/abc/transcripts/1/entries/1', participant: 'conferenceRecords/abc/participants/1', text: 'Good morning.', languageCode: 'en-US', startTime: '2026-12-22T05:00:01Z', endTime: '2026-12-22T05:00:02Z' }] },
   },
 } satisfies Record<string, Documented>

@@ -15,6 +15,7 @@ import { knowledgeNotePath } from '../paths'
 import { DRAG_FILE, folderPath } from './folders-model'
 import { AttachedFiles } from './AttachedFiles'
 import { FileReadersLine } from './FileReaders'
+import { FileMeeting } from './arrivals/FileMeeting'
 import { FileRecording } from './FileRecording'
 import { FileSource } from './FileSource'
 import { FileLanguage } from './FileLanguage'
@@ -218,9 +219,10 @@ export function FileSaid(p: FileRowProps) {
   )
 }
 
-/** DRD-14: the recording behind the file: who agreed, whether it is still here, and the names of the speakers. */
+/** DRD-14: the recording behind the file: who agreed, whether it is still here, and the names of the speakers. KNW-6: or the meeting that it came of by itself. */
 export function RecordingOf(p: Pick<FileRowProps, 'file' | 'orgId' | 'canManage' | 'busy' | 'locale' | 'person' | 'onNameSpeakers' | 'onDeleteRecording'>) {
   const { t } = useTranslation()
+  if (p.file.meeting) return <FileMeeting file={p.file} locale={p.locale} person={p.person ?? (() => t('specs.knowledge.someone'))} />
   if (!p.file.recording) return null
   return (
     <FileRecording

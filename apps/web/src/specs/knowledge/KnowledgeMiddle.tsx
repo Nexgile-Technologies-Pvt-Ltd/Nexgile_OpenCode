@@ -20,6 +20,7 @@ import { PlaceEmpty } from '../help/PlaceEmpty'
 import { PlaceTip } from '../help/PlaceTip'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { knowledgeConnectPath, knowledgeDeletedPath, knowledgePath, knowledgeSourcePath, oldSpecsPath } from '../paths'
+import { ArrivingMeetings, ArrivingMeetingsEntry } from './arrivals/ArrivingMeetings'
 import { ConnectedSystems } from './ConnectedSystems'
 import { folderDepth, folderPath } from './folders-model'
 import { HiddenPages, useItemRow, type ActionsOf } from './item-rows'
@@ -178,6 +179,7 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
         )}
         {!isPart && sources && <SharedSources orgId={where.orgId} projectId={where.projectId} shared={[]} ask={sources.ask} canAsk={where.canAsk} client={where.client} onAsk={(ask) => onAsk({ ...sources, ask })} />}
         {!isPart && !where.isGuest && <ConnectedSystems orgId={where.orgId} orgSlug={orgSlug} projectId={where.projectId} client={where.client} hideNone={canConnect} />}
+        {!isPart && !where.isGuest && <ArrivingMeetingsEntry {...where} />}
         {canManage && !where.isGuest && <MailAddress orgId={where.orgId} projectId={where.projectId} client={where.client} />}
       </div>
     </>
@@ -327,6 +329,17 @@ export function KnowledgeConnectPage({ where, sources, onRead, onFilesChanged }:
           : <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
         {where.canConnect && <ConnectedSystems orgId={where.orgId} orgSlug={where.orgSlug} projectId={where.projectId} client={where.client} />}
       </div>
+    </>
+  )
+}
+
+/** KNW-6: the reader's own meetings. Nobody has any where they see a part of the project or are a guest. */
+export function KnowledgeArrivalsPage({ where, isPart, onFilesChanged }: { where: KnowledgeWhere; isPart: boolean; onFilesChanged(): void }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <InFrame part="bar"><PageBar headingRef={where.headingRef} title={t('specs.knowledge.arrivals.title')} /></InFrame>
+      {isPart || where.isGuest ? <p className="text-label" data-arrivals="none">{t('specs.knowledge.arrivals.notHere')}</p> : <ArrivingMeetings {...where} onFilesChanged={onFilesChanged} />}
     </>
   )
 }

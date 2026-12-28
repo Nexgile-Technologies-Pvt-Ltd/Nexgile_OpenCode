@@ -41,6 +41,7 @@ import { specsSystemsHandlers } from './knowledge/systems/routes.ts'
 import { knowledgeRemovalHandlers } from './knowledge/removal/routes.ts'
 import { knowledgeLabelHandlers } from './knowledge/labels/routes.ts'
 import { knowledgeMailHandlers } from './knowledge/mail/routes.ts'
+import { knowledgeMeetingHandlers } from './knowledge/meetings/routes.ts'
 import { knowledgeThreadHandlers } from './knowledge/threads/routes.ts'
 import { knowledgeSharedHandlers } from './knowledge/shared/routes.ts'
 import { configTableHandlers } from './specs/config-tables/routes.ts'
@@ -143,6 +144,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...knowledgeRemovalHandlers(deps),
     ...knowledgeMailHandlers(deps),
     ...knowledgeThreadHandlers(deps),
+    ...knowledgeMeetingHandlers(deps),
     ...knowledgeSharedHandlers(deps),
     ...knowledgeLabelHandlers(deps),
     ...trackerHandlers(deps),

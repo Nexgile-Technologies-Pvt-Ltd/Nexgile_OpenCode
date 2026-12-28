@@ -5388,6 +5388,21 @@ export const AUDIT_ACTIONS = {
     description: 'SRC-13: a message that named the workspace or tenant of a connection was refused with 401, because it was not signed with the signing secret of the Slack app, or its token was not one of Microsoft (at most one row per connection a minute).',
     sample: { kind: 'slack', reason: 'invalid' },
   },
+  // KNW-6: meetings that arrive by themselves (never a name of a meeting, a series or a person, nor the words somebody looks for).
+  'specs.knowledge.meetings_chosen': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ project_id: Uuid, kind: Code, what: z.enum(['chosen', 'changed', 'stopped']), by: z.enum(['series', 'words', 'ask']), private: z.boolean(), everyone_knows: z.boolean(), outside_know: z.boolean() }),
+    description:
+      'KNW-6: a person chose which of their own meetings at a place (`kind`) come to a project, changed that or stopped it. `by`: a series, words in the name, or a question after each. `private`: for themselves alone. `everyone_knows`: they said that everybody in these meetings knows it; `outside_know`: people from outside the organisation too.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'teams_meetings', what: 'chosen', by: 'series', private: false, everyone_knows: true, outside_know: false },
+  },
+  'specs.knowledge.meeting_arrived': {
+    targetType: null,
+    details: z.strictObject({ project_id: Uuid, kind: Code, agreed_at: z.iso.datetime(), outside: Count.nullable(), private: z.boolean() }),
+    description:
+      'KNW-6: a meeting of the person came by itself. `agreed_at`: when they said that everybody in it knows. `outside`: how many people from outside the organisation were in it or invited; null: the place does not say. The target is the source of the project for that place, or with `private` the file that only they have.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'zoom_meetings', agreed_at: '2027-01-02T10:00:00.000Z', outside: 0, private: false },
+  },
   // SRC-13: the address of a project for forwarded emails (never the address).
   'specs.knowledge.mail_address_made': {
     targetType: 'spec_project',

@@ -760,6 +760,17 @@ export const FLAGS = [
     enforcedIn: 'knowledge/threads/routes.ts (threadsOn: the messages from both chats, and connecting one in knowledge/connections/routes.ts), per organisation',
   },
   {
+    key: 'specs.arriving_meetings',
+    description:
+      'Meetings that arrive by themselves from Microsoft Teams, Zoom and Google Meet (KNW-6): while on for an organisation, an Owner or Admin can connect such a place, and an Editor or above signs in there with their own account and chooses which of their meetings come to a project. Off by default until it was tried with a real account of each. While off nothing is looked for and nothing arrives; what came stays, and everybody can still stop what they chose and sign out.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-28',
+    expires: '2027-06-25',
+    enforcedIn: 'http/deps.ts (`meetings` of the connections: connecting, signing in, choosing and the look every 5 minutes ask it), per organisation',
+  },
+  {
     key: 'specs.restricted_sources',
     description:
       'Asking before text that rests on a restricted or labelled file goes on (TRC-9): while off, what an agent, a job or a program writes from such a file is shown to the project at once, as before, and nobody is asked before a document with the mark is shared, published, exported or shown to a guest. What waits already can still be decided on, documents keep their marks, and an Admin can still take one away.',

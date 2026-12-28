@@ -151,6 +151,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isFigmaKey = (key: string) => key.startsWith('web.settings.connections.figma.');
   // SRC-13 (#916): and of Slack and Teams that a thread becomes a file in the Specs project that people pick there
   const isChatKey = (key: string) => key === 'web.settings.connections.slack.sentIn' || key === 'web.settings.connections.teams.sentIn';
+  // KNW-6 (#1945): and of Teams, Zoom and Google Meet that people choose in a Specs project which of their meetings come there
+  const isMeetingsKey = (key: string) => key === 'web.settings.connections.meetings.chosen' || key === 'web.settings.connections.meetings.readers';
   // and of any other system over MCP that its agent is let in for each Specs project
   const isMcpKey = (key: string) => key.startsWith('web.settings.connections.mcp.');
   // SRC-17 (#920): and of a place to publish to that Specs projects choose it, and which of them do
@@ -200,7 +202,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
       .filter(([, value]) => saysProject(value))
-      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key))
       .map(([key, value]) => `${key}: ${value}`);
     expect(offenders).toEqual([]);
   });

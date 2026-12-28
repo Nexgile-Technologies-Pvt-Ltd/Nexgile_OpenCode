@@ -63,6 +63,8 @@ export const READERS_DUE_JOB = 'knowledge.readers_due'
 export const SOURCE_REMOVE_JOB = 'knowledge.source_remove'
 export const CONNECTIONS_DUE_JOB = 'knowledge.connections_due'
 export const CONNECTION_CHECK_JOB = 'knowledge.connection_check'
+export const MEETINGS_DUE_JOB = 'knowledge.meetings_due'
+export const MEETINGS_LOOK_JOB = 'knowledge.meetings_look'
 /** KB-3: a note's document is indexed at most once per this many milliseconds while people type. */
 export const INDEX_BUCKET_MS = 5_000
 
@@ -110,6 +112,11 @@ export async function enqueueReaders(tx: OrgTx, input: { sourceId: string; lease
 /** SRC-9: once an hour at most for each connection. */
 export async function enqueueConnectionCheck(tx: OrgTx, connectionId: string, now: Date): Promise<void> {
   await IN_TX.enqueue({ kind: CONNECTION_CHECK_JOB, orgId: tx.orgId, payload: { connectionId }, dedupeKey: `knowledge-connection-check:${connectionId}:${now.toISOString().slice(0, 13)}`, maxAttempts: 2 }, tx)
+}
+
+/** KNW-6: one look at a time for each person's meetings at a place, and a new one no more than once in a minute. */
+export async function enqueueMeetingsLook(tx: OrgTx, input: { connectionId: string; userId: string }, now: Date): Promise<void> {
+  await IN_TX.enqueue({ kind: MEETINGS_LOOK_JOB, orgId: tx.orgId, payload: { ...input }, dedupeKey: `knowledge-meetings:${input.connectionId}:${input.userId}:${now.toISOString().slice(0, 16)}`, maxAttempts: 1 }, tx)
 }
 
 export async function enqueuePurge(tx: OrgTx, fileId: string): Promise<void> {

@@ -68,6 +68,8 @@
  *   `/answer/<slug>/<setId>`, which needs no role on the project; a finished set its answers, `/o/<slug>/specs/<KEY>/
  *   question-sets/answers?set=<id>`, or the project's sets without a usable id;
  * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`;
+ * - meetings that arrive by themselves (KNW-6, `specs.meeting.waits`, `.sign_in`): the recipient's own, `/o/<slug>/specs/<KEY>/
+ *   knowledge?meetings=arriving`;
  * - automation types (SAG-04, `automations.*`): the automation, `/o/<slug>/specs/<KEY>/automations/<id>`, or the
  *   project's automations without a usable id (the same page the email links to).
  *
@@ -80,7 +82,7 @@
 import { PAGE_ALERT_KINDS } from '@nexgile/platform-client'
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { alertHref, automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, differencePath, differencesPath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
+import { alertHref, automationPath, automationsPath, arrivingMeetingsPath, changePath, changesPath, closingPath, demandsPath, differencePath, differencesPath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
 import { memberQuestionsPath } from '../guest/paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
@@ -148,6 +150,8 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     const proposalId = payloadString(item, 'proposalId')
     return proposalId && isDocumentId(proposalId) ? skillProposalPath(org.slug, key, proposalId.toLowerCase()) : automationsPath(org.slug, key)
   }
+  // KNW-6: the recipient's own meetings, one of which waits, or whose sign-in ended
+  if (item.type === 'specs.meeting.waits' || item.type === 'specs.meeting.sign_in') return arrivingMeetingsPath(org.slug, key)
   // KNW-4: decisions of a meeting that the recipient may suggest
   if (item.type === 'specs.meeting.asked') {
     const fileId = payloadString(item, 'fileId')

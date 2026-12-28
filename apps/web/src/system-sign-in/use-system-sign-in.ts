@@ -1,6 +1,7 @@
 /**
  * Signing in at a system that the agent asks for the person (docs/specs/other-systems.md, "Each person signs in"), wherever a page
- * offers it: the Knowledge page of a project, the start of a spec, and Settings, Connections.
+ * offers it: the Knowledge page of a project, the start of a spec, and Settings, Connections. A person signs in the same way where their
+ * meetings are (docs/specs/meetings-arrive.md).
  *
  * 1. A window of its own is opened empty within the person's click, for a browser allows it only there.
  * 2. platform-api says where the person signs in (`specs.systems.signIn`), and the window goes there. Was it blocked, the page shows
@@ -94,8 +95,16 @@ export interface SystemSignIn {
   signOut(connectionId: string): void
 }
 
-/** `onChanged`: the person signed in there or signed out, so what the page shows is read again before anything is said. */
-export function useSystemSignIn({ client, orgId, onChanged }: { client: Pick<PlatformClient, 'call'>; orgId: string; onChanged(connectionId: string, isSignedIn: boolean): Promise<void> | void }, deps: SignInDeps = inBrowser): SystemSignIn {
+export interface SystemSignInOptions {
+  client: Pick<PlatformClient, 'call'>
+  orgId: string
+  /** The person signed in there or signed out, so what the page shows is read again before anything is said. */
+  onChanged(connectionId: string, isSignedIn: boolean): Promise<void> | void
+  /** Asks for the address of another kind of place than a system that the agent asks, such as where the person's meetings are. */
+  askAt?(connectionId: string): Promise<{ url: string }>
+}
+
+export function useSystemSignIn({ client, orgId, onChanged, askAt }: SystemSignInOptions, deps: SignInDeps = inBrowser): SystemSignIn {
   const [now, setNow] = useState<{ id: string; said: SignInSaid } | null>(null)
   const running = useRef<AbortController | null>(null)
   const changed = useRef(onChanged)
@@ -120,7 +129,7 @@ export function useSystemSignIn({ client, orgId, onChanged }: { client: Pick<Pla
   return {
     of: id => (now?.id === id ? now.said : null),
     signIn: (id, projectId) => void run(id, async (say, signal) => {
-      const result = await signInAt(deps, id, () => client.call('specs.systems.signIn', { ...params(id), body: { projectId } }), say, signal)
+      const result = await signInAt(deps, id, () => askAt?.(id) ?? client.call('specs.systems.signIn', { ...params(id), body: { projectId } }), say, signal)
       if (result === 'ok') await changed.current(id, true)
       return result && { at: 'ended', result }
     }),

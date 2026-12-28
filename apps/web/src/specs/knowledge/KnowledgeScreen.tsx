@@ -7,6 +7,7 @@
  * - `…/knowledge/drawings`, `…/knowledge/drawings/<id>`: the clickable designs and slides, and one of them (KNW-5, `../drawings/`);
  * - `?folder=<id>`, `?source=<id>`, `?q=<words>`: a folder, a connected source, what a search found (`KnowledgeMiddle.tsx`);
  * - `?only-you=<id>`: a folder that only the person sees (KNW-3, `private/`);
+ * - `?meetings=arriving`: which of the reader's meetings come here by themselves (KNW-6, `arrivals/`);
  * - nothing: what needs somebody, and what is connected. `?source=new` connects a source.
  *
  * Everyone with a role on the project reads and searches the files; its Editors, Admins and Owners add and change them. What a person keeps
@@ -45,7 +46,7 @@ import { canConnectPlaces } from './choose-model'
 import { DeletedPages } from './DeletedPages'
 import { ancestorsOf, folderPath } from './folders-model'
 import { KnowledgeFileView, NoFile } from './KnowledgeFileView'
-import { AboutKnowledge, KnowledgeConnectPage, KnowledgeFolderPage, KnowledgeHome, KnowledgeSearchPage, KnowledgeSourcePage, isKnowledgeEmpty, type KnowledgeAdds, type KnowledgeWhere } from './KnowledgeMiddle'
+import { AboutKnowledge, KnowledgeArrivalsPage, KnowledgeConnectPage, KnowledgeFolderPage, KnowledgeHome, KnowledgeSearchPage, KnowledgeSourcePage, isKnowledgeEmpty, type KnowledgeAdds, type KnowledgeWhere } from './KnowledgeMiddle'
 import type { KnowledgePreviewClient } from './KnowledgePreview'
 import { KnowledgeStrip, type StripNews } from './KnowledgeStrip'
 import { isFiltering, KnowledgeTree } from './KnowledgeTree'
@@ -594,6 +595,8 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
         return <KnowledgeSourcePage key={address.id} where={where} sourceId={address.id} sources={data.sources} onRead={takeSources} onFilesChanged={refresh} />
       case 'connect':
         return <KnowledgeConnectPage where={where} sources={data.sources} onRead={takeSources} onFilesChanged={refresh} />
+      case 'meetings':
+        return <KnowledgeArrivalsPage where={where} isPart={isPart} onFilesChanged={refresh} />
       case 'search':
         return <KnowledgeSearchPage where={where} text={address.text} search={passages.search} hrefOf={hrefOf} onAgain={passages.again} onClear={() => treeSearch.setOpen(false)} />
       case 'deleted':

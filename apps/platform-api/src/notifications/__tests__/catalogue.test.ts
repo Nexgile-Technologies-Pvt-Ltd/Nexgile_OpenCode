@@ -110,6 +110,12 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', fileId: Bun.randomUUIDv7(), count: 1, actorName: null } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
+      if (type === 'specs.meeting.waits' || type === 'specs.meeting.sign_in') {
+        // KNW-6: the project that the person chose meetings for
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', on: '2027-01-02T10:00:00.000Z' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
       if (type === 'specs.source.changed') {
         // TRC-2: the project whose requirements quote the file
         const projectId = Bun.randomUUIDv7()

@@ -141,6 +141,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', actorName: 'A development owner' }
     case 'specs.meeting.asked':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', fileId: crypto.randomUUID(), count: 3, actorName: 'A development owner' }
+    case 'specs.meeting.waits':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', kind: 'asked', on: at(-3_600_000) }
+    case 'specs.meeting.sign_in':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', system: 'teams_meetings', on: at(0) }
     case 'specs.source.changed':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 3 }
     case 'specs.parity.asked':

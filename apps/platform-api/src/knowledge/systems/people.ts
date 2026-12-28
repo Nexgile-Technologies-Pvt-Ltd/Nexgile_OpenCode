@@ -1,6 +1,6 @@
 /**
  * Each person's own sign-in at a system with an MCP server (docs/specs/other-systems.md): the agent then sees there what the person
- * who asks it may see. How it is spoken is oauth.ts; here is who began, who came back, and what of it is kept.
+ * who asks it may see. And where their meetings are (KNW-6, ../meetings): from there come the ones that they chose. How it is spoken is oauth.ts; here is who began, who came back, and what of it is kept.
  *
  * - **Beginning.** The state in the address is `<organisation>.<random>`, so that the way back finds the row without looking in other
  *   organisations. Its SHA-256 is kept with the person for 10 minutes, and one sign-in of a person at a system at a time.
@@ -10,14 +10,16 @@
  *   system takes back is renewed once too; when that fails, the person signs in again.
  */
 import type { OrgTx } from '@nexgile/db'
-import { type KnowledgeConnection, type OAuthDoneResult, SYSTEM_SIGN_IN_MINUTES, type SystemCallbackQuery } from '@nexgile/platform-client'
+import { isMeetingKind, type KnowledgeConnection, type KnowledgeConnectionKind, type OAuthDoneResult, SYSTEM_SIGN_IN_MINUTES, type SystemCallbackQuery } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 import { ConnectionProblem } from '../connections/kinds.ts'
 import type { ConnectionSession } from '../connections/session.ts'
 import { type ConnectionCaller, type ConnectionDeps, getConnection, noteConnection, openConnectionWith } from '../connections/service.ts'
-import { credentialOf, findConnection, lockConnection } from '../connections/store.ts'
+import { type ConnectionRow, credentialOf, findConnection, lockConnection } from '../connections/store.ts'
+import { lookSoon } from '../meetings/store.ts'
+import { meetingSignIn, rightsNotGiven } from '../meetings/systems.ts'
 import { toolsOf } from './client.ts'
 import { beginSignIn, ClientRefused, endSignIn, giveBack, type OAuthRules, type PersonTokens, renewTokens, type SystemClient, type SystemSignIn } from './oauth.ts'
 import { storeTools } from './store.ts'
@@ -42,6 +44,7 @@ export class SignInNeeded extends Error {
 }
 
 interface Place {
+  kind: KnowledgeConnectionKind
   signIn: SystemSignIn
   client: SystemClient
 }
@@ -49,14 +52,17 @@ interface Place {
 /** The system with how people sign in there; null when it is not there, paused, or signed in to in another way. */
 async function placeOf(tx: OrgTx, deps: ConnectionDeps, connectionId: string): Promise<Place | null> {
   const row = await findConnection(tx, connectionId)
-  if (row?.kind !== 'mcp' || row.state === 'paused' || !row.config.signIn) return null
+  const signIn = row && signInOf(deps, row)
+  if (!row || row.state === 'paused' || !signIn) return null
   const stored = await credentialOf(tx, deps.decryptForOrg, connectionId)
   if (!stored || !('people' in stored.credential) || !stored.credential.people.clientId) return null
-  return { signIn: row.config.signIn, client: stored.credential.people as SystemClient }
+  return { kind: row.kind, signIn, client: stored.credential.people as SystemClient }
 }
 
 const oauthOf = (deps: ConnectionDeps): OAuthRules => ({ ...(deps.fetchRules ? { rules: deps.fetchRules } : {}), development: deps.signIn?.development })
-const isOff = (deps: ConnectionDeps, orgId: string) => !deps.enabled(orgId) || deps.systems?.(orgId) === false
+const signInOf = (deps: ConnectionDeps, { kind, config }: Pick<ConnectionRow, 'kind' | 'config'>): SystemSignIn | null => (isMeetingKind(kind) ? meetingSignIn(kind, config, deps.signIn?.development) : kind === 'mcp' ? (config.signIn ?? null) : null)
+/** Whether nobody can sign in there now, by the switch of what it is for. */
+const isOff = (deps: ConnectionDeps, orgId: string, kind: KnowledgeConnectionKind) => !deps.enabled(orgId) || !deps.signIn || (isMeetingKind(kind) ? deps.meetings?.(orgId) !== true : deps.systems?.(orgId) === false)
 
 type Verb = 'specs.systems.signed_in' | 'specs.systems.signed_out'
 async function record<V extends Verb>(deps: Pick<ConnectionDeps, 'auditSink'>, tx: OrgTx, caller: ConnectionCaller, action: V, connectionId: string, details: AuditDetailsOf<V>): Promise<void> {
@@ -83,9 +89,12 @@ const STATE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.
 
 /** The address where the person signs in, for a window of their browser. */
 export async function startSignIn(tx: OrgTx, deps: ConnectionDeps, caller: ConnectionCaller, connectionId: string): Promise<string> {
-  if (isOff(deps, caller.orgId) || !deps.signIn) throw new ApiError('feature_disabled', 'Other systems over MCP are turned off for now.', { details: { flag: 'specs.connected_systems' } })
   const place = await placeOf(tx, deps, connectionId)
   if (!place) throw new ApiError('not_found')
+  if (isOff(deps, caller.orgId, place.kind) || !deps.signIn) {
+    if (isMeetingKind(place.kind)) throw new ApiError('feature_disabled', 'Meetings do not arrive by themselves for now.', { details: { flag: 'specs.arriving_meetings' } })
+    throw new ApiError('feature_disabled', 'Other systems over MCP are turned off for now.', { details: { flag: 'specs.connected_systems' } })
+  }
   const state = `${caller.orgId}.${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')}`
   const { url, verifier } = await beginSignIn(place.signIn, place.client, { redirect: deps.signIn.redirect, state })
   const id = Bun.randomUUIDv7()
@@ -117,16 +126,35 @@ export async function finishSignIn(deps: ConnectionDeps, caller: Omit<Connection
   if (begun.userId !== caller.userId) return { result: 'wrong_account', log: { ...ids, reason: 'not_who_began' } }
   const ended = (result: OAuthDoneResult, reason?: string): SignInEnd => ({ result, system: begun.connectionId, log: { ...ids, ...(reason ? { reason } : {}) } })
   if (query.error) return query.error === 'access_denied' ? ended('denied') : ended('error', 'refused_there')
-  if (isOff(deps, orgId) || !deps.signIn) return ended('error', 'turned_off')
   const place = await deps.db.withOrg(orgId, (tx) => placeOf(tx, deps, begun.connectionId), { name: 'knowledge.systems.sign_in_place' })
   if (!place) return ended('error', 'no_connection')
+  if (isOff(deps, orgId, place.kind) || !deps.signIn) return ended('error', 'turned_off')
   // RFC 9207: a code of another place than the one the person was sent to
   if (!query.code || (query.iss !== undefined && query.iss !== place.signIn.metadata.issuer)) return ended('error', query.code ? 'other_issuer' : 'no_code')
 
   const signal = AbortSignal.timeout(FINISH_MS)
   const who = { ...caller, orgId }
   try {
-    const tokens = await endSignIn(place.signIn, place.client, { code: query.code, verifier: begun.verifier, redirect: deps.signIn.redirect }, deps.now(), oauthOf(deps), signal)
+    const { scope, ...tokens } = await endSignIn(place.signIn, place.client, { code: query.code, verifier: begun.verifier, redirect: deps.signIn.redirect }, deps.now(), oauthOf(deps), signal)
+    if (isMeetingKind(place.kind)) {
+      // without one of them no meeting would ever come, and nobody would know why
+      if (rightsNotGiven(place.kind, scope).length > 0) {
+        await giveBack(place.signIn, place.client, tokens, oauthOf(deps), AbortSignal.timeout(GIVE_BACK_MS))
+        return ended('denied', 'rights_missing')
+      }
+      await deps.db.withOrg(
+        orgId,
+        async (tx) => {
+          if (!(await lockConnection(tx, begun.connectionId))) throw new ConnectionProblem('credential_refused', 'The connection is gone.')
+          await storeTokens(tx, deps, begun.connectionId, caller.userId, tokens)
+          await lookSoon(tx, begun.connectionId, caller.userId, new Date(deps.now()))
+          await record(deps, tx, who, 'specs.systems.signed_in', begun.connectionId, { renews: tokens.refresh !== null })
+        },
+        { name: 'knowledge.systems.signed_in' },
+      )
+      await noteConnection(deps, orgId, begun.connectionId, null, ['credential_refused', 'unreachable'])
+      return ended('ok')
+    }
     const tools = await openConnectionWith(deps, orgId, begun.connectionId, { credential: { token: tokens.access }, expiresAt: null }, signal).then((session) => toolsOf(session, signal))
     await deps.db.withOrg(
       orgId,
@@ -204,7 +232,7 @@ export async function endOwnSignIn(deps: ConnectionDeps, caller: ConnectionCalle
     },
     { name: 'knowledge.systems.sign_out' },
   )
-  if (had?.place && !isOff(deps, caller.orgId)) await giveBack(had.place.signIn, had.place.client, had.tokens, oauthOf(deps), AbortSignal.timeout(GIVE_BACK_MS))
+  if (had?.place && !isOff(deps, caller.orgId, had.place.kind)) await giveBack(had.place.signIn, had.place.client, had.tokens, oauthOf(deps), AbortSignal.timeout(GIVE_BACK_MS))
 }
 
 // ── using it ─────────────────────────────────────────────────────────────────

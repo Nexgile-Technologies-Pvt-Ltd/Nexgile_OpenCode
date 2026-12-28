@@ -1990,6 +1990,11 @@ The base tables:
   convention, with `project_access`: what every test report of a project comes down to, and which tests began to fail or to pass with it. The rows
   stay when `studio_test_reports` lets go of the report, so nothing refers to it. Studio fills in the reports of before when somebody looks at the
   trend. Expand only.
+- `0511_arriving_meetings.sql` (KNW-6, [../specs/meetings-arrive.md](../specs/meetings-arrive.md)) adds three tables on the tenant convention.
+  `meeting_choices`: which meetings of a person come to a project, and when they said that everybody in them knows it. `meeting_arrivals`: what
+  became of each meeting that a choice was for. Both show the app only the rows of the person who asks (`own_rows`, with the setting of the private
+  areas). `knowledge_meetings`: the meetings of a source, with `area_limit`, as `knowledge_threads` has the threads. New columns of
+  `connected_system_people` say when somebody's meetings are looked for. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

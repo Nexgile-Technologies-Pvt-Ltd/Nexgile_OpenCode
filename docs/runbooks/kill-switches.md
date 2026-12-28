@@ -1216,6 +1216,26 @@ for an organisation, its Owners and Admins can connect a Slack workspace or Team
   came, which are still kept as they are in the chat. To stop reading a chat too, pause its connection, or `kill specs.knowledge_connections` for every system.
   Runbook: [specs-knowledge.md](specs-knowledge.md#threads-from-slack-and-microsoft-teams).
 
+### specs.arriving_meetings
+
+Not a kill switch: meetings of Microsoft Teams, Zoom and Google Meet that arrive by themselves (KNW-6), off by default. While it is on for an
+organisation, its Owners and Admins can connect such a place, and an Editor or above signs in there with their own account and chooses which of
+their meetings come to a project.
+
+- **Before it is on for anybody**: the steps of KNW-6 in
+  [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with a real account at each of the three, and
+  whoever runs the service has looked at what recording people means under the law of its customers.
+- **To offer it**: to one organisation, `set specs.arriving_meetings --allow-org <slug>`; to everyone,
+  `set specs.arriving_meetings --enabled true --percent 100`.
+- **When to take it away**: meetings arrive that nobody chose, the places are asked too often, or one of them asks us to stop.
+  `kill specs.arriving_meetings`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: no meeting is looked for or taken, within a minute; no place is connected, nobody signs in there or chooses a meeting (403
+  `feature_disabled`).
+- **What people see**: **Meetings that arrive** says that it is turned off for now. Their choices are still there, and they can stop each and
+  disconnect. **Keeps working**: the files that came. While it is off they do not follow their meeting: a later part does not come, and one that
+  was deleted there stays. When it is on again, the meetings of the last 14 days come, and what was deleted there goes.
+  Guide: [../specs/meetings-arrive.md](../specs/meetings-arrive.md).
+
 ### specs.knowledge_recordings
 
 Not a kill switch: recorded meetings as knowledge (DRD-14, [ADR 0029](../adr/0029-recorded-meetings.md)), off by default. While

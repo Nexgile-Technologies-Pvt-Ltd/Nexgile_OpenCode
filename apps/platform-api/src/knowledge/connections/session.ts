@@ -51,7 +51,7 @@ import { safeFetch, SafeFetchError, type SafeFetchOptions, type SafeResponse } f
 import { trackerProblemOf } from '../../relay/tracker.ts'
 import { AZURE_DEVOPS_SCOPE } from '../../modules/git/azure-devops/names.ts'
 import { AzurePace } from '../../modules/git/azure-devops/pace.ts'
-import { ATLASSIAN_API_HOST, BOT_CONNECTOR_HOST, BOT_CONNECTOR_SCOPE, BusyProblem, ConnectionProblem, FIGMA_API_HOST, githubApi, GOOGLE_ADMIN_HOST, GOOGLE_API_HOST, GOOGLE_LOGIN_HOST, GRAPH_HOST, GRAPH_SCOPE, isAtlassian, isCloud, mayCall, MICROSOFT_LOGIN_HOST, NOTION_API_HOST, NOTION_VERSION, productOf, rsaKeyOf, SLACK_API_HOST, type ConnectionConfig, type ConnectionCredential, type ServiceAccount } from './kinds.ts'
+import { ATLASSIAN_API_HOST, BOT_CONNECTOR_HOST, BOT_CONNECTOR_SCOPE, BusyProblem, type ConnectionConfig, type ConnectionCredential, ConnectionProblem, FIGMA_API_HOST, githubApi, GOOGLE_ADMIN_HOST, GOOGLE_API_HOST, GOOGLE_LOGIN_HOST, GOOGLE_MEET_HOST, GRAPH_HOST, GRAPH_SCOPE, isAtlassian, isCloud, mayCall, MICROSOFT_LOGIN_HOST, NOTION_API_HOST, NOTION_VERSION, productOf, rsaKeyOf, type ServiceAccount, SLACK_API_HOST, ZOOM_API_HOST } from './kinds.ts'
 
 /** How calls leave: tests and the local stack send the made-up hosts to a fake. */
 export type FetchRules = Pick<SafeFetchOptions, 'resolve' | 'fetch' | 'timeoutMs' | 'via'>
@@ -328,7 +328,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   /** Atlassian's Cloud: where the site's API is. */
   const gatewayOf = (cloudId: string) => `https://${ATLASSIAN_API_HOST}/ex/${kind === 'jira_cloud' ? `jira/${cloudId}` : `confluence/${cloudId}/wiki`}`
   let gateway: string | null = config.cloudId ? gatewayOf(config.cloudId) : null
-  const product = isAtlassian(kind) ? productOf(kind) : { sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion', relay: 'Relay', figma: 'Figma', azure_devops: 'Azure DevOps', github_issues: 'GitHub', gitlab_issues: 'GitLab', slack: 'Slack', teams: 'Microsoft Teams', mcp: 'The system' }[kind]
+  const product = isAtlassian(kind) ? productOf(kind) : { sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion', relay: 'Relay', figma: 'Figma', azure_devops: 'Azure DevOps', github_issues: 'GitHub', gitlab_issues: 'GitLab', slack: 'Slack', teams: 'Microsoft Teams', mcp: 'The system', teams_meetings: 'Microsoft', zoom_meetings: 'Zoom', google_meet: 'Google' }[kind]
 
   async function microsoftToken(again: boolean, scope: string = azure ? AZURE_DEVOPS_SCOPE : GRAPH_SCOPE): Promise<string> {
     const known = tokens.get(scope)
@@ -454,8 +454,17 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   const mcpRefusal = (): ConnectionProblem =>
     'open' in credential ? new ConnectionProblem('credential_refused', 'The system wants a sign-in. Give it the token of an account that only reads.') : new ConnectionProblem('credential_refused', 'The system refused the token.')
 
-  const API: Partial<Record<KnowledgeConnectionKind, string>> = { sharepoint: `https://${GRAPH_HOST}/v1.0`, teams: `https://${GRAPH_HOST}/v1.0`, google_drive: `https://${GOOGLE_API_HOST}/drive/v3`, figma: `https://${FIGMA_API_HOST}`, notion: `https://${NOTION_API_HOST}`, slack: `https://${SLACK_API_HOST}/api` }
-  const REFUSALS: Partial<Record<KnowledgeConnectionKind, (res: SafeResponse) => ConnectionProblem | null>> = { figma: figmaRefusal, github_issues: githubRefusal, gitlab_issues: gitlabRefusal, google_drive: googleRefusal, mcp: mcpRefusal, notion: notionRefusal, slack: slackRefusal }
+  const API: Partial<Record<KnowledgeConnectionKind, string>> = { sharepoint: `https://${GRAPH_HOST}/v1.0`, teams: `https://${GRAPH_HOST}/v1.0`, google_drive: `https://${GOOGLE_API_HOST}/drive/v3`, figma: `https://${FIGMA_API_HOST}`, notion: `https://${NOTION_API_HOST}`, slack: `https://${SLACK_API_HOST}/api`, teams_meetings: `https://${GRAPH_HOST}/v1.0`, zoom_meetings: `https://${ZOOM_API_HOST}/v2`, google_meet: `https://${GOOGLE_MEET_HOST}/v2` }
+  /** Google's 403 about a person's meetings or calendar; null when it is about one of them. */
+  const googleMeetRefusal = (res: SafeResponse): ConnectionProblem | null => {
+    const busy = googleBusy(res)
+    if (busy) return busy
+    if (isGoogleApiOff(res)) return new ConnectionProblem('api_disabled', "The Google Meet API or the Google Calendar API is not turned on in the app's project.")
+    const reason = googleReasonOf(res) ?? ''
+    return reason === 'insufficientPermissions' || reason === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' ? new ConnectionProblem('rights_missing', 'The sign-in lacks a right that is needed.', undefined, KNOWLEDGE_CONNECTION_RIGHTS.google_meet) : null
+  }
+
+  const REFUSALS: Partial<Record<KnowledgeConnectionKind, (res: SafeResponse) => ConnectionProblem | null>> = { google_meet: googleMeetRefusal, figma: figmaRefusal, github_issues: githubRefusal, gitlab_issues: gitlabRefusal, google_drive: googleRefusal, mcp: mcpRefusal, notion: notionRefusal, slack: slackRefusal }
 
   /** Whose calls Azure DevOps counts together. */
   const identity = azure ? createHash('sha256').update(JSON.stringify([config.address, 'token' in credential ? credential.token : [config.clientId, credential]])).digest('hex') : ''

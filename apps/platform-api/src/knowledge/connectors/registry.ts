@@ -1,5 +1,5 @@
-/** The connectors of this process: the document systems whose sources the sync copies (SRC-3, SRC-4, SRC-12, SRC-10, SRC-13), and how a person chooses in them. */
-import type { KnowledgeConnectionKind } from '@nexgile/platform-client'
+/** The connectors of this process: the document systems whose sources the sync copies (SRC-3, SRC-4, SRC-12, SRC-10, SRC-13, KNW-6), and how a person chooses in them. */
+import { type KnowledgeConnectionKind, MEETING_CONNECTION_KINDS } from '@nexgile/platform-client'
 import type { PickerCalls, SourcePicker } from '../connections/picker.ts'
 import type { ConnectionDeps } from '../connections/service.ts'
 import { confluencePicker } from './confluence-picker.ts'
@@ -10,6 +10,7 @@ import { drivePlaces, GoogleDriveConnector } from './google-drive.ts'
 import { NotionConnector, notionPlaces } from './notion.ts'
 import { RelayConnector, relayPlaces } from './relay.ts'
 import { SharePointConnector, sharepointPlaces } from './sharepoint.ts'
+import { MeetingsConnector } from '../meetings/reader.ts'
 import { SlackConnector } from '../threads/slack/connector.ts'
 import { TeamsConnector } from '../threads/teams/connector.ts'
 
@@ -21,6 +22,7 @@ export function connectorsFor(connections: ConnectionDeps): ConnectorRegistry {
   registry.register(new RelayConnector(connections))
   registry.register(new SlackConnector(connections))
   registry.register(new TeamsConnector(connections))
+  for (const kind of MEETING_CONNECTION_KINDS) registry.register(new MeetingsConnector(kind, connections))
   registry.register(new ConfluenceConnector('confluence_cloud', connections))
   registry.register(new ConfluenceConnector('confluence_datacenter', connections))
   return registry
