@@ -92,12 +92,13 @@ A refusal has a word for programs in `reason`:
 
 ## A new setting
 
-For whoever builds a page that changes something else. A setting has one line in three places, and everything above comes from them:
+For whoever builds a page that changes something else. A setting has one line in four places, and everything above comes from them:
 
 1. `SETTINGS_OF_PAGES` in `apps/agent-runtime/src/area-settings/names.ts`: its name, and `many` when each has a key behind a dot, such as `models.main`.
 2. `areaSettingKinds` in `apps/agent-runtime/src/area-settings/kinds.ts`: what the file says, how a value is read and written, what a page may do beside the file, when a second person is needed, and whether a run keeps what it began with. The types ask for each of them.
-3. The table on this page.
+3. `NAMES` in `apps/agent-console/src/settings/words.ts`: its name for people, in English and German. The page [Changes](console.md#changes) shows it from then on, with its history and the way back.
+4. The table on this page.
 
 The program then asks `runtime.areaSettings.of(area, 'content')`. That reads from memory, never waits, and is right for every request: so ask each time, and keep nothing. Work inside a run asks `await areaSettings.ofRun(area, runId, 'models')`. Who has to do something when a value changes, such as a connection that is opened again, listens with `areaSettings.onChange(…)`.
 
-A page calls the routes above with the name of its setting. A secret is never part of a value: store it with `KeptSecrets` (`packages/agent-runtime/src/secrets/kept.ts`), and put its name here.
+A page of its own calls the routes above with the name of its setting. The parts of the page Changes serve there too: `ChangeSetting` and `GoBack` (`settings/pages/SettingButtons.tsx`) are the buttons with the reason, the second administrator and what to do when somebody else was faster, `Proposals` is what waits, and `Differences` what a change makes different. A secret is never part of a value: store it with `KeptSecrets` (`packages/agent-runtime/src/secrets/kept.ts`), and put its name here.

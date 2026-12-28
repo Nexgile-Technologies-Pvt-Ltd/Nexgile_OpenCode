@@ -122,7 +122,7 @@ const CLINIC = `  clinic:
     name: Clinic
     timeZone: Europe/Berlin
     roles:
-      administrator: { people: [owner@acme.test] }
+      administrator: { people: [admin@acme.test] }
     content:
       places:
         input: { passport: hide, tax_id: hide, national_id: hide, health_id: hide, email: note, phone: note, ip_address: note }

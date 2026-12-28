@@ -98,7 +98,7 @@ function Newer({ setting: { name, change, value } }: { setting: Setting }) {
 export function Rules({ setting: { may, second, forRuns } }: { setting: Setting }) {
   const { t } = useTexts()
   return (
-    <ul className="list-disc space-y-1 ps-5 text-label">
+    <ul className="space-y-1 text-label">
       {may === 'stricter' && <li>{t('changes.rule.stricter')}</li>}
       {second !== 'never' && <li>{t(second === 'always' ? 'changes.rule.second' : 'changes.rule.second.looser')}</li>}
       <li>{t(forRuns === 'kept' ? 'changes.rule.kept' : 'changes.rule.atOnce')}</li>
@@ -175,7 +175,7 @@ export function GoBack({ to, ...props }: SettingButtonProps & { to: number }) {
     <ReasonDialog
       label={t(to === 0 ? 'changes.toFile' : 'changes.back')}
       title={to === 0 ? t('changes.toFile.title', { name }) : t('changes.back.title', { name, number: String(to) })}
-      confirm={t('changes.back.now')}
+      confirm={t(to === 0 ? 'changes.toFile.now' : 'changes.back.now')}
       offBecause={sending.offBecause}
       confirmLook="main"
       reasonLabel={t('changes.reason')}

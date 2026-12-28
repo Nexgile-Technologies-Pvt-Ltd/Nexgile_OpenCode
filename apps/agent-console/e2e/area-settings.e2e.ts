@@ -38,6 +38,11 @@ test('an administrator changes a setting with a reason, sees it work, and goes b
   await expect(all(page).getByRole('search')).toHaveCount(0)
   await expect(setting(page, DAYS)).toContainText('Nobody has set it, so the Runtime takes this.')
   await expectAccessible(page)
+  // each setting that this Runtime has stands there with a name for people, and not with the word of the settings file
+  const { settings } = await (await page.request.get(`${bench.address}/api/v1/areas/atelier/settings`)).json()
+  const names = await main(page).getByRole('region', { name: 'Settings of this area' }).getByRole('heading', { level: 3 }).allTextContents()
+  expect(names).toHaveLength(settings.length)
+  expect(names.filter((name) => settings.some((one: { name: string }) => one.name === name))).toEqual([])
 
   await setting(page, DAYS).getByRole('button', { name: 'Change', exact: true }).focus()
   await page.keyboard.press('Enter')
@@ -92,7 +97,7 @@ test('an administrator changes a setting with a reason, sees it work, and goes b
   await setting(page, DAYS).getByRole('button', { name: 'Back to the settings file' }).click()
   await expect(dialog(page)).toContainText('The settings file says nothing about it, so the Runtime takes its own value.')
   await dialog(page).getByLabel(REASON).fill('The usual')
-  await dialog(page).getByRole('button', { name: 'Go back now' }).click()
+  await dialog(page).getByRole('button', { name: 'Let the file say it' }).click()
   await expect(entry(page, 4)).toContainText('What the settings file says again.')
   await expect(setting(page, DAYS)).toContainText('Nobody has set it, so the Runtime takes this.')
   await expect(setting(page, DAYS).getByRole('button', { name: 'Back to the settings file' })).toHaveCount(0)

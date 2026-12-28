@@ -17,7 +17,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   observationDays: 'setting.observationDays',
   pageOwners: 'setting.pageOwners',
 }
-export const isNamed = (name: string): boolean => Object.hasOwn(NAMES, name.split('.')[0]!)
+const isNamed = (name: string): boolean => Object.hasOwn(NAMES, name.split('.')[0]!)
 
 /** `Model “main”`. One of a newer Runtime stands there as the settings file writes it. */
 export function settingName({ t }: Pick<Texts, 't'>, name: string): string {

@@ -4,7 +4,6 @@
  * nor a table ever has a name.
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { join, resolve } from 'node:path'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type ScriptedModelServer, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
 import type { Program } from '../program.ts'
@@ -12,7 +11,7 @@ import { addPerson, call as callProgram, type TestCaller } from './callers.ts'
 import { LETTER_FILES, writesBack } from './letter-out.ts'
 import { activate } from './orders.ts'
 import { killAll, killProcess, type OwnProcess, startProcess } from './own-process.ts'
-import { createInstallation, type LogLine, type TestInstallation } from './test-program.ts'
+import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
 setDefaultTimeout(240_000)

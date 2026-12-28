@@ -1,19 +1,12 @@
 import { describe, expect, test } from 'bun:test'
-import { SETTINGS_OF_PAGES } from '../../../../agent-runtime/src/area-settings/names.ts'
-import { LANGUAGES, makeTexts } from '../../i18n/index.ts'
+import { makeTexts } from '../../i18n/index.ts'
 import { LOCALES } from '../../i18n/all.ts'
-import { isNamed, listChanges, readValue, settingName, shortValue, writtenValue } from '../words.ts'
+import { listChanges, readValue, settingName, shortValue, writtenValue } from '../words.ts'
 
 const en = makeTexts('en', LOCALES.en)
 const de = makeTexts('de', LOCALES.de)
 
 describe('the name of a setting', () => {
-  test('each one that a page can change has one in every language', () => {
-    for (const name of Object.keys(SETTINGS_OF_PAGES)) {
-      expect([name, isNamed(name)]).toEqual([name, true])
-      for (const language of LANGUAGES) expect(settingName(makeTexts(language, LOCALES[language]), name)).not.toBe(name)
-    }
-  })
   test('has what stands behind the dot, and an unknown one stands there as it is', () => {
     expect([settingName(en, 'models.main'), settingName(de, 'models.judge')]).toEqual(['Model “main”', 'Modell „judge“'])
     expect([settingName(en, 'colours.main'), settingName(en, 'constructor'), settingName(en, 'x\u202Ey')]).toEqual(['colours.main', 'constructor', 'x[U+202E]y'])

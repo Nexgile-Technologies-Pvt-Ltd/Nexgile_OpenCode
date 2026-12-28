@@ -384,7 +384,7 @@ export const BUTTONS: Record<string, PressedButton> = {
       const reason = unique('Quarter end')
       const { page, all, count, before } = await settings(bench, context, [reason, 'Too long'])
       const older = all.getByRole('listitem').filter({ hasText: reason })
-      const form = await inDialog(page, older.getByRole('button', { name: 'Go back to this' }), 'Reason, for the record', 'Go back now')
+      const form = await inDialog(page, older.getByRole('button', { name: 'Go back to this' }), 'Reason, for the record', 'Take this value again')
       return { page, ...form, shows: () => expect(all.getByRole('listitem').first()).toContainText(/The value of change \d+ again\./), count: async () => (await count()) - before }
     },
   },
