@@ -1,0 +1,216 @@
+/**
+ * What the owner of an index does before the Runtime comes: makes it, and puts the handbook in, in the words of each store. The same is done to a
+ * made-up service and to the program itself, so the made-up one has to understand what the real one does.
+ */
+import { MongoClient } from 'mongodb'
+import pg from 'pg'
+import type { IndexFields } from '../../../search/stores/index.ts'
+import type { StoreName } from '../index.ts'
+import type { Part } from './handbook.ts'
+
+export interface Fill {
+  name: string
+  parts: readonly Part[]
+  size: number
+  element: 'float32' | 'float16'
+  /** Everything but the text and the vector lies in one field `metadata`, as many programs that fill an index do it. */
+  isNested?: boolean
+}
+export type Filled = Promise<{ index: string; fields: IndexFields }>
+
+const USUAL: IndexFields = { text: 'text', title: 'title', address: 'address', rights: 'groups', date: 'changed', vector: 'vector' }
+const NESTED: IndexFields = { text: 'text', title: 'metadata.title', address: 'metadata.address', rights: 'metadata.groups', date: 'metadata.changed', vector: 'vector' }
+/** A part as it is written there. */
+const written = ({ id: _, vector: __, text, ...metadata }: Part, isNested = false): Record<string, unknown> => (isNested ? { text, metadata } : { text, ...metadata })
+const inPieces = <T>(all: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(all.length / size) }, (_, at) => all.slice(at * size, (at + 1) * size))
+const atOnce = (size: number): number => Math.max(1, Math.min(500, Math.floor(200_000 / size)))
+
+export interface Owner {
+  url: string
+  headers: Record<string, string>
+  /** Of this process, or of a machine in it. */
+  fetch?: typeof fetch
+}
+type Send = (method: string, path: string, body?: unknown, takes?: number[]) => Promise<any>
+const sender = ({ url, headers, fetch: ask = fetch }: Owner): Send => async (method, path, body, takes = []) => {
+  const text = typeof body === 'string' ? body : body === undefined ? undefined : JSON.stringify(body)
+  const response = await ask(url + path, { method, headers: { ...headers, ...(text !== undefined && { 'content-type': typeof body === 'string' ? 'application/x-ndjson' : 'application/json' }) }, ...(text !== undefined && { body: text }) })
+  const answer = await response.text()
+  if (!response.ok && !takes.includes(response.status)) throw new Error(`${method} ${path}: HTTP ${response.status} ${answer.slice(0, 500)}`)
+  return answer === '' ? null : JSON.parse(answer)
+}
+async function until(isThere: () => Promise<boolean>, what: string): Promise<void> {
+  for (let tries = 0; tries < 240; tries++) {
+    if (await isThere()) return
+    await Bun.sleep(250)
+  }
+  throw new Error(`${what} is not there after a minute`)
+}
+
+async function qdrant(owner: Owner, { name, parts, size, element, isNested }: Fill): Filled {
+  const send = sender(owner)
+  const at = `/collections/${name}`
+  await send('DELETE', at)
+  const vectors = { size, distance: 'Cosine', datatype: element }
+  await send('PUT', at, { vectors: isNested ? { near: vectors } : vectors })
+  for (const [field_name, field_schema] of Object.entries({ groups: 'keyword', label: 'keyword', year: 'integer', price: 'float', changed: 'datetime', open: 'bool', region: 'keyword', text: { type: 'text', tokenizer: 'word', lowercase: true } })) await send('PUT', `${at}/index?wait=true`, { field_name: isNested && field_name !== 'text' ? `metadata.${field_name}` : field_name, field_schema })
+  for (const some of inPieces(parts, atOnce(size))) await send('PUT', `${at}/points?wait=true`, { points: some.map((part) => ({ id: part.id, vector: isNested ? { near: part.vector } : part.vector, payload: written(part, isNested) })) })
+  return { index: name, fields: isNested ? { ...NESTED, vector: 'near' } : { ...USUAL, vector: '(vector)' } }
+}
+
+const LUCENE = { text: { type: 'text' }, title: { type: 'text', fields: { keyword: { type: 'keyword' } } }, address: { type: 'keyword' }, groups: { type: 'keyword' }, label: { type: 'keyword' }, year: { type: 'integer' }, price: { type: 'double' }, changed: { type: 'date' }, open: { type: 'boolean' }, region: { type: 'keyword' } }
+async function lucene(send: Send, { name, parts, size, isNested }: Fill, vector: object, settings: object): Filled {
+  await send('DELETE', `/${name}`, undefined, [404])
+  await send('PUT', `/${name}`, { settings, mappings: { properties: { ...(isNested ? { text: LUCENE.text, metadata: { properties: LUCENE } } : LUCENE), vector } } })
+  for (const some of inPieces(parts, atOnce(size))) {
+    const { errors, items } = await send('POST', `/${name}/_bulk?refresh=true`, `${some.flatMap((part) => [{ index: { _id: part.id } }, { ...written(part, isNested), vector: part.vector }]).map((one) => JSON.stringify(one)).join('\n')}\n`)
+    if (errors) throw new Error(JSON.stringify(items.find((one: any) => one.index.error)).slice(0, 600))
+  }
+  return { index: name, fields: isNested ? NESTED : USUAL }
+}
+const opensearch = (owner: Owner, fill: Fill): Filled => {
+  const method = fill.element === 'float16' ? { name: 'hnsw', engine: 'faiss', parameters: { encoder: { name: 'sq', parameters: { bits: 16 } } } } : { name: 'hnsw', engine: 'lucene' }
+  return lucene(sender(owner), fill, { type: 'knn_vector', dimension: fill.size, space_type: 'cosinesimil', method }, { index: { knn: true, number_of_replicas: 0 } })
+}
+const elasticsearch = (owner: Owner, fill: Fill): Filled => lucene(sender(owner), fill, { type: 'dense_vector', dims: fill.size, index: true, similarity: 'cosine', ...(fill.element === 'float16' && { index_options: { type: 'int8_hnsw' } }) }, { index: { number_of_replicas: 0 } })
+
+async function weaviate(owner: Owner, { name, parts, size, isNested }: Fill): Filled {
+  const send = sender(owner)
+  const collection = name[0]!.toUpperCase() + name.slice(1)
+  await send('DELETE', `/v1/schema/${collection}`, undefined, [400, 404])
+  const exact = { tokenization: 'field', indexSearchable: false }
+  const others = [
+    { name: 'title', dataType: ['text'], tokenization: 'word' }, { name: 'address', dataType: ['text'], ...exact }, { name: 'groups', dataType: ['text[]'], ...exact }, { name: 'label', dataType: ['text'], ...exact },
+    { name: 'year', dataType: ['int'] }, { name: 'price', dataType: ['number'] }, { name: 'changed', dataType: ['date'] }, { name: 'open', dataType: ['boolean'] }, { name: 'region', dataType: ['text'], ...exact },
+  ]
+  await send('POST', '/v1/schema', {
+    class: collection, invertedIndexConfig: { indexNullState: true }, vectorConfig: { near: { vectorizer: { none: {} }, vectorIndexType: 'hnsw', vectorIndexConfig: { distance: 'cosine' } } },
+    properties: [{ name: 'text', dataType: ['text'], tokenization: 'word' }, ...(isNested ? [{ name: 'metadata', dataType: ['object'], nestedProperties: others }] : others)],
+  })
+  for (const some of inPieces(parts, atOnce(size))) {
+    const answer = await send('POST', '/v1/batch/objects', { objects: some.map((part) => ({ class: collection, id: part.id, vectors: { near: part.vector }, properties: written(part, isNested) })) })
+    const wrong = answer.find((one: any) => one.result?.errors)
+    if (wrong) throw new Error(JSON.stringify(wrong.result).slice(0, 600))
+  }
+  return { index: collection, fields: { ...(isNested ? NESTED : USUAL), vector: 'near' } }
+}
+
+async function milvus(owner: Owner, { name, parts, size, element, isNested }: Fill): Filled {
+  const post = sender(owner)
+  const send = async (path: string, body: object): Promise<any> => {
+    const answer = await post('POST', `/v2/vectordb/${path}`, body)
+    if (answer.code !== 0) throw new Error(`${path}: ${JSON.stringify(answer).slice(0, 500)}`)
+    return answer.data
+  }
+  await send('collections/drop', { collectionName: name })
+  const text = (fieldName: string, more: object = {}, length = '4096') => ({ fieldName, dataType: 'VarChar', elementTypeParams: { max_length: length, ...more } })
+  await send('collections/create', {
+    collectionName: name,
+    schema: {
+      autoID: false, enableDynamicField: false, functions: [{ name: 'words', type: 'BM25', inputFieldNames: ['text'], outputFieldNames: ['words'], params: {} }],
+      fields: [
+        { ...text('id', {}, '36'), isPrimary: true }, text('text', { enable_analyzer: true }),
+        ...(isNested ? [{ fieldName: 'metadata', dataType: 'JSON' }] : [
+          text('title'), text('address'), { fieldName: 'groups', dataType: 'Array', elementDataType: 'VarChar', elementTypeParams: { max_length: '64', max_capacity: '20' } }, text('label'),
+        { fieldName: 'year', dataType: 'Int32' }, { fieldName: 'price', dataType: 'Double' }, text('changed', {}, '40'), { fieldName: 'open', dataType: 'Bool' }, { ...text('region'), nullable: true },
+        ]),
+        { fieldName: 'vector', dataType: element === 'float16' ? 'Float16Vector' : 'FloatVector', elementTypeParams: { dim: String(size) } }, { fieldName: 'words', dataType: 'SparseFloatVector' },
+      ],
+    },
+    indexParams: [{ fieldName: 'vector', indexName: 'vector', metricType: 'COSINE', params: { index_type: 'AUTOINDEX' } }, { fieldName: 'words', indexName: 'words', metricType: 'BM25', params: { index_type: 'SPARSE_INVERTED_INDEX' } }],
+  })
+  for (const some of inPieces(parts, atOnce(size))) await send('entities/insert', { collectionName: name, data: some.map((part) => ({ id: part.id, vector: part.vector, ...written(part, isNested) })) })
+  await until(async () => (await send('entities/query', { collectionName: name, filter: '', outputFields: ['count(*)'], consistencyLevel: 'Strong' }))[0]?.['count(*)'] === parts.length, 'the handbook in Milvus')
+  return { index: name, fields: isNested ? NESTED : USUAL }
+}
+
+/** The address is the one of an index that is there already. */
+async function pinecone(owner: Owner, { name, parts, size }: Fill): Filled {
+  const send = sender({ ...owner, headers: { ...owner.headers, 'x-pinecone-api-version': '2025-10' } })
+  await send('POST', '/vectors/delete', { namespace: name, deleteAll: true }, [404])
+  for (const some of inPieces(parts, Math.min(100, atOnce(size)))) await send('POST', '/vectors/upsert', { namespace: name, vectors: some.map(({ id, vector, ...metadata }) => ({ id, values: vector, metadata })) })
+  await until(async () => (await send('POST', '/describe_index_stats', {})).namespaces?.[name]?.vectorCount === parts.length, 'the handbook in Pinecone')
+  return { index: name, fields: { ...USUAL, vector: '(vector)' } }
+}
+
+/** The same, for an index that keeps documents in place of vectors. */
+export async function pineconeDocuments(owner: Owner, { name, parts }: Fill): Filled {
+  const send = sender({ ...owner, headers: { ...owner.headers, 'x-pinecone-api-version': '2026-10' } })
+  for (const some of inPieces(parts, 100)) await send('POST', `/namespaces/${name}/documents/upsert`, { documents: some.map(({ id, ...part }) => ({ _id: id, ...part })) })
+  return { index: name, fields: USUAL }
+}
+
+/** A company loads its facts in another way, from its own storage. A property has one value there, so a part has one group. */
+async function neptune(owner: Owner, { name, parts }: Fill): Filled {
+  await sender(owner)('POST', '/_load', { nodes: parts.map(({ id, vector, groups, ...values }) => ({ id, label: name, values: { ...values, groups: groups[0] }, vectors: { '': vector } })) })
+  return { index: name, fields: { ...USUAL, vector: '(vector)' } }
+}
+
+async function azure(owner: Owner, { name, parts, size, element, isNested }: Fill): Filled {
+  const send = sender(owner)
+  const version = '?api-version=2026-04-01'
+  const at = `/indexes/${name}`
+  await send('DELETE', at + version, undefined, [404])
+  const field = (its: string, type: string, more: object = {}) => ({ name: its, type, filterable: true, retrievable: true, searchable: false, ...more })
+  const others = [
+    field('title', 'Edm.String', { searchable: true }), field('address', 'Edm.String'), field('groups', 'Collection(Edm.String)'), field('label', 'Edm.String'),
+    field('year', 'Edm.Int32'), field('price', 'Edm.Double'), field('changed', 'Edm.DateTimeOffset'), field('open', 'Edm.Boolean'), field('region', 'Edm.String'),
+  ]
+  await send('PUT', at + version, {
+    name,
+    fields: [
+      field('id', 'Edm.String', { key: true }), field('text', 'Edm.String', { searchable: true, filterable: false }), ...(isNested ? [{ name: 'metadata', type: 'Edm.ComplexType', fields: others }] : others),
+      { name: 'vector', type: element === 'float16' ? 'Collection(Edm.Half)' : 'Collection(Edm.Single)', searchable: true, retrievable: false, dimensions: size, vectorSearchProfile: 'near' },
+    ],
+    vectorSearch: { algorithms: [{ name: 'hnsw', kind: 'hnsw', hnswParameters: { metric: 'cosine' } }], profiles: [{ name: 'near', algorithm: 'hnsw' }] },
+  })
+  for (const some of inPieces(parts, atOnce(size))) await send('POST', `${at}/docs/index${version}`, { value: some.map((part) => ({ '@search.action': 'upload', id: part.id, vector: part.vector, ...written(part, isNested) })) })
+  return { index: name, fields: isNested ? NESTED : USUAL }
+}
+
+export const OWNERS: Partial<Record<StoreName, (owner: Owner, fill: Fill) => Filled>> = { qdrant, opensearch, elasticsearch, weaviate, milvus, pinecone, 'azure-ai-search': azure, neptune, 'neptune-analytics': neptune }
+
+export async function pgvector(url: string, { name, parts, size, element, isNested }: Fill): Filled {
+  const client = new pg.Client({ connectionString: url })
+  await client.connect()
+  try {
+    const type = element === 'float16' ? 'halfvec' : 'vector'
+    await client.query('create extension if not exists vector')
+    await client.query(`drop table if exists ${name}`)
+    await client.query(`create table ${name} (id uuid primary key, text text not null, ${isNested ? 'metadata jsonb not null' : 'title text, address text, groups text[] not null, label text, year integer, price double precision, changed timestamptz, open boolean, region text'}, vector ${type}(${size}))`)
+    for (const some of inPieces(parts, atOnce(size))) {
+      const rows = some.map((part) => ({ id: part.id, ...written(part, isNested), vector: `[${part.vector.join(',')}]` }))
+      await client.query(`insert into ${name} select * from jsonb_populate_recordset(null::${name}, $1::jsonb)`, [JSON.stringify(rows)])
+    }
+    if (size <= (element === 'float16' ? 4_000 : 2_000)) await client.query(`create index on ${name} using hnsw (vector ${type}_cosine_ops)`)
+    await client.query(`create index on ${name} using gin (to_tsvector('english', text))`)
+    await client.query(`analyze ${name}`)
+  } finally {
+    await client.end()
+  }
+  return { index: name, fields: isNested ? NESTED : USUAL }
+}
+
+export async function mongodb(url: string, { name, parts, size, isNested }: Fill): Filled {
+  const client = await new MongoClient(url).connect()
+  try {
+    const collection = client.db('handbooks').collection(name)
+    await collection.drop().catch(() => undefined)
+    for (const some of inPieces(parts, atOnce(size))) await collection.insertMany(some.map((part) => ({ _id: part.id as never, vector: part.vector, ...written({ ...part, changed: new Date(part.changed) as never }, isNested) })))
+    const filters = ['groups', 'label', 'year', 'price', 'changed', 'open', 'region'].map((path) => ({ type: 'filter', path: isNested ? `metadata.${path}` : path }))
+    await collection.createSearchIndexes([
+      { name: 'near', type: 'vectorSearch', definition: { fields: [{ type: 'vector', path: 'vector', numDimensions: size, similarity: 'cosine' }, ...filters] } },
+      { name: 'words', type: 'search', definition: { mappings: { dynamic: false, fields: { text: { type: 'string' }, title: { type: 'string' } } } } },
+    ])
+    await until(async () => {
+      const all = (await collection.listSearchIndexes().toArray()) as Array<{ status?: string; queryable?: boolean }>
+      if (all.length < 2 || !all.every(({ queryable }) => queryable)) return false
+      // it says that it is ready before the last document is in it
+      const [found] = await collection.aggregate([{ $vectorSearch: { index: 'near', path: 'vector', queryVector: parts[0]!.vector, limit: parts.length, numCandidates: Math.min(10_000, parts.length * 2) } }, { $count: 'all' }]).toArray()
+      return parts.length > 1_000 || found?.all === parts.length
+    }, 'the search indexes of the handbook')
+  } finally {
+    await client.close()
+  }
+  return { index: `handbooks.${name}`, fields: isNested ? NESTED : USUAL }
+}

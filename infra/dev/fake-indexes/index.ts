@@ -1,0 +1,10 @@
+/** Made-up stores of vectors, one for each that a company can have (KBS-7, docs/agents/company-index.md). Development and tests only: each listens on 127.0.0.1 and calls nobody. */
+export { startAzure } from './azure.ts'
+export type { IndexFake } from './http.ts'
+export { startLucene } from './lucene.ts'
+export { startMilvus } from './milvus.ts'
+export { type MongoFake, startMongo } from './mongodb.ts'
+export { startNeptune } from './neptune.ts'
+export { startPinecone } from './pinecone.ts'
+export { startQdrant } from './qdrant.ts'
+export { startWeaviate } from './weaviate.ts'

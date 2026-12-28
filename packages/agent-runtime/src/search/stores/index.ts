@@ -1,0 +1,13 @@
+/** The kinds of index that a company can have already. Each has a file of its own; whoever adds one adds it here and to the list of tests in `__tests__`. */
+export { azureAiSearch, AZURE_SEARCH_AUDIENCE } from './azure-ai-search.ts'
+export { elasticsearch } from './elasticsearch.ts'
+export { milvus } from './milvus.ts'
+export { mongodbAtlas } from './mongodb-atlas.ts'
+export { neptune, neptuneAnalytics } from './neptune.ts'
+export { opensearch } from './opensearch.ts'
+export { pgvector } from './pgvector.ts'
+export { pinecone } from './pinecone.ts'
+export { qdrant } from './qdrant.ts'
+export { weaviate } from './weaviate.ts'
+export * from './filter.ts'
+export * from './store.ts'
