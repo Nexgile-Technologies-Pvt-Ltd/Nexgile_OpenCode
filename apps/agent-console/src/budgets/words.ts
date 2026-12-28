@@ -1,7 +1,7 @@
 /** What the pages say about budgets, in the words of the reader (docs/agents/budgets.md). The Runtime gives every amount as text, in the unit of its budget. */
 import { decimalOf, isUnclear } from '@nexgile/agent-spec/answers'
 import { dollarsIn } from '../agents/words.ts'
-import type { Answer, BudgetTold } from '../api/client.ts'
+import type { Answer } from '../api/client.ts'
 import type { Texts } from '../i18n/index.ts'
 import { decimalIn } from '../inbox/money.ts'
 import { clockIn } from '../ui/time.ts'
@@ -90,15 +90,6 @@ export function stopSentences(texts: Texts, budget: Budget, parts: readonly Part
       ? [t('budgets.stop.refused'), t('budgets.stop.refused.until', { when, more })]
       : waiting === 0 ? [t('budgets.stop.wait'), t('budgets.stop.begin', { when, more })] : [t('budgets.waiting.sentence', { count: waiting }), t('budgets.waiting.begin', { count: waiting, when, more })]),
   ]
-}
-
-// --- For whoever starts something -----------------------------------------------------------------------------------------------------------
-
-/** Why a run waits or was not started. Without an amount: whoever starts something does not read how much the budget has. `moment` writes a time for the person. */
-export function toldSentence({ t }: Pick<Texts, 't'>, { for: whom, package: pkg, agent, per, until, isHeld }: BudgetTold, { does, isTheirs, moment }: { does: 'waits' | 'refused'; isTheirs: boolean; moment(at: string): string }): string {
-  const whose = t(whom === 'person' && isTheirs ? 'budgets.told.yours' : `budgets.told.${whom}`, { name: visible((whom === 'agent' ? agent : pkg) ?? '') })
-  const state = t(isHeld ? 'budgets.told.held' : 'budgets.told.full', { budget: t(`budgets.told.per.${per}`, { budget: whose }) })
-  return `${state} ${t(`budgets.told.${does}.${isHeld ? 'held' : 'full'}`, { until: moment(until) })}`
 }
 
 // --- What a person writes ---------------------------------------------------------------------------------------------------------------------

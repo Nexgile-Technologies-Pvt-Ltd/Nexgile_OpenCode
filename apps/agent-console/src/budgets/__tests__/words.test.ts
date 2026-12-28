@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test'
-import type { BudgetTold } from '../../api/client.ts'
 import { textsOf } from '../../i18n/all.ts'
-import { amountIn, barOf, type Budget, highestOf, levelOf, limitIn, nameOf, type Part, readAmount, stateOf, stoppedParts, stopSentences, toldSentence, waitingIn, whenNext, writtenAmount } from '../words.ts'
+import { amountIn, barOf, type Budget, highestOf, levelOf, limitIn, nameOf, type Part, readAmount, stateOf, stoppedParts, stopSentences, waitingIn, whenNext, writtenAmount } from '../words.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')
@@ -78,18 +77,6 @@ test('the card says what happens to whoever comes, and who can end it', () => {
   const people = ofPeople([person('Ada', { ...full, waiting: 1 }), person('Mia', { used: '1' }), person('Otto', { ...full, waiting: 3 })])
   expect(stoppedParts(people).map(({ subject }) => subject!.name)).toEqual(['Otto', 'Ada'])
   expect(waitingIn(people)).toBe(4)
-})
-
-test('whoever starts a run reads whose budget it is and until when, and no amount', () => {
-  const told = (more: Partial<BudgetTold> = {}): BudgetTold => ({ for: 'agent', package: 'desk', agent: 'clerk', per: 'day', until: '2026-12-28T23:00:00.000Z', isHeld: false, message: 'In English', ...more })
-  const say = (texts: typeof en, one: BudgetTold, does: 'waits' | 'refused', isTheirs = false) => toldSentence(texts, one, { does, isTheirs, moment: () => 'MOMENT' })
-  expect(say(en, told(), 'waits')).toBe('The budget of the agent “clerk” for today is used up. The run begins by itself on MOMENT, or when an administrator gives more.')
-  expect(say(en, told({ isHeld: true }), 'waits')).toBe('The budget of the agent “clerk” for today has nothing free now: the rest is set aside for runs that are at work. The run begins by itself as soon as something is free.')
-  expect(say(en, told({ for: 'package', per: 'month' }), 'refused')).toBe('The budget of the package “desk” for this month is used up. Start it again on MOMENT or later, or ask an administrator to give more.')
-  expect(say(en, told({ for: 'person' }), 'refused', true)).toStartWith('Your budget for today is used up.')
-  expect(say(en, told({ for: 'person' }), 'refused')).toStartWith('The budget of the person of this run for today is used up.')
-  expect(say(de, told({ for: 'other_packages', per: 'week' }), 'refused')).toBe('Das gemeinsame Budget aller anderen Pakete für diese Woche ist aufgebraucht. Starten Sie ihn am MOMENT oder später noch einmal, oder bitten Sie einen Administrator, mehr zu geben.')
-  for (const texts of [en, de]) for (const whom of ['area', 'package', 'other_packages', 'agent', 'person', 'access_key'] as const) for (const isHeld of [true, false]) for (const does of ['waits', 'refused'] as const) expect(say(texts, told({ for: whom, isHeld }), does)).not.toMatch(/\{\{|undefined|USD|\d/)
 })
 
 test('an amount is read as people write it, and asked again when it can be read in two ways', () => {
