@@ -76,7 +76,7 @@ export interface ApiRoutes {
           starts: boolean
           runs: boolean
         }
-        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "models" | "outside_index" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
+        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "models" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
       }>
       version: string
       development: boolean
@@ -314,7 +314,7 @@ export interface ApiRoutes {
         }
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "models" | "outside_index" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
+      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "models" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -4278,6 +4278,10 @@ export interface ApiRoutes {
       trigger?: string
       inMyName?: boolean
       trial?: boolean
+      webhook?: {
+        address: string
+        events?: Array<"run.done" | "run.failed" | "run.waits" | "approval.decided">
+      }
     }
     answer: {
       runId: string
@@ -4291,6 +4295,7 @@ export interface ApiRoutes {
         isHeld: boolean
         message: string
       }
+      callsWebhook?: boolean
     }
   }
   /** The same with the files in the request: a form (multipart/form-data) whose part `input` is the input as JSON, and in which each file has the name of its field. Several files for a list have the same name. For small programs; whoever has large files or a slow line sends them first, with files.begin. A release and a start are named with `package` and `trigger`, as in runs.start. */
@@ -4313,6 +4318,7 @@ export interface ApiRoutes {
         isHeld: boolean
         message: string
       }
+      callsWebhook?: boolean
     }
   }
   /** Takes an event of another system and starts the workflow that waits for it. When the answer comes, the run is written down. Signed as Standard Webhooks has it (webhook-id, webhook-timestamp, webhook-signature), or with an access key. */
@@ -4334,6 +4340,7 @@ export interface ApiRoutes {
         isHeld: boolean
         message: string
       }
+      callsWebhook?: boolean
     }
   }
   /** Takes what a ready connection tells by itself, and starts the workflows that wait for it. One address for each connection: the area and its name. An event that no workflow waits for is taken and forgotten. The same event again gives the same run. */
@@ -4360,6 +4367,35 @@ export interface ApiRoutes {
     }
     answer: {
       heard: number
+    }
+  }
+  /** What happens in the runs that the caller has started, or in all runs of the area, as one stream: each event of their records once, in one order. With "Accept: text/event-stream" the answer stays open. */
+  'events.follow': {
+    params: {
+      area: string
+    }
+    query: {
+      of?: "mine" | "all"
+      package?: string
+      workflow?: string
+      events?: string
+      tries?: "yes" | "no"
+      after?: string
+    }
+    body: undefined
+    answer: {
+      events: Array<{
+        id: string
+        type: string
+        run: string
+        number: number
+        at: string
+        package: string
+        workflow: string
+        [name: string]: unknown
+      }>
+      last: string
+      more: boolean
     }
   }
   /** Takes in a file with which a run will begin, or its first bytes. The answer has its number, which the input of the start names, and says how much is here. Send no bytes at first to be able to go on after a break. For an operator, a builder, and who has a role that a start is open to or with which an agent talks. */
@@ -5726,7 +5762,7 @@ export interface ApiRoutes {
       } | null
     }
   }
-  /** What happened in a run, in its order, after the event with the number `after`. Ask again with the last number to follow a run. */
+  /** What happened in a run, in its order, after the event with the number `after`. With "Accept: text/event-stream" the answer stays open and says what happens from then on, until the run is over. */
   'runs.events': {
     params: {
       area: string
@@ -8315,6 +8351,225 @@ export interface ApiRoutes {
       outcome: "done" | "late"
     }
   }
+  /** The addresses that the Runtime calls when a run waits for a person or is over, the hosts at which the start of a run may name one, and how the last call to each went. */
+  'webhooks.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      webhooks: Array<{
+        id: string
+        kind: "address" | "host"
+        address: string
+        events: Array<string>
+        workflows: Array<string> | null
+        withOutput: boolean
+        version: number
+        addedAt: string
+        addedBy: string
+        secret: {
+          source: "stored" | "vault" | "aws" | "azure"
+          reference: string | null
+          since: string
+          oldUntil: string | null
+        }
+        off: {
+          since: string
+          why: "person" | "gone" | "failed"
+        } | null
+        waiting: number
+        last: {
+          at: string
+          status: number | null
+          code: string | null
+          tookMs: number | null
+          again: string | null
+        } | null
+      }>
+      workflows: Array<{
+        id: string
+        title: string
+      }>
+      services: Array<"vault" | "aws" | "azure">
+    }
+  }
+  /** Adds an address that is called from now on. Who did it and why stands in the record of the area. */
+  'webhooks.add': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      address: string
+      events: Array<"run.done" | "run.failed" | "run.waits" | "approval.decided">
+      workflows: Array<string> | null
+      withOutput: boolean
+      secret: {
+        service: "vault" | "aws" | "azure"
+        reference: string
+      } | null
+      reason: string
+    }
+    answer: {
+      id: string
+      secret: string | null
+    }
+  }
+  /** Allows that the start of a run names an address at this host. The calls to all addresses there are signed with the secret of the host. */
+  'webhooks.allow_host': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      host: string
+      secret: {
+        service: "vault" | "aws" | "azure"
+        reference: string
+      } | null
+      reason: string
+    }
+    answer: {
+      id: string
+      secret: string | null
+    }
+  }
+  /** Changes for what an address is called. Another address is another entry: it gets a secret of its own. */
+  'webhooks.change': {
+    params: {
+      area: string
+      webhook: string
+    }
+    query: undefined
+    body: {
+      events: Array<"run.done" | "run.failed" | "run.waits" | "approval.decided">
+      workflows: Array<string> | null
+      withOutput: boolean
+      seen: number
+      reason: string
+    }
+    answer: {
+      id: string
+      secret: string | null
+    }
+  }
+  /** Switches an address or a host off or on again. While it is off, nothing new is kept for it. What waited before is sent when it is on again. */
+  'webhooks.switch': {
+    params: {
+      area: string
+      webhook: string
+    }
+    query: undefined
+    body: {
+      on: boolean
+      seen: number
+      reason: string
+    }
+    answer: {
+      id: string
+      secret: string | null
+    }
+  }
+  /** Gives an address or a host a new secret. For a day, each call is signed with both, so that the receiver has time to change. */
+  'webhooks.renew_secret': {
+    params: {
+      area: string
+      webhook: string
+    }
+    query: undefined
+    body: {
+      secret: {
+        service: "vault" | "aws" | "azure"
+        reference: string
+      } | null
+      seen: number
+      reason: string
+    }
+    answer: {
+      id: string
+      secret: string | null
+    }
+  }
+  /** Takes an address or a host away, with its secret. What waits for it is not sent. */
+  'webhooks.remove': {
+    params: {
+      area: string
+      webhook: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: {
+      id: string
+      secret: string | null
+    }
+  }
+  /** Sends a signed test, which has to do with no run, and says what the receiver answered. It is never tried again. */
+  'webhooks.test': {
+    params: {
+      area: string
+      webhook: string
+    }
+    query: undefined
+    body: {
+      address?: string
+    }
+    answer: {
+      taken: boolean
+      status: number | null
+      code: string | null
+      tookMs: number | null
+    }
+  }
+  /** What was sent in the last 30 days and what waits, the newest first. */
+  'webhook_calls.list': {
+    params: {
+      area: string
+    }
+    query: {
+      webhook?: string
+      run?: string
+      state?: "waits" | "sent" | "given_up" | "not_needed"
+      before?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      calls: Array<{
+        id: string
+        webhook: string
+        address: string
+        event: string
+        run: string | null
+        number: number | null
+        state: "waits" | "sent" | "given_up" | "not_needed"
+        at: string
+        tries: number
+        triedAt: string | null
+        again: string | null
+        status: number | null
+        code: string | null
+        tookMs: number | null
+        canSendAgain: boolean
+      }>
+      next: string | null
+    }
+  }
+  /** Sends a call once more, with the same number, so that a receiver that has it already knows it again. */
+  'webhook_calls.send_again': {
+    params: {
+      area: string
+      call: string
+    }
+    query: undefined
+    body: Record<string, never>
+    answer: {
+      id: string
+    }
+  }
   /** Whether the traces of the area hold what goes in and out of its steps now, and until when. */
   'telemetry.content': {
     params: {
@@ -8591,6 +8846,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'events.take': { method: 'POST', path: '/api/v1/events/{address}', roles: null, file: 'application/json' },
   'events.take_of_connection': { method: 'POST', path: '/api/v1/connection-events/{address}', roles: null, file: 'application/json' },
   'events.tell': { method: 'POST', path: '/api/v1/areas/{area}/events', roles: ['operator', 'builder'] },
+  'events.follow': { method: 'GET', path: '/api/v1/areas/{area}/events', roles: ['*'] },
   'files.begin': { method: 'POST', path: '/api/v1/areas/{area}/files', roles: ['*'], file: 'application/octet-stream' },
   'files.go_on': { method: 'PATCH', path: '/api/v1/areas/{area}/files/{file}', roles: ['*'], file: 'application/octet-stream' },
   'files.drop': { method: 'DELETE', path: '/api/v1/areas/{area}/files/{file}', roles: ['*'] },
@@ -8667,6 +8923,16 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'outside_rules.allow_kinds': { method: 'PUT', path: '/api/v1/areas/{area}/outside/kinds', roles: ['administrator'] },
   'outside_people.renew': { method: 'POST', path: '/api/v1/areas/{area}/outside/people/{invitation}/renew', roles: ['*'] },
   'outside_people.take_back': { method: 'POST', path: '/api/v1/areas/{area}/outside/people/{invitation}/take-back', roles: ['*'] },
+  'webhooks.list': { method: 'GET', path: '/api/v1/areas/{area}/webhooks', roles: ['administrator', 'operator', 'auditor'] },
+  'webhooks.add': { method: 'POST', path: '/api/v1/areas/{area}/webhooks', roles: ['administrator'] },
+  'webhooks.allow_host': { method: 'POST', path: '/api/v1/areas/{area}/webhooks/hosts', roles: ['administrator'] },
+  'webhooks.change': { method: 'PUT', path: '/api/v1/areas/{area}/webhooks/{webhook}', roles: ['administrator'] },
+  'webhooks.switch': { method: 'POST', path: '/api/v1/areas/{area}/webhooks/{webhook}/switch', roles: ['administrator'] },
+  'webhooks.renew_secret': { method: 'POST', path: '/api/v1/areas/{area}/webhooks/{webhook}/secret', roles: ['administrator'] },
+  'webhooks.remove': { method: 'POST', path: '/api/v1/areas/{area}/webhooks/{webhook}/remove', roles: ['administrator'] },
+  'webhooks.test': { method: 'POST', path: '/api/v1/areas/{area}/webhooks/{webhook}/test', roles: ['administrator', 'operator'] },
+  'webhook_calls.list': { method: 'GET', path: '/api/v1/areas/{area}/webhook-calls', roles: ['administrator', 'operator', 'auditor'] },
+  'webhook_calls.send_again': { method: 'POST', path: '/api/v1/areas/{area}/webhook-calls/{call}/again', roles: ['administrator', 'operator'] },
   'telemetry.content': { method: 'GET', path: '/api/v1/areas/{area}/telemetry/content', roles: ['operator', 'auditor', 'administrator'] },
   'telemetry.show_content': { method: 'PUT', path: '/api/v1/areas/{area}/telemetry/content', roles: ['administrator'] },
   'telemetry.hide_content': { method: 'DELETE', path: '/api/v1/areas/{area}/telemetry/content', roles: ['administrator'] },

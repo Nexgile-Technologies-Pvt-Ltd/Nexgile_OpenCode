@@ -454,10 +454,10 @@ models:
   test('are read with their defaults, and may be left out', () => {
     const settings = read(SOUND + MODELS)
     expect(settings.folder).toBe(folder)
-    expect(settings.network).toEqual({ proxy: 'http://proxy.example.com:3128', noProxy: ['.internal.example.com'], certificates: [] })
+    expect(settings.network).toEqual({ proxy: 'http://proxy.example.com:3128', noProxy: ['.internal.example.com'], insideHosts: [], certificates: [] })
     expect(settings.models.connections.claude).toMatchObject({ kind: 'anthropic', address: 'https://api.anthropic.com', key: { env: 'CLAUDE_KEY' } })
     expect(settings.models.areas.finance!.main).toMatchObject({ connection: 'claude', model: 'made-up', thinking: 'off' })
-    expect(read(SOUND)).toMatchObject({ network: { noProxy: [], certificates: [] }, models: { connections: {}, areas: {} } })
+    expect(read(SOUND)).toMatchObject({ network: { noProxy: [], insideHosts: [], certificates: [] }, models: { connections: {}, areas: {} } })
     expect(read(`${SOUND}models:\nnetwork:\n`).models).toEqual({ exchangeRates: {}, connections: {}, areas: {} })
   })
 

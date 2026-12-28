@@ -9,7 +9,7 @@ import type { ContentKind } from '../contracts/content.ts'
 import { all, sqlOf, type AreaTx } from './internal.ts'
 
 /**
- * What needs a key. Encrypted with it: the key of a `case`, a `hidden_value`, a `secret` that an administrator gave, the `account` of a person or of
+ * What needs a key. Encrypted with it: the key of a `case`, a `hidden_value`, a `secret` that an administrator gave or that signs the calls to an address, the `account` of a person or of
  * the area at a business system, the `worker_call` of a function, a `channel_text` that waits, the key of a `file`, the `outside_link` of somebody who is asked by email, the `session` of a person and the key for `studio`. A `setting` of the Console is sealed with it, and a `forgotten_action` is known only with it.
  */
 export type KeyUse = 'case' | 'hidden_value' | 'secret' | 'account' | 'worker_call' | 'channel_text' | 'file' | 'outside_link' | 'session' | 'studio' | 'setting' | 'forgotten_action'
@@ -42,6 +42,7 @@ export async function countKeyUses(tx: AreaTx): Promise<KeyUseRow[]> {
         select convert_from(substring(data_key from 1 for position('\\x00'::bytea in data_key) - 1), 'UTF8') as key_id, 'case' as use from cases where area_id = ${tx.area} and data_key is not null
         union all select key_id, 'hidden_value' from hidden_values where area_id = ${tx.area}
         union all select key_id, 'secret' from secrets where area_id = ${tx.area} and key_id is not null
+        union all select key_id, 'secret' from webhook_secrets where area_id = ${tx.area} and key_id is not null
         union all select key_id, 'account' from person_access where area_id = ${tx.area} and key_id is not null
         union all select key_id, 'account' from area_access where area_id = ${tx.area} and key_id is not null
         -- one call may have up to three parts, each with the key of its time

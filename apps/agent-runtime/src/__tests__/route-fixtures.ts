@@ -7,7 +7,7 @@
  */
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
-import { activateRelease, addRunView, addSummary, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listPeopleFor, listTurns, markRecoveryTold, putAreaAccess, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
+import { activateRelease, addRunView, addSummary, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listPeopleFor, listTurns, markRecoveryTold, putAreaAccess, putConnection, putPersonAccess, type Role, type WebhookRow } from '@nexgile/agent-runtime/store'
 import { hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
@@ -24,6 +24,7 @@ import { installedRelease, newRelease } from './installed-release.ts'
 import { ordersIn } from './orders.ts'
 import { seenThere } from './made-up-channels.ts'
 import { failedTestRun } from './test-runs.ts'
+import { HOOK, hookIn, sentCall } from './webhook-things.ts'
 import { OFFERED, WORKER_CONNECTION } from './worker-calls.ts'
 
 export interface RouteFixture {
@@ -58,6 +59,8 @@ async function ofPage(program: Program, deed: string, body?: unknown) {
   const invited = await inviteOutside(program)
   return { path: `${invited.path}${deed}`, body, headers: (await openedBy(program, invited)).headers }
 }
+/** Where the part is off, nobody outside is asked, and any id will do. */
+const invitationIn = async (program: Program): Promise<string> => (hasFeature(program.runtime.settings, 'finance', 'flows') ? (await inviteOutside(program)).id : 'nobody')
 async function fileOfPage(program: Program) {
   const { path, headers } = await ofPage(program, '/files')
   const id = path.split('/').at(-2)!
@@ -67,6 +70,11 @@ async function fileOfPage(program: Program) {
 }
 
 const at = (path: string) => async () => ({ path })
+const WHY = 'The ERP books it.'
+const ofHook = (deed: string, body: (hook: WebhookRow) => object) => async (program: Program) => {
+  const hook = await hookIn(program)
+  return { path: `/api/v1/areas/finance/webhooks/${hook.id}${deed}`, body: body(hook) }
+}
 const lastDay = ({ runtime }: Program) => new Date(runtime.clock.now().getTime() + 30 * 86_400_000).toISOString().slice(0, 10)
 const EVERY_ROLE: readonly Role[] = ['builder', 'approver', 'operator', 'auditor', 'administrator']
 /** An approval that waits for `approver`: these can do so, and those two read everything. */
@@ -551,6 +559,17 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'outside_rules.allow_kinds': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/outside/kinds', body: { kinds: ['amount'], seen: null, reason: 'They know the price.' } }) },
   'outside_people.renew': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/people/${await invitedIn(program)}/renew`, body: { link: 1 } }) },
   'outside_people.take_back': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/people/${await invitedIn(program)}/take-back`, body: { link: 1 } }) },
+  'events.follow': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/events?of=all') },
+  'webhooks.list': { who: ['administrator', 'operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/webhooks') },
+  'webhooks.add': { who: ['administrator'], keys: false, status: 201, request: async () => ({ path: '/api/v1/areas/finance/webhooks', body: { address: `https://${crypto.randomUUID()}.test/agents`, ...HOOK, secret: null, reason: WHY } }) },
+  'webhooks.allow_host': { who: ['administrator'], keys: false, status: 201, request: async () => ({ path: '/api/v1/areas/finance/webhooks/hosts', body: { host: `${crypto.randomUUID()}.test`, secret: null, reason: WHY } }) },
+  'webhooks.change': { who: ['administrator'], keys: false, status: 200, request: ofHook('', ({ version }) => ({ ...HOOK, withOutput: true, seen: version, reason: WHY })) },
+  'webhooks.switch': { who: ['administrator'], keys: false, status: 200, request: ofHook('/switch', ({ version, offAt }) => ({ on: offAt !== null, seen: version, reason: WHY })) },
+  'webhooks.renew_secret': { who: ['administrator'], keys: false, status: 200, request: ofHook('/secret', ({ version }) => ({ secret: null, seen: version, reason: WHY })) },
+  'webhooks.remove': { who: ['administrator'], keys: false, status: 200, request: ofHook('/remove', () => ({ reason: WHY })) },
+  'webhooks.test': { who: ['administrator', 'operator'], keys: false, status: 200, request: ofHook('/test', () => ({})) },
+  'webhook_calls.list': { who: ['administrator', 'operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/webhook-calls') },
+  'webhook_calls.send_again': { who: ['administrator', 'operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/webhook-calls/${await sentCall(program)}/again`, body: {} }) },
   // others may hand in a file too when a start is open to a role of theirs, and whoever is asked something that names a file sees it: files.integration.ts, given-file.integration.ts
   'files.begin': { who: 'any_role', status: 201, onlyFor: ['operator', 'builder'], saysNo: true, request: async () => ({ path: '/api/v1/areas/finance/files?name=letter.txt', body: BYTES }) },
   'files.go_on': { who: 'any_role', status: 200, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller, null)).id}?from=0`, body: BYTES }) },

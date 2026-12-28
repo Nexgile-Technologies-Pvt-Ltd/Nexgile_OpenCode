@@ -2,7 +2,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useSend } from '../../inbox/use-send.ts'
 import type { Answer } from '../../api/client.ts'
-import type { TextKey } from '../../i18n/index.ts'
 import { useAnswer, useConsole, useTexts, type Shown } from '../../state/console.tsx'
 import { isHeard } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
@@ -13,6 +12,7 @@ import { Lingers } from '../../ui/Lingers.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
+import { ShownOnce } from '../../ui/ShownOnce.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
@@ -247,41 +247,10 @@ function ForAgent({ choices: { agents }, draft, change, errorOf }: PartProps) {
 /** The key itself. It is nowhere else, so it stays until the administrator says that they have it. */
 function MadeKey({ made: { key, name, endsAt }, close }: { made: Made; close(): void }) {
   const { t, language } = useTexts()
-  const id = useId()
-  const heading = useRef<HTMLHeadingElement>(null)
-  const text = useRef<HTMLElement>(null)
-  const [copied, setCopied] = useState<{ text: TextKey } | null>(null)
-  useEffect(() => heading.current?.focus(), [])
-  const copy = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(key)
-      setCopied({ text: 'keys.copied' })
-    } catch {
-      // the browser does not let the page do it: the key is marked, and the person copies it
-      if (text.current) globalThis.getSelection()?.selectAllChildren(text.current)
-      setCopied({ text: 'keys.copied.not' })
-    }
-  }
   return (
-    <section aria-labelledby={`${id}-title`} className="mb-4 space-y-3 rounded-lg border-2 border-success/40 bg-success-tint px-4 py-4">
-      <h3 ref={heading} tabIndex={-1} id={`${id}-title`} className="text-label-lg font-semibold break-words">
-        {t('keys.made', { name: visible(name) })}
-      </h3>
-      <p className="text-label font-medium">{t('keys.once')}</p>
-      <code ref={text} className="block rounded-md border bg-paper px-3 py-2 font-mono text-mono-ui break-all select-all">
-        {key}
-      </code>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button onClick={() => void copy()}>{t('keys.copy')}</Button>
-        <Said when={copied} className="text-label">
-          {copied && t(copied.text)}
-        </Said>
-      </div>
+    <ShownOnce title={t('keys.made', { name: visible(name) })} once={t('keys.once')} value={key} copy={t('keys.copy')} kept={t('keys.kept')} close={close}>
       <p className="text-label">{t('access.key.until', { at: momentIn(language, Date.parse(endsAt)) })}</p>
-      <Button look="main" onClick={close}>
-        {t('keys.kept')}
-      </Button>
-    </section>
+    </ShownOnce>
   )
 }
 

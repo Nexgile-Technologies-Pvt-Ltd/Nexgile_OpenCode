@@ -57,6 +57,7 @@ export const TROUBLES = [
   'telemetry.away',
   'tools.changed',
   'tools.no_look',
+  'webhook.off',
   'worker.missing',
 ] as const
 

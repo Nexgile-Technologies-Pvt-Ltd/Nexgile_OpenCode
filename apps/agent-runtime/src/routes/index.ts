@@ -29,6 +29,7 @@ import { myConnectionRoutes } from './my-connections.ts'
 import { outsideRoutes } from './outside.ts'
 import { pageRoutes } from './pages.ts'
 import { peopleRoutes } from './people.ts'
+import { programRoutes } from './programs.ts'
 import { recoveryRoutes } from './recovery.ts'
 import { releaseRoutes } from './releases.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
@@ -83,6 +84,7 @@ export const ROUTES: readonly Route[] = [
   ...decisionRoutes,
   ...inboxRoutes,
   ...outsideRoutes,
+  ...programRoutes,
   ...telemetryRoutes,
   ...workerRoutes,
   ...doorRoutes,

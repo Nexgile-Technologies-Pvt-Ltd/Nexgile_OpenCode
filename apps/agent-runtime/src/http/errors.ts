@@ -12,6 +12,7 @@ export const HTTP_ERRORS = {
   not_found: 404,
   method_not_allowed: 405,
   conflict: 409,
+  gone: 410,
   too_large: 413,
   wrong_type: 415,
   too_many: 429,

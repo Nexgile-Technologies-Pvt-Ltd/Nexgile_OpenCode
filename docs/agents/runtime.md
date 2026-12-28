@@ -137,7 +137,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `mail.smtp.from` | with a server | The sender: `agents@example.com` or `Agents <agents@example.com>` |
 | `mail.smtp.requireTls` | no | `true`: a server that cannot encrypt gets nothing. `false` only for a server on the same machine or in the same closed network |
 | `mail.folder` | no | In place of `smtp`: each email becomes a file in this folder, for trying the Runtime out |
-| `network` | no | The company's proxy and its own certificate authorities, for every call that leaves the program ([models.md](models.md#proxy-and-certificates)) |
+| `network` | no | The company's proxy and its own certificate authorities, for every call that leaves the program ([models.md](models.md#proxy-and-certificates)). `insideHosts` names the hosts of your own network that a [webhook](programs.md#hosts-inside-your-network) may call |
 | `models` | no | The connections to models, and which model each area has for `main`, `reserve` and `judge` ([models.md](models.md#settings)). Without it, steps that ask an agent fail |
 | `secrets` | no | The company's key services, where secrets of connections can lie: `vault`, `aws` and `azure` ([secrets.md](secrets.md#how-the-runtime-gets-into-a-key-service)) |
 | `studio.address` | no | Nexgile Studio, which this Runtime can be [connected with](connect-studio.md). Without it the program calls no Studio, and packages are installed as files |
@@ -220,6 +220,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `mcp` | More of [MCP servers](mcp.md): the program signs in by itself, by its own document, and a server can ask a person back. With `settings`, administrators add one without the file |
 | `models` | [An ordered list of models](models.md#models-in-their-order) for each role, a test of each before it may step in, and temperature and top-p for a role and for an agent |
 | `outside_index` | An index for the search outside of this Runtime |
+| `programs` | [Other programs follow runs, and are called](programs.md) when one waits for a person or is over |
 | `quality` | Judging the answers of agents |
 | `runs` | Finding and comparing runs by everything in them. Runs from before the update are counted beside the other work, the newest first; the log says `old_runs_counted` when it is done |
 | `sealed_box` | [Code in a sealed box](sealed-box.md) |
@@ -363,7 +364,7 @@ Many proxies have limits that are too low until somebody raises them:
 | --- | --- | --- |
 | A large request | 50 MB: a file in an answer to a question. A [release](releases.md) has 36 MB at most | `client_max_body_size 50m;` Without it, nginx takes 1 MB |
 | An answer that takes its time | 100 seconds: an undo asks the business system first, and then waits for it | `proxy_read_timeout 100s;` Without it, nginx waits 60 seconds |
-| An answer that stays open and comes in pieces: a [conversation](conversations.md#the-stream-of-events) while the agent writes | 10 minutes, with something every 15 seconds | Nothing: the Runtime sends `X-Accel-Buffering: no`, and nginx then passes each piece on. A proxy of another kind may need a setting that turns buffering off for `text/event-stream` |
+| An answer that stays open and comes in pieces: a [conversation](conversations.md#the-stream-of-events) while the agent writes, or a program that [follows runs](programs.md) | 10 minutes, with something every 15 seconds | Nothing: the Runtime sends `X-Accel-Buffering: no`, and nginx then passes each piece on. A proxy of another kind may need a setting that turns buffering off for `text/event-stream` |
 
 - **A proxy that does not let pieces through** still works: the Console notices, and asks once a second. Only the words then come in larger steps.
 - **A connection that the proxy keeps for the next request** may stand still for 100 seconds at most. The Runtime closes it after 120. A proxy that keeps it for longer now and then sends a request into a connection that is just being closed, and answers 502. That fits nginx, Traefik and the load balancer of Amazon as they are.
@@ -397,7 +398,7 @@ Everybody with a role of the Runtime in an area reads its runs. Whoever has only
 | --- | --- |
 | `GET /runs` | The list, the newest first, with whom each run waits for. `search` finds the beginning of the key of a case or of [what a run is about](interpreter.md#a-run-for-each-of-many) (in any letters), a whole receipt, or the id of a run. `state`, `package` and `workflow` narrow it. `before` takes `next` of the page before. `workflowTitle` is the title of the workflow as the active release has it, or an older one with an open run. It is null when none of these has the workflow, and while the packages cannot be read |
 | `GET /runs/<run>` | One run with its release, its own runs, and the number of its events |
-| `GET /runs/<run>/events` | What happened, in its order. To follow a run, ask again with the last number as `after`. When `state` is `done`, `failed` or `canceled` and no event comes, it is over. An event of the type `newer` is one that a newer version of the Runtime wrote, before somebody went back to this one: `wrote` says what it is called there |
+| `GET /runs/<run>/events` | What happened, in its order. To follow a run, ask with `Accept: text/event-stream` where the area has [`programs`](programs.md#follow-one-run), or ask again with the last number as `after`. When `state` is `done`, `failed` or `canceled` and no event comes, it is over. An event of the type `newer` is one that a newer version of the Runtime wrote, before somebody went back to this one: `wrote` says what it is called there |
 | `GET /runs/<run>/agents` | Who asked whom, also in the runs inside, with how often, how that ended, and what it cost ([teams](teams.md#who-asked-whom)). Each entry names in `askedBy` the one that asked it and stands behind it |
 | `GET /runs/<run>/check` | Reads the whole record and says the first event that somebody changed, added or took away. It looks at the signed list with the run on it, and at the copy of that list when `record.copies` is set |
 | `GET /runs/<run>/export` | The record as one JSON file with the result of the check and the digest of each event |

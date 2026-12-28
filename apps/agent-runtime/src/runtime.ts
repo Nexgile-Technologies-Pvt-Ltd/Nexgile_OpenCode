@@ -38,6 +38,7 @@ import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { McpServers } from './mcp-servers.ts'
 import type { Part } from './parts.ts'
+import type { Programs } from './programs-part.ts'
 import type { SearchInProgram } from './search-part.ts'
 import type { ReplayClock } from './recording/clock.ts'
 import type { Tape } from './recording/tape.ts'
@@ -129,6 +130,8 @@ export interface Runtime {
   readonly live: LiveTalks
   /** The answers that stay open and tell a page what happens. */
   readonly streams: EventStreams
+  /** For other programs: what happens in the runs, and the addresses that are called for it. */
+  readonly programs: Programs
   /** Where people talk with agents in the chat program that they use anyway. */
   readonly channels: ChannelDesk
   /** The search by meaning in the documents that agents read. */

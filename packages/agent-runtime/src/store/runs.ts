@@ -1,6 +1,6 @@
 /** Cases, runs and their steps (RTM-3, RTM-7). A change names the states it may come from: when it returns false, somebody else was first. */
 import type { Decimal } from '../contracts/json.ts'
-import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { runsThatFit } from './run-filter.ts'
 import { fromColumns, toColumns, type Kept, readPassedOn } from './values.ts'
 
@@ -254,14 +254,13 @@ export interface RunFilter {
 
 /** The newest runs first, without their inputs and outputs. */
 export async function listRuns(tx: AreaTx, filter: RunFilter = {}): Promise<RunSummary[]> {
-  const sql = sqlOf(tx)
-  const ids = filter.ids ? JSON.stringify(filter.ids) : null
+  const [sql, part] = [sqlOf(tx), partOf(tx)]
   const rows = await sql<RawRun>`
     select r.id, r.case_id, c.key as case_key, r.subject, r.release_id, r.package, r.workflow, r.parent_run_id, r.state, r.started_by_kind, r.started_by, r.is_test, c.is_try, r.error::text as error,
       trim_scale(r.cost_usd + r.cost_rest)::text as cost_usd, r.created_at, r.started_at, r.deadline_at, r.ended_at
     from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
     where r.area_id = ${tx.area}
-      and (${ids}::text is null or r.id = any(array(select jsonb_array_elements_text(${ids ?? '[]'}::text::jsonb))))
+      ${filter.ids === undefined ? part`` : part`and r.id = any(array(select jsonb_array_elements_text(${JSON.stringify(filter.ids)}::text::jsonb)))`}
       ${runsThatFit(tx, filter)}
     order by r.created_at desc, r.id desc limit ${pageSize(filter.limit)}`
   return rows.map(toSummary)
