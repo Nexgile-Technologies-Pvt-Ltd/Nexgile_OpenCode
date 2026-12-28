@@ -922,6 +922,8 @@ export function isDocumentFileId(value: string): boolean {
 export function designPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/design`
 }
+/** The same as documents instead of a map (MAP-2), with everything that is read from the code and the database. */
+export const designTextPath = (orgSlug: string, key: string): string => `${designPath(orgSlug, key)}?view=text`
 
 /** RPO-8: the new code that no document of the project links, on that page. */
 export const NEW_CODE_ANCHOR = 'new-code'

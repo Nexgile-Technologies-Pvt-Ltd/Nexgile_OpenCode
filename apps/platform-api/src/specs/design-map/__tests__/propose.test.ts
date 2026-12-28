@@ -9,7 +9,8 @@ import { designTemplateSections } from '@nexgile/spec-model/project-docs'
 import { buildMap, nameKey } from '../build.ts'
 import type { FoundPart } from '../from-code/find.ts'
 import { boxesOfParts, overviewOf, placeOfProposal, proposalsOf } from '../from-code/propose.ts'
-import { inputOf, SHOP, type ShopDocument } from './shop.ts'
+import { inputOf } from './shop.ts'
+import { SHOP, type ShopDocument } from './shop-documents.ts'
 
 const HERE = 'acme/shop'
 const mapOf = (docs: readonly ShopDocument[]) => buildMap(inputOf(docs, { repository: HERE }))

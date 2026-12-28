@@ -27,7 +27,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { databaseFilePath, databaseImportPath, designPath } from '../paths'
+import { databaseFilePath, databaseImportPath, designTextPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { ImportComparison, OpenList } from './DatabaseComparison'
 import { Again } from './DatabaseImports'
@@ -130,7 +130,7 @@ function ImportView({ org, project, item, asked, client, onChanged }: { org: Cur
           item={item}
           client={client}
           onClose={() => setDeleting(false)}
-          onDeleted={() => navigateShell(designPath(org.slug, project.key), { replace: true })}
+          onDeleted={() => navigateShell(designTextPath(org.slug, project.key), { replace: true })}
         />
       )}
     </div>

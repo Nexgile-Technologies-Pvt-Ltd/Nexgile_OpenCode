@@ -135,6 +135,7 @@ characters; it may hold any character, also a colon. A kind that a page does not
 | `links`, `links-map`, `links-list` | what the [connections](connections.md) are of, as `<kind>:<id>`; then the open box and the kinds that are unfolded | `connections/ConnectionsSheet.tsx`, on every page of a project. Without `-map` or `-list` the width says which it is |
 | `difference` | the number of a difference | `differences/DifferenceSheet.tsx`, on the page of a document: the question, the sides and the answers |
 | `difference-place` | the number of a difference and the position of the side, as in `12/3` | `differences/PlaceSheet.tsx`, on the page of a difference and of a document: the passage or the lines of code |
+| `box` | which part of it (`text`, `code`, `work`, `arrows`) and the id of a box on the map of the system, as in `code:name:orders` | `design-map/BoxSheet.tsx`, on the Designs page |
 
 Whoever adds a kind adds its line here. So that the address, Back and the list go together:
 

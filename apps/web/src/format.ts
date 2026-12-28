@@ -248,6 +248,13 @@ export function lowerCase(text: string, locale?: string): string {
   }
 }
 
+let graphemes: Intl.Segmenter | null | undefined
+/** The letters of a text as a person counts them: one with its accents is one, so is a flag. A browser without that has the signs. */
+export function lettersOf(text: string): string[] {
+  graphemes ??= typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
+  return graphemes ? [...graphemes.segment(text)].map(({ segment }) => segment) : [...text]
+}
+
 /** A sentence made of parts, with its first letter in upper case as the person's language writes it ("i" is "İ" in Turkish). */
 export function startSentence(text: string, locale?: string): string {
   const [first = ''] = text

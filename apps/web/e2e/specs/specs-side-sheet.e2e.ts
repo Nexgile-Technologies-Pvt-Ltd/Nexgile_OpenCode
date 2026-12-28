@@ -23,6 +23,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { REPO_ROOT, signInAs } from '../support/people.ts'
 import { budgetCounts, onDevelopmentServer } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
+import { steady } from '../support/waits.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedLarge } from './support/work-items.ts'
 
@@ -357,6 +358,8 @@ test.describe('the side sheet', () => {
     const last = await page.locator('[aria-rowindex="501"]').getAttribute('data-work-item-row')
     await expect(shows(page, last!)).toBeVisible()
     await expect(page.locator('[data-sheet-neighbour="after"]')).toHaveAttribute('aria-disabled', 'true')
+    // a forced press does not wait until the button stands still: the line of the sheet moves once when the item is there
+    await steady(() => page.locator('[data-sheet-neighbour="after"]').boundingBox(), 300)
     await page.locator('[data-sheet-neighbour="after"]').click({ force: true })
     await page.keyboard.press('j')
     await expect(shows(page, last!)).toBeVisible()

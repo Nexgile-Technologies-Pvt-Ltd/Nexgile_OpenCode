@@ -20,7 +20,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_SECTION } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { designComponentPath, designPath } from '../paths'
+import { designComponentPath, designTextPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { INTEGRATION_QUESTION_KEYS, integrationRows, type IntegrationDetails } from './integration-model'
 import { BLOCK_KIND_KEYS, componentPlaceRows } from './links-model'
@@ -219,7 +219,7 @@ function ComponentView({ org, project, name, client }: { org: CurrentOrg; projec
   const defined = useMemo(() => new Set((registry ?? []).map(e => designBlockNameKey(e.name))), [registry])
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="design" title={name}>
-      <ShellLink href={designPath(org.slug, project.key)} className="self-start text-label-sm hover:text-accent">
+      <ShellLink href={designTextPath(org.slug, project.key)} className="self-start text-label-sm hover:text-accent">
         {t('specs.designDocs.component.back')}
       </ShellLink>
       <section aria-labelledby="component-definitions" className={SPECS_SECTION} data-component-page={name}>

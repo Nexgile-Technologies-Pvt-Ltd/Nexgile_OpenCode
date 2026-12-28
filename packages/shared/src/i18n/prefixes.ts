@@ -244,6 +244,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   approvals: 'specs',
   comments: 'specs',
   designDocs: 'specs',
+  // MAP-2: the map of the system on the Designs page
+  designMap: 'specs',
   editor: 'specs',
   members: 'specs',
   productDocs: 'specs',

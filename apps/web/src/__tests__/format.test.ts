@@ -24,6 +24,7 @@ import {
   formatPercent,
   formatRelative,
   listFormat,
+  lettersOf,
   lowerCase,
   numberFormat,
   relativeTimeFormat,
@@ -238,6 +239,12 @@ describe('the formatters', () => {
     expect(lowerCase('İSTANBUL', 'tr')).toBe('istanbul')
     expect(lowerCase('ÉCOLE Ünïcode')).toBe('école ünïcode')
     expect(lowerCase('ABC', 'not a language!')).toBe('abc')
+  })
+
+  it('counts the letters of a text as a person does', () => {
+    expect(lettersOf('e\u0301te\u0301')).toEqual(['e\u0301', 't', 'e\u0301'])
+    expect(lettersOf('👩‍💻🇫🇷')).toEqual(['👩‍💻', '🇫🇷'])
+    expect(lettersOf('')).toEqual([])
   })
 
   it('starts a sentence with a capital letter by the language', () => {

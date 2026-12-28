@@ -4,7 +4,7 @@
  * local stack. The suite runs it through `platformScript` (`apps/web/e2e/support/admin.ts`), with the stack's env:
  *
  *   bun --env-file=../../infra/.env.local scripts/spec-document.ts seed --org <org id> --document <id> --file <path.md>
- *   … seed-all --org <org id> --file <path.json>
+ *   … seed-all --org <org id> --file <path.json> [--links yes]
  *   … lock --org <org id> --document <id> --lock approved|none
  *   … carets --as <email,email,…> --org <slug> --project <key> --spec <slug> --doc <kind> [--count 20] [--seconds 60] [--base http://localhost:5180]
  *   … write --as <email> --org <slug> --project <key> --spec <slug> --doc <kind> --text <line> [--base …]
@@ -12,6 +12,7 @@
  * - `seed`: the document's text before anyone opened it (no API writes a document's text; SPC-02 builds its first
  *   state from the stored Markdown). It refuses a document that was opened already, whose text is its CRDT state.
  * - `seed-all`: the same for many documents in one go (a whole project's), the file being `[{ "document": <id>, "markdown": … }]`.
+ *   With `--links yes` their links and blocks are read out too, as SPC-09 does after a revision of an opened document.
  * - `lock`: SPC-07 approves documents; until then this sets the stored lock, which tickets asked for afterwards carry.
  * - `carets`: `--count` connections (split over the people of `--as`: SPC-02 allows 20 per person) whose carets move
  *   to another place every 100 ms; it prints `ready <n>` once all are in the document and stops after `--seconds` or
@@ -28,10 +29,11 @@ import { SPEC_COLLAB_FIELD, type SpecDocumentKind } from '@nexgile/spec-editor'
 import * as Y from 'yjs'
 import { ConfigError, loadConfig } from '../src/config.ts'
 import { connectDatabase } from '../src/database.ts'
+import { rebuildDocumentLinks } from '../src/specs/design-docs/store.ts'
 import { connectClient, parseArgs, remoteStack, until, type Client } from './collab-harness.ts'
 
 const USAGE = `Usage: bun scripts/spec-document.ts seed --org <org id> --document <id> --file <path.md>
-       bun scripts/spec-document.ts seed-all --org <org id> --file <path.json>
+       bun scripts/spec-document.ts seed-all --org <org id> --file <path.json> [--links yes]
        bun scripts/spec-document.ts lock --org <org id> --document <id> --lock approved|none
        bun scripts/spec-document.ts carets --as <email,…> --org <slug> --project <key> --spec <slug> --doc <kind> [--count 20] [--seconds 60] [--base <url>]
        bun scripts/spec-document.ts write --as <email> --org <slug> --project <key> --spec <slug> --doc <kind> --text <line> [--base <url>]`
@@ -67,7 +69,7 @@ interface SeedText {
   markdown: string
 }
 
-async function seed(orgId: string, texts: readonly SeedText[]): Promise<void> {
+async function seed(orgId: string, texts: readonly SeedText[], links = false): Promise<void> {
   await withDatabase((db) =>
     db.withOrg(orgId, async (tx) => {
       for (const { document, markdown } of texts) {
@@ -81,6 +83,8 @@ async function seed(orgId: string, texts: readonly SeedText[]): Promise<void> {
           where id = ${document} and org_id = ${orgId} returning id`
         if (rows.length !== 1) throw new Error('no such document in that organisation')
       }
+      // after all of them: a link of one may lead to another
+      if (links) for (const { document } of texts) await rebuildDocumentLinks(tx, document)
     }),
   )
   console.log(`seeded ${texts.reduce((sum, { markdown }) => sum + Buffer.byteLength(markdown), 0)} bytes`)
@@ -198,7 +202,7 @@ async function main(): Promise<void> {
   if (command === 'seed-all') {
     const org = args.str('org') ?? ''
     if (!UUID.test(org)) fail('--org is an id')
-    return seed(org, manyTexts(args.str('file') ?? fail('--file <path.json>')))
+    return seed(org, manyTexts(args.str('file') ?? fail('--file <path.json>')), args.str('links') === 'yes')
   }
   if (command === 'seed' || command === 'lock') {
     const org = args.str('org') ?? ''

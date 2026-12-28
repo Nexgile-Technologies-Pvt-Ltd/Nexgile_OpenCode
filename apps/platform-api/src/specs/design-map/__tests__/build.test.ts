@@ -6,7 +6,8 @@ import { describe, expect, test } from 'bun:test'
 import { COMPONENT_PART_KINDS, DESIGN_MAP_LIMITS, DesignMap } from '@nexgile/platform-client'
 import { PART_KINDS } from '@nexgile/spec-model/design-blocks'
 import { buildMap, kindOfWords, levelOf, nameKey, placeOfText } from '../build.ts'
-import { documentId, inputOf, SHOP, type ShopDocument } from './shop.ts'
+import { documentId, inputOf } from './shop.ts'
+import { SHOP, type ShopDocument } from './shop-documents.ts'
 
 const mapOf = (docs: readonly ShopDocument[], more?: Parameters<typeof inputOf>[1]) => buildMap(inputOf(docs, more))
 const system = (docs: readonly ShopDocument[], more?: Parameters<typeof inputOf>[1]) => DesignMap.parse(levelOf(mapOf(docs, more), 'system'))

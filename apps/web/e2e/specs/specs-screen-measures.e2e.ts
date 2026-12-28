@@ -55,7 +55,9 @@ const PAGES: Record<string, Row> = {
   'feedback': { path: '/feedback', content: '[data-feedback-table]', today: { wide: [444, 28], laptop: [444, 28], phone: [731, 18] }, presses: { today: 1, target: 1 } },
   'product': { path: '/product', content: '[data-product-list]', today: { wide: [347, 24], laptop: [347, 23], phone: [594, 14] }, presses: { today: 1, target: 2 } },
   'features': { path: '/features', content: '[data-feature-tree]', today: { wide: [472, 32], laptop: [472, 31], phone: [759, 22] }, presses: { today: 1, target: 2 } },
-  'design': { path: '/design', content: '[data-design-doc]', today: { wide: [364, 24], laptop: [416, 23], phone: [709, 14] }, presses: { today: 2, target: 1 } },
+  // MAP-2: the ground of the map, in whose middle its boxes stand; on a phone the list of the same. One control more than
+  // elsewhere, where the agent stands beside it: the switch has the list too, for whoever does not read a picture
+  'design': { path: '/design', content: '[data-map-room], [data-design-map-list]', reached: ['first', 'controls'], target: { wide: [160, 16] }, today: { wide: [364, 24], laptop: [416, 23], phone: [709, 14] }, presses: { today: 2, target: 1 } },
   'skills': { path: '/skills', content: '[data-skill]', today: { wide: [423, 25], laptop: [423, 24], phone: [662, 15] }, presses: { today: 2, target: 1 }, list: { row: '[data-skill]', today: { rows: 4, shown: 42 }, target: { rows: 18 } } },
   'ask the agent': { path: '/ask', content: '[data-chat-column]', today: { wide: [368, 20], laptop: [368, 20], phone: [690, 11] }, presses: { today: 2, target: 2 } },
   'automations': { path: '/automations', content: '[data-automations-list]', today: { wide: [326, 21], laptop: [378, 21], phone: [517, 11] }, presses: { today: 2, target: 1 } },

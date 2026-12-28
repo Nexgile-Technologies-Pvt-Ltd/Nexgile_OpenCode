@@ -100,13 +100,16 @@ export async function seedDocument(team: SpecsTeam, documentId: string, markdown
   }
 }
 
-/** `seedDocument` for many documents at once: a project's worth of texts in the time of one. */
-export async function seedDocuments(team: Pick<SpecsTeam, 'orgId'>, texts: ReadonlyArray<{ document: string; markdown: string }>): Promise<void> {
+/**
+ * `seedDocument` for many documents at once: a project's worth of texts in the time of one. With `links`, their links and the blocks in them
+ * are read out too, as after a change of an opened document.
+ */
+export async function seedDocuments(team: Pick<SpecsTeam, 'orgId'>, texts: ReadonlyArray<{ document: string; markdown: string }>, { links = false } = {}): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'spec-seed-'))
   try {
     const file = join(dir, 'documents.json')
     writeFileSync(file, JSON.stringify(texts))
-    await platformScript(['scripts/spec-document.ts', 'seed-all', '--org', team.orgId, '--file', file])
+    await platformScript(['scripts/spec-document.ts', 'seed-all', '--org', team.orgId, '--file', file, ...(links ? ['--links', 'yes'] : [])])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
