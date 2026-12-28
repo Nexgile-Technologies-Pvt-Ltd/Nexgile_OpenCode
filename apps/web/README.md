@@ -650,7 +650,8 @@ WEB-10. `build/security-headers.ts` builds the app page's Content Security Polic
   `/*` gets the policy, `nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`,
   `Cross-Origin-Opener-Policy: same-origin-allow-popups`, `X-Frame-Options: DENY`, the Permissions-Policy and
   `Cache-Control: no-cache` (and HSTS for an `https:` frames origin); `/assets/*` then replaces `Cache-Control` with a year,
-  `immutable`. Every pattern that matches a path applies in order, a later value replacing an earlier one: the CDN (OPS-02)
+  `immutable`, and `/button/*.js` (every released version of the feedback button for customers' own pages, BTN-2,
+  `build/feedback-button.ts`) may be loaded and read by any page. Every pattern that matches a path applies in order, a later value replacing an earlier one: the CDN (OPS-02)
   and `web:serve` read it so. The build fails when `index.html` has an inline event handler, a `javascript:` URL, an element
   that loads from another origin or a policy `<meta>` tag, and when a stylesheet loads from another origin.
 - The policy: `script-src 'self' 'wasm-unsafe-eval' '<the hash>'` (no inline script, no eval; WebAssembly for Shiki), styles

@@ -814,6 +814,13 @@ test('BTN-2: the keyboard, axe in light and dark, six languages, own words and a
           const box = panel.getBoundingClientRect()
           if (box.x < 0 || box.y < 0 || box.right > innerWidth || box.bottom > innerHeight) found.push(`stands out: ${JSON.stringify(box)}`)
           for (const one of root.querySelectorAll('button, input, a')) if (one.getBoundingClientRect().height < (one.matches('.link') ? 24 : 44)) found.push(`${one.id || one.className} is ${one.getBoundingClientRect().height} high`)
+          const pen = document.createElement('canvas').getContext('2d')!
+          for (const one of root.querySelectorAll('input')) {
+            const style = getComputedStyle(one)
+            pen.font = style.font
+            const around = [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth].reduce((sum, part) => sum + parseFloat(part), 0)
+            if (pen.measureText(one.placeholder).width > one.getBoundingClientRect().width - around) found.push(`"${one.placeholder}" is cut`)
+          }
           return found
         })
         expect(wrong, `${what} at ${size.width}`).toEqual([])
@@ -832,6 +839,20 @@ test('BTN-2: the keyboard, axe in light and dark, six languages, own words and a
       await windowOf(small.page).locator('#back').tap()
       await send(small.page).tap()
       await expect(thanks(small.page)).toBeVisible()
+      // longer words, and the longer button after a failure
+      await small.page.reload()
+      await small.context.route('**/api/v1/feedback/*', (route) => route.abort())
+      for (const language of Object.keys(titles)) {
+        await small.page.locator('nexgile-feedback').evaluate((one, language) => one.setAttribute('language', language), language)
+        await button(small.page).tap()
+        await words(small.page).fill('x')
+        await fits(`the form in ${language}`)
+        await send(small.page).tap()
+        await expect(problem(small.page)).toBeVisible()
+        await fits(`the form in ${language} after a failure`)
+        await windowOf(small.page).locator('.plain').first().tap()
+        await expect(windowOf(small.page)).toHaveCount(0)
+      }
       await small.context.close()
     }
   } finally {

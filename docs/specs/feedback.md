@@ -459,8 +459,8 @@ A small button **Feedback** in the corner of your own pages. Whoever presses it 
 picture of the page if they like, sees exactly what is sent, and sends it to your project's inbox. It takes two lines:
 
 ```html
-<script src="https://app.<your Nexgile address>/button/feedback-1.0.0.js" async crossorigin="anonymous"
-  integrity="sha384-QTsgKoeNGpk5XhxXinQHND0SlYc7/yhBIVI0qUVv5nniswvhVPG86Xyc7rSMJUyC"></script>
+<script src="https://app.<your Nexgile address>/button/feedback-1.0.1.js" async crossorigin="anonymous"
+  integrity="sha384-09VYKIYhTE6gA/dHUIEQNvCVlBiU+P9RIbaSNMiHrAFfrc1UmXvSgfok+yhf597h"></script>
 <nexgile-feedback form="nfb_..."></nexgile-feedback>
 ```
 

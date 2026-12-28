@@ -12,7 +12,7 @@ import { LANGUAGES } from '../language.ts'
 import { buttonFile, integrityOf, sourceHash, type Release } from '../release.ts'
 
 const ROOT = join(import.meta.dir, '..', '..')
-const list = releases as Release[]
+const list = releases as unknown as Release[]
 const newest = list[list.length - 1]!
 const read = (version: string, name: string) => readFileSync(join(ROOT, 'released', version, name))
 const compressed = (name: string) => gzipSync(read(newest.version, name), { level: 9 }).length
