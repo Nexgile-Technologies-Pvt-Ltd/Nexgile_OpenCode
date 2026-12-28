@@ -14,7 +14,7 @@ You make the token on your account page, under **API tokens**, and choose under 
 | A token may | What it opens |
 | --- | --- |
 | `studio:read` | Look: projects, versions and their files, the map, tests, tries, reports, releases, the library, the app store and the Runtimes |
-| `studio:write` | Make a project, save a version, draw a branch, start tests and tries, bring files in, write shared texts and notes |
+| `studio:write` | Make a project, save a version, draw a branch, start tests and tries, bring files in, write judges, shared texts and notes |
 | `studio:release` | Ask for a release, and withdraw what was asked for |
 
 The right to write does not hold the right to read: give a build server all that it needs, and nothing else.
@@ -36,6 +36,7 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 | Set the key that signs releases, and say how long a test report counts | Whoever has the key can sign anything |
 | Say who sees a project and who may do what in it, and change groups | A program could give itself more |
 | Lock and unlock tests, and say that a case is right | A program could take away the test that it fails |
+| Mark an answer, to see whether a [judge](judges.md) says the same as people do | A judge is measured against people, not against a program |
 | Accept, withdraw or delete something in the app store | Everybody builds on it |
 | Connect a Runtime or a repository, and choose a side when both were changed | It opens a way to another system |
 | Talk with the assistant, and take what it proposes | It proposes, and a person decides |

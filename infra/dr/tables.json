@@ -235,6 +235,9 @@
   "email_suppressions": {
     "optional": true
   },
+  "ended_api_tokens": {
+    "optional": true
+  },
   "expert_interviews": {
     "optional": true
   },

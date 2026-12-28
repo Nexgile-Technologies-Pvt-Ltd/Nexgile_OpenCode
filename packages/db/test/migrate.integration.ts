@@ -127,6 +127,7 @@ describe('bun run db:migrate', () => {
       'email_outbox',
       'email_sign_in_codes',
       'email_suppressions',
+      'ended_api_tokens',
       'expert_interviews',
       'expert_questions',
       'expert_statements',

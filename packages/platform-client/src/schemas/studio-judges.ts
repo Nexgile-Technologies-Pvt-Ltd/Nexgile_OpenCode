@@ -28,6 +28,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioMessage, StudioPerson, StudioSaved } from './studio-projects.ts'
+import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 
 export const STUDIO_JUDGE_LIMITS = {
   /** Judges that an organisation writes. */
@@ -318,22 +319,21 @@ const ofAnswer = z.strictObject({ orgId: Id, judgeId: StudioJudgeId, answerId: A
 const ofOwnAnswer = z.strictObject({ orgId: Id, judgeId: StudioJudgeId, answerId: Id })
 const ofProject = z.strictObject({ orgId: Id, projectId: Id })
 const ofMeasured = z.strictObject({ orgId: Id, projectId: Id, judgeId: StudioJudgeId })
-const own = { auth: 'session', scope: 'org' } as const
 
 export const STUDIO_JUDGE_ROUTES = {
-  'studio.judges.list': defineRoute({ ...own, id: 'studio.judges.list', method: 'GET', path: JUDGES, params: ofOrg, response: StudioJudgeList }),
-  'studio.judges.create': defineRoute({ ...own, id: 'studio.judges.create', method: 'POST', path: JUDGES, params: ofOrg, body: StudioJudgeNew, response: StudioJudge, status: 201, idempotency: 'supported' }),
-  'studio.judges.get': defineRoute({ ...own, id: 'studio.judges.get', method: 'GET', path: JUDGE, params: ofJudge, response: StudioJudge }),
-  'studio.judges.write': defineRoute({ ...own, id: 'studio.judges.write', method: 'POST', path: `${JUDGE}/versions`, params: ofOwn, body: StudioJudgeWrite, response: StudioJudge, idempotency: 'supported' }),
-  'studio.judges.version': defineRoute({ ...own, id: 'studio.judges.version', method: 'GET', path: `${JUDGE}/versions/:version`, params: z.strictObject({ orgId: Id, judgeId: StudioJudgeId, version: z.coerce.number().int().min(1).max(L.versionNumber) }), response: StudioJudgeAt }),
-  'studio.judges.delete': defineRoute({ ...own, id: 'studio.judges.delete', method: 'DELETE', path: JUDGE, params: ofOwn, response: z.undefined(), status: 204 }),
-  'studio.judges.answers': defineRoute({ ...own, id: 'studio.judges.answers', method: 'GET', path: ANSWERS, params: ofJudge, response: StudioJudgeAnswers }),
-  'studio.judges.addAnswers': defineRoute({ ...own, id: 'studio.judges.addAnswers', method: 'POST', path: ANSWERS, params: ofJudge, body: StudioJudgeAnswersNew, response: StudioJudgeAnswers, status: 201, idempotency: 'supported', maxBodyBytes: L.requestBytes }),
-  'studio.judges.answer': defineRoute({ ...own, id: 'studio.judges.answer', method: 'GET', path: `${ANSWERS}/:answerId`, params: ofAnswer, response: StudioJudgeAnswerText }),
-  'studio.judges.mark': defineRoute({ ...own, id: 'studio.judges.mark', method: 'PATCH', path: `${ANSWERS}/:answerId`, params: ofOwnAnswer, body: StudioJudgeMark, response: StudioJudgeAnswerText }),
-  'studio.judges.deleteAnswer': defineRoute({ ...own, id: 'studio.judges.deleteAnswer', method: 'DELETE', path: `${ANSWERS}/:answerId`, params: ofOwnAnswer, response: z.undefined(), status: 204 }),
-  'studio.judges.ofProject': defineRoute({ ...own, id: 'studio.judges.ofProject', ...STUDIO_PACKAGE_WORK, method: 'GET', path: OF_PROJECT, params: ofProject, response: StudioProjectJudges }),
-  'studio.judges.use': defineRoute({ ...own, id: 'studio.judges.use', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${OF_PROJECT}/use`, params: ofProject, body: StudioJudgeTake, response: StudioSaved, idempotency: 'supported' }),
-  'studio.judges.measure': defineRoute({ ...own, id: 'studio.judges.measure', method: 'POST', path: MEASURE, params: ofMeasured, body: StudioJudgeMeasure, response: StudioJudgeMeasurement, status: 201, idempotency: 'supported' }),
-  'studio.judges.stop': defineRoute({ ...own, id: 'studio.judges.stop', method: 'POST', path: `${MEASURE}/:id/stop`, params: z.strictObject({ orgId: Id, projectId: Id, judgeId: StudioJudgeId, id: Id }), response: StudioJudgeMeasurement }),
+  'studio.judges.list': defineRoute({ ...studioRead, id: 'studio.judges.list', method: 'GET', path: JUDGES, params: ofOrg, response: StudioJudgeList }),
+  'studio.judges.create': defineRoute({ ...studioWrite, id: 'studio.judges.create', method: 'POST', path: JUDGES, params: ofOrg, body: StudioJudgeNew, response: StudioJudge, status: 201, idempotency: 'supported' }),
+  'studio.judges.get': defineRoute({ ...studioRead, id: 'studio.judges.get', method: 'GET', path: JUDGE, params: ofJudge, response: StudioJudge }),
+  'studio.judges.write': defineRoute({ ...studioWrite, id: 'studio.judges.write', method: 'POST', path: `${JUDGE}/versions`, params: ofOwn, body: StudioJudgeWrite, response: StudioJudge, idempotency: 'supported' }),
+  'studio.judges.version': defineRoute({ ...studioRead, id: 'studio.judges.version', method: 'GET', path: `${JUDGE}/versions/:version`, params: z.strictObject({ orgId: Id, judgeId: StudioJudgeId, version: z.coerce.number().int().min(1).max(L.versionNumber) }), response: StudioJudgeAt }),
+  'studio.judges.delete': defineRoute({ ...studioWrite, id: 'studio.judges.delete', method: 'DELETE', path: JUDGE, params: ofOwn, response: z.undefined(), status: 204 }),
+  'studio.judges.answers': defineRoute({ ...studioRead, id: 'studio.judges.answers', method: 'GET', path: ANSWERS, params: ofJudge, response: StudioJudgeAnswers }),
+  'studio.judges.addAnswers': defineRoute({ ...studioWrite, id: 'studio.judges.addAnswers', method: 'POST', path: ANSWERS, params: ofJudge, body: StudioJudgeAnswersNew, response: StudioJudgeAnswers, status: 201, idempotency: 'supported', maxBodyBytes: L.requestBytes }),
+  'studio.judges.answer': defineRoute({ ...studioRead, id: 'studio.judges.answer', method: 'GET', path: `${ANSWERS}/:answerId`, params: ofAnswer, response: StudioJudgeAnswerText }),
+  'studio.judges.mark': defineRoute({ ...studioPeople('marks'), id: 'studio.judges.mark', method: 'PATCH', path: `${ANSWERS}/:answerId`, params: ofOwnAnswer, body: StudioJudgeMark, response: StudioJudgeAnswerText }),
+  'studio.judges.deleteAnswer': defineRoute({ ...studioWrite, id: 'studio.judges.deleteAnswer', method: 'DELETE', path: `${ANSWERS}/:answerId`, params: ofOwnAnswer, response: z.undefined(), status: 204 }),
+  'studio.judges.ofProject': defineRoute({ ...studioRead, id: 'studio.judges.ofProject', ...STUDIO_PACKAGE_WORK, method: 'GET', path: OF_PROJECT, params: ofProject, response: StudioProjectJudges }),
+  'studio.judges.use': defineRoute({ ...studioWrite, id: 'studio.judges.use', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${OF_PROJECT}/use`, params: ofProject, body: StudioJudgeTake, response: StudioSaved, idempotency: 'supported' }),
+  'studio.judges.measure': defineRoute({ ...studioWrite, id: 'studio.judges.measure', method: 'POST', path: MEASURE, params: ofMeasured, body: StudioJudgeMeasure, response: StudioJudgeMeasurement, status: 201, idempotency: 'supported' }),
+  'studio.judges.stop': defineRoute({ ...studioWrite, id: 'studio.judges.stop', method: 'POST', path: `${MEASURE}/:id/stop`, params: z.strictObject({ orgId: Id, projectId: Id, judgeId: StudioJudgeId, id: Id }), response: StudioJudgeMeasurement }),
 } as const

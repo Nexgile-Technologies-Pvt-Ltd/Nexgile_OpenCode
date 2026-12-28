@@ -18,13 +18,14 @@ export type StudioScope = (typeof STUDIO_SCOPES)[number]
  * - `signing_key`: the key that signs releases, and how long a test report counts;
  * - `members`: who sees a project, who may do what in it, and the groups;
  * - `unlock`: lock and unlock the cases of the tests, and take one as right or wrong;
+ * - `marks`: say how good an answer is, to see whether a judge says the same as people do;
  * - `store`: what everybody may take from the app store;
  * - `runtimes`: connect a Runtime, give it a new code, disconnect it;
  * - `git`: connect a project with a repository, and choose a side when both were changed;
  * - `assistant`: talk with the assistant, and take or refuse what it proposes;
  * - `settings`: what holds for the agents of the whole organisation.
  */
-export const STUDIO_PEOPLE_ONLY = ['approve_release', 'approve_rule', 'signing_key', 'members', 'unlock', 'store', 'runtimes', 'git', 'assistant', 'settings'] as const
+export const STUDIO_PEOPLE_ONLY = ['approve_release', 'approve_rule', 'signing_key', 'members', 'unlock', 'marks', 'store', 'runtimes', 'git', 'assistant', 'settings'] as const
 export type StudioPeopleOnly = (typeof STUDIO_PEOPLE_ONLY)[number]
 
 const token = <const S extends StudioScope>(scope: S) => ({ auth: 'session_or_token', scope: 'org', scopes: [scope] }) as const
