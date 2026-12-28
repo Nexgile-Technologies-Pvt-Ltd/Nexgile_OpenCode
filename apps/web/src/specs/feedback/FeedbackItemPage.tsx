@@ -9,6 +9,9 @@
  *
  * An outsider's name and email reach only people who may triage (the server leaves them out for the others).
  *
+ * A message from the customer's own application (BTN-1) also says what it is (problem, wish, praise), how often the same words
+ * came, what the application says about the page and the device, and which files did not arrive (`FromApplication`).
+ *
  * Quotes (FB-1): the quoted parts of the text are marked, and the item's quotes are listed with their themes. People
  * who may triage select words in the text (or type them) and **Quote in theme**; they remove a quote from the list.
  */
@@ -33,6 +36,7 @@ import { AddFeedbackLink, FeedbackLinksView, removeFeedbackLink, withLink } from
 import { findItemByKey } from './lookups'
 import { detailsOf, feedbackProblem, isFeedbackKey, mayTriage, quoteProblem, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, submitterWords, type FeedbackProblem } from './model'
 import { FeedbackFiles } from './FeedbackFiles'
+import { FromApplication, KindBadge } from './FromApplication'
 import { mayAddFiles } from './files'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge } from './parts'
 import { BodyDiagrams, QuotedBody, QuoteForm, QuoteList, useBodySelection } from './quotes'
@@ -117,6 +121,7 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
         <div className="flex flex-wrap items-center gap-2 text-label-sm">
           <span className="font-mono" data-feedback-key="">{item.key}</span>
           <StatusBadge status={item.status} />
+          {item.kind && <KindBadge kind={item.kind} />}
           <span>{t(SOURCE_KEYS[item.source])}</span>
           {item.theme && (
             <ShellLink href={themePath(orgSlug, projectKey, item.theme.key)} className="break-words underline-offset-2 hover:underline">{item.theme.title}</ShellLink>
@@ -125,6 +130,7 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
         <p className="text-label-sm text-foreground/70" data-feedback-history="">
           {t('specs.feedback.item.sent', { who: submitterWords(item.submitter, t), when: relativeTime(item.createdAt, now, i18n.language) ?? item.createdAt })}
           {item.updatedAt !== item.createdAt && ` ${t('specs.feedback.item.changed', { when: relativeTime(item.updatedAt, now, i18n.language) ?? item.updatedAt })}`}
+          {item.times > 1 && ` ${t('specs.feedback.item.cameAgain', { count: item.times, when: relativeTime(item.lastAt, now, i18n.language) ?? item.lastAt })}`}
         </p>
       </div>
       <div aria-live="polite" className="empty:sr-only">
@@ -136,6 +142,8 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
           {/* the text an outsider wrote: plain text, its line breaks kept, the quoted parts marked */}
           <QuotedBody body={item.body} quotes={item.quotes} {...(props.bodyRef ? { bodyRef: props.bodyRef } : {})} />
           <BodyDiagrams body={item.body} />
+          <FromApplication item={item} />
+          {item.application && props.files}
 
           {(item.quotes.length > 0 || props.quoteForm) && (
             <Section title={t('specs.feedback.quotes.itemQuotes')} name="quotes" icon={Quote}>
@@ -154,7 +162,7 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
             </p>
           )}
 
-          {metadata.length > 0 && (
+          {metadata.length > 0 && !item.application && (
             <Section title={t('specs.feedback.item.metadata')} name="metadata" icon={Inbox}>
               <table className="w-full max-w-xl border-collapse text-left text-label-sm" data-feedback-metadata="">
                 <thead className="sr-only">
@@ -172,7 +180,7 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
             </Section>
           )}
 
-          {props.files}
+          {!item.application && props.files}
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           {canTriage && (
@@ -355,7 +363,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
         conflict={conflict}
         linkBusy={linkBusy}
         addLink={canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'item', id: item.id }} specs={specs.items as readonly Spec[]} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
-        files={<FeedbackFiles client={client} orgId={org.orgId} itemId={item.id} files={item.attachments} canAdd={mayAddFiles(item, me, canTriage, now)} onFiles={withFiles} />}
+        files={<FeedbackFiles client={client} orgId={org.orgId} itemId={item.id} files={item.attachments} missing={item.application?.missingFiles ?? []} canAdd={mayAddFiles(item, me, canTriage, now)} onFiles={withFiles} />}
         mentionedIn={<MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="feedback" itemRef={item.key} client={client} />}
         bodyRef={bodyRef}
         quoteForm={canTriage ? <QuoteForm key={quoteForms} body={item.body} themes={themes} picked={picked} busy={quoteBusy === 'new'} problem={quoteFailure} onQuote={(input) => void quote(input)} /> : null}

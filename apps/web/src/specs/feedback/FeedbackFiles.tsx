@@ -2,11 +2,12 @@
  * The **Files** of a feedback item (SAG-05): images show, other files download, a file that is still being checked or
  * was refused says so with its reason. Its sender (for an hour) and people who may triage get **Add files**: each file
  * shows how far it is, "Checking…" while the server looks at it, and why it failed, with Retry when the same file may
- * go through. Nothing shows when there is no file and the person may not add one.
+ * go through. Nothing shows when there is no file and the person may not add one. A file that a customer's application sent
+ * along and that is not here (BTN-1) is named, with the reason: it did not arrive, or it was refused.
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, FEEDBACK_ATTACHMENT_IMAGE_TYPES, FEEDBACK_ATTACHMENT_LIMITS, type FeedbackAttachment } from '@nexgile/platform-client'
+import { createIdempotencyKey, FEEDBACK_ATTACHMENT_IMAGE_TYPES, FEEDBACK_ATTACHMENT_LIMITS, type FeedbackAttachment, type FeedbackItem } from '@nexgile/platform-client'
 import { Paperclip } from 'lucide-react'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
@@ -48,13 +49,15 @@ export interface FeedbackFilesProps {
   orgId: string
   itemId: string
   files: readonly FeedbackAttachment[]
+  /** Files the message announced that did not arrive, or were refused. */
+  missing?: NonNullable<FeedbackItem['application']>['missingFiles']
   canAdd: boolean
   onFiles(files: FeedbackAttachment[]): void
   /** Tests pass their own hash, storage and clock. */
   deps?: Omit<FeedbackFileDeps, 'client'>
 }
 
-export function FeedbackFiles({ client, orgId, itemId, files, canAdd, onFiles, deps }: FeedbackFilesProps) {
+export function FeedbackFiles({ client, orgId, itemId, files, missing = [], canAdd, onFiles, deps }: FeedbackFilesProps) {
   const { t } = useTranslation()
   const input = useRef<HTMLInputElement>(null)
   const [uploads, setUploads] = useState<ItemUpload[]>([])
@@ -110,7 +113,7 @@ export function FeedbackFiles({ client, orgId, itemId, files, canAdd, onFiles, d
   }
 
   const shown = files.filter((f) => f.status === 'ready' || !mine.has(f.id))
-  if (shown.length === 0 && uploads.length === 0 && !canAdd) return null
+  if (shown.length === 0 && missing.length === 0 && uploads.length === 0 && !canAdd) return null
   const taken = files.filter((f) => f.status === 'ready' || (f.status === 'uploading' && !mine.has(f.id))).length + uploads.filter((u) => u.state.phase !== 'failed').length
   const full = taken >= FEEDBACK_ATTACHMENT_LIMITS.perItem
   return (
@@ -119,6 +122,15 @@ export function FeedbackFiles({ client, orgId, itemId, files, canAdd, onFiles, d
       {shown.length > 0 && (
         <ul className="flex flex-col gap-3" data-feedback-files="">
           {shown.map((file) => <FeedbackFileRow key={file.id} file={file} />)}
+        </ul>
+      )}
+      {missing.length > 0 && (
+        <ul className="flex flex-col gap-1 text-label-sm text-foreground/70" data-feedback-files-missing="">
+          {missing.map((file, i) => (
+            <li key={i} className="break-words [overflow-wrap:anywhere]">
+              {file.reason === 'not_arrived' ? t('specs.feedback.item.fileNotArrived', { name: file.name }) : t('specs.feedback.item.fileRefused', { name: file.name, reason: t(fileFailureKey(refusalReason(file.reason))) })}
+            </li>
+          ))}
         </ul>
       )}
       {uploads.length > 0 && (

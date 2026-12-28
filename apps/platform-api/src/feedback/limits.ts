@@ -8,7 +8,7 @@
  * items per form a UTC day, counted from the project's `web_form` items of the day. The route's own rule is a wider
  * flood guard per address.
  */
-import { FEEDBACK_ATTACHMENT_LIMITS, FEEDBACK_LIMITS } from '@nexgile/platform-client'
+import { FEEDBACK_ATTACHMENT_LIMITS, FEEDBACK_LIMITS, FEEDBACK_SENDER_LIMITS } from '@nexgile/platform-client'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 
 export { FEEDBACK_LIMITS }
@@ -22,6 +22,15 @@ export const FORM_ITEMS_PER_DAY = 500
 /** The route rules of the two public routes: a flood guard per address (the handler applies the limits above), within OPS-13's 60 a minute for public routes. */
 export const FORM_POST_FLOOD: RateLimitRule = { key: 'ip', limit: 30, windowSeconds: 60 }
 export const FORM_READS: RateLimitRule = { key: 'ip', limit: 60, windowSeconds: 60 }
+
+/**
+ * BTN-1, a customer's own application: messages from one address (a signed one: of one person) for one sender an hour, counted
+ * in the handler; the sender's 1,000 a UTC day are counted from its items. Before anything is looked up, sender-gate.ts counts
+ * every request of an address, CORS preflights included. The files of a message, three at most, have a flood guard of their own.
+ */
+export const SENDER_MESSAGES: RateLimitRule = { key: 'ip', limit: FEEDBACK_SENDER_LIMITS.perAddressAnHour, windowSeconds: 3600 }
+export const SENDER_FLOOD: RateLimitRule = { key: 'ip', limit: 120, windowSeconds: 60 }
+export const SENDER_FILES_FLOOD: RateLimitRule = { key: 'ip', limit: 60, windowSeconds: 60 }
 
 /** API and MCP intake per token an hour; members through the app per person an hour. */
 export const TOKEN_POSTS: RateLimitRule = { key: 'token', limit: 120, windowSeconds: 3600 }

@@ -34,6 +34,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, themePath } from '../paths'
 import { FEEDBACK_DAYS, feedbackProblem, filtersOfSearch, hasFilters, listQueryOf, mayTriage, NO_FILTERS, searchOfFilters, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, type FeedbackProblem, type InboxFilters } from './model'
+import { KindBadge } from './FromApplication'
 import { NewFeedbackForm } from './NewFeedbackForm'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, StatusBadge } from './parts'
 import { createSuggestStore, type SuggestStore } from './suggest-store'
@@ -255,7 +256,13 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
                       </button>
                     )}
                   </td>
-                  <td data-field={t('specs.feedback.field.source')} className="py-2 pr-3">{t(SOURCE_KEYS[item.source])}</td>
+                  <td data-field={t('specs.feedback.field.source')} className="py-2 pr-3">
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      {t(SOURCE_KEYS[item.source])}
+                      {item.kind && <KindBadge kind={item.kind} />}
+                      {item.times > 1 && <span className="text-foreground/70" title={t('specs.feedback.item.cameAgain', { count: item.times, when: relativeTime(item.lastAt, now, i18n.language) ?? item.lastAt })} data-feedback-times={item.times}>{t('specs.feedback.inbox.times', { count: item.times })}</span>}
+                    </span>
+                  </td>
                   <td data-field={t('specs.feedback.field.status')} className="py-2 pr-3"><StatusBadge status={item.status} /></td>
                   <td data-field={t('specs.feedback.field.theme')} className="py-2 pr-3">
                     {item.theme ? <ShellLink href={themePath(orgSlug, projectKey, item.theme.key)} className="break-words underline-offset-2 hover:underline">{item.theme.title}</ShellLink> : <span className="text-foreground/65">{t('specs.feedback.filters.noTheme')}</span>}

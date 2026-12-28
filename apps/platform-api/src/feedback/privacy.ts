@@ -1,5 +1,6 @@
 /**
- * Feedback and personal data (SAG-05 step 10, OPS-07). An outsider's name and email on an item are personal data:
+ * Feedback and personal data (SAG-05 step 10, OPS-07). An outsider's name and email on an item, and the id their
+ * application says they have there (BTN-1, with when they agreed to be answered), are personal data:
  * shown only to people who may triage, never sent to a model, logged or audited, and
  *
  * - removed from the item after FEEDBACK_SUBMITTER_RETENTION_DAYS (365) by the daily `feedback.retention` job: the
@@ -48,7 +49,7 @@ export async function sweepFeedbackSubmitters(db: Db, nowMs: number, retentionDa
       'retention.sweep',
       (tx) => tx.named('feedback.retention_due')<{ org_id: string }>`
         select distinct org_id from feedback_items
-        where submitter->>'kind' = 'external' and (submitter ? 'name' or submitter ? 'email') and created_at < ${cutoff}
+        where submitter->>'kind' = 'external' and (submitter ? 'name' or submitter ? 'email' or submitter ? 'personId') and created_at < ${cutoff}
         limit ${FEEDBACK_RETENTION_BATCH}`,
       { name: 'feedback.retention_due' },
     )
@@ -59,10 +60,10 @@ export async function sweepFeedbackSubmitters(db: Db, nowMs: number, retentionDa
         const rows = await db.withOrg(
           org_id,
           (tx) => tx.named('feedback.retention')<{ id: string }>`
-            update feedback_items set submitter = submitter - 'name' - 'email'
+            update feedback_items set submitter = submitter - 'name' - 'email' - 'personId' - 'agreedAt'
             where id in (
               select id from feedback_items
-              where org_id = ${org_id} and submitter->>'kind' = 'external' and (submitter ? 'name' or submitter ? 'email') and created_at < ${cutoff}
+              where org_id = ${org_id} and submitter->>'kind' = 'external' and (submitter ? 'name' or submitter ? 'email' or submitter ? 'personId') and created_at < ${cutoff}
               limit ${FEEDBACK_RETENTION_BATCH}
             )
             returning id`,
@@ -152,7 +153,7 @@ export async function eraseFeedbackSubmitter(db: Db, audit: AuditSink, email: st
       orgId,
       async (tx) => {
         const rows = await tx.named('feedback.submitter_erase')<{ id: string }>`
-          update feedback_items set submitter = submitter - 'name' - 'email'
+          update feedback_items set submitter = submitter - 'name' - 'email' - 'personId' - 'agreedAt'
           where org_id = ${orgId} and id = any(${uuidArray(ids)}::uuid[]) and submitter->>'kind' = 'external'
           returning id`
         await audit.record(
@@ -188,6 +189,10 @@ interface ItemExportRow {
   status: string
   theme_id: string | null
   duplicate_of: string | null
+  kind?: string | null
+  errors?: unknown
+  times?: number
+  last_at?: Date | null
   created_at: Date
   updated_at: Date
 }
@@ -204,7 +209,8 @@ const itemExport = (r: ItemExportRow, withTriage: boolean) => ({
   submitter: r.submitter,
   metadata: r.metadata,
   status: r.status,
-  ...(withTriage ? { themeId: r.theme_id, duplicateOf: r.duplicate_of } : {}),
+  // BTN-1: what an application's message has besides
+  ...(withTriage ? { themeId: r.theme_id, duplicateOf: r.duplicate_of, kind: r.kind ?? null, errors: r.errors ?? [], times: r.times ?? 1, lastAt: iso(r.last_at ?? r.created_at) } : {}),
   createdAt: iso(r.created_at),
   updatedAt: iso(r.updated_at),
 })
@@ -230,7 +236,7 @@ export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
       orgId,
       async (tx) => ({
         items: await tx.named('feedback.export_items')<ItemExportRow>`
-          select id, org_id, project_id, number, title, body, source, submitter, metadata, status, theme_id, duplicate_of, created_at, updated_at
+          select id, org_id, project_id, number, title, body, source, submitter, metadata, status, theme_id, duplicate_of, kind, errors, times, last_at, created_at, updated_at
           from feedback_items where org_id = ${orgId} and project_id = ${p.id} order by number`,
         themes: await tx.named('feedback.export_themes')<Record<string, unknown>>`
           select id, org_id, project_id, number, title, description, status, type, priority, feature_id, assignee_id, brief, created_by, created_at, updated_at
@@ -389,7 +395,7 @@ export async function feedbackPersonalPart(ctx: ExportPartContext): Promise<void
       ...(await ctx.db.withOrg(
         org_id,
         (tx) => tx.named('feedback.export_mine')<ItemExportRow>`
-          select id, org_id, project_id, number, title, body, source, submitter, metadata, status, theme_id, duplicate_of, created_at, updated_at
+          select id, org_id, project_id, number, title, body, source, submitter, metadata, status, theme_id, duplicate_of, kind, errors, times, last_at, created_at, updated_at
           from feedback_items
           where org_id = ${tx.orgId} and submitter->>'kind' in ('member', 'api_token', 'mcp_client') and submitter->>'userId' = ${ctx.userId}
           order by created_at, id`,

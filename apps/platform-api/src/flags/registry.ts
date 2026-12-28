@@ -2068,6 +2068,16 @@ export const FLAGS = [
     gates: { routes: ['specs.feedback.publicForm', 'specs.feedback.publicSubmit'] },
   },
   {
+    key: 'specs.feedback_button',
+    description:
+      "Feedback from customers' own applications (BTN-1): while off, a message or a file sent with a sender's public key answers 403 feature_disabled and nothing is stored; the feedback button says that it cannot be sent now. Setting up senders, the public form, the API and MCP keep working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.feedback.send', 'specs.feedback.sendFile'] },
+  },
+  {
     key: 'specs.feedback_agent',
     description:
       "The project agent's feedback changes (FB-3): while off, triage_feedback, update_feedback_theme and merge_feedback_themes are not listed and a call answers feature_disabled, an Ask the agent chat's feedback proposal is not applied (feature_disabled), and the Recommended automation Triage feedback is not listed, added (404) or updated, its runs skipped feature_disabled. The agent is not asked what a theme is (FDB-1: `specs.themeVerdicts.ask` answers feature_disabled unless the dates decide it); what the dates and the links say is still worked out. Reading feedback (get_feedback_item, get_feedback_theme) and people's own triage keep working.",

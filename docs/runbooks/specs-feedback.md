@@ -10,9 +10,10 @@ Status: Proposed with SAG-05 (#483). Alerts: `SpecsFeedbackFormSpam` and `SpecsF
 
 ## What it means
 
-Each spec project has a feedback inbox. Items arrive from four places: the project's public form (the one write in
-the product without a sign-in), the API with a PLT-14 token that has `feedback:write`, coding agents through MCP, and
-members in the app. Only the public form is behind these alerts and the kill switch.
+Each spec project has a feedback inbox. Items arrive from five places: the project's public form, a customer's own
+application with a sender's key ([below](#messages-from-customers-applications); these two are the only writes in the
+product without a sign-in), the API with a PLT-14 token that has `feedback:write`, coding agents through MCP, and
+members in the app. Only the public form is behind these alerts and the switch `specs.feedback_form`.
 
 The form lives at `/f/<orgId>/<token>` on the web app. Its two routes, `GET` and `POST
 /api/v1/orgs/:orgId/feedback-forms/:token` (`specs.feedback.publicForm`, `specs.feedback.publicSubmit`, in
@@ -134,6 +135,34 @@ no secret (a key or a token) may be in it. A refused file is deleted at once and
   `| event = "job_failed" | kind = "feedback.attachments.inspect"`. Uploads nobody finished are swept after 24 hours.
 - To stop new files everywhere (for example a wave of uploads), turn `cloud.uploads` off
   ([kill-switches.md](kill-switches.md)); existing files stay readable, and feedback without files keeps working.
+
+## Messages from customers' applications
+
+A project's senders (BTN-1) are the places its feedback button stands in: each has a public key that can only send, and a list
+of addresses. The routes are `POST /api/v1/feedback/:key` (`specs.feedback.send`) and `PUT
+/api/v1/feedback/:key/files/:token` (`specs.feedback.sendFile`), in `apps/platform-api/src/feedback/send.ts`. What somebody can do
+with a copied key, and what its owner does then, is in [feedback-senders.md](../security/feedback-senders.md).
+
+- **Refusals by reason**: `sum by (reason) (increase(feedback_application_rejected_total{job="nexgile-platform-api"}[1h]))`, and
+  the log line `feedback.application_rejected` with `org_id` where the key was a real one. `key`: no such key, changed, switched off, or its
+  project is closed. `origin`: the page's address is not on the list. `signature`: a wrong or late one, or no secret key was made.
+  `off`: `specs.feedback_button` or `specs.enabled`. `rate_limited`: 10 an hour from one IP address for one sender, or 1,000 a UTC
+  day for the sender. `honeypot`: a program filled in the hidden field. `validation`: the words, the name or the address.
+- **"Our button says it cannot send now."** Ask for the address of the page as it stands in the browser, and compare it with
+  the sender's list: `https://shop.example` and `https://www.shop.example` are two addresses, and so are two ports. In the
+  database: `begin; set local app.org_id = '<org>'; select name, enabled, addresses, key_made_at, last_heard_at, last_heard_from from
+  feedback_senders where project_id = '<project>'; rollback;`. A page with a strict `Content-Security-Policy` needs our address
+  in `connect-src`: nothing reaches us then, and the browser's console says so.
+- **"The picture did not arrive."** A message is stored before its files. Each file has an address that is good once and for an hour.
+  The item names what is missing. `feedback.attachment_refused` says why one was refused; 503 on `specs.feedback.sendFile` means
+  the object storage does not answer ([object-storage.md](object-storage.md)) or the organisation's storage is full
+  (`feedback.application_file_no_room`); the page may try again within the hour.
+- **"The same message is there once, but ten people sent it."** The same words, of the same kind and from the same person or from
+  nobody named, within a minute, are one item that came several times. The item says how often.
+- **A wave through one key**: tell the organisation. Its Editors change the key or switch the sender off
+  ([what to do](../security/feedback-senders.md#what-to-do)). To clean up, use the statements [above](#spam-on-one-form) with
+  `source = 'application' and sender_id = '<sender>'`.
+- **Everybody's at once**: `specs.feedback_button` ([kill-switches.md](kill-switches.md#specsfeedback_button)).
 
 ## Suggest themes
 

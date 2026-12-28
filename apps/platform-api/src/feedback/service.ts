@@ -60,6 +60,7 @@ import {
   writeTheme,
   type FormRow,
   type ItemRow,
+  type NewItem,
   type QuoteRow,
   type StoredSubmitter,
   type ThemeRow,
@@ -164,7 +165,7 @@ export async function createFeedbackItem(
   env: FeedbackEnv,
   intake: Intake,
   projectId: string,
-  fields: { title: string; body: string; metadata?: FeedbackMetadata },
+  fields: { title: string; body: string; metadata?: FeedbackMetadata; application?: NewItem['application'] },
 ): Promise<ItemRow> {
   const row = await insertItem(tx, {
     projectId,
@@ -173,6 +174,7 @@ export async function createFeedbackItem(
     source: intake.source,
     submitter: intake.submitter,
     metadata: fields.metadata ?? {},
+    application: fields.application,
     now: new Date(env.now()),
   })
   await recordSpecsEvent(tx, { audit: env.audit, onActivityJob: env.onActivityJob }, {

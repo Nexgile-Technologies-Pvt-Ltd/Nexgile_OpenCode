@@ -18,7 +18,9 @@ import {
   FEEDBACK_LIMITS,
   FEEDBACK_QUOTE_LIMITS,
   themeKey,
+  SENT_FEEDBACK_LIMITS,
   type FeedbackItem,
+  type FeedbackKind,
   type FeedbackLink,
   type FeedbackLinkFromKind,
   type FeedbackLinkToKind,
@@ -44,7 +46,8 @@ import {
 } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
 import { readOnlyRow } from '../specs/authz.ts'
-import { attachmentsOfItem } from './attachment-store.ts'
+import { textArray } from '../specs/requirement-sources.ts'
+import { attachmentsOfItem, missingFilesOfItem } from './attachment-store.ts'
 import { likeWords } from '../text-search/like-words.ts'
 
 const DAY_MS = 86_400_000
@@ -60,9 +63,16 @@ export function uuidArray(ids: readonly string[]): string {
 /** Who sent an item, as stored (`feedback_items.submitter`). `userId` becomes null when OPS-07 deletes the person. */
 export type StoredSubmitter =
   | { kind: 'member'; userId: string | null }
-  | { kind: 'external'; name?: string; email?: string }
+  /** `personId` (BTN-1): the id the customer's own application says the person has there; `agreedAt`: when they agreed to be answered. */
+  | { kind: 'external'; name?: string; email?: string; personId?: string; agreedAt?: string }
   | { kind: 'api_token'; tokenId: string; userId: string | null }
   | { kind: 'mcp_client'; clientName: string; userId: string | null }
+
+/** BTN-1: one of a customer's application's last errors. */
+export interface SentError {
+  message: string
+  place: string | null
+}
 
 export interface ItemRow {
   id: string
@@ -77,6 +87,13 @@ export interface ItemRow {
   status: FeedbackStatus
   themeId: string | null
   duplicateOf: string | null
+  /** BTN-1: the sender of an application's message (null for the other sources, and once it was deleted). */
+  senderId: string | null
+  kind: FeedbackKind | null
+  errors: SentError[] | null
+  /** How often the same came, and when last (null while it came once). */
+  times: number
+  lastAt: Date | null
   createdAt: Date
   updatedAt: Date
 }
@@ -156,18 +173,25 @@ export interface NewItem {
   source: FeedbackSource
   submitter: StoredSubmitter
   metadata: FeedbackMetadata
+  /** BTN-1: what a message of a customer's application has besides. */
+  application?: { senderId: string; kind: FeedbackKind | null; errors: SentError[] | null; messageIds: string[] | null }
   now: Date
 }
+
+const ITEM_COLUMNS = (tx: OrgTx) => tx.fragment`
+  id, org_id as "orgId", project_id as "projectId", number, title, body, source, submitter, metadata, status, theme_id as "themeId",
+  duplicate_of as "duplicateOf", sender_id as "senderId", kind, errors, times, last_at as "lastAt", created_at as "createdAt", updated_at as "updatedAt"`
 
 export async function insertItem(tx: OrgTx, input: NewItem): Promise<ItemRow> {
   const number = await takeNumber(tx, input.projectId, 'item')
   const id = Bun.randomUUIDv7()
+  const app = input.application
   const rows = await tx.named('feedback.item_insert')<ItemRow>`
-    insert into feedback_items (id, org_id, project_id, number, title, body, source, submitter, metadata, created_at, updated_at)
+    insert into feedback_items (id, org_id, project_id, number, title, body, source, submitter, metadata, sender_id, kind, errors, message_ids, created_at, updated_at)
     values (${id}, ${tx.orgId}, ${input.projectId}, ${number}, ${input.title}, ${input.body}, ${input.source}, ${input.submitter as never}::jsonb,
-      ${input.metadata as never}::jsonb, ${input.now}, ${input.now})
-    returning id, org_id as "orgId", project_id as "projectId", number, title, body, source, submitter, metadata, status,
-      theme_id as "themeId", duplicate_of as "duplicateOf", created_at as "createdAt", updated_at as "updatedAt"`
+      ${input.metadata as never}::jsonb, ${app?.senderId ?? null}, ${app?.kind ?? null}, ${(app?.errors ?? null) as never}::jsonb,
+      ${app?.messageIds ? textArray(app.messageIds) : null}::text[], ${input.now}, ${input.now})
+    returning ${ITEM_COLUMNS(tx)}`
   return rows[0]!
 }
 
@@ -175,14 +199,55 @@ export async function readItem(tx: OrgTx, id: string, opts: { forUpdate?: boolea
   if (!UUID.test(id)) return null
   const rows = opts.forUpdate
     ? await tx.named('feedback.item_lock')<ItemRow>`
-        select id, org_id as "orgId", project_id as "projectId", number, title, body, source, submitter, metadata, status,
-          theme_id as "themeId", duplicate_of as "duplicateOf", created_at as "createdAt", updated_at as "updatedAt"
+        select ${ITEM_COLUMNS(tx)}
         from feedback_items where org_id = ${tx.orgId} and id = ${id} for update`
     : await tx.named('feedback.item')<ItemRow>`
-        select id, org_id as "orgId", project_id as "projectId", number, title, body, source, submitter, metadata, status,
-          theme_id as "themeId", duplicate_of as "duplicateOf", created_at as "createdAt", updated_at as "updatedAt"
+        select ${ITEM_COLUMNS(tx)}
         from feedback_items where org_id = ${tx.orgId} and id = ${id}`
   return rows[0] ?? null
+}
+
+// ---- BTN-1: messages of a customer's application ----
+
+/** How long a sender's own id of a message is remembered. */
+const MESSAGE_ID_DAYS = 1
+
+/**
+ * The item a message belongs to: with an id (and the same words) that this sender sent within a day, `again`: it is that
+ * message, sent once more after a lost answer; else the same words of the same kind from the same person within a minute.
+ * Null for a new one. Under the sender's row lock.
+ */
+export async function itemOfMessage(
+  tx: OrgTx,
+  m: { senderId: string; messageId: string | null; words: string; kind: FeedbackKind | null; submitter: StoredSubmitter },
+  now: Date,
+): Promise<{ id: string; again: boolean } | null> {
+  const { agreedAt: _, ...person } = m.submitter as { agreedAt?: string }
+  const ids = m.messageId ? textArray([m.messageId]) : null
+  const rows = await tx.named('feedback.item_of_message')<{ id: string; again: boolean }>`
+    select id, coalesce(message_ids @> ${ids}::text[], false) as again from feedback_items
+    where org_id = ${tx.orgId} and sender_id = ${m.senderId} and created_at > ${new Date(now.getTime() - MESSAGE_ID_DAYS * DAY_MS)} and body = ${m.words}
+      and (coalesce(message_ids @> ${ids}::text[], false)
+        or (coalesce(last_at, created_at) > ${new Date(now.getTime() - SENT_FEEDBACK_LIMITS.sameWithinSeconds * 1000)} and kind is not distinct from ${m.kind}
+          and submitter - 'agreedAt' = ${person as never}::jsonb))
+    order by again desc, number desc limit 1`
+  return rows[0] ?? null
+}
+
+/** The same once more: one more time, now. What a person triages stays as they saw it (`updated_at` does not move). */
+export async function countAgain(tx: OrgTx, id: string, messageId: string | null, now: Date): Promise<void> {
+  await tx.named('feedback.item_again')`
+    update feedback_items set times = times + 1, last_at = ${now},
+      message_ids = case when ${messageId}::text is null then message_ids
+        else (coalesce(message_ids, '{}') || ${messageId}::text)[greatest(cardinality(coalesce(message_ids, '{}')) - 48, 1):] end
+    where org_id = ${tx.orgId} and id = ${id}`
+}
+
+/** How many messages a sender sent since `since`, the repeated ones counted each time. */
+export async function messagesOfSenderSince(tx: OrgTx, senderId: string, since: Date): Promise<number> {
+  const rows = await tx.named('feedback.sender_day')<{ n: number }>`
+    select coalesce(sum(times), 0)::int as n from feedback_items where org_id = ${tx.orgId} and sender_id = ${senderId} and created_at >= ${since}`
+  return rows[0]?.n ?? 0
 }
 
 /** Change an item's triage fields; `updated_at` moves on at least a millisecond, so every change has a new value. */
@@ -191,8 +256,7 @@ export async function writeItemTriage(tx: OrgTx, id: string, next: { status: Fee
     update feedback_items set status = ${next.status}, theme_id = ${next.themeId}, duplicate_of = ${next.duplicateOf},
       updated_at = greatest(${now}::timestamptz, date_trunc('milliseconds', updated_at) + interval '1 millisecond')
     where org_id = ${tx.orgId} and id = ${id}
-    returning id, org_id as "orgId", project_id as "projectId", number, title, body, source, submitter, metadata, status,
-      theme_id as "themeId", duplicate_of as "duplicateOf", created_at as "createdAt", updated_at as "updatedAt"`
+    returning ${ITEM_COLUMNS(tx)}`
   if (!rows[0]) throw new ApiError('not_found')
   return rows[0]
 }
@@ -215,6 +279,9 @@ interface SummaryRow {
   themeId: string | null
   themeNumber: number | null
   themeTitle: string | null
+  kind: FeedbackKind | null
+  times: number
+  lastAt: Date | null
   createdAt: Date
   updatedAt: Date
 }
@@ -245,7 +312,7 @@ export async function listItems(tx: OrgTx, projectId: string, q: FeedbackListQue
   const keyNumber = keyed ? Number(keyed[1]) : null
   const rows = await tx.named('feedback.items_list')<SummaryRow>`
     select i.id, i.project_id as "projectId", i.number, i.title, i.source, i.status, i.theme_id as "themeId",
-      t.number as "themeNumber", t.title as "themeTitle", i.created_at as "createdAt", i.updated_at as "updatedAt"
+      t.number as "themeNumber", t.title as "themeTitle", i.kind, i.times, i.last_at as "lastAt", i.created_at as "createdAt", i.updated_at as "updatedAt"
     from feedback_items i
     left join feedback_themes t on t.org_id = i.org_id and t.id = i.theme_id
     where i.org_id = ${tx.orgId} and i.project_id = ${projectId}
@@ -271,6 +338,9 @@ export async function listItems(tx: OrgTx, projectId: string, q: FeedbackListQue
       source: r.source,
       status: r.status,
       theme: r.themeId && r.themeNumber ? { id: r.themeId, key: themeKey(r.themeNumber), title: r.themeTitle ?? '' } : null,
+      kind: r.kind,
+      times: r.times,
+      lastAt: iso(r.lastAt ?? r.createdAt),
       createdAt: iso(r.createdAt),
       updatedAt: iso(r.updatedAt),
     })),
@@ -296,12 +366,12 @@ async function people(tx: OrgTx, ids: readonly string[]): Promise<Map<string, Pe
 }
 
 /**
- * The submitter as the caller may see it: an outsider's name and email only for people who may triage. A person
+ * The submitter as the caller may see it: an outsider's name, email and id in the customer's application only for people who may triage. A person
  * OPS-07 deleted (`userId` null, or the account marked deleted) is `deleted` ("Deleted user"); a person who is no
  * longer a member keeps the id without a name ("Former member": PLT-04's `users` policy shows only members).
  */
 export async function submitterJson(tx: OrgTx, s: StoredSubmitter, canTriage: boolean): Promise<FeedbackSubmitter> {
-  if (s.kind === 'external') return canTriage ? { kind: 'external', name: s.name ?? null, email: s.email ?? null } : { kind: 'external' }
+  if (s.kind === 'external') return canTriage ? { kind: 'external', name: s.name ?? null, email: s.email ?? null, ...(s.personId === undefined ? {} : { personId: s.personId }) } : { kind: 'external' }
   const person = s.userId ? (await people(tx, [s.userId])).get(s.userId) : undefined
   const deleted = !s.userId || Boolean(person?.deleted)
   const userId = deleted ? null : s.userId
@@ -880,6 +950,11 @@ export async function duplicateLoop(tx: OrgTx, itemId: string, targetId: string)
  * The item as the caller sees it: the theme, the item it duplicates, the links and the files (the ready ones, and
  * `viewerUserId`'s own that are not ready); the submitter as `canTriage` allows.
  */
+async function senderName(tx: OrgTx, id: string): Promise<{ id: string; name: string } | null> {
+  const rows = await tx.named('feedback.sender_name')<{ id: string; name: string }>`select id, name from feedback_senders where org_id = ${tx.orgId} and id = ${id}`
+  return rows[0] ?? null
+}
+
 export async function itemJson(tx: OrgTx, row: ItemRow, canTriage: boolean, viewerUserId: string | null = null): Promise<FeedbackItem> {
   const theme = row.themeId ? await readTheme(tx, row.themeId) : null
   const dup = row.duplicateOf ? await readItem(tx, row.duplicateOf) : null
@@ -899,6 +974,10 @@ export async function itemJson(tx: OrgTx, row: ItemRow, canTriage: boolean, view
     links: await linksOf(tx, 'item', row.id),
     attachments: await attachmentsOfItem(tx, row.id, viewerUserId),
     quotes: await quotesOfItem(tx, row.id),
+    kind: row.kind,
+    times: row.times,
+    lastAt: iso(row.lastAt ?? row.createdAt),
+    application: row.source === 'application' ? { sender: row.senderId ? await senderName(tx, row.senderId) : null, errors: row.errors ?? [], missingFiles: await missingFilesOfItem(tx, row.id) } : null,
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   }

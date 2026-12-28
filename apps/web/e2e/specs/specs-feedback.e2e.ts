@@ -25,6 +25,11 @@
  *   project's activity says that the agent sees the theme differently. In Ask the agent, a message with two wishes is
  *   proposed as two themes and nothing changes until **Triage**.
  * - FDB-1 (without a runner): a finished and released item whose theme gets a new report is back again within two minutes.
+ * - BTN-1: pages of another address, served by this test, send feedback with a sender's key from a real browser: an allowed one
+ *   with a picture, errors and a file that never comes, and one inside another site's frame and under a strict content policy; a
+ *   page of an address that is not on the list, and a sandboxed frame, get no answer that they can read, and nothing is stored,
+ *   also when a member who is signed in to Nexgile opens them. The item says what the application said; a Viewer sees no person;
+ *   axe, 320 px, with the new screens off and on.
  * - D1 with a real model (`realModel`, skipped without its key): Suggest themes over 30 items, some of them telling the
  *   agent what to do; nothing changes before Accept. Prints `[sag-05]` lines for the issue's closing comment.
  * - FB-1: an Editor selects a sentence of an item (markup and emoji in it) and quotes it in a theme; types words to quote
@@ -32,6 +37,8 @@
  *   fields. The theme's page lists the quote with a link back to the item; the themes list sorts by quotes and by
  *   items; a Viewer reads the quotes without Quote in theme or Remove; Remove on the theme page; axe on both pages.
  */
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import type { Page } from '@playwright/test'
 import { isPlatformApiError, type AgentJob, type FeedbackItem, type FeedbackSummary, type Theme, type ThemeProposal, type ThemeVerdictState } from '@nexgile/platform-client'
 import { lastMessageRole, lastUserText, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
@@ -42,7 +49,8 @@ import { signedInRequestContext } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { stack } from '../support/stack.ts'
+import { addProjectMember, clientOf, createProject, expect, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const SECOND = 'member@acme.test'
@@ -913,4 +921,117 @@ test('FB-1: quote a selected sentence in a theme; typed words by keyboard; refus
   expect(left.map(q => q.item.key)).toEqual(['FB-1'])
   expect(dialogs).toBe(0)
   console.log(`[fb-1] quoted a selection and typed words in ${reliability.key} and ${bulk.key}; sorted by quotes and items; a Viewer read them; Remove`)
+})
+
+/** A site of somebody else on this machine: every path answers `html`, with `headers`. */
+async function site(html: (path: string) => string, headers: Record<string, string> = {}): Promise<{ origin: string; server: Server }> {
+  const server = createServer((request, response) => {
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...headers })
+    response.end(html(request.url ?? '/'))
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  return { origin: `http://localhost:${(server.address() as AddressInfo).port}`, server }
+}
+
+/**
+ * What a script in a customer's page does: sends the message, then its picture to the address of the answer. The text of the
+ * page is the answer, or "blocked" when the browser keeps it from the page.
+ */
+const shopPage = (key: string) => `<!doctype html><title>Shop</title><body><output></output><script>
+  async function send(text) {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 320, height: 180 })
+    const paint = canvas.getContext('2d')
+    paint.fillStyle = '#0a7'
+    paint.fillRect(20, 20, 280, 140)
+    const picture = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
+    const answer = await fetch('${stack.web}/api/v1/feedback/${key}', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        text, kind: 'problem', page: location.href, version: '4.12', language: 'en-GB', device: 'Chromium on a desk', person: 'customer-4711',
+        name: 'Ann Shopper', email: 'ann@shop.test', agreed: true, errors: [{ message: 'TypeError: cart is undefined', place: location.origin + '/app.js?v=7:10:3' }],
+        picture: { name: 'page.png', contentType: picture.type, sizeBytes: picture.size }, files: [{ name: 'never.log', contentType: 'text/plain', sizeBytes: 5 }],
+      }),
+    })
+    const body = await answer.json()
+    const put = body.picture && await fetch(body.picture.url, { method: body.picture.method, headers: { 'content-type': body.picture.contentType }, body: picture })
+    return answer.status + ' ' + (put ? put.status : 'no picture')
+  }
+  const text = decodeURIComponent(location.hash.slice(1))
+  if (text) send(text).then(said => said, () => 'blocked').then(said => { document.querySelector('output').textContent = said })
+</script></body>`
+
+test('BTN-1: pages of an allowed address send feedback with a picture; every other page gets nothing; the item says what the application said', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const project = await newProject(team, 'FBN', { [EDITOR]: 'editor', [VIEWER]: 'viewer' })
+  let key = ''
+  const shop = await site(() => shopPage(key))
+  const evil = await site(() => shopPage(key))
+  // the customer's page allows itself, its own scripts and our address, and nothing else
+  const strict = await site(() => shopPage(key), { 'content-security-policy': `default-src 'none'; script-src 'unsafe-inline'; connect-src ${new URL(stack.web).origin}` })
+  // a page of somebody else around the shop's page, and one that takes its address away
+  const around = await site(path => `<!doctype html><body><iframe ${path === '/sandboxed' ? 'sandbox="allow-scripts" ' : ''}src="${shop.origin}/framed#From%20a%20frame%20${path.slice(1)}"></iframe></body>`)
+  const outside = await browser.newContext()
+  try {
+    const editor = await signedInRequestContext(EDITOR)
+    const { sender } = await platformClient(editor.request).call('specs.feedbackSenders.create', { params: { orgId: team.orgId, projectId: project.id }, body: { name: 'Shop', addresses: [shop.origin, strict.origin] } })
+    await editor.request.dispose()
+    key = sender.key!
+    const visit = async (url: string, page?: Page) => {
+      const from = page ?? (await outside.newPage())
+      await from.goto(url)
+      const output = url.startsWith(around.origin) ? from.frameLocator('iframe').locator('output') : from.locator('output')
+      await expect(output).not.toBeEmpty()
+      const said = await output.textContent()
+      if (!page) await from.close()
+      return said
+    }
+    expect(await visit(`${shop.origin}/basket?session=s3cr3t#My%20basket%20was%20empty.`)).toBe('201 200')
+    expect(await visit(`${strict.origin}/#A%20strict%20page`)).toBe('201 200')
+    // in a frame its own address counts, whoever is around it; without an address it has none
+    expect(await visit(`${around.origin}/open`)).toBe('201 200')
+    expect(await visit(`${around.origin}/sandboxed`)).toBe('blocked')
+    expect(await visit(`${evil.origin}/#From%20elsewhere`)).toBe('blocked')
+    // somebody who is signed in to Nexgile in the same browser changes nothing about it
+    const signedIn = await team.people[EDITOR]!.page.context().newPage()
+    expect(await visit(`${evil.origin}/#From%20elsewhere,%20signed%20in`, signedIn)).toBe('blocked')
+    await signedIn.close()
+    expect((await listOf(team, project.id)).map(i => [i.key, i.title, i.source, i.kind])).toEqual([
+      ['FB-3', 'From a frame open', 'application', 'problem'],
+      ['FB-2', 'A strict page', 'application', 'problem'],
+      ['FB-1', 'My basket was empty.', 'application', 'problem'],
+    ])
+
+    for (const isNew of [false, true]) {
+      await setNewScreens(team, isNew)
+      const page = team.people[EDITOR]!.page
+      await page.goto(feedbackPath(team, project.key))
+      await expect(row(page, 'FB-1')).toContainText(en('specs.feedback.source.application'))
+      await expect(row(page, 'FB-1')).toContainText(en('specs.feedback.kind.problem'))
+      await page.goto(itemPath(team, project.key, 'FB-1'))
+      const said = page.locator('[data-feedback-section="application"]')
+      await expect(said.locator('[data-feedback-app="page"]')).toContainText(`${shop.origin}/basket`)
+      await expect(said).not.toContainText('s3cr3t')
+      await expect(said.locator('[data-feedback-app="sender"]')).toContainText('Shop')
+      await expect(said.locator('[data-feedback-app="person"]')).toContainText(`customer-4711 ${en('specs.feedback.app.says')}`)
+      await expect(said.locator('[data-feedback-app-errors]')).toContainText('TypeError: cart is undefined')
+      await expect(said.locator('[data-feedback-app-errors]')).toContainText(`${shop.origin}/app.js:10:3`)
+      await expect(page.locator('[data-feedback-history]')).toContainText('Ann Shopper (ann@shop.test)')
+      await page.getByRole('img', { name: 'page.png' }).scrollIntoViewIfNeeded()
+      await expect.poll(() => page.getByRole('img', { name: 'page.png' }).evaluate(img => (img as HTMLImageElement).naturalWidth)).toBe(320)
+      await expect(page.locator('[data-feedback-files-missing]')).toHaveText(en('specs.feedback.item.fileNotArrived', { name: 'never.log' }))
+      await expectNoSeriousViolations(page)
+      const size = page.viewportSize()!
+      await page.setViewportSize({ width: 320, height: 700 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+      await page.setViewportSize(size)
+    }
+    const viewer = team.people[VIEWER]!.page
+    await viewer.goto(itemPath(team, project.key, 'FB-1'))
+    await expect(viewer.locator('[data-feedback-app="version"]')).toContainText('4.12')
+    await expect(viewer.locator('[data-feedback-app="person"]')).toHaveCount(0)
+    await expect(viewer.locator('[data-feedback-item="FB-1"]')).not.toContainText('Ann')
+  } finally {
+    await outside.close()
+    for (const s of [shop, evil, strict, around]) s.server.close()
+  }
 })

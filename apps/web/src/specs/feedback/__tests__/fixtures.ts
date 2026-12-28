@@ -96,6 +96,9 @@ export function summary(n: number, o: Partial<FeedbackSummary> = {}): FeedbackSu
     source: 'web_form',
     status: 'new',
     theme: null,
+    kind: null,
+    times: 1,
+    lastAt: T0,
     createdAt: T0,
     updatedAt: T0,
     ...o,
@@ -112,6 +115,7 @@ export function item(n: number, o: Partial<FeedbackItem> = {}): FeedbackItem {
     attachments: [],
     links: [],
     quotes: [],
+    application: null,
     ...o,
   } as unknown as FeedbackItem
 }

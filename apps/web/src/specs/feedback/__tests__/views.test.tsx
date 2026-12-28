@@ -8,6 +8,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { FeedbackItem, FeedbackLink } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { FeedbackFiles } from '../FeedbackFiles'
 import { FeedbackInboxView, type FeedbackInboxViewProps } from '../FeedbackInboxPage'
 import { FeedbackItemView, type FeedbackItemViewProps } from '../FeedbackItemPage'
 import { FeedbackLinksView, linkHref, withLink } from '../FeedbackLinks'
@@ -305,5 +306,68 @@ describe('links (WI-7)', () => {
   test('linkHref never builds a page address for an external link', () => {
     expect(linkHref('acme', 'NEX', { toKind: 'external', key: null })).toBeNull()
     expect(linkHref('acme', 'NEX', { toKind: 'work_item', key: 'NEX-4' })).toBe('/o/acme/specs/NEX/items/NEX-4')
+  })
+})
+
+describe("BTN-1: a message from the customer's own application", () => {
+  const fromApp = (o: Partial<FeedbackItem> = {}) =>
+    item(7, {
+      source: 'application',
+      kind: 'problem',
+      metadata: { page: 'https://shop.example/basket', version: '4.12', device: 'Safari on iPhone 15', language: 'de-DE' },
+      submitter: { kind: 'external', name: 'Ann Shopper', email: 'ann@shop.test', personId: 'customer-4711' },
+      application: { sender: { id: uuid('5e00', 1), name: 'Shop' }, errors: [{ message: 'TypeError: cart is undefined\n  at pay', place: '/app.js:10:3' }, { message: 'Load failed', place: null }], missingFiles: [] },
+      ...o,
+    })
+
+  test('says what it is, where it came from, on what, and the errors; no second table of the same', () => {
+    const html = itemView({ item: fromApp() })
+    const text = textOf(html)
+    for (const said of ['Your application', 'Problem', 'What the application says', 'Sent from', 'Shop', 'https://shop.example/basket', '4.12', 'Safari on iPhone 15', 'de-DE', 'customer-4711', '(says the application)', 'TypeError: cart is undefined', '/app.js:10:3', 'Load failed']) expect(text).toContain(said)
+    expect(html).not.toContain('data-feedback-metadata')
+    // the address is text: whoever wrote the message may have written it
+    expect(html).not.toContain('href="https://shop.example')
+    // it came once: nothing is said about how often
+    expect(text).not.toContain('The same words')
+  })
+
+  test('only what is there: no page, no errors, a sender that was deleted, a Viewer who sees no person', () => {
+    const html = itemView({ item: fromApp({ kind: null, metadata: {}, submitter: { kind: 'external' }, application: { sender: null, errors: [], missingFiles: [] } }), canTriage: false })
+    const text = textOf(html)
+    expect(text).toContain('a sender that was deleted')
+    expect(text).toContain('someone outside the organisation')
+    for (const name of ['page', 'version', 'device', 'language', 'person']) expect(html).not.toContain(`data-feedback-app="${name}"`)
+    expect(html).not.toContain('data-feedback-app-errors')
+    expect(html).not.toContain('data-feedback-kind')
+  })
+
+  test('how often the same words came, on the item and in the inbox', () => {
+    const times = { times: 38, lastAt: '2026-12-02T11:58:00.000Z' }
+    expect(textOf(itemView({ item: fromApp(times) }))).toContain('The same words came 38 times, last 2 minutes ago.')
+    const list = (o: Parameters<typeof summary>[1]) => inbox({ list: { status: 'ready', items: [summary(1, { source: 'application', kind: 'wish', ...o })], next: null, problem: null, more: false } })
+    expect(textOf(list(times))).toContain('38 times')
+    expect(list(times)).toContain('data-feedback-kind="wish"')
+    expect(list({})).not.toContain('data-feedback-times')
+  })
+
+  test('its files that did not come, with the reason', () => {
+    const files = (canAdd: boolean) => render(
+      <FeedbackFiles client={{} as never} orgId={ORG} itemId={item(1).id} files={[]} canAdd={canAdd} onFiles={noop} missing={[{ name: SCRIPT, contentType: 'image/png', reason: 'not_arrived' }, { name: 'a.log', contentType: 'text/plain', reason: 'secret_in_attachment' }]} />,
+    )
+    for (const html of [files(false), files(true)]) {
+      expect(html).not.toContain('<script>')
+      expect(textOf(html)).toContain('was sent along and did not arrive.')
+      expect(textOf(html)).toContain('a.log was refused.')
+    }
+  })
+
+  test('markup in anything the application says stays text', () => {
+    const html = itemView({ item: fromApp({ metadata: { page: SCRIPT, version: SCRIPT, device: SCRIPT, language: SCRIPT }, submitter: { kind: 'external', personId: SCRIPT }, application: { sender: { id: uuid('5e00', 1), name: SCRIPT }, errors: [{ message: SCRIPT, place: SCRIPT }], missingFiles: [] } }) })
+    expect(html).not.toContain('<script>')
+    expect(html).not.toContain('<img')
+  })
+
+  test('the inbox filters by it', () => {
+    expect(inbox({ filters: { ...NO_FILTERS, source: 'application' } })).toMatch(/<option value="application" selected="">Your application/)
   })
 })

@@ -1725,6 +1725,15 @@ The base tables:
   repositories, each in one system at most. `code_sort_files` gets the language of a file, whether it is a program or a job, and
   its lines of code; null for what was read before, which is read once more with the next change. Everything goes with the project; people and
   a deleted comparison are set to null. Expand only.
+- `0436_feedback_senders.sql` (BTN-1, [../specs/feedback.md](../specs/feedback.md#from-your-own-application)) adds
+  `feedback_senders` on the tenant convention, with `area_limit`: the places a project's feedback button stands in, each with a
+  public key that can only send (its first 16 bytes are the organisation's id, so a key is looked up inside its own
+  organisation), the addresses it may send from, and an optional secret key, encrypted. `feedback_items` gains `sender_id`,
+  `kind`, `errors`, `times`, `last_at` and `message_ids`, and takes the source `application`; `feedback_attachments` gains the
+  one-time address of a file that was announced (`upload_token_hash`, a hash, and `upload_until`), and its `sha256` may be
+  empty until the file is here. Items and files of before keep reading as they did. Expand only.
+- `0437_feedback_senders_indexes.sql` builds their indexes `concurrently`: a sender's items by time, a one-time address, and
+  the items that hold somebody's id.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

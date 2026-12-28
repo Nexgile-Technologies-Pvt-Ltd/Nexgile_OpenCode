@@ -70,8 +70,12 @@ import { AgentJobAnswer } from './specs-agent-jobs.ts'
 import { THEME_CASE_STATES, ThemeCaseDetail } from './specs-theme-cases.ts'
 import { THEME_VERDICTS, ThemeVerdictState } from './specs-theme-verdicts.ts'
 
-export const FEEDBACK_SOURCES = ['web_form', 'api', 'mcp', 'member'] as const
+/** `application`: a customer's own application, with a sender's key (BTN-1). */
+export const FEEDBACK_SOURCES = ['web_form', 'api', 'mcp', 'member', 'application'] as const
 export type FeedbackSource = (typeof FEEDBACK_SOURCES)[number]
+/** BTN-1: what the person said it is, where they were asked. */
+export const FEEDBACK_KINDS = ['problem', 'wish', 'praise'] as const
+export type FeedbackKind = (typeof FEEDBACK_KINDS)[number]
 export const FEEDBACK_STATUSES = ['new', 'triaged', 'planned', 'done', 'declined', 'duplicate'] as const
 export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number]
 export const THEME_STATUSES = ['open', 'planned', 'shipped', 'archived'] as const
@@ -189,7 +193,7 @@ const utf8Bytes = (s: string): number => new TextEncoder().encode(s).length
 /** What `checkFeedbackFields` finds wrong with one field: its path (`body.title`) and the rule it breaks. */
 export interface FeedbackFieldProblem {
   field: string
-  rule: 'required' | 'max_chars' | 'max_bytes' | 'control_characters' | 'single_line' | 'email' | 'metadata_size' | 'metadata_value' | 'metadata_key' | 'not_in_item'
+  rule: 'required' | 'max_chars' | 'max_bytes' | 'control_characters' | 'single_line' | 'email' | 'metadata_size' | 'metadata_value' | 'metadata_key' | 'not_in_item' | 'agreement'
   max?: number
 }
 
@@ -225,6 +229,12 @@ export function checkFeedbackFields(input: FeedbackFields, prefix = 'body'): Fee
     else if (badValue) problems.push({ field, rule: 'metadata_value' })
     else if (utf8Bytes(JSON.stringify(input.metadata)) > FEEDBACK_LIMITS.metadataBytes) problems.push({ field, rule: 'metadata_size', max: FEEDBACK_LIMITS.metadataBytes })
   }
+  return [...problems, ...checkFeedbackPerson(input, prefix)]
+}
+
+/** The limits of the name and the email address a person may give with their feedback. */
+export function checkFeedbackPerson(input: Pick<FeedbackFields, 'name' | 'email'>, prefix = 'body'): FeedbackFieldProblem[] {
+  const problems: FeedbackFieldProblem[] = []
   if (input.name !== undefined && input.name !== null && input.name !== '') {
     const field = `${prefix}.name`
     if (codePoints(input.name) > FEEDBACK_LIMITS.nameChars) problems.push({ field, rule: 'max_chars', max: FEEDBACK_LIMITS.nameChars })
@@ -385,11 +395,12 @@ export type UpdateFeedbackBody = z.infer<typeof UpdateFeedbackBody>
 
 /**
  * Who sent an item. An outsider's `name` and `email` are in the answer only for people who may triage
- * (`feedback.triage`); a member who was deleted shows as `deleted: true` with no name.
+ * (`feedback.triage`), and so is `personId`, the id a customer's own application says the person has there (BTN-1): it is
+ * the application's word, never a member's id. A member who was deleted shows as `deleted: true` with no name.
  */
 export const FeedbackSubmitter = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('member'), userId: Id.nullable(), displayName: z.string().max(200).nullable(), deleted: z.boolean() }),
-  z.strictObject({ kind: z.literal('external'), name: z.string().max(FEEDBACK_LIMITS.nameChars * 4).nullable().optional(), email: z.string().max(FEEDBACK_LIMITS.emailChars * 4).nullable().optional() }),
+  z.strictObject({ kind: z.literal('external'), name: z.string().max(FEEDBACK_LIMITS.nameChars * 4).nullable().optional(), email: z.string().max(FEEDBACK_LIMITS.emailChars * 4).nullable().optional(), personId: z.string().max(400).nullable().optional() }),
   z.strictObject({ kind: z.literal('api_token'), tokenId: Id, userId: Id.nullable(), displayName: z.string().max(200).nullable() }),
   z.strictObject({ kind: z.literal('mcp_client'), clientName: z.string().max(200), userId: Id.nullable(), displayName: z.string().max(200).nullable() }),
 ])
@@ -429,6 +440,11 @@ export const FeedbackSummary = z.strictObject({
   source: z.enum(FEEDBACK_SOURCES),
   status: z.enum(FEEDBACK_STATUSES),
   theme: ThemeRef.nullable(),
+  /** BTN-1: what the person said it is; null where they were not asked. */
+  kind: z.enum(FEEDBACK_KINDS).nullable(),
+  /** BTN-1: how often the same came, and when it came last. */
+  times: z.number().int().min(1),
+  lastAt: Timestamp,
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })
@@ -472,6 +488,18 @@ export const FeedbackQuote = z.strictObject({
 })
 export type FeedbackQuote = z.infer<typeof FeedbackQuote>
 
+/**
+ * BTN-1: what a message from a customer's own application brought along besides the page, the version, the language and the
+ * device (these are in `metadata`): the sender (null once it was deleted), the application's last errors, and the files
+ * that were announced and are not here: `not_arrived`, or refused and why.
+ */
+export const FeedbackFromApplication = z.strictObject({
+  sender: z.strictObject({ id: Id, name: z.string().max(400) }).nullable(),
+  errors: z.array(z.strictObject({ message: z.string().max(2000), place: z.string().max(2000).nullable() })).max(5),
+  missingFiles: z.array(z.strictObject({ name: AttachmentName, contentType: z.string().max(100), reason: z.enum(['not_arrived', ...ATTACHMENT_REFUSALS]) })).max(20),
+})
+export type FeedbackFromApplication = z.infer<typeof FeedbackFromApplication>
+
 export const FeedbackItem = FeedbackSummary.extend({
   body: z.string().max(FEEDBACK_LIMITS.bodyChars * 4),
   submitter: FeedbackSubmitter,
@@ -481,6 +509,8 @@ export const FeedbackItem = FeedbackSummary.extend({
   attachments: z.array(FeedbackAttachment).max(FEEDBACK_ATTACHMENT_LIMITS.perItem * 4),
   /** The item's quotes in every theme, in the order they appear in the body (FB-1). */
   quotes: z.array(FeedbackQuote).max(FEEDBACK_QUOTE_LIMITS.perItem),
+  /** BTN-1: for the source `application`; null for the others. */
+  application: FeedbackFromApplication.nullable(),
 })
 export type FeedbackItem = z.infer<typeof FeedbackItem>
 

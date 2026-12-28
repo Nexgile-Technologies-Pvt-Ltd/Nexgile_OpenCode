@@ -1,7 +1,8 @@
 # Feedback and themes
 
-Each project has a feedback inbox. Feedback arrives from a public web form, from the API, from coding agents and AI
-clients through MCP, and from members in the app. The team triages it, groups it into themes (what many people asked
+Each project has a feedback inbox. Feedback arrives from a public web form, from your own application
+([a button in it](#from-your-own-application)), from the API, from coding agents and AI clients through MCP, and from members in
+the app. The team triages it, groups it into themes (what many people asked
 for), and turns a theme into a work item or a spec. This page is for project members, for support, and for the web
 app's help link. The service is `apps/platform-api/src/feedback/` (SAG-05); when it stops working, the runbook is
 [docs/runbooks/specs-feedback.md](../runbooks/specs-feedback.md).
@@ -27,6 +28,8 @@ text, never as a link or markup, and is never run.
 | Run **Suggest themes**, accept or reject its proposals | no | yes |
 | Have the agent triage, groom or turn a theme into a work item, and apply its proposals (FB-3) | no (their agent proposes nothing) | yes |
 | The **Feedback form** settings (on or off, sign-in, intro, link) | no | yes |
+| See the places your application sends from ([senders](#from-your-own-application)) | yes, without the keys | yes |
+| Make, change, switch off or delete a sender, change its key | no | yes |
 
 Organisation Owners and Admins act as the project's Admin, as everywhere in Specs ([Roles](roles.md)). Someone with no
 role on the project sees nothing of its feedback; its addresses are not found.
@@ -34,7 +37,7 @@ role on the project sees nothing of its feedback; its addresses are not found.
 ## The inbox
 
 The project's **Feedback** tab (`/o/<organisation>/specs/<KEY>/feedback`) lists every item, newest first, with its key
-(`FB-12`), title, source (**Web form**, **API**, **MCP** or **Member**), status, theme and age, 50 at a time.
+(`FB-12`), title, source (**Web form**, **API**, **MCP**, **Member** or **Your application**), status, theme and age, 50 at a time.
 
 - **Filters**: status, theme (or **No theme**), source, when it was **Received** (the last 7, 30 or 90 days; with the new screens, or when the address asks for it), and a search
   of the title and text. Typing a key such as `FB-12` finds that item. The filters are part of the address, so a copied link
@@ -64,6 +67,10 @@ only after its contents were checked against its type; a file that is not what i
 as such, and so is a text file with a credential in it. **Add files** on the item's page takes images, PDF, text and
 JSON files, at most 5 of 10 MB each. The sender has the button for an hour after sending; Editors and above have it at
 any time, also for feedback from the web form, which takes no files itself.
+
+**From your own application** an item also says problem, wish or praise, the page and version it came from, the person's
+device, the last errors of the application, how often the same words came, and which files were sent along and did not arrive
+([below](#from-your-own-application)).
 
 **Links**: **Add link** links the item to one of the project's specs, to a work item by its key (`NEX-12`), or to a
 **Web address** outside Nexgile (a support case, a ticket, a design file) with an optional title. A web address must
@@ -328,6 +335,74 @@ UTC day; past that the sender is told when to try again.
 An outsider's name and email are shown only to Editors and above, are never sent to an AI model, and are removed from
 the item after a year (the item itself stays). A request to delete them sooner goes to support
 ([docs/runbooks/privacy-requests.md](../runbooks/privacy-requests.md)).
+
+## From your own application
+
+A project can have up to 20 **senders**: the places its feedback button stands in, such as the shop, the staging copy of it, and a phone
+app. Each has a name, a public key (`nfb_…`), a list of up to 10 addresses it may send from, and can be switched off.
+
+The key stands in your page, so everybody can read it. It can do one thing: send a message to this project's inbox. What
+somebody can do with a copied one, and what you do then, is in [the security notes](../security/feedback-senders.md).
+
+**The addresses.** A message is taken from a page only when the page's address is on the list, exactly: `https://shop.example` and
+`https://www.shop.example` are two. `https://*.shop.example` stands for one level (`eu.shop.example`, not `a.eu.shop.example`
+and not `shop.example`). A port belongs to the address. Only `https`, and `http` for `localhost`, for the time while you
+build. A page inside an `iframe` counts with its own address, not with that of the page around it.
+
+**A message** is `POST /api/v1/feedback/<key>` with `Content-Type: application/json`:
+
+| Field | What it is |
+|---|---|
+| `text` | The words, up to 4,000 characters. The only field that must be there |
+| `kind` | `problem`, `wish` or `praise` |
+| `name`, `email`, `agreed` | Who may be answered. Both only with `"agreed": true`: the person said that they may be written to |
+| `page`, `version`, `language`, `device` | Where it happened. What stands behind `?` in the page's address is not kept |
+| `errors` | The last errors of the page, up to 5: `{ "message", "place" }`, cut at 500 characters. Keys and passwords in them are hidden |
+| `person` | One id of the person in your application, so that you find them. It is shown as "says the application" and never taken for a member of yours in Nexgile. Do not send an address or a name here |
+| `picture`, `files` | One picture (PNG, JPEG, WebP, 5 MB) and up to two other files (as on an item, 10 MB each): `{ "name", "contentType", "sizeBytes" }`, not the bytes |
+| `id` | Your own id of the message (8 to 64 letters, digits, `_` or `-`). Send it again after a lost answer: it stays one message |
+| `website` | Leave it empty, and hide it: only programs fill it in, and their messages are not kept |
+
+```sh
+curl -X POST "https://app.<your Nexgile address>/api/v1/feedback/nfb_..." \
+  -H "Origin: https://shop.example" -H "Content-Type: application/json" \
+  -d '{"text":"My basket was empty.","kind":"problem","page":"https://shop.example/basket","version":"4.12",
+       "picture":{"name":"page.png","contentType":"image/png","sizeBytes":48213}}'
+```
+
+The answer is `201 { "received": true, "picture": { "url", "method": "PUT", "contentType", "maxBytes", "until" }, "files": [] }`. The
+words are safe from here on. Put the bytes of each file to its `url` with the same `Content-Type`: the address is good once, for
+an hour, and for that file only. When a file does not come, or is not what it says, the message stays and says which file is missing.
+
+| Answer | Means |
+|---|---|
+| 201 | It arrived. The answer says no more: no number, no name of the project |
+| 400, 413, 415 | Not a message as above, or too large; nothing was stored |
+| 422 `invalid_feedback` | One field needs the person: `details.field` says which, for example an address that is none |
+| 403 | From this address nothing is taken with this key; or (`feature_disabled`) it is switched off for your organisation |
+| 404 | No such key: it was changed, the sender is switched off, or its project is closed |
+| 429 | Too many: 10 an hour from one IP address for one sender, or 1,000 a day (UTC) for the sender; `Retry-After` says when to try again |
+
+**The same words again** within a minute, of the same kind and from the same person or from nobody named, are one item that came twice.
+
+**From a phone app or a program**, which has no web address: make a **secret key** (`nfs_…`, shown once), keep it on your
+server, and have your server send the message with `X-Nexgile-Signature: t=<Unix seconds>,v1=<HMAC-SHA256 of "<t>.<the body>" with the
+secret key, in hex>`. It is good for five minutes. Then no address is needed, and the limit of 10 an hour counts for each
+`person` that your server names.
+
+```ts
+const body = JSON.stringify({ text, person: user.id, device: 'Pixel 9, Android 16' })
+const t = Math.floor(Date.now() / 1000)
+const v1 = createHmac('sha256', process.env.NEXGILE_FEEDBACK_SECRET).update(`${t}.${body}`).digest('hex')
+await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-nexgile-signature': `t=${t},v1=${v1}` }, body })
+```
+
+**What is kept.** Never the IP address and never the browser's own words about itself. A name, an address and the person's id are shown
+to Editors and above only, are never sent to an AI model, and are removed after a year, as on the form.
+
+**Setting it up**: the page for it comes with BTN-3 (#1928). Its routes take a signed-in Editor or above, not an API token: `GET` and `POST
+/api/v1/orgs/:orgId/spec-projects/:projectId/feedback-senders`, `PATCH` and `DELETE /api/v1/orgs/:orgId/feedback-senders/:senderId`,
+`POST …/:senderId/key` (a new key; `{ "key" }` is the one it replaces), `POST …/:senderId/secret` and `DELETE …/:senderId/secret`.
 
 ## From the API and MCP
 

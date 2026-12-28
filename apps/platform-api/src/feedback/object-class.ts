@@ -95,8 +95,8 @@ export const FEEDBACK_ATTACHMENT_OBJECT_CLASS: ObjectClassSpec = {
   owner: 'SAG-05',
   maxBytes: FEEDBACK_ATTACHMENT_LIMITS.maxBytes,
   contentTypes: FEEDBACK_ATTACHMENT_TYPES,
-  // only browsers and API clients upload them, through the signed PUT
-  uploadedBy: 'browser',
+  // browsers and API clients through the signed PUT; the files of an application's message come through this service (BTN-1)
+  uploadedBy: 'both',
   retentionDays: null,
   countsTowardQuota: true,
   canRead: canReadFeedbackObject,

@@ -2,7 +2,8 @@
  * The feedback routes (SAG-05 step 3, `packages/platform-client/src/schemas/specs-feedback.ts`): intake by members and
  * PLT-14 tokens, the inbox, an item and its triage, themes (and the work item or spec made from one), links, and the
  * form's settings. The public form's two routes are in public-form.ts, an item's files in attachments.ts, Suggest
- * themes and its proposals in theme-proposal-routes.ts. Quotes (FB-1): a theme's quotes, quoting an item's words in a
+ * themes and its proposals in theme-proposal-routes.ts, the senders of a customer's own application in senders.ts and its
+ * messages in send.ts (BTN-1). Quotes (FB-1): a theme's quotes, quoting an item's words in a
  * theme, and removing a quote.
  *
  * Who may do what is PLT-04's `feedback.read`, `feedback.triage` and `feedback.submit`, given by the resolvers of
@@ -13,7 +14,7 @@
  * after an idempotent replay, which counts nothing), triage, theme, link and form writes 120 a minute per person,
  * reads 600 a minute.
  */
-import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, normalizeExternalUrl, REQUIREMENT_SOURCE_LIMITS, themeKey, workItemKey, type SPECS_FEEDBACK_ROUTES } from '@nexgile/platform-client'
+import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, normalizeExternalUrl, REQUIREMENT_SOURCE_LIMITS, themeKey, workItemKey, type SPECS_FEEDBACK_ROUTES, type SPECS_FEEDBACK_SENDER_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
 import { orgScope } from '../authz/authorize.ts'
@@ -42,6 +43,8 @@ import { caseIntroduction, caseOfTheme, caseStatement, caseStates, THEME_CASES_F
 import { FEEDBACK_READS, MEMBER_POSTS, TOKEN_POSTS, TRIAGE_WRITES } from './limits.ts'
 import { feedbackAttachmentHandlers } from './attachments.ts'
 import { FEEDBACK_OWN_AUDIT, hitLimit, publicFormHandlers } from './public-form.ts'
+import { sendFeedbackHandlers } from './send.ts'
+import { feedbackSenderHandlers } from './senders.ts'
 import { themeProposalHandlers } from './theme-proposal-routes.ts'
 import {
   addQuote,
@@ -181,9 +184,11 @@ function specNamesFor(theme: ThemeRow): string[] {
   return [theme.title, `${theme.title} (${key})`, `${key} ${theme.title}`]
 }
 
-export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_ROUTES> {
+export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_ROUTES & typeof SPECS_FEEDBACK_SENDER_ROUTES> {
   const check = specsCheckOf(deps)
   return {
+    ...feedbackSenderHandlers(deps, (ctx) => feedbackEnv(deps, ctx), personOf),
+    ...sendFeedbackHandlers(deps, (ctx) => feedbackEnv(deps, ctx)),
     ...publicFormHandlers(deps),
     ...feedbackAttachmentHandlers(deps),
     ...themeProposalHandlers(deps),

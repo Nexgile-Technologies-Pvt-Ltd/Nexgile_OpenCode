@@ -1943,6 +1943,18 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
 - **Command and back on**: `kill specs.feedback_form`, then `set specs.feedback_form --enabled true`; the forms that
   are on take posts again at once. Runbook: [specs-feedback.md](specs-feedback.md).
 
+### specs.feedback_button
+
+- **When**: messages from a customer's own application (BTN-1) come as a wave that changing the sender's key does not
+  stop, their route misbehaves, or it has to close for everybody, or for one organisation, at once.
+- **What people see**: `POST /api/v1/feedback/:key` and `PUT /api/v1/feedback/:key/files/:token` answer 403
+  `feature_disabled`; the application's button says that feedback cannot be sent now, and the message stays in its
+  window. **Keeps working**: the public form, feedback from members, the API and MCP, the inbox with every message that came
+  before, and setting senders up (names, addresses, keys, on and off).
+- **Command and back on**: `kill specs.feedback_button` (or `set specs.feedback_button --deny-org <slug>` for one
+  organisation), then `set specs.feedback_button --enabled true`; senders that are on take messages again at once.
+  Runbook: [specs-feedback.md](specs-feedback.md#messages-from-customers-applications).
+
 ### specs.feedback_agent
 
 - **When**: the project agent's feedback changes (FB-3) do harm: triage that puts items in the wrong themes at scale,

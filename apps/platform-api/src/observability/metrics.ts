@@ -356,6 +356,8 @@ export interface HttpMetrics {
   /** SAG-05: feedback items stored (by source), public form posts refused (by reason), and the public form's answer time. */
   feedbackItems: Counter
   feedbackFormRejected: Counter
+  /** BTN-1: messages of customers' own applications refused, by reason. */
+  feedbackApplicationRejected: Counter
   feedbackFormSeconds: Histogram
   /** SAG-01: organisations refused at the day's agent cost limit in the last hour, on this instance. */
   specsAgentDailyCostOrgs: Gauge
@@ -640,9 +642,10 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsStatusProposals: registry.counter('specs_status_proposals_total', 'Status proposals of agent checks against code, by state: open when made, then accepted, rejected or stale when decided (SAG-08).', ['state']),
     driftChecks: registry.counter('drift_checks_total', 'Drift checks of pull requests completed on GitHub, by conclusion (success, neutral, failure, cancelled, skipped) and outcome (verdict, could_not_run, limited, off, cancelled; SAG-06).', ['conclusion', 'outcome']),
     driftCheckSeconds: registry.histogram('drift_check_seconds', 'Seconds from a drift check being queued to its check run completed (SAG-06).', [], DRIFT_CHECK_BUCKETS),
-    feedbackItems: registry.counter('feedback_items_total', 'Feedback items stored, by source (web_form, api, mcp, member; SAG-05).', ['source']),
+    feedbackItems: registry.counter('feedback_items_total', 'Feedback items stored, by source (web_form, api, mcp, member, application; SAG-05).', ['source']),
     feedbackFormRejected: registry.counter('feedback_form_rejected_total', 'Public feedback form posts refused or dropped, by reason (honeypot, rate_limited, disabled, origin, validation, csrf, sign_in; SAG-05).', ['reason']),
-    feedbackFormSeconds: registry.histogram('feedback_form_request_seconds', 'Seconds the public feedback form routes took to answer, by route (read, post; SAG-05).', ['route'], FEEDBACK_FORM_BUCKETS),
+    feedbackApplicationRejected: registry.counter('feedback_application_rejected_total', "Messages of customers' own applications refused or dropped, by reason (key, origin, signature, off, rate_limited, honeypot, validation; BTN-1).", ['reason']),
+    feedbackFormSeconds: registry.histogram('feedback_form_request_seconds', 'Seconds the public feedback routes took to answer, by route (read, post: the form; send, file: a customer\'s own application; SAG-05, BTN-1).', ['route'], FEEDBACK_FORM_BUCKETS),
     driftGithubRequests: registry.counter('drift_github_requests_total', 'GitHub calls of drift checks, by op (create, update, comment_create, comment_update, read_pull) and status (the HTTP status, or error; SAG-06).', ['op', 'status']),
     codeIndexRefreshJobs: registry.counter('code_index_refresh_jobs_total', 'Code index refresh jobs, by result (refreshed, failed, deferred, disabled, gone, refused, timeout, unreachable, retry, invalid; SAG-07).', ['result']),
     codeIndexSearches: registry.counter('code_index_search_total', 'Code index searches of platform features, by result (hits, empty, asleep, indexing, disabled, error; SAG-07).', ['result']),

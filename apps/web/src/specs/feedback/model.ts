@@ -62,6 +62,7 @@ export const SOURCE_KEYS: Readonly<Record<FeedbackSource, string>> = {
   api: 'specs.feedback.source.api',
   mcp: 'specs.feedback.source.mcp',
   member: 'specs.feedback.source.member',
+  application: 'specs.feedback.source.application',
 }
 
 export const THEME_STATUS_KEYS: Readonly<Record<ThemeStatus, string>> = {
@@ -303,6 +304,7 @@ const FIELD_RULE_KEYS: Readonly<Record<FeedbackFieldProblem['rule'], string>> = 
   metadata_value: 'specs.feedback.errors.metadata',
   metadata_key: 'specs.feedback.errors.metadata',
   not_in_item: 'specs.feedback.quotes.errors.notInItem',
+  agreement: 'specs.feedback.errors.agreement',
 }
 
 const FIELDS: readonly FeedbackField[] = ['title', 'body', 'name', 'email', 'metadata', 'description', 'intro', 'text', 'brief']

@@ -165,7 +165,7 @@ export async function readDetails(tx: OrgTx, reader: { projectId: string; userId
   const themes = ids('theme')
   arm('feedback', themes, tx.fragment`
     select 'theme', h.id::text, jsonb_build_object('number', h.number, 'title', h.title, 'status', h.status, 'people',
-      (select count(distinct coalesce(f.submitter ->> 'userId', lower(f.submitter ->> 'email'), f.submitter ->> 'name', f.id::text)) from feedback_items f where f.org_id = h.org_id and f.theme_id = h.id))
+      (select count(distinct coalesce(f.submitter ->> 'userId', lower(f.submitter ->> 'email'), f.submitter ->> 'name', f.sender_id::text || ':' || (f.submitter ->> 'personId'), f.id::text)) from feedback_items f where f.org_id = h.org_id and f.theme_id = h.id))
     from feedback_themes h where h.org_id = ${org} and h.project_id = ${reader.projectId} and h.id = any(${uuids(themes)}::uuid[])`)
   const feedback = ids('feedback')
   arm('feedback', feedback, tx.fragment`

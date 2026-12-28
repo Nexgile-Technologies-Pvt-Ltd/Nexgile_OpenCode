@@ -2174,6 +2174,34 @@ a person picks, GRN-6.1, and `specs.agent_job_guesses` for the guesses that beco
   `specs.status_proposals.accepted_all` (once per call), with ids, the state and the commit, never the evidence; metric
   `specs_status_proposals_total{state}`. Route rules: decisions 120 and accept-all 30 a minute per person.
 
+**Feedback from a customer's own application (BTN-1, #1926; migrations `0436_feedback_senders.sql` and
+`0437_feedback_senders_indexes.sql`, `src/feedback/senders.ts`, `send.ts`, `sender-gate.ts`; guide
+[docs/specs/feedback.md](../../docs/specs/feedback.md#from-your-own-application), security notes
+[docs/security/feedback-senders.md](../../docs/security/feedback-senders.md))**: a project's senders, each with a public key that
+stands in a page and can only send, a list of addresses (origins) and an optional secret key.
+
+| Route | Id | Who |
+|---|---|---|
+| `GET /spec-projects/:projectId/feedback-senders` | `specs.feedbackSenders.list` (the public key is null for who may not triage) | `feedback.read` |
+| `POST /spec-projects/:projectId/feedback-senders` `{ name, addresses }` | `specs.feedbackSenders.create` (201; 409 `name_taken`, 422 `limit_reached` over 20) | `feedback.triage` |
+| `PATCH /feedback-senders/:senderId` `{ name?, addresses?, enabled? }`, `DELETE …` | `specs.feedbackSenders.update`, `.delete` | `feedback.triage` |
+| `POST /feedback-senders/:senderId/key` `{ key }` | `specs.feedbackSenders.changeKey` (`key` is the one that ends: pressed twice, it changes once) | `feedback.triage` |
+| `POST /feedback-senders/:senderId/secret` `{ secretMadeAt }`, `DELETE …` | `specs.feedbackSenders.makeSecret` (201, the secret this once; 409 `stale` when another one was made since), `.removeSecret` | `feedback.triage` |
+| `POST /api/v1/feedback/:key` | `specs.feedback.send` (201 `{ received, picture, files }` with a one-time address for each announced file) | public: the key |
+| `PUT /api/v1/feedback/:key/files/:token` | `specs.feedback.sendFile` (the bytes; 200 `{ received }`) | public: the key and the address |
+
+- **The order of the checks** of a message is at the top of `send.ts`. Nothing is cached, so a changed key and a switch count
+  from the next request on. `keepRawBody: true` of the route definition gives the handler the bytes a signature is over.
+- **CORS** is the gate's (`feedbackSenderGate`, before the binder, `corsByModule`): the sender's addresses only, without credentials.
+- **Repeats**: `itemOfMessage` (store.ts), under the sender's row lock. The same `id`, or signature, within a day is that message; the
+  same words, kind and person within 60 seconds are the same item (`times`, `last_at`).
+- **Files** go through this service (`ObjectService.putFromServer`) after `inspectAttachment`, not through a signed URL of the
+  storage: a page of somebody else's cannot be let into the storage's CORS.
+- **Metrics and logs**: `feedback_application_rejected_total{reason}`, `feedback_items_total{source="application"}`,
+  `feedback_form_request_seconds{route="send"|"file"}`; `feedback.application_rejected` (reason, status),
+  `feedback.application_file_no_room`. Audit: `feedback.sender_*`, and `feedback.item_created` with the actor `anonymous`. Kill switch
+  `specs.feedback_button`.
+
 **Suggest themes (SAG-05, `src/feedback/group-feedback-kind.ts`, `proposals.ts`, `theme-proposal-routes.ts`)**: the
 kind `group_feedback`, created only by `POST /spec-projects/:projectId/feedback/suggest-themes`
 (`specs.feedback.suggestThemes`, `feedback.triage`, 202 `{ job }`, 10 an hour per person; 422 `invalid_target` with

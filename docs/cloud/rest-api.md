@@ -66,6 +66,9 @@ Routes take a session cookie (`auth: 'session'`), or a session cookie or `Author
 - **CSRF:** a bearer request without a cookie needs no CSRF token and no `Origin`: it carries no ambient credential,
   and it gets no CORS headers unless its origin is allowed. With any cookie the `Origin` check applies first (403
   `csrf_invalid`).
+- **No credential:** the two routes of a feedback sender (`POST /api/v1/feedback/:key` and its files,
+  [feedback.md](../specs/feedback.md#from-your-own-application)) are for pages of other sites. They read no cookie and no token,
+  and answer CORS only to the addresses their sender allows, whatever `CORS_ALLOWED_ORIGINS` says.
 
 A bad token answers 401 with `WWW-Authenticate: Bearer error="invalid_token"`, the same body whatever the reason. A
 missing scope answers 403 with `WWW-Authenticate: Bearer error="insufficient_scope"` and `details.requiredScopes`.

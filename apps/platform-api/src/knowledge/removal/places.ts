@@ -249,7 +249,7 @@ export const SCANS: readonly Scan[] = [
     tables: ['feedback_items', 'feedback_quotes'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.feedback')<ScanRow>`
-      select f.id::text as id, f.id::text as object, f.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(f.title, f.body, f.metadata,
+      select f.id::text as id, f.id::text as object, f.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(f.title, f.body, f.metadata, f.errors,
         (select jsonb_agg(q.text) from feedback_quotes q where q.org_id = f.org_id and q.item_id = f.id)) as text
       from feedback_items f where f.org_id = ${tx.orgId} and f.id > ${after}::uuid order by f.id limit ${limit}`,
   },

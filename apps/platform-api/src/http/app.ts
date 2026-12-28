@@ -23,6 +23,7 @@ import { methodLabel, PROMETHEUS_CONTENT_TYPE } from '../observability/metrics.t
 import { DEV_OBJECTS_PATH } from '../modules/storage/dev-signing.ts'
 import type { DevObjectStore } from '../modules/storage/local-stores.ts'
 import { ObjectStoreUnavailableError, type ObjectStore } from '../modules/storage/object-store.ts'
+import { feedbackSenderGate } from '../feedback/sender-gate.ts'
 import { MCP_ROUTE_ID, mcpGate } from '../mcp/gate.ts'
 import { addWorkspaceGit } from '../relay/workspace-git.ts'
 import { SPECS_MCP_PATH } from '@nexgile/platform-client/mcp-tools'
@@ -231,6 +232,8 @@ export function createPublicApp(deps: AppDeps, routes: RouteTable, handlers: Rec
   const app = baseApp(deps, 'public')
   // HND-01: the MCP endpoint's preflight, Origin check, per-address limit and kill switch come before its token check.
   if (MCP_ROUTE_ID in routes) app.use(SPECS_MCP_PATH, mcpGate(deps))
+  // BTN-1: the flood guard and the CORS of a feedback sender's key, answered to the addresses it allows only.
+  if ('specs.feedback.send' in routes) app.use('/api/v1/feedback/*', feedbackSenderGate(deps))
   const devObjects = devObjectsRoute(app, deps)
   // RPO-9: the Git servers behind a relay, for the runners of a workspace
   addWorkspaceGit(app, deps)

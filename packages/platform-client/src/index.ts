@@ -47,6 +47,7 @@
  *   (`SPECS_CHANGE_REQUEST_ROUTES`, `CHANGE_REQUEST_LIMITS`, SCP-3);
  * - the business case of a feedback theme and the decisions about it (`SPECS_THEME_CASES_ROUTES`, SCP-8);
  * - what a feedback theme is: known, new, a bug, back again or not clear (`SPECS_THEME_VERDICT_ROUTES`, FDB-1);
+ * - feedback from a customer's own application: its senders, their keys and the public routes (`SPECS_FEEDBACK_SENDER_ROUTES`, BTN-1);
  * - new repositories from the organisation's templates (`SPECS_REPOSITORY_TEMPLATE_ROUTES`, SCP-9);
  * - what an old system did and a new one does (`SPECS_PARITY_ROUTES`, RPL-1);
  * - the steps in which the two run side by side (`SPECS_TRANSITION_ROUTES`, `TRANSITION_LIMITS`, RPL-3);
@@ -227,6 +228,7 @@ export * from './schemas/specs-status-proposals.ts'
 export * from './schemas/specs-drift.ts'
 export * from './schemas/specs-differences.ts'
 export * from './schemas/specs-feedback.ts'
+export * from './schemas/specs-feedback-senders.ts'
 export * from './schemas/specs-rule-tests.ts'
 export * from './schemas/specs-ai-tests.ts'
 export * from './schemas/specs-tests.ts'

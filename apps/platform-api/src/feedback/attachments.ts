@@ -31,14 +31,16 @@
  *
  * Retention (`feedback.attachments.sweep`, daily, batches of 500): `uploading` older than 24 hours and `refused` older
  * than a day are deleted with their file; `feedback_attachment` objects without a row (an item or project deleted,
- * which takes the rows with it) are deleted after an hour. A ready file stays as long as its item.
+ * which takes the rows with it) are deleted after an hour. A ready file stays as long as its item. The rows of files that an
+ * application's message announced (`upload_until`, BTN-1) hold no file before they are ready and stay with their item, which
+ * says from them what did not arrive; they are left alone here (send.ts).
  *
  * Observability: `feedback_attachments_total{type}` (passed), `feedback_attachments_refused_total{reason}`; logs
  * `feedback.attachment_refused` (ids, reason, type, size) and `feedback.attachments_swept` (counts). Logs, metrics and
  * audit rows carry ids, type and size: never a file name or bytes.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { FEEDBACK_ATTACHMENT_LIMITS, type FeedbackAttachmentUpload, type SPECS_FEEDBACK_ROUTES } from '@nexgile/platform-client'
+import { FEEDBACK_ATTACHMENT_LIMITS, type AttachmentRefusal, type FeedbackAttachmentUpload, type SPECS_FEEDBACK_ROUTES } from '@nexgile/platform-client'
 import type { AuditActorType, AuditSink } from '../audit/sink.ts'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -166,6 +168,35 @@ function auditActorOf(a: Pick<FeedbackAttachmentRow, 'createdBy' | 'tokenId'>): 
   return { type: 'system', id: null }
 }
 
+/** The audit row of a file that passed its checks: ids, type and size, never its name. */
+export async function attachmentAdded(
+  tx: OrgTx,
+  sink: AuditSink,
+  a: Pick<FeedbackAttachmentRow, 'id' | 'projectId' | 'itemId' | 'contentType' | 'sizeBytes'> & Partial<Pick<FeedbackAttachmentRow, 'createdBy' | 'tokenId'>>,
+): Promise<void> {
+  await sink.record(
+    {
+      action: 'feedback.attachment_added',
+      orgId: tx.orgId,
+      actor: auditActorOf({ createdBy: a.createdBy ?? null, tokenId: a.tokenId ?? null }),
+      target: { type: 'feedback_attachment', id: a.id },
+      outcome: 'success',
+      details: { project_id: a.projectId, item_id: a.itemId, content_type: a.contentType, size_bytes: a.sizeBytes },
+      ip: null,
+      userAgent: null,
+      requestId: null,
+    },
+    tx,
+  )
+}
+
+/** A file that did not pass its checks; a one-time address it came through is used up (BTN-1). */
+export async function attachmentRefused(tx: OrgTx, id: string, reason: AttachmentRefusal, rule?: string): Promise<void> {
+  await tx.named('feedback.attachments.refuse')`
+    update feedback_attachments set status = 'refused', refuse_reason = ${reason}, refuse_rule = ${rule ? rule.slice(0, 100) : null}, upload_token_hash = null
+    where id = ${id} and org_id = ${tx.orgId}`
+}
+
 export type FeedbackInspectOutcome = 'ready' | 'refused' | 'skipped'
 
 /** `feedback.attachments.inspect` for one attachment (file comment). */
@@ -192,26 +223,10 @@ export async function inspectFeedbackAttachment(env: FeedbackAttachmentJobsEnv, 
         await tx.named('feedback.attachments.ready')`
           update feedback_attachments set status = 'ready', width = ${verdict.width}, height = ${verdict.height}, ready_at = now()
           where id = ${attachmentId} and org_id = ${orgId}`
-        await env.auditSink.record(
-          {
-            action: 'feedback.attachment_added',
-            orgId,
-            actor: auditActorOf(cur),
-            target: { type: 'feedback_attachment', id: cur.id },
-            outcome: 'success',
-            details: { project_id: cur.projectId, item_id: cur.itemId, content_type: cur.contentType, size_bytes: cur.sizeBytes },
-            ip: null,
-            userAgent: null,
-            requestId: null,
-          },
-          tx,
-        )
+        await attachmentAdded(tx, env.auditSink, cur)
         return 'ready'
       }
-      const rule = 'rule' in verdict && verdict.rule ? verdict.rule.slice(0, 100) : null
-      await tx.named('feedback.attachments.refuse')`
-        update feedback_attachments set status = 'refused', refuse_reason = ${verdict.reason}, refuse_rule = ${rule}
-        where id = ${attachmentId} and org_id = ${orgId}`
+      await attachmentRefused(tx, attachmentId, verdict.reason, 'rule' in verdict ? verdict.rule : undefined)
       if (cur.objectId) await env.objects.delete(tx, orgId, cur.objectId)
       return 'refused'
     },
@@ -257,10 +272,10 @@ export async function sweepFeedbackAttachments(env: { db: Db; objects: Pick<Obje
       'retention.sweep',
       (tx) => tx.named('feedback.attachments.sweep.due')<{ orgId: string; id: string; kind: 'abandoned' | 'refused' }>`
         (select org_id as "orgId", id, 'abandoned' as kind from feedback_attachments
-         where status = 'uploading' and created_at <= ${uploadingCutoff} order by created_at limit ${batch})
+         where status = 'uploading' and upload_until is null and created_at <= ${uploadingCutoff} order by created_at limit ${batch})
         union all
         (select org_id, id, 'refused' from feedback_attachments
-         where status = 'refused' and created_at <= ${refusedCutoff} order by created_at limit ${batch})`,
+         where status = 'refused' and upload_until is null and created_at <= ${refusedCutoff} order by created_at limit ${batch})`,
       { name: 'feedback.attachments.sweep.due' },
     )
     if (due.length === 0) break

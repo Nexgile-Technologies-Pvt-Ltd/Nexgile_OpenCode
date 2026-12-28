@@ -189,6 +189,7 @@ export const FLAG_KEYS = [
   'specs.company_standards',
   'specs.knowledge_automations',
   'specs.feedback_form',
+  'specs.feedback_button',
   'specs.feedback_agent',
   'specs.skills_library',
   'specs.releases',

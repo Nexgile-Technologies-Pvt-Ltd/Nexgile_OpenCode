@@ -7,6 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   BIDI_CONTROLS_MESSAGE,
   checkFeedbackFields,
+  checkSentFeedback,
   checkTestBugFields,
   checkTestCaseFields,
   checkTestRunFields,
@@ -67,7 +68,7 @@ describe('bidirectional controls in names (SEC-013)', () => {
       [/^studio\.map\.(drafts|checks|compare) /, 'what a program found: a draft that no entry can hold is not taken, and a comparison stores nothing'],
       [/^(runner\.)?fileTransfers\.create /, "a file's own name: the runner writes it without them (files-upload.test.ts)"],
       [/^specs\.agentChats\.update /, 'the server takes them out (agent-chat/history.integration.ts)'],
-      [/^specs\.feedback\.(submit|publicSubmit) /, "a customer's words: the server takes them out (the test below, feedback.integration.ts)"],
+      [/^specs\.feedback\.(submit|publicSubmit|send) /, "a customer's words: the server takes them out (the test below, feedback.integration.ts, send.integration.ts)"],
       [/^specs\.themes\.(create|update) |^specs\.test(Cases|Runs|Bugs|Executions)\.(create|update) /, 'a check after the schema says which rule is broken (the test below)'],
     ]
     const takes = (schema: Schema, value: string): boolean => schema.safeParse(value).success
@@ -87,6 +88,8 @@ describe('bidirectional controls in names (SEC-013)', () => {
       expect(checkTestRunFields({ name })).toEqual([{ field: 'body.name', rule: 'control_characters' }])
       expect(checkThemeFields({ title: name })).toEqual(refused as never)
       expect(checkFeedbackFields({ title: `Call me on ${c}+49 30 1`, body: 'It stopped', name: `Ada${c}` })).toEqual([])
+      expect(checkSentFeedback({ text: `Call me on ${c}+49 30 1`, name: `Ada${c}`, agreed: true })).toEqual([])
+      expect(checkSentFeedback({ text: ` ${c}\n${c}` })).toEqual([{ field: 'body.text', rule: 'required' }])
       expect(checkFeedbackFields({ title: c, body: 'It stopped' })).toEqual([{ field: 'body.title', rule: 'required' }])
     }
     // text on several lines keeps them: a paragraph that mixes two directions may need one

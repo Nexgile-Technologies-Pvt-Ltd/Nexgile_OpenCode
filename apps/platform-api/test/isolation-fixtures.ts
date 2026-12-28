@@ -94,6 +94,7 @@ import { insertTracker } from '../src/trackers/store.ts'
 import { createSource as createKnowledgeSource, pushFiles as pushKnowledgeFiles } from '../src/knowledge/sources.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
+import { createSender, makeSenderSecret } from '../src/feedback/senders.ts'
 import { insertLink } from '../src/feedback/store.ts'
 import { addTestCaseComment, createTestCase, type TestsEnv } from '../src/testing/service.ts'
 import { createTestRun, updateTestExecution } from '../src/testing/runs.ts'
@@ -2236,7 +2237,7 @@ function agentChatAttachmentFixture(): IsolationFixture {
  * SAG-05: feedback of A's project: an item from an outsider (with a name and an email of A's), a theme linked to a work
  * item, and the project's form, on.
  */
-async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemId: string; themeId: string; linkId: string; workItemId: string; quoteId: string; ids: string[] }> {
+async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemId: string; themeId: string; linkId: string; workItemId: string; quoteId: string; senderId: string; senderKey: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
   const owner = ctx.members.A.owner.userId
   const env: FeedbackEnv = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now }
@@ -2258,11 +2259,15 @@ async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemI
         insert into feedback_theme_verdicts (id, org_id, project_id, theme_id, verdict, sentence, answer, rests_on, facts, links, rests, source, asked_by)
         values (${verdictId}, ${tx.orgId}, ${p.projectId}, ${theme.id}, 'known_gap', 'A secret verdict sentence', 'raise', ${{ rests: [{ kind: 'work_item', id: made.id }] }}::jsonb -> 'rests',
           ${'a'.repeat(64)}, ${'b'.repeat(64)}, ${'c'.repeat(64)}, 'agent', ${owner})`
+      // BTN-1: a sender with its public and its secret key
+      const sender = await createSender(tx, env, { userId: owner }, p.projectId, { name: 'A secret sender', addresses: ['https://a-secret-shop.example'] })
+      await makeSenderSecret(tx, { ...env, encryptForOrg: (t, c, v) => ctx.world.deps.keys.encryptForOrg(t, c, v) }, { userId: owner }, sender.id, null)
       const ids = [
+        sender.id, sender.publicKey, 'A secret sender', 'https://a-secret-shop.example',
         ...p.ids, item.id, theme.id, link.id, made.id, quote.id, verdictId, form.token, 'A secret feedback', 'A secret submitter', 'a-secret-submitter@a.test', 'A secret theme', 'A secret intro',
         'A secret verdict sentence',
       ]
-      return { projectId: p.projectId, itemId: item.id, themeId: theme.id, linkId: link.id, workItemId: made.id, quoteId: quote.id, ids }
+      return { projectId: p.projectId, itemId: item.id, themeId: theme.id, linkId: link.id, workItemId: made.id, quoteId: quote.id, senderId: sender.id, senderKey: sender.publicKey, ids }
     },
     { userId: owner },
   )
@@ -2646,6 +2651,7 @@ function themeProposalFixture(make: (r: { jobId: string; proposalId: string }, c
 }
 
 const PUBLIC_FEEDBACK_FORM = 'public form, found by an unguessable token; the token must belong to :orgId or the route answers 404 (feedback.integration.ts)'
+const PUBLIC_FEEDBACK_SENDER = "BTN-1: public, opened by a sender's key, which holds its organisation's id, stands in a page and can only send; a wrong key, another address and another organisation are in src/feedback/__tests__/send.integration.ts"
 
 /** SAG-06: a drift check of A's project whose GitHub writes failed (`stale`, so Retry would act), on A's connected repository. */
 async function aDriftCheck(ctx: TwoOrgContext): Promise<{ projectId: string; id: string; ids: string[] }> {
@@ -5925,6 +5931,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.feedback.rotateForm': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.feedback.publicForm': { exempt: PUBLIC_FEEDBACK_FORM },
   'specs.feedback.publicSubmit': { exempt: PUBLIC_FEEDBACK_FORM },
+  // BTN-1: the senders of A's project by B's members, and the two routes of a sender's key, which only send (send.integration.ts)
+  'specs.feedback.send': { exempt: PUBLIC_FEEDBACK_SENDER },
+  'specs.feedback.sendFile': { exempt: PUBLIC_FEEDBACK_SENDER },
+  'specs.feedbackSenders.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.feedbackSenders.create': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { name: 'Made by B', addresses: [] } })),
+  'specs.feedbackSenders.update': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId }, body: { enabled: false } })),
+  'specs.feedbackSenders.delete': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId } })),
+  'specs.feedbackSenders.changeKey': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId }, body: { key: f.senderKey } })),
+  'specs.feedbackSenders.makeSecret': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId }, body: { secretMadeAt: null } })),
+  'specs.feedbackSenders.removeSecret': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId } })),
   'specs.themes.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.themes.create': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { title: 'Made by B' } })),
   'specs.themes.get': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),

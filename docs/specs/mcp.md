@@ -2752,6 +2752,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   hit of `search_knowledge`, may have `private: true`: only the person who asks sees that page
   ([Only you](private-area.md#search-and-agents)).
 - **2026-12 (RVW-2):** `list_document_comments` answers `notAProblem` of each thread: why a person resolved the finding as not a problem.
+- **2026-12 (BTN-1):** `get_feedback_item` can answer the `source` `application`: a message from a button in the customer's own
+  application ([feedback.md](feedback.md#from-your-own-application)).
 - **2026-12 (FDB-1):** `triage_feedback` takes `also`, the further wishes of one message, and answers the themes they went to.
   `get_feedback_theme` answers `verdict`, what the theme is and what that rests on, and `list_feedback_themes` its word. The three
   feedback writes have shorter descriptions.

@@ -108,7 +108,7 @@ export interface RouteInput<Route extends AnyRouteDef = AnyRouteDef> {
   params: RouteParams<Route>
   query: RouteQuery<Route>
   body: RouteBody<Route>
-  /** Webhook routes: the body exactly as received (for signature checks). */
+  /** Webhook routes, and JSON routes with `keepRawBody`: the body exactly as received (for signature checks). */
   rawBody: Uint8Array | undefined
   /** `rawBody` routes: the unread body, cut off with 413 past the route's size limit. */
   bodyStream: ReadableStream<Uint8Array> | undefined
@@ -588,7 +588,9 @@ async function readInput(c: Context<AppEnv>, route: AnyRouteDef, limit: number):
       body = validateJson(route.body, json)
     }
   } else if (route.body) {
-    body = validateJson(route.body, parseJson(await readBodyCapped(c.req.raw, limit)))
+    const received = await readBodyCapped(c.req.raw, limit)
+    if (route.keepRawBody) rawBody = received
+    body = validateJson(route.body, parseJson(received))
   }
   return { params, query, body, rawBody, bodyStream } as RouteInput
 }

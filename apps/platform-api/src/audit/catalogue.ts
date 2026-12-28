@@ -4395,7 +4395,7 @@ export const AUDIT_ACTIONS = {
   'feedback.item_created': {
     targetType: 'feedback_item',
     details: z.strictObject({ project_id: Uuid, number: Count, source: z.enum(FEEDBACK_SOURCES) }),
-    description: 'A feedback item was stored (`FB-<number>`): actor `anonymous` for the public form, `api_token` for a token, `user` for a member or an MCP client acting for one.',
+    description: 'A feedback item was stored (`FB-<number>`): actor `anonymous` for the public form and for a customer\'s own application (BTN-1), `api_token` for a token, `user` for a member or an MCP client acting for one.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 12, source: 'api' },
   },
   'feedback.item_updated': {
@@ -4513,6 +4513,42 @@ export const AUDIT_ACTIONS = {
     targetType: 'spec_project',
     details: z.strictObject({ project_id: Uuid }),
     description: "A project's public feedback form got a new link (Rotate link): the old link answers 404 at once.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'feedback.sender_added': {
+    targetType: 'feedback_sender',
+    details: z.strictObject({ project_id: Uuid, addresses: Count }),
+    description: 'A sender was added to a project (BTN-1): a place its feedback button stands in, with a public key that can only send, and how many addresses may send with it (never the key or the addresses).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', addresses: 2 },
+  },
+  'feedback.sender_changed': {
+    targetType: 'feedback_sender',
+    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['name', 'addresses', 'enabled'])), enabled: z.boolean() }),
+    description: 'A feedback sender got another name or other allowed addresses, or was switched on or off (BTN-1): which of them, never their values.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['enabled'], enabled: false },
+  },
+  'feedback.sender_key_changed': {
+    targetType: 'feedback_sender',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'A feedback sender got a new public key (BTN-1): the old one ended at once.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'feedback.sender_secret_made': {
+    targetType: 'feedback_sender',
+    details: z.strictObject({ project_id: Uuid, replaced: z.boolean() }),
+    description: "A secret key was made for a feedback sender, with which the organisation's own server signs messages (BTN-1); `replaced`: another one ended with it. Never the key.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', replaced: false },
+  },
+  'feedback.sender_secret_removed': {
+    targetType: 'feedback_sender',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'The secret key of a feedback sender was removed (BTN-1): signed messages are refused.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'feedback.sender_removed': {
+    targetType: 'feedback_sender',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'A feedback sender was deleted (BTN-1): its key ended, its messages stay.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
   },
   'feedback.submitter_erased': {

@@ -95,6 +95,8 @@ export interface RouteDef<P = unknown, Q = unknown, B = unknown, R = unknown> {
   maxBodyBytes?: number
   /** Streamed raw body instead of JSON (no `body` schema): allowed content types and the time limit that replaces the 30 s default. */
   rawBody?: { contentTypes: readonly string[]; timeoutSeconds: number }
+  /** A JSON route whose handler also needs the body exactly as received (`rawBody`), for a signature over it. */
+  keepRawBody?: true
   /**
    * The time limit that replaces the 30 s default where an answer can take longer: the route starts a workspace that
    * sleeps, or reads a whole package of Studio. The client waits 5 s more than that. At most 110: a connection that is silent for 120 s is closed.

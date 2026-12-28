@@ -653,12 +653,21 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.feedback.publicSubmit` (POST /api/v1/orgs/:orgId/feedback-forms/:token) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.readAttachment` (GET /api/v1/orgs/:orgId/feedback/:itemId/attachments/:attachmentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.rotateForm` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-form/rotate) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
+| `specs.feedback.send` (POST /api/v1/feedback/:key) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-1 |
+| `specs.feedback.sendFile` (PUT /api/v1/feedback/:key/files/:token) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-1 |
 | `specs.feedback.submit` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feedback) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.suggestThemes` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feedback/suggest-themes) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.update` (PATCH /api/v1/orgs/:orgId/feedback/:itemId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.updateForm` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-form) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedbackLinks.create` (POST /api/v1/orgs/:orgId/feedback-links) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedbackLinks.delete` (DELETE /api/v1/orgs/:orgId/feedback-links/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
+| `specs.feedbackSenders.changeKey` (POST /api/v1/orgs/:orgId/feedback-senders/:senderId/key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-1 |
+| `specs.feedbackSenders.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-senders) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-1 |
+| `specs.feedbackSenders.delete` (DELETE /api/v1/orgs/:orgId/feedback-senders/:senderId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-1 |
+| `specs.feedbackSenders.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-senders) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-1 |
+| `specs.feedbackSenders.makeSecret` (POST /api/v1/orgs/:orgId/feedback-senders/:senderId/secret) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-1 |
+| `specs.feedbackSenders.removeSecret` (DELETE /api/v1/orgs/:orgId/feedback-senders/:senderId/secret) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-1 |
+| `specs.feedbackSenders.update` (PATCH /api/v1/orgs/:orgId/feedback-senders/:senderId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-1 |
 | `specs.figma.addFile` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/figma/files) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-5 |
 | `specs.figma.askFile` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/figma/files/:fileId/ask) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | DSI-5 |
 | `specs.figma.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/figma) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-5 |
@@ -1697,6 +1706,8 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `oauth.token`: token requests (code exchanges and refreshes) of one OAuth client id | OAuth client | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `specs.feedback.publicSubmit`: public feedback form posts from one address | IP address | 5 | 1 hour | 429 `rate_limited` with `Retry-After`; counted in `feedback_form_rejected_total{reason="rate_limited"}` | SAG-05 |
 | `specs.feedback.publicSubmit`: public feedback form posts to the organisation's forms | organisation | 2,000 | 1 day | 429 `rate_limited` with `Retry-After`; counted in `feedback_form_rejected_total{reason="rate_limited"}` | SAG-05 |
+| `specs.feedback.send`: requests with a feedback sender's key from one address (messages, files and CORS preflights), before the key is looked up | IP address | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-1 |
+| `specs.feedback.send`: messages of a customer's own application from one address for one sender (signed messages: of one person, where the application names them) | IP address | 10 | 1 hour | 429 `rate_limited` with `Retry-After`; counted in `feedback_application_rejected_total{reason="rate_limited"}` | BTN-1 |
 | `specs.feedback.submit`: feedback items sent with one API token | API token | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.submit`: feedback items a member sends in the app | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `mcp.post`: feedback items one MCP sign-in sends with submit_feedback (a personal API token shares the API route's count) | API token | 120 | 1 hour | the tool error `rate_limited` | HND-01 |
@@ -1781,6 +1792,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.contracts.create` | request | 6 MiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.contracts.replace` | request | 6 MiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.feedback.publicSubmit` | request | 128 KiB | — | 413 `payload_too_large` | SAG-05 |
+| A request body of `specs.feedback.send` | request | 128 KiB | — | 413 `payload_too_large` | BTN-1 |
+| A request body of `specs.feedback.sendFile` | request | 10 MiB | — | 413 `payload_too_large` | BTN-1 |
 | A request body of `specs.feedback.submit` | request | 256 KiB | — | 413 `payload_too_large` | SAG-05 |
 | A request body of `specs.knowledge.org.createNote` | request | 400 KiB | — | 413 `payload_too_large` | SAG-02 |
 | A request body of `specs.knowledge.project.createNote` | request | 400 KiB | — | 413 `payload_too_large` | SAG-02 |
@@ -2480,7 +2493,13 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Items one public feedback form takes | spec project | 500 | 1 day (UTC) | 429 `rate_limited` with `Retry-After` until midnight UTC; API, MCP and member intake go on | SAG-05 |
 | Files of one feedback item (screenshots, logs, PDFs; not refused) | item | 5 | — | 422 `limit_reached` (`details.limit: attachments_per_feedback_item`) | SAG-05 |
 | Adding files to feedback one sent (later: someone who triages the project) | item | 1 hour after sending it | — | 403 `forbidden` | SAG-05 |
-| An outsider's name and email on a feedback item | item | 365 days (`FEEDBACK_SUBMITTER_RETENTION_DAYS`) | — | the daily `feedback.retention` job removes them; the item stays | SAG-05 |
+| Senders of a project (the places its feedback button stands in), and the addresses each may send from | spec project, sender | 20 and 10 | — | 422 `limit_reached` (`details.limit: feedback_senders_per_project`); 400 `validation_failed` for the addresses | BTN-1 |
+| Messages of a customer's own application through one sender (a repeated one counts each time) | sender | 1,000 | 1 day (UTC) | 429 `rate_limited` with `Retry-After` until midnight UTC; the other senders, the form, the API, MCP and members go on | BTN-1 |
+| The words of a customer's own application | message | 4,000 characters | — | 422 `invalid_feedback` naming the field; nothing is stored | BTN-1 |
+| What a customer's own application says besides: the page, the version, the device, its person's id, its last errors | message | 500, 100, 200 and 100 characters, 5 errors of 500 characters each | — | cut to the length; more than 5 errors answer 400 `validation_failed` | BTN-1 |
+| Files of a message of a customer's own application: one picture, and other files | message | 5 MiB, and 2 of 10 MiB each; each through an address that is good once, for 60 minutes | — | 400 `validation_failed`; 413 `payload_too_large` for the bytes | BTN-1 |
+| Files of the messages of one sender together | sender | 500 MiB | 1 day (UTC) | the message is stored and gets no address for the file; the item says that it did not arrive | BTN-1 |
+| An outsider's name and email on a feedback item, and the id a customer's own application gave them | item | 365 days (`FEEDBACK_SUBMITTER_RETENTION_DAYS`) | — | the daily `feedback.retention` job removes them; the item stays | SAG-05 |
 | A theme's business case: problem, value, risks and if we do nothing; who has it and how it is measured; a unit; where a number comes from | theme | 4,000; 1,000; 40; 120 characters | — | 400 `validation_failed` | SCP-8 |
 | The reason of a decision, and the note on what came of it | decision | 2,000 characters | — | 400 `validation_failed` | SCP-8 |
 | Decisions about one business case | theme | 199 | — | 422 `limit_reached` (`details.limit: decisions_per_theme_case`) | SCP-8 |

@@ -32,8 +32,8 @@ const ARTIFACT_ONLY_RULES: readonly ArtifactSecretRule[] = [
   { id: 'secret.sk-key', label: 'an API secret key', pattern: /\bsk-[a-z]{2,12}-(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Z])[A-Za-z0-9_-]{20,}/ },
   { id: 'secret.stripe-key', label: 'a Stripe secret key', pattern: /\b[rs]k_(?:test|live)_[A-Za-z0-9]{16,}/ },
   { id: 'secret.stripe-webhook', label: 'a Stripe webhook secret', pattern: /\bwhsec_(?=[A-Za-z0-9+/]*\d)[A-Za-z0-9+/]{24,}/ },
-  // the platform's own: a person's or a service's API token, a connected app's, a runner's
-  { id: 'secret.nexgile-token', label: 'a Nexgile token', pattern: /\b(?:ng(?:p|s|at|rt|ac)|nr[bs])_(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{40,}/ },
+  // the platform's own: a person's or a service's API token, a connected app's, a runner's, a feedback sender's secret key (its public one, `nfb_`, stands in pages)
+  { id: 'secret.nexgile-token', label: 'a Nexgile token', pattern: /\b(?:ng(?:p|s|at|rt|ac)|nr[bs]|nfs)_(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{40,}/ },
   // of the hosts and trackers a project can be connected to
   { id: 'secret.gitlab-token', label: 'a GitLab token', pattern: /\bgl(?:pat|dt|rt|cbt|ptt|ft|oas|soat|agent)-(?=[A-Za-z0-9_.-]*\d)[A-Za-z0-9_.-]{20,}/ },
   { id: 'secret.atlassian-token', label: 'an Atlassian token', pattern: /\bAT(?:ATT|CTT|BB|STT)(?=[A-Za-z0-9_=-]*\d)[A-Za-z0-9_=-]{24,}/ },

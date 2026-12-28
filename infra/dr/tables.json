@@ -319,6 +319,9 @@
   "feedback_quotes": {
     "optional": true
   },
+  "feedback_senders": {
+    "optional": true
+  },
   "feedback_theme_cases": {
     "optional": true
   },

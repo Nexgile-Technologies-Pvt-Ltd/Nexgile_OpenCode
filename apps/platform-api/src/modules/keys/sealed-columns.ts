@@ -208,6 +208,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update studio_try_said set said_encrypted = ${next} where org_id = ${tx.orgId} and try_id || ':' || number = ${r.id} and said_encrypted = ${r.value}`,
   },
   {
+    name: 'feedback_senders.secret_encrypted',
+    label: 'feedback-sender',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_feedback_sender_read')<SealedRow>`
+      select id::text as id, secret_encrypted as value from feedback_senders
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_feedback_sender_write')`
+      update feedback_senders set secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and secret_encrypted = ${r.value}`,
+  },
+  {
     name: 'studio_try_said.problem_encrypted',
     label: 'studio-try-said-problem',
     read: (tx, before, after, limit) => tx.named('keys.sealed_said_problem_read')<SealedRow>`

@@ -32,7 +32,7 @@ import { SSO_VERIFIES_PER_DOMAIN_HOUR, SSO_WRITES_PER_ORG_HOUR } from '../module
 import { REGISTRATIONS_PER_DAY } from '../modules/oauth/handlers.ts'
 import { TOKEN_REQUESTS_PER_CLIENT_MINUTE } from '../modules/oauth/token.ts'
 import { MCP_REQUESTS_PER_IP_PER_MINUTE } from '../mcp/gate.ts'
-import { FORM_POSTS_PER_IP, FORM_POSTS_PER_ORG, MEMBER_POSTS, TOKEN_POSTS } from '../feedback/limits.ts'
+import { FORM_POSTS_PER_IP, FORM_POSTS_PER_ORG, MEMBER_POSTS, SENDER_FLOOD, SENDER_MESSAGES, TOKEN_POSTS } from '../feedback/limits.ts'
 import { FIGMA_WEBHOOKS_PER_SECOND } from '../specs/frames/webhook.ts'
 import { SEARCHES_PER_PERSON, SEARCHES_PER_TOKEN } from '../specs/search/routes.ts'
 import { createLogger } from '../observability/logger.ts'
@@ -90,6 +90,8 @@ export type CountedAction =
   | 'pr_rescans'
   | 'feedback_form_posts'
   | 'feedback_posts'
+  | 'feedback_application_requests'
+  | 'feedback_application_messages'
   | 'specs_searches'
 
 export interface CountedLimit {
@@ -374,6 +376,25 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     limit: FORM_POSTS_PER_ORG.limit,
     windowSeconds: FORM_POSTS_PER_ORG.windowSeconds,
     over: `${RATE_LIMITED}; counted in \`feedback_form_rejected_total{reason="rate_limited"}\``,
+  },
+  // BTN-1: a customer's own application, with a sender's public key
+  {
+    route: 'specs.feedback.send',
+    action: 'feedback_application_requests',
+    what: "requests with a feedback sender's key from one address (messages, files and CORS preflights), before the key is looked up",
+    key: 'ip',
+    limit: SENDER_FLOOD.limit,
+    windowSeconds: SENDER_FLOOD.windowSeconds,
+    over: RATE_LIMITED,
+  },
+  {
+    route: 'specs.feedback.send',
+    action: 'feedback_application_messages',
+    what: "messages of a customer's own application from one address for one sender (signed messages: of one person, where the application names them)",
+    key: 'ip',
+    limit: SENDER_MESSAGES.limit,
+    windowSeconds: SENDER_MESSAGES.windowSeconds,
+    over: `${RATE_LIMITED}; counted in \`feedback_application_rejected_total{reason="rate_limited"}\``,
   },
   { route: 'specs.feedback.submit', action: 'feedback_posts', what: 'feedback items sent with one API token', key: 'token', limit: TOKEN_POSTS.limit, windowSeconds: TOKEN_POSTS.windowSeconds, over: RATE_LIMITED },
   { route: 'specs.feedback.submit', action: 'feedback_posts', what: 'feedback items a member sends in the app', key: 'user', limit: MEMBER_POSTS.limit, windowSeconds: MEMBER_POSTS.windowSeconds, over: RATE_LIMITED },

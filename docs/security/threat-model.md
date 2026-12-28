@@ -32,7 +32,7 @@ Each mitigation is built and tested in its owner issue. A threat is closed for l
 | C12 | CI/CD | GitHub Actions, the image registry, staging deploys and approved production promotion | OPS-03, OPS-02 |
 | C13 | Co-editing service | Real-time editing of spec documents (Yjs updates over WebSocket) | SPC-02 |
 | C14 | Specs MCP endpoint | `/mcp`: specs and work items for coding agents over HTTP | HND-01 |
-| C15 | Public feedback form | The unauthenticated form that collects feedback for a project | SAG-05 |
+| C15 | Public feedback form, and the address that takes feedback from a customer's own application | The two unauthenticated ways to send feedback to a project | SAG-05, BTN-1 |
 | C16 | Knowledge extract service | Turns uploaded knowledge files into text for agents | SAG-02, OPS-02 |
 | C17 | Email | Notifications, invitations and sign-in mail | PLT-12 |
 | C18 | Customer's AI providers | Anthropic, OpenAI, DeepSeek and others, reached with the customer's keys or sign-ins | RUN-11 |
@@ -47,7 +47,7 @@ flowchart LR
     mcpclient["MCP clients and desktop app"]
     github["GitHub"]
     providers["AI providers (C18)"]
-    public["Anyone (feedback form)"]
+    public["Anyone (feedback form, a customer's application)"]
   end
   subgraph edge["Edge"]
     cdn["CDN and edge limits"]
@@ -151,7 +151,7 @@ Launch: **blocking** means OPS-10's launch checklist stays open until the test p
 | T27 | The relay inside a customer's network: Nexgile, or whoever got into it, makes it read a system the customer did not name, or read or change a repository or a setting of the Git server, a ticket of a Jira's project, or a page of a space of Confluence, that its file does not name; a pairing code or a request is used by somebody else; the account of the source or of the Git server leaves the network; a workspace reaches another workspace's repositories through it | C2, C19 | three fixed orders that name a source by the relay's own word for it, a list of hosts in the customer's file that no order can change, a code that works once and for 15 minutes, requests signed with a key that never leaves the server, each nonce once, no credential in any order, answer or log, no port (SRC-10); for Git one list of requests that both sides read with the same code, each below one repository, whose path is made anew; the relay's file says for each repository whether it is reached and may be pushed to; an answer that repeats the credential is not passed on; a workspace's token opens only its own repositories and is of no use at the Git server; code on its way lies encrypted and for milliseconds (RPO-9) | relay suites (SRC-10, RPO-9, `apps/relay/test/`, `apps/platform-api/src/relay/__tests__/`), two of them with the relay, the source or the Git server and the API in processes of their own and the traffic recorded; an outside security test before the first customer (#1104) | after launch |
 | T18 | Platform-to-runner calls: a stolen call token, or a platform service calling runner channels beyond its need | C9 | 60-second tokens signed with PLT-09 keys, subject `platform:<service>` with an `act` claim naming the person, a per-service channel allow-list (`PLATFORM_SERVICES`, PLT-15) enforced again by the runner (RUN-01), every call logged (PLT-10) | call tests (PLT-15, RUN-01), cross-tenant cases (OPS-12) | blocking |
 | T19 | Theft of the platform master key that wraps every organisation's data key | C7 | key only in the secret manager, mounted as a file, never in state or logs, rotation command (PLT-09, OPS-02); in production, the key provider of the environment's cloud (D2: `aws-kms`, `gcp-kms`, `azure-key-vault`, `oci-vault`; PLT-09) | accepted risk in staging only (AR1); production opens only with its cloud's key provider | blocking |
-| T20 | Abuse of the public feedback form: an unauthenticated write used for spam, cross-site posting or poisoned content | C15 | CSRF and `Origin` rule on the form route, per-project daily cap, no IP address stored, content treated as untrusted input for agents (SAG-05) | form tests (SAG-05), poisoned feedback case (OPS-12), penetration test (OPS-15) | after launch |
+| T20 | Abuse of the public feedback form, or of a copied key of a customer's feedback button: an unauthenticated write used for spam, cross-site posting or poisoned content | C15 | CSRF and `Origin` rule on the form route, per-project daily cap, no IP address stored, content treated as untrusted input for agents (SAG-05); for a customer's application a key that can only send, a list of allowed addresses, limits for each address and each sender, files checked by content behind one-time addresses, an optional signature (BTN-1, [feedback-senders.md](feedback-senders.md)) | form tests (SAG-05), the attack list (BTN-1), poisoned feedback case (OPS-12), penetration test (OPS-15) | after launch |
 | T21 | A person or service denies an action, or an attacker's actions leave no trace | C2, C3, C9, C14 | every security-relevant action written through `AuditSink` with the person, organisation and request id (PLT-10); `callRunner` and MCP calls logged (PLT-15, HND-01) | audit tests (PLT-10) | blocking |
 | T22 | Co-editing: a viewer or a removed member sends document updates, or one document's updates reach another | C13 | the role checked when the socket opens and again on every update batch, one room per document id, membership changes close open sockets (SPC-02) | co-editing cases (OPS-12) | blocking |
 | T23 | A crafted upload exhausts or exploits the knowledge extract service (archive bombs, parser bugs) | C16 | extraction in its own process with size, page and time limits and no network (SAG-02, OPS-02) | extract limits tests (SAG-02) | after launch |
@@ -180,7 +180,7 @@ Each cell names the threats above that apply, or why the category does not.
 | C12 CI/CD | T11 | T6 | T21 (deploy log, OPS-03) | T11 | none: not reachable by customers | T11 |
 | C13 Co-editing service | T22 | T9, T22 | T21 (suggestions carry their source, SPC-04) | T22 | T15 | T22 |
 | C14 Specs MCP endpoint | T10 | T3 | T21 | T10 | T15 | T10 |
-| C15 Public feedback form | T20 | T3, T20 | none: anonymous by design, no IP stored (SAG-05) | T20 | T20 (daily cap) | T3 |
+| C15 Public feedback form and customers' applications | T20 | T3, T20 | none: anonymous by design, no IP stored (SAG-05, BTN-1) | T20 | T20 (daily cap) | T3 |
 | C16 Knowledge extract service | none: called only by platform-api | T3 | T21 | T23 | T23 | T23 |
 | C17 Email | T24 | T24 | T21 | T24 | T7 (sending caps, OPS-13) | none: sends only |
 | C18 Customer's AI providers | T25 | T3 | T21 | T4, T25 | T7 (provider quotas belong to the customer) | T25 |
