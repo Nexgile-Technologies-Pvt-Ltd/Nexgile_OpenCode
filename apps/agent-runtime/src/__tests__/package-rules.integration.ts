@@ -9,7 +9,7 @@ import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { AREA_FEATURES } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
-import { helpdeskIn, HelpdeskWorld, Talker, wordsOf } from './helpdesk.ts'
+import { HELPER, helpdeskIn, HelpdeskWorld, Talker, wordsOf } from './helpdesk.ts'
 import { installedRelease } from './installed-release.ts'
 import { createInstallation, RELEASE_KEY, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -154,6 +154,20 @@ describe('a conversation', () => {
     expect(JSON.stringify(await events(took.run))).not.toContain(EMAIL)
   })
 
+  test('a word that the package does not let in is refused in the first message and in a later one, and no model reads it', async () => {
+    await helpdeskIn(program, withRules('content_rules: { own: [{ name: Closed project, words: [Sperberhof], places: [input], then: refuse }] }\n'))
+    const text = 'What about Sperberhof?'
+    const said = async (path: string) => {
+      const { status, body } = await mia.ask('POST', path, { ...(path === '/conversations' && HELPER), text })
+      return [status, body.error?.message]
+    }
+    expect(await said('/conversations')).toEqual([400, expect.stringContaining('do not let this message in')])
+    const took = await mia.begin('Good morning.')
+    await mia.answer(took)
+    expect(await said(`/conversations/${took.conversation}/messages`)).toEqual([400, expect.stringContaining('do not let this message in')])
+    expect(world.heard).toHaveLength(1)
+  })
+
   test('and the same words go through with a release that does not say so', async () => {
     await helpdeskIn(program)
     world.script = () => `Write to ${EMAIL}.`
@@ -187,6 +201,19 @@ describe('with the rules of the organisation above', () => {
     expect(await said('hard', `Write to ${EMAIL}.`)).toBe('content_refused')
     // organisation: refuse, and area: refuse
     expect([await said('lax', `Take ${CARD}.`), await said('lax', `Pay ${IBAN}.`)]).toEqual(['content_refused', 'content_refused'])
+  })
+
+  test('a run that waits keeps to a version that came while it waited, and what it had read before stays as it was', async () => {
+    await active('long', null, { waits: true })
+    const words = `Write to ${PHONE}.`
+    const { body: { runId } } = await start('long', words, { order: 'L-1' })
+    await until('it waits', async () => (await look(runId)).state === 'waiting')
+    const sent = await call(program, ada, 'POST', at('organization-rules/versions'), new Blob([await rulesFile(RELEASE_KEY.signer, 4, { content: { places: { from_outside: { phone: 'hide' } } } }) as never], { type: 'application/json' }))
+    expect(sent.status).toBe(200)
+    expect((await ask('POST', 'events', { event: 'bank-told', key: 'L-1', value: { words: `Or to ${PHONE.replace('1234', '9876')}.` } }, shop)).status).toBeLessThan(300)
+    await isOver(runId)
+    const told = JSON.stringify(await events(runId))
+    expect([told.includes(PHONE), told.includes(PHONE.replace('1234', '9876')), told.includes('Or to [phone ')]).toEqual([true, false, true])
   })
 })
 

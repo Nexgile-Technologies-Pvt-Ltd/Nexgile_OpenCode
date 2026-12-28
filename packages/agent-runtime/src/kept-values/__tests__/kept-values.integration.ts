@@ -500,6 +500,15 @@ describe('what is never kept as it is', () => {
     expect(await look(scope, deed)).toBe('They wrote: <hate low>')
   })
 
+  test('what the package of the run hides, and the same words of another package stay', async () => {
+    const scope = await w.newRun()
+    const content = createContentChecks({ values: storedHiddenValues({ store: w.t.store, keys: w.keys }), policyOf: (_area, { release }) => parseContentPolicy(release === scope.releaseDigest ? { own: [{ name: 'Projects', words: ['Falkenhorst'], then: 'hide' }] } : {}) })
+    const by = new StoredKeptValues({ ...partsWith(), content })
+    const deed: Deed = { name: nextName(), is: TEXT, by }
+    expect(refusedOf(await does(scope, 'set', 'Falkenhorst', deed))).toBe('kept_hidden')
+    expect(refusedOf(await does({ ...scope, releaseDigest: 'another' }, 'set', 'Falkenhorst', deed))).toBeNull()
+  })
+
   test('an order to an agent, and what was read with the own access of a person', async () => {
     const scope = await w.newRun()
     const deed: Deed = { name: nextName(), is: TEXT }

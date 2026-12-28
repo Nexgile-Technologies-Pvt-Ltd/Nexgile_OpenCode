@@ -193,6 +193,22 @@ describe('with the switch on', () => {
     expect(JSON.stringify(vendor.calls)).not.toMatch(/Hollerbach|Magdalena/)
   })
 
+  test("the rules of a package hold for the question of its runs too: a vendor's model does not read what the package keeps from its models", async () => {
+    const vendor = madeUpVectorModel({ name: 'vendor@1:384', isHere: false })
+    await startWith(['knowledge'], vendor)
+    const files = handbookFiles()
+    const head = Buffer.from(files.get('agent-package.yaml')!).toString()
+    for (const [rules, isKept] of [['', false], ['content_rules: { own: [{ name: Projects, words: [Falkenhorst], places: [to_model], then: hide }] }\n', true]] as const) {
+      const { status, body } = await call(program!, olga, 'POST', `${AREA}/releases`, await newRelease({ files: new Map([...files, ['agent-package.yaml', Buffer.from(head + rules)]]) }))
+      expect([status, body.error]).toEqual([201, undefined])
+      await isRead(body.release.digest)
+      expect(await activate(body.release.id)).toMatchObject({ status: 200 })
+      vendor.questions.length = 0
+      await ask('What does Falkenhorst say about money back?')
+      expect([rules, vendor.questions.length, vendor.questions.join().includes('Falkenhorst')]).toEqual([rules, 1, !isKept])
+    }
+  })
+
   test("a text that can hurt somebody goes to no vendor's model where a person would have to allow it, because nobody is asked about a search: it is found by its words", async () => {
     const documents = { calm: '---\nid: calm\ntitle: Whom to ask\n---\n\n# Whom to ask\n\nThe finance team answers every question about a refund.\n', letter: '---\nid: letter\ntitle: A letter\n---\n\n# A letter\n\nSomebody wrote to the depot: <threats high>.\n' }
     const vendor = madeUpVectorModel({ name: 'vendor@3:384', isHere: false })

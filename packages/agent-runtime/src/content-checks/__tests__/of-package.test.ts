@@ -90,6 +90,10 @@ describe('the organization, the area and the package', () => {
     const area = parseContentPolicy({ places: { to_model: { name: 'hide' } }, readable: ['Acme'], shownToPeople: ['name'], outsideCheckFails: 'refuse' })
     const { readable, shownToPeople, outsideCheckFails } = withPackage(area, asks({ data: [{ kinds: [...CONTENT_SHAPES], then: 'refuse' }] }))
     expect({ readable, shownToPeople, outsideCheckFails }).toEqual({ readable: ['Acme'], shownToPeople: ['name'], outsideCheckFails: 'refuse' })
+    const harm = { away: 'go_on', tell: ['operator'], says: { self_harm: { any: 'Please call us.' }, refused: { any: 'Not here.' } } }
+    const joined = withPackage(parseContentPolicy({ harm }), asks({ harm: [{ kinds: [...CONTENT_HARMS], then: 'refuse' }] })).harm!
+    expect({ away: joined.away, tell: joined.tell, says: joined.says }).toEqual(harm as never)
+    expect(joined.places.input.hate.low).toBe('refuse')
   })
 
   test('two of its rules for one kind in one place: the stricter one, in any order', () => {
@@ -177,6 +181,9 @@ describe('what a package adds, for whoever reads the rules of the area', () => {
     // the area asks from medium on and refuses the worst: the package refuses all of it, and new are only the first two
     expect(adds(area, { harm: [{ kinds: ['threats'], places: ['input'], then: 'refuse' }] }).harm).toEqual([{ kinds: ['threats'], level: 'low', places: ['input'], then: 'refuse' }])
     expect(adds(area, { harm: [{ kinds: ['threats'], places: ['input'], then: 'ask' }] }).harm).toEqual([{ kinds: ['threats'], level: 'low', places: ['input'], then: 'ask' }])
+    // an area that is stricter with the mild than with the worse: new is only what the package says of the worse
+    const uneven = parseContentPolicy({ harm: { places: { input: { hate: { low: 'ask', medium: 'note', high: 'ask' } } } } })
+    expect(adds(uneven, { harm: [{ kinds: ['hate'], places: ['input'], then: 'ask' }] }).harm).toEqual([{ kinds: ['hate'], level: 'medium', places: ['input'], then: 'ask' }])
     expect(adds(DEFAULT_CONTENT_POLICY, { harm: [{ kinds: ['sexual'], places: ['input'], then: 'note' }, { kinds: ['sexual'], level: 'high', places: ['input'], then: 'refuse' }] }).harm).toEqual([
       { kinds: ['sexual'], level: 'low', places: ['input'], then: 'note' }, { kinds: ['sexual'], level: 'high', places: ['input'], then: 'refuse' },
     ])
@@ -233,6 +240,8 @@ describe('a text of its runs', () => {
     const settled = 'This is about Falkenhorst'
     // the word can still go on, and what stands there already is hidden
     expect(await checks.settledTo!({ ...at, release: 'strict' }, settled)).toBeLessThanOrEqual('This is about '.length)
+    const twoWords = checksWith({}, { own: [{ name: 'Project', words: ['Falkenhorst Nord'], places: ['to_system'], then: 'hide' }] })
+    expect(await Promise.all(['strict', 'other'].map((release) => twoWords.settledTo!({ ...at, release }, `${settled} `)))).toEqual(['This is about '.length, settled.length + 1])
     expect(await checks.check({ ...at, release: 'strict', place: 'to_system', value: `${settled}.`, forPerson: true })).toMatchObject({ value: 'This is about [own 1 kfzqt].' })
     expect(await checks.check({ ...at, release: 'other', place: 'to_system', value: `${settled}.`, forPerson: true })).toMatchObject({ value: `${settled}.` })
   })

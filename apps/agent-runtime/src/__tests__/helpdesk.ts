@@ -151,7 +151,7 @@ export const withDamage = (): NonNullable<Parameters<typeof installedRelease>[1]
   change: { 'agents/refunds.yaml': ['tools: [read:get-invoice,', 'tools: [rule:damage, read:get-invoice,'] },
 })
 
-const HELPER = { package: 'helpdesk', agent: 'refunds' }
+export const HELPER = { package: 'helpdesk', agent: 'refunds' }
 
 /** Installs and activates it. `change`: as `testRelease` has it. */
 export async function helpdeskIn(program: Program, change: Parameters<typeof installedRelease>[1] = {}, areaId = 'finance'): Promise<string> {

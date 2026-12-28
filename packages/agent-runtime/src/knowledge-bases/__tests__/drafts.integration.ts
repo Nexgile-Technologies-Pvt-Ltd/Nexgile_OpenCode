@@ -45,6 +45,13 @@ describe('A draft', () => {
     expect(model.requests).toHaveLength(3)
   })
 
+  test('is asked again for the run of another release, because what may go to the model depends on the rules of its package', async () => {
+    const model = new ScriptedModel([DRAFT])
+    const drafts = make(model, { allowed: async (_area, text, release) => (release === 'strict' ? text.replace('money', '[own]') : text) })
+    for (const forRelease of ['strict', 'open', undefined, 'strict']) expect(await ask(drafts, forRelease === undefined ? {} : { forRelease })).toEqual({ text: DRAFT })
+    expect(model.requests.map(({ messages }) => (messages[0] as { text: string }).text)).toEqual(['Do I get [own] back?', 'Do I get money back?', 'Do I get money back?'])
+  })
+
   test('costs what it has cost, once for each, and never more than the money of the day', async () => {
     const model = new ScriptedModel([DRAFT])
     const highest = Number(((await model.highestCost({ areaId: AREA, releaseDigest: '', role: 'main', labels: [], instructions: 'x'.repeat(900), messages: [{ role: 'user', text: 'Question 10?' }], tools: [], maxOutputTokens: 400 })) as { usd: string }).usd)
