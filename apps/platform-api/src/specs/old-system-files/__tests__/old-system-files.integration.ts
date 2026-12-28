@@ -450,6 +450,12 @@ describe('the same content twice', () => {
     expect(second.files).toEqual(first.files)
     expect(second.changes).toEqual({ since: first.createdAt, new: 0, words: 0, state: 0, gone: 0 })
     expect((await changed(s, second.id)).rules).toEqual([])
+    // other content is from when it was published itself, not from when the system was first
+    await confirm(s, 'log')
+    const third = await published(s, { forms: ['json'] })
+    expect(third.check).not.toBe(first.check)
+    const madeAt = async (id: string) => (JSON.parse(strFromU8(await bytes(id, 'json'))) as { madeAt: string }).madeAt
+    expect([await madeAt(first.id), await madeAt(second.id), await madeAt(third.id)]).toEqual([first.createdAt, first.createdAt, third.createdAt])
   })
 
   test('a rule has another state too when it was read beside its code, its code, its difference or its tests changed; not when its lines only moved', async () => {
@@ -701,6 +707,17 @@ describe('what is asked for', () => {
     expect((await asked(s)).number).toBe(8)
   })
 
+  test('thirty times in an hour, then a person has to wait; somebody else does not', async () => {
+    const s = await system()
+    w.clock.now += 2 * 3_600_000
+    for (let i = 0; i < OLD_SYSTEM_FILE_LIMITS.perHour; i++) expect((await ask(s, { forms: ['json'] }, P.viewer)).status).toBe(202)
+    const over = await ask(s, { forms: ['json'] }, P.viewer)
+    expect([over.status, over.body.error.code]).toEqual([429, 'rate_limited'])
+    expect((await ask(s, { forms: ['json'] })).status).toBe(202)
+    w.clock.now += 3_600_000
+    expect((await ask(s, { forms: ['json'] }, P.viewer)).status).toBe(202)
+  })
+
   test('one that never ended is told as failed after an hour, and asked for again', async () => {
     const s = await system()
     const lost = await asked(s, { forms: ['json'] })
@@ -949,8 +966,10 @@ describe('what goes', () => {
     expect(gone).toEqual(expect.arrayContaining(Object.values(ids)))
   })
 
-  test('files with the words of a handbook file that is removed', async () => {
+  test('files with the words of a handbook file that is removed, and no others', async () => {
     const s = await system()
+    await confirm(s, 'log')
+    const without = await published(s, { rules: 'confirmed', forms: ['json'] })
     const stored = await objects()
     const p = await published(s, { forms: ['json', 'excel'] })
     const at = () => new Date(w.clock.now)
@@ -962,6 +981,7 @@ describe('what goes', () => {
     expect(await createRemovalHandler({ objects: w.deps.objects })({}, { orgId: A, db: w.t.db, log: log.logger, now: at, signal: new AbortController().signal })).toMatchObject({ files: 1 })
     expect(await objects()).toBe(stored)
     expect((await get(s, p.id)).files).toEqual([])
+    expect((await get(s, without.id)).files).toHaveLength(1)
     // a file that went is gone, and one that nobody asked for was never there
     const open = await published(s, { rules: 'all', forms: ['json'] })
     await w.t.admin`delete from old_system_publication_files where publication_id = ${open.id}`
@@ -974,11 +994,17 @@ describe('what goes', () => {
     const first = await published(s, { forms: ['json'] })
     await w.t.admin`
       insert into old_system_publications (id, org_id, project_id, system_id, number, rules, forms, state, failure, created_at, finished_at, expires_at)
-      select gen_random_uuid(), ${A}, ${s.projectId}, ${s.system}, 1 + n, 'all', array['json'], 'failed', 'failed', now(), now(), now() from generate_series(1, 99) n`
+      select gen_random_uuid(), ${A}, ${s.projectId}, ${s.system}, 2 + n, 'all', array['json'], 'failed', 'failed', now(), now(), now() from generate_series(1, 99) n`
+    // one that is still being made is none of the hundred
+    const waits = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into old_system_publications (id, org_id, project_id, system_id, number, rules, forms, state, created_at, expires_at)
+      values (${waits}, ${A}, ${s.projectId}, ${s.system}, 2, 'confirmed', array['json'], 'waiting', now(), now())`
     const stored = await objects()
     const last = await published(s, { forms: ['json'] })
-    expect(last).toMatchObject({ number: 101, changes: { since: first.createdAt } })
+    expect(last).toMatchObject({ number: 102, changes: { since: first.createdAt } })
     expect((await app.call(P.editor, 'GET', `${base(s)}/${first.id}`)).status).toBe(404)
+    expect((await app.call(P.editor, 'GET', `${base(s)}/${waits}`)).status).toBe(200)
     // one file came and one went
     expect(await objects()).toBe(stored)
     expect((await view(s)).publications).toHaveLength(100)
