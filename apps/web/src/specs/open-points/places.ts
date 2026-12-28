@@ -23,7 +23,7 @@ export interface PlaceFaults {
 let made = 0
 export const emptyPlace = (repository = ''): PlaceValues => ({ id: `place-${++made}`, repository, path: '', lines: '' })
 const linesText = (from: number | null, to: number | null) => (from === null ? '' : to === null || to === from ? String(from) : `${from}-${to}`)
-export const placeOf = (code: OpenPointCode): PlaceValues => ({ ...emptyPlace(code.repository), path: code.path, lines: linesText(code.lineFrom, code.lineTo) })
+export const placeOf = (code: Pick<OpenPointCode, 'repository' | 'path' | 'lineFrom' | 'lineTo'>): PlaceValues => ({ ...emptyPlace(code.repository), path: code.path, lines: linesText(code.lineFrom, code.lineTo) })
 
 /** "12", "12-20" or "12 – 20"; null for none, undefined for something else. */
 export function linesOf(text: string): { from: number; to: number } | null | undefined {
@@ -45,7 +45,7 @@ export function checkPlace(p: PlaceValues): PlaceFaults {
   const faults: PlaceFaults = {}
   const path = pathOf(p.path)
   if (path === '') faults.path = { key: 'specs.oddities.place.pathMissing' }
-  else if (path.length > REQUIREMENT_SOURCE_LIMITS.codePathChars || path.split('/').includes('..')) faults.path = { key: 'specs.oddities.place.pathWrong' }
+  else if (path.length > REQUIREMENT_SOURCE_LIMITS.codePathChars || path.endsWith('/') || path.split('/').includes('..')) faults.path = { key: 'specs.oddities.place.pathWrong' }
   const lines = linesOf(p.lines)
   const max = REQUIREMENT_SOURCE_LIMITS.codeLines
   if (lines === undefined) faults.lines = { key: 'specs.oddities.place.linesWrong' }

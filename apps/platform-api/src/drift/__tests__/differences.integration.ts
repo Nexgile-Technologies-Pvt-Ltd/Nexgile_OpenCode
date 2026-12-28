@@ -110,7 +110,7 @@ describe.each(['github', 'gitlab'] as const)('from a merge to the end on %s', (h
       ended: null,
       item: null,
       findings: [{ by: 'pull_request', pullRequest: 214, commit: s.commit }],
-      may: { codeWrong: false, textWrong: false, notADifference: false, ask: false, handOver: false, reopen: false, again: false, takeTests: false },
+      may: { codeWrong: false, textWrong: false, notADifference: false, mustStay: false, ask: false, handOver: false, reopen: false, again: false, takeTests: false },
       version: 1,
     })
     expect(d.places).toMatchObject([
@@ -372,7 +372,7 @@ describe('what people do', () => {
       for (const who of [P.viewer, P.commenter]) expect(failure(await decide(s, who, { answer, ...more }))).toEqual([403, 'forbidden'])
       for (const who of [P.viewer, P.commenter]) expect([failure(await handOver(s, who, null)), failure(await reopen(s, who))]).toEqual([[403, 'forbidden'], [403, 'forbidden']])
       expect(await one(s)).toMatchObject({ state: 'open', version: 1 })
-      expect((await one(s, 1, P.editor)).may).toEqual({ codeWrong: true, textWrong: true, notADifference: true, ask: true, handOver: true, reopen: false, again: false, takeTests: false })
+      expect((await one(s, 1, P.editor)).may).toEqual({ codeWrong: true, textWrong: true, notADifference: true, mustStay: true, ask: true, handOver: true, reopen: false, again: false, takeTests: false })
       const res = await decide(s, P.editor, { answer, ...more })
       expect([res.status, res.body.state, res.body.version]).toEqual([200, answer, 2])
       // the same once more changes nothing

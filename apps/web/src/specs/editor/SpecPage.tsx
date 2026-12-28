@@ -60,6 +60,7 @@ import { DocumentTree } from '../contents/DocumentTree'
 import { AddContractDialog } from '../contracts/ContractDialogs'
 import { ContractDocument } from '../contracts/ContractDocument'
 import { LooksAfterThis } from '../differences/LooksAfterThis'
+import { MarksBeside } from '../do-not-touch/MarksBeside'
 import { SpecFeaturesField } from '../features/SpecFeaturesField'
 import { WorkItemFromText } from '../items/WorkItemFromText'
 import { WithFeatureNavigator } from '../features/FeatureNavigator'
@@ -68,7 +69,7 @@ import { DocumentSignatures } from '../signatures/DocumentSignatures'
 import { SpecOverlaps } from '../overlaps/SpecOverlaps'
 import { ImpactTab } from '../impact/ImpactTab'
 import { PlanTab } from '../plan/PlanTab'
-import { seesLess, projectAllows } from '../permissions'
+import { onPartsOnly, seesLess, projectAllows } from '../permissions'
 import { RepoSyncStatus, SpecDownload } from '../repo/RepoSyncStatus'
 import { SpecPublicationLine } from '../publishing/SpecPublicationLine'
 import { SpecRequestsField } from '../requests/SpecRequestsField'
@@ -584,7 +585,12 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                   bar={bar}
                   onFirstHeading={setFirstHeading}
                   // DFT-5: at the name, whether the page writes that or the text has it as its first line
-                  underTitle={isNew ? { isInText: isNameInText, children: <LooksAfterThis client={client} orgId={org.orgId} project={project} documentId={doc.value.id} /> } : undefined}
+                  underTitle={isNew ? { isInText: isNameInText, children: (
+                    <>
+                      <LooksAfterThis client={client} orgId={org.orgId} project={project} documentId={doc.value.id} />
+                      {doc.value.kind === 'design' && !onPartsOnly(project) && <MarksBeside client={client} orgId={org.orgId} orgSlug={org.slug} project={project} of={{ documentId: doc.value.id }} />}
+                    </>
+                  ) } : undefined}
                 />
                 {!isNew && signatures}
               </div>

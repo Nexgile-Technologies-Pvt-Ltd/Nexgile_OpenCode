@@ -13,7 +13,7 @@ import { OPEN_POINT_LIMITS, type OpenPoint } from '@nexgile/platform-client'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
 import { ruleWords } from '@nexgile/spec-model/rule-values'
 import { Shell, TextArea, tooLong, useSend, type DialogProps, type Outcome } from './dialogs'
-import { today } from './model'
+import { dueFault, today } from './model'
 import { FIELD, OwnerOptions, type Members } from './parts'
 import { RuleWords } from './RuleOfPoint'
 import { serverNow } from '../../server-clock'
@@ -37,6 +37,11 @@ const wordsOfNow = (point: OpenPoint): string => point.rule?.now ?? point.rule?.
 /** The words the server compares with the rule's own; an oddity has none. */
 const ruleSent = (point: OpenPoint): { rule?: string } => (point.kind === 'oddity' ? {} : { rule: wordsOfNow(point) })
 
+const dayWords = (day: string, t: (key: string) => string): string | null => {
+  const fault = dueFault(day, serverNow())
+  return fault && t(fault)
+}
+
 /** IMP-7: who relies on it and the date, in both dialogs that decide. What the point has already stands in the first field. */
 function useRelied(point: OpenPoint, asks: boolean) {
   const { t } = useTranslation()
@@ -45,7 +50,7 @@ function useRelied(point: OpenPoint, asks: boolean) {
   const who = reliedOnBy.trim()
   return {
     values: { reliedOnBy, until, setReliedOnBy, setUntil },
-    faults: asks ? { who: tooLong(who, L.reliedOnByChars) ? t('specs.sources.add.tooLong', { max: L.reliedOnByChars }) : null, until: until !== '' && until < today(serverNow()) ? t('specs.openPoints.add.dueOver') : null } : { who: null, until: null },
+    faults: asks ? { who: tooLong(who, L.reliedOnByChars) ? t('specs.sources.add.tooLong', { max: L.reliedOnByChars }) : null, until: dayWords(until, t) } : { who: null, until: null },
     body: asks ? { ...(who !== (point.reliedOnBy ?? '') ? { reliedOnBy: who || null } : {}), ...(until ? { dueOn: until } : {}) } : {},
   }
 }
@@ -146,7 +151,7 @@ export function UnknownRuleDialog({ point, members, me, onClose, onSend, onDone 
   const [tried, setTried] = useState(false)
   const faults = {
     owner: ownerId === '' ? t('specs.openPoints.unknown.ownerMissing') : null,
-    due: dueOn === '' ? t('specs.openPoints.unknown.dueMissing') : dueOn < today(serverNow()) ? t('specs.openPoints.add.dueOver') : null,
+    due: dueOn === '' ? t('specs.openPoints.unknown.dueMissing') : dayWords(dueOn, t),
     reason: tooLong(reason, L.reasonChars) ? t('specs.sources.add.tooLong', { max: L.reasonChars }) : null,
   }
   const said = (name: 'owner' | 'due') => (tried && faults[name] ? { 'aria-invalid': true as const, 'aria-describedby': `${id}-${name}-fault` } : {})

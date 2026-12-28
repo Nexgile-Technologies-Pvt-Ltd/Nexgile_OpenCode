@@ -63,7 +63,7 @@ export function RuleOfPoint({ point, at }: { point: Pick<OpenPoint, 'rule' | 'st
           {shown.map((code, i) => (
             <li key={`${code.path}:${code.lineFrom}:${i}`} className="flex min-w-0 flex-col gap-1">
               <span className="min-w-0 font-mono wrap-anywhere">{code.path}</span>
-              <CodeLines code={code} onStillRight={null} busy={false} />
+              <CodeLines code={code} onStillRight={null} busy={false} isMarkable={false} />
             </li>
           ))}
         </ul>

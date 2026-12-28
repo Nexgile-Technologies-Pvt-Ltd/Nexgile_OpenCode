@@ -19,7 +19,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
 import { Shell, TextArea, tooLong, useSend, type DialogProps, type TextChange } from './dialogs'
-import { pointProblem, today, type PointProblem, type PointRights } from './model'
+import { dueFault, pointProblem, today, type PointProblem, type PointRights } from './model'
 import { FIELD, OwnerOptions, PointProblemNotice, type Members, type Place } from './parts'
 import { PlaceFields, refusedPlaces } from './PlaceFields'
 import { emptyPlace, placeBodies, placeOf, placesChanged, placesSound, type PlaceValues } from './places'
@@ -27,7 +27,7 @@ import { emptyPlace, placeBodies, placeOf, placesChanged, placesSound, type Plac
 const L = OPEN_POINT_LIMITS
 
 /** One line, with what is wrong with it under it. */
-function LineField({ label, hint, value, fault, busy, name, autoFocus = false, onChange }: { label: string; hint?: string; value: string; fault: string | null; busy: boolean; name: string; autoFocus?: boolean; onChange(next: string): void }) {
+export function LineField({ label, hint, value, fault, busy, name, autoFocus = false, onChange }: { label: string; hint?: string; value: string; fault: string | null; busy: boolean; name: string; autoFocus?: boolean; onChange(next: string): void }) {
   const id = useId()
   const said = [fault ? `${id}-fault` : '', hint ? `${id}-hint` : ''].filter(Boolean).join(' ')
   return (
@@ -54,7 +54,7 @@ export function textFaults({ title, note, reliedOnBy }: OddityTexts, oddity: boo
     reliedOnBy: long(reliedOnBy, L.reliedOnByChars),
   }
 }
-const oneLine = (text: string) => text.trim().replace(/\s+/g, ' ')
+export const oneLine = (text: string) => text.trim().replace(/\s+/g, ' ')
 
 export interface AddOddityDialogProps {
   client: SpecsClient
@@ -93,7 +93,7 @@ export function AddOddityDialog({ client, at, projectId, members, specs, me, rig
   }, [])
   const submitter = useMemo(() => new Submitter((body: CreateOpenPointBody, idempotencyKey) => client.call('specs.openPoints.create', { params: { orgId: at.orgId, projectId }, body }, { idempotencyKey }), createIdempotencyKey), [at.orgId, client, projectId])
   const faults = textFaults(texts, true, t)
-  const dueOver = dueOn !== '' && dueOn < today(serverNow())
+  const due = dueFault(dueOn, serverNow())
   const change = (next: Partial<OddityTexts>) => {
     setProblem(null)
     setTexts((now) => ({ ...now, ...next }))
@@ -103,7 +103,7 @@ export function AddOddityDialog({ client, at, projectId, members, specs, me, rig
 
   const submit = async (evenIfThere = false) => {
     setTried(true)
-    if (faults.title || faults.note || faults.reliedOnBy || dueOver || !placesSound(places)) return focusFault()
+    if (faults.title || faults.note || faults.reliedOnBy || due || !placesSound(places)) return focusFault()
     const { code, ids } = placeBodies(places)
     setBusy(true)
     setProblem(null)
@@ -170,8 +170,8 @@ export function AddOddityDialog({ client, at, projectId, members, specs, me, rig
           </div>
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={`${id}-due`} className="text-label-sm font-medium">{t('specs.openPoints.due.label')}</label>
-            <input id={`${id}-due`} type="date" min={today(serverNow())} value={dueOn} disabled={busy} aria-invalid={tried && dueOver ? true : undefined} aria-describedby={tried && dueOver ? `${id}-due-fault` : undefined} onChange={(e) => setDueOn(e.target.value)} className={FIELD} data-point-due-input="" />
-            {tried && dueOver && <p id={`${id}-due-fault`} role="alert" className="text-label-sm text-destructive">{t('specs.openPoints.add.dueOver')}</p>}
+            <input id={`${id}-due`} type="date" min={today(serverNow())} value={dueOn} disabled={busy} aria-invalid={tried && due ? true : undefined} aria-describedby={tried && due ? `${id}-due-fault` : undefined} onChange={(e) => setDueOn(e.target.value)} className={FIELD} data-point-due-input="" />
+            {tried && due && <p id={`${id}-due-fault`} role="alert" className="text-label-sm text-destructive">{t(due)}</p>}
           </div>
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={`${id}-spec`} className="text-label-sm font-medium">{t('specs.openPoints.add.spec')}</label>

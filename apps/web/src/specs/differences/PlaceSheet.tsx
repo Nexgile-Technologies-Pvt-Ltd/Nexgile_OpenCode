@@ -11,6 +11,7 @@ import { PassageText, useDocumentToRead } from '../comments/PassageSheet'
 import { SideSheet } from '../components/SideSheet'
 import type { SheetRef } from '../components/sheet-address'
 import { SPECS_LINK } from '../components/specs-styles'
+import { MarkButton } from '../do-not-touch/MarkButton'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { placeHref } from '../paths'
 import { codeHost } from '../sources/model'
@@ -95,6 +96,7 @@ function Code({ side: { place, marks }, code }: { side: SideView; code: NonNulla
           <span className="sr-only"> {t('specs.sources.newTab')}</span>
         </a>
       )}
+      {!place.gone && <MarkButton place={{ ...(code.repository ? { repository: code.repository } : {}), path: code.path, lineFrom: code.lineFrom, lineTo: code.lineTo }} />}
     </div>
   )
 }

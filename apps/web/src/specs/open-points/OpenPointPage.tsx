@@ -48,7 +48,7 @@ import { useVersionTimes } from '../versions/parts'
 import { askAboutPoints, usePointsAgent } from './agent'
 import { CheckedDialog, DecideDialog, EditDialog, ReasonDialog, TextArea, type Outcome, type TextChange } from './dialogs'
 import { LinkDialog } from './LinkDialog'
-import { eventText, eventWords, mayChangeAfter, mayChangePoint, pointProblem, pointRights, today, type PointProblem, type PointRights } from './model'
+import { dueFault, eventText, eventWords, mayChangeAfter, mayChangePoint, pointProblem, pointRights, today, type PointProblem, type PointRights } from './model'
 import { EditOddityDialog } from './OddityDialogs'
 import { OddityCode, PointsNav, ReliedOnBy, TestOfPoint, untilKey, UntilText } from './oddity-parts'
 import { FixRuleDialog, KeepRuleDialog, UnknownRuleDialog } from './rule-dialogs'
@@ -151,7 +151,7 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
   // the date as someone else set it meanwhile
   useEffect(() => setDue(point.dueOn ?? ''), [point.dueOn])
   const shown = all ? history : history.slice(-HISTORY_SHOWN)
-  const dueWrong = due !== '' && due !== point.dueOn && due < today(now)
+  const dueWrong = due === point.dueOn ? null : dueFault(due, now)
   const commentLong = Array.from(comment.trim()).length > OPEN_POINT_LIMITS.commentChars
   return (
     <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]" data-open-point={point.key} data-open-point-state={point.state}>
@@ -288,9 +288,9 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
                 <label htmlFor={`${id}-due`} className="text-label-sm font-medium">{t(dueLabel)}</label>
                 <div className="flex min-w-0 gap-2">
                   <input id={`${id}-due`} type="date" min={today(now)} value={due} disabled={busy} aria-invalid={dueWrong ? true : undefined} aria-describedby={`${id}-due-said`} onChange={(e) => setDue(e.target.value)} className={FIELD} data-point-due-input="" />
-                  {due !== (point.dueOn ?? '') && <SecondaryButton type="submit" disabled={busy || dueWrong} data-point-due-save="">{t('specs.openPoints.save')}</SecondaryButton>}
+                  {due !== (point.dueOn ?? '') && <SecondaryButton type="submit" disabled={busy || dueWrong !== null} data-point-due-save="">{t('specs.openPoints.save')}</SecondaryButton>}
                 </div>
-                <p id={`${id}-due-said`} className="text-label-sm">{dueWrong ? <span className="text-destructive">{t('specs.openPoints.add.dueOver')}</span> : mayChangeLater ? null : <DueText point={point} now={now} />}</p>
+                <p id={`${id}-due-said`} className="text-label-sm">{dueWrong ? <span className="text-destructive">{t(dueWrong)}</span> : mayChangeLater ? null : <DueText point={point} now={now} />}</p>
               </form>
             ) : (
               <>

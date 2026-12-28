@@ -10,7 +10,7 @@ import { FIND_CONTRADICTIONS_SOURCE } from '@nexgile/spec-model/skills/rubric-ch
 import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
 import { FIND_CONTRADICTIONS } from '../agent'
 import { linkBody } from '../LinkDialog'
-import { checkPoint, countOf, emptyPoint, emptySide, eventText, eventWords, hasPointFilters, isOverdue, isSound, mayChangePoint, NO_FILTERS, POINT_KIND_KEYS, POINT_STATE_FILTERS, POINT_STATE_KEYS, pointBody, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, sideName, today, type PointFilters, type PointValues } from '../model'
+import { checkPoint, countOf, dueFault, emptyPoint, emptySide, eventText, eventWords, hasPointFilters, isOverdue, isSound, mayChangePoint, NO_FILTERS, POINT_KIND_KEYS, POINT_STATE_FILTERS, POINT_STATE_KEYS, pointBody, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, sideName, today, type PointFilters, type PointValues } from '../model'
 import { HISTORY_SHOWN, PointView, type PointViewProps } from '../OpenPointPage'
 import { PointFiltersBar, PointsSection, type PointsList } from '../OpenPointsPage'
 import { PointsOfDocumentView } from '../PointsOfDocument'
@@ -261,6 +261,13 @@ describe('the form', () => {
     const [file, page] = [emptySide('knowledge'), emptySide('web')]
     return { ...emptyPoint(SPEC), title: '  Is it 14\n or 30 days? ', sides: [{ ...file, target: { ...file.target, file: { id: id(21), text: 'Policy.md', note: '', version: 2 }, quote } }, { ...page, datedOn: '2026-11-30', target: { ...page.target, url: 'example.test/p', webQuote: 'Within 30 days.' } }] }
   }
+
+  test('a day: today and what the platform takes, not one that is over nor one too far away', () => {
+    const at = (days: number) => dueFault(today(NOW + days * 86_400_000), NOW)
+    expect(['', today(NOW)].map((day) => dueFault(day, NOW))).toEqual([null, null])
+    expect([at(-1), at(1), at(OPEN_POINT_LIMITS.dueDays - 1), at(OPEN_POINT_LIMITS.dueDays + 1), dueFault('2099-01-31', NOW)]).toEqual(['specs.openPoints.add.dueOver', null, null, 'specs.openPoints.add.dueFar', 'specs.openPoints.add.dueFar'])
+    expect(checkPoint({ ...filled(), dueOn: '2099-01-31' }, NOW).dueOn?.key).toBe('specs.openPoints.add.dueFar')
+  })
 
   test('what is missing, each under its own field', () => {
     const faults = checkPoint(emptyPoint(), NOW)
