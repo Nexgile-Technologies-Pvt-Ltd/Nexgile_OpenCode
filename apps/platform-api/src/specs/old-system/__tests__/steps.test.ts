@@ -285,8 +285,7 @@ describe('what is next', () => {
     // the pieces that wait for a person hold nobody up
     expect(next({ sort: sort(aSort({ person: 2 })), write: write(run('planned')) })).toBe('write start by itself')
     expect(next({ write: write(null) })).toBe('write plan by itself')
-    expect(next({ write: write(run('planning')) })).toBeNull()
-    expect(next({ write: write(run('running')) })).toBeNull()
+    for (const state of ['planning', 'running'] as const) expect(next({ write: write(run(state)), check: checkOf({ withCode: 5, left: 5 }) })).toBeNull()
     // the documents are created by people
     expect(next({ write: write(run('done', { toReview: 4 }), { rules: 5 }), compare: compareStep({ isOn: true, plan: HANDBOOK }) })).toBeNull()
     // and their text is accepted by people: until then its rules are not there to compare
