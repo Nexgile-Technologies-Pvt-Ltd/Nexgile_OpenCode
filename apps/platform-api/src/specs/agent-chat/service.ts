@@ -770,6 +770,8 @@ export interface AutomationContinuationInput {
   text: string
   /** What is left of the run's cost limit. */
   maxCostUsd: number
+  /** LRN-4: from here on the project's own model answers, though the run began on its quick one. */
+  ownModel?: true
 }
 
 /**
@@ -787,6 +789,10 @@ export async function storeAutomationContinuation(env: AgentChatEnv, tx: OrgTx, 
   if (chat.streaming) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
   if (!chatRoomDecision(chat.messageCount)) throw new ApiError('chat_full', 'This chat is full. Start a new chat.', { details: { max: AGENT_CHAT_LIMITS.messagesPerChat } })
   const ready = await refuseWhenNotReady(tx, input.projectId, env.hostedModel)
+  if (input.ownModel && chat.modelConnection !== null) {
+    await tx.named('specs.agent_chat.own_model')`update spec_agent_chats set model_connection = null, model_id = null where id = ${chat.id} and org_id = ${tx.orgId}`
+    Object.assign(chat, { modelConnection: null, modelId: null })
+  }
   const hosted = await turnOnHostedModel(env, tx, chat, input.userId, ready.hostedModel)
   const nowMs = env.now()
   await lockOrgAgentJobs(tx)

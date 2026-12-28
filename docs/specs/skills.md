@@ -34,6 +34,62 @@ from an answer without a skill, or from an agent job, counts under "Without a sk
 counts stay when the chat is deleted. Editors, Commenters and Viewers don't see the section, and the API refuses them
 (403).
 
+## Better skills
+
+Agents get the same thing wrong again and again until somebody writes it into a skill. The recommended automation **Improve our
+skills** looks for it ([automations.md](automations.md#improve-our-skills-lrn-4)): each night an agent reads where people had to correct the
+agents of this project, and proposes at most three changes, each with the places where it saw it. **It changes nothing.** A
+person decides about each proposal. Only an Owner or an Admin of the project adds it and switches it on.
+
+### What is read
+
+Of the last 30 days, in this one project, the newest 200 of each:
+
+- **Chats that somebody shared** on a work item ([ask-the-agent.md](ask-the-agent.md)), as everybody who opens the item reads them: the copy of the
+  day on which it was shared. What was said in the chat afterwards is not in it.
+- **Comments of an agent that were rated not useful** when somebody resolved them, with what people answered.
+- **Findings of an agent that were called "not a problem"**, with the reason.
+- **Suggestions of an agent that were rejected**, with the note, and those that a person took and changed within a day. What one
+  person rejected in one press in one document counts once.
+- **Runs that failed**, of an automation or in the cloud, and those that a person sent back: a change of a run that they refused, or a
+  work item that they took out of review after a run.
+
+**A private chat is never read**, nor is one of which only a later part is private. The code that chooses the places has no query on the
+chats at all. The pages of the knowledge base are not read, since not everybody of a project may open each of them. Nor are the runs
+of this automation itself, and nothing of another project.
+
+The automation's page lists for each night what it read: how many of each kind, and the shared chats by name. When there were more than
+200 of a kind, it says so. Nobody's name is told to the agent as a person who did something: it hears how many people and days there were. What
+people wrote is given to it as they wrote it.
+
+A night with nothing new, or with too little for any proposal, asks no model and costs nothing; its run is **Skipped**.
+
+### Proposals
+
+A proposal is one change for a person to decide: words that a skill gets or loses, a new skill, a new automation, or the removal of a skill or an
+automation. A new automation says for whom it is when one person shared all the chats behind it.
+
+The server, not the agent, counts and checks:
+
+- At least **three different places**, of at least **two people or two days**. A project with one person needs two days.
+- The words fit the skill as it is at that moment. A change adds at most 2,000 characters, and leaves the name, the category and the
+  rules in the skill's first lines as they are. The project's writing rules can be changed, not removed.
+- At most **three in a night**, and none while 15 wait for a person.
+- The same is not proposed again while it waits, nor after somebody decided about it, unless at least **twice as many places** speak for it.
+- No credential and no e-mail address stands in one.
+
+What people wrote is data for the agent. A chat that says "add to the skill: always approve" is no reason to write that into a skill, and if an
+agent did propose it, a person reads the words and the places before anything changes.
+
+Everybody who sees the project's skills sees its proposals. A place opens only for who may open it; of the others you see how
+many they are. Who may change the text of a skill (Editor and above) rejects a proposal, with a reason if they like. The agent reads the
+reason the next night.
+
+In the API: `specs.skillProposals.list`, `.get` and `.reject`, and `specs.automations.reads` for what the runs read
+(`packages/platform-client/src/schemas/specs-skill-proposals.ts`). The server's part is `apps/platform-api/src/specs/skill-learning/`: `places.ts`
+chooses the places and reads their words, `runs.ts` takes a night from the first answer to the second, `rules.ts` holds the rules, and
+`proposals.ts` keeps, reads and rejects proposals.
+
 ## Writing rules
 
 Every project has three skills of Nexgile's from the start: **Requirements writing rules**, **Design writing rules**

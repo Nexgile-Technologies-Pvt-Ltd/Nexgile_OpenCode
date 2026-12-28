@@ -607,6 +607,9 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
 | `POST /spec-projects/:projectId/skills/:documentId/library/update` `{ revision }` | `specs.skills.updateFromLibrary` (SSK-4) | `specs.document.edit` |
 | `POST /spec-projects/:projectId/skills/:documentId/library/merge` `{ version }` | `specs.skills.mergeLibrary` (SSK-4) | `specs.document.edit` |
 | `POST /spec-projects/:projectId/skills/:documentId/library/keep` `{ version }` | `specs.skills.keepLibrary` (SSK-4) | `specs.document.edit` |
+| `GET /spec-projects/:projectId/skill-proposals?state=waits\|decided&cursor` | `specs.skillProposals.list` (LRN-4) | `specs.document.read` |
+| `GET /spec-projects/:projectId/skill-proposals/:proposalId` | `specs.skillProposals.get` (LRN-4: the change against the skill as it is now, and the places the reader may open) | `specs.document.read` |
+| `POST /spec-projects/:projectId/skill-proposals/:proposalId/reject` `{ reason? }` | `specs.skillProposals.reject` (LRN-4, `Idempotency-Key`) | `specs.document.edit` |
 
 - **The list** answers each live skill's name, title, front matter fields (`description` cut to 4,096 characters, a
   category it does not know as `general`), `issues` (`description_required`, `description_too_long`,
@@ -6591,6 +6594,7 @@ approvals and releases (migration `0418_automation_approval_triggers.sql`) read 
 | `PATCH /automations/:automationId/notes` `{ changes, keeps? }` | `specs.automations.changeNotes` (`Idempotency-Key`) | `automations.manage` |
 | `GET /automations/:automationId/notes/versions?cursor` | `specs.automations.noteVersions` | `automations.read` |
 | `POST /automations/:automationId/notes/restore` `{ version, seen }` | `specs.automations.restoreNotes` | `automations.manage` |
+| `GET /automations/:automationId/reads?cursor` | `specs.automations.reads` (LRN-4: what each run of **Improve our skills** read) | `automations.read` |
 | `GET /automation-runs/:runId` | `specs.automations.run` (with `pendingCalls` and `canDecide`) | `automations.read` |
 | `POST /automation-runs/:runId/pending-calls/:callId/approve` | `specs.automations.approveCall` | `automations.read`, then the run-as person or a project Admin or Owner (else 403) |
 | `POST /automation-runs/:runId/pending-calls/:callId/reject` `{ note? }` | `specs.automations.rejectCall` | the same |

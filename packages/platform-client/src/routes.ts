@@ -129,6 +129,7 @@ import { SPECS_RELEASES_ROUTES } from './schemas/specs-releases.ts'
 import { SPECS_TESTS_ROUTES } from './schemas/specs-tests.ts'
 import { SPECS_AUTOMATION_NOTE_ROUTES } from './schemas/specs-automation-notes.ts'
 import { SPECS_AUTOMATION_OVERVIEW_ROUTES } from './schemas/specs-automation-overview.ts'
+import { SPECS_SKILL_PROPOSAL_ROUTES } from './schemas/specs-skill-proposals.ts'
 import { SPECS_AUTOMATIONS_ROUTES } from './schemas/specs-automations.ts'
 import { HANDOFF_ROUTES } from './schemas/handoff.ts'
 import { CODE_INDEX_ROUTES } from './schemas/code-index.ts'
@@ -304,6 +305,7 @@ export const ROUTES = {
   ...SPECS_AUTOMATIONS_ROUTES,
   ...SPECS_AUTOMATION_NOTE_ROUTES,
   ...SPECS_AUTOMATION_OVERVIEW_ROUTES,
+  ...SPECS_SKILL_PROPOSAL_ROUTES,
   ...HANDOVER_ROUTES,
   ...SPECS_DEPUTY_ROUTES,
   ...SPECS_CHECKS_ROUTES,

@@ -365,6 +365,8 @@ describe('bun run db:migrate', () => {
       'shared_requirements',
       'sign_in_attempts',
       'signing_keys',
+      'skill_learning_runs',
+      'skill_proposals',
       'source_questions',
       'source_sign_ins',
       'spec_activity',

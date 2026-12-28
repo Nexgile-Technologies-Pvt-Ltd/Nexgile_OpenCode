@@ -15,7 +15,7 @@
  * KB-4), which suggest knowledge at the end of the project's notes; FB-3 ships **Triage feedback**, whose changes wait
  * for a person (Confirm); RPO-8 ships **Document new code**, whose new documents wait for a person too; SGN-4.2 ships
  * **Weekly state of the programme**, listed in a programme alone (`onlyIn`). LRN-1 ships **Decide what to do with feedback**
- * and **Build it**; six of the entries are the lines "From idea to live code" of lines.ts.
+ * and **Build it**; six of the entries are the lines "From idea to live code" of lines.ts. LRN-4 ships **Improve our skills**.
  * Each adds its file, `automations/recommended/<id>.ts` beside this one, and its line to `RECOMMENDED_AUTOMATIONS`. To
  * change an entry, change its file and raise its `version`: the projects that added it are offered the update; the
  * people's own trigger and restrictions stay.
@@ -29,6 +29,7 @@ import { CHECK_DESIGN_REFERENCES_ENTRY } from './recommended/check-design-refere
 import { DECIDE_ON_FEEDBACK_ENTRY } from './recommended/decide-on-feedback.ts';
 import { DETECT_CODE_DRIFT_ENTRY } from './recommended/detect-code-drift.ts';
 import { DOCUMENT_NEW_CODE_ENTRY } from './recommended/document-new-code.ts';
+import { IMPROVE_SKILLS_ENTRY, IMPROVE_SKILLS_ID } from './recommended/improve-skills.ts';
 import { PROGRAMME_WEEK } from './recommended/programme-week.ts';
 import { RELEASE_NOTES_EACH_FRIDAY } from './recommended/release-notes-each-friday.ts';
 import { REQUIREMENTS_AND_DESIGN_IN_STEP_ENTRY } from './recommended/requirements-and-design-in-step.ts';
@@ -81,6 +82,7 @@ export interface RecommendedAutomationEntry {
   /**
    * FDB-1: its runs need the project's quick model only (a small model of its AI connection; the default when it has
    * none): short work that comes often. The chat of a run names the model, and a person who goes on with it can choose another.
+   * LRN-4: the second answer of **Improve our skills** runs on the default model.
    */
   readonly model?: 'quick';
   /** SGN-4.2: listed and added only in a programme (it works with what only a programme has); left out, in every project. */
@@ -91,7 +93,10 @@ export interface RecommendedAutomationEntry {
    * no skill and no tools.
    */
   readonly task?: Readonly<{ useTriggerWorkItem: boolean }>;
-  /** LRN-1: its restrictions hold a risky setting (pull requests, work without asking), so only Owners and Admins may add it. */
+  /**
+   * Only Owners and Admins may add it and switch it on. LRN-1: its restrictions hold a risky setting (pull requests, work without asking);
+   * LRN-4: it learns from what everybody in the project said to the agents.
+   */
   readonly adminsOnly?: true;
 }
 
@@ -117,8 +122,12 @@ export const RECOMMENDED_AUTOMATIONS: readonly RecommendedAutomationEntry[] = [
   TRIAGE_FEEDBACK_ENTRY,
   DECIDE_ON_FEEDBACK_ENTRY,
   BUILD_IT_ENTRY,
+  IMPROVE_SKILLS_ENTRY,
   PROGRAMME_WEEK,
 ];
+
+/** LRN-4: platform-api knows its runs by it. */
+export { IMPROVE_SKILLS_ID };
 
 /** What is wrong with a catalogue as a whole (each entry's fields are checked against the API's schemas). Pure. */
 export function catalogueProblems(entries: readonly RecommendedAutomationEntry[]): string[] {

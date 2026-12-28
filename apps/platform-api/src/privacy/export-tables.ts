@@ -544,6 +544,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     studio_registry_views: ['id', 'org_id', 'user_id', 'name', 'query', 'created_at'],
     // differences.json (DFT-1's part, drift/differences/privacy.ts): whom the person asked which side is right, and what they decided
     drift_differences: ['org_id', 'project_id', 'number', 'state', 'asked_by', 'asked_at', 'asked_words', 'decided_by', 'decided_at', 'decide_reason'],
+    // skill-proposals.json (LRN-4's part, specs/skill-learning/privacy.ts): what the person decided about proposals for skills
+    skill_proposals: ['org_id', 'project_id', 'kind', 'name', 'state', 'reason', 'decided_by', 'decided_at'],
     // AGT-4.2: the files of the person's chats (agent-chat-files.json, and each file itself)
     spec_agent_chat_attachments: ['id', 'org_id', 'chat_id', 'user_id', 'message_id', 'name', 'content_type', 'size_bytes', 'sha256', 'status', 'width', 'height', 'created_at', 'ready_at'],
   },

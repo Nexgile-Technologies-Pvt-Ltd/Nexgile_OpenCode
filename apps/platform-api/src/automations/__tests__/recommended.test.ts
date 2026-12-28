@@ -20,6 +20,7 @@ import {
   entryNeedsKnowledgeFile,
   entryNeedsRepository,
   entryOf,
+  IMPROVE_SKILLS_ID,
   listedEntries,
   RECOMMENDED_AUTOMATIONS,
   RECOMMENDED_FIRST_RUN_SCOPES as SPEC_MODEL_FIRST_RUN_SCOPES,
@@ -76,8 +77,8 @@ describe('every entry, shipped or fixture, is one an Editor can add', () => {
     test(`${e.id}: only tools of the project agent, nothing that needs an Admin without saying so, no Allow an Editor (in a programme, who runs it) may not use, a cost limit within the default cap`, () => {
       const body = entryCreateBody(e, entryNeedsRepository(e) ? REPO : null)
       expect(unknownAgentTools(e.tools)).toEqual([])
-      // LRN-1: an entry says so when only an Owner or an Admin may add it, and has a reason to
-      expect(riskyChanges(null, { action: body.action, restrictions: body.restrictions }).length > 0).toBe(e.adminsOnly === true)
+      // LRN-1: an entry says so when only an Owner or an Admin may add it, and has a reason to: a risky setting, or LRN-4's, which learns from everybody
+      expect(riskyChanges(null, { action: body.action, restrictions: body.restrictions }).length > 0 || e.id === IMPROVE_SKILLS_ID).toBe(e.adminsOnly === true)
       if (!e.task) expect(toolsTheRoleMayNotAllow(agentAction(e), e.onlyIn === 'programme' ? 'admin' : 'editor')).toEqual([])
       expect(body.restrictions.maxCostUsdPerRun).toBeLessThanOrEqual(DEFAULT_JOB_MAX_COST_USD)
     })
@@ -312,8 +313,8 @@ describe('KB-5: Weekly decision log and Release notes each Friday', () => {
 
   test('the app ships both, in that order, and lists both: their skills (KB-4) are built-in skills every project gets', () => {
     // after SYNC-1.2's Detect code drift and SYNC-2.2's Requirements and design in step
-    expect(RECOMMENDED_AUTOMATIONS.map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'check-design-references', 'architecture-standards', 'document-new-code', 'weekly-decision-log', 'release-notes-each-friday', 'triage-feedback', 'decide-on-feedback', 'build-it', 'programme-week'])
-    expect(listedOf(SHIPPED_CATALOGUE).map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'check-design-references', 'architecture-standards', 'document-new-code', 'weekly-decision-log', 'release-notes-each-friday', 'triage-feedback', 'decide-on-feedback', 'build-it', 'programme-week'])
+    expect(RECOMMENDED_AUTOMATIONS.map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'check-design-references', 'architecture-standards', 'document-new-code', 'weekly-decision-log', 'release-notes-each-friday', 'triage-feedback', 'decide-on-feedback', 'build-it', 'improve-skills', 'programme-week'])
+    expect(listedOf(SHIPPED_CATALOGUE).map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'check-design-references', 'architecture-standards', 'document-new-code', 'weekly-decision-log', 'release-notes-each-friday', 'triage-feedback', 'decide-on-feedback', 'build-it', 'improve-skills', 'programme-week'])
     expect(KB5.map((e) => [e.skill, builtinSkillShips(e.skill!)])).toEqual([
       ['decision-log', true],
       ['release-notes', true],

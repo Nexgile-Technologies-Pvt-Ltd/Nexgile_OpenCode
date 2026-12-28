@@ -97,6 +97,8 @@ export const AUTOMATION_SKIP_REASONS = [
   'no_linked_documents',
   'no_workspace',
   'month_limit',
+  'nothing_to_learn',
+  'proposals_waiting',
 ] as const
 export type AutomationSkipReason = (typeof AUTOMATION_SKIP_REASONS)[number]
 

@@ -380,6 +380,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.automations.pauseAll` (POST /api/v1/orgs/:orgId/automations/pause) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.pauseState` (GET /api/v1/orgs/:orgId/automations-pause) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.projectRuns` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/automation-runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.reads` (GET /api/v1/orgs/:orgId/automations/:automationId/reads) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.recommended` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recommended-automations) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.rejectCall` (POST /api/v1/orgs/:orgId/automation-runs/:runId/pending-calls/:callId/reject) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.restoreNotes` (POST /api/v1/orgs/:orgId/automations/:automationId/notes/restore) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LRN-3 |
@@ -1195,6 +1196,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.signing.get` (GET /api/v1/orgs/:orgId/signing-requests/:signingId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
 | `specs.signing.sign` (POST /api/v1/orgs/:orgId/signing-requests/:signingId/sign) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
 | `specs.signing.start` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/signing-requests) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
+| `specs.skillProposals.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.skillProposals.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.skillProposals.reject` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/reject) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.skills.addBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |
 | `specs.skills.addFromLibrary` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/library) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-4 |
 | `specs.skills.builtinList` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |
@@ -2579,6 +2583,12 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | One note of an automation | automation | 500 characters | — | 400 `validation_failed` naming the field | LRN-3 |
 | Notes that one run changes | run | 20 | — | tool error `limit_reached` | LRN-3 |
 | Versions of an automation's notes that are kept | automation | 200 | — | the oldest goes | LRN-3 |
+| **Improve our skills**: how far back a run reads, and the newest places of each kind | run | 30 days and 200 places | — | the older ones are not read, and the run says how many there were | LRN-4 |
+| **Improve our skills**: what a proposal needs | proposal | 3 places of 2 people or 2 days | — | tool error `invalid_input` (`too_little`) | LRN-4 |
+| **Improve our skills**: proposals of a project | project | 3 | 20 h | tool error `limit_reached` | LRN-4 |
+| **Improve our skills**: proposals that wait for a person | project | 15 | — | the run is `skipped` / `proposals_waiting` | LRN-4 |
+| **Improve our skills**: characters that one proposal adds to a skill | proposal | 2,000 | — | tool error `limit_reached` | LRN-4 |
+| A person's reason for rejecting a proposal | proposal | 500 characters | — | 400 `validation_failed` naming the field | LRN-4 |
 | Depth of a chain of automations (work of one automation firing another) | run | 3 | — | the run is `skipped` / `loop_guard` | SAG-04 |
 | Refusals in a row (a cost limit, an action its run-as person may not take) | automation | 5 | — | the automation is paused `failing`; its creator, run-as person and the project's admins are told | SAG-04 |
 | API contracts (OpenAPI or AsyncAPI files) | spec | 10 | — | 422 `limit_reached` (`details.limit`: `contracts_per_spec`) | DSI-1 |

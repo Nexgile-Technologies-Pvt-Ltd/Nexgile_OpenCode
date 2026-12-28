@@ -117,6 +117,7 @@ import {
   DOCUMENT_FILE_LIMITS,
   WORD_TEMPLATE_LIMITS,
   RETURNED_FILE_LIMITS,
+  SKILL_LEARNING_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
   SPEC_QUALITY_LIMITS,
   CONTROL_LIMITS,
@@ -2308,6 +2309,7 @@ function standardsRows(): Limit[] {
 function automationRows(c: PlatformConfig): Limit[] {
   const a = c.automations
   const L = AUTOMATION_LIMITS
+  const LEARN = SKILL_LEARNING_LIMITS
   const invalid = '400 `validation_failed` naming the field'
   const skipped = (reason: string) => `the run is \`skipped\` / ${code(reason)}`
   return [
@@ -2341,6 +2343,12 @@ function automationRows(c: PlatformConfig): Limit[] {
     { what: "One note of an automation", key: 'automation', limit: `${num(L.noteChars)} characters`, window: '—', over: invalid, owner: 'LRN-3' },
     { what: 'Notes that one run changes', key: 'run', limit: num(L.noteChangesPerRun), window: '—', over: 'tool error `limit_reached`', owner: 'LRN-3' },
     { what: "Versions of an automation's notes that are kept", key: 'automation', limit: num(L.noteVersions), window: '—', over: 'the oldest goes', owner: 'LRN-3' },
+    { what: '**Improve our skills**: how far back a run reads, and the newest places of each kind', key: 'run', limit: `${num(LEARN.days)} days and ${num(LEARN.placesPerKind)} places`, window: '—', over: 'the older ones are not read, and the run says how many there were', owner: 'LRN-4' },
+    { what: '**Improve our skills**: what a proposal needs', key: 'proposal', limit: `${num(LEARN.minPlaces)} places of ${num(LEARN.minPeople)} people or ${num(LEARN.minDays)} days`, window: '—', over: 'tool error `invalid_input` (`too_little`)', owner: 'LRN-4' },
+    { what: '**Improve our skills**: proposals of a project', key: 'project', limit: num(LEARN.perNight), window: `${num(LEARN.nightHours)} h`, over: 'tool error `limit_reached`', owner: 'LRN-4' },
+    { what: '**Improve our skills**: proposals that wait for a person', key: 'project', limit: num(LEARN.waiting), window: '—', over: skipped('proposals_waiting'), owner: 'LRN-4' },
+    { what: '**Improve our skills**: characters that one proposal adds to a skill', key: 'proposal', limit: num(LEARN.addedChars), window: '—', over: 'tool error `limit_reached`', owner: 'LRN-4' },
+    { what: "A person's reason for rejecting a proposal", key: 'proposal', limit: `${num(LEARN.reasonChars)} characters`, window: '—', over: invalid, owner: 'LRN-4' },
     { what: 'Depth of a chain of automations (work of one automation firing another)', key: 'run', limit: `${num(L.maxChainDepth)}`, window: '—', over: skipped('loop_guard'), owner: 'SAG-04' },
     { what: 'Refusals in a row (a cost limit, an action its run-as person may not take)', key: 'automation', limit: num(L.failuresToPause), window: '—', over: 'the automation is paused `failing`; its creator, run-as person and the project\'s admins are told', owner: 'SAG-04' },
   ]

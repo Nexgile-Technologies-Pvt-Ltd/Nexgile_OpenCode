@@ -107,6 +107,8 @@ interface AutomationTurnRow {
   test: boolean | null
   /** LRN-3: the automation writes its notes from its runs. */
   keepsNotes: boolean
+  /** LRN-4: which answer of a run of **Improve our skills** it is. */
+  learning: 'nothing' | 'reading' | 'proposing' | null
 }
 
 /**
@@ -121,7 +123,7 @@ async function detailsOfTurn(db: Db, turn: AgentTurnRef): Promise<{ automation: 
     turn.orgId,
     (tx) => tx.named('mcp.agent_turn.automation')<AutomationTurnRow & { automated: boolean; areas: boolean; leftOut: string[] }>`
       select a.id as "automationId", a.name, r.id as "runId", r.status as "runStatus", r.chain_depth as "chainDepth",
-             r.effective_permissions->'agentTools' as tools, r.test, (not coalesce(r.test, false) and coalesce(n.keeps, true)) as "keepsNotes",
+             r.effective_permissions->'agentTools' as tools, r.test, (not coalesce(r.test, false) and coalesce(n.keeps, true)) as "keepsNotes", l.stage as learning,
              coalesce(c.automation_message_id = ${turn.messageId}, false) as automated, c.left_out_files as "leftOut",
              exists (select 1 from area_projects_of(c.user_id) p where p.project_id = c.project_id)
                or exists (select 1 from guest_projects(c.user_id) g where g.project_id = c.project_id) as areas
@@ -129,6 +131,7 @@ async function detailsOfTurn(db: Db, turn: AgentTurnRef): Promise<{ automation: 
       left join automation_runs r on r.org_id = c.org_id and r.id = c.automation_run_id
       left join automations a on a.org_id = c.org_id and a.id = c.automation_id
       left join automation_notes n on n.org_id = c.org_id and n.automation_id = a.id
+      left join skill_learning_runs l on l.org_id = c.org_id and l.run_id = r.id
       where c.org_id = ${tx.orgId} and c.id = ${turn.chatId}`,
     { name: 'mcp.agent_turn.automation' },
   )
@@ -146,6 +149,7 @@ async function detailsOfTurn(db: Db, turn: AgentTurnRef): Promise<{ automation: 
     tools: r.tools && typeof r.tools === 'object' ? r.tools : {},
     ...(r.test ? { test: true } : {}),
     ...(live && r.keepsNotes ? { keepsNotes: true as const } : {}),
+    ...(live && (r.learning === 'reading' || r.learning === 'proposing') ? { learning: r.learning } : {}),
   }
   return { automation, afterRun: null, areas, leftOut }
 }

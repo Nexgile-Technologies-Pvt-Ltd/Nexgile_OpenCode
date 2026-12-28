@@ -39,6 +39,7 @@ import {
   ATTACHMENT_TARGET_TYPES,
   AUTOMATION_ACTION_TYPES,
   AUTOMATION_EDIT_FIELDS,
+  SKILL_PROPOSAL_KINDS,
   AUTOMATION_FINAL_RUN_STATUSES,
   AUTOMATION_LIMITS,
   AUTOMATION_PAUSED_REASONS,
@@ -6126,6 +6127,26 @@ export const AUDIT_ACTIONS = {
     description:
       "An automation's notes changed (LRN-3): a run that ended well left some for the next one (actor `system`, `run_id`), or a person changed them, took a version back or turned them on or off (`keeps`). How many notes came and went and how many found no room, never their words.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 4, added: 1, removed: 0, run_id: '01a2273d-97a2-7000-9e62-918f72541c94' },
+  },
+  'specs.skill_proposal.made': {
+    targetType: 'skill_proposal',
+    details: z.strictObject({
+      project_id: Uuid,
+      kind: z.enum(SKILL_PROPOSAL_KINDS),
+      places: z.number().int().min(1),
+      people: z.number().int().min(0),
+      days: z.number().int().min(1),
+      automation_id: Uuid,
+      run_id: Uuid,
+    }),
+    description: 'A nightly run of **Improve our skills** proposed a change for a person to decide (LRN-4; actor `system`): its kind and how many places, people and days speak for it, never its words. No skill changed.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'change_skill', places: 8, people: 4, days: 6, automation_id: '01a2273d-97a2-7000-9e62-918f72541c92', run_id: '01a2273d-97a2-7000-9e62-918f72541c94' },
+  },
+  'specs.skill_proposal.rejected': {
+    targetType: 'skill_proposal',
+    details: z.strictObject({ project_id: Uuid, kind: z.enum(SKILL_PROPOSAL_KINDS), with_reason: z.boolean() }),
+    description: 'A person rejected a proposal of **Improve our skills** (LRN-4), and whether they gave a reason, never its words.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'change_skill', with_reason: true },
   },
   'automations.updated': {
     targetType: 'automation',

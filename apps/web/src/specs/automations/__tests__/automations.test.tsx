@@ -506,6 +506,7 @@ describe('the sentence of a failed call', () => {
   const err = (status: number, code: string, details?: unknown) => new PlatformApiError({ status, code: code as PlatformApiError['code'], message: 'x', ...(details === undefined ? {} : { details }) })
   test('the cases the editor meets, each under its field when it has one', () => {
     expect(automationProblem(err(403, 'forbidden', { reason: 'risky_setting' }))).toEqual({ key: 'specs.automations.errors.riskySetting' })
+    expect(automationProblem(err(403, 'forbidden', { reason: 'admins_only' }))).toEqual({ key: 'specs.automations.errors.adminsOnlyLearning' })
     expect(automationProblem(err(403, 'forbidden', { reason: 'not_requested' }))).toEqual({ key: 'specs.automations.errors.notRequested' })
     expect(words(automationProblem(err(409, 'conflict', { reason: 'run_as_no_access' })))).toContain('Ask a member to take it over first.')
     expect(automationProblem(err(422, 'invalid_action'))).toEqual({ key: 'specs.automations.errors.invalidAction', draftField: 'jobKind' })

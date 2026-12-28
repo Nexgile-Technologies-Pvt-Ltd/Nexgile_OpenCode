@@ -431,7 +431,7 @@ On the **Agent** page, a chat an automation started says "Started by the automat
 
 The **Recommended** automations are ready automations that come with Nexgile, for keeping specs and the project's
 knowledge up to date (AUTO-2): **Detect code drift**, **Requirements and design in step**, **Check design references**,
-**Architecture standards**, **Document new code**, **Triage feedback**, **Decide on feedback** and **Build it**, each listed once the story that ships its skill has landed (an automation whose skill is not
+**Architecture standards**, **Document new code**, **Triage feedback**, **Decide on feedback**, **Build it** and **Improve our skills**, each listed once the story that ships its skill has landed (an automation whose skill is not
 there yet is not listed), and the two knowledge automations below (KB-5). Every member of the project sees them;
 Editors and above add them. **Detect code drift** ships (SYNC-1.2): on each push to the default branch that changes a
 linked file it comments on the passages the code now contradicts ([drift-checks.md](drift-checks.md#drift-on-push)).
@@ -465,7 +465,7 @@ document it comments on the design wherever it and the requirements disagree (be
   no room for it, the automation is added all the same and its runs say the skill is missing.
 - **An entry's own switch**: Detect code drift has the kill switch `specs.code_drift`, Requirements and design in step
   `specs.design_in_step`, Check design references (SYNC-3) `specs.design_references`, Architecture standards (SYNC-5)
-  `specs.architecture_standards`, Document new code (RPO-8) `specs.new_code`, the two knowledge automations (KB-5) `specs.knowledge_automations`, and Triage feedback (FB-3) `specs.feedback_agent`. While it is off for the organisation the entry is not listed, Add
+  `specs.architecture_standards`, Document new code (RPO-8) `specs.new_code`, the two knowledge automations (KB-5) `specs.knowledge_automations`, Triage feedback (FB-3) `specs.feedback_agent`, and Improve our skills (LRN-4) `specs.skill_learning`. While it is off for the organisation the entry is not listed, Add
   answers 404, its update `not_offered`, and the runs of automations added from it are skipped as turned off.
 
 ### Requirements and design in step (SYNC-2.2)
@@ -647,6 +647,24 @@ work item that already covers it and the theme's new brief ([feedback.md](feedba
   work without asking and open pull requests, so only Owners and Admins of the project can add it: an Editor reads so on
   its card. A run may cost 1 US dollar and at most ten start in a day. Without a workspace that holds a repository of the
   project its runs are skipped.
+
+### Improve our skills (LRN-4)
+
+Each night at 02:00 (UTC) an agent reads where people corrected the agents of the project in the last 30 days, and proposes at most
+three better skills for a person to decide about ([skills.md](skills.md#better-skills) says what is read and which rules hold). No
+skill changes by a run, and no private chat is read.
+
+- **Only an Owner or an Admin** of the project adds it and turns it on, because it learns from what everybody in the project said to the
+  agents. An Editor may turn it off.
+- A run has **two answers**. The first reads, on the project's [quick model](ask-the-agent.md), and keeps what it sees several times; the second writes
+  the proposals on the project's own model, and starts only when there is something to propose. A night may cost 1 US dollar, of which the
+  reading takes 60 percent at most. When the limit is reached, what is ready is kept.
+- The server chooses what it may read when the run begins. Without anything new, or with too little for a proposal, the run is
+  **Skipped** (`nothing_to_learn`), and so it is while 15 proposals wait for somebody (`proposals_waiting`). Neither costs anything.
+- Its tools for this ([mcp.md](mcp.md#read_learning_places)) are there for its runs alone, whatever the settings of another automation say; its own
+  settings turn every tool off that writes into the project.
+- A **Test** goes the whole way and keeps no proposal.
+- Its switch is `specs.skill_learning`.
 
 ### On the Automations page (AUTO-2.2)
 

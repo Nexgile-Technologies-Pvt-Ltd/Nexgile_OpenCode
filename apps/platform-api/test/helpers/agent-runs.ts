@@ -72,6 +72,8 @@ export interface AgentRuns {
   look(runId: string): Promise<void>
   /** The answer of a person's turn ends. */
   answered(messageId: string, turn: RunnerTurn): Promise<void>
+  /** The answer that the run is at: another one than before once a look at it made the run go on (LRN-4). */
+  turnNow(runId: string): Promise<{ messageId: string; turn: RunnerTurn }>
   /** The run's next turn, once every call that waited is decided. */
   goesOn(runId: string): Promise<{ messageId: string; turn: RunnerTurn }>
   /** Lines that the jobs wrote. */
@@ -95,6 +97,7 @@ export async function agentRuns(w: OrgsWorld, orgId: string, owner: Person, flag
   const queue = createJobQueue(w.t.db)
   const log = createCapturingLogger({ env: 'test', version: 'test' })
   const org = `/api/v1/orgs/${orgId}`
+  const began = w.clock.now
   let keys = 0
   await shareAiConnection(w, owner, orgId)
 
@@ -124,7 +127,8 @@ export async function agentRuns(w: OrgsWorld, orgId: string, owner: Person, flag
   const chatEnv: AgentChatEnv = {
     ...agentChatEnvOf(w.deps),
     config,
-    now: () => Date.now(),
+    // a test that moves the world's clock to the next night moves this one with it
+    now: () => Date.now() + w.clock.now - began,
     flagEnabled: () => true,
     startTurn: (t) => turns.start(chatEnv, t),
     stopTurn: (t) => turns.stop(chatEnv, t),
@@ -225,8 +229,11 @@ export async function agentRuns(w: OrgsWorld, orgId: string, owner: Person, flag
       const job = (await jobsOf(WATCHDOG_JOB, runId)).find((j) => j.dedupeKey.includes(':decided:'))
       if (!job) throw new Error('no look after the decision')
       await runJob(WATCHDOG_JOB, job)
-      const chat = await chatOf(runId)
-      return { messageId: chat.messageId, turn: await turnOf(chat.messageId) }
+      return self.turnNow(runId)
+    },
+    async turnNow(runId) {
+      const { messageId } = await chatOf(runId)
+      return { messageId, turn: await turnOf(messageId) }
     },
     async close() {
       for (const t of turnsByMessage.values()) t.push({ kind: 'error', error: 'canceled', usage: { inputTokens: 0, outputTokens: 0, costUsd: 0, toolCalls: 0 } })

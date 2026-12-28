@@ -2130,6 +2130,16 @@ export const FLAGS = [
       'mcp/tools/index.ts (tools/list), mcp/tools/feedback-writes.ts (each call), specs/agent-chat/service.ts (applying a feedback proposal), automations/recommended.ts (the list, Add and the update), automations/service.ts (startRun: a run of an automation added from the entry) automations/actions/run.ts (the first message of a run leaves the writes out) and feedback/verdict-work.ts (what a theme is)',
   },
   {
+    key: 'specs.skill_learning',
+    description:
+      'The nightly automation Improve our skills (LRN-4): while off it is not listed nor added under Recommended, and its runs are skipped (feature_disabled), so nothing is read and nothing is proposed. The proposals that are there stay readable, and people go on deciding about them.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    enforcedIn: 'automations/recommended.ts (the list, Add and the update), automations/service.ts (startRun: feature_disabled)',
+  },
+  {
     key: 'specs.skills_library',
     description:
       "The organisation Skills Library (SAG-03): while off, publishing and installing answer 403 feature_disabled, and what desktop apps and cloud runners load is an empty list with revision `disabled`, so each removes its library skills at its next sync (6 hours at most, at once for a runner that starts). Browsing, review and deprecation keep working. To take one skill away at once, an Admin deprecates it instead. SSK-4: a spec project's Publish to organisation, its list of the library's Specs agent skills, Add from library, Update from source and Merge with mine answer 403 feature_disabled too, and the Skills tab offers no newer library version (Keep mine still works; the copies stay as they are).",

@@ -9,7 +9,9 @@ import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_PROGRA
 
 /** What a chat turn may read: every read tool but the one of a session through a program without source (DBR-10). */
 const CHAT_READS = SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_PROGRAM_ONLY_TOOLS.includes(t) && !SPECS_MCP_STUDIO_ONLY_TOOLS.includes(t))
-const CHAT_WRITES = ['add_comment', 'comment_on_document', 'report_difference', 'suggest_spec_change', 'propose_document', 'propose_structure', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_test_links', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_open_point', 'propose_terms', 'suggest_quality_targets', 'suggest_from_copy', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'read_ticket_file', 'propose_closing', 'check_platform_upgrade', 'propose_merge', 'propose_question_sets', 'propose_goal_links', 'set_workflow_state', 'file_bug', 'write_programme_week', 'note_for_next_run', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes']
+/** Tools of an automation's run (LRN-3, LRN-4): no other answer lists them. */
+const OF_RUNS: readonly string[] = ['note_for_next_run', 'read_learning_places', 'note_learning_patterns', 'propose_improvement']
+const CHAT_WRITES = ['add_comment', 'comment_on_document', 'report_difference', 'suggest_spec_change', 'propose_document', 'propose_structure', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_test_links', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_open_point', 'propose_terms', 'suggest_quality_targets', 'suggest_from_copy', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'read_ticket_file', 'propose_closing', 'check_platform_upgrade', 'propose_merge', 'propose_question_sets', 'propose_goal_links', 'set_workflow_state', 'file_bug', 'write_programme_week', 'note_for_next_run', 'note_learning_patterns', 'propose_improvement', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes']
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { newCallScope } from '../audit.ts'
 import { allowedToolsOf, allowListProblems, CLIENT_TOOL_ALLOW_LIST, clientMayCall, SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
@@ -102,6 +104,9 @@ describe('writeToolsCalled', () => {
       'write_programme_week',
       // LRN-3: what an automation's next run has to know (agent-only)
       'note_for_next_run',
+      // LRN-4: what a run of Improve our skills saw, and what it proposes (agent-only)
+      'note_learning_patterns',
+      'propose_improvement',
       // FB-3: the project agent's feedback triage (agent-only)
       'triage_feedback',
       'update_feedback_theme',
@@ -191,13 +196,13 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
     }
     // a chat turn's token with specs:write (AGT-2): the read tools, the suggestions-only writes and the proposal tools, never a status change
     const agent = await listed(SPECS_AGENT_CLIENT_ID)
-    // LRN-3: a chat that belongs to no run of an automation has no notes to keep
-    expect(agent.names.sort()).toEqual([...CHAT_READS, ...CHAT_WRITES.filter((t) => t !== 'note_for_next_run')].sort())
+    // LRN-3: a chat that belongs to no run of an automation has no notes to keep; LRN-4: nor anything to learn from
+    expect(agent.names.sort()).toEqual([...CHAT_READS, ...CHAT_WRITES].filter((t) => !OF_RUNS.includes(t)).sort())
     expect(agent.forbidden.isError).toBe(true)
     expect(agent.forbidden.structuredContent?.code).toBe('forbidden')
     // with specs:read only (specs.agent_writes off): the read tools, and add_comment answers forbidden
     const reader = await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], 'add_comment')
-    expect(reader.names.sort()).toEqual([...CHAT_READS].sort())
+    expect(reader.names.sort()).toEqual(CHAT_READS.filter((t) => !OF_RUNS.includes(t)).sort())
     expect(reader.forbidden.structuredContent?.code).toBe('forbidden')
     // GRN-7: in a Plan first turn the same token lists the same tools, and a write tool of the chat says why it is refused;
     // a tool the chat's client never has and a call without a turn stay forbidden (another client's write needs specs:write
@@ -205,10 +210,10 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
     planOnly = true
     try {
       const planner = await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], 'add_comment')
-      expect(planner.names.sort()).toEqual([...CHAT_READS].sort())
+      expect(planner.names.sort()).toEqual(CHAT_READS.filter((t) => !OF_RUNS.includes(t)).sort())
       expect(planner.forbidden.structuredContent?.code).toBe('insufficient_scope')
-      // LRN-3: without a run of an automation, note_for_next_run is refused for that
-      for (const tool of CHAT_WRITES.filter((t) => t !== 'note_for_next_run')) expect([tool, (await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], tool)).forbidden.structuredContent?.code]).toEqual([tool, 'insufficient_scope'])
+      // LRN-3, LRN-4: without a run of an automation, its tools are refused for that
+      for (const tool of CHAT_WRITES.filter((t) => !OF_RUNS.includes(t))) expect([tool, (await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], tool)).forbidden.structuredContent?.code]).toEqual([tool, 'insufficient_scope'])
       expect((await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], 'update_work_item_status')).forbidden.structuredContent?.code).toBe('forbidden')
       expect((await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], 'add_comment', false)).forbidden.structuredContent?.code).toBe('forbidden')
     } finally {
@@ -237,7 +242,7 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
     questionsOn = false
     const switchedOff = await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], 'ask_questions')
     expect(switchedOff.names).not.toContain('ask_questions')
-    expect(switchedOff.names.sort()).toEqual(CHAT_READS.filter((t) => t !== 'ask_questions').sort())
+    expect(switchedOff.names.sort()).toEqual(CHAT_READS.filter((t) => t !== 'ask_questions' && !OF_RUNS.includes(t)).sort())
     expect(switchedOff.forbidden.structuredContent?.code).toBe('forbidden')
     questionsOn = true
     // GRN-1.1: the workflow progress is the chat's own client's, with or without a turn; the save needs specs:write;

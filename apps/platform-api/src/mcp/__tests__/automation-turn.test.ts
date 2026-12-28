@@ -134,6 +134,27 @@ describe("an automation's turn", () => {
     expect([turnHidesTool(null, 'comment_on_document'), turnToolRefusal(turn(null), 'comment_on_document')]).toEqual([false, null])
   })
 
+  test('LRN-4: the tools of Improve our skills go with its runs, whatever their tools say: each answer has its own, and nothing else has any', () => {
+    const [reads, notes, proposes] = ['read_learning_places', 'note_learning_patterns', 'propose_improvement'] as const
+    const tools = { [notes]: 'deny', [proposes]: 'confirm' } as AutomationTurnRef['tools']
+    const of = (learning: 'reading' | 'proposing' | undefined) => {
+      const t = turn(automation({ tools, ...(learning ? { learning } : {}) }))
+      return [reads, notes, proposes].map((tool) => [automationToolPolicy(t, tool), turnHidesTool(t, tool), automationHoldsCall(t, tool)])
+    }
+    const [has, not] = [['allow', false, false], ['deny', true, false]]
+    expect(of('reading')).toEqual([has, has, not] as never)
+    expect(of('proposing')).toEqual([has, not, has] as never)
+    expect(of(undefined)).toEqual([not, not, not] as never)
+    const why = (over: Partial<AutomationTurnRef>, tool: string) => turnToolRefusal(turn(automation(over)), tool)
+    expect(why({ learning: 'reading' }, proposes)).toContain('The reading is not done')
+    expect(why({ learning: 'proposing' }, notes)).toContain('The reading is done')
+    for (const tool of [reads, notes, proposes]) {
+      expect(why({}, tool)).toContain('"Improve our skills"')
+      expect(why({ learning: 'reading', runStatus: 'succeeded' }, tool)).toBe('This automation run has ended; nothing more can be done from it.')
+      for (const t of [turn(null), null, { ...turn(null), afterRun: { automationId: AUTOMATION, runId: RUN } }]) expect([turnHidesTool(t, tool), turnToolRefusal(t, tool)]).toEqual([true, expect.stringContaining('"Improve our skills"')])
+    }
+  })
+
   test('a run that ended or is gone: every tool is refused with why, and listed, so the agent gets the reason rather than "unknown tool"', () => {
     const ended = turn(automation({ runStatus: 'canceled' }))
     expect(automationToolRefusal(ended, 'comment_on_document')).toBe('This automation run has ended; nothing more can be done from it.')
