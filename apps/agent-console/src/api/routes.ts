@@ -364,6 +364,251 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** The connections of the area to MCP servers, and the well-known servers that it can add. */
+  'mcp_servers.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      connections: Array<{
+        name: string
+        address: string
+        server: string | null
+        way: "none" | "key" | "header" | "program" | "person"
+        from: "file" | "page"
+        needsSecret: boolean
+        pausedAt: string | null
+        allow: {
+          tools: Array<string>
+          texts: Array<string>
+          prompts: Array<string>
+        } | null
+        passOn: Array<string>
+        test: boolean
+        change: number | null
+      }>
+      servers: Array<{
+        id: string
+        name: string
+        group: "files" | "code" | "work" | "data" | "knowledge" | "customers" | "money" | "talk" | "design"
+        address: string
+        signIn: Array<"none" | "key" | "header" | "program" | "person">
+        about: {
+          en: string
+          de: string
+        }
+        docs: string
+      }>
+      others: boolean
+      hosts: Array<string>
+      canSave: boolean
+      redirectUri: string
+      document: string
+    }
+  }
+  /** Asks an MCP server that nobody has saved what it offers and how it wants a sign-in. Without `signIn`, the Runtime finds that out by itself. A secret is used for this question alone. Nothing is saved, and nothing is called there. */
+  'mcp_servers.look': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      address: string
+      signIn: {
+        way: "none"
+      } | {
+        way: "key"
+        secret: string | null
+      } | {
+        way: "header"
+        header: string
+        secret: string | null
+      } | {
+        way: "program"
+        issuer: string | null
+        client: {
+          id: string
+          secret: string | null
+        } | null
+      } | {
+        way: "person"
+        issuer: string | null
+        client: {
+          id: string
+          secret: string | null
+        } | null
+      } | null
+    }
+    answer: {
+      way: "none" | "key" | "header" | "program" | "person"
+      service: {
+        issuer: string
+        host: string
+        program: "document" | "registration" | "by_hand" | null
+        person: "document" | "registration" | "by_hand" | null
+        scopes: Array<string>
+      } | null
+      noService: string | null
+      tokenHoldsS: number | null
+      offer: {
+        name: string | null
+        version: string | null
+        protocol: string
+        instructions: string | null
+        tools: Array<{
+          name: string
+          title: string | null
+          description: string | null
+          effect: "reads" | "changes" | "final" | "wide"
+          problem: string | null
+        }>
+        texts: Array<{
+          address: string
+          name: string
+          description: string | null
+          fields: Array<string>
+          mediaType: string | null
+          size: number | null
+          problem: string | null
+        }>
+        prompts: Array<{
+          name: string
+          title: string | null
+          description: string | null
+          values: Array<string>
+        }>
+      } | null
+      problem: {
+        code: string
+        message: string
+      } | null
+    }
+  }
+  /** Asks the server of a connection what it offers now. On a server where each person signs in, that is what the account of the caller sees. */
+  'mcp_servers.look_again': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      way: "none" | "key" | "header" | "program" | "person"
+      service: {
+        issuer: string
+        host: string
+        program: "document" | "registration" | "by_hand" | null
+        person: "document" | "registration" | "by_hand" | null
+        scopes: Array<string>
+      } | null
+      noService: string | null
+      tokenHoldsS: number | null
+      offer: {
+        name: string | null
+        version: string | null
+        protocol: string
+        instructions: string | null
+        tools: Array<{
+          name: string
+          title: string | null
+          description: string | null
+          effect: "reads" | "changes" | "final" | "wide"
+          problem: string | null
+        }>
+        texts: Array<{
+          address: string
+          name: string
+          description: string | null
+          fields: Array<string>
+          mediaType: string | null
+          size: number | null
+          problem: string | null
+        }>
+        prompts: Array<{
+          name: string
+          title: string | null
+          description: string | null
+          values: Array<string>
+        }>
+      } | null
+      problem: {
+        code: string
+        message: string
+      } | null
+    }
+  }
+  /** One tool, text or prompt of the server in the form in which a package names it, with the digest of what the server says now. For a prompt, `fixed` has the values that are always the same. */
+  'mcp_servers.for_package': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      tool: string
+    } | {
+      text: string
+    } | {
+      prompt: string
+      fixed?: Record<string, string>
+    }
+    answer: {
+      text: string | null
+      problem: string | null
+    }
+  }
+  /** Saves a connection to an MCP server, a new one or another version of one that a page has saved. It is a change of the setting `connections.<name>` with its rules: another address or another sign-in of an existing one needs a second administrator. What is not in `allow` is refused to every agent. */
+  'mcp_servers.save': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      address: string
+      signIn: {
+        way: "none"
+      } | {
+        way: "key"
+        secret: string | null
+      } | {
+        way: "header"
+        header: string
+        secret: string | null
+      } | {
+        way: "program"
+        issuer: string | null
+        client: {
+          id: string
+          secret: string | null
+        } | null
+      } | {
+        way: "person"
+        issuer: string | null
+        client: {
+          id: string
+          secret: string | null
+        } | null
+      } | null
+      passOn: Array<string>
+      allow: {
+        tools: Array<string>
+        texts: Array<string>
+        prompts: Array<string>
+      }
+      test: boolean
+      replaces: number | null
+      reason: string
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+      secret: "kept" | "missing" | "none"
+    }
+  }
   /** The business systems that agents use with the account of the person they work for, and whether you have connected yours. */
   'my_connections.list': {
     params: {
@@ -6580,6 +6825,11 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'connections.test': { method: 'POST', path: '/api/v1/areas/{area}/connections/{connection}/test', roles: ['operator', 'administrator'] },
   'connections.put_secret': { method: 'PUT', path: '/api/v1/areas/{area}/connections/{connection}/secret', roles: ['administrator'] },
   'connections.remove_secret': { method: 'DELETE', path: '/api/v1/areas/{area}/connections/{connection}/secret', roles: ['administrator'] },
+  'mcp_servers.list': { method: 'GET', path: '/api/v1/areas/{area}/mcp-servers', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'mcp_servers.look': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/look', roles: ['administrator'] },
+  'mcp_servers.look_again': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/{connection}/look', roles: ['builder', 'administrator'] },
+  'mcp_servers.for_package': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/{connection}/for-package', roles: ['builder', 'administrator'] },
+  'mcp_servers.save': { method: 'PUT', path: '/api/v1/areas/{area}/mcp-servers/{connection}', roles: ['administrator'] },
   'my_connections.list': { method: 'GET', path: '/api/v1/areas/{area}/my-connections', roles: ['*'] },
   'my_connections.connect': { method: 'POST', path: '/api/v1/areas/{area}/my-connections/{connection}/connect', roles: ['*'] },
   'my_connections.take_back': { method: 'DELETE', path: '/api/v1/areas/{area}/my-connections/{connection}', roles: ['*'] },

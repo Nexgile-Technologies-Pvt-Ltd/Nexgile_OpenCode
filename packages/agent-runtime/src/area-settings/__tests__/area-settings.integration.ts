@@ -254,6 +254,19 @@ describe('the desk', () => {
     expect(codeOf(await change(program, 'rule', 5, 1))).toBe('unchanged')
   })
 
+  test('says beforehand what would come of a change, and writes nothing', async () => {
+    const program = await start()
+    const wouldBe = (name: string, value: Json, replaces: number | null = null) => program.desk.wouldBe('finance', { name, value, replaces, by: 'ada', reason: 'why not' })
+    expect(await wouldBe('rule', 5)).toMatchObject({ kind: 'changed' })
+    expect(await wouldBe('owners', ['finance-lead'])).toMatchObject({ kind: 'waits' })
+    expect(codeOf(await wouldBe('rule', 'many'))).toBe('not_usable')
+    expect(codeOf(await wouldBe('rule', 5, 7))).toBe('behind')
+    expect(await newest('rule')).toBeNull()
+    expect(await t.store.inArea('finance', (tx) => listSettingChanges(tx, {}))).toEqual([])
+    // and it is no reason why the change itself would not go
+    expect(await change(program, 'rule', 5)).toEqual({ kind: 'changed', number: 1 })
+  })
+
   test('what somebody needs elsewhere is not taken away', async () => {
     const program = await start()
     await change(program, 'colours.wall', 'red')

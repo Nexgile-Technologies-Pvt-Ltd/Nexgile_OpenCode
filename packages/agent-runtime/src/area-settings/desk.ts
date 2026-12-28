@@ -136,6 +136,14 @@ export class SettingsDesk {
     return this.make(areaId, { ...input, backTo: null })
   }
 
+  /**
+   * What would become of this change: it is looked at as `change` does, and nothing is written. For whoever has to do something outside first that
+   * nobody can take back. `proposal` and `number` say nothing here.
+   */
+  wouldBe(areaId: string, input: SettingChange & { value: Json }): Promise<SettingAnswer> {
+    return this.make(areaId, { ...input, backTo: null }, { isTried: true })
+  }
+
   /** Goes back to the value of an older change of this name, or with 0 to what the settings file says. That is a new change: nothing goes. */
   async goBack(areaId: string, input: SettingChange & { to: number }): Promise<SettingAnswer> {
     const { to, ...change } = input
@@ -146,7 +154,7 @@ export class SettingsDesk {
     return this.make(areaId, { ...change, value: row.value, backTo: to })
   }
 
-  private async make(areaId: string, input: SettingChange & { value: Json | null; backTo: number | null }): Promise<SettingAnswer> {
+  private async make(areaId: string, input: SettingChange & { value: Json | null; backTo: number | null }, { isTried = false } = {}): Promise<SettingAnswer> {
     const checked = await this.checkAll(areaId, input.name, input.value)
     if ('refused' in checked) return checked.refused
     const { store, clock } = this.options
@@ -163,7 +171,9 @@ export class SettingsDesk {
       // a row that the Runtime has not written holds nowhere, whatever it says
       if (newest ? same(newest.value, input.value) && checkSeal(this.options.keys, areaId, newest) === 'right' : input.value === null) return refuse('unchanged', 'This value holds already.')
       const at = clock.now()
-      if (await this.needsSecond(tx, areaId, checked.named, newest, input.value)) {
+      const isForTwo = await this.needsSecond(tx, areaId, checked.named, newest, input.value)
+      if (isTried) return isForTwo ? { kind: 'waits', proposal: '' } : { kind: 'changed', number: place.next }
+      if (isForTwo) {
         const id = Bun.randomUUIDv7()
         await addSettingProposal(tx, { id, name: input.name, value: input.value, replaces: input.replaces, backTo: input.backTo, by: input.by, at, reason: input.reason })
         await addAreaEvent(tx, clock, { type: 'setting.proposed', v: 1, actor: { kind: 'person', id: input.by }, details: { proposal: id, name: input.name, value: settingDigest(input.value), replaces: input.replaces, reason: input.reason } })
@@ -172,7 +182,7 @@ export class SettingsDesk {
       await this.add(tx, areaId, checked.named, newest, { number: place.next, name: input.name, value: input.value, replaces: input.replaces, backTo: input.backTo, by: input.by, approvedBy: null, at, reason: input.reason })
       return { kind: 'changed', number: place.next }
     }, 'settings.change')
-    if (answer.kind === 'changed') await this.hear()
+    if (answer.kind === 'changed' && !isTried) await this.hear()
     return answer
   }
 

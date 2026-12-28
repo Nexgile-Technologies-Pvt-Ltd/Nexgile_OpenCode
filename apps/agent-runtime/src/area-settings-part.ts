@@ -19,7 +19,7 @@ export interface AreaSettingsInProgram {
   part: Part
 }
 
-export async function createAreaSettings({ settings, store, clock, log, serverRules }: { settings: Settings; store: Store; clock: Clock; log: Log; /** Only for tests. */ serverRules?: ServerRules }, everyMs = LOOK_EVERY_MS): Promise<AreaSettingsInProgram> {
+export async function createAreaSettings({ settings, store, clock, log, serverRules }: { settings: Settings; store: Store; clock: Clock; log: Log; /** Which addresses a page may name. */ serverRules?: ServerRules }, everyMs = LOOK_EVERY_MS): Promise<AreaSettingsInProgram> {
   const kinds = areaSettingKinds(settings, clock, serverRules)
   const byId = new Map(settings.areas.map((area) => [area.id, area]))
   const isLocked = (area: string, name: string): boolean => hasName(byId.get(area)?.locked ?? [], name)

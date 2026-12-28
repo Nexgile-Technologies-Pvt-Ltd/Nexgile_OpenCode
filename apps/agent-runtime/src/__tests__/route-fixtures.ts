@@ -267,6 +267,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'connections.remove_secret': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret` }) },
   'connections.connect': { who: ['administrator'], keys: false, status: 303, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await areaAccount(program)}/connect` }) },
   'connections.take_back_account': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await areaAccount(program, { isConnected: true })}/account` }) },
+  // an address inside, so nothing leaves: mcp-servers.integration.ts looks at made-up servers and saves them
+  'mcp_servers.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/mcp-servers') },
+  'mcp_servers.look': { who: ['administrator'], keys: false, status: 400, request: async () => ({ path: '/api/v1/areas/finance/mcp-servers/look', body: { address: 'https://10.0.0.5/mcp', signIn: null } }) },
+  'mcp_servers.look_again': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/mcp-servers/nobody-has-it/look' }) },
+  'mcp_servers.for_package': { who: ['builder', 'administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/mcp-servers/nobody-has-it/for-package', body: { tool: 'find_part' } }) },
+  'mcp_servers.save': { who: ['administrator'], keys: false, status: 400, request: async () => ({ path: '/api/v1/areas/finance/mcp-servers/inside', body: { address: 'https://10.0.0.5/mcp', signIn: { way: 'none' }, passOn: [], allow: { tools: [], texts: [], prompts: [] }, test: false, replaces: null, reason: 'We need parts' } }) },
   'my_connections.list': { who: 'any_role', keys: false, status: 200, request: async (program) => (await ownAccounts(program), { path: '/api/v1/areas/finance/my-connections' }) },
   'my_connections.connect': { who: 'any_role', keys: false, status: 303, request: async (program) => ({ path: `/api/v1/areas/finance/my-connections/${await ownAccounts(program)}/connect` }) },
   'my_connections.take_back': { who: 'any_role', keys: false, status: 204, request: async (program, roles) => ({ path: `/api/v1/areas/finance/my-connections/${await ownAccounts(program, { connectedBy: roles })}` }) },

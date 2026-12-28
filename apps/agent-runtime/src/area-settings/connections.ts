@@ -43,7 +43,7 @@ const WORDS: Record<NotOutside, string> = {
 export const serversFor = ({ offered }: McpServersSettings): WellKnownServer[] => WELL_KNOWN_SERVERS.filter(({ id }) => offered?.includes(id) ?? true)
 
 /** Why this area takes no server at this address, or null. */
-function notOffered(address: string, { offered, others, hosts }: McpServersSettings): string | null {
+export function notOffered(address: string, { offered, others, hosts }: McpServersSettings): string | null {
   const known = wellKnownAt(address)
   if (known ? (offered?.includes(known.id) ?? true) : others || hosts.includes(plainHost(new URL(address).host))) return null
   return 'is not one of the servers that the settings file lets this area add ("mcpServers")'

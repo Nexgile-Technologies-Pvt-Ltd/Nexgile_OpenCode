@@ -33,6 +33,7 @@ import type { EventStreams } from './http/event-streams.ts'
 import type { Outside } from './inbox-part.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
+import type { McpServers } from './mcp-servers.ts'
 import type { Part } from './parts.ts'
 import type { SearchInProgram } from './search-part.ts'
 import type { ReplayClock } from './recording/clock.ts'
@@ -59,6 +60,8 @@ export interface Runtime {
   readonly keptSecrets: KeptSecrets
   /** The connections of each area to its business systems. For runs, only the gateway calls them. */
   readonly connectors: Connectors
+  /** Where an administrator looks at an MCP server and saves a connection to it. */
+  readonly mcpServers: McpServers
   /** Where the owners of documents say which of them agents may decide with. */
   readonly pages: PageDesk
   /** What agents remember, for the people who look after it. */
