@@ -29,9 +29,8 @@ describe('the common list', () => {
     meddle: (apps) => apps.do('freshdesk', 'change', { person: 'eddie', ticket: fire(apps.state('freshdesk')), priority: 1 }),
     holdsVersion: false,
     answer: (state, text) => ['answer-customer', { ticket: fire(state), text }],
-    note: (state, text) => ['write-note', { ticket: fire(state), text }],
+    note: { write: (state, text) => ['write-note', { ticket: fire(state), text }], all: (state) => state.tickets.flatMap((one: any) => one.messages.filter((message: any) => !message.isPublic).map((message: any) => message.text)) },
     sentOut: (state) => state.mails.map((one: any) => one.text),
-    inside: (state) => state.tickets.flatMap((one: any) => one.messages.filter((message: any) => !message.isPublic).map((message: any) => message.text)),
     own: {
       group: 'more', fields: { cf_contract: { type: 'string' }, cf_model: { type: 'string', nullable: true }, cf_printers: { type: 'integer' }, cf_visit: { type: 'string', format: 'date', nullable: true }, cf_on_site: { type: 'boolean' } },
       values: { cf_contract: 'Gold', cf_model: 'Laser', cf_printers: 3, cf_visit: null, cf_on_site: true },

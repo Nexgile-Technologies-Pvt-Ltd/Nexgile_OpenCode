@@ -132,10 +132,10 @@ export async function connectionsWorld(name: string, options: Parameters<typeof 
       await w.t.admin`insert into spec_rule_changes (id, org_id, project_id, spec_id, criterion_id, rule_id, action, status) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${spec.id}, ${criterion}, ${ruleId}, 'change', ${status})`
     },
 
-    /** Lines of code that a rule rests on. */
-    async evidence(p: Project, documentId: string, anchor: string, e: { path: string; from: number; to: number; state: string }): Promise<void> {
+    /** Lines of code that a rule rests on; `wording`: the key of the words that they were named for. */
+    async evidence(p: Project, documentId: string, anchor: string, e: { path: string; from: number; to: number; state: string; wording?: string }): Promise<void> {
       const id = Bun.randomUUIDv7()
-      await w.t.admin`insert into requirement_sources (id, org_id, project_id, document_id, anchor, kind, source, activated_at) values (${id}, ${A}, ${p.id}, ${documentId}, ${anchor}, 'code', 'agent', now())`
+      await w.t.admin`insert into requirement_sources (id, org_id, project_id, document_id, anchor, kind, wording_key, source, activated_at) values (${id}, ${A}, ${p.id}, ${documentId}, ${anchor}, 'code', ${e.wording ?? null}, 'agent', now())`
       await w.t.admin`insert into requirement_source_code (source_id, org_id, project_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at)
         values (${id}, ${A}, ${p.id}, 'octo/shop', ${e.path}, ${e.from}, ${e.to}, ${'a'.repeat(40)}, 'x', 'checked', now())`
       if (e.state === 'changed') await w.t.admin`update requirement_source_code set state = 'changed', now_path = path, now_commit_sha = ${'b'.repeat(40)}, now_line_from = line_from, now_line_to = line_to, now_lines = 'y' where source_id = ${id}`

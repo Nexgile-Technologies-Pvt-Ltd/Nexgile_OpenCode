@@ -95,6 +95,30 @@ describe('what the systems answered', () => {
   })
 })
 
+test('the pages of the web are told apart by their address, and a browser gives one of them', () => {
+  const pkg = { ...PACKAGE, reads: { ...PACKAGE.reads, page: { connection: 'the-web' }, browser: { connection: 'the-web' } }, connections: { connections: { 'the-web': { kind: 'web' } } } } as unknown as AgentPackage
+  const read = (id: string, output: unknown, minute: number) => [
+    { at: at(minute), event: { type: 'action.asked', requestKey: `r${minute}`, agentId: null, forPerson: null, tool: { kind: 'read', id }, input: {} } as unknown as RunEvent },
+    { at: at(minute), event: { type: 'action.done', requestKey: `r${minute}`, output, documents: [] } as unknown as RunEvent },
+  ]
+  const [hamburg, bremen] = ['https://customs.example.com/hamburg', 'https://customs.example.com/bremen']
+  const made = buildCase(pkg, seen(run({ events: [
+    ...read('page', [{ title: 'Opening hours', address: hamburg, place: 'Mornings', text: 'From 7:30.', changed_at: '2026-10-01T08:00:00.000Z' }, { title: 'Opening hours', address: hamburg, place: 'Evenings', text: 'Until 16:00.' }], 1),
+    ...read('page', [{ title: 'Opening hours', address: bremen, place: '', text: 'From 8:00.' }], 2),
+    ...read('browser', { title: 'Calculator', address: 'https://customs.example.com/calculator', text: 'Write the value of the goods.', controls: [] }, 3),
+    // what is no page of the internet cannot stand in a test
+    ...read('page', [{ title: 'Inside', address: 'http://10.0.0.7/x', text: 'No.' }, { title: 'Nowhere', text: 'No.' }], 4),
+  ] })), { rolesOfStarter: [] })
+  if ('problem' in made) throw new Error(made.problem)
+  expect(made.shape.start).toHaveLength(1)
+  expect(made.data.start).toEqual([[
+    { address: hamburg, title: 'Opening hours', text: '# Mornings\nFrom 7:30.\n\n# Evenings\nUntil 16:00.', changed_at: '2026-10-01T08:00:00.000Z' },
+    { address: bremen, title: 'Opening hours', text: 'From 8:00.' },
+    { address: 'https://customs.example.com/calculator', title: 'Calculator', text: 'Write the value of the goods.' },
+  ]])
+  expect(made.data.recorded).toEqual([])
+})
+
 describe('the one for whom it worked', () => {
   test('has the roles that a policy asks for, and no others', () => {
     expect(built(seen(run()), ['role:clerk', 'role:boss']).shape.person).toEqual({ roles: ['role:clerk'] })

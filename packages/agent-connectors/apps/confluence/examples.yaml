@@ -1,0 +1,1286 @@
+# What Confluence gets and what it answers. Pages, people and numbers are made up.
+settings: { cloud: 185fdb9c-80f1-4b64-aa5e-038500696722, site: acme }
+account:
+  request: { method: GET, path: /rest/api/user/current }
+  answer: { type: known, accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, accountType: atlassian, email: "", displayName: Mia Member }
+  name: Mia Member
+  id: 712020:94cc3837-2c52-4155-aa63-73a2e911983e
+actions:
+  find-pages:
+    - input: { words: laser printers, space: [ SALES ], labels: [ prices ], changedSince: 2027-02-01T00:00:00Z }
+      request:
+        method: GET
+        path: /rest/api/content/search
+        query:
+          cql: type = page AND text ~ "laser" AND text ~ "printers" AND space = "SALES" AND label = "prices" AND lastmodified >= now("-82742m") ORDER BY lastmodified DESC
+          expand: space,version,history,metadata.labels
+          limit: "50"
+      answer:
+        results:
+          - id: "65632"
+            type: page
+            status: current
+            title: Price list 2027
+            space: { id: 65568, key: SALES, name: Sales, type: global, status: current }
+            history:
+              latest: true
+              createdBy: { type: known, accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, accountType: atlassian, email: editor@acme.test, displayName: Eddie Editor }
+              createdDate: 2027-02-18T11:00:01.000Z
+            version:
+              by: { type: known, accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, accountType: atlassian, email: editor@acme.test, displayName: Eddie Editor }
+              when: 2027-02-18T11:00:01.000Z
+              message: ""
+              number: 1
+            metadata: { labels: { results: [ { prefix: global, name: prices, id: "65664", label: prices }, { prefix: global, name: approved, id: "65696", label: approved } ], start: 0, limit: 200, size: 2 } }
+        start: 0
+        limit: 50
+        size: 1
+        _links: { base: https://acme.atlassian.net/wiki }
+      output:
+        - page: "65632"
+          title: Price list 2027
+          space: SALES
+          labels: [ prices, approved ]
+          version: "1"
+          madeAt: 2027-02-18T11:00:01.000Z
+          madeBy: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+          madeByName: Eddie Editor
+          changedAt: 2027-02-18T11:00:01.000Z
+          changedBy: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+          changedByName: Eddie Editor
+          link: https://acme.atlassian.net/wiki/spaces/SALES/pages/65632
+    - title: A question in CQL, below a page, and nothing fits
+      input: { cql: title = "Nothing" ORDER BY created, below: "65600" }
+      request: { method: GET, path: /rest/api/content/search, query: { cql: type = page AND ancestor = 65600 AND (title = "Nothing") ORDER BY created, expand: "space,version,history,metadata.labels", limit: "50" } }
+      answer: { results: [], start: 0, limit: 50, size: 0, _links: { base: https://acme.atlassian.net/wiki } }
+      output: []
+  read-page:
+    - input: { page: "65632" }
+      request: { method: GET, path: /api/v2/pages/65632, query: { body-format: atlas_doc_format, include-labels: "true" } }
+      answer:
+        id: "65632"
+        status: current
+        title: Price list 2027
+        spaceId: "65568"
+        parentId: "65600"
+        parentType: page
+        authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+        createdAt: 2027-02-18T11:00:01.000Z
+        version: { number: 1, message: "", authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, createdAt: 2027-02-18T11:00:01.000Z }
+        body:
+          atlas_doc_format:
+            representation: atlas_doc_format
+            value: '{"type":"doc","version":1,"content":[{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Printers"}]},{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableHeader","attrs":{},"content":[{"type":"paragraph","content":[{"type":"text","text":"Name"}]}]},{"type":"tableHeader","attrs":{},"content":[{"type":"paragraph","content":[{"type":"text","text":"Price"}]}]}]},{"type":"tableRow","content":[{"type":"tableCell","attrs":{},"content":[{"type":"paragraph","content":[{"type":"text","text":"Laser 300"}]}]},{"type":"tableCell","attrs":{},"content":[{"type":"paragraph","content":[{"type":"text","text":"1,200 €"}]}]}]}]},{"type":"paragraph","content":[{"type":"text","text":"Valid from "},{"type":"text","text":"1 January 2027","marks":[{"type":"strong"}]},{"type":"text","text":"."}]}]}'
+        _links: { base: https://acme.atlassian.net/wiki }
+        labels: { results: [ { id: "65664", name: prices, prefix: global }, { id: "65696", name: approved, prefix: global } ], meta: { hasMore: false, cursor: "" } }
+      output:
+        page: "65632"
+        title: Price list 2027
+        space: SALES
+        parent: "65600"
+        text: |-
+          ## Printers
+
+          | Name | Price |
+          | --- | --- |
+          | Laser 300 | 1,200 € |
+
+          Valid from **1 January 2027**.
+        labels: [ prices, approved ]
+        version: "1"
+        note: ""
+        madeAt: 2027-02-18T11:00:01.000Z
+        madeBy: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+        madeByName: Eddie Editor
+        changedAt: 2027-02-18T11:00:01.000Z
+        changedBy: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+        changedByName: Eddie Editor
+        link: https://acme.atlassian.net/wiki/spaces/SALES/pages/65632
+      then:
+        - request: { method: GET, path: /api/v2/spaces/65568 }
+          answer:
+            id: "65568"
+            key: SALES
+            name: Sales
+            type: global
+            status: current
+            authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42
+            createdAt: 2027-03-30T11:00:01.000Z
+            homepageId: "65600"
+            _links: { base: https://acme.atlassian.net/wiki }
+        - request: { method: POST, path: /api/v2/users-bulk, body: { accountIds: [ 712020:791c608e-cda1-44b4-a106-e1cfad95285f ] } }
+          answer:
+            results: [ { displayName: Eddie Editor, accountStatus: active, accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, email: editor@acme.test, accountType: atlassian } ]
+            _links: { base: https://acme.atlassian.net/wiki }
+  read-below:
+    - input: { page: "65600" }
+      request: { method: GET, path: /api/v2/pages/65600/children, query: { sort: child-position, limit: "100" } }
+      answer: { results: [ { id: "65632", status: current, title: Price list 2027, spaceId: "65568" } ], _links: { base: https://acme.atlassian.net/wiki } }
+      output: [ { page: "65632", title: Price list 2027 } ]
+    - title: Nothing stands below it
+      input: { page: "65984" }
+      request: { method: GET, path: /api/v2/pages/65984/children, query: { sort: child-position, limit: "100" } }
+      answer: { results: [], _links: { base: https://acme.atlassian.net/wiki } }
+      output: []
+  read-comments:
+    - input: { page: "65632" }
+      request: { method: GET, path: /api/v2/pages/65632/footer-comments, query: { body-format: atlas_doc_format, sort: created-date, limit: "100" } }
+      answer:
+        results:
+          - id: "65760"
+            status: current
+            title: "Re: Price list 2027"
+            pageId: "65632"
+            version: { number: 1, message: "", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2027-03-18T11:00:01.000Z }
+            body:
+              atlas_doc_format: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"Is the discount in it?"}]}]}' }
+        _links: { base: https://acme.atlassian.net/wiki }
+      output:
+        - { comment: "65760", answers: null, text: Is the discount in it?, about: null, by: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, byName: Mia Member, at: 2027-03-18T11:00:01.000Z, isResolved: false }
+        - { comment: "65792", answers: "65760", text: "No, see the page below.", about: null, by: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, byName: Eddie Editor, at: 2027-03-19T11:00:01.000Z, isResolved: false }
+        - comment: "65824"
+          answers: null
+          text: Please check this one.
+          about: 1,200 €
+          by: 712020:9b216640-63fa-4916-a026-49982b789a21
+          byName: Olivia Owner
+          at: 2027-03-21T11:00:01.000Z
+          isResolved: false
+      then:
+        - request: { method: GET, path: /api/v2/pages/65632/inline-comments, query: { body-format: atlas_doc_format, sort: created-date, limit: "100" } }
+          answer:
+            results:
+              - id: "65824"
+                status: current
+                title: "Re: Price list 2027"
+                pageId: "65632"
+                version: { number: 1, message: "", authorId: 712020:9b216640-63fa-4916-a026-49982b789a21, createdAt: 2027-03-21T11:00:01.000Z }
+                body:
+                  atlas_doc_format: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"Please check this one."}]}]}' }
+                resolutionStatus: open
+                properties: { inlineOriginalSelection: "1,200 €" }
+            _links: { base: https://acme.atlassian.net/wiki }
+        - request: { method: GET, path: /api/v2/footer-comments/65760/children, query: { body-format: atlas_doc_format, sort: created-date, limit: "100" } }
+          answer:
+            results:
+              - id: "65792"
+                status: current
+                title: "Re: Price list 2027"
+                parentCommentId: "65760"
+                version: { number: 1, message: "", authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, createdAt: 2027-03-19T11:00:01.000Z }
+                body:
+                  atlas_doc_format: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"No, see the page below."}]}]}' }
+            _links: { base: https://acme.atlassian.net/wiki }
+        - request: { method: GET, path: /api/v2/footer-comments/65792/children, query: { body-format: atlas_doc_format, sort: created-date, limit: "100" } }
+          answer: { results: [], _links: { base: https://acme.atlassian.net/wiki } }
+        - request: { method: GET, path: /api/v2/inline-comments/65824/children, query: { body-format: atlas_doc_format, sort: created-date, limit: "100" } }
+          answer: { results: [], _links: { base: https://acme.atlassian.net/wiki } }
+        - request: { method: POST, path: /api/v2/users-bulk, body: { accountIds: [ 712020:94cc3837-2c52-4155-aa63-73a2e911983e, 712020:791c608e-cda1-44b4-a106-e1cfad95285f, 712020:9b216640-63fa-4916-a026-49982b789a21 ] } }
+          answer:
+            results:
+              - { displayName: Mia Member, accountStatus: active, accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, email: "", accountType: atlassian }
+              - { displayName: Eddie Editor, accountStatus: active, accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, email: editor@acme.test, accountType: atlassian }
+              - { displayName: Olivia Owner, accountStatus: active, accountId: 712020:9b216640-63fa-4916-a026-49982b789a21, email: owner@acme.test, accountType: atlassian }
+            _links: { base: https://acme.atlassian.net/wiki }
+    - title: Nobody has said anything
+      input: { page: "65984" }
+      request: { method: GET, path: /api/v2/pages/65984/footer-comments, query: { body-format: atlas_doc_format, sort: created-date, limit: "100" } }
+      answer: { results: [], _links: { base: https://acme.atlassian.net/wiki } }
+      output: []
+      then:
+        - request: { method: GET, path: /api/v2/pages/65984/inline-comments, query: { body-format: atlas_doc_format, sort: created-date, limit: "100" } }
+          answer: { results: [], _links: { base: https://acme.atlassian.net/wiki } }
+  read-files:
+    - input: { page: "65632" }
+      request: { method: GET, path: /api/v2/pages/65632/attachments, query: { sort: -modified-date, limit: "100" } }
+      answer:
+        results:
+          - id: att65728
+            status: current
+            title: prices.csv
+            createdAt: 2027-02-18T11:00:01.000Z
+            pageId: "65632"
+            mediaType: text/csv
+            comment: ""
+            fileSize: 26
+            version: { number: 1, message: "", authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, createdAt: 2027-02-18T11:00:01.000Z }
+            _links: { download: /download/attachments/65632/prices.csv?version=1&modificationDate=1802948401000&cacheVersion=1&api=v2 }
+        _links: { base: https://acme.atlassian.net/wiki }
+      output: [ { file: att65728, name: prices.csv, type: text/csv, bytes: 26, version: 1, by: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, byName: Eddie Editor, at: 2027-02-18T11:00:01.000Z } ]
+      then:
+        - request: { method: POST, path: /api/v2/users-bulk, body: { accountIds: [ 712020:791c608e-cda1-44b4-a106-e1cfad95285f ] } }
+          answer:
+            results: [ { displayName: Eddie Editor, accountStatus: active, accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, email: editor@acme.test, accountType: atlassian } ]
+            _links: { base: https://acme.atlassian.net/wiki }
+    - title: It has none
+      input: { page: "65984" }
+      request: { method: GET, path: /api/v2/pages/65984/attachments, query: { sort: -modified-date, limit: "100" } }
+      answer: { results: [], _links: { base: https://acme.atlassian.net/wiki } }
+      output: []
+  read-file:
+    - input: { file: att65728 }
+      request: { method: GET, path: /api/v2/attachments/att65728 }
+      answer:
+        id: att65728
+        status: current
+        title: prices.csv
+        createdAt: 2027-02-18T11:00:01.000Z
+        pageId: "65632"
+        mediaType: text/csv
+        comment: ""
+        fileSize: 26
+        version: { number: 1, message: "", authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, createdAt: 2027-02-18T11:00:01.000Z }
+        _links: { download: /download/attachments/65632/prices.csv?version=1&modificationDate=1802948401000&cacheVersion=1&api=v2 }
+      output: { file: att65728, name: prices.csv, content: prices.csv }
+      kept: { prices.csv: { type: text/csv, text: "name;price\nLaser 300;1200\n" } }
+      then:
+        - request: { method: GET, path: /rest/api/content/65632/child/attachment/att65728/download }
+          status: 302
+          headers: { location: https://api.media.atlassian.com/file/1dfc9e60-0eab-48c5-a98d-5b6bbfd481c3/binary?token=NjU2MzJ8cHJpY2VzLmNzdnw }
+          takes: [ 302 ]
+        - { request: { method: GET, path: /file/1dfc9e60-0eab-48c5-a98d-5b6bbfd481c3/binary, query: { token: NjU2MzJ8cHJpY2VzLmNzdnw } }, headers: { content-type: text/csv }, answer: "name;price\nLaser 300;1200\n" }
+  find-spaces:
+    - input: { words: sales }
+      request: { method: GET, path: /api/v2/spaces, query: { status: current, sort: name, limit: "250" } }
+      answer:
+        results:
+          - { id: "65568", key: SALES, name: Sales, type: global, status: current, authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42, createdAt: 2027-03-30T11:00:01.000Z, homepageId: "65600" }
+          - { id: "65888", key: OPS, name: Operations, type: global, status: current, authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42, createdAt: 2027-03-30T11:00:01.000Z, homepageId: "65920" }
+          - { id: "66016", key: ~MIA, name: Mia Member, type: personal, status: current, authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42, createdAt: 2027-03-30T11:00:01.000Z, homepageId: "66048" }
+        _links: { base: https://acme.atlassian.net/wiki }
+      output: [ { space: SALES, name: Sales, isPersonal: false, home: "65600", link: https://acme.atlassian.net/wiki/spaces/SALES } ]
+    - title: None is called so
+      input: { words: zoo }
+      request: { method: GET, path: /api/v2/spaces, query: { status: current, sort: name, limit: "250" } }
+      answer:
+        results:
+          - { id: "65568", key: SALES, name: Sales, type: global, status: current, authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42, createdAt: 2027-03-30T11:00:01.000Z, homepageId: "65600" }
+          - { id: "65888", key: OPS, name: Operations, type: global, status: current, authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42, createdAt: 2027-03-30T11:00:01.000Z, homepageId: "65920" }
+          - { id: "66016", key: ~MIA, name: Mia Member, type: personal, status: current, authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42, createdAt: 2027-03-30T11:00:01.000Z, homepageId: "66048" }
+        _links: { base: https://acme.atlassian.net/wiki }
+      output: []
+  find-people:
+    - input: { words: mia }
+      request: { method: GET, path: /rest/api/search/user, query: { cql: user.fullname ~ "mia", limit: "100" } }
+      answer:
+        results:
+          - user: { type: known, accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, accountType: atlassian, email: "", displayName: Mia Member }
+            title: Mia Member
+            lastModified: 2027-03-30T11:00:01.000Z
+        start: 0
+        limit: 100
+        size: 1
+        _links: { base: https://acme.atlassian.net/wiki }
+        totalSize: 1
+        cqlQuery: user.fullname ~ "mia"
+      output: [ { person: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, name: Mia Member, mail: null } ]
+    - title: Nobody has this name
+      input: { words: Zoe }
+      request: { method: GET, path: /rest/api/search/user, query: { cql: user.fullname ~ "Zoe", limit: "100" } }
+      answer: { results: [], start: 0, limit: 100, size: 0, _links: { base: https://acme.atlassian.net/wiki }, totalSize: 0, cqlQuery: user.fullname ~ "Zoe" }
+      output: []
+  make-page:
+    - input:
+        {
+          space: SALES,
+          title: New printers,
+          text: "The new printers are **here**.
+
+
+            - Laser 300
+
+            - Ink 20
+
+
+            Ask [the shop](https://shop.acme.test/printers).",
+          below: "65600"
+        }
+      before:
+        - request: { method: GET, path: /api/v2/spaces, query: { keys: SALES, limit: "100" } }
+          answer:
+            results: [ { id: "65568", key: SALES, name: Sales, type: global, status: current, authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42, createdAt: 2027-03-30T11:00:01.000Z, homepageId: "65600" } ]
+            _links: { base: https://acme.atlassian.net/wiki }
+      request:
+        method: POST
+        path: /api/v2/pages
+        body:
+          spaceId: "65568"
+          status: current
+          title: New printers
+          parentId: "65600"
+          body:
+            representation: atlas_doc_format
+            value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"The new printers are "},{"type":"text","text":"here","marks":[{"type":"strong"}]},{"type":"text","text":"."}]},{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Laser 300"}]}]},{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Ink 20"}]}]}]},{"type":"paragraph","content":[{"type":"text","text":"Ask "},{"type":"text","text":"the shop","marks":[{"type":"link","attrs":{"href":"https://shop.acme.test/printers"}}]},{"type":"text","text":"."}]}]}'
+      answer:
+        id: "66144"
+        status: current
+        title: New printers
+        spaceId: "65568"
+        parentId: "65600"
+        parentType: page
+        authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e
+        createdAt: 2027-03-30T11:00:01.000Z
+        version: { number: 1, message: "", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2027-03-30T11:00:01.000Z }
+        body: { storage: { representation: storage, value: <p>The new printers are here.</p><p>Laser 300 Ink 20</p><p>Ask the shop.</p> } }
+        _links: { base: https://acme.atlassian.net/wiki }
+      output: { page: "66144", version: "1", link: https://acme.atlassian.net/wiki/pages/viewpage.action?pageId=66144 }
+      look:
+        request: { method: GET, path: /rest/api/user/current }
+        answer: { type: known, accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, accountType: atlassian, email: "", displayName: Mia Member }
+        then:
+          - request: { method: GET, path: /api/v2/spaces, query: { keys: SALES, limit: "100" } }
+            answer:
+              results: [ { id: "65568", key: SALES, name: Sales, type: global, status: current, authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42, createdAt: 2027-03-30T11:00:01.000Z, homepageId: "65600" } ]
+              _links: { base: https://acme.atlassian.net/wiki }
+          - request: { method: GET, path: /api/v2/pages, query: { body-format: atlas_doc_format, space-id: "65568", title: New printers, status: current, limit: "100" } }
+            answer:
+              results:
+                - id: "66144"
+                  status: current
+                  title: New printers
+                  spaceId: "65568"
+                  parentId: "65600"
+                  parentType: page
+                  authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e
+                  createdAt: 2027-03-30T11:00:01.000Z
+                  version: { number: 1, message: "", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2027-03-30T11:00:01.000Z }
+                  body:
+                    atlas_doc_format:
+                      representation: atlas_doc_format
+                      value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"The new printers are "},{"type":"text","text":"here","marks":[{"type":"strong"}]},{"type":"text","text":"."}]},{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Laser 300"}]}]},{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Ink 20"}]}]}]},{"type":"paragraph","content":[{"type":"text","text":"Ask "},{"type":"text","text":"the shop","marks":[{"type":"link","attrs":{"href":"https://shop.acme.test/printers"}}]},{"type":"text","text":"."}]}]}'
+              _links: { base: https://acme.atlassian.net/wiki }
+        output: { page: "66144", version: "1", link: https://acme.atlassian.net/wiki/pages/viewpage.action?pageId=66144 }
+    - title: With the least
+      input: { space: OPS, title: Holidays }
+      before:
+        - request: { method: GET, path: /api/v2/spaces, query: { keys: OPS, limit: "100" } }
+          answer:
+            results: [ { id: "65888", key: OPS, name: Operations, type: global, status: current, authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42, createdAt: 2027-03-30T11:00:01.000Z, homepageId: "65920" } ]
+            _links: { base: https://acme.atlassian.net/wiki }
+      request: { method: POST, path: /api/v2/pages, body: { spaceId: "65888", status: current, title: Holidays, body: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[]}' } } }
+      answer:
+        id: "66144"
+        status: current
+        title: Holidays
+        spaceId: "65888"
+        parentId: null
+        parentType: null
+        authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e
+        createdAt: 2027-03-30T11:00:01.000Z
+        version: { number: 1, message: "", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2027-03-30T11:00:01.000Z }
+        body: { storage: { representation: storage, value: "" } }
+        _links: { base: https://acme.atlassian.net/wiki }
+      output: { page: "66144", version: "1", link: https://acme.atlassian.net/wiki/pages/viewpage.action?pageId=66144 }
+      look:
+        request: { method: GET, path: /rest/api/user/current }
+        answer: { type: known, accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, accountType: atlassian, email: "", displayName: Mia Member }
+        then:
+          - request: { method: GET, path: /api/v2/spaces, query: { keys: OPS, limit: "100" } }
+            answer:
+              results: [ { id: "65888", key: OPS, name: Operations, type: global, status: current, authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42, createdAt: 2027-03-30T11:00:01.000Z, homepageId: "65920" } ]
+              _links: { base: https://acme.atlassian.net/wiki }
+          - request: { method: GET, path: /api/v2/pages, query: { body-format: atlas_doc_format, space-id: "65888", title: Holidays, status: current, limit: "100" } }
+            answer:
+              results:
+                - id: "66144"
+                  status: current
+                  title: Holidays
+                  spaceId: "65888"
+                  parentId: null
+                  parentType: null
+                  authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e
+                  createdAt: 2027-03-30T11:00:01.000Z
+                  version: { number: 1, message: "", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2027-03-30T11:00:01.000Z }
+                  body: { atlas_doc_format: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[]}' } }
+              _links: { base: https://acme.atlassian.net/wiki }
+        output: { page: "66144", version: "1", link: https://acme.atlassian.net/wiki/pages/viewpage.action?pageId=66144 }
+  change-page:
+    - input: { page: "65952", addText: Then **call** Adam., note: One step more }
+      before:
+        - request: { method: GET, path: /api/v2/pages/65952, query: { body-format: atlas_doc_format, include-labels: "true" } }
+          answer:
+            id: "65952"
+            status: current
+            title: How we close the month
+            spaceId: "65888"
+            parentId: "65920"
+            parentType: page
+            authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e
+            createdAt: 2026-12-30T11:00:01.000Z
+            version: { number: 2, message: With the day, authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621, createdAt: 2027-02-28T11:00:01.000Z }
+            body:
+              atlas_doc_format:
+                representation: atlas_doc_format
+                value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"Check the open invoices."}]},{"type":"paragraph","content":[{"type":"text","text":"Send the report by the third day."}]}]}'
+            _links: { base: https://acme.atlassian.net/wiki }
+            labels: { results: [], meta: { hasMore: false, cursor: "" } }
+        - request: { method: GET, path: /api/v2/spaces/65888 }
+          answer:
+            id: "65888"
+            key: OPS
+            name: Operations
+            type: global
+            status: current
+            authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42
+            createdAt: 2027-03-30T11:00:01.000Z
+            homepageId: "65920"
+            _links: { base: https://acme.atlassian.net/wiki }
+      request:
+        method: PUT
+        path: /api/v2/pages/65952
+        body:
+          id: "65952"
+          status: current
+          title: How we close the month
+          body:
+            representation: atlas_doc_format
+            value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"Check the open invoices."}]},{"type":"paragraph","content":[{"type":"text","text":"Send the report by the third day."}]},{"type":"paragraph","content":[{"type":"text","text":"Then "},{"type":"text","text":"call","marks":[{"type":"strong"}]},{"type":"text","text":" Adam."}]}]}'
+          version: { number: 3, message: "One step more [${run.attempt}]" }
+      answer:
+        id: "65952"
+        status: current
+        title: How we close the month
+        spaceId: "65888"
+        parentId: "65920"
+        parentType: page
+        authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e
+        createdAt: 2026-12-30T11:00:01.000Z
+        version: { number: 3, message: "One step more [${run.attempt}]", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2027-03-30T11:00:01.000Z }
+        body: { storage: { representation: storage, value: <p>Check the open invoices.</p><p>Send the report by the third day.</p><p>Then call Adam.</p> } }
+      output: { version: "3" }
+      look:
+        request: { method: GET, path: /api/v2/pages/65952/versions, query: { sort: -modified-date, limit: "50" } }
+        answer:
+          results:
+            - number: 3
+              message: One step more [${run.attempt}]
+              authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e
+              createdAt: 2027-03-30T11:00:01.000Z
+              page: { id: "65952", title: How we close the month, body: {} }
+            - { number: 2, message: With the day, authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621, createdAt: 2027-02-28T11:00:01.000Z, page: { id: "65952", title: How we close the month, body: {} } }
+            - { number: 1, message: "", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2026-12-30T11:00:01.000Z, page: { id: "65952", title: How we close the month, body: {} } }
+          _links: { base: https://acme.atlassian.net/wiki }
+        output: { version: "3" }
+      version: "2"
+    - title: The whole text, a new title and another place
+      input:
+        {
+          page: "65984",
+          title: Keys,
+          text: "The new printers are **here**.
+
+
+            - Laser 300
+
+            - Ink 20
+
+
+            Ask [the shop](https://shop.acme.test/printers).",
+          below: "65952"
+        }
+      before:
+        - request: { method: GET, path: /api/v2/pages/65984, query: { body-format: atlas_doc_format, include-labels: "true" } }
+          answer:
+            id: "65984"
+            status: current
+            title: Office keys
+            spaceId: "65888"
+            parentId: "65920"
+            parentType: page
+            authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621
+            createdAt: 2027-01-29T11:00:01.000Z
+            version: { number: 1, message: "", authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621, createdAt: 2027-01-29T11:00:01.000Z }
+            body:
+              atlas_doc_format: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"The front desk has them."}]}]}' }
+            _links: { base: https://acme.atlassian.net/wiki }
+            labels: { results: [], meta: { hasMore: false, cursor: "" } }
+        - request: { method: GET, path: /api/v2/spaces/65888 }
+          answer:
+            id: "65888"
+            key: OPS
+            name: Operations
+            type: global
+            status: current
+            authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42
+            createdAt: 2027-03-30T11:00:01.000Z
+            homepageId: "65920"
+            _links: { base: https://acme.atlassian.net/wiki }
+      request:
+        method: PUT
+        path: /api/v2/pages/65984
+        body:
+          id: "65984"
+          status: current
+          parentId: "65952"
+          title: Keys
+          body:
+            representation: atlas_doc_format
+            value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"The new printers are "},{"type":"text","text":"here","marks":[{"type":"strong"}]},{"type":"text","text":"."}]},{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Laser 300"}]}]},{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Ink 20"}]}]}]},{"type":"paragraph","content":[{"type":"text","text":"Ask "},{"type":"text","text":"the shop","marks":[{"type":"link","attrs":{"href":"https://shop.acme.test/printers"}}]},{"type":"text","text":"."}]}]}'
+          version: { number: 2, message: "[${run.attempt}]" }
+      answer:
+        id: "65984"
+        status: current
+        title: Keys
+        spaceId: "65888"
+        parentId: "65952"
+        parentType: page
+        authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621
+        createdAt: 2027-01-29T11:00:01.000Z
+        version: { number: 2, message: "[${run.attempt}]", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2027-03-30T11:00:01.000Z }
+        body: { storage: { representation: storage, value: <p>The new printers are here.</p><p>Laser 300 Ink 20</p><p>Ask the shop.</p> } }
+      output: { version: "2" }
+      look:
+        request: { method: GET, path: /api/v2/pages/65984/versions, query: { sort: -modified-date, limit: "50" } }
+        answer:
+          results:
+            - { number: 2, message: "[${run.attempt}]", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2027-03-30T11:00:01.000Z, page: { id: "65984", title: Keys, body: {} } }
+            - { number: 1, message: "", authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621, createdAt: 2027-01-29T11:00:01.000Z, page: { id: "65984", title: Office keys, body: {} } }
+          _links: { base: https://acme.atlassian.net/wiki }
+        output: { version: "2" }
+      version: "1"
+  delete-page:
+    - input: { page: "65984" }
+      before:
+        - request: { method: GET, path: /api/v2/pages/65984, query: { body-format: atlas_doc_format, include-labels: "true" } }
+          answer:
+            id: "65984"
+            status: current
+            title: Office keys
+            spaceId: "65888"
+            parentId: "65920"
+            parentType: page
+            authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621
+            createdAt: 2027-01-29T11:00:01.000Z
+            version: { number: 1, message: "", authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621, createdAt: 2027-01-29T11:00:01.000Z }
+            body:
+              atlas_doc_format: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"The front desk has them."}]}]}' }
+            _links: { base: https://acme.atlassian.net/wiki }
+            labels: { results: [], meta: { hasMore: false, cursor: "" } }
+        - request: { method: GET, path: /api/v2/spaces/65888 }
+          answer:
+            id: "65888"
+            key: OPS
+            name: Operations
+            type: global
+            status: current
+            authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42
+            createdAt: 2027-03-30T11:00:01.000Z
+            homepageId: "65920"
+            _links: { base: https://acme.atlassian.net/wiki }
+      request: { method: DELETE, path: /api/v2/pages/65984, query: { purge: "false" } }
+      status: 204
+      output: {}
+      look:
+        request: { method: GET, path: /api/v2/pages/65984, query: { body-format: atlas_doc_format, include-labels: "true" } }
+        answer:
+          id: "65984"
+          status: trashed
+          title: Office keys
+          spaceId: "65888"
+          parentId: "65920"
+          parentType: page
+          authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621
+          createdAt: 2027-01-29T11:00:01.000Z
+          version: { number: 1, message: "", authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621, createdAt: 2027-01-29T11:00:01.000Z }
+          body:
+            atlas_doc_format: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"The front desk has them."}]}]}' }
+          _links: { base: https://acme.atlassian.net/wiki }
+          labels: { results: [], meta: { hasMore: false, cursor: "" } }
+        then:
+          - request: { method: GET, path: /api/v2/spaces/65888 }
+            answer:
+              id: "65888"
+              key: OPS
+              name: Operations
+              type: global
+              status: current
+              authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42
+              createdAt: 2027-03-30T11:00:01.000Z
+              homepageId: "65920"
+              _links: { base: https://acme.atlassian.net/wiki }
+        output: {}
+      version: "1"
+  restore-page:
+    - input: { page: "65984" }
+      before:
+        - request: { method: GET, path: /api/v2/pages/65984, query: { body-format: atlas_doc_format, include-labels: "true" } }
+          answer:
+            id: "65984"
+            status: trashed
+            title: Office keys
+            spaceId: "65888"
+            parentId: "65920"
+            parentType: page
+            authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621
+            createdAt: 2027-01-29T11:00:01.000Z
+            version: { number: 1, message: "", authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621, createdAt: 2027-01-29T11:00:01.000Z }
+            body:
+              atlas_doc_format: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"The front desk has them."}]}]}' }
+            _links: { base: https://acme.atlassian.net/wiki }
+            labels: { results: [], meta: { hasMore: false, cursor: "" } }
+        - request: { method: GET, path: /api/v2/spaces/65888 }
+          answer:
+            id: "65888"
+            key: OPS
+            name: Operations
+            type: global
+            status: current
+            authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42
+            createdAt: 2027-03-30T11:00:01.000Z
+            homepageId: "65920"
+            _links: { base: https://acme.atlassian.net/wiki }
+      request:
+        method: PUT
+        path: /api/v2/pages/65984
+        body:
+          id: "65984"
+          status: current
+          title: Office keys
+          body: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"The front desk has them."}]}]}' }
+          version: { number: 2, message: "[${run.attempt}]" }
+      answer:
+        id: "65984"
+        status: current
+        title: Office keys
+        spaceId: "65888"
+        parentId: "65920"
+        parentType: page
+        authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621
+        createdAt: 2027-01-29T11:00:01.000Z
+        version: { number: 1, message: "", authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621, createdAt: 2027-01-29T11:00:01.000Z }
+        body: { storage: { representation: storage, value: <p>The front desk has them.</p> } }
+      output: {}
+      look:
+        request: { method: GET, path: /api/v2/pages/65984, query: { body-format: atlas_doc_format, include-labels: "true" } }
+        answer:
+          id: "65984"
+          status: current
+          title: Office keys
+          spaceId: "65888"
+          parentId: "65920"
+          parentType: page
+          authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621
+          createdAt: 2027-01-29T11:00:01.000Z
+          version: { number: 1, message: "", authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621, createdAt: 2027-01-29T11:00:01.000Z }
+          body:
+            atlas_doc_format: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"The front desk has them."}]}]}' }
+          _links: { base: https://acme.atlassian.net/wiki }
+          labels: { results: [], meta: { hasMore: false, cursor: "" } }
+        then:
+          - request: { method: GET, path: /api/v2/spaces/65888 }
+            answer:
+              id: "65888"
+              key: OPS
+              name: Operations
+              type: global
+              status: current
+              authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42
+              createdAt: 2027-03-30T11:00:01.000Z
+              homepageId: "65920"
+              _links: { base: https://acme.atlassian.net/wiki }
+        output: {}
+  add-labels:
+    - input: { page: "65984", labels: [ Office, keys ] }
+      before:
+        - request: { method: GET, path: /api/v2/pages/65984, query: { body-format: atlas_doc_format, include-labels: "true" } }
+          answer:
+            id: "65984"
+            status: current
+            title: Office keys
+            spaceId: "65888"
+            parentId: "65920"
+            parentType: page
+            authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621
+            createdAt: 2027-01-29T11:00:01.000Z
+            version: { number: 1, message: "", authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621, createdAt: 2027-01-29T11:00:01.000Z }
+            body:
+              atlas_doc_format: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"The front desk has them."}]}]}' }
+            _links: { base: https://acme.atlassian.net/wiki }
+            labels: { results: [], meta: { hasMore: false, cursor: "" } }
+        - request: { method: GET, path: /api/v2/spaces/65888 }
+          answer:
+            id: "65888"
+            key: OPS
+            name: Operations
+            type: global
+            status: current
+            authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42
+            createdAt: 2027-03-30T11:00:01.000Z
+            homepageId: "65920"
+            _links: { base: https://acme.atlassian.net/wiki }
+      request: { method: POST, path: /rest/api/content/65984/label, body: [ { prefix: global, name: office }, { prefix: global, name: keys } ] }
+      answer:
+        results: [ { prefix: global, name: office, id: "66144", label: office }, { prefix: global, name: keys, id: "66176", label: keys } ]
+        start: 0
+        limit: 200
+        size: 2
+        _links: { base: https://acme.atlassian.net/wiki }
+      output: {}
+      look:
+        request: { method: GET, path: /api/v2/pages/65984, query: { body-format: atlas_doc_format, include-labels: "true" } }
+        answer:
+          id: "65984"
+          status: current
+          title: Office keys
+          spaceId: "65888"
+          parentId: "65920"
+          parentType: page
+          authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621
+          createdAt: 2027-01-29T11:00:01.000Z
+          version: { number: 1, message: "", authorId: 712020:b19363da-a276-4c21-a3d5-9e0c20e1a621, createdAt: 2027-01-29T11:00:01.000Z }
+          body:
+            atlas_doc_format: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"The front desk has them."}]}]}' }
+          _links: { base: https://acme.atlassian.net/wiki }
+          labels: { results: [ { id: "66144", name: office, prefix: global }, { id: "66176", name: keys, prefix: global } ], meta: { hasMore: false, cursor: "" } }
+        then:
+          - request: { method: GET, path: /api/v2/spaces/65888 }
+            answer:
+              id: "65888"
+              key: OPS
+              name: Operations
+              type: global
+              status: current
+              authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42
+              createdAt: 2027-03-30T11:00:01.000Z
+              homepageId: "65920"
+              _links: { base: https://acme.atlassian.net/wiki }
+        output: {}
+  remove-label:
+    - input: { page: "65632", label: approved }
+      before:
+        - request: { method: GET, path: /api/v2/pages/65632, query: { body-format: atlas_doc_format, include-labels: "true" } }
+          answer:
+            id: "65632"
+            status: current
+            title: Price list 2027
+            spaceId: "65568"
+            parentId: "65600"
+            parentType: page
+            authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+            createdAt: 2027-02-18T11:00:01.000Z
+            version: { number: 1, message: "", authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, createdAt: 2027-02-18T11:00:01.000Z }
+            body:
+              atlas_doc_format:
+                representation: atlas_doc_format
+                value: '{"type":"doc","version":1,"content":[{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Printers"}]},{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableHeader","attrs":{},"content":[{"type":"paragraph","content":[{"type":"text","text":"Name"}]}]},{"type":"tableHeader","attrs":{},"content":[{"type":"paragraph","content":[{"type":"text","text":"Price"}]}]}]},{"type":"tableRow","content":[{"type":"tableCell","attrs":{},"content":[{"type":"paragraph","content":[{"type":"text","text":"Laser 300"}]}]},{"type":"tableCell","attrs":{},"content":[{"type":"paragraph","content":[{"type":"text","text":"1,200 €"}]}]}]}]},{"type":"paragraph","content":[{"type":"text","text":"Valid from "},{"type":"text","text":"1 January 2027","marks":[{"type":"strong"}]},{"type":"text","text":"."}]}]}'
+            _links: { base: https://acme.atlassian.net/wiki }
+            labels: { results: [ { id: "65664", name: prices, prefix: global }, { id: "65696", name: approved, prefix: global } ], meta: { hasMore: false, cursor: "" } }
+        - request: { method: GET, path: /api/v2/spaces/65568 }
+          answer:
+            id: "65568"
+            key: SALES
+            name: Sales
+            type: global
+            status: current
+            authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42
+            createdAt: 2027-03-30T11:00:01.000Z
+            homepageId: "65600"
+            _links: { base: https://acme.atlassian.net/wiki }
+      request: { method: DELETE, path: /rest/api/content/65632/label, query: { name: approved } }
+      status: 204
+      output: {}
+      look:
+        request: { method: GET, path: /api/v2/pages/65632, query: { body-format: atlas_doc_format, include-labels: "true" } }
+        answer:
+          id: "65632"
+          status: current
+          title: Price list 2027
+          spaceId: "65568"
+          parentId: "65600"
+          parentType: page
+          authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+          createdAt: 2027-02-18T11:00:01.000Z
+          version: { number: 1, message: "", authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, createdAt: 2027-02-18T11:00:01.000Z }
+          body:
+            atlas_doc_format:
+              representation: atlas_doc_format
+              value: '{"type":"doc","version":1,"content":[{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Printers"}]},{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableHeader","attrs":{},"content":[{"type":"paragraph","content":[{"type":"text","text":"Name"}]}]},{"type":"tableHeader","attrs":{},"content":[{"type":"paragraph","content":[{"type":"text","text":"Price"}]}]}]},{"type":"tableRow","content":[{"type":"tableCell","attrs":{},"content":[{"type":"paragraph","content":[{"type":"text","text":"Laser 300"}]}]},{"type":"tableCell","attrs":{},"content":[{"type":"paragraph","content":[{"type":"text","text":"1,200 €"}]}]}]}]},{"type":"paragraph","content":[{"type":"text","text":"Valid from "},{"type":"text","text":"1 January 2027","marks":[{"type":"strong"}]},{"type":"text","text":"."}]}]}'
+          _links: { base: https://acme.atlassian.net/wiki }
+          labels: { results: [ { id: "65664", name: prices, prefix: global } ], meta: { hasMore: false, cursor: "" } }
+        then:
+          - request: { method: GET, path: /api/v2/spaces/65568 }
+            answer:
+              id: "65568"
+              key: SALES
+              name: Sales
+              type: global
+              status: current
+              authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42
+              createdAt: 2027-03-30T11:00:01.000Z
+              homepageId: "65600"
+              _links: { base: https://acme.atlassian.net/wiki }
+        output: {}
+  write-comment:
+    - input: { page: "65632", text: It is **valid** from today. }
+      request:
+        method: POST
+        path: /api/v2/footer-comments
+        body:
+          pageId: "65632"
+          body:
+            representation: atlas_doc_format
+            value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"It is "},{"type":"text","text":"valid","marks":[{"type":"strong"}]},{"type":"text","text":" from today."}]}]}'
+      status: 201
+      answer:
+        id: "66144"
+        status: current
+        title: "Re: Price list 2027"
+        pageId: "65632"
+        version: { number: 1, message: "", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2027-03-30T11:00:01.000Z }
+        body: { storage: { representation: storage, value: <p>It is valid from today.</p> } }
+        _links: { base: https://acme.atlassian.net/wiki }
+      output: { comment: "66144" }
+      look:
+        request: { method: GET, path: /rest/api/user/current }
+        answer: { type: known, accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, accountType: atlassian, email: "", displayName: Mia Member }
+        then:
+          - request: { method: GET, path: /api/v2/pages/65632/footer-comments, query: { body-format: atlas_doc_format, sort: -created-date, limit: "100" } }
+            answer:
+              results:
+                - id: "66144"
+                  status: current
+                  title: "Re: Price list 2027"
+                  pageId: "65632"
+                  version: { number: 1, message: "", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2027-03-30T11:00:01.000Z }
+                  body:
+                    atlas_doc_format:
+                      representation: atlas_doc_format
+                      value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"It is "},{"type":"text","text":"valid","marks":[{"type":"strong"}]},{"type":"text","text":" from today."}]}]}'
+                - id: "65760"
+                  status: current
+                  title: "Re: Price list 2027"
+                  pageId: "65632"
+                  version: { number: 1, message: "", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2027-03-18T11:00:01.000Z }
+                  body:
+                    atlas_doc_format: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"Is the discount in it?"}]}]}' }
+              _links: { base: https://acme.atlassian.net/wiki }
+        output: { comment: "66144" }
+    - title: An answer to a comment
+      input: { page: "65632", text: "Yes, it is.", answers: "65760" }
+      request: { method: GET, path: /api/v2/footer-comments/65760 }
+      answer:
+        id: "65760"
+        status: current
+        title: "Re: Price list 2027"
+        pageId: "65632"
+        version: { number: 1, message: "", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2027-03-18T11:00:01.000Z }
+        body: {}
+        _links: { base: https://acme.atlassian.net/wiki }
+      takes: [ 404 ]
+      output: { comment: "66144" }
+      then:
+        - request:
+            method: POST
+            path: /api/v2/footer-comments
+            body:
+              parentCommentId: "65760"
+              body: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"Yes, it is."}]}]}' }
+          status: 201
+          answer:
+            id: "66144"
+            status: current
+            title: "Re: Price list 2027"
+            parentCommentId: "65760"
+            version: { number: 1, message: "", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2027-03-30T11:00:01.000Z }
+            body: { storage: { representation: storage, value: "<p>Yes, it is.</p>" } }
+            _links: { base: https://acme.atlassian.net/wiki }
+      look:
+        request: { method: GET, path: /rest/api/user/current }
+        answer: { type: known, accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, accountType: atlassian, email: "", displayName: Mia Member }
+        then:
+          - request: { method: GET, path: /api/v2/footer-comments/65760 }
+            answer:
+              id: "65760"
+              status: current
+              title: "Re: Price list 2027"
+              pageId: "65632"
+              version: { number: 1, message: "", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2027-03-18T11:00:01.000Z }
+              body: {}
+              _links: { base: https://acme.atlassian.net/wiki }
+            takes: [ 404 ]
+          - request: { method: GET, path: /api/v2/footer-comments/65760/children, query: { body-format: atlas_doc_format, sort: -created-date, limit: "100" } }
+            answer:
+              results:
+                - id: "66144"
+                  status: current
+                  title: "Re: Price list 2027"
+                  parentCommentId: "65760"
+                  version: { number: 1, message: "", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2027-03-30T11:00:01.000Z }
+                  body: { atlas_doc_format: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"Yes, it is."}]}]}' } }
+                - id: "65792"
+                  status: current
+                  title: "Re: Price list 2027"
+                  parentCommentId: "65760"
+                  version: { number: 1, message: "", authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, createdAt: 2027-03-19T11:00:01.000Z }
+                  body:
+                    atlas_doc_format: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"No, see the page below."}]}]}' }
+              _links: { base: https://acme.atlassian.net/wiki }
+        output: { comment: "66144" }
+  delete-comment:
+    - input: { comment: "65792" }
+      request: { method: GET, path: /api/v2/footer-comments/65792 }
+      answer:
+        id: "65792"
+        status: current
+        title: "Re: Price list 2027"
+        parentCommentId: "65760"
+        version: { number: 1, message: "", authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, createdAt: 2027-03-19T11:00:01.000Z }
+        body: {}
+        _links: { base: https://acme.atlassian.net/wiki }
+      takes: [ 404 ]
+      output: {}
+      then: [ { request: { method: DELETE, path: /api/v2/footer-comments/65792 }, status: 204 } ]
+      look:
+        request: { method: GET, path: /api/v2/footer-comments/65792 }
+        status: 404
+        answer: { errors: [ { status: 404, code: NOT_FOUND, title: Not Found, detail: null } ] }
+        then: [ { request: { method: GET, path: /api/v2/inline-comments/65792 }, status: 404, answer: { errors: [ { status: 404, code: NOT_FOUND, title: Not Found, detail: null } ] } } ]
+        output: {}
+  add-file:
+    - input: { page: "65632", file: plan.txt }
+      files: { plan.txt: { type: text/plain, text: "First, second.\n" } }
+      request: { method: POST, path: /rest/api/content/65632/child/attachment, headers: { x-atlassian-token: nocheck }, body: { file: { name: plan.txt, type: text/plain, text: "First, second.\n" } } }
+      answer:
+        results:
+          - id: att66144
+            type: attachment
+            status: current
+            title: plan.txt
+            version: { by: { type: known, accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, accountType: atlassian, email: "", displayName: Mia Member }, when: 2027-03-30T11:00:01.000Z, message: "", number: 1 }
+            metadata: { mediaType: text/plain, comment: "" }
+            extensions: { mediaType: text/plain, fileSize: 15, comment: "" }
+            _links: { download: /download/attachments/65632/plan.txt?version=1&modificationDate=1806404401000&api=v2 }
+        start: 0
+        limit: 25
+        size: 1
+        _links: { base: https://acme.atlassian.net/wiki }
+      output: { file: att66144 }
+      look:
+        request: { method: GET, path: /rest/api/user/current }
+        answer: { type: known, accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, accountType: atlassian, email: "", displayName: Mia Member }
+        then:
+          - request: { method: GET, path: /api/v2/pages/65632/attachments, query: { sort: -modified-date, filename: plan.txt, limit: "100" } }
+            answer:
+              results:
+                - id: att66144
+                  status: current
+                  title: plan.txt
+                  createdAt: 2027-03-30T11:00:01.000Z
+                  pageId: "65632"
+                  mediaType: text/plain
+                  comment: ""
+                  fileSize: 15
+                  version: { number: 1, message: "", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2027-03-30T11:00:01.000Z }
+                  _links: { download: /download/attachments/65632/plan.txt?version=1&modificationDate=1806404401000&cacheVersion=1&api=v2 }
+              _links: { base: https://acme.atlassian.net/wiki }
+        output: { file: att66144 }
+  replace-file:
+    - input: { page: "65632", file: att65728, content: prices.csv }
+      files: { prices.csv: { type: text/csv, text: "name;price\nLaser 300;1100\n" } }
+      request:
+        method: POST
+        path: /rest/api/content/65632/child/attachment/att65728/data
+        headers: { x-atlassian-token: nocheck }
+        body: { file: { name: prices.csv, type: text/csv, text: "name;price\nLaser 300;1100\n" } }
+      answer:
+        id: att65728
+        type: attachment
+        status: current
+        title: prices.csv
+        version: { by: { type: known, accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, accountType: atlassian, email: "", displayName: Mia Member }, when: 2027-03-30T11:00:01.000Z, message: "", number: 2 }
+        metadata: { mediaType: text/csv, comment: "" }
+        extensions: { mediaType: text/csv, fileSize: 26, comment: "" }
+        _links: { download: /download/attachments/65632/prices.csv?version=2&modificationDate=1806404401000&api=v2 }
+      output: {}
+      look:
+        request: { method: GET, path: /rest/api/user/current }
+        answer: { type: known, accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, accountType: atlassian, email: "", displayName: Mia Member }
+        then:
+          - request: { method: GET, path: /api/v2/pages/65632/attachments, query: { sort: -modified-date, limit: "100" } }
+            answer:
+              results:
+                - id: att65728
+                  status: current
+                  title: prices.csv
+                  createdAt: 2027-02-18T11:00:01.000Z
+                  pageId: "65632"
+                  mediaType: text/csv
+                  comment: ""
+                  fileSize: 26
+                  version: { number: 2, message: "", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2027-03-30T11:00:01.000Z }
+                  _links: { download: /download/attachments/65632/prices.csv?version=2&modificationDate=1806404401000&cacheVersion=1&api=v2 }
+              _links: { base: https://acme.atlassian.net/wiki }
+        output: {}
+  remove-file:
+    - input: { page: "65632", file: att65728 }
+      before:
+        - request: { method: GET, path: /api/v2/attachments/att65728 }
+          answer:
+            id: att65728
+            status: current
+            title: prices.csv
+            createdAt: 2027-02-18T11:00:01.000Z
+            pageId: "65632"
+            mediaType: text/csv
+            comment: ""
+            fileSize: 26
+            version: { number: 1, message: "", authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, createdAt: 2027-02-18T11:00:01.000Z }
+            _links: { download: /download/attachments/65632/prices.csv?version=1&modificationDate=1802948401000&cacheVersion=1&api=v2 }
+      request: { method: DELETE, path: /api/v2/attachments/att65728, query: { purge: "false" } }
+      status: 204
+      output: {}
+      look:
+        request: { method: GET, path: /api/v2/attachments/att65728 }
+        answer:
+          id: att65728
+          status: trashed
+          title: prices.csv
+          createdAt: 2027-02-18T11:00:01.000Z
+          pageId: "65632"
+          mediaType: text/csv
+          comment: ""
+          fileSize: 26
+          version: { number: 1, message: "", authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, createdAt: 2027-02-18T11:00:01.000Z }
+          _links: { download: /download/attachments/65632/prices.csv?version=1&modificationDate=1802948401000&cacheVersion=1&api=v2 }
+        output: {}
+starts:
+  page-made:
+    - input: { space: SALES }
+      ask:
+        before:
+          - { request: { method: GET, path: /rest/api/user/current }, answer: { type: known, accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, accountType: atlassian, email: "", displayName: Mia Member } }
+          - request: { method: GET, path: /api/v2/spaces, query: { keys: SALES, limit: "100" } }
+            answer:
+              results: [ { id: "65568", key: SALES, name: Sales, type: global, status: current, authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42, createdAt: 2027-03-30T09:00:00.000Z, homepageId: "65600" } ]
+              _links: { base: https://acme.atlassian.net/wiki }
+        request: { method: GET, path: /api/v2/pages, query: { status: current, sort: -created-date, space-id: "65568", limit: "100" } }
+        answer:
+          results:
+            - id: "66144"
+              status: current
+              title: Spring sale
+              spaceId: "65568"
+              parentId: "65600"
+              parentType: page
+              authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+              createdAt: 2027-03-30T10:20:00.000Z
+              version: { number: 1, message: "", authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, createdAt: 2027-03-30T10:20:00.000Z }
+              body: {}
+            - id: "65856"
+              status: current
+              title: Discounts
+              spaceId: "65568"
+              parentId: "65632"
+              parentType: page
+              authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+              createdAt: 2027-02-19T09:00:00.000Z
+              version: { number: 1, message: "", authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, createdAt: 2027-02-19T09:00:00.000Z }
+              body: {}
+            - id: "65632"
+              status: current
+              title: Price list 2027
+              spaceId: "65568"
+              parentId: "65600"
+              parentType: page
+              authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+              createdAt: 2027-02-18T09:00:00.000Z
+              version: { number: 1, message: "", authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, createdAt: 2027-02-18T09:00:00.000Z }
+              body: {}
+            - id: "65600"
+              status: current
+              title: Sales
+              spaceId: "65568"
+              parentId: null
+              parentType: null
+              authorId: 712020:9b216640-63fa-4916-a026-49982b789a21
+              createdAt: 2026-09-11T09:00:00.000Z
+              version: { number: 1, message: "", authorId: 712020:9b216640-63fa-4916-a026-49982b789a21, createdAt: 2026-09-11T09:00:00.000Z }
+              body: {}
+          _links: { base: https://acme.atlassian.net/wiki }
+        then:
+          - request: { method: GET, path: /api/v2/spaces, query: { ids: "65568", limit: "100" } }
+            answer:
+              results: [ { id: "65568", key: SALES, name: Sales, type: global, status: current, authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42, createdAt: 2027-03-30T09:00:00.000Z, homepageId: "65600" } ]
+              _links: { base: https://acme.atlassian.net/wiki }
+          - request: { method: POST, path: /api/v2/users-bulk, body: { accountIds: [ 712020:791c608e-cda1-44b4-a106-e1cfad95285f ] } }
+            answer:
+              results: [ { displayName: Eddie Editor, accountStatus: active, accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, email: editor@acme.test, accountType: atlassian } ]
+              _links: { base: https://acme.atlassian.net/wiki }
+        nothing: { results: [] }
+      output:
+        page: "66144"
+        title: Spring sale
+        space: SALES
+        version: "1"
+        by: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+        byName: Eddie Editor
+        at: 2027-03-30T10:20:00.000Z
+        link: https://acme.atlassian.net/wiki/spaces/SALES/pages/66144
+  page-changed:
+    - input: { space: SALES }
+      ask:
+        before:
+          - { request: { method: GET, path: /rest/api/user/current }, answer: { type: known, accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, accountType: atlassian, email: "", displayName: Mia Member } }
+          - request: { method: GET, path: /api/v2/spaces, query: { keys: SALES, limit: "100" } }
+            answer:
+              results: [ { id: "65568", key: SALES, name: Sales, type: global, status: current, authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42, createdAt: 2027-03-30T09:00:00.000Z, homepageId: "65600" } ]
+              _links: { base: https://acme.atlassian.net/wiki }
+        request: { method: GET, path: /api/v2/pages, query: { status: current, sort: -modified-date, space-id: "65568", limit: "100" } }
+        answer:
+          results:
+            - id: "65632"
+              status: current
+              title: Price list 2027
+              spaceId: "65568"
+              parentId: "65600"
+              parentType: page
+              authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+              createdAt: 2027-02-18T09:00:00.000Z
+              version: { number: 2, message: For April, authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, createdAt: 2027-03-30T10:20:00.000Z }
+              body: {}
+            - id: "65856"
+              status: current
+              title: Discounts
+              spaceId: "65568"
+              parentId: "65632"
+              parentType: page
+              authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+              createdAt: 2027-02-19T09:00:00.000Z
+              version: { number: 1, message: "", authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, createdAt: 2027-02-19T09:00:00.000Z }
+              body: {}
+            - id: "65600"
+              status: current
+              title: Sales
+              spaceId: "65568"
+              parentId: null
+              parentType: null
+              authorId: 712020:9b216640-63fa-4916-a026-49982b789a21
+              createdAt: 2026-09-11T09:00:00.000Z
+              version: { number: 1, message: "", authorId: 712020:9b216640-63fa-4916-a026-49982b789a21, createdAt: 2026-09-11T09:00:00.000Z }
+              body: {}
+          _links: { base: https://acme.atlassian.net/wiki }
+        then:
+          - request: { method: GET, path: /api/v2/spaces, query: { ids: "65568", limit: "100" } }
+            answer:
+              results: [ { id: "65568", key: SALES, name: Sales, type: global, status: current, authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42, createdAt: 2027-03-30T09:00:00.000Z, homepageId: "65600" } ]
+              _links: { base: https://acme.atlassian.net/wiki }
+          - request: { method: POST, path: /api/v2/users-bulk, body: { accountIds: [ 712020:791c608e-cda1-44b4-a106-e1cfad95285f ] } }
+            answer:
+              results: [ { displayName: Eddie Editor, accountStatus: active, accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, email: editor@acme.test, accountType: atlassian } ]
+              _links: { base: https://acme.atlassian.net/wiki }
+        nothing: { results: [] }
+      output:
+        page: "65632"
+        title: Price list 2027
+        space: SALES
+        version: "2"
+        note: For April
+        by: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+        byName: Eddie Editor
+        at: 2027-03-30T10:20:00.000Z
+        link: https://acme.atlassian.net/wiki/spaces/SALES/pages/65632
+  comment-written:
+    - input: { space: SALES }
+      ask:
+        before:
+          - { request: { method: GET, path: /rest/api/user/current }, answer: { type: known, accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, accountType: atlassian, email: "", displayName: Mia Member } }
+          - request: { method: GET, path: /api/v2/spaces, query: { keys: SALES, limit: "100" } }
+            answer:
+              results: [ { id: "65568", key: SALES, name: Sales, type: global, status: current, authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42, createdAt: 2027-03-30T09:00:00.000Z, homepageId: "65600" } ]
+              _links: { base: https://acme.atlassian.net/wiki }
+        request: { method: GET, path: /api/v2/footer-comments, query: { body-format: atlas_doc_format, sort: -created-date, limit: "100" } }
+        answer:
+          results:
+            - id: "66144"
+              status: current
+              title: "Re: Price list 2027"
+              pageId: "65632"
+              version: { number: 1, message: "", authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, createdAt: 2027-03-30T10:20:00.000Z }
+              body: { atlas_doc_format: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"Is it still valid?"}]}]}' } }
+            - id: "65792"
+              status: current
+              title: "Re: Price list 2027"
+              parentCommentId: "65760"
+              version: { number: 1, message: "", authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, createdAt: 2027-03-19T09:00:00.000Z }
+              body:
+                atlas_doc_format: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"No, see the page below."}]}]}' }
+            - id: "65760"
+              status: current
+              title: "Re: Price list 2027"
+              pageId: "65632"
+              version: { number: 1, message: "", authorId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, createdAt: 2027-03-18T09:00:00.000Z }
+              body:
+                atlas_doc_format: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"Is the discount in it?"}]}]}' }
+          _links: { base: https://acme.atlassian.net/wiki }
+        then:
+          - request: { method: GET, path: /api/v2/pages/65632 }
+            answer:
+              id: "65632"
+              status: current
+              title: Price list 2027
+              spaceId: "65568"
+              parentId: "65600"
+              parentType: page
+              authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+              createdAt: 2027-02-18T09:00:00.000Z
+              version: { number: 1, message: "", authorId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, createdAt: 2027-02-18T09:00:00.000Z }
+              body: {}
+              _links: { base: https://acme.atlassian.net/wiki }
+            takes: [ 404 ]
+          - request: { method: GET, path: /api/v2/inline-comments, query: { body-format: atlas_doc_format, sort: -created-date, limit: "100" } }
+            answer:
+              results:
+                - id: "65824"
+                  status: current
+                  title: "Re: Price list 2027"
+                  pageId: "65632"
+                  version: { number: 1, message: "", authorId: 712020:9b216640-63fa-4916-a026-49982b789a21, createdAt: 2027-03-21T09:00:00.000Z }
+                  body:
+                    atlas_doc_format: { representation: atlas_doc_format, value: '{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"Please check this one."}]}]}' }
+                  resolutionStatus: open
+                  properties: { inlineOriginalSelection: "1,200 €" }
+              _links: { base: https://acme.atlassian.net/wiki }
+          - request: { method: GET, path: /api/v2/spaces, query: { ids: "65568", limit: "100" } }
+            answer:
+              results: [ { id: "65568", key: SALES, name: Sales, type: global, status: current, authorId: 712020:84b8c89f-5779-4570-a52c-87807103bd42, createdAt: 2027-03-30T09:00:00.000Z, homepageId: "65600" } ]
+              _links: { base: https://acme.atlassian.net/wiki }
+          - request: { method: POST, path: /api/v2/users-bulk, body: { accountIds: [ 712020:791c608e-cda1-44b4-a106-e1cfad95285f ] } }
+            answer:
+              results: [ { displayName: Eddie Editor, accountStatus: active, accountId: 712020:791c608e-cda1-44b4-a106-e1cfad95285f, email: editor@acme.test, accountType: atlassian } ]
+              _links: { base: https://acme.atlassian.net/wiki }
+        nothing: { results: [] }
+      output:
+        page: "65632"
+        title: Price list 2027
+        space: SALES
+        comment: "66144"
+        answers: null
+        text: Is it still valid?
+        about: null
+        by: 712020:791c608e-cda1-44b4-a106-e1cfad95285f
+        byName: Eddie Editor
+        at: 2027-03-30T10:20:00.000Z
+        link: https://acme.atlassian.net/wiki/spaces/SALES/pages/65632?focusedCommentId=66144
+tasks:
+  - { language: en, text: search the wiki, finds: find-pages }
+  - { language: de, text: im Wiki suchen, finds: find-pages }
+  - { language: en, text: find pages with a label, finds: find-pages }
+  - { language: en, text: read a page of the handbook, finds: read-page }
+  - { language: de, text: Seite im Intranet lesen, finds: read-page }
+  - { language: en, text: which pages are below this one, finds: read-below }
+  - { language: en, text: publish the minutes in the wiki, finds: make-page }
+  - { language: de, text: neue Seite im Wiki anlegen, finds: make-page }
+  - { language: en, text: add a line to a page, finds: change-page }
+  - { language: de, text: Dokumentation aktualisieren, finds: change-page }
+  - { language: en, text: delete a page, finds: delete-page }
+  - { language: de, text: gelöschte Seite zurückholen, finds: restore-page }
+  - { language: en, text: tag a page, finds: add-labels }
+  - { language: de, text: Label entfernen, finds: remove-label }
+  - { language: en, text: comment on a page, finds: write-comment }
+  - { language: de, text: auf einen Kommentar antworten, finds: write-comment }
+  - { language: en, text: what do people say about the page, finds: read-comments }
+  - { language: en, text: put a report on a page, finds: add-file }
+  - { language: de, text: neue Version einer Datei, finds: replace-file }
+  - { language: en, text: download an attachment, finds: read-file }
+  - { language: en, text: which spaces are there, finds: find-spaces }
+  - { language: de, text: Kollegen suchen, finds: find-people }

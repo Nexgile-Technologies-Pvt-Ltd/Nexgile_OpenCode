@@ -145,6 +145,9 @@ describe('the help desk', () => {
     const book = (name: string, amount: string, reason: string) => ({ toolCalls: [{ name, arguments: { invoiceId: 'inv-1001', amount, reason } }] })
     expect(talk([], 'inv-1001 came broken, please pay it back', read(PAID))).toEqual(book('book-refund', '480.00', 'broken'))
     expect(talk([], 'Bitte erstatte 600 Euro f\u00fcr inv-1001', read({ ...PAID, total: '900.00' }))).toEqual(book('book-large-refund', '600.00', 'other'))
+    // why the person wanted something else before does not count when they say it anew
+    expect(talk(['inv-1003 came broken, please pay it back', 'I cannot refund it here.'], 'Bitte erstatte inv-1001, sie kam zu sp\u00e4t', read(PAID))).toEqual(book('book-refund', '480.00', 'late'))
+    expect(talk(['The chairs came broken', 'Which invoice is it about?'], 'Please pay inv-1001 back', read(PAID))).toEqual(book('book-refund', '480.00', 'broken'))
     expect(talk([], 'Refund inv-1001', read(PAID), data({ id: 'ref-1' }))).toEqual({ content: 'The refund of 480.00 EUR for inv-1001 is booked.' })
     expect(talk([], 'Refund inv-1001', read(PAID), 'Refused (approval_refused): It was agreed.\nNothing happened.')).toEqual({ content: 'Nothing was booked, because nobody agreed to it.' })
     for (const why of [{ status: 'open' }, { refunded: '20.00' }]) expect(talk([], 'Refund inv-1001', read({ ...PAID, ...why }))).toEqual({ content: expect.stringContaining('I cannot refund it here.') })

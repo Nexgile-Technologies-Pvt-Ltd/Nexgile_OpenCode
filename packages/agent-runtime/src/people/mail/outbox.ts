@@ -7,7 +7,7 @@
  */
 import type { ApprovalRequest } from '../../contracts/index.ts'
 import {
-  addTrouble, delayNotices, endNotices, getApproval, getArea, getBaseOfMessage, getMeasurementOfMessage, getPersonInArea, getQuestion, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listInChat, listSourceLooks, takeNotices,
+  addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listInChat, listSourceLooks, takeNotices,
   type ApprovalRow, type AreaRow, type AreaTx, type Kept, type NoticeKind, type NoticeAbout, type NoticeRow, type PersonInArea, type QuestionRow,
 } from '../../store/index.ts'
 import { needOf } from '../../knowledge/holds.ts'
@@ -95,8 +95,8 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
       if (still === null) continue
       needed.push(notice)
       // the last word about a thing: a reminder says all that the first notice says
-      const link = still.baseId !== undefined ? baseLink(options.address, areaId, still.baseId) + (still.measurement === undefined ? '' : `/test/${still.measurement}`) : (LINKS[notice.about] ?? inboxLink)(options.address, areaId, notice.aboutId)
-      const { baseId: _, measurement: _which, ...line } = still
+      const link = still.baseId !== undefined ? baseLink(options.address, areaId, still.baseId) + (still.below ?? '') : (LINKS[notice.about] ?? inboxLink)(options.address, areaId, notice.aboutId)
+      const { baseId: _, below: _page, ...line } = still
       lines.set(notice.aboutId, { about: notice.about, kind: notice.kind, ...line, link })
     }
     const ids = needed.map(n => n.id)
@@ -185,7 +185,7 @@ async function asRead(tx: AreaTx, notice: NoticeRow): Promise<NoticeRow> {
 }
 
 /** Until when the person can do something about it, or null when there is nothing left for them. */
-async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<(Pick<LineOf, 'until' | 'entries' | 'look' | 'pages' | 'request' | 'base'> & { baseId?: string; measurement?: number }) | null> {
+async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<(Pick<LineOf, 'until' | 'entries' | 'look' | 'pages' | 'request' | 'base'> & { baseId?: string; /** Of the page of the base. */ below?: string }) | null> {
   if (!person.active) return null
   // it has happened, and whoever was told once goes to it, whatever has become of the run
   if (notice.about === 'harm') return person.roles.length > 0 ? { until: null } : null
@@ -207,7 +207,10 @@ async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, n
     const base = await getBaseOfMessage(tx, notice.aboutId)
     if (base) return base.told && namesOf(person).includes(base.owner) ? { until: null, base: base.told, baseId: base.id } : null
     const worse = await getMeasurementOfMessage(tx, notice.aboutId)
-    return worse && worse.measurement.lost > worse.measurement.won && namesOf(person).includes(worse.base.owner) ? { until: null, base: 'worse', baseId: worse.base.id, measurement: worse.measurement.number } : null
+    if (worse) return worse.measurement.lost > worse.measurement.won && namesOf(person).includes(worse.base.owner) ? { until: null, base: 'worse', baseId: worse.base.id, below: `/test/${worse.measurement.number}` } : null
+    const source = await getSourceOfMessage(tx, notice.aboutId)
+    const owner = source && (await getBase(tx, source.base))?.owner
+    return owner && source.pausedAt === null && namesOf(person).includes(owner) ? { until: null, base: 'away', baseId: source.base, below: '/sources' } : null
   }
   if (notice.about === 'stop') {
     const stop = await getStop(tx, notice.aboutId)

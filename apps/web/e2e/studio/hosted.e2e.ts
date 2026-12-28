@@ -186,7 +186,7 @@ const NOW = Date.now()
 const at = (minutes: number) => new Date(NOW + minutes * 60_000).toISOString()
 const READY: StudioTrial = {
   id: '019b6000-0000-7000-8000-000000000001', state: 'ready', steps: (['space', 'database', 'answers', 'connected'] as const).map((step) => ({ step, doneAt: at(-1) })), askedBy: { id: '019b6000-0000-7000-8000-000000000002', name: 'Olivia Owner' },
-  createdAt: at(-2), readyAt: at(-1), place: 'Europe (Frankfurt)', endsAt: at(14 * 24 * 60), limitUsd: '20', spentUsd: '4.1', version: '1.14.0', runtimeId: '019b6000-0000-7000-8000-000000000003', problem: null, ended: null, deleted: null,
+  createdAt: at(-2), readyAt: at(-1), place: 'Europe (Frankfurt)', endsAt: at(14 * 24 * 60), limitUsd: '20', spentUsd: '4.1', version: '1.14.0', problem: null, ended: null, deleted: null,
 }
 const lookOf = (trial: StudioTrial | null, over: Partial<StudioTrialLook> = {}): StudioTrialLook => ({ trial, offer: { place: 'Europe (Frankfurt)', days: 14, limitUsd: '20', idleMinutes: 30, left: 2 }, may: { use: true, end: trial !== null && trial.state !== 'ended', operate: false }, ...over })
 
@@ -222,7 +222,7 @@ test('asleep and awake again, the problems of the place, the limit, and the last
   await expect(page.locator('[data-trial-fact="ends"]')).toContainText(en('studio.trial.endsSoon'))
   await expectNoSeriousViolations(page)
 
-  const over: StudioTrial = { ...READY, state: 'ended', runtimeId: null, ended: { why: 'over', by: null }, deleted: { at: at(0), parts: STUDIO_TRIAL_PARTS.map((part) => ({ part, goneAt: at(0) })) } }
+  const over: StudioTrial = { ...READY, state: 'ended', ended: { why: 'over', by: null }, deleted: { at: at(0), parts: STUDIO_TRIAL_PARTS.map((part) => ({ part, goneAt: at(0) })) } }
   now = lookOf(over, { offer: { ...lookOf(null).offer, left: 0 } })
   await comeBack(page)
   await expect(page.locator('[data-trial-offer="0"]')).toContainText('has had its 3 trials')

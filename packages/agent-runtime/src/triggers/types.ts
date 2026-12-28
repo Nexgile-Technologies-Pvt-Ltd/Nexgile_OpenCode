@@ -70,6 +70,8 @@ export interface StartForm {
   input: ObjectData
   /** What the workflow cannot do unless it is started in the name of a person. Null: it works as the agents themselves. */
   needsPerson: PersonNeed | null
+  /** Inputs that the tests of the package have for it, each with what the test is about. */
+  examples: Array<{ id: string; title: string; input: Record<string, unknown> }>
 }
 
 export type StartResult =

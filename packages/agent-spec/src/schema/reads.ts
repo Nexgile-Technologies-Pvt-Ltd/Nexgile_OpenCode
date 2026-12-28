@@ -30,6 +30,8 @@ export const ReadSchema = z
       for (const { path, message } of questionShapeProblems(value)) ctx.addIssue({ code: 'custom', message, path })
     }
     if ('facts' in value.call && value.output.type !== 'array') ctx.addIssue({ code: 'custom', message: 'A read of facts gives a list: the facts, one after the other.', path: ['output', 'type'] })
+    if ('page' in value.call && value.output.type !== 'array') ctx.addIssue({ code: 'custom', message: 'A page gives a list: its parts, one after the other.', path: ['output', 'type'] })
+    if ('browse' in value.call && value.output.type !== 'object') ctx.addIssue({ code: 'custom', message: 'A browser gives one page: an object with "title", "address", "text" and "controls".', path: ['output', 'type'] })
     if (value.use === undefined) return
     if (!('search' in value.call)) ctx.addIssue({ code: 'custom', message: 'Only a read of documents ("search") says what its documents are for.', path: ['use'] })
     else if (value.use === 'decide' && (value.output.type !== 'array' || (value.output.minItems ?? 0) > 0)) ctx.addIssue({ code: 'custom', message: 'A read for a decision gives a list that can be empty: nobody may have approved what was found.', path: ['output'] })
@@ -46,5 +48,6 @@ export const mayFindNothing = ({ call, output }: Pick<Read, 'call' | 'output'>):
 /**
  * What the documents of a read are for, or null when it reads no documents. A fact out of a document explains, like the document itself, and so
  * does a text of an MCP server: nobody has approved it.
+ * A page of the web explains, too.
  */
-export const useOf = (read: Pick<Read, 'call' | 'use'>): DocumentUse | null => ('search' in read.call ? (read.use ?? 'explain') : 'facts' in read.call || 'resource' in read.call ? 'explain' : null)
+export const useOf = (read: Pick<Read, 'call' | 'use'>): DocumentUse | null => ('search' in read.call ? (read.use ?? 'explain') : 'facts' in read.call || 'resource' in read.call || 'page' in read.call || 'browse' in read.call ? 'explain' : null)

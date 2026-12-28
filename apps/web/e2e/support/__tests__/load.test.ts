@@ -8,7 +8,7 @@ import { EventEmitter } from 'node:events'
 import type { Page } from '@playwright/test'
 import { CUT_IMPORT, gotoReady, holdRescue, loadUntilShown, NETWORK_CHANGED, NOT_STARTED, rescueCutLoads } from '../load.ts'
 
-const failed = (url: string, errorText: string) => ({ url: () => url, failure: () => ({ errorText }) })
+const failed = (url: string, errorText: string, type = 'script') => ({ url: () => url, failure: () => ({ errorText }), resourceType: () => type })
 
 /** A page whose n-th load (from 0) runs `loads[n]`, which may emit failed requests or throw. */
 function standIn(loads: Array<(page: EventEmitter) => void>) {
@@ -124,6 +124,24 @@ describe('gotoReady', () => {
       const error = await gotoReady(page, '/x', async () => { throw new Error('a real failure') }, { log }).catch((e: Error) => e)
       expect((error as Error).message).toBe('a real failure')
       expect(visited).toEqual(['/x'])
+    }
+  })
+
+  it('loads again a page that shows although one of its modules was cut, twice at most; a cut answer of the API alone is no reason', async () => {
+    const cutModule = (p: EventEmitter) => { p.emit('requestfailed', failed('http://localhost:5180/assets/AccountLayout-BDlM2LzR.js', NETWORK_CHANGED)) }
+    const goneModule = (p: EventEmitter) => { p.emit('requestfailed', failed('http://localhost:5180/assets/ProfileTab-B-NALWWW.js', 'net::ERR_SOCKET_NOT_CONNECTED')) }
+    const cutAnswer = (p: EventEmitter) => { p.emit('requestfailed', failed('http://localhost:5180/api/v1/me', NETWORK_CHANGED, 'fetch')) }
+    for (const [loads, visits] of [[[cutModule], 2], [[cutModule, cutModule, cutModule, cutModule], 3], [[cutAnswer], 1], [[goneModule], 2]] as const) {
+      const { page, emitter, visited } = standIn([...loads])
+      const allowed: RegExp[] = []
+      const stop = rescueCutLoads(page, { guard: { allow: (pattern: RegExp) => { allowed.push(pattern) } }, log })
+      await gotoReady(page, '/account', async () => {}, { log })
+      expect(visited).toHaveLength(visits)
+      // the import that threw meanwhile is the network's, not the app's
+      expect(allowed).toHaveLength(visits - 1)
+      expect(allowed.every((one) => one === CUT_IMPORT)).toBe(true)
+      stop()
+      expect(emitter.listenerCount('requestfailed')).toBe(0)
     }
   })
 
@@ -309,6 +327,20 @@ describe('rescueCutLoads', () => {
     }
   })
 
+  it('loads a started page of a built app again: there the error boundary tells the console only', async () => {
+    const consoleSays = (type: string, text: string) => ({ type: () => type, text: () => text })
+    const cut = 'TypeError: Failed to fetch dynamically imported module: http://localhost:5180/assets/AppRoot-CAHSpaED.js'
+    for (const [message, reloads] of [[consoleSays('error', cut), 1], [consoleSays('warning', cut), 0], [consoleSays('error', 'TypeError: x is undefined'), 0]] as const) {
+      const { page: p, emitter, seen } = page({ started: true })
+      const stop = rescueCutLoads(p, fast)
+      emitter.emit('requestfailed', request('http://localhost:5180/assets/AppRoot-CAHSpaED.js'))
+      emitter.emit('console', message)
+      await settle()
+      expect(seen.reloads).toBe(reloads)
+      stop()
+    }
+  })
+
   it('leaves a page whose app started, and every other failure: an API call, another error, an iframe, a worker', async () => {
     const started = page({ started: true })
     const stopStarted = rescueCutLoads(started.page, fast)
@@ -332,7 +364,8 @@ describe('rescueCutLoads', () => {
 
   it('leaves the page to gotoReady and loadUntilShown while they load it, and forgets cuts of a document the page left', async () => {
     const { page: p, emitter, seen } = page()
-    const stop = rescueCutLoads(p, fast)
+    const g = guard()
+    const stop = rescueCutLoads(p, { ...fast, guard: g })
     const release = holdRescue(p)
     emitter.emit('requestfailed', request('http://localhost:5180/main.tsx'))
     await settle()
@@ -346,6 +379,14 @@ describe('rescueCutLoads', () => {
     emitter.emit('framenavigated', MAIN)
     await settle()
     expect(seen).toMatchObject({ looks: 0, reloads: 0 })
+    expect(g.allowed).toEqual([])
+    // the same, and the import had thrown: that error is still in the console, and is the network's
+    emitter.emit('requestfailed', request('http://localhost:5180/assets/AccountLayout-BDlM2LzR.js'))
+    emitter.emit('pageerror', new TypeError('Failed to fetch dynamically imported module: http://localhost:5180/assets/AccountLayout-BDlM2LzR.js'))
+    emitter.emit('framenavigated', MAIN)
+    await settle()
+    expect(seen).toMatchObject({ looks: 0, reloads: 0 })
+    expect(g.allowed).toEqual([CUT_IMPORT])
 
     // held while the rescue looks: it does not reload
     emitter.emit('requestfailed', request('http://localhost:5180/main.tsx'))
@@ -398,7 +439,7 @@ describe('rescueCutLoads', () => {
     stopOther()
     await settle()
     expect(other.seen).toMatchObject({ looks: 0, reloads: 0 })
-    for (const event of ['requestfailed', 'pageerror', 'framenavigated']) expect(other.emitter.listenerCount(event)).toBe(0)
+    for (const event of ['requestfailed', 'pageerror', 'console', 'framenavigated']) expect(other.emitter.listenerCount(event)).toBe(0)
     stop()
   })
 

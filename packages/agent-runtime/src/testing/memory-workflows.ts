@@ -47,6 +47,7 @@ export interface MemoryWorkflowsOptions {
 export const letsAllThrough: ContentChecks = {
   check: async ({ value }) => ({ verdict: 'pass', value: value as never, found: [], marks: [], raisesApproval: false, gaps: [] }),
   reveal: async ({ value }) => ({ value: value as never, revealed: [], unknown: [] }),
+  knownIn: () => Promise.resolve([]),
 }
 
 /**

@@ -129,6 +129,7 @@ RUN bun /app/scripts/licenses/collect.ts --entry apps/agent-runtime --check --ou
 
 FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4
 # Debian's security and point-release updates, as in Dockerfile.api.
+# DAT-3: libgssapi-krb5-2 is the library with which a connection to SQL Server signs in as a Windows account (docs/agents/databases.md)
 # FIL-3: `--build-arg OFFICE=libreoffice` adds LibreOffice, without its screen, for the service that opens files of old Office programs
 # ("office serve", docs/agents/files.md). That image is called `agent-office` and differs from `agent-runtime` in this alone: a file that is
 # made to take LibreOffice over finds neither the database nor a secret beside it (docs/adr/0024-old-office-files.md)
@@ -144,6 +145,7 @@ RUN set -eu; \
     esac; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libgssapi-krb5-2; \
     if [ -n "$office" ]; then DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $office $fonts; fi; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
 # `nexgile-agent-runtime check` is the same in the container and in a pod. Bun reads no settings of its own from the folder that it is

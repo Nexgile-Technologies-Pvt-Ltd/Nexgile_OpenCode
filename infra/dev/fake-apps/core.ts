@@ -18,7 +18,7 @@ import { isRecord } from '../fake-business/core.ts'
 export { basicOf, bearerOf, isRecord, jsonOf, WRONG_SHAPES, wrongShape, type WrongShape } from '../fake-business/core.ts'
 import type { WrongShape } from '../fake-business/core.ts'
 
-export const SERVICE_NAMES = ['sign_in', 'slack', 'telegram', 'teams', 'microsoft', 'google', 'a2a', 'todoist', 'zendesk', 'hubspot', 'freshdesk', 'intercom', 'salesforce', 'dynamics', 'jira', 'jira_data_center'] as const
+export const SERVICE_NAMES = ['sign_in', 'slack', 'telegram', 'teams', 'microsoft', 'google', 'a2a', 'todoist', 'zendesk', 'hubspot', 'freshdesk', 'intercom', 'salesforce', 'dynamics', 'jira', 'jira_data_center', 'confluence', 'confluence_data_center'] as const
 export type ServiceName = (typeof SERVICE_NAMES)[number]
 
 export interface AppCall {
@@ -64,6 +64,8 @@ export interface AppService {
   readonly label: string
   /** The vendor's hosts that it answers for. */
   readonly hosts: readonly string[]
+  /** For a service that shares hosts with another one: whether this call is for it. */
+  takes?(call: Pick<AppCall, 'host' | 'path' | 'query' | 'body'>): boolean
   /** The one of them to which a connection leads. Without it, a connection takes the address of the world and reaches every host below it. */
   readonly leadsTo?: string
   /** Its paths, with the host, that a pattern such as `/tasks/{task}` would take too, although they are something else: `api.todoist.com/api/v1/tasks/filter`. */

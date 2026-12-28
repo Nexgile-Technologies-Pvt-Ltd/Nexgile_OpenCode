@@ -27,10 +27,10 @@ export function madeUpFor(name: string, { kind, app }: Pick<Connection, 'kind' |
 const systemsOf = (pkg: AgentPackage): Array<[name: string, connection: Connection]> => Object.entries(pkg.connections?.connections ?? {}).filter(([, { kind }]) => kind !== 'documents' && kind !== 'knowledge')
 
 /**
- * Why no trial can have a release active, whatever is made up: it has code, which runs only in a sealed box; it searches in a knowledge base of the company; or an agent asks for a model
- * with a label, which is a promise about the model that nobody gives here.
+ * Why no trial can have a release active, whatever is made up: it has code, which runs only in a sealed box; it searches in a knowledge base of the company, or by meaning, which needs a
+ * model of its own; or an agent asks for a model with a label, which is a promise about the model that nobody gives here.
  */
-export const TRIAL_OBSTACLES = ['code', 'knowledge_base', 'model_label'] as const
+export const TRIAL_OBSTACLES = ['code', 'knowledge_base', 'by_meaning', 'model_label'] as const
 export type TrialObstacle = (typeof TRIAL_OBSTACLES)[number]
 
 export interface TrialExample {
@@ -53,8 +53,8 @@ export interface TrialOf {
   starts: Array<{ workflow: string; trigger: string; title: string; example: { id: string; title: string } | null }>
 }
 
-/** Rows of a made-up system. */
-type Rows = NonNullable<PackageTest['start']>
+/** By connection, the rows of its made-up system. */
+export type Rows = NonNullable<PackageTest['start']>
 const isSame = (a: Rows, b: Rows): boolean => JSON.stringify(a) === JSON.stringify(b)
 /** A page can show no more, and none needs more. */
 const MOST_EXAMPLES = 10
@@ -92,6 +92,7 @@ export function trialOf(pkg: AgentPackage): TrialOf {
   const stands: Record<TrialObstacle, boolean> = {
     code: Object.keys(pkg.python).length + Object.keys(pkg.javascript).length > 0 || agents.some(({ calculate }) => calculate !== undefined),
     knowledge_base: Object.values(pkg.connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge'),
+    by_meaning: Object.values(pkg.reads).some(({ call }) => 'search' in call && call.by !== undefined && call.by !== 'words'),
     model_label: modelLabelsOf(agents).length > 0,
   }
   return {

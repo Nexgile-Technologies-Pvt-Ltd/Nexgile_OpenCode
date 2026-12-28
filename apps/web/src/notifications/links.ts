@@ -74,13 +74,15 @@ function orgPath(org: { slug: string }, rest: string): string {
   return `/o/${enc(org.slug)}${rest}`
 }
 
-/** The workspace page, opened on a project when the payload names one (the shared app reads `route`). */
+/** The workspace page, opened on a project when the payload names one, with the thread it names open beside its chat (the shared app reads both). */
 function workspaceLink(item: InboxItem, org: { slug: string }): string | null {
   const workspaceId = payloadString(item, 'workspaceId')
   if (!workspaceId) return null
   const base = orgPath(org, `/agents/w/${enc(workspaceId)}`)
   const projectSlug = payloadString(item, 'projectSlug')
-  return projectSlug ? `${base}?route=${enc(`projects/project/${projectSlug}`)}` : base
+  if (!projectSlug) return base
+  const threadId = payloadString(item, 'threadId')
+  return `${base}?route=${enc(`projects/project/${projectSlug}`)}${threadId ? `&thread=${enc(threadId)}` : ''}`
 }
 
 registerNotificationLink('thread.', workspaceLink)

@@ -58,7 +58,38 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
   const said = done?.at === here ? done : null
   const go = (to: Open): void => address.go(pathTo(area.id, to))
   const waiting = data && changing ? changing.proposals.filter(({ name }) => !data.alerts.some(({ alert }) => name === `alerts.${alert}`)).length : 0
+  /** The proposals that somebody turns on at this moment. */
+  const turning = useRef<readonly string[] | null>(null)
+  const turnedOn = ({ made, waits }: { made: number; waits: number }): void => {
+    // it is said once, also when the list and the answer both know it
+    if (turning.current === null) return
+    turning.current = null
+    setDone(waits > 0 ? { text: 'alerts.said.proposals.wait', values: { count: waits }, at: here } : { text: 'alerts.said.proposals', values: { count: made }, at: here })
+  }
+  const hasProposals = changing !== null && data !== undefined && data.proposals.length > 0 && waiting === 0
+  useEffect(() => {
+    // the answer was lost, and their box goes away because they are on or wait
+    if (hasProposals || !turning.current) return
+    const those = turning.current
+    const waits = those.filter((alert) => changing?.proposals.some(({ name }) => name === `alerts.${alert}`)).length
+    turnedOn({ made: those.length - waits, waits })
+  }, [hasProposals])
   const one = open.kind === 'alert' ? data?.alerts.find(({ alert }) => alert === open.alert) : undefined
+  const removed = (): void => {
+    seen.current = null
+    setDone({ text: 'alerts.said.removed', at: pathTo(area.id, { kind: 'nothing' }) })
+    go({ kind: 'nothing' })
+  }
+  // when the answer was lost, the list can know that it is gone before the dialog does, and the dialog goes away with the form
+  const seen = useRef<string | null>(null)
+  const isGone = data !== undefined && open.kind === 'alert' && !one && seen.current === open.alert
+  const isMine = isGone && (changing?.settings.some(({ name, value, change }) => name === `alerts.${open.alert}` && value === null && change?.by.id === changing.me) ?? false)
+  useEffect(() => {
+    if (one) seen.current = one.alert
+  }, [one?.alert])
+  useEffect(() => {
+    if (isMine) removed()
+  }, [isMine])
   return (
     <Page
       title={t('alerts.title')}
@@ -94,12 +125,15 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
               ) : (
                 (changing === null || data.proposals.length === 0) && <p className="text-label">{t(changing ? 'alerts.none' : 'alerts.none.see')}</p>
               )}
-              {changing && data.proposals.length > 0 && waiting === 0 && (
+              {changing && hasProposals && (
                 <Proposals
                   area={area.id}
                   all={data}
                   changing={changing}
-                  onDone={({ made, waits }) => setDone(waits.length > 0 ? { text: 'alerts.said.proposals.wait', values: { count: waits.length }, at: here } : { text: 'alerts.said.proposals', values: { count: made.length }, at: here })}
+                  onSending={(alerts) => {
+                    turning.current = alerts
+                  }}
+                  onDone={({ made, waits }) => turnedOn({ made: made.length, waits: waits.length })}
                 />
               )}
             </section>
@@ -124,10 +158,7 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
                     setDone({ text, at: pathTo(area.id, next) })
                     if (open.kind === 'new') go(next)
                   }}
-                  onRemoved={() => {
-                    setDone({ text: 'alerts.said.removed', at: pathTo(area.id, { kind: 'nothing' }) })
-                    go({ kind: 'nothing' })
-                  }}
+                  onRemoved={removed}
                 />
               ) : (
                 one && <AlertFacts area={area} one={one} />

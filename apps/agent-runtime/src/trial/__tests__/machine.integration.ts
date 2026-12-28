@@ -11,12 +11,12 @@ import { join } from 'node:path'
 import type { Log } from '../../log.ts'
 import { dropDatabase, startServer } from '../database.ts'
 import { DOOR_KEY_HEADER, PERSON_HEADER } from '../gate.ts'
-import { type Machine, readMachine, runMachine, startMachine } from '../machine.ts'
+import { type Machine, readMachine, runMachine, startMachine, type SystemsBeside } from '../machine.ts'
 
 const ADDRESS = 'http://abc.trials.localhost:4100'
 const [door, models] = [randomBytes(32).toString('base64url'), randomBytes(32).toString('base64url')]
 const adminUrl = process.env.TEST_DATABASE_URL!
-const BUSINESS = { url: 'http://127.0.0.1:1', key: 'made-up-key' }
+const BESIDE: SystemsBeside = { connect: async (wanted) => wanted.map(({ name }) => ({ name, connection: { kind: 'http', settings: { url: 'http://127.0.0.1:1', sign_in: { header: 'X-Api-Key' } } }, secret: 'made-up-key' })) }
 let folder: string
 let name: string
 let lines: string[]
@@ -33,7 +33,7 @@ const envOf = async (more: Record<string, string> = {}, code: string | null = nu
   }
 }
 const start = async (more: Record<string, string> = {}): Promise<Machine> => {
-  const machine = await startMachine(await readMachine(await envOf(more), BUSINESS), log)
+  const machine = await startMachine(await readMachine(await envOf(more), BESIDE), log)
   running.push(machine)
   return machine
 }
@@ -90,7 +90,7 @@ test('the first machine makes everything, and a second one goes on with it', asy
 
 test('it ends when something in it cannot start, and says which part, without a secret', async () => {
   lines = []
-  const run = async (more: Record<string, string>, code: string | null = null) => runMachine(await envOf(more, code), BUSINESS, log, new AbortController().signal)
+  const run = async (more: Record<string, string>, code: string | null = null) => runMachine(await envOf(more, code), BESIDE, log, new AbortController().signal)
   expect(await run({ NEXGILE_TRIAL_DATABASE_URL: 'postgres://nobody:hidden-word@127.0.0.1:1/postgres' })).toBe(1)
   expect(lines.join('\n')).toContain('"event":"trial_broken","part":"start"')
   // Studio does not answer, so it is not connected
@@ -102,7 +102,7 @@ test('it ends when something in it cannot start, and says which part, without a 
 
 test('it ends when it is told to, also in the middle of its start', async () => {
   const told = new AbortController()
-  const over = runMachine(await envOf(), BUSINESS, log, told.signal, () => told.abort())
+  const over = runMachine(await envOf(), BESIDE, log, told.signal, () => told.abort())
   expect(await over).toBe(0)
 }, 60_000)
 
@@ -140,7 +140,7 @@ test('it listens for other machines only with a certificate, and where the place
   const [cert, key] = [join(folder, 'rpc.crt'), join(folder, 'rpc.key')]
   await writeFile(cert, 'a certificate')
   await writeFile(key, 'its key')
-  const of = async (more: Record<string, string>) => (await readMachine(await envOf(more), BUSINESS)).listen
+  const of = async (more: Record<string, string>) => (await readMachine(await envOf(more), BESIDE)).listen
   expect(await of({})).toEqual({ host: '127.0.0.1', port: 0 })
   expect(await of({ NEXGILE_RPC_HOST: '::' })).toEqual({ host: '127.0.0.1', port: 0 })
   const tls = { NEXGILE_RPC_TLS_CERT: cert, NEXGILE_RPC_TLS_KEY: key }

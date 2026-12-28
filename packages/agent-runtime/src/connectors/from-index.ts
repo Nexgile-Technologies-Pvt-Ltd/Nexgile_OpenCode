@@ -5,7 +5,7 @@ import type { FoundDocumentRow } from '../store/index.ts'
 import { answerWith, type Found, type ReadDocument } from './found-documents.ts'
 
 /** What an answer names of a document, as it lies beside its parts in the index. */
-export type AboutRow = Pick<ReadDocument, 'page' | 'address' | 'version' | 'changedAt' | 'notes'>
+export type AboutRow = Pick<ReadDocument, 'page' | 'address' | 'addressAt' | 'version' | 'changedAt' | 'notes'>
 
 const TRY_OTHER_WORDS = 'Search once more with other words for the same thing, and once with the words translated (try English), because the documents can be in another language than the question. When that finds nothing either, say that you do not know.'
 

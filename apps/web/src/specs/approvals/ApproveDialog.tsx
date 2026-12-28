@@ -98,8 +98,8 @@ export function ApproveSummary({ step, policy, revision, stepId, rehearsal = nul
             {t(key, { count })}
           </li>
         ))}
-        {/* REG-1.3: what is not settled about the spec */}
-        {points && <PointsToDecide points={points} at={points.at} blocks={policy.blockOnOpenPoints === true} />}
+        {/* REG-1.3: what is not settled about the spec. No "0 open points" beside the ones an agent proposed */}
+        {points && (points.count > 0 || !proposed?.count) && <PointsToDecide points={points} at={points.at} blocks={policy.blockOnOpenPoints === true} />}
         {/* REG-4: what it rests on that nobody confirmed; working with assumptions is allowed, so only a policy makes it block */}
         {assumptions && assumptions.count > 0 && <PointsToDecide kind="assumption" points={assumptions} at={assumptions.at} blocks={policy.blockOnAssumptions === true} />}
         {/* an agent asked what nobody has decided: whoever approves should know, and may go on */}

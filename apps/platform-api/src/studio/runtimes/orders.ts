@@ -60,7 +60,7 @@ type Work = StudioLinkOrder extends infer O ? (O extends unknown ? Omit<O, 'id' 
 export type NewOrder = Work & { runtimeId: string; projectId: string; version: number }
 
 /** The first number of the messages that has what an order of this kind needs. One that needs more says so in `linkOf`. */
-export const LINK_OF: Record<StudioLinkOrderKind, number> = { try: 1, tests: 1, judge: 2, tables: 3, fields: 10, text: LINK_OF_TEXTS, simulate: 8, classify: 9 }
+export const LINK_OF: Record<StudioLinkOrderKind, number> = { try: 1, tests: 1, judge: 2, tables: 3, fields: 10, text: LINK_OF_TEXTS, simulate: 8, classify: 9, groups: 11, improve: 11 }
 const linkOf = (work: Work): number => (work.do !== 'try' ? LINK_OF[work.do] : work.chat ? LINK_OF_CHAT : work.pins ? LINK_OF_PINS : 'step' in work.start ? 4 : LINK_OF.try)
 
 const TOO_LARGE: Record<StudioLinkOrderKind, string> = {
@@ -72,10 +72,12 @@ const TOO_LARGE: Record<StudioLinkOrderKind, string> = {
   text: 'This text is too large: one',
   simulate: 'This round is too large: one order',
   classify: 'The marked cases are too large: one measurement',
+  groups: 'The failed tests are too large: one look at what goes wrong',
+  improve: 'This change is too large: one order',
 }
 
 /** What our test Runtime does not do, because it has the connections and the models of nobody. */
-const NOT_LENT: Record<Exclude<StudioLinkOrderKind, 'try'>, string> = { tests: 'The tests of a draft run', judge: 'A judge is measured', tables: 'A database is asked', fields: 'A system is asked for its fields', text: 'A text is looked at', simulate: 'Simulated users talk', classify: 'The scores of a step are measured' }
+const NOT_LENT: Record<Exclude<StudioLinkOrderKind, 'try'>, string> = { tests: 'The tests of a draft run', judge: 'A judge is measured', tables: 'A database is asked', fields: 'A system is asked for its fields', text: 'A text is looked at', simulate: 'Simulated users talk', classify: 'The scores of a step are measured', groups: 'What goes wrong in real work is looked at', improve: 'A change of an agent is tried' }
 
 const refuse = (reason: string, message: string): never => {
   throw new ApiError('conflict', message, { details: { reason } })

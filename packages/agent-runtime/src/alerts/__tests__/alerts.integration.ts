@@ -185,12 +185,18 @@ describe('two copies of the program', () => {
   test('that see an older time than another one write nothing down', async () => {
     await away({ forMinutes: 1 })
     await w.goOn(desk, 5 * MINUTE)
-    back()
     const old = w.clock.at
     const slow = w.desk({ clock: { now: () => old } })
     await w.goOn(desk, 4 * MINUTE)
+    back()
+    w.later(MINUTE)
+    await desk.lookAtConnections('finance', new AbortController().signal)
+    // for its clock the trouble is gone since four minutes, and it would soon be over
     await slow.round('finance')
-    await w.goOn(desk, 2 * MINUTE)
+    expect((await openOne()).fineSince).toBeNull()
+    await w.goOn(desk, 4 * MINUTE)
+    expect(w.receiver.said).toEqual(['alert.open'])
+    await w.goOn(desk, 3 * MINUTE)
     expect(w.receiver.said).toEqual(['alert.open', 'alert.over'])
   })
 })
@@ -236,6 +242,8 @@ describe('a way that does not work', () => {
     back()
     await w.goOn(desk, 10 * MINUTE)
     expect(w.mails.map(({ subject }) => subject)).toEqual(['[Finance] The connection "orders-old" does not answer', '[Finance] Over: The connection "orders-old" does not answer'])
+    // the chats have heard nothing of it, so nobody tells them that it is over
+    expect(w.receiver.got).toHaveLength(2)
   })
 
   test('without its secret, inside the own network, or that sends us elsewhere is not called', async () => {

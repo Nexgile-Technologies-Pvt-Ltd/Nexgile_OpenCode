@@ -283,6 +283,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.trial.create': 'src/studio/hosted/__tests__/hosted.integration.ts (every answer parsed with its schema)',
   'studio.trial.wake': 'src/studio/hosted/__tests__/hosted.integration.ts (every answer parsed with its schema)',
   'studio.trial.end': 'src/studio/hosted/__tests__/hosted.integration.ts (every answer parsed with its schema)',
+  'studio.trial.release': 'src/studio/hosted/__tests__/releases.integration.ts (every answer parsed with its schema)',
+  'studio.trial.send': 'src/studio/hosted/__tests__/releases.integration.ts (every answer parsed with its schema)',
   'studio.trial.enter': 'src/studio/hosted/__tests__/door.integration.ts (every answer parsed with its schema)',
   'me.trials.list': 'src/studio/hosted/__tests__/operators.integration.ts (every answer parsed with its schema)',
   'me.trials.longer': 'src/studio/hosted/__tests__/operators.integration.ts (every answer parsed with its schema)',

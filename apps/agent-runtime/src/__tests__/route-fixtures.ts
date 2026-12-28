@@ -18,7 +18,7 @@ import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
 import { fileOfRun, handedIn, handIn, photoOfRun, runWith, writeIn } from './handed-in.ts'
 import { askApproval, askQuestion, letterGiven, unknownResult } from './inbox-things.ts'
-import { knownBase, newBase, OWNER, PATH as BASES, sameBase } from './knowledge-base.ts'
+import { knownBase, newBase, newSource, NO_SITE, OWNER, PATH as BASES, sameBase, sameSource } from './knowledge-base.ts'
 import { helpdeskWithoutSystems, quietConversation } from './helpdesk.ts'
 import { recordedRun } from './recorded-run.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
@@ -117,6 +117,8 @@ async function changedBase(program: Program): Promise<string> {
   await put({ key: 'limits', text: 'We refund 95 euros for a night.' })
   return path
 }
+
+const ofSource = ({ path, source }: { path: string; source: string }, deed: string, body?: unknown) => ({ path: `${path}/sources/${source}${deed}`, ...(body !== undefined && { body }) })
 
 /** With a question of its own, so that a call may change it. */
 async function ofQuestion(program: Program, ask: (question: string) => { deed: string; body: unknown }) {
@@ -773,6 +775,18 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.measurement': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measurements/1?only=missed` }) },
   'knowledge_bases.stop_measuring': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measurements/1/stop` }) },
   'knowledge_bases.measurement_file': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measurements/1/file?language=en` }) },
+  'knowledge_bases.sources': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameSource(program)).path}/sources` }) },
+  'knowledge_bases.add_source': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program, { isEmpty: true })).path}/sources`, body: { title: 'Help pages', repeats: '0 3 * * 1', website: { start: [NO_SITE], take: ['/guides/*'], leave: [], depth: 2, most: 50, files: true, connection: null } } }) },
+  'knowledge_bases.source': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '') },
+  'knowledge_bases.set_source': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await newSource(program), '', { title: 'Help', website: { depth: 3 } }) },
+  'knowledge_bases.delete_source': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await newSource(program), '?documents=go') },
+  'knowledge_bases.read_source': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '/read') },
+  'knowledge_bases.pause_source': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await newSource(program), '/pause') },
+  'knowledge_bases.resume_source': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '/resume') },
+  'knowledge_bases.source_pages': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '/pages?group=broken&search=help&marked=false') },
+  // nobody has taken out a page there
+  'knowledge_bases.take_page_again': { who: 'any_role', status: 404, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '/take-again', { address: NO_SITE }) },
+  'knowledge_bases.source_readings': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '/readings?limit=5') },
   'knowledge_bases.people': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/people?search=mia` }) },
   // no run of these tests searches in a base: knowledge-questions.integration.ts has those
   'knowledge_bases.search_of_run': { who: 'any_role', status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/searches/r-1` }) },

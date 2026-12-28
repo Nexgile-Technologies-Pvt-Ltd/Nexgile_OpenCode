@@ -20,9 +20,10 @@ import {
 } from '../store/index.ts'
 import { writable } from './fields.ts'
 import { splitHead } from './head.ts'
+import { whileHeld } from './held.ts'
 import { actorOf, ofVersion } from './of-version.ts'
 import { tellBaseOwners } from './owners.ts'
-import { cuttingOf, type LeftOut, Rebuilds } from './rebuild.ts'
+import { cuttingOf, type LeftOut, Rebuilds, withPage } from './rebuild.ts'
 
 /** Without a bell, so often somebody looks for what another Runtime has taken in, or has left behind. */
 const LOOK_EVERY_MS = 5_000
@@ -37,7 +38,6 @@ const LOOK_AGAIN_MS = 30_000
 const MOST_TRIES = 5
 const CLEAN_EVERY_MS = 3_600_000
 const DAY_MS = 86_400_000
-const LAST_WORDS_MS = 5_000
 
 const FILE_WHY = ['virus', 'two_kinds', 'changed', 'not_looked_at', 'not_taken', 'lost'] as const
 type FileWhy = (typeof FILE_WHY)[number]
@@ -154,37 +154,11 @@ export class BaseKeeper {
 
   // --- One document -------------------------------------------------------------------------------------------------------------------------
 
-  /** Does the work while this program holds it, and ends it as soon as another one has it. What goes wrong is given back, for the next one to go on at once. */
-  private async whileHeld(areaId: string, outer: AbortSignal, { hold, letGo }: { hold(until: Date): Promise<boolean>; letGo(): Promise<unknown> }, work: (signal: AbortSignal, until: () => Date) => Promise<void>): Promise<void> {
-    const { clock } = this.parts
-    const over = new AbortController()
-    const signal = AbortSignal.any([outer, over.signal])
-    const until = () => new Date(clock.now().getTime() + this.heldMs)
-    let isOurs = true
-    const holding = (async () => {
-      for (;;) {
-        await pause(clock, this.heldMs / 4, signal)
-        isOurs = await hold(until())
-        if (!isOurs) over.abort()
-      }
-    })().catch(() => {})
-    try {
-      await work(signal, until)
-    } catch (err) {
-      // another one goes on with it at once, unless somebody else has it already
-      if (isOurs) await letGoInTime(letGo())
-      if (isOurs || outer.aborted) throw err
-    } finally {
-      over.abort()
-      await holding
-    }
-  }
-
   private read(areaId: string, item: ItemRow, outer: AbortSignal): Promise<void> {
     const { store, clock, log, onRead } = this.parts
     const begun = performance.now()
     const hold = (until: Date) => store.inArea(areaId, (tx) => holdItem(tx, item.id, this.holder, until), 'bases.hold')
-    return this.whileHeld(areaId, outer, { hold, letGo: () => store.inArea(areaId, (tx) => letGoItems(tx, this.holder, item.id), 'bases.let_go') }, async (signal, until) => {
+    return whileHeld({ clock, heldMs: this.heldMs }, outer, { hold, letGo: () => store.inArea(areaId, (tx) => letGoItems(tx, this.holder, item.id), 'bases.let_go') }, async (signal, until) => {
       const settings = (await store.inArea(areaId, (tx) => getBase(tx, item.base), 'bases.settings'))?.settings ?? null
       const found = item.tries > MOST_TRIES ? ({ kind: 'unreadable', why: 'too_much' } as const) : await this.textOf(areaId, item.file, cuttingOf(settings), signal)
       signal.throwIfAborted()
@@ -203,7 +177,7 @@ export class BaseKeeper {
           const set = writable(item.fields ?? {})
           // what somebody has said wins over what the file says about itself
           const fields = { ...found.fields, ...set }
-          const about = { address: item.address, changedAt: item.changedOn?.toISOString() ?? null, version: '', ...left, file: file.id, type: file.type, bytes: file.size, source: item.source, fields, set }
+          const about = { address: item.address, changedAt: item.changedOn?.toISOString() ?? null, version: '', ...withPage(left, item.about), file: file.id, type: file.type, bytes: file.size, source: item.source, fields, set, ...(item.about && { page: item.about }) }
           const title = item.title ?? found.title ?? (await lastOf(tx, base, [item.name], item.change)).get(item.name)?.title ?? titleOf(file.name)
           // with settings that came while it was read, `finishChange` has it read once more
           await itemRead(tx, item.id, await putDocument(tx, base.shelf, { name: item.name, title, about, parts }, clock.now(), { fromEdition: null, fields, cut: cutOf(settings) }))
@@ -219,7 +193,7 @@ export class BaseKeeper {
   private readAgain(areaId: string, one: RereadRow, outer: AbortSignal): Promise<void> {
     const { clock, log, onRead } = this.parts
     const begun = performance.now()
-    return this.whileHeld(areaId, outer, { hold: (until) => this.rebuilds.hold(areaId, one.of, until), letGo: () => this.rebuilds.letGo(areaId, one.of) }, async (signal, until) => {
+    return whileHeld({ clock, heldMs: this.heldMs }, outer, { hold: (until) => this.rebuilds.hold(areaId, one.of, until), letGo: () => this.rebuilds.letGo(areaId, one.of) }, async (signal, until) => {
       const result = await this.rebuilds.read(areaId, one, signal, until)
       if (result === 'later') await this.rebuilds.letGo(areaId, one.of, new Date(clock.now().getTime() + LOOK_AGAIN_MS))
       if (result === 'read' || result === 'as_before') onRead?.(areaId)
@@ -313,7 +287,5 @@ export async function finishNext({ store, clock }: { store: Store; clock: Pick<C
   }, 'bases.finish')
 }
 
-/** The program ends soon, and a database that does not answer must not hold it up. */
-const letGoInTime = (work: Promise<unknown>): Promise<unknown> => Promise.race([work.catch(() => {}), Bun.sleep(LAST_WORDS_MS)])
 /** Whether this is only the word that others have stopped, too. */
 const isEnd = (err: unknown, signal: AbortSignal): boolean => signal.aborted && (err === signal.reason || (err instanceof Error && err.name === 'AbortError'))

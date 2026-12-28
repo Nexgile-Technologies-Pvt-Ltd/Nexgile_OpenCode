@@ -12,6 +12,7 @@ import { McpSettingsSchema } from './mcp/settings.ts'
 import { ServiceNowSettingsSchema } from './servicenow/settings.ts'
 import { SharePointSettingsSchema } from './sharepoint/settings.ts'
 import { databaseForms } from './sql/forms.ts'
+import { WebSettingsSchema } from './web/settings.ts'
 
 export interface WayToSignIn {
   /** Its name in `sign_in`. */
@@ -26,7 +27,7 @@ export interface WayToSignIn {
 }
 
 export interface ConnectionForm {
-  kind: 'a2a' | 'app' | 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'sql' | 'worker'
+  kind: 'a2a' | 'app' | 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'sql' | 'web' | 'worker'
   /** Of a database: which one it is, with the port when nobody writes one. */
   system: { id: string; title: string; port: number } | null
   /** Where it is and how it is asked. */
@@ -51,10 +52,16 @@ const ONLY_IN_FILE = ['access']
 const OF_DESCRIPTION = ['app', 'fields', 'only']
 /** Of an agent of another platform: its skills and what it is not told have places of their own on its page. */
 const OF_CARD = ['skills', 'hide']
+/** Of the web: what it is not told has a card of its own on the page. */
+const OF_WEB = ['hide']
 
 let made: ConnectionForms | null = null
 /** The schemas are the same as long as the program runs. */
 export const connectionForms = (): ConnectionForms => (made ??= { forms: [...services(), ...databases(), worker()], entra: ENTRA })
+
+/** Without a browser in the service of the sealed boxes, nobody is asked about one. */
+const OF_BROWSER = ['browser', 'forms']
+export const formsWithoutBrowser = (): ConnectionForms => ({ ...connectionForms(), forms: connectionForms().forms.map((form) => (form.kind === 'web' ? { ...form, fields: form.fields.filter(({ name }) => !OF_BROWSER.includes(name)) } : form)) })
 
 /** What people call the system of a database: `Oracle` for `oracle`. */
 export const titleOfDatabase = (id: unknown): string | null => connectionForms().forms.find(({ system }) => system !== null && system.id === id)?.system?.title ?? null
@@ -64,14 +71,15 @@ let ofAgents: ConnectionForms | null = null
 export const agentForms = (): ConnectionForms => (ofAgents ??= { forms: [service('a2a', A2aSettingsSchema, OF_CARD)], entra: ENTRA })
 
 function services(): ConnectionForm[] {
-  const all = { http: HttpSettingsSchema, servicenow: ServiceNowSettingsSchema, sharepoint: SharePointSettingsSchema, mcp: McpSettingsSchema, app: appSettingsSchema() } as const
-  return Object.entries(all).map(([kind, schema]) => service(kind as keyof typeof all, schema, kind === 'app' ? OF_DESCRIPTION : []))
+  const all = { http: HttpSettingsSchema, servicenow: ServiceNowSettingsSchema, sharepoint: SharePointSettingsSchema, mcp: McpSettingsSchema, app: appSettingsSchema(), web: WebSettingsSchema } as const
+  return Object.entries(all).map(([kind, schema]) => service(kind as keyof typeof all, schema, kind === 'app' ? OF_DESCRIPTION : kind === 'web' ? OF_WEB : []))
 }
 
 function service(kind: ConnectionForm['kind'], schema: z.ZodType, elsewhere: readonly string[]): ConnectionForm {
   const described = describe(schema)
   const { sign_in: signIn } = described.properties!
-  return { kind, system: null, fields: formFields(described, ['sign_in', ...elsewhere]), account: [], signIn: (signIn!.anyOf ?? [signIn!]).flatMap(waysIn) }
+  // the web knows by its search how the key is sent
+  return { kind, system: null, fields: formFields(described, ['sign_in', ...elsewhere]), account: [], signIn: signIn ? (signIn.anyOf ?? [signIn]).flatMap(waysIn) : [] }
 }
 
 function waysIn({ enum: several, const: only, properties = {} }: Described): WayToSignIn[] {

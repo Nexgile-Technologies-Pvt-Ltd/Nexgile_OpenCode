@@ -194,7 +194,7 @@ const APP = { action: value(unclear), version: value(unclear), values: { as: 'va
 /** What a read gives at most, and how old it may be. */
 const rows = { limit: value(more(count)), behind: time(more(level((old) => (old === undefined ? 0 : durationMs(old as string)!))), optional) } satisfies Shape['fields']
 
-const callForm = (call: JsonObject): string => ('action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table')
+const callForm = (call: JsonObject): string => ('action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'change' in call ? 'record' : 'table')
 
 const READ_CALL: Shape = {
   name: 'call',
@@ -223,6 +223,8 @@ const READ_CALL: Shape = {
       resource: { name: 'call', fields: { resource: value(unclear) } },
       prompt: { name: 'prompt', fields: { prompt: value(unclear), digest: value(unclear), values: { as: 'values', one: unclear, optional: true } } },
       facts: { name: 'call', fields: { facts: value(unclear), to: value(unclear, optional), steps: value(more(count)), limit: rows.limit } },
+      page: { name: 'call', fields: { page: value(unclear), about: value(unclear, optional), limit: rows.limit } },
+      browse: { name: 'browser', fields: { browse: value(unclear), steps: value(gives(), optional) } },
       function: FUNCTION,
       app: { name: 'call', fields: { ...APP, limit: value(more(count), optional) } },
     },
@@ -793,7 +795,7 @@ const MANIFEST: Shape = {
   name: 'manifest',
   fields: { format: id, name: value(), version: value(), title: value(), description: text, owner: value(), content_rules: { as: 'group', shape: CONTENT_RULES, risk: guards(), optional: true } },
 }
-const CONNECTION: Shape = { name: 'connection', what: 'connection', fields: { kind: value(unclear), app: value(unclear, optional), base: value(unclear, optional), test_documents: { as: 'set', one: neutral, whole: neutral, optional: true }, title: value(neutral, optional), description: optionalText, access: value(more(rank('person', 'itself'))) } }
+const CONNECTION: Shape = { name: 'connection', what: 'connection', fields: { kind: value(unclear), app: value(unclear, optional), base: value(unclear, optional), test_documents: { as: 'set', one: neutral, whole: neutral, optional: true }, sites: { as: 'set', one: gives(), whole: guards(), optional: true }, title: value(neutral, optional), description: optionalText, access: value(more(rank('person', 'itself'))) } }
 const MODEL: Shape = { name: 'model', what: 'model', fields: { description: optionalText, tested_with: value(neutral, optional), reserve: value(neutral, optional) } }
 const SKILL: Shape = {
   name: 'skill',

@@ -104,7 +104,12 @@ const MeaningsSchema = z.record(line(200), z.enum(MEANINGS)).describe('What its 
 const RefusalsSchema = z.strictObject({
   code: PlaceSchema.describe('Where the code stands in the answer.'),
   codes: MeaningsSchema.refine((value) => Object.keys(value).length > 0, { error: 'Name at least one code.' }),
-  unless: z.array(z.strictObject({ code: line(200), says: line(200).describe('Words in the answer. Capitals do not count.'), means: z.enum(MEANINGS) })).max(10).describe('When one code means two things: the words that tell them apart.').optional(),
+  unless: z.array(z.strictObject({
+    code: line(200).optional(),
+    status: z.int().min(400).max(499).describe('In place of the code, for an answer without one: some systems have a gate in front that writes in a form of its own.').optional(),
+    says: line(200).describe('Words in the answer. Capitals do not count.'), means: z.enum(MEANINGS),
+    only_changes: z.literal(true).describe('Only for a request that changes something. Some systems say "not found" to an account that may read a record and not change it.').optional(),
+  }).refine(({ code, status }) => (code === undefined) !== (status === undefined), { error: 'Name a code or a status.' })).max(10).describe('When one code or one status means two things: the words that tell them apart.').optional(),
   statuses: z.record(z.string().regex(/^4\d\d$/, 'A status is a number such as "409".'), z.enum(MEANINGS)).describe('What a status means here when its code says nothing.').optional(),
   details: z.array(z.strictObject({ at: PlaceSchema.describe('Where they stand. "*" is each entry of a list, and each field of an object.'), says: line(500).describe('What a person reads of each one: "{fieldLabel}: {message}". Without it, what stands there is the text itself.').optional() })).max(5).describe('Where the answer says more than in its first sentence, such as which field is wrong.').optional(),
 })
@@ -262,6 +267,7 @@ export const StartDescriptionSchema = z
   .strictObject({
     version: z.string().regex(/^[1-9][0-9]{0,3}$/),
     title: WordsSchema,
+    about: WordsSchema.describe('What somebody has to know before they use it, such as whose account it needs beside the right. Whoever reads that the system said no reads this too.').optional(),
     words: SearchWordsSchema,
     docs: link,
     right: z.union([line(500), z.array(line(500)).max(10)]),
@@ -327,6 +333,11 @@ export const AppDescriptionSchema = z
     docs: z.strictObject({ url: link, read: DateSchema.describe('The day on which its documents were read for this description.') }),
     tried_with: z.enum(['made_up_service', 'real_account']).describe('With what somebody has seen it work. The pages say so.'),
     addresses: z.record(IdSchema, address).refine((value) => 'api' in value, { error: 'One address has the name "api".' }),
+    stores: z
+      .array(IdSchema)
+      .min(1)
+      .describe('Those of the addresses where only files lie. The system gives a link to a file there, and the link holds the right to it: a function follows it, and nothing of our sign-in goes along.')
+      .optional(),
     settings: z.record(FieldNameSchema, SettingSchema).optional(),
     headers: z
       .record(z.string(), line(200))
@@ -476,6 +487,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     if (action.own_fields && 'kind' in action.own_fields.of && app.fields_of?.kinds && !Object.hasOwn(app.fields_of.kinds, action.own_fields.of.kind)) say([...path, 'own_fields', 'of'], `"fields_of" has no kind "${action.own_fields.of.kind}".`)
     requests(path, [action.request, action.answer, action.look])
     for (const at of [action.request?.at, action.look?.request?.at]) if (at !== undefined && !Object.hasOwn(app.addresses, at)) say([...path, 'request', 'at'], `"addresses" has no "${at}".`)
+    for (const at of [action.request?.at, action.look?.request?.at]) if (at !== undefined && app.stores?.includes(at)) say([...path, 'request', 'at'], `Only a function goes to "${at}", with a link that the system has given.`)
     if (typeof action.undo !== 'string') continue
     const undo = Object.hasOwn(app.actions, action.undo) ? app.actions[action.undo] : undefined
     if (undo?.changes !== true || action.undo === id) say([...path, 'undo'], `There is no other action "${action.undo}" that changes something.`)
@@ -510,6 +522,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   }
   for (const [name, { includes = [] }] of Object.entries(app.rights)) for (const one of includes) if (!Object.hasOwn(app.rights, one) || one === name) say(['rights', name], `There is no other right "${one}".`)
   requests(['addresses'], app.addresses)
+  for (const one of app.stores ?? []) if (one === 'api' || !Object.hasOwn(app.addresses, one)) say(['stores'], one === 'api' ? 'The address "api" takes our sign-in, so no store is there.' : `"addresses" has no "${one}".`)
   requests(['rights_page'], app.rights_page)
   requests(['sign_in'], app.sign_in)
   requests(['account'], app.account.request)

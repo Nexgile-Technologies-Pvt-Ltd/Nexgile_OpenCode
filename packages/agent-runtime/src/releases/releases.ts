@@ -691,8 +691,9 @@ export class StoredReleases implements Releases {
     const there = new Map((await listConnections(tx)).map(({ name, kind }) => [name, kind]))
     const access = missingFor([pkg], await listIdentities(tx), this.options.isForTests(tx.area) ? connectionsOf(pkg) : [])
     const roles = new Set(Object.keys(this.options.models(tx.area)))
+    const leftOut = this.options.leftOut?.(tx.area) ?? []
     const { needed, reserves } = modelsOf(pkg)
-    return { connections: connectionsOf(pkg).filter((name) => there.get(name) !== kindOf(pkg, name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), labels: labelsMissing(pkg, this.options.lacksLabels ? (role, asked) => this.options.lacksLabels!(tx.area, role, asked) : () => []), access, asks: await this.asksOf(tx, pkg), features: this.featuresOff(tx.area, pkg), bases: await this.basesMissing(tx, pkg), accounts: (await this.options.accounts?.(tx, pkg)) ?? [] }
+    return { connections: connectionsOf(pkg).filter((name) => there.get(name) !== kindOf(pkg, name) && !leftOut.includes(name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), labels: labelsMissing(pkg, this.options.lacksLabels ? (role, asked) => this.options.lacksLabels!(tx.area, role, asked) : () => []), access, asks: await this.asksOf(tx, pkg), features: this.featuresOff(tx.area, pkg), bases: await this.basesMissing(tx, pkg), accounts: (await this.options.accounts?.(tx, pkg)) ?? [] }
   }
 
   private async asksOf(tx: AreaTx, pkg: AgentPackage): Promise<Missing['asks']> {

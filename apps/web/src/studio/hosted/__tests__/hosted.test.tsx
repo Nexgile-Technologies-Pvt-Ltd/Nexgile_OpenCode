@@ -26,11 +26,11 @@ const at = (seconds: number) => new Date(NOW + seconds * 1_000).toISOString()
 const DAY = 86_400
 const MAKING: StudioTrial = {
   id: IDS.created, state: 'making', steps: STUDIO_TRIAL_STEPS.map((step, i) => ({ step, doneAt: i === 0 ? at(-5) : null })), askedBy: { id: IDS.user, name: 'Olivia Owner' }, createdAt: at(-10), readyAt: null, place: 'Europe (Frankfurt)',
-  endsAt: at(14 * DAY), limitUsd: '20', spentUsd: '0', version: null, runtimeId: null, problem: null, ended: null, deleted: null,
+  endsAt: at(14 * DAY), limitUsd: '20', spentUsd: '0', version: null, problem: null, ended: null, deleted: null,
 }
-const READY: StudioTrial = { ...MAKING, state: 'ready', steps: STUDIO_TRIAL_STEPS.map((step) => ({ step, doneAt: at(-5) })), createdAt: at(-60), readyAt: at(-12), version: '1.14.0', runtimeId: IDS.acme, spentUsd: '4.1' }
+const READY: StudioTrial = { ...MAKING, state: 'ready', steps: STUDIO_TRIAL_STEPS.map((step) => ({ step, doneAt: at(-5) })), createdAt: at(-60), readyAt: at(-12), version: '1.14.0', spentUsd: '4.1' }
 const ENDED: StudioTrial = {
-  ...READY, state: 'ended', runtimeId: null, ended: { why: 'asked', by: { id: IDS.user, name: 'Olivia Owner' } }, deleted: { at: at(-1), parts: STUDIO_TRIAL_PARTS.map((part) => ({ part, goneAt: at(-2) })) },
+  ...READY, state: 'ended', ended: { why: 'asked', by: { id: IDS.user, name: 'Olivia Owner' } }, deleted: { at: at(-1), parts: STUDIO_TRIAL_PARTS.map((part) => ({ part, goneAt: at(-2) })) },
 }
 const OFFER: StudioTrialLook['offer'] = { place: 'Europe (Frankfurt)', days: 14, limitUsd: '20', idleMinutes: 30, left: 3 }
 const ALL = { use: true, end: true, operate: false }

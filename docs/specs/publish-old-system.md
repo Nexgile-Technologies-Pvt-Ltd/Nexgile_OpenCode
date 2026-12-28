@@ -80,6 +80,8 @@ Its form is described in [publish-old-system.schema.json](publish-old-system.sch
 - `rules[].id` stays the same when the words of a rule change. Use it to find a rule again in the next file. `ref` is the id that people see.
 - `rules[].otherwise` says who called the rule wrong. It is empty for most rules. A rule can be `agrees` in `checked` and have one: the code says it, and an expert
   says that it is not right.
+- `differences[].today.text` holds the words that were compared with the handbook. `changed` is true when the rule has other words by now, which
+  are in `rules[].text`: nobody compared these yet. The other files say it under **Since the comparison**.
 - `rules[].area` is an `areas[].id`, `rules[].differences` holds numbers of `differences[]`, and `differences[].rule` is a `rules[].id`.
 - `check` is the SHA-256 of the object without `check` and `madeAt`, with the names in order and without spaces. For example with
   [jq](https://jqlang.org):

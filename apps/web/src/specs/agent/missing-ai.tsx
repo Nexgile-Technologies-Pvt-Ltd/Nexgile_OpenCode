@@ -1,0 +1,33 @@
+/**
+ * QAL-1: the refusals that say that the agent has no AI connection it can use. `OrConnectAi` stands around the sentence of a refusal: for an
+ * owner or admin of the organisation, who can repair it, it shows `AgentMissesAi` in its place, and for everybody else and every other
+ * refusal the sentence. Its code comes when it is needed first: the notices of every page stand on this file, and the form is a large one.
+ */
+import { lazy, Suspense, type ReactNode } from 'react'
+import { useOptionalCurrentOrg, type CurrentOrg } from '../../shell/OrgRoute'
+import { useNewScreens } from '../hooks/useNewScreens'
+
+export type MissingAi = 'none' | 'failing' | 'notShared'
+
+const MISSING: Readonly<Record<string, MissingAi>> = {
+  'specs.agent.errors.agentNotReady': 'none',
+  'specs.agent.errors.agentNotShared': 'notShared',
+  'specs.agent.errors.agentConnectionFailing': 'failing',
+  'specs.recovery.errors.agentNotReady': 'none',
+}
+
+/** What is missing, by the key of the refusal's sentence; null for every other refusal. */
+export const missingAiOf = (key: string): MissingAi | null => (Object.hasOwn(MISSING, key) ? MISSING[key]! : null)
+
+/** Who the platform lets connect one (`canFix` of the readiness): the owners and admins of the organisation. */
+export const mayConnect = ({ role, guest }: Pick<CurrentOrg, 'role' | 'guest'>): boolean => !guest && (role === 'owner' || role === 'admin')
+
+const AgentMissesAi = lazy(() => import('./AgentMissesAi'))
+
+export function OrConnectAi({ problem, children }: { problem: { key: string }; children: ReactNode }) {
+  const org = useOptionalCurrentOrg()
+  const isNew = useNewScreens()
+  const missing = missingAiOf(problem.key)
+  if (!missing || !isNew || !org || !mayConnect(org)) return children
+  return <Suspense fallback={null}><AgentMissesAi org={org} missing={missing} /></Suspense>
+}

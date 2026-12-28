@@ -14,7 +14,6 @@ import { ApiError } from '../../http/errors.ts'
 import { TRIAL_STEP_JOB, TRIALS_FLAG } from './service.ts'
 import type { TrialsConfig } from './settings.ts'
 import { DAY } from './steps.ts'
-import { TRIAL_TASK } from './store.ts'
 
 const LOOKS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
@@ -67,7 +66,7 @@ export function trialOperatorHandlers(deps: AppDeps): Handlers<typeof TRIAL_OPER
     const { config, userId } = await requireOperator(ctx)
     const at = new Date(deps.now())
     return deps.db.system(
-      TRIAL_TASK,
+      'studio.trials',
       async (tx) => {
         await tx.named('studio.trials.operator_lock')`select 1 from studio_trials where id = ${trialId} for no key update`
         const read = () => tx.named('studio.trials.operator_one')<Row>`select ${rowsWith(tx, config.hourUsd, at)} where t.id = ${trialId}`
@@ -91,7 +90,7 @@ export function trialOperatorHandlers(deps: AppDeps): Handlers<typeof TRIAL_OPER
         if (query.after && !last) throw new ApiError('validation_failed', undefined, { details: [{ path: 'after', message: 'is not from this list' }] })
         const find = `%${query.find.replace(/[\\%_]/g, '\\$&')}%`
         return deps.db.system(
-          TRIAL_TASK,
+          'studio.trials',
           async (tx) => {
             const rows = await tx.named('studio.trials.operator_list')<Row>`
               select ${rowsWith(tx, config.hourUsd, at)} where g.name ilike ${find}

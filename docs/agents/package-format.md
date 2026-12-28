@@ -1750,10 +1750,11 @@ connections:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `connections` | yes | by name: fields | The business systems by name. The settings of the area say where each one is and with which account. |
-| `connections.<name>.kind` | yes | `http`, `mcp`, `a2a`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge` | How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. |
+| `connections.<name>.kind` | yes | `http`, `mcp`, `a2a`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge`, `web` | How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area allows, with a search, their pages and a browser. |
 | `connections.<name>.app` |  | text | For the kind "app": which system of the catalogue it is, such as "todoist". |
 | `connections.<name>.base` |  | text | For the kind "knowledge": the name of the knowledge base in the area, such as "refund-rules". |
 | `connections.<name>.test_documents` |  | list: text | For the kind "knowledge": the documents of this package, by their names in the folder documents/, that stand in for the knowledge base when somebody tries a draft and in tests. Nothing else of the package reads them. |
+| `connections.<name>.sites` |  | list: text | For the kind "web": only these sites, as "customs.example.com", or "*.example.com" for everything below it. A site that the area does not allow is not reached by standing here. Without this field, every site that the area allows. |
 | `connections.<name>.title` |  | text | A short name for people, in any language. |
 | `connections.<name>.description` |  | text | What it is for, in a few sentences. |
 | `connections.<name>.access` | yes | `person`, `itself` | "person": with the rights of the person for whom the agent works. "itself": with an account of the agent. The two never mix. |

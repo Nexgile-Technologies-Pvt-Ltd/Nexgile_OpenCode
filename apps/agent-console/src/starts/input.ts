@@ -2,7 +2,7 @@
  * The input of a workflow as a form: what a person has written, and what the Runtime gets of it. Unlike the form of a question, an input
  * can have groups of fields and lists, so what is written has the same shape as the input.
  */
-import { answerOf, fieldsOf, type FormField } from '@nexgile/agent-spec/answers'
+import { answerOf, fieldsOf, type FormField, isUnclear } from '@nexgile/agent-spec/answers'
 import type { ListData, ObjectData } from '@nexgile/agent-spec/schema'
 
 type FieldSchema = ObjectData['properties'][string]
@@ -97,6 +97,25 @@ export function inputOf(schema: ObjectData, draft: Draft | undefined, numberOf: 
         .filter(([, value]) => value !== undefined),
     )
   return { input: readGroup(schema, draft, ''), unclear, files }
+}
+
+/** What a person would have written for this input, so that `inputOf` gives it again. Files are no text, and stay out. */
+export function draftOf(schema: FieldSchema, value: unknown): Draft | undefined {
+  if (value === undefined || value === null) return undefined
+  if (schema.type === 'object') return Object.fromEntries(Object.entries(schema.properties).map(([name, one]) => [name, draftOf(one, Object.hasOwn(value, name) ? (value as Record<string, unknown>)[name] : undefined)]))
+  if (Array.isArray(value)) return schema.type === 'array' && listOf(schema) ? value.map((row) => draftOf(schema.items, row)) : value.map(String)
+  if (typeof value === 'boolean') return value ? 'yes' : 'no'
+  const text = String(value)
+  if (schema.type !== 'string') return text
+  // a number that could be read in two ways gets one more digit
+  if (schema.format === 'decimal') return isUnclear(text) ? `${text}0` : text
+  return schema.format === 'date-time' ? localMoment(new Date(text)) : text
+}
+
+/** As the field of the browser writes a moment: in the time of the person, without a zone. */
+function localMoment(at: Date): string {
+  const two = (value: number): string => String(value).padStart(2, '0')
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}${at.getSeconds() === 0 ? '' : `:${two(at.getSeconds())}`}`
 }
 
 /** Whether somebody has written anything here, however deep. A row that only waits to be filled in says nothing yet. */

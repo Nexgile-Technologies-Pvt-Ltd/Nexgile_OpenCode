@@ -1,0 +1,26 @@
+id: read-page
+title: Read a page of the web
+connection: the-web
+call: { page: "${input.address}", about: "${input.question}", limit: 8 }
+input:
+  type: object
+  properties:
+    address: { type: string, title: Address of the page, format: uri }
+    question: { type: string, title: What of the page is wanted, maxLength: 400 }
+  required: [address]
+output:
+  type: array
+  maxItems: 8
+  items:
+    type: object
+    properties:
+      title: { type: string }
+      address: { type: string, format: uri }
+      changed_at: { type: string }
+      place: { type: string }
+      text: { type: string }
+    required: [title, address, text]
+state: approved
+source: { kind: person, ref: Mia Berg }
+owner: role:logistics-lead
+valid: { from: 2027-01-01, until: null }

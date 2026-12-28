@@ -1,9 +1,5 @@
 # Nothing of the repository goes to this build but these: infra/.env.local, infra/.data and infra/dev/*.env stay out.
 *
-!packages/server-core/src/office/x509.ts
-!infra/dev/guard.ts
-!infra/dev/certificates.ts
-!infra/dev/fake-business.ts
-!infra/dev/fake-business/*.ts
 !infra/trial/index.ts
 !infra/trial/dist/egress-gateway.ts
+!infra/trial/dist/systems.ts

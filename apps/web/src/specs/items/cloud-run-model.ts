@@ -240,13 +240,14 @@ export function canStop(run: Pick<CloudRun, 'status' | 'requestedBy'>, me: strin
 /**
  * The run's workspace (WEB-05), opened on the project of the run, where the thread's card is. A workspace of several
  * repositories has a project for each, and by itself it opens on the one a person used last. The run knows its project by
- * the id; the project's page finds it by that too and goes on under the project's own address. Null for somebody who
+ * the id; the project's page finds it by that too and goes on under the project's own address, with the thread open beside its chat:
+ * the chat opens at its end, and what the thread asks stands further up. Null for somebody who
  * cannot open that workspace: it is a person's own, and most who see the item would only read "Page not found".
  */
 export function openThreadHref(orgSlug: string, run: Pick<CloudRun, 'workspaceId' | 'workspaceName' | 'mayOpen' | 'threadId' | 'runnerProjectId'>): string | null {
   if (!run.threadId || run.workspaceName === null || !run.mayOpen) return null
   const path = workspacePath(orgSlug, run.workspaceId)
-  return run.runnerProjectId ? `${path}?route=${encodeURIComponent(`projects/project/${run.runnerProjectId}`)}` : path
+  return run.runnerProjectId ? `${path}?route=${encodeURIComponent(`projects/project/${run.runnerProjectId}`)}&thread=${encodeURIComponent(run.threadId)}` : path
 }
 
 /**

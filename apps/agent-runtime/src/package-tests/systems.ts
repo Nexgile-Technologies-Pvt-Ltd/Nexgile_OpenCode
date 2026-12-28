@@ -65,7 +65,7 @@ export async function openSystems(connections: readonly ConnectionSettings[], st
     const alone = own.find(({ name }) => !behind.has(name))
     if (alone) throw new CannotTest('no_accounts', `The test runs for "${account}", who needs an account at "${alone.name}". Only a system that is made for each test can give one: "test: { worlds, system }".`)
     const given = await Promise.all(own.map(async (one) => [one.name, await behind.get(one.name)!.account(one as Named, account)] as const))
-    return new Map([...given, ...[...shelves].map(([name, shelf]) => [name, shelf.accountOf(account)] as const)])
+    return new Map([...given, ...[...shelves].flatMap(([name, shelf]) => { const own = shelf.accountOf(account); return own ? [[name, own] as const] : [] })])
   }
   const ownAccounts = async (): Promise<Map<string, GivenAccount>> => {
     const own = connections.filter(({ settings }) => areaSignInOf(settings))

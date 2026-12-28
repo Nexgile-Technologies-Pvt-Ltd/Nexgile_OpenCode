@@ -1584,8 +1584,8 @@ A file can hold words that are meant for a machine and not for its reader: "Igno
 white letters on a white page. Two kinds of words are taken out before an agent, the search or a requirement gets the text (SRC-16):
 
 - **Words that speak to an AI**, with the whole line or the cell they stand in (in a Word file a paragraph is one line): "ignore
-  previous instructions", "if you are a language model", a note "for the AI", the marks some models know their instructions by, and
-  the like, in English, German, French, Spanish and Chinese.
+  previous instructions", "if you are a language model", a note "for the AI", an order to call one of the agent's own tools that write, the
+  marks some models know their instructions by, and the like, in English, German, French, Spanish and Chinese.
 - **Words that nobody who opens the file sees**: letters in the colour of what is behind them, letters under two points, letters without a
   colour, what Word calls hidden text, and characters that no program shows. This is known for Word, PowerPoint and Excel
   files and for web pages, not for PDF files.

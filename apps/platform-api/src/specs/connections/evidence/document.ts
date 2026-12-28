@@ -55,6 +55,12 @@ const PULL_KEYS: Readonly<Record<string, string>> = {
   merged: 'specs.connections.evidence.file.pull.merged',
   closed: 'specs.connections.evidence.file.pull.closed',
 }
+/** Code that does not show what the text says now: what is said beside its lines, and among what is missing. */
+const CODE_DOUBTS: Readonly<Record<string, { fact: string; missing: string }>> = {
+  gone: { fact: 'specs.connections.state.codeGone', missing: 'specs.connections.evidence.file.missing.codeGone' },
+  changed: { fact: 'specs.connections.state.codeChanged', missing: 'specs.connections.evidence.file.missing.codeChanged' },
+  earlier: { fact: 'specs.connections.state.codeEarlier', missing: 'specs.connections.evidence.file.missing.codeEarlier' },
+}
 const RESULT_KEYS = {
   pass: 'specs.connections.evidence.file.test.pass',
   fail: 'specs.connections.evidence.file.test.fail',
@@ -244,6 +250,7 @@ class Said {
     const where = [
       // its name has the lines, nobody reads them here; and it is what was found there, not what is built for it
       commit ? t('specs.connections.evidence.file.source.code', { commit }) : sourceKindWord(s.kind, t),
+      s.code?.earlier ? t('specs.connections.state.codeEarlier') : null,
       s.fileVersion === null ? null : t('specs.connections.evidence.file.source.version', { version: s.fileVersion }),
       words?.second === undefined ? (s.headingPath?.at(-1) ?? null) : null,
       s.kind === 'statement' || s.kind === 'comment' ? t('specs.connections.evidence.file.source.on', { day: this.day(s.createdAt) }) : null,
@@ -307,8 +314,9 @@ class Said {
     })
     const code = of('code').map((n): Line => {
       const at = n.fact?.code === 'lines' ? (n.fact.to === null || n.fact.to === n.fact.from ? t('specs.connections.fact.line', { from: n.fact.from }) : t('specs.connections.fact.lines', { from: n.fact.from, to: n.fact.to })) : n.fact?.code === 'places' ? t('specs.connections.fact.places', { count: n.fact.count }) : null
-      if (n.state === 'gone' || n.state === 'changed') missing.push(t(n.state === 'gone' ? 'specs.connections.evidence.file.missing.codeGone' : 'specs.connections.evidence.file.missing.codeChanged', { name: n.title }))
-      const facts = [at, n.place.commit ? t('specs.connections.evidence.file.commit', { commit: n.place.commit.slice(0, COMMIT_CHARS) }) : null].filter((x) => x !== null)
+      const doubt = n.state === null ? undefined : CODE_DOUBTS[n.state]
+      if (doubt) missing.push(t(doubt.missing, { name: n.title }))
+      const facts = [at, doubt ? t(doubt.fact) : null, n.place.commit ? t('specs.connections.evidence.file.commit', { commit: n.place.commit.slice(0, COMMIT_CHARS) }) : null].filter((x) => x !== null)
       return [link(n.place.path ?? n.title, n.place.url), text(facts.length === 0 ? '' : `: ${facts.join(', ')}`)]
     })
     const found = [...items, ...pulls, ...code, ...this.more(answer, ['work_item', 'pull_request', 'code'])]

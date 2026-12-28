@@ -9,7 +9,6 @@ import type { Db, OrgTx, Tx } from '@nexgile/db'
 import { textList, uuidList } from '../lists.ts'
 import type { StudioTrialEnd, StudioTrialPart, StudioTrialProblem, StudioTrialState } from '@nexgile/platform-client'
 
-export const TRIAL_TASK = 'studio.trials'
 const HELD_MS = 60_000
 /** A model that did not answer in this time does not answer any more, and its call counts as if it had cost the most. */
 export const CALL_MS = 20 * 60_000
@@ -118,7 +117,7 @@ export class Moved extends Error {
 /** The trial of this id, or the one that waits longest. Null: none is due, or another program works on it. */
 export async function claimTrial(db: Db, me: string, at: Date, id: string | null = null): Promise<{ id: string; orgId: string } | null> {
   const [row] = await db.system(
-    TRIAL_TASK,
+    'studio.trials',
     (tx) => tx.named('studio.trials.claim')<{ id: string; orgId: string }>`
       update studio_trials set held_by = ${me}, held_until = ${new Date(at.getTime() + HELD_MS)} where id = (
         select id from studio_trials where next_at <= ${at} and (held_until is null or held_until < ${at}) and (${id}::uuid is null or id = ${id}) order by next_at, id limit 1 for update skip locked)
@@ -131,11 +130,11 @@ export async function claimTrial(db: Db, me: string, at: Date, id: string | null
 export const STILL_HERE_MS = HELD_MS / 4
 
 export async function holdTrial(db: Db, me: string, at: Date): Promise<void> {
-  await db.system(TRIAL_TASK, (tx) => tx.named('studio.trials.hold')`update studio_trials set held_until = ${new Date(at.getTime() + HELD_MS)} where held_by = ${me}`, { name: 'studio.trials.hold' })
+  await db.system('studio.trials', (tx) => tx.named('studio.trials.hold')`update studio_trials set held_until = ${new Date(at.getTime() + HELD_MS)} where held_by = ${me}`, { name: 'studio.trials.hold' })
 }
 
 export async function leaveTrial(db: Db, me: string): Promise<void> {
-  await db.system(TRIAL_TASK, (tx) => tx.named('studio.trials.leave')`update studio_trials set held_by = null, held_until = null where held_by = ${me}`, { name: 'studio.trials.leave' })
+  await db.system('studio.trials', (tx) => tx.named('studio.trials.leave')`update studio_trials set held_by = null, held_until = null where held_by = ${me}`, { name: 'studio.trials.leave' })
 }
 
 /** One change of the program that holds it. */
@@ -187,9 +186,10 @@ export const setToldAt = (tx: OrgTx, me: string, trial: Held, at: Date): Promise
 
 export const setProof = (tx: OrgTx, me: string, trial: Held, proof: TrialProof): Promise<TrialRow> => change(tx, me, trial, 'set_proof', tx.fragment`proof = ${JSON.stringify(proof)}::text::jsonb`)
 
-/** Passes and calls go with it; its Runtime was taken out before. */
+/** Passes, calls and what was sent to it go with it; its Runtime was taken out before. */
 export async function setEnded(tx: OrgTx, me: string, trial: Held, proof: TrialProof, at: Date): Promise<TrialRow> {
   await tx.named('studio.trials.drop_passes')`delete from studio_trial_passes where org_id = ${tx.orgId} and trial_id = ${trial.id}`
+  await tx.named('studio.trials.drop_releases')`delete from studio_trial_releases where org_id = ${tx.orgId} and trial_id = ${trial.id}`
   await tx.named('studio.trials.settle_calls')`
     with gone as (delete from studio_trial_calls where org_id = ${tx.orgId} and trial_id = ${trial.id} returning usd)
     update studio_trials set spent_usd = spent_usd + (select coalesce(sum(usd), 0) from gone) where org_id = ${tx.orgId} and id = ${trial.id}`
@@ -199,9 +199,11 @@ export async function setEnded(tx: OrgTx, me: string, trial: Held, proof: TrialP
 /** Looked at once more after the end. */
 export const countLook = (tx: OrgTx, me: string, trial: Held): Promise<TrialRow> => change(tx, me, trial, 'count_look', tx.fragment`tries = tries + 1`)
 
-/** When it is looked at again. A person who asked for something in the meantime does not wait for it. */
+/** When it is looked at again. A person who asked for something in the meantime does not wait for it, also not for a release that they sent. */
 export async function setNext(tx: OrgTx, me: string, trial: Held, next: Date | null): Promise<void> {
-  await tx.named('studio.trials.set_next')`update studio_trials set next_at = ${next} where org_id = ${tx.orgId} and id = ${trial.id} and state = ${trial.state} and held_by = ${me}`
+  await tx.named('studio.trials.set_next')`
+    update studio_trials set next_at = case when state = 'ready' then least(${next}::timestamptz, (select min(s.next_at) from studio_trial_releases s where s.org_id = studio_trials.org_id and s.trial_id = studio_trials.id)) else ${next}::timestamptz end
+    where org_id = ${tx.orgId} and id = ${trial.id} and state = ${trial.state} and held_by = ${me}`
 }
 
 /** Its organisation is not there any more, or it is shut. */
@@ -220,7 +222,7 @@ export async function isConnected(tx: OrgTx, runtimeId: string | null): Promise<
 export async function strangeMachines(db: Db, found: ReadonlyArray<{ machineId: string }>): Promise<Set<string>> {
   if (found.length === 0) return new Set()
   const known = await db.system(
-    TRIAL_TASK,
+    'studio.trials',
     (tx) => tx.named('studio.trials.machines')<{ machineId: string }>`select machine_id::text as "machineId" from studio_trials where machine_id is not null and machine_id = any(${uuidList(tx, found.map((one) => one.machineId))})`,
     { name: 'studio.trials.machines' },
   )

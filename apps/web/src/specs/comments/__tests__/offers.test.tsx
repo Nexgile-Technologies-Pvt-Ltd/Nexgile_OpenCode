@@ -134,6 +134,27 @@ const pick = (one: SpecCommentThread, name = 'Missing, 1 of 1', change = mainCha
 const unavailable = () => new PlatformApiError({ status: 503, code: 'unavailable' as never, message: 'x' })
 
 describe('a press', () => {
+  test('a change that waited and that somebody decided on since does not wait any more: accepted in the text, or taken away', async () => {
+    const [one, two, three] = [finding(), finding(), finding()]
+    const waits: Answer = { state: 'waits' }
+    const { desk, store } = world([one, two, three], { [one.id]: waits, [two.id]: waits, [three.id]: waits })
+    await desk.take([pick(one), pick(two), pick(three)], false)
+    expect(desk.step()).toMatchObject({ accepted: 0, waits: 3 })
+    const first = store.get(one.id)!
+    store.change([{ ...first, status: 'resolved', suggestion: { ...first.suggestion!, status: 'accepted', canUndo: true } }])
+    expect(desk.step()).toMatchObject({ accepted: 1, waits: 2, undo: [`s-${one.id}`, `s-${two.id}`, `s-${three.id}`] })
+    // rejected: the finding is open again, without a change that waits
+    store.change([{ ...store.get(two.id)!, suggestion: null }])
+    expect(desk.step()).toMatchObject({ accepted: 1, waits: 1, undo: [`s-${one.id}`, `s-${three.id}`] })
+    // what Undo takes back is what is left of the step
+    await desk.undo()
+    expect(desk.step()).toMatchObject({ back: 2, accepted: 0, waits: 0, undo: [] })
+    // the only one was rejected: there is nothing to say any more
+    await desk.take([pick(store.get(two.id)!)], false)
+    expect(desk.step()).toMatchObject({ waits: 1 })
+    store.change([{ ...store.get(two.id)!, suggestion: null }])
+    expect(desk.step()).toBeNull()
+  })
   test('accepted: the finding is settled at once, by this change and this person, and Undo knows the suggestion', async () => {
     const one = finding()
     const { desk, store, calls } = world([one])

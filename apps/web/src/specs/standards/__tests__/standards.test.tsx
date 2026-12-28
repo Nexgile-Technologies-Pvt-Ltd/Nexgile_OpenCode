@@ -166,9 +166,9 @@ describe('the Approve dialog', () => {
     expect(textOf(show(design('outdated', [], { breaksMust: 1 })))).toBe('This design breaks 1 rule it must keep. It was not checked against your standards since the design or a rule changed. Check now')
     expect(textOf(show(design('unchecked')))).toBe('It was not checked against your standards yet. Check now')
     // #1118: "breaks none" is said only when the agent could tell for every rule
-    expect(textOf(show(design('checked', [], { unclear: 4 })))).toBe('The check found no broken rule. For 4 rules the agent could not tell: the Standards tab says what is missing.')
-    expect(textOf(show(design('checked', [], { unclear: 1 })))).toBe('The check found no broken rule. For 1 rule the agent could not tell: the Standards tab says what is missing.')
-    expect(textOf(show(design('checked', [], { breaksMust: 1, unclear: 2 })))).toBe('This design breaks 1 rule it must keep. For 2 more rules the agent could not tell: the Standards tab says what is missing.')
+    expect(textOf(show(design('checked', [], { unclear: 4 })))).toBe('The check found no broken rule. For 4 rules the agent could not tell: Standards, beside the text, says what is missing.')
+    expect(textOf(show(design('checked', [], { unclear: 1 })))).toBe('The check found no broken rule. For 1 rule the agent could not tell: Standards, beside the text, says what is missing.')
+    expect(textOf(show(design('checked', [], { breaksMust: 1, unclear: 2 })))).toBe('This design breaks 1 rule it must keep. For 2 more rules the agent could not tell: Standards, beside the text, says what is missing.')
     expect(textOf(show(design('checked', [], { keeps: 3, notApplicable: 2 })))).toBe('This design breaks none of your standards.')
     // a check that broke off says so, or pressing Check now would seem to do nothing
     expect(textOf(show(design('failed', [], {}, { reason: 'turn_failed' })))).toBe(`The last check gave no answer. ${en(failureKey('turn_failed'))} Check now`)

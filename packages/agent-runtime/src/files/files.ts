@@ -19,7 +19,7 @@ import { FILE_ID, type FilePlace } from './in-input.ts'
 import { lookInto } from './look.ts'
 import { fileName } from './name.ts'
 import { FileLost, FileParts, newFileKey, PART_BYTES } from './parts.ts'
-import { type FileRules, MOST_FOR_BASES, MOST_OF_A_FILE, MOST_UNUSED } from './rules.ts'
+import { type FileRules, MOST_FOR_BASES, MOST_FOR_SOURCE, MOST_OF_A_FILE, MOST_UNUSED } from './rules.ts'
 import { ScannerAway } from './viruses/index.ts'
 
 /** The words are part of the API, so they never change. */
@@ -64,8 +64,8 @@ export interface NewComer {
   size: number
   /** SHA-256 of the whole file, when the sender has it. Another file than that is refused. */
   digest?: string
-  /** It is for a knowledge base, and not for a run. */
-  forBase?: boolean
+  /** It is for a knowledge base, and not for a run. `source`: something brings it that reads a whole site or folder. */
+  forBase?: boolean | 'source'
 }
 
 const newNumber = (): string => `file-${Bun.randomUUIDv7()}`
@@ -111,9 +111,10 @@ export class Files {
     const at = clock.now()
     const file = await store.inArea(areaId, async (tx) => {
       const row = { id, name, type: safeType(type), size, digest: digest ?? null, told, givenBy: by, addedAt: at, dataKey: newFileKey(keys, areaId, id), until: this.until(areaId, at) }
-      return (await addFile(tx, row, forBase ? MOST_FOR_BASES : MOST_UNUSED)) ? getFile(tx, id) : null
+      return (await addFile(tx, row, forBase === 'source' ? MOST_FOR_SOURCE : forBase ? MOST_FOR_BASES : MOST_UNUSED)) ? getFile(tx, id) : null
     }, 'files.begin')
     if (file) return { kind: 'begun', file }
+    if (forBase === 'source') return refused('too_many_files', `${MOST_FOR_SOURCE.files.toLocaleString('en-US')} files of this source, or ${MOST_FOR_SOURCE.bytes / 1024 / 1024 / 1024} GB, are on their way into a knowledge base, and that is the most at one moment.`)
     if (forBase) return refused('too_many_files', `${MOST_FOR_BASES.files.toLocaleString('en-US')} files from you, or ${MOST_FOR_BASES.bytes / 1024 / 1024 / 1024} GB, are on their way into knowledge bases, and that is the most at one moment. Wait until these are taken in, and send this again.`)
     return refused('too_many_files', `You have ${MOST_UNUSED.files} files here, or ${MOST_UNUSED.bytes / 1024 / 1024 / 1024} GB, that no run has begun with. Start the runs, or delete some of the files.`)
   }

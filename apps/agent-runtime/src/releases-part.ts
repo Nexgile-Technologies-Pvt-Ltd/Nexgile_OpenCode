@@ -29,6 +29,7 @@ export function createReleases({ settings, areaSettings, store, clock, inTest, o
     },
     dollarsFor: dollarsFor(settings.models),
     isForTests: (area) => areas.get(area)?.forTests ?? false,
+    leftOut: (area) => areas.get(area)?.connectionsLeftOut ?? [],
     features: (area) => areas.get(area)?.features ?? [],
     ...(accounts && { accounts }),
     ...(!inTest && { whyNoCode: async (area) => {

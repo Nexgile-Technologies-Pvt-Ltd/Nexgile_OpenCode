@@ -93,6 +93,7 @@ export function volumesOf(data: OldSystemData, t: Translate): Volume[] {
         ...fact(t('specs.oldSystemFiles.file.column.id'), rule ? ruleName(rule) : ''),
         ...fact(t('specs.oldSystemFiles.file.column.area'), d.area ? (titles.get(d.area) ?? '') : ''),
         ...fact(t('specs.oldSystemFiles.file.column.today'), said(d.today.text ?? '')),
+        ...fact(t('specs.oldSystemFiles.file.column.since'), d.today.changed ? t('specs.oldSystemFiles.file.reworded') : ''),
         ...fact(t('specs.oldSystemFiles.file.column.code'), places(d.today.code)),
         ...fact(t('specs.oldSystemFiles.file.column.quote'), d.leftOut ? t('specs.oldSystemFiles.file.leftOut') : said(d.handbook[0]?.quote ?? '')),
         ...fact(t('specs.oldSystemFiles.file.column.handbook'), d.handbook.map((h) => w.passage(h)).join('; ')),

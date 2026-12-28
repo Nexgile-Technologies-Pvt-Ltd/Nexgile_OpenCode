@@ -3,6 +3,8 @@ import type { AppDescription } from '../../schema/index.ts'
 import type { ShownExamples } from '../example.ts'
 
 export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDescription }>>> = {
+  "confluence": () => import('./confluence.ts'),
+  "confluence-data-center": () => import('./confluence-data-center.ts'),
   "dynamics": () => import('./dynamics.ts'),
   "freshdesk": () => import('./freshdesk.ts'),
   "google-workspace": () => import('./google-workspace.ts'),
@@ -16,6 +18,8 @@ export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDesc
 }
 
 export const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: ShownExamples }>>> = {
+  "confluence": () => import('./confluence.examples.ts'),
+  "confluence-data-center": () => import('./confluence-data-center.examples.ts'),
   "dynamics": () => import('./dynamics.examples.ts'),
   "freshdesk": () => import('./freshdesk.examples.ts'),
   "google-workspace": () => import('./google-workspace.examples.ts'),

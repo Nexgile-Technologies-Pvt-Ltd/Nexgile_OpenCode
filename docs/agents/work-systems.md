@@ -4,7 +4,7 @@ This page says how an administrator connects each system in which teams plan and
 
 ## What holds for all of them
 
-- **Texts are Markdown, in both directions.** Headings, lists, tables, code, links and mentions keep their form. The system writes them in its own way, and the connection translates. When a text holds something that Markdown cannot say, such as a picture or a panel, a change of the whole text is refused and the answer names what would be lost. "Add text" only writes something at the end and loses nothing.
+- **Texts are Markdown, in both directions.** Headings, lists, tables, code, links and mentions keep their form. The system writes them in its own way, and the connection translates. When a text holds something that Markdown cannot say, such as a picture or a panel, a change of the whole text is refused and the answer names what would be lost. Where an action has the field `mayLose`, `true` allows it. "Add text" only writes something at the end and loses nothing.
 - **One piece of work, once.** Each new record carries the number of its attempt, where nobody sees it. When an answer gets lost, the Runtime looks for this number and does not send it again.
 - **Nobody overwrites a colleague.** When a change follows a read, it carries the version that was read. When somebody was faster, nothing is changed, and the step says so.
 - **What somebody writes stays a value.** Quotes, wildcards and words of the search language in a field are looked for as they stand there. They are never a command.
@@ -80,3 +80,73 @@ Two things differ from the cloud. A person is the name with which they sign in, 
 | The project has no type "…" | The type has another name there. The answer has the names | Change the package, or use a table that gives each project its type |
 | From the state "…", nobody can move this issue to "…" | The workflow does not lead there | Go through the states that the answer names |
 | It has changed since it was read | A colleague was faster | Nothing. The step can read it again and decide anew |
+
+## Confluence
+
+As with Jira there are two connections, `confluence` for the cloud and `confluence-data-center` for your own servers, with the same actions and starts. If your company has both Jira and Confluence, each needs a connection of its own.
+
+### Confluence in the cloud
+
+```yaml
+wiki:
+  kind: app
+  settings:
+    app: confluence
+    sign_in: key                                           # or program, area, person
+    fields: { site: acme, cloud: 11223344-a1b2-4c3d-9e8f-112233445566 }
+  secret: { env: CONFLUENCE_TOKEN }
+```
+
+The fields and the ways to sign in are the ones of [Jira in the cloud](#jira-in-the-cloud): a service account with an API token or with OAuth 2.0, or an app on whose page somebody agrees. The API to add under "Permissions" is the one of Confluence, and its scopes are the ones under "Granular scopes"..
+
+| What the package does | The scopes it needs |
+| --- | --- |
+| Reads pages | `read:page:confluence`, `read:space:confluence`, `read:user:confluence` |
+| Searches, and starts by itself | also `read:content-details:confluence` |
+| Makes and changes pages | also `write:page:confluence`; `delete:page:confluence` for the trash |
+| Comments | `read:comment:confluence`, `write:comment:confluence`, `delete:comment:confluence` |
+| Labels | `read:label:confluence`, `write:label:confluence` |
+| Files | `read:attachment:confluence`, `write:attachment:confluence`, `delete:attachment:confluence` |
+
+The page of the connection names those that the allowed actions need. What the account may do in a space is decided there, under "Space settings", "Users".
+
+**Files** do not lie at Confluence itself. It answers with a link to `api.media.atlassian.com`, and the Runtime fetches the file there, without its sign-in. A firewall in front of the Runtime has to allow this address beside `api.atlassian.com` and `auth.atlassian.com`.
+
+### Confluence on your own servers
+
+```yaml
+wiki:
+  kind: app
+  settings:
+    app: confluence-data-center
+    sign_in: key
+    fields: { host: tools.example.com/confluence }         # with its port and its path, when it has them
+  secret: { env: CONFLUENCE_TOKEN }
+  events: { secret: { env: CONFLUENCE_EVENTS } }           # only for events at once, see below
+```
+
+The key is a personal access token of a person that you make for the agents: your picture, "Settings", "Personal access tokens". "Find people" needs Confluence 9 or later, and an administrator can close the list of the users for others. Then the action is refused, and a package has to know the numbers of the people.
+
+### What to know
+
+- **A title is there once in a space.** When it is taken, no page is made and the step says so. "Find pages" shows the one that is there.
+- **A change never overwrites a colleague.** Each change is a new version with the next number, and Confluence itself refuses it when somebody else has taken that number. Every version stays, so a person can go back to an older one in the history of the page. The note of the version ends with the number of the attempt in square brackets.
+- **"Add text" keeps everything that is there**, also boxes, macros and pictures that Markdown cannot say. Replacing the whole text of such a page is refused until the package says `mayLose: true`.
+- **Trash.** "Move a page to the trash" can be taken back with "Bring a page back". A page that lies in the trash already is not deleted once more, because Confluence would then remove it for good.
+- **Comments** come with their answers, those at some words of the page too, with these words in `about`. An answer has to stand at the page that the step names. In the cloud each comment costs a call, so one read gives at most 80 and says when there are more. Ask for the newest first when a page has many.
+- **Mentions** are written as in Jira: `[@Mia](mention:<number of the person>)`.
+- **The search** needs some seconds or minutes until it knows a new or changed page. A page that was just made is read by its number. `cql` takes a question in Confluence's own language and stays one condition beside the others.
+- **Approvals.** A space can want an approval before a page is published. Confluence then refuses the change, and no other right helps.
+- **Files** go up to 50 MB. A second file with the same name is refused; "Replace a file" makes a new version of the one that is there.
+- **Starts** ask every five minutes for new pages, changed pages and new comments. Confluence in the cloud sends events only to apps that are installed in it, so there it stays with asking. On your own servers an administrator opens "General configuration", "Webhooks", enters the address that the Console shows, chooses "Page created", "Page updated" and "Comment created", and sets a secret of at least 24 characters, the same one as in `events`.
+
+### When something is refused
+
+| What the step says | What it means | What to do |
+| --- | --- | --- |
+| The sign-in is needed | The token is over, or somebody has taken it away | Make a new one and enter it on the page of the connection |
+| It needs the right "Make and change pages" | The scope is missing in the token, or the account may only read this space. The cloud says "Not Found" for both | Look at the scopes first, then at the users of the space |
+| The system does not have this | There is no such page, or the account may not see it | Look at the page with the account of the agents, also at its restrictions |
+| A page already exists with the same title | The title is taken in this space | Take another one, or change the page that is there |
+| The page has version … by now | A colleague was faster | Nothing. The step can read it again and decide anew |
+| There is no space "…" | The key is another one. It stands in the address of the space | "Find spaces" gives the keys |

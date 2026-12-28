@@ -406,6 +406,14 @@ deadline`)),
     changes: [swap('ontology/actions/remove-task.yaml', 'action: delete-task', 'action: read-task')],
   },
   {
+    code: 'WRONG_CONNECTION', name: 'a-browser-that-presses', base: 'opening-hours', at: { file: 'ontology/reads/use-browser.yaml', path: 'call.steps' },
+    changes: [swap('ontology/reads/use-browser.yaml', 'enum: [open, click,', 'enum: [open, press,')],
+  },
+  {
+    code: 'PAGE_NOT_ALLOWED', name: 'a-page-of-another-site', base: 'opening-hours', at: { file: 'tests/customs-in-hamburg.yaml', path: 'start.the-web[2].address' },
+    changes: [swap('tests/customs-in-hamburg.yaml', 'https://post.example.test/branches', 'https://posts.example.test/branches')],
+  },
+  {
     code: 'CASE_WITHOUT_FIELD', name: 'nobody-knows-the-country', base: 'knowledge', at: { file: 'ontology/reads/look-into-handbook.yaml', path: 'call.where[1].case' },
     changes: [swap('ontology/reads/look-into-handbook.yaml', 'or_empty: true }]', 'or_empty: true }, { field: country, is: equals, case: country }]')],
     repair: [

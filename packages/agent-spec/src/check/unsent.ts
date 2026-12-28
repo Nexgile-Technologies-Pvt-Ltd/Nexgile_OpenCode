@@ -119,6 +119,8 @@ function whatIsSent(call: Read['call'] | Action['call'], app: AppActionFacts | u
   if ('columns' in call) return { fields: [], how: (name) => `Compare a column with "\${input.${name}}" in "where" of "call"` }
   if ('values' in call) return { fields: [], how: into('values') }
   if ('search' in call) return { fields: [], how: into('search') }
+  if ('page' in call) return { fields: [], how: into('about') }
+  if ('browse' in call) return { fields: [], how: into('steps') }
   if ('query' in call) return { fields: [...readQuery(call.query as string).parameters.keys()].filter((name) => name !== PERSON_PARAMETER), how: (name) => `Write ":${name}" into "query" of "call"` }
   return null
 }

@@ -10,6 +10,7 @@ import { codeSigns } from '@nexgile/spec-model/code-evidence'
 import type { TestCodeState } from '@nexgile/shared/codebase-index/test-code'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { filePage } from '../repo-sync/host-pages.ts'
+import { NAMED_FOR_EARLIER, WORDS_OF, WORDS_OF_RULES } from '../rule-certainty.ts'
 
 const L = REQUIREMENT_SOURCE_LIMITS
 /** What `requirement_source_code.lines` holds at most: masking a credential can make the text longer. */
@@ -89,6 +90,7 @@ interface CodeRow {
   nowTo: number | null
   nowCommit: string | null
   nowText: string | null
+  earlier: boolean
   provider: string | null
   htmlUrl: string | null
 }
@@ -119,14 +121,16 @@ export async function codeUrl(tx: OrgTx, projectId: string, code: Pick<CheckedCo
 /** The code of these sources, by the source's id. */
 export async function codeOf(tx: OrgTx, sourceIds: readonly string[]): Promise<Map<string, RequirementSourceCode>> {
   if (sourceIds.length === 0) return new Map()
+  const ids = tx.fragment`array(select v::uuid from jsonb_array_elements_text((${{ v: [...sourceIds] }}::jsonb) -> 'v') as v)`
   const rows = await tx.named('specs.rule_evidence.rows')<CodeRow>`
     select x.source_id as "sourceId", x.repository, x.repository_id as "repositoryId", x.path, x.line_from as "lineFrom", x.line_to as "lineTo", x.commit_sha as commit, x.routine, x.part,
            x.lines as text, x.state, x.checked_at as "checkedAt", x.changed_at as "changedAt", x.commit_gone as "commitGone", x.test_state as test,
-           x.now_path as "nowPath", x.now_line_from as "nowFrom", x.now_line_to as "nowTo", x.now_commit_sha as "nowCommit", x.now_lines as "nowText", r.provider, ${repositoryUrlSql(tx)} as "htmlUrl"
-    from requirement_source_code x
+           x.now_path as "nowPath", x.now_line_from as "nowFrom", x.now_line_to as "nowTo", x.now_commit_sha as "nowCommit", x.now_lines as "nowText", ${NAMED_FOR_EARLIER(tx, tx.fragment`s`)} as earlier, r.provider, ${repositoryUrlSql(tx)} as "htmlUrl"
+    from requirement_source_code x join requirement_sources s on s.org_id = x.org_id and s.id = x.source_id
+      left join ${WORDS_OF_RULES(tx, tx.fragment`select o.document_id from requirement_sources o where o.org_id = ${tx.orgId} and o.id = any(${ids})`)} w on ${WORDS_OF(tx, tx.fragment`s`)}
       left join spec_project_repositories c on c.org_id = x.org_id and c.id = x.repository_id
       left join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
-    where x.org_id = ${tx.orgId} and x.source_id = any(array(select v::uuid from jsonb_array_elements_text((${{ v: [...sourceIds] }}::jsonb) -> 'v') as v))`
+    where x.org_id = ${tx.orgId} and x.source_id = any(${ids})`
   return new Map(
     rows.map((r) => [
       r.sourceId,
@@ -146,6 +150,7 @@ export async function codeOf(tx: OrgTx, sourceIds: readonly string[]): Promise<M
         changedAt: r.changedAt?.toISOString() ?? null,
         commitGone: r.commitGone,
         ...(r.test ? { test: r.test } : {}),
+        ...(r.earlier ? { earlier: true as const } : {}),
         now: nowOf(r),
       },
     ]),

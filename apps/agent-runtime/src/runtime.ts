@@ -25,6 +25,7 @@ import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
 import type { BaseSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
+import type { KnowledgeSources } from '@nexgile/agent-runtime/knowledge-sources'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
@@ -105,6 +106,8 @@ export interface Runtime {
   readonly code: CodeDesk
   /** What is kept of the programs that agents have written. */
   readonly calculations: Pick<StoredCalculations, 'again'>
+  /** Whether a page of the web can be opened in a browser, which runs in such a box (CNX-10). */
+  readonly hasBrowser?: boolean
   /** The accounts of people in these systems, for what is done in their name. */
   readonly personAccess: PersonAccess
   /** The accounts to which an administrator agreed for a whole area. */
@@ -198,6 +201,8 @@ export interface Runtime {
   /** Their questions whose answer is known, and how many of them find it. */
   readonly questionsOfBases: KnownQuestions
   readonly measurements: Measurements
+  /** The websites that they read again by themselves. */
+  readonly sourcesOfBases: KnowledgeSources
   /** The connection with Nexgile Studio. Null: the settings name none. */
   readonly studio: StudioLink | null
   /** What the units there say about the agents here. Undefined: this Runtime takes no rules (`studio.orders`). */

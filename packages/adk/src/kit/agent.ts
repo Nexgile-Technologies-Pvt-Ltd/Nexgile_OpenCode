@@ -10,7 +10,7 @@ import type { CodePlace, NotedPlace } from './place.ts'
 
 export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'calculate', 'writeFiles', 'chat', 'team', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'contentRules', 'connections', 'models', 'contents'] as const
-export const CONNECTION_FIELDS = ['kind', 'app', 'base', 'testDocuments', 'title', 'description', 'access'] as const
+export const CONNECTION_FIELDS = ['kind', 'app', 'base', 'testDocuments', 'sites', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
 
 export type SkillEntry = Entry<'skills'>
@@ -360,15 +360,18 @@ export function policy(id: string, cedar: string): Entry<'policies'> {
 export interface ConnectionSpec {
   /**
    * How the system is reached. "worker" runs own functions of the company. "documents" are those of this package. "app" is a system of the
-   * catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share.
+   * catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area
+   * allows, with a search, their pages and a browser.
    */
-  kind: 'http' | 'mcp' | 'a2a' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app' | 'knowledge'
+  kind: 'http' | 'mcp' | 'a2a' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app' | 'knowledge' | 'web'
   /** Only for "app": which system of the catalogue it is, such as "todoist". */
   app?: string
   /** Only for "knowledge": the name of the knowledge base in the area, such as "refund-rules". */
   base?: string
   /** Only for "knowledge": what stands in for the knowledge base when somebody tries a draft, and in tests: `[refundRules]`, from `document()`. */
   testDocuments?: readonly Ref<Entry<'documents'>>[]
+  /** Only for "web": only these sites, such as 'customs.example.com', or '*.example.com' for everything below it. Without it, every site that the area allows. */
+  sites?: readonly string[]
   title?: string
   description?: string
   /** "person": with the rights of the person for whom the agent works. "itself": with an account of the agent. */

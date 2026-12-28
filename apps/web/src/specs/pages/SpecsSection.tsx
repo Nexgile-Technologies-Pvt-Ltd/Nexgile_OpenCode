@@ -12,7 +12,7 @@
  * DOC-7: a project with folders starts with its contents (`contents/ContentsView.tsx`), others with **Latest changes**, the flat list;
  * what the person chose is kept in this browser.
  */
-import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Spec, SpecProjectDetail } from '@nexgile/platform-client'
 import { Copy, FileText, ListTree, Plus } from 'lucide-react'
@@ -43,7 +43,7 @@ import type { SpecsClient, useProjectSpecs } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
-import { specPath, startChangePath } from '../paths'
+import { featuresPath, specPath, startChangePath } from '../paths'
 import { canCreateProject, projectAllows, seesLess } from '../permissions'
 import { flowWords, phaseChoices, phaseFilterWords, phaseOf, phaseWords, TYPE_KEYS, type PhaseFilter } from '../phase'
 import { SpecsCombinedDownload } from '../repo/CombinedDownload'
@@ -301,7 +301,7 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
             )}
           </div>
         )}
-        whenEmpty={newScreens ? <NoRequirements org={org} project={project} onWrite={mayCreate ? () => onCreating({ folderId: null }) : null} /> : undefined}
+        whenEmpty={newScreens ? <NoRequirements org={org} project={project} client={client} onWrite={mayCreate ? () => onCreating({ folderId: null }) : null} /> : undefined}
         contents={shownView === 'contents' && (
           <ContentsView
             state={contents}
@@ -350,19 +350,40 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   )
 }
 
-/** What a project without a requirement page offers (HLP-3). */
-function NoRequirements({ org, project, onWrite }: { org: CurrentOrg; project: SpecProjectDetail; onWrite: (() => void) | null }) {
+/** How many features the project has; null while nobody knows. What cannot be read counts as none. */
+function useFeatureCount(client: SpecsClient, orgId: string, projectId: string): number | null {
+  const [count, setCount] = useState<number | null>(null)
+  useEffect(() => {
+    let isHere = true
+    client.call('specs.features.tree', { params: { orgId, projectId } }).then((tree) => isHere && setCount(tree.items.length), () => isHere && setCount(0))
+    return () => {
+      isHere = false
+    }
+  }, [client, orgId, projectId])
+  return count
+}
+
+/**
+ * What a project without a requirement page offers (HLP-3). QAL-2: whoever takes over a system finds what was written from its code under
+ * Features: this page would otherwise say to them that there is nothing.
+ */
+function NoRequirements({ org, project, client, onWrite }: OfProject & { onWrite: (() => void) | null }) {
   const { t } = useTranslation()
   const agentDrafts = useAgentDrafts(org.orgId, project)
+  const features = useFeatureCount(client, org.orgId, project.id)
   const withAgent = onWrite !== null && agentDrafts
+  if (features === null) return <SkeletonRows rows={4} label={t('specs.project.specs.loading')} />
   return (
     <PlaceEmpty
       place="specs"
-      sentence={withAgent ? undefined : t('specs.help.empty.requirements.sentenceAlone')}
+      mayMake={onWrite !== null}
+      heading={features > 0 ? t('specs.help.empty.requirements.headingFeatures', { count: features }) : undefined}
+      sentence={features > 0 ? t('specs.help.empty.requirements.sentenceFeatures') : withAgent ? undefined : t('specs.help.empty.requirements.sentenceAlone')}
       ways={[
+        features > 0 && { label: t('specs.project.rules.open'), href: featuresPath(org.slug, project.key), data: { 'data-open-features': '' } },
         withAgent && { label: t('specs.help.empty.requirements.draft'), href: startChangePath(org.slug, project.key) },
         onWrite && { label: t('specs.help.empty.requirements.write'), onPress: onWrite, data: { 'data-new-spec': '' } },
-        withAgent && { label: t('specs.help.empty.requirements.fromCode'), href: startChangePath(org.slug, project.key, { isFromCode: true }) },
+        withAgent && features === 0 && { label: t('specs.help.empty.requirements.fromCode'), href: startChangePath(org.slug, project.key, { isFromCode: true }) },
       ]}
     />
   )

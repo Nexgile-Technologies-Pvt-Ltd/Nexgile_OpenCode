@@ -33,7 +33,7 @@ import { alertProblems } from './alert-problems.ts'
 import { isSettingName, SETTINGS_OF_PAGES } from './area-settings/names.ts'
 import { channelProblems, type ChannelSettings, channelsSchema, programOf } from './channel-programs.ts'
 import { cloudChecks, cloudServer, nemoCheck } from './cloud-check-settings.ts'
-import { checkSwitches, connectionsSchema, type ConnectionSettings } from './connectors-part.ts'
+import { checkSwitches, CONNECTION_NAME, connectionsSchema, type ConnectionSettings } from './connectors-part.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from './door-limit.ts'
 import { eventsSchema, type EventSecrets } from './event-secrets.ts'
 import { hashKeysSchema, type HashKeySetting } from './hash-keys.ts'
@@ -109,6 +109,8 @@ export interface AreaSettings {
   quality: QualityOfArea
   /** Whether people may make a test out of a real case and give it to Studio, once two of them agree. It happens where the feature `quality` is on and `studio` is there. */
   testsFromCases: boolean
+  /** The area for tests in which a change of an agent is tried with what went wrong here (QUA-5). False: what went wrong here is for nobody else. It works where the feature `quality` is on and `studio` is there. */
+  improvesIn: string | false
   /**
    * `textsFor`: the roles that may read what people and agents say in their conversations, beside each person their own. Each look stands in the
    * record of the area. `releaseDays`: for so long a conversation keeps the version of the agent with which it began. `messageDays`: for so long
@@ -124,6 +126,8 @@ export interface AreaSettings {
   usage: UsageRules
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
   forTests: boolean
+  /** Connections that an area for tests goes without: a release that names one becomes active, and a step that calls it says that there is none. */
+  connectionsLeftOut: string[]
   /** The new parts that are on here. */
   features: AreaFeature[]
   /** Of the files with which runs begin. They count where the feature `files` is on. */
@@ -402,6 +406,7 @@ export const AREA_VALUES = {
   confirmWithinDays: z.int().min(1).max(365),
   doorRequestsPerMinute: z.int().min(1).max(100_000),
   testsFromCases: z.boolean(),
+  improvesIn: z.union([z.literal(false), z.string().regex(/^[a-z][a-z0-9-]{0,62}$/, 'is not the id of an area')], { error: 'is not the id of an area, and not false' }),
   usage: usageSchema,
   alerts: z.record(z.string().regex(ALERT_ID, 'is not a name: small letters, digits and "-", at most 64'), alertSchema).refine((all) => Object.keys(all).length <= MOST_ALERTS, `has more than ${MOST_ALERTS}`),
   budgets: z.record(z.string().regex(BUDGET_ID, 'is not a name: small letters, digits and "-", at most 64'), budgetSchema),
@@ -598,6 +603,7 @@ function schemas({ folder, env }: SettingsSource) {
     budgets: AREA_VALUES.budgets.nullish().transform((v) => v ?? {}),
     quality: AREA_VALUES.quality.nullish().transform((v) => v ?? {}),
     testsFromCases: AREA_VALUES.testsFromCases.nullish().transform((v) => v ?? true),
+    improvesIn: AREA_VALUES.improvesIn.nullish().transform((v): string | false => v ?? false),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
     memory: memorySchema,
     usage: AREA_VALUES.usage.nullish().transform((v): UsageRules => v ?? USUAL_USAGE),
@@ -617,6 +623,7 @@ function schemas({ folder, env }: SettingsSource) {
       // without days of its own, a summary goes with its messages
       .transform((v) => (v ? { ...v, summaryDays: v.summaryDays ?? v.messageDays } : { textsFor: [], releaseDays: CONVERSATION_DAYS, messageDays: null, summaryDays: null })),
     forTests: z.boolean().default(false),
+    connectionsLeftOut: z.array(z.string().regex(CONNECTION_NAME, 'is not the name of a connection')).max(200).nullish().transform((v) => v ?? []),
     features: z
       .array(z.string().transform((name, ctx) => (isFeature(name) ? name : (ctx.addIssue({ code: 'custom', message: notAFeature(name), input: undefined }), z.NEVER))))
       .refine((names) => new Set(names).size === names.length, 'has the same name twice')
@@ -626,7 +633,10 @@ function schemas({ folder, env }: SettingsSource) {
     locked: settingNames,
     twoPeople: settingNames,
     roles: z.record(z.string(), holders),
-  }).superRefine(checkSwitches)
+  }).superRefine(checkSwitches).superRefine(({ forTests, connections, connectionsLeftOut }, ctx) => {
+    if (connectionsLeftOut.length > 0 && !forTests) ctx.addIssue({ code: 'custom', path: ['connectionsLeftOut'], message: 'is only for an area with "forTests: true": in real work, a step without its system is a mistake' })
+    for (const [i, name] of connectionsLeftOut.entries()) if (connections.some((one) => one.name === name)) ctx.addIssue({ code: 'custom', path: ['connectionsLeftOut', i], message: 'is also under "connections"' })
+  })
 
   return {
     address: Web.transform((value) => {
@@ -887,6 +897,22 @@ function checkChannels({ areas = [], signIn, development }: Partial<Settings>, p
   }
 }
 
+/** What is wrong with an area in which agents of this one are improved. Null: nothing. */
+export function problemOfImproving(areas: ReadonlyArray<Pick<AreaSettings, 'id' | 'forTests'>>, id: string, improvesIn: string | false): string | null {
+  if (improvesIn === false) return null
+  if (improvesIn === id) return 'names this area itself. A change is only tried in another one, which is for tests'
+  const other = areas.find((area) => area.id === improvesIn)
+  return other ? (other.forTests ? null : `"${improvesIn}" is for real work. A change is only tried in an area with "forTests"`) : `there is no area "${improvesIn}"`
+}
+
+function checkImproving({ areas = [], studio }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
+  for (const { id, features, forTests, improvesIn } of areas) {
+    if (improvesIn === false) continue
+    const wrong = (forTests ? 'has no work of its own: this area is for tests itself' : problemOfImproving(areas, id, improvesIn)) ?? (features.includes('quality') ? null : 'needs "quality" under "features" of the area') ?? (studio ? null : 'needs "studio": nobody else asks for it')
+    if (wrong) problem(['areas', id, 'improvesIn'], wrong)
+  }
+}
+
 /** An alert that asks about a part which is off would never come, and nobody would know why. */
 function checkAlerts({ areas = [], development }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
   for (const { id, features, alerts } of areas) {
@@ -971,6 +997,7 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   checkMemory(settings, problem)
   checkChannels(settings, problem)
   checkAlerts(settings, problem)
+  checkImproving(settings, problem)
   if (problems.length === 0 && settings.record.copies && placeOf(settings.record.copies) === placeOf(settings.objects)) {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')
   }

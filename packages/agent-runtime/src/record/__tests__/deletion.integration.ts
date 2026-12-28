@@ -267,6 +267,9 @@ async function fullRun(): Promise<RunScope> {
   // a test out of it is in Studio, and somebody makes another one
   await caseTest(scope, 'sent', { real: ADA })
   await caseTest(scope, 'draft', { real: ADA })
+  const group = crypto.randomUUID()
+  await w.sql`insert into wrong_groups (area_id, id, package, name, cause, made_at) values (${scope.areaId}, ${group}, 'refunds', ${`Forgets the day ${group}`}, 'rule', now())`
+  await w.sql`insert into wrong_cases (area_id, id, package, kind, run_id, at, group_id) values (${scope.areaId}, ${crypto.randomUUID()}, 'refunds', 'mark', ${scope.runId}, now(), ${group})`
   return scope
 }
 
@@ -326,6 +329,7 @@ const TABLES: Record<string, string> = {
   quality_scores: 'x.run_id = $run',
   run_marks: 'x.run_id = $run',
   case_tests: 'x.run_id = $run',
+  wrong_cases: 'x.run_id = $run',
   source_answers: 'x.run_id = $run',
   try_worlds: 'x.case_id = $case',
   limit_reservations: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
@@ -348,6 +352,11 @@ async function filesWith(text: string, folder = w.t.folder): Promise<string[]> {
 const NOT_PERSONAL: Record<string, string> = {
   'source_answers.package': 'of the package',
   'case_tests.package': 'of the package',
+  'wrong_cases.package': 'of the package',
+  'wrong_cases.test_id': 'of the package',
+  'wrong_cases.agent': 'of the package',
+  'wrong_cases.version': 'of the package',
+  'wrong_cases.kind': 'a word of ours',
   'case_tests.version': 'of the package',
   'case_tests.release_digest': 'of the package',
   'case_tests.state': 'a word of ours',

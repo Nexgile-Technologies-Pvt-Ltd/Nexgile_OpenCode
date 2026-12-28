@@ -21,12 +21,13 @@ class Connection(Part):
 
 def connection(
     id: str,
-    kind: Literal["http", "mcp", "a2a", "sql", "sharepoint", "servicenow", "worker", "documents", "app", "knowledge"],
+    kind: Literal["http", "mcp", "a2a", "sql", "sharepoint", "servicenow", "worker", "documents", "app", "knowledge", "web"],
     *,
     access: Literal["person", "itself"],
     app: str | None = None,
     base: str | None = None,
     test_documents: Sequence[Document | str] | None = None,
+    sites: Sequence[str] | None = None,
     title: str | None = None,
     description: str | None = None,
 ) -> Connection:
@@ -36,12 +37,22 @@ def connection(
     ``itself``. The kind ``documents`` stands for those of this package. The kind ``app`` is a system of the catalogue of ready connections, and
     ``app`` says which one: ``connection("to-do", "app", app="todoist", access="itself")``. The kind ``knowledge`` is a knowledge base of the area, which many
     agents share: ``connection("rules", "knowledge", base="refund-rules", access="itself")``. ``test_documents`` are documents of this package
-    that stand in for it when somebody tries a draft, and in tests. Where another system is, and with which account it is called, stands in the
+    that stand in for it when somebody tries a draft, and in tests. The kind ``web`` are the sites that the area allows, and ``sites`` names fewer of
+    them: ``connection("the-web", "web", sites=["customs.example.com"], access="itself")``. Where another system is, and with which account it is called, stands in the
     settings of the area.
     """
     used = Used()
     documents = None if test_documents is None else [used.id(one) for one in test_documents]
-    value = written(kind=kind, app=app, base=base, test_documents=documents, title=title, description=description, access=access)
+    value = written(
+        kind=kind,
+        app=app,
+        base=base,
+        test_documents=documents,
+        sites=None if sites is None else list(sites),
+        title=title,
+        description=description,
+        access=access,
+    )
     return Connection(checked_id(id, "a connection"), value, place_of_caller(), tuple(used.parts))
 
 

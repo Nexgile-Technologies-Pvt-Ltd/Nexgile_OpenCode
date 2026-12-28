@@ -805,6 +805,83 @@ It follows these documents, read on 2026-12-28: [docs.atlassian.com/software/jir
 | `POST /_dev/jira_data_center/role` | { "person": "eddie", "only_reads": true }: this person can only read from now on |
 | `POST /_dev/jira_data_center/webhook` | { "request_url": "http://127.0.0.1:…", "secret"?: "…", "project"?: "PAY" }: an administrator enters a webhook. An empty address: there is none any more |
 
+### Confluence (cloud)
+
+`confluence`, at `/api.atlassian.com`, `/auth.atlassian.com`, `/acme.atlassian.net`, `/api.media.atlassian.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token that ended or is unknown | 401 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/intro/#auth) |
+| A call outside the scopes of the token | 401 "Unauthorized; scope does not match" | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/scopes-for-oauth-2-3LO-and-forge-apps/) |
+| A token with scopes at the address of the site | 401 | [support.atlassian.com](https://support.atlassian.com/user-management/docs/manage-api-tokens-for-service-accounts/) |
+| A document that is not in the format of Atlassian | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/apis/document/structure/) |
+| A comment with a page and a comment that it answers | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-comment/#api-footer-comments-post) |
+| A page in the trash that is deleted again without "purge=true" | 404 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-id-delete) |
+| More than 100 calls at once | 429 with Retry-After | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rate-limiting/) |
+| A page whose version is not the next one | 409 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-id-put) |
+| A second page with the same title in a space | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-post) |
+| A text in the storage format that is not well formed | 400 | [confluence.atlassian.com](https://confluence.atlassian.com/doc/confluence-storage-format-790796544.html) |
+| A file without "X-Atlassian-Token: nocheck", or with the name of one that the page has | 403, 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v1/api-group-content---attachments/#api-wiki-rest-api-content-id-child-attachment-post) |
+| A page that this account may not see | 404, as if it were not there | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-id-get) |
+| A change of a page that this account may only read | 404 for a page and its comments, 403 for labels and files | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-id-put) |
+| A question of the search with a field or a sign that it does not have | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/cql-fields/) |
+
+It does not play: blog posts, databases, live documents, templates and tasks as such; a text in the other format beyond its paragraphs; the points that a call costs in an hour; webhooks, which only an app inside of Confluence has.
+
+It follows these documents, read on 2026-12-28: [developer.atlassian.com/cloud/confluence/rest/v2/intro](https://developer.atlassian.com/cloud/confluence/rest/v2/intro/), [developer.atlassian.com/cloud/confluence/rest/v1/intro](https://developer.atlassian.com/cloud/confluence/rest/v1/intro/), [developer.atlassian.com/cloud/confluence/oauth-2-3lo-apps](https://developer.atlassian.com/cloud/confluence/oauth-2-3lo-apps/), [developer.atlassian.com/cloud/confluence/rate-limiting](https://developer.atlassian.com/cloud/confluence/rate-limiting/), [developer.atlassian.com/cloud/confluence/advanced-searching-using-cql](https://developer.atlassian.com/cloud/confluence/advanced-searching-using-cql/).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/confluence/page` | `{ "space": "SALES", "title": "…", "text"?, "below"?: "Sales", "person"?: "eddie", "labels"?: [] }` makes a page as a person. A page is named by its title or its number, a space is one of SALES, OPS, STAFF, ~mia |
+| `POST /_dev/confluence/change` | `{ "page": "Price list 2027", "title"?, "text"?, "person"?: "eddie", "note"? }` changes a page as a person, which makes a new version |
+| `POST /_dev/confluence/comment` | `{ "page": "Price list 2027", "text": "…", "person"?: "mia", "answers"?: "<number of a comment>", "words"?: "words of the page that it is about", "at_blog_post"?: true }` comments as a person |
+| `POST /_dev/confluence/edit_comment` | { "comment": "<number>", "text": "…" }: its writer changes a comment |
+| `POST /_dev/confluence/file` | `{ "page": "Price list 2027", "name": "a.txt", "text": "…", "person"?: "eddie" }` attaches a file as a person, or a new version of it |
+| `POST /_dev/confluence/label` | `{ "page": "Price list 2027", "label": "old", "on"?: false }` gives a page a label, or takes it away |
+| `POST /_dev/confluence/state` | { "page": "Office keys", "to": "trashed" }: somebody moves a page to the trash or the archive ("archived"), or back ("current") |
+| `POST /_dev/confluence/delete` | `{ "page": "Office keys" }` deletes a page for good |
+| `POST /_dev/confluence/readers` | { "page": "Discounts", "people": ["mia"] }: only they see the page from now on. "people": null for everybody |
+| `POST /_dev/confluence/role` | { "person": "eddie", "only_reads": true }: this person can only read from now on |
+| `POST /_dev/confluence/approvals` | { "space": "OPS", "on"?: false }: each page of the space needs an approval before it is published |
+| `POST /_dev/confluence/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/confluence/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/confluence/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
+### Confluence Data Center
+
+`confluence_data_center`, at `/confluence.acme.test`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token that ended or is unknown | 401 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/intro/#auth) |
+| A sign-in with a name and a password | 401 | [confluence.atlassian.com](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) |
+| A page whose version is not the next one | 409 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-id-put) |
+| A second page with the same title in a space | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-post) |
+| A text in the storage format that is not well formed | 400 | [confluence.atlassian.com](https://confluence.atlassian.com/doc/confluence-storage-format-790796544.html) |
+| A file without "X-Atlassian-Token: nocheck", or with the name of one that the page has | 403, 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v1/api-group-content---attachments/#api-wiki-rest-api-content-id-child-attachment-post) |
+| A page that this account may not see | 404, as if it were not there | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-id-get) |
+| A change of a page that this account may only read | 403 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-id-put) |
+| A question of the search with a field or a sign that it does not have | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/cql-fields/) |
+
+It does not play: blog posts, databases, live documents, templates and tasks as such; a text in the other format beyond its paragraphs; the points that a call costs in an hour; the pause after five messages that nobody took.
+
+It follows these documents, read on 2026-12-28: [developer.atlassian.com/server/confluence/rest](https://developer.atlassian.com/server/confluence/rest/), [confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html), [confluence.atlassian.com/doc/managing-webhooks-1021225606.html](https://confluence.atlassian.com/doc/managing-webhooks-1021225606.html).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/confluence_data_center/page` | `{ "space": "SALES", "title": "…", "text"?, "below"?: "Sales", "person"?: "eddie", "labels"?: [] }` makes a page as a person. A page is named by its title or its number, a space is one of SALES, OPS, STAFF, ~mia |
+| `POST /_dev/confluence_data_center/change` | `{ "page": "Price list 2027", "title"?, "text"?, "person"?: "eddie", "note"? }` changes a page as a person, which makes a new version |
+| `POST /_dev/confluence_data_center/comment` | `{ "page": "Price list 2027", "text": "…", "person"?: "mia", "answers"?: "<number of a comment>", "words"?: "words of the page that it is about", "at_blog_post"?: true }` comments as a person |
+| `POST /_dev/confluence_data_center/edit_comment` | { "comment": "<number>", "text": "…" }: its writer changes a comment |
+| `POST /_dev/confluence_data_center/file` | `{ "page": "Price list 2027", "name": "a.txt", "text": "…", "person"?: "eddie" }` attaches a file as a person, or a new version of it |
+| `POST /_dev/confluence_data_center/label` | `{ "page": "Price list 2027", "label": "old", "on"?: false }` gives a page a label, or takes it away |
+| `POST /_dev/confluence_data_center/state` | { "page": "Office keys", "to": "trashed" }: somebody moves a page to the trash or the archive ("archived"), or back ("current") |
+| `POST /_dev/confluence_data_center/delete` | `{ "page": "Office keys" }` deletes a page for good |
+| `POST /_dev/confluence_data_center/readers` | { "page": "Discounts", "people": ["mia"] }: only they see the page from now on. "people": null for everybody |
+| `POST /_dev/confluence_data_center/role` | { "person": "eddie", "only_reads": true }: this person can only read from now on |
+| `POST /_dev/confluence_data_center/approvals` | { "space": "OPS", "on"?: false }: each page of the space needs an approval before it is published |
+| `POST /_dev/confluence_data_center/webhook` | { "request_url": "http://127.0.0.1:…", "secret"?: "…", "events"?: ["page_created"] }: an administrator enters a webhook. An empty address: there is none any more |
+
 <!-- end of services -->
 
 ## What this does not prove

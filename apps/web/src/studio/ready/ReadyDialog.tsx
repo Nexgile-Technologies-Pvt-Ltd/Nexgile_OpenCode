@@ -54,7 +54,7 @@ function linesOf(apps: readonly AppSummary[], wanted: Wanted, hasWorkflow: boole
   return new Map(apps.flatMap((app): [string, Line[]][] => {
     const lines: Line[] = [
       ...app.actions.filter(({ changes }) => wanted === 'all' || changes === (wanted === 'actions')).map(({ id, title, about, changes }): Line => ({ app: app.id, kind: 'action', id, system: app.name, title: title.en, changes, ...(about && { about: about.en }) })),
-      ...(wanted === 'all' && hasWorkflow ? app.starts.map(({ id, title }): Line => ({ app: app.id, kind: 'start', id, system: app.name, title: title.en, changes: false })) : []),
+      ...(wanted === 'all' && hasWorkflow ? app.starts.map(({ id, title, about }): Line => ({ app: app.id, kind: 'start', id, system: app.name, title: title.en, changes: false, ...(about && { about: about.en }) })) : []),
     ]
     return lines.length === 0 ? [] : [[app.id, lines]]
   }))

@@ -17,7 +17,7 @@ import { openKeys } from './keys.ts'
 import { trialEnvOf } from './routes.ts'
 import { hashOfPass, newPass, wakeTrial } from './service.ts'
 import { labelOf, type TrialsConfig } from './settings.ts'
-import { readTrial, TRIAL_TASK } from './store.ts'
+import { readTrial } from './store.ts'
 
 /** So long an answer about a pass is taken as it was. */
 const KNOWN_MS = 5_000
@@ -102,7 +102,7 @@ export class TrialDoor {
     const next = newPass()
     const at = new Date(this.o.deps.now())
     const lasts = await this.o.deps.db.system(
-      TRIAL_TASK,
+      'studio.trials',
       async (tx) => {
         const [code] = await tx.named('studio.trials.use_code')<{ orgId: string; trialId: string; userId: string; sessionId: string; endsAt: Date }>`
           delete from studio_trial_passes p using studio_trials t where p.hash = ${hashOfPass(url.searchParams.get('code') ?? '')} and p.kind = 'code' and p.expires_at > ${at} and t.org_id = p.org_id and t.id = p.trial_id and t.label = ${label}
@@ -144,7 +144,7 @@ export class TrialDoor {
     const { deps, isOn } = this.o
     const at = deps.now()
     const [row] = await deps.db.system(
-      TRIAL_TASK,
+      'studio.trials',
       (tx) => tx.named('studio.trials.pass')<SessionTimes & { orgId: string; trialId: string; userId: string; name: string | null; sessionId: string; provider: string | null }>`
         select p.org_id as "orgId", p.trial_id as "trialId", p.user_id as "userId", u.display_name as name, s.id as "sessionId", s.identity_provider_id as provider, s.revoked_at as "revokedAt", s.last_seen_at as "lastSeenAt",
           s.idle_expires_at as "idleExpiresAt", s.absolute_expires_at as "absoluteExpiresAt", coalesce(u.disabled_at, u.suspended_at) as "userDisabledAt", u.deleted_at as "userDeletedAt"

@@ -12,6 +12,7 @@ import { dayAfter, dayOf } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { USUAL_SETTINGS } from '../search/index.ts'
 import {
+  deleteSource, erasePage, leaveRemovedOut, listSources, sourcesOfDocuments,
   addBase, addChange, addRemovalOf, type AreaTx, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
   forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, forgetMarksOf, type MadeBy, makeVersionLike, type NewItem, readDocumentParts, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval,
 } from '../store/index.ts'
@@ -186,6 +187,8 @@ export class KnowledgeBases {
     if (users.length > 0) throw new BaseRefused('in_use', `${namesOf(users)} ${users.length === 1 ? 'searches' : 'search'} in this knowledge base. Install releases that do not name it, and wait for the end of their open runs. Then it can be deleted.`)
     await store.inArea(areaId, async (tx) => {
       const { base } = await baseFor(tx, asker, id, 'set', { holds: true })
+      // the texts of a reading that goes on belong to no document yet
+      for (const source of await listSources(tx, id)) await deleteSource(tx, source.id)
       await deleteBase(tx, base)
       await tellBaseOwners(tx, clock.now())
       await addAreaEvent(tx, clock, { type: 'base.deleted', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, version: base.latest } })
@@ -216,6 +219,8 @@ export class KnowledgeBases {
         const { base } = await baseFor(tx, asker, id, 'change', { holds: true })
         for (const { key, file } of put) if (file !== undefined) await this.isUsable(tx, by, key, file)
         if (seen !== undefined) await this.isAsSeen(tx, base, seen, { names })
+        const [owned] = await sourcesOfDocuments(tx, base, comes.filter(({ file }) => file !== null).map(({ key }) => key))
+        if (owned) throw new BaseRefused('from_source', `A source of this knowledge base brings the document "${owned[0]}", and would write over your text. Change it where it comes from, or take it out here first.`)
         const last = await lastOf(tx, base, comes.map(({ key }) => key))
         const known = new Set<string>()
         const items = comes.map(({ key, text, title, changedOn, readers = null, file: given, address, fields }): NewItem => {
@@ -225,7 +230,7 @@ export class KnowledgeBases {
             // the same text once more, about which something else is known now
             if (!before?.file) throw new BaseRefused('bad_file', before ? `The file of the document "${key}" is not here any more. Send it once more.` : `There is no document "${key}" in this knowledge base yet, so say what stands in it: send a text or a file.`)
             known.add(before.file)
-            return { what: 'put', name: key, title: title ?? before.title, changedOn: changedOn ?? before.changedOn, source: before.source, readers, file: before.file, ...said }
+            return { what: 'put', name: key, title: title ?? before.title, changedOn: changedOn ?? before.changedOn, source: before.source, about: before.about, readers, file: before.file, ...said }
           }
           // a file says itself what it is called, once it is read
           const called = title ?? (text === undefined ? null : splitHead(new TextEncoder().encode(text)).title ?? before?.title ?? key)
@@ -233,6 +238,7 @@ export class KnowledgeBases {
         })
         const number = await addChange(tx, base.id, madeByOf(asker), [...items, ...remove.map((name): NewItem => ({ what: 'remove', name }))], clock.now(), known)
         if (number === null) throw new BaseRefused('bad_file', 'One of these files belongs to something else by now, or its time is over. Send it again.')
+        if (remove.length > 0) await leaveRemovedOut(tx, base.id, number, asker.id, clock.now())
         return (await getChange(tx, base.id, number))!
       }, 'bases.change')
       this.parts.ring()
@@ -250,6 +256,7 @@ export class KnowledgeBases {
       if (seen !== undefined) await this.isAsSeen(tx, base, seen, looked)
       const number = base.latest === base.startsAfter ? null : await addRemovalOf(tx, base, madeByOf(asker), { ...looked, edition: base.latest }, clock.now())
       if (number === null) throw new BaseRefused('no_difference', 'The newest version has no such document.')
+      await leaveRemovedOut(tx, base.id, number, asker.id, clock.now())
       return (await getChange(tx, base.id, number))!
     }, 'bases.remove_all')
     this.parts.ring()
@@ -421,6 +428,7 @@ export class KnowledgeBases {
       const texts = await eraseDocument(tx, base, name)
       // the marks have its text
       await forgetMarksOf(tx, id, name, clock.now())
+      await erasePage(tx, id, name, asker.id, clock.now())
       if (texts === 0) throw new BaseRefused('not_there', 'There is no such document in this knowledge base.')
       await addAreaEvent(tx, clock, { type: 'base.document_erased', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, texts } })
     }, 'bases.erase')

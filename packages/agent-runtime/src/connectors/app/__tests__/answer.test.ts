@@ -26,7 +26,7 @@ describe('what a refusal means', () => {
   const refusals = {
     code: [0, 'code'],
     codes: { LIMIT: 'day_used_up', RIGHT: 'not_allowed' },
-    unless: [{ code: 'LIMIT', says: 'at once', means: 'too_many_calls' }],
+    unless: [{ code: 'LIMIT', says: 'at once', means: 'too_many_calls' }, { status: 401, says: 'scope', means: 'not_allowed' }, { status: 404, says: 'not found', only_changes: true, means: 'not_allowed' }],
     statuses: { '409': 'still_running' },
     details: [{ at: [0, 'fields', '*'], says: '{name}: {message}' }, { at: [0, 'others', '*', '*'], says: '{message}' }],
   } as const satisfies Parameters<typeof meantBy>[2]
@@ -39,6 +39,10 @@ describe('what a refusal means', () => {
     expect(meant([{ code: 'NEW' }], 409).as).toBe(425)
     expect(meant([{ code: 'RIGHT' }], 409).as).toBe(403)
     for (const odd of [[], null, 'no', [{ code: 7 }], { code: 'RIGHT' }]) expect(meant(odd as Json).as).toBeNull()
+  })
+  test('is told by the status and the words where a gate in front of the system writes in a form of its own, and for a change alone', () => {
+    expect([meant({ message: 'Unauthorized; SCOPE does not match' }, 401).as, meant({ message: 'Unauthorized' }, 401).as, meant({ message: 'scope' }, 400).as]).toEqual([403, null, null])
+    expect([true, false].map((isChange) => meantBy({ message: 'Not Found' }, 404, refusals, isChange).as)).toEqual([403, null])
   })
   test('has the words of each field, from a list or an object', () => {
     const { words } = meant([{ code: 'NEW', fields: [{ name: 'Subject', message: 'is too long' }, { name: 'Origin' }], others: { a: [{ message: 'A rule says no.' }] } }])

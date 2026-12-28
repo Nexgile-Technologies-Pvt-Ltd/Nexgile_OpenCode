@@ -6,7 +6,7 @@ import { SYSTEMS } from '../systems.ts'
 
 const PEM = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----'
 const FILLED: Record<string, unknown> = { host: 'db.acme.test', port: 5000, database: 'orders', user: 'reads', tls: 'verify', ca: PEM, time_zone: 'Europe/Berlin', at_once: 3, person_setting: 'app.person', most_rows: 200, most_seconds: 20, most_megabytes: 500,
-  account: 'ACME-EU1', warehouse: 'AGENTS', schema: 'SALES', role: 'NEXGILE_READER', token_url: 'https://login.acme.test/oauth2/token', client_id: 'agents', scope: 'session:role:READER', warehouse_id: '4b9b953939869799', catalog: 'shop', project: 'acme-sales', dataset: 'shop', location: 'EU' }
+  account: 'ACME-EU1', warehouse: 'AGENTS', schema: 'SALES', role: 'NEXGILE_READER', token_url: 'https://login.acme.test/oauth2/token', client_id: 'agents', tenant: 'acme.test', sign_in_url: 'https://login.acme.test', service_name: 'MSSQLSvc/sql1.acme.test:1433', scope: 'session:role:READER', warehouse_id: '4b9b953939869799', catalog: 'shop', project: 'acme-sales', dataset: 'shop', location: 'EU' }
 /** What has another meaning there, or a place of its own. */
 const OWN: Record<string, Record<string, unknown>> = {
   redshift: {
@@ -35,7 +35,7 @@ test('there is a form for every system, and one that is filled in is right', () 
       for (const { name } of signIn.filter((other) => other.way !== way).flatMap((other) => other.fields).filter(({ name }) => !own.some((mine) => mine.name === name))) expect(settingsProblem({ ...settings, [name]: valueOf(name) })).toContain(name)
       if (secret.length === 0 || secret.some(({ name }) => KEYS[name])) continue
       const given = secret.length === 1 ? 'a password' : JSON.stringify(Object.fromEntries(secret.map(({ name, isLong }) => [name, isLong ? PEM : 'x'])))
-      expect(secretOf(SqlSettingsSchema.parse(settings), given).password).toBe(secret.length === 1 ? 'a password' : 'x')
+      expect(secretOf(SqlSettingsSchema.parse(settings), given).password).toBe(secret.length === 1 ? 'a password' : secret.some(({ name }) => name === 'password') ? 'x' : '')
       // the parts that are asked for are enough
       const leastSecret = Object.fromEntries(secret.filter(({ isRequired }) => isRequired).map(({ name, isLong }) => [name, isLong ? PEM : 'x']))
       if (secret.length > 1) expect(secretOf(SqlSettingsSchema.parse(settings), JSON.stringify(leastSecret)).password).toBe('')
@@ -48,6 +48,16 @@ test('the form of Oracle', () => {
   expect(oracle).toMatchObject({ title: 'Oracle', port: 2484, signIn: [{ way: 'password', secret: [{ name: 'password', isRequired: true, isLong: false }] }, { way: 'wallet', secret: [{ name: 'wallet', isRequired: true, isLong: true }, { name: 'wallet_password' }, { name: 'password' }] }] })
   expect(oracle.fields.map(({ name, type, isRequired }) => `${name} ${type}${isRequired ? ' !' : ''}`)).toEqual(['host text !', 'port number', 'database text !', 'user text !', 'tls choice', 'ca long_text', 'time_zone text', 'at_once number', 'most_rows number'])
   expect(oracle.fields.find(({ name }) => name === 'at_once')).toMatchObject({ least: 1, most: 50 })
+})
+
+test('the form of SQL Server asks for a user only where there is a password, and for a secret only where somebody has one', () => {
+  const { port, fields, signIn } = databaseForms().find(({ system }) => system === 'sqlserver')!
+  const written = (some: { name: string; isRequired: boolean }[]) => some.map(({ name, isRequired }) => `${name}${isRequired ? ' !' : ''}`)
+  expect([port, ...written(fields)]).toEqual([1433, 'host !', 'port', 'database !', 'tls', 'ca', 'time_zone', 'at_once', 'most_rows', 'person_setting'])
+  const ofEntra = ['client_id !', 'tenant !', 'sign_in_url']
+  expect(signIn.map(({ way, secret, fields: own }) => [way, written(secret), written(own)])).toEqual([
+    ['password', ['password !'], ['user !']], ['machine', [], ['client_id']], ['oauth', ['client_secret !'], ofEntra], ['certificate', ['certificate !', 'certificate_password'], ofEntra], ['kerberos', [], ['service_name']],
+  ])
 })
 
 test('the form of Databricks asks for a service principal, and for no more seconds than one call may wait', () => {

@@ -4,7 +4,7 @@
  */
 import type { ContentKind } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { forgetHiddenValues, getHiddenValues, type HiddenValueRow, hideValues, type NewHiddenValue, type NumberPeople, type Store } from '../store/index.ts'
+import { forgetHiddenValues, getHiddenValues, type HiddenValueRow, hideValues, listHiddenValues, type NewHiddenValue, type NumberPeople, type Store } from '../store/index.ts'
 import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
 import { createSealer, type Sealer } from './seal.ts'
 import { People } from './persons.ts'
@@ -67,6 +67,11 @@ export function storedHiddenValues({ store, keys, now = () => new Date() }: Stor
         if (wanted.has(sign)) values.set(sign, openHiddenValue(sealer, ref, row))
       }
       return values
+    },
+
+    async allOf(ref) {
+      const rows = await store.inArea(ref.areaId, (tx) => listHiddenValues(tx, ref.caseId), 'hidden_values.all')
+      return new Map(rows.map((row) => [signOf(row.kind, row.number, row.tag), openHiddenValue(sealer, ref, row)]))
     },
 
     async forget(ref) {

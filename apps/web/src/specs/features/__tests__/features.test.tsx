@@ -216,7 +216,7 @@ const changes = (items: FeatureChange[]) => render(createElement(ChangesList, { 
 
 describe('the Changes tab of a feature (AC3, AC5)', () => {
   test('no spec yet: how to link one', () => {
-    expect(textOf(changes([]))).toContain("No spec changes this feature yet. Link a spec to it in New spec or in the spec's header.")
+    expect(textOf(changes([]))).toContain("No spec changes this feature yet. Open a spec and choose this feature there, under Features.")
   })
 
   test('an open spec with its items; a finished one with its date and the agent\'s suggestions', () => {
@@ -226,7 +226,7 @@ describe('the Changes tab of a feature (AC3, AC5)', () => {
     ])
     const text = textOf(html)
     expect(text).toContain('Saved cards Feature Open: 2 work items of 3 to do (1 done).')
-    expect(text).toContain(`Fix totals Bug Finished on ${formatDate('2026-12-01T09:30:00.000Z', { locale: 'en' })}. The agent suggested 3 changes: see the Suggestions tab.`)
+    expect(text).toContain(`Fix totals Bug Finished on ${formatDate('2026-12-01T09:30:00.000Z', { locale: 'en' })}. The agent suggested 3 changes: see the suggestions beside the text.`)
     expect(html).toContain('href="/o/acme-dev/specs/NEX/s/saved-cards"')
     expect(html).toContain('data-update-state="updated"')
   })

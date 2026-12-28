@@ -9,7 +9,7 @@ import type { FileProblem, OpenPackage } from '../files/index.ts'
 import { contentOf } from '../files/read.ts'
 import { decode } from '../files/text.ts'
 import { filesOfTest } from '../places/index.ts'
-import { filePath, PACKAGE_PARTS, partOfPath, pathText, readPart, TestBaseDocumentsSchema, TestDocumentsSchema, TestFileSchema, type AgentPackage, type ProblemPath } from '../schema/index.ts'
+import { filePath, PACKAGE_PARTS, partOfPath, pathText, readPart, TestBaseDocumentsSchema, TestDocumentsSchema, TestFileSchema, TestPagesSchema, type AgentPackage, type ProblemPath } from '../schema/index.ts'
 import type { CheckCode } from './codes.ts'
 import { askedIn, guessIn, type Finding } from './finding.ts'
 
@@ -134,8 +134,8 @@ export const documentProblems = ({ tests, connections }: Pick<AgentPackage, 'tes
     Object.entries(start).flatMap(([connection, documents]) => {
       const known = connections?.connections ?? {}
       const kind = Object.hasOwn(known, connection) ? known[connection]!.kind : null
-      if (kind !== 'sharepoint' && kind !== 'knowledge') return []
-      const read = readPart<unknown>(kind === 'knowledge' ? TestBaseDocumentsSchema : TestDocumentsSchema, documents)
+      if (kind !== 'sharepoint' && kind !== 'knowledge' && kind !== 'web') return []
+      const read = readPart<unknown>({ knowledge: TestBaseDocumentsSchema, sharepoint: TestDocumentsSchema, web: TestPagesSchema }[kind], documents)
       return read.ok ? [] : withoutMisspelt(read.problems.map(({ path, ...problem }) => ({ ...problem, file: filePath('tests', id), path: ['start', connection, ...path] })))
     }),
   )

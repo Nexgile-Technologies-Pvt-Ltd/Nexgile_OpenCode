@@ -13,6 +13,8 @@ export class SqlFailure extends Error {
     this.name = 'SqlFailure'
   }
 }
+/** Whoever proves the account gave no proof: Microsoft Entra, or the Kerberos of the machine. The database itself was not asked. */
+export class NoProof extends SqlFailure {}
 
 /** The connection was gone before it was asked anything: a server or a firewall ends one that nobody uses. With another one, the same question can be asked at once. */
 export class GoneBefore extends ConnectionLost {}

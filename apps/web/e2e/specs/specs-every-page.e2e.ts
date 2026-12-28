@@ -156,7 +156,9 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
   const refused: string[] = []
   page.on('console', (one) => { if (one.type() === 'error') errors.push(one.text().slice(0, 600)) })
   page.on('pageerror', (one) => errors.push(String(one.stack ?? one).slice(0, 600)))
-  page.on('response', (one) => { if (one.status() >= 400) refused.push(`${one.status()} ${one.request().method()} ${new URL(one.url()).pathname}`) })
+  // The windows side by side, and the tests of another worker, are one person: a sixth stream of theirs waits (guards.ts)
+  const waits = (one: { status(): number; url(): string }) => one.status() === 429 && one.url().endsWith('/me/notifications/stream')
+  page.on('response', (one) => { if (one.status() >= 400 && !waits(one)) refused.push(`${one.status()} ${one.request().method()} ${new URL(one.url()).pathname}`) })
   let isOpen = false
   await pages.forEach(async (path) => {
     const say = ({ width, letters }: Size, what: string, all: readonly string[]) => {

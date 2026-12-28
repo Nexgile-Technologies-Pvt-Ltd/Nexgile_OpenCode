@@ -96,6 +96,7 @@ export interface OfferDesk {
   isUndoing(): boolean
   /** The change does not fit the words that stand there now: the text shows it, or the server said so. */
   isOld(thread: SpecCommentThread, side: OfferSide): boolean
+  /** What the last press did, as it is now: a change that waited then and that somebody decided on since does not wait any more. */
   step(): OfferStep | null
   putAway(): void
   /** Takes the change of each finding; answers those that are settled or wait now. A finding whose change is being taken already is left out. */
@@ -136,11 +137,27 @@ export function createOfferDesk({ client, store, me }: OfferDeskDeps): OfferDesk
   /** What each finding of the last step was called. */
   let names: ReadonlyMap<string, string> = new Map()
   let step: OfferStep | null = null
+  /** The findings of the last step whose change waited then, by its suggestion. */
+  let waited: ReadonlyMap<string, string> = new Map()
   let isUndoing = false
   let version = 0
   const emit = () => {
     version++
     for (const listener of [...listeners]) listener()
+  }
+
+  const stepNow = (): OfferStep | null => {
+    if (!step || waited.size === 0) return step
+    const now = { ...step, waits: 0, undo: [...step.undo] }
+    for (const [suggestionId, threadId] of waited) {
+      const thread = store.get(threadId)
+      const state = !thread ? 'pending' : thread.suggestion?.id === suggestionId ? thread.suggestion.status : null
+      if (state === 'pending') now.waits++
+      else if (state === 'accepted') now.accepted++
+      else now.undo = now.undo.filter((id) => id !== suggestionId)
+    }
+    const isOver = now.accepted + now.waits + now.back === 0 && now.failed === null
+    return isOver ? null : now
   }
 
   /** One press, on one finding or on several. */
@@ -184,6 +201,7 @@ export function createOfferDesk({ client, store, me }: OfferDeskDeps): OfferDesk
       undo: done.flatMap(({ item }) => (item.suggestionId ? [item.suggestionId] : [])),
       failed,
     }
+    waited = new Map(done.flatMap(({ pick, item }) => (item.state === 'waits' && item.suggestionId ? [[item.suggestionId, pick.thread.id] as const] : [])))
     // a finding that somebody changed meanwhile is read again too, and so is one whose request failed: it may have gone through
     store.change(done.map(({ pick, item }) => settledBy(store.get(pick.thread.id) ?? pick.thread, item, pick.side, me())))
     emit()
@@ -199,7 +217,7 @@ export function createOfferDesk({ client, store, me }: OfferDeskDeps): OfferDesk
     isBusy: (threadId) => busy.has(threadId),
     isUndoing: () => isUndoing,
     isOld: (thread, side) => (side === 'here' && store.outdated().has(thread.id)) || old.get(`${thread.id}:${side}`) === thread.updatedAt,
-    step: () => step,
+    step: stepNow,
     putAway() {
       step = null
       emit()
@@ -231,16 +249,18 @@ export function createOfferDesk({ client, store, me }: OfferDeskDeps): OfferDesk
       }
       for (const id of theirs) busy.delete(id)
       step = next
+      waited = new Map()
       store.change(open)
       emit()
       return open.map((thread) => thread.id)
     },
     async undo() {
-      if (!step || isUndoing || step.undo.length === 0) return []
+      const undo = stepNow()?.undo ?? []
+      if (isUndoing || undo.length === 0) return []
       isUndoing = true
       emit()
       try {
-        return await desk.takeBack(step.undo)
+        return await desk.takeBack(undo)
       } finally {
         isUndoing = false
         emit()

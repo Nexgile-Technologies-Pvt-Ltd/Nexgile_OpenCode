@@ -4,8 +4,9 @@
  *   BUN_CONFIG_MAX_HTTP_REQUESTS=4000 TEST_DATABASE_URL=postgres://… bun run scripts/measure-streams.ts [pages] [seconds]
  *
  * It starts the program as a process of its own with a made-up model, opens 1,000 pages of 50 people, and lets the agents answer for two
- * minutes. Then it prints the memory of the program before and during that, how long the first word needs from the model to a page, and how many
- * pages have not seen the whole of every answer.
+ * minutes. That is 200 conversations at once, each read by five pages. Meanwhile somebody who runs the area works in the Console, and one more
+ * person opens their conversations. Then it prints the memory of the program before and during that, how long the first word needs from the model
+ * to a page, how many pages have not seen the whole of every answer, and how long the pages of the Console wait for what they show.
  */
 import { readFileSync } from 'node:fs'
 import type { Program } from '../src/program.ts'
@@ -83,6 +84,7 @@ const t = await createInstallation((text) => (settings = world.settingsOfProcess
 try {
   const first = await t.start({ fetch: undefined })
   await helpdeskIn(first, { change: { 'agents/refunds.yaml': ['max_turns: 100', 'max_turns: 1000'] } })
+  const operator = await addPerson(first, 'Who runs it', { finance: ['operator', 'employee'] })
   const people = await Promise.all(Array.from({ length: PEOPLE }, (_, n) => addPerson(first, `Person ${n}`, { finance: ['employee'] })))
   await first.stop()
   const program = await startProcess(t, settings)
@@ -111,6 +113,25 @@ try {
   const looking = setInterval(() => (most = Math.max(most, memory())), 500)
   const began = performance.now()
   let asked = 0
+  /** What the pages of the Console ask for: how long each waited for it, and what was not answered. */
+  const waits = new Map<string, number[]>()
+  const refused: string[] = []
+  const inConsole = async (who: { headers: Record<string, string> }, paths: readonly string[]): Promise<void> => {
+    for (let n = 0; performance.now() < began + seconds * 1_000; n++) {
+      const [path, from] = [paths[n % paths.length]!, performance.now()]
+      const response = await fetch(`${program.url}/api/v1${path}`, { headers: who.headers })
+      await response.arrayBuffer()
+      const name = path.replace(/[0-9a-f-]{36}/, '<id>')
+      waits.set(name, [...(waits.get(name) ?? []), performance.now() - from])
+      if (!response.ok) refused.push(`${response.status} ${name}`)
+      await Bun.sleep(200)
+    }
+  }
+  const area = '/areas/finance'
+  const looks = [
+    inConsole(operator, ['/me', `${area}/runs?limit=50`, `${area}/inbox`, `${area}/inbox/count`, `${area}/agents`, `${area}/costs`, `${area}/all-conversations`]),
+    inConsole(people[0]!, ['/me', `${area}/chat-agents`, `${area}/conversations`, `${area}/conversations/${talks[0]!.took.conversation}/messages`]),
+  ]
   await Promise.all(talks.map(async ({ talker, took }, n) => {
     await Bun.sleep((n / talks.length) * 8_000)
     for (let count = 1; performance.now() < began + seconds * 1_000; count++) {
@@ -121,10 +142,14 @@ try {
     }
   }))
   clearInterval(looking)
+  await Promise.all(looks)
+  const asks = [...waits.values()].flat()
   const megabytes = (n: number) => `${n.toFixed(0)} MB`
   console.log(JSON.stringify({
     pages: opened, seconds: Math.round((performance.now() - began) / 1_000), answers: asked, before: megabytes(before), 'with the pages': megabytes(waiting), 'at most': megabytes(most), more: megabytes(most - before),
     'first word, middle': `${quantile(firstWords, 0.5).toFixed(0)} ms`, 'first word, 95 of 100': `${quantile(firstWords, 0.95).toFixed(0)} ms`, holes: all.reduce((sum, { holes }) => sum + holes, 0), 'answers seen whole': all.reduce((sum, { whole }) => sum + whole, 0), 'to be seen': asked * TOGETHER, 'pages cut off': all.filter(({ isOpen }) => !isOpen).length,
+    'asked by the Console': asks.length, 'not answered': refused, 'Console, middle': `${quantile(asks, 0.5).toFixed(0)} ms`, 'Console, 95 of 100': `${quantile(asks, 0.95).toFixed(0)} ms`,
+    'the slowest, 95 of 100': Object.fromEntries([...waits].map(([name, times]) => [name, Math.round(quantile(times, 0.95))] as const).toSorted(([, a], [, b]) => b - a).slice(0, 4)),
   }, null, 2))
   for (const page of all) page.close()
   await killProcess(program, 'SIGTERM')

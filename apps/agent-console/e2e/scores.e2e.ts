@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { read } from './support/talk.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
@@ -71,7 +72,9 @@ test('a letter that it is not sure of waits for a person, who reads what the mod
   await expect(main(inbox)).toContainText('Do you still have those chairs?')
   await looksRight(inbox)
   await main(inbox).getByRole('radio', { name: 'It needs an answer' }).check({ timeout: 5_000 })
-  await main(inbox).getByRole('button', { name: 'Send the answer' }).click()
+  const send = main(inbox).getByRole('button', { name: 'Send the answer' })
+  await read(send)
+  await send.click()
 
   // the page of the run follows by itself
   await expect(main(page)).toContainText('Answer 1 of the step “Write the answer” has a score of 5 of 5.', { timeout: 30_000 })

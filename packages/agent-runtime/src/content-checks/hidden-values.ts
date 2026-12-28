@@ -29,6 +29,8 @@ export interface HiddenValues {
   signsFor(ref: CaseRef, values: readonly ValueToHide[]): Promise<string[]>
   /** The true values of signs of this case. A sign that it does not know, of another case or of an area, is left out. */
   valuesOf(ref: CaseRef, signs: readonly string[]): Promise<ReadonlyMap<string, string>>
+  /** All that the case hides, by its sign. */
+  allOf(ref: CaseRef): Promise<ReadonlyMap<string, string>>
   /** Deletes the values of a case. Its signs stay in the record and mean nothing any more. */
   forget(ref: CaseRef): Promise<void>
 }
@@ -74,6 +76,10 @@ export class MemoryHiddenValues implements HiddenValues {
     return new Map(signs.flatMap((sign) => (kept?.has(sign) ? [[sign, kept.get(sign)!] as const] : [])))
   }
 
+  async allOf(ref: CaseRef): Promise<ReadonlyMap<string, string>> {
+    return new Map(this.cases.get(this.key(ref))?.values)
+  }
+
   async forget(ref: CaseRef): Promise<void> {
     const known = this.cases.get(this.key(ref))
     if (!known) return
@@ -93,6 +99,9 @@ export const forgottenValues: HiddenValues = {
     return values.map(({ kind }) => `[${LABELS[kind]}]`)
   },
   async valuesOf() {
+    return new Map()
+  },
+  async allOf() {
     return new Map()
   },
   async forget() {},

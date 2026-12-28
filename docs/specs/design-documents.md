@@ -202,6 +202,7 @@ single documents only does not.
 `POST …/design-map/from-code` reads what the connected repositories start and suggests what the map does not have. No
 model is asked: it goes by rules, and the same code gives the same parts.
 
+- **It reads the newest commit** of the default branch at the moment of the press: a push of a second ago counts.
 - **It reads** compose files, Kubernetes manifests (a Helm template is none yet), Procfiles, the manifests of packages
   and modules, and environment files that are written to be copied (`.env.example`). At most 300 files a repository, the ones
   nearest its root first, of at most 256 KB each. Never an environment file with real values, and no other file of the code.

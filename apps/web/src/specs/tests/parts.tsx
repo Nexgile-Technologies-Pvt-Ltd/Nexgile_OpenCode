@@ -11,6 +11,7 @@ import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
+import { OrConnectAi } from '../agent/missing-ai'
 import { SpecsSubNav } from '../components/SpecsSubNav'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { aiTestSetsPath, testBugsPath, testDataPath, testLinksPath, testRunsPath, testsPath } from '../paths'
@@ -227,7 +228,7 @@ export function TestsProblemNotice({ problem, onRetry, retrying = false }: { pro
   if (!problem || problem.silent) return null
   return (
     <div className="flex flex-col items-start gap-2" data-tests-problem={problem.key}>
-      {onRetry && problem.retryable ? <Notice>{t(problem.key, problem.values)}</Notice> : <RequestError problem={problem} />}
+      <OrConnectAi problem={problem}>{onRetry && problem.retryable ? <Notice>{t(problem.key, problem.values)}</Notice> : <RequestError problem={problem} />}</OrConnectAi>
       {onRetry && (problem.retryable ?? false) && (
         <SecondaryButton onClick={onRetry} disabled={retrying} aria-disabled={retrying}>
           {retrying ? t('specs.project.retrying') : t('specs.project.retry')}

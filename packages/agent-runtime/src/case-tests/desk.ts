@@ -367,7 +367,7 @@ async function scopeOf(tx: AreaTx, runId: string) {
 }
 
 /** Who took part in the case: their names can stand in what they and the systems wrote. */
-async function peopleOf(tx: AreaTx, { runs }: SeenCase): Promise<{ people: Known[]; rolesOfStarter: string[] }> {
+export async function peopleOf(tx: AreaTx, { runs }: SeenCase): Promise<{ people: Known[]; rolesOfStarter: string[] }> {
   const starter = runs[0].startedBy.kind === 'person' ? runs[0].startedBy.id : null
   const ids = new Set([...(starter === null ? [] : [starter]), ...runs.flatMap(({ asks }) => asks.flatMap(({ said }) => said.map(({ person }) => person)))])
   const people: Known[] = []

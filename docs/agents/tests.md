@@ -331,6 +331,10 @@ expect:
 
 All fields are in [the format](package-format.md#the-documents-of-a-test).
 
+### Pages of the web
+
+A test never reaches a website. Its pages stand below `start` with the name of the connection of the kind `web`, each with its address, and the search finds them by their words ([The web](web.md#in-a-test)).
+
 ### Documents of a knowledge base
 
 A test never reads the [knowledge bases](knowledge-bases.md) of the area, and needs none: it has a base of its own, which is gone after it. What stands in it is said below `start`, with the name of the connection:

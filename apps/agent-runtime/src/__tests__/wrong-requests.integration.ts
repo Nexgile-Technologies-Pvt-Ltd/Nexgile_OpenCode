@@ -119,11 +119,12 @@ async function rows(): Promise<Record<string, number>> {
   return { ...counted }
 }
 
-/** The documents that good requests have brought to a knowledge base are read in the background, and each makes a version. Its questions are measured there, too. */
+/** The documents that good requests have brought to a knowledge base are read in the background, and each makes a version. Its questions are measured there, too, and its websites read. */
 async function untilRead(): Promise<void> {
   for (const until = performance.now() + 60_000; performance.now() < until; await Bun.sleep(50)) {
     const [open] = (await t.owner`select (select count(*)::int from knowledge_changes where ended_at is null) + (select count(*)::int from knowledge_items where state = 'waiting')
-      + (select count(*)::int from knowledge_measurements where state = 'open') + (select count(*)::int from knowledge_drafting where ended_at is null) as n`) as Array<{ n: number }>
+      + (select count(*)::int from knowledge_measurements where state = 'open') + (select count(*)::int from knowledge_drafting where ended_at is null)
+      + (select count(*)::int from knowledge_readings where state = 'open') as n`) as Array<{ n: number }>
     if (open!.n === 0) return
   }
   throw new Error('The documents of the knowledge bases are not read, or their questions not measured, after a minute.')

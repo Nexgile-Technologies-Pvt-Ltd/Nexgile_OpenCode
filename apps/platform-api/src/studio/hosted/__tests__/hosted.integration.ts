@@ -31,7 +31,8 @@ test('made, used, asleep, awake, ended, and the page says each of it', async () 
   const nothing = await all.look()
   expect(nothing).toMatchObject({ trial: null, offer: { place: 'Europe (Frankfurt)', days: 14, limitUsd: '20', idleMinutes: 30, left: 3 }, may: { use: true, end: false, operate: false } })
   const asked = await all.ask()
-  const { id, runtimeId } = asked.trial!
+  const { id } = asked.trial!
+  const { runtime_id: runtimeId } = await rowOf(id)
   expect(asked.trial).toMatchObject({ state: 'making', askedBy: { id: owner.userId }, steps: ['space', 'database', 'answers', 'connected'].map((step) => ({ step, doneAt: null })), endsAt: new Date(w.clock.now + 14 * DAY).toISOString(), limitUsd: '20', spentUsd: '0' })
   await all.run(id, 'ready')
   const ready = await all.look(viewer)
@@ -58,7 +59,8 @@ test('made, used, asleep, awake, ended, and the page says each of it', async () 
   await all.run(id, 'ready')
   expect(w.clock.now - began).toBeLessThan(20_000)
   // the same Runtime, with other keys
-  expect((await all.look()).trial).toMatchObject({ id, runtimeId, readyAt: ready.trial!.readyAt })
+  expect((await all.look()).trial).toMatchObject({ id, readyAt: ready.trial!.readyAt })
+  expect((await rowOf(id)).runtime_id).toBe(runtimeId)
   expect(new Set(all.keys.map(({ door }) => door)).size).toBe(2)
   expect(all.keys[1]!.code).toBeNull()
 
@@ -139,14 +141,15 @@ test('its Runtime is one of the organisation\'s, says that it is the trial\'s, a
   const { owner } = c.members.A
   const id = await all.ready()
   const path = `/api/v1/orgs/${c.orgA.id}/studio/runtimes`
-  const { runtimeId } = (await all.look()).trial!
+  const { runtime_id: runtimeId } = await rowOf(id)
   const its = async () => (await w.call(owner, 'GET', path)).body.runtimes as { id: string; name: string; state: string; isTrial?: true }[]
   expect(await its()).toMatchObject([{ id: runtimeId, name: TRIAL_RUNTIME_NAME, state: 'connected', isTrial: true }])
   for (const [method, more, body] of [['PATCH', '', { name: 'Mine' }], ['POST', '/code', undefined], ['POST', '/take-back', undefined], ['DELETE', '', undefined]] as const) {
     const res = await w.call(owner, method, `${path}/${runtimeId}${more}`, body)
     expect([method, more, res.status, res.body.error?.details]).toEqual([method, more, 409, { reason: 'trial' }])
   }
-  expect((await all.look()).trial).toMatchObject({ state: 'ready', runtimeId })
+  expect((await all.look()).trial).toMatchObject({ id, state: 'ready' })
+  expect((await rowOf(id)).runtime_id).toBe(runtimeId)
   // another one is as it always was
   const made = await w.call(owner, 'POST', path, { name: 'In our network' })
   expect([made.status, made.body.runtime.isTrial]).toEqual([201, undefined])

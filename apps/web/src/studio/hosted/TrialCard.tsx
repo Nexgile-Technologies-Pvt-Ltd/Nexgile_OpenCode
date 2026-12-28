@@ -61,7 +61,7 @@ function Now({ trial, idleMinutes, now }: { trial: StudioTrial; idleMinutes: num
         <>
           <dl className="grid min-w-0 gap-3 sm:grid-cols-3">
             <Fact name="place" label={t('studio.trial.place')} value={place} />
-            <Fact name="ends" label={t('studio.trial.ends')} value={longDate(endsAt)} more={isLast && t('studio.trial.endsSoon')} />
+            <Fact name="ends" label={t('studio.trial.until')} value={longDate(endsAt)} more={isLast && t('studio.trial.endsSoon')} />
             <Fact name="limit" label={t('studio.trial.limit')} value={t('studio.trial.limitValue', { amount: dollars(limitUsd) })} more={Number(spentUsd) > 0 && t('studio.trial.spent', { amount: dollars(spentUsd) })} />
           </dl>
           {isUsedUp(trial) && <Notice><span data-trial-used-up="">{t('studio.trial.usedUp')}</span></Notice>}
@@ -165,7 +165,7 @@ export function TrialCard({ look, orgId, orgSlug, now, heading, busy, refused, o
               <ExternalLink aria-hidden="true" className="size-4" />{t('studio.trial.open')}<span className="sr-only"> {t('studio.trial.newTab')}</span>
             </a>
           )}
-          {trial.state === 'sleeping' && may.use && <SecondaryButton onClick={onWake} disabled={busy === 'wake'} className="min-h-10 gap-2" data-trial-action="wake"><Moon aria-hidden="true" className="size-4" />{busy === 'wake' ? t('studio.runtimes.busy') : t('studio.trial.wake')}</SecondaryButton>}
+          {trial.state === 'sleeping' && may.use && <SecondaryButton onClick={onWake} disabled={busy === 'wake'} className="min-h-10 gap-2" data-trial-action="wake"><Moon aria-hidden="true" className="size-4" />{busy === 'wake' ? t('studio.runtimes.busy') : t('studio.trial.wakeUp')}</SecondaryButton>}
           {may.end && <DangerButton onClick={onEnd} className="min-h-10" data-trial-action="end">{t('studio.trial.end.button')}</DangerButton>}
         </div>
       )}

@@ -33,6 +33,8 @@ export interface AzureIdentity {
   setting: string
   /** Where else it may stand, for whoever has never opened the settings file. */
   orOnPage?: string
+  /** How somebody names one of several identities of a machine there. */
+  identityIn?: string
 }
 export interface AzureParts {
   fetch: Fetch
@@ -69,7 +71,7 @@ const wordIn = (body: unknown): string | null => {
 }
 
 /** Tokens of the program for one service of Azure. */
-export function azureLogin({ access, signInAddress, audience, setting, orOnPage }: AzureIdentity, { fetch, own, now, machineAddress = MACHINE, env = process.env }: AzureParts): Access {
+export function azureLogin({ access, signInAddress, audience, setting, orOnPage, identityIn = 'access: { identity: … }' }: AzureIdentity, { fetch, own, now, machineAddress = MACHINE, env = process.env }: AzureParts): Access {
   const readProof = (place: KeyPlace) => readOwn(own, place, 'The Runtime has nothing to sign in to Azure with.')
   const look = `Look at "${setting}" in the settings${orOnPage === undefined ? '' : `, or at ${orOnPage}`}.`
   const refused = ({ status, body }: Answer, why: string): SecretUnreadable => {
@@ -86,7 +88,7 @@ export function azureLogin({ access, signInAddress, audience, setting, orOnPage 
     // it says so while it is renewed, for a minute or so
     if (!isApp && (answer.status === 404 || answer.status === 410)) throw new SecretUnreadable('away', `${service} is not ready (HTTP ${answer.status}).`)
     if (answer.status !== 200) {
-      throw refused(answer, identity === null ? 'This machine has no identity, or it has several: then name one by its client id, as in access: { identity: … }.' : `This machine has no identity with the client id "${identity}".`)
+      throw refused(answer, identity === null ? `This machine has no identity, or it has several: then name one by its client id, as in ${identityIn}.` : `This machine has no identity with the client id "${identity}".`)
     }
     return answer
   }

@@ -112,7 +112,7 @@ function placeProof(walk: Walk, texts: Texts, documentId: string, anchor: string
 const pageOf = (documentId: string, d: DocumentDetails): ConnectionPlace => ({ documentId, documentKind: d.kind, ...(d.spec ? { spec: d.spec } : {}), ...(d.name ? { name: d.name } : {}) })
 
 const LINK_STATES: Readonly<Record<string, string>> = { ok: 'ok', checked: 'ok', missing: 'gone', gone: 'gone', changed: 'changed', wrong: 'changed' }
-const WORST = ['gone', 'changed', 'unchecked', 'ok']
+const WORST = ['gone', 'changed', 'earlier', 'unchecked', 'ok']
 
 type CodeRow = Record<string, unknown>
 /** A file of code, from every link to it and every line of it that a rule rests on. */
@@ -121,7 +121,10 @@ function codeNode(ref: string, rows: readonly CodeRow[]): OpenConnectionNode {
   const number = (x: CodeRow, k: string) => (typeof x[k] === 'number' ? (x[k] as number) : null)
   const [first] = rows as [CodeRow]
   const path = text(first, 'path') ?? text(first, 'filePath') ?? text(first, 'targetPath') ?? text(first, 'href') ?? ''
-  const states = rows.map((x) => LINK_STATES[text(x, 'status') ?? ''] ?? 'unchecked')
+  const states = rows.map((x) => {
+    const state = LINK_STATES[text(x, 'status') ?? ''] ?? 'unchecked'
+    return x.earlier === true && WORST.indexOf(state) > WORST.indexOf('earlier') ? 'earlier' : state
+  })
   const urls = rows.flatMap((x) => {
     if (x.evidence !== true) return codeLinkUrl(x as unknown as CodeLinkPlace) ?? []
     if (x.commitGone === true) return []
@@ -166,7 +169,9 @@ function sourceNode(walk: Walk, ref: string, x: NonNullable<LinkRow['x']>, quote
     ...base,
     kind: 'source',
     source: kind,
-    title: cut(oneLine(body ?? label ?? quote ?? url ?? ''), TITLE_CHARS),
+    // an open point by its number and what it asks
+    key: kind === 'open_point' ? label : null,
+    title: cut(oneLine(kind === 'open_point' ? (field(x, 'point') ?? '') : (body ?? label ?? quote ?? url ?? '')), TITLE_CHARS),
     fact: at ? { code: 'said', name: name?.slice(0, 200) ?? null, at: new Date(at).toISOString() } : null,
   }
 }

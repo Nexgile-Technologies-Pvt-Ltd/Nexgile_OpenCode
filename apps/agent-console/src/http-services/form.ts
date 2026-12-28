@@ -220,7 +220,7 @@ export function partsIn(form: Form, draft: Draft): SecretPart[] {
 }
 
 /** Where a secret goes, and how that is protected. When one of these is another one, the Runtime forgets the secret that was given for the one before. */
-const WAY_OUT = ['url', 'agent_at', 'app', 'fields', 'made_up', 'sign_in', 'tls', 'ca', SHOWS_CERTIFICATE] as const
+const WAY_OUT = ['url', 'search', 'agent_at', 'app', 'fields', 'made_up', 'sign_in', 'tls', 'ca', SHOWS_CERTIFICATE] as const
 /** Whoever writes down what holds anyway changes nothing. */
 const USUALLY: Readonly<Record<string, unknown>> = { tls: 'verify', fields: {}, [SHOWS_CERTIFICATE]: false }
 /** Whether another administrator has to agree. The number of a client leads nowhere (`isOtherClient`). */

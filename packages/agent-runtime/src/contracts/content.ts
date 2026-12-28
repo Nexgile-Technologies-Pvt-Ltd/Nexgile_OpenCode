@@ -265,4 +265,13 @@ export interface ContentChecks {
    * - Cancel: does not concern it.
    */
   reveal<T extends Json>(request: { areaId: string; caseId: string; value: T; kinds?: readonly ContentKind[] }): Promise<RevealedValue<T>>
+
+  /**
+   * The signs of what the case hides and what stands in these texts all the same, in another spelling too: for what strangers read, such as the
+   * words of a search. A check of the texts alone can miss a name that it found in a letter, where more stood beside it.
+   *
+   * - Repeat and restart: the same result, as long as the case has its values.
+   * - Cancel: there is nothing to end.
+   */
+  knownIn(request: { areaId: string; caseId: string; value: Json }): Promise<string[]>
 }

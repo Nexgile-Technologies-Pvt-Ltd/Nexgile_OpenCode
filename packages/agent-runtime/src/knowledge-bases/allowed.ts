@@ -20,9 +20,15 @@ import { type Asker, type BaseRights, rightsOf } from './rights.ts'
  * - `bad_question`: a question cannot be kept like this
  * - `bad_place`: the document that it names, or the text, is not in the version that answers, or this one may not read it
  * - `too_many_questions`: the base has as many known questions as there may be
+ * - `bad_source`: a source cannot be read like this
+ * - `host_inside`: a first page is in the company's own network, and nobody has allowed its host. `host_never`: nothing there is ever asked
+ * - `bad_sign_in`: this connection is not there, cannot sign in for a page, or is for another site
+ * - `source_exists`: another source of the base begins with the same pages
+ * - `too_many_sources`: the base has as many sources as there may be
+ * - `from_source`: a source brings the text of this document, and would write over another one
  * - `nothing_to_measure`: no version answers yet, or no question has a right part
  */
-export type BaseRefusal = 'bad_place' | 'not_there' | 'not_allowed' | 'exists' | 'too_many' | 'too_many_files' | 'in_use' | 'bad_file' | 'file_too_large' | 'twice' | 'not_waiting' | 'is_gone' | 'no_difference' | 'bad_day' | 'bad_settings' | 'changed' | 'bad_question' | 'too_many_questions' | 'nothing_to_measure'
+export type BaseRefusal = 'bad_place' | 'bad_source' | 'host_inside' | 'host_never' | 'bad_sign_in' | 'source_exists' | 'too_many_sources' | 'from_source' | 'not_there' | 'not_allowed' | 'exists' | 'too_many' | 'too_many_files' | 'in_use' | 'bad_file' | 'file_too_large' | 'twice' | 'not_waiting' | 'is_gone' | 'no_difference' | 'bad_day' | 'bad_settings' | 'changed' | 'bad_question' | 'too_many_questions' | 'nothing_to_measure'
 
 export class BaseRefused extends Error {
   override readonly name = 'BaseRefused'

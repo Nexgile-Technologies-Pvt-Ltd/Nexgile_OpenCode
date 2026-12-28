@@ -107,6 +107,11 @@ export function noteAgentRefusal(client: ReadinessClient, orgId: string, project
   if (codeOf(error) === 'agent_not_ready') void readinessStoreFor(client, orgId, projectId).load()
 }
 
+/** Somebody connected an AI provider on this page: every project whose readiness was read here is asked again. */
+export function readinessChanged(client: ReadinessClient): void {
+  for (const store of stores.get(client)?.values() ?? []) if (store.snapshot().status !== 'idle') void store.load()
+}
+
 /** The store of no project: never read, always idle. */
 const NO_STORE: ReadinessStore = { snapshot: () => IDLE, subscribe: () => () => {}, load: async () => IDLE }
 

@@ -13,6 +13,8 @@ export interface About {
   /** As its system counts, such as "3.0", or "unknown". */
   version: string
   changedAt: string | null
+  /** Where a person reads one of its parts in the original, when that has an address of its own. */
+  addressAt?(place: string): string
   /** This person sees a draft, and its system does not say which version everybody sees. */
   isDraft?: true
 }
@@ -120,11 +122,15 @@ const isSameText = (a: readonly Part[], b: readonly Part[]): boolean => a.length
 /** Whether the package takes the parts as a list of texts. */
 const wantsText = (schema: DataSchema | null): boolean => schema?.type === 'array' && schema.items.type === 'string'
 
-function fieldsOf({ of: { title, address, version, changedAt }, alsoAt, place, text, isRead }: Entry): Json {
-  return { title, address, version, changed_at: changedAt, place, text, is_read: isRead, also_at: alsoAt }
+const addressIn = (of: Document, place: string): string => of.addressAt?.(place) ?? of.address
+
+function fieldsOf({ of, alsoAt, place, text, isRead }: Entry): Json {
+  const { title, version, changedAt } = of
+  return { title, address: addressIn(of, place), version, changed_at: changedAt, place, text, is_read: isRead, also_at: alsoAt }
 }
 
-function textOf({ of: { title, address, version, changedAt }, alsoAt, place, text }: Entry): string {
-  const facts = [address, `version ${version}`, ...(changedAt === null ? [] : [`changed ${changedAt}`]), ...alsoAt.map((other) => `the same text is at ${other}`)]
+function textOf({ of, alsoAt, place, text }: Entry): string {
+  const { title, version, changedAt } = of
+  const facts = [addressIn(of, place), `version ${version}`, ...(changedAt === null ? [] : [`changed ${changedAt}`]), ...alsoAt.map((other) => `the same text is at ${other}`)]
   return `${title}${place === '' ? '' : `, ${place}`}\n${facts.join(', ')}\n\n${text}`
 }

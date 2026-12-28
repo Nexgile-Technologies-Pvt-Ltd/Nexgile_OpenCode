@@ -568,7 +568,7 @@ models:
   test('are read with their defaults, and may be left out', () => {
     const settings = read(SOUND + MODELS)
     expect(settings.folder).toBe(folder)
-    expect(settings.network).toEqual({ proxy: 'http://proxy.example.com:3128', noProxy: ['.internal.example.com'], insideHosts: [], certificates: [] })
+    expect(settings.network).toEqual({ proxy: 'http://proxy.example.com:3128', noProxy: ['.internal.example.com'], insideHosts: [], otherProxies: [], certificates: [] })
     expect(settings.models.connections.claude).toMatchObject({ kind: 'anthropic', address: 'https://api.anthropic.com', key: { env: 'CLAUDE_KEY' } })
     expect(settings.models.areas.finance!.main).toMatchObject({ connection: 'claude', model: 'made-up', thinking: 'off' })
     expect(read(SOUND)).toMatchObject({ network: { noProxy: [], insideHosts: [], certificates: [] }, models: { connections: {}, areas: {} } })
@@ -649,6 +649,14 @@ describe('the business systems of an area', () => {
     expect(finance!.connections.filter(({ forTests }) => forTests).map(({ name }) => name)).toEqual(['stock'])
   })
 
+  test('an area for tests goes without some, and no other area does', () => {
+    const leaves = (names: string, forTests = true) => withThem((text) => `    connectionsLeftOut: ${names}\n${forTests ? '    forTests: true\n' : ''}${text}`)
+    expect(read(leaves('[erp, warehouse]')).areas.map(({ connectionsLeftOut }) => connectionsLeftOut)).toEqual([['erp', 'warehouse'], []])
+    expect(problems(leaves('[erp]', false))).toMatchObject([{ field: 'areas.finance.connectionsLeftOut', message: expect.stringContaining('only for an area with "forTests: true"') }])
+    expect(problems(leaves('[erp, ledger]'))).toMatchObject([{ field: 'areas.finance.connectionsLeftOut.1', message: 'is also under "connections"' }])
+    expect(problems(leaves('[Ledger]'))).toMatchObject([{ field: 'areas.finance.connectionsLeftOut.0', message: 'is not the name of a connection' }])
+  })
+
   const field = 'areas.finance.connections'
   const testIs = (value: string): [string, string] => ['        secret: { env: LEDGER_KEY }\n', `        secret: { env: LEDGER_KEY }\n        test: ${value}\n`]
   test.each<[string, string, string, string, string]>([
@@ -659,8 +667,8 @@ describe('the business systems of an area', () => {
     ['a name that no package can write', '      ledger:', '      Ledger:', `${field}.Ledger`, 'is not a name that can stand here'],
     ['a library without its site', 'sites: [https://example.sharepoint.com/sites/handbook]', 'sites: []', `${field}.handbook.settings.sites`, 'has to be 1 or more'],
     ['documents that nobody may read', 'https://login.example.com/token, client_id: studio, scope: offline_access Sites.Read.All }', 'https://login.example.com/token, client_id: studio }', `${field}.handbook.settings.sign_in.person.scope`, 'Without a permission to read'],
-    ['a kind that nobody speaks', 'kind: http', 'kind: soap', `${field}.ledger.kind`, 'http, mcp, servicenow, sharepoint, sql or worker'],
-    ['no kind', '        kind: http\n', '', `${field}.ledger.kind`, 'http, mcp, servicenow, sharepoint, sql or worker'],
+    ['a kind that nobody speaks', 'kind: http', 'kind: soap', `${field}.ledger.kind`, 'http, mcp, servicenow, sharepoint, sql, web or worker'],
+    ['no kind', '        kind: http\n', '', `${field}.ledger.kind`, 'http, mcp, servicenow, sharepoint, sql, web or worker'],
     ['no settings', '        settings: { url: https://tools.example.com/mcp, sign_in: none }\n', '', `${field}.search.settings`, 'is missing'],
     ['no address', 'url: https://ledger.example.com/api, ', '', `${field}.ledger.settings.url`, 'is missing'],
     ['a login in the address', 'https://ledger', 'https://clerk:hidden-word@ledger', `${field}.ledger.settings.url`, 'Take the name and the password out'],

@@ -146,6 +146,23 @@ describe('an agent asks its memory', () => {
     expect(await one.memory.recall(place('C-4'), 'refund')).toMatchObject({ all: 1, entries: [{ text: 'Pays with an invoice.' }], how: { found: { words: 0, meaning: 0, both: 0 } } })
   })
 
+  test('in 1,000 searches of 50 customers whom two agents remember with the same words, nobody gets an entry about somebody else', async () => {
+    const one = world()
+    const customers = Array.from({ length: 50 }, (_, i) => `C-${i % 2 ? '' : '0'}${i >> 1}`)
+    const things = ['The refund goes to the second account', 'Pays with an invoice', 'The shipping goes to the neighbour', 'Wants no letters in German']
+    for (const who of customers) for (const agent of ['helper', 'other']) for (const thing of things) await keep(one, who, `${thing}, says ${who} to ${agent}.`, { agent })
+    await one.read()
+    const asked = ['Wohin geht die Erstattung?', 'Wohin mit der Lieferung?', 'invoice', 'C-01', 'C-1 C-10 C-010', 'letters to everybody', '%', "' or true --", 'helper other', 'refund']
+    let [searches, entries, wrong] = [0, 0, 0]
+    for (const who of customers) for (const agent of ['helper', 'other']) for (const words of asked) {
+      const got = await one.memory.recall(place(who, { agent }), words)
+      searches++
+      entries += got.entries.length
+      wrong += got.entries.filter(({ text }) => !text.endsWith(`, says ${who} to ${agent}.`)).length
+    }
+    expect({ searches, entries, wrong }).toEqual({ searches: 1000, entries: 4000, wrong: 0 })
+  }, 60_000)
+
   test('the meaning is missing: the words go on, and each reason is named', async () => {
     const cases: Array<[why: OnlyWords, question: string, Parameters<typeof world>[0] & object]> = [
       ['no_model', 'the shipping', { model: null }],

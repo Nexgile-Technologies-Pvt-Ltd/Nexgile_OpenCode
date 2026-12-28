@@ -572,6 +572,9 @@ starts:
   ticket-made:
     version: "1"
     title: { en: There is a new ticket, de: Es gibt ein neues Ticket }
+    about: &by_administrator
+      en: Only the account of an administrator gets the list of new and changed tickets from Zendesk.
+      de: Nur das Konto eines Administrators bekommt von Zendesk die Liste der neuen und geänderten Tickets.
     words:
       en: [when a customer writes, new request, ticket created]
       de: [wenn ein Kunde schreibt, neue Anfrage, Ticket angelegt]
@@ -599,6 +602,7 @@ starts:
   ticket-changed:
     version: "1"
     title: { en: A ticket was changed, de: Ein Ticket wurde geändert }
+    about: *by_administrator
     words:
       en: [when a ticket is solved, the customer has answered, status changed, ticket updated]
       de: [wenn ein Ticket gelöst ist, der Kunde hat geantwortet, Status geändert, Ticket geändert]

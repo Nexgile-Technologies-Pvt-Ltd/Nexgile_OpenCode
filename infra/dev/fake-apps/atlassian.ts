@@ -14,9 +14,9 @@ import { type Answer, type AppCall, appAddress, type AppService, type Around, Ba
 import { deskToken, DeskSignIn, maybeText } from './desk.ts'
 import { html } from './oauth.ts'
 
-const SIGN_IN = 'auth.atlassian.com'
-const GATEWAY = 'api.atlassian.com'
-const SITE = 'acme.atlassian.net'
+export const SIGN_IN = 'auth.atlassian.com'
+export const GATEWAY = 'api.atlassian.com'
+export const SITE = 'acme.atlassian.net'
 const OWN_HOST = 'jira.acme.test'
 /** Below a path, as companies often have it. */
 const OWN_ADDRESS = `https://${OWN_HOST}/jira`
@@ -30,12 +30,12 @@ export const DEV_JIRA = { site: 'acme', cloud: createFakeJira({ address: `https:
 export const JIRA_FIELDS = { severity: 'customfield_10050', customer: 'customfield_10051', machine: 'customfield_10052', points: 'customfield_10053', notes: 'customfield_10054', reviewer: 'customfield_10055', regions: 'customfield_10056', urgency: 'customfield_10057' } as const
 
 /** "Recent updates might not be immediately visible in the returned search results." How long that is, no page says. */
-const INDEX_MS = 60_000
+export const INDEX_MS = 60_000
 /** "can happen between 5 and 15 minutes after the previous one", five times */
 const AGAIN_MS = [10, 10, 10, 10, 10].map((minutes) => minutes * 60_000)
 /** The example of the page on rate limits: so many at once, and then so many a second. The real numbers differ from plan to plan. */
-const AT_ONCE = 100
-const A_SECOND = 10
+export const AT_ONCE = 100
+export const A_SECOND = 10
 const TYPES_OF = 'com.atlassian.jira.plugin.system.customfieldtypes'
 const DAY = 86_400_000
 
@@ -161,6 +161,15 @@ class Company {
   }
 }
 
+/** The sign-in that all products of the cloud have. */
+export async function atSignIn(signIn: DeskSignIn, call: AppCall): Promise<Answer> {
+  if (call.path === '/authorize' && call.method === 'GET') return call.query.get('audience') === GATEWAY && call.query.get('prompt') === 'consent' ? signIn.authorize(call) : html(400, 'Not complete', '<h1>Not complete</h1><p>audience is api.atlassian.com, and prompt is consent.</p>')
+  if (call.path !== '/oauth/token' || call.method !== 'POST') return { status: 404, body: { message: 'Not found' } }
+  const answer = await signIn.token(call)
+  // "403 Forbidden with {"error": "invalid_grant", "error_description": "Unknown or invalid refresh token."}"
+  return isRecord(answer.body) && answer.body.error === 'invalid_grant' ? { ...answer, status: 403, body: { error: 'invalid_grant', error_description: 'Unknown or invalid refresh token.' } } : answer
+}
+
 const isWays = (value: unknown): value is JiraWay[] => Array.isArray(value) && value.every((one) => isRecord(one) && typeof one.to === 'string')
 
 function service(around: Around, isCloud: boolean): AppService {
@@ -201,13 +210,7 @@ function service(around: Around, isCloud: boolean): AppService {
     label: isCloud ? 'Jira (cloud)' : 'Jira Data Center',
     hosts: isCloud ? [GATEWAY, SIGN_IN, SITE] : [OWN_HOST],
     async handle(call) {
-      if (isCloud && call.host === SIGN_IN) {
-        if (call.path === '/authorize' && call.method === 'GET') return call.query.get('audience') === GATEWAY && call.query.get('prompt') === 'consent' ? signIn.authorize(call) : html(400, 'Not complete', '<h1>Not complete</h1><p>audience is api.atlassian.com, and prompt is consent.</p>')
-        if (call.path !== '/oauth/token' || call.method !== 'POST') return { status: 404, body: { message: 'Not found' } }
-        const answer = await signIn.token(call)
-        // "403 Forbidden with {"error": "invalid_grant", "error_description": "Unknown or invalid refresh token."}"
-        return isRecord(answer.body) && answer.body.error === 'invalid_grant' ? { ...answer, status: 403, body: { error: 'invalid_grant', error_description: 'Unknown or invalid refresh token.' } } : answer
-      }
+      if (isCloud && call.host === SIGN_IN) return atSignIn(signIn, call)
       const token = bearerOf(call.headers.authorization)
       const wait = token && isCloud ? limits.take(`${name}/${token}/${call.method}`, AT_ONCE, A_SECOND) : null
       if (wait !== null) return { status: 429, headers: { 'retry-after': String(wait), 'ratelimit-reason': 'jira-burst-based' }, body: { errorMessages: ['Rate limit exceeded.'], errors: {} } }

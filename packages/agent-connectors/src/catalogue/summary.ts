@@ -13,6 +13,7 @@ export interface ActionSummary {
 export interface StartSummary {
   id: string
   title: Words
+  about?: Words
   words: SearchWords
 }
 export interface AppSummary {
@@ -32,7 +33,7 @@ export const summaryOf = (app: AppDescription): AppSummary => ({
   id: app.id, name: app.name, group: app.group, short: app.short, words: app.words, triedWith: app.tried_with,
   signIn: [...(app.sign_in.consent ? (['person'] as const) : []), 'area'],
   actions: Object.entries(app.actions).map(([id, { title, words, about, changes }]) => ({ id, title, words, ...(about && { about }), changes })),
-  starts: Object.entries(app.starts ?? {}).map(([id, { title, words }]) => ({ id, title, words })),
+  starts: Object.entries(app.starts ?? {}).map(([id, { title, words, about }]) => ({ id, title, words, ...(about && { about }) })),
 })
 
 export type { Repeat }

@@ -505,8 +505,12 @@ export class StudioLinkService {
 
   /** How far a try or a round is. Of an order that nobody waits for any more, nothing is kept, and the Runtime hears of it with its next question. */
   async progress(me: SignedIn, orderId: string, progress: OrderProgress): Promise<void> {
-    await this.withOrderOf(me, orderId, 'studio.link.progress', (tx, runtimeId) =>
-      'talks' in progress ? storeRoundProgress(this.deps, tx, runtimeId, orderId, progress) : storeProgress(this.deps, tx, runtimeId, orderId, progress, new Date(this.deps.now())))
+    await this.withOrderOf(me, orderId, 'studio.link.progress', async (tx, runtimeId) => {
+      if ('talks' in progress) return storeRoundProgress(this.deps, tx, runtimeId, orderId, progress)
+      // no page asks for these yet, so no Runtime has such an order
+      if ('groups' in progress || 'improve' in progress) return
+      return storeProgress(this.deps, tx, runtimeId, orderId, progress, new Date(this.deps.now()))
+    })
   }
 
   /** What came of an order. A second answer changes nothing, and neither does one for an order that was stopped. */

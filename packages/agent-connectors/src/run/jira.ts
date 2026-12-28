@@ -15,12 +15,10 @@
 import { BadInput, ChangedThere, NotAllowed } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
+import { ADF, allOrMore, isFileNamed, isInTime, minutesSince, numberIn, oneOrMore, ownQuestion, plainWords, quoted, type TextWay, textsIn, WIKI } from './atlassian.ts'
 import { attemptAt, CLOCKS_MS, isNotThere, isText, isTooEarly, squeezed } from './common.ts'
 import { type FieldType, noKind, type RecordField, type RecordKind, seenFields, writtenFields } from './fields.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
-import { readAdf, writeAdf } from './texts/adf.ts'
-import { type Block, losesNothing, markdownOf, type There, treeOf } from './texts/there.ts'
-import { readWiki, writeWiki } from './texts/wiki.ts'
 
 type Asks = Pick<PrepareParts, 'ask'>
 
@@ -28,46 +26,13 @@ type Asks = Pick<PrepareParts, 'ask'>
 interface Way {
   system: string
   isCloud: boolean
-  /** A text of Jira as Markdown, and the other way round. */
-  read(value: Json | undefined): string
-  written(markdown: string): Json
-  /** In place of the text that is there. Whatever Markdown cannot say goes back to where it was. */
-  instead(before: Json | undefined, markdown: string, mayLose: boolean): Json
-  behind(before: Json | undefined, markdown: string): Json
+  texts: TextWay
   /** The number of a person: in the cloud the one of their account, and the name with which they sign in elsewhere. */
   person: 'accountId' | 'name'
 }
 
-const MAY_LOSE = 'Write "addText" to add something to it, or "mayLose: true" when it may go.'
-function replaced<Raw>({ there, markdown, mayLose, write }: { there: There<Raw>; markdown: string; mayLose: boolean; write(blocks: Block[]): Json }): Json {
-  const blocks = treeOf(markdown)
-  losesNothing(there, blocks, { isAllowed: mayLose, instead: MAY_LOSE })
-  return write(blocks)
-}
-
-const CLOUD_WAY: Way = {
-  system: 'Jira', isCloud: true, person: 'accountId',
-  read: (value) => markdownOf(readAdf(value).blocks),
-  written: (markdown) => writeAdf(treeOf(markdown)),
-  instead: (before, markdown, mayLose) => {
-    const { there } = readAdf(before)
-    return replaced({ there, markdown, mayLose, write: (blocks) => writeAdf(blocks, there.parts) })
-  },
-  behind: (before, markdown) => {
-    const added = writeAdf(treeOf(markdown))
-    return isObject(before) && Array.isArray(before.content) ? { ...before, content: [...before.content, ...(added.content as Json[])] } : added
-  },
-}
-const OWN_WAY: Way = {
-  system: 'Jira Data Center', isCloud: false, person: 'name',
-  read: (value) => markdownOf(readWiki(value as string | null).blocks),
-  written: (markdown) => writeWiki(treeOf(markdown)),
-  instead: (before, markdown, mayLose) => {
-    const { there } = readWiki(before as string | null)
-    return replaced({ there, markdown, mayLose, write: (blocks) => writeWiki(blocks, there.parts) })
-  },
-  behind: (before, markdown) => (isText(before) ? `${before.replace(/\s+$/, '')}\n\n${writeWiki(treeOf(markdown))}` : writeWiki(treeOf(markdown))),
-}
+const CLOUD_WAY: Way = { system: 'Jira', isCloud: true, person: 'accountId', texts: ADF }
+const OWN_WAY: Way = { system: 'Jira Data Center', isCloud: false, person: 'name', texts: WIKI }
 
 // ── What an answer has ──────────────────────────────────────────────────────────
 
@@ -114,13 +79,13 @@ function issueFrom(way: Way, { key, fields: f }: Issue, { own, epic }: Wanted): 
   const state = f.status!
   return {
     issue: key, project: (f.project as JsonObject).key!, title: f.summary ?? '', kind: wordOf(f.issuetype), state: wordOf(state), stage: stageOf(state),
-    ...has('description', { text: f.description === null ? null : way.read(f.description) }),
+    ...has('description', { text: f.description === null ? null : way.texts.read(f.description) }),
     ...has('priority', { priority: wordOf(f.priority) }), ...has('labels', { labels: f.labels! }), ...has('components', { components: (f.components as Json[] | null ?? []).map((one) => wordOf(one)!) }),
     ...has('assignee', { assignee: person(f.assignee), assigneeName: named(f.assignee) }), ...has('reporter', { reporter: person(f.reporter), reporterName: named(f.reporter) }),
     // Jira leaves it out when there is none
     parent: isObject(f.parent) ? f.parent.key! : epic !== null && isText(f[epic]) ? f[epic] : null,
     ...has('duedate', { due: f.duedate! }), ...has('resolution', { resolution: wordOf(f.resolution) }), madeAt: f.created!, changedAt: f.updated!,
-    more: Object.fromEntries(own.flatMap((field): Array<[string, Json]> => { const value = f[field.key ?? field.name]; return value === undefined ? [] : [[field.name, isLong(field) && isText(value) ? way.read(value) : plainValue(way, value)]] })),
+    more: Object.fromEntries(own.flatMap((field): Array<[string, Json]> => { const value = f[field.key ?? field.name]; return value === undefined ? [] : [[field.name, isLong(field) && isText(value) ? way.texts.read(value) : plainValue(way, value)]] })),
   }
 }
 
@@ -131,7 +96,7 @@ function plainValue(way: Way, value: Json): Json {
   if (Array.isArray(value)) return value.map((one) => plainValue(way, one))
   if (typeof value === 'string') return /^com\.atlassian\.greenhopper\.service\.sprint\.Sprint@/.test(value) ? (/[[,]name=([^,\]]*)/.exec(value)?.[1] ?? value) : value
   if (!isObject(value)) return value
-  if (value.type === 'doc') return way.read(value)
+  if (value.type === 'doc') return way.texts.read(value)
   if (typeof value.value === 'string') return isObject(value.child) && typeof value.child.value === 'string' ? `${value.value}${BELOW}${value.child.value}` : value.value
   return (value[way.person] ?? value.name ?? value.key ?? value.id ?? null) as Json
 }
@@ -140,37 +105,9 @@ const BELOW = ' / '
 
 // ── A question ────────────────────────────────────────────────────────────────
 
-const quoted = (text: string): string => `"${text.replace(/[\\"]/g, '\\$&').replace(/\s+/g, ' ')}"`
-/** A sign of its text search would mean something else there: `*`, `~`, `(`. They count for nothing in a word anyway. */
-function wordsOf(text: string): string {
-  const words = squeezed(text.replace(/[^\p{L}\p{N}\p{M}_.@']+/gu, ' '))
-  if (!/[\p{L}\p{N}]/u.test(words)) throw new BadInput('"words" has no letter and no digit.')
-  return quoted(words)
-}
+const wordsOf = (text: string): string => quoted(plainWords(text))
 /** So long ago, which means the same in every time zone. A bare date would be one in the zone of the account. */
-function since(value: string, what: string, now: Date): string {
-  const at = Date.parse(value)
-  if (Number.isNaN(at)) throw new BadInput(`"${what}" is no time.`)
-  return `"-${Math.max(1, Math.ceil((now.getTime() - at) / 60_000) + 1)}m"`
-}
-
-/** A question of somebody's own and its order. It stays one condition beside the others, whatever stands in it. */
-function ownJql(jql: string): { where: string; order: string | null } {
-  let [depth, quote]: [number, string | null] = [0, null]
-  for (let at = 0; at < jql.length; at++) {
-    const sign = jql[at]!
-    if (quote !== null) {
-      if (sign === '\\') at++
-      else if (sign === quote) quote = null
-    } else if (sign === '"' || sign === "'") quote = sign
-    else if (sign === '(') depth++
-    else if (sign === ')') {
-      if (--depth < 0) break
-    } else if (depth === 0 && /^order\s+by\s/i.test(jql.slice(at, at + 20)) && (at === 0 || /[\s)"']/.test(jql[at - 1]!))) return { where: jql.slice(0, at).trim(), order: jql.slice(at).trim() }
-  }
-  if (depth !== 0 || quote !== null) throw new BadInput('"jql" has a parenthesis or a quote that is not closed.')
-  return { where: jql.trim(), order: null }
-}
+const since = (value: string, what: string, now: Date): string => `"-${minutesSince(value, what, now)}m"`
 
 const PLAIN_KEY = /^[A-Za-z][A-Za-z0-9_]*-\d+$/
 /** The key of an issue. A path or another word would ask for something else. */
@@ -204,15 +141,12 @@ async function peopleBy(way: Way, words: string, { ask }: Asks, most = 50): Prom
   return all.slice(0, most)
 }
 
-const oneOrMore = (field: string, values: readonly string[]): string => (values.length === 1 ? `${field} = ${quoted(values[0]!)}` : `${field} in (${values.map(quoted).join(', ')})`)
-const textsIn = (value: Json | undefined): string[] => (Array.isArray(value) ? value : [value]).filter(isText).map((one) => one.trim())
-
 /** A data center knows a part of an issue and an issue in an epic apart. */
 const belowIt = (key: string, epic: string | null): string => (epic === null ? `parent = ${key}` : `(parent = ${key} OR cf[${epic.replace(/\D/g, '')}] = ${key})`)
 
 async function questionOf(way: Way, { input, now, ask }: Pick<FunctionParts, 'input' | 'now'> & Asks, epic: string | null): Promise<string> {
   const { words, project, kind, state, stage, assignee, label, parent, changedSince, madeSince, jql } = input
-  const own = isText(jql) ? ownJql(jql) : null
+  const own = isText(jql) ? ownQuestion(jql, 'jql') : null
   const all = [
     ...(textsIn(project).length > 0 ? [oneOrMore('project', textsIn(project))] : []), ...(isText(kind) ? [`issuetype = ${quoted(kind)}`] : []),
     ...(textsIn(state).length > 0 ? [oneOrMore('status', textsIn(state))] : []), ...(isText(stage) ? [`statusCategory = ${CATEGORIES[stage]}`] : []),
@@ -293,7 +227,7 @@ const propertyOf = ({ properties = [] }: Comment, key: string): Json | undefined
 const INTERNAL = 'sd.public.comment'
 const isInternal = (comment: Comment): boolean => comment.jsdPublic === false || (propertyOf(comment, INTERNAL) as JsonObject | undefined)?.internal === true
 const commentFrom = (way: Way, one: Comment): JsonObject => ({
-  comment: one.id, by: (one.author?.[way.person] ?? null) as Json, byName: (one.author?.displayName ?? null) as Json, text: way.read(one.body), at: one.created, changedAt: one.updated, isInternal: isInternal(one), onlyFor: one.visibility?.value ?? null,
+  comment: one.id, by: (one.author?.[way.person] ?? null) as Json, byName: (one.author?.displayName ?? null) as Json, text: way.texts.read(one.body), at: one.created, changedAt: one.updated, isInternal: isInternal(one), onlyFor: one.visibility?.value ?? null,
 })
 /** `goesOn`: whether the page after this one is wanted too. */
 async function commentsOf({ ask }: Asks, issue: string, { most, isNewestFirst, goesOn = () => true }: { most: number; isNewestFirst: boolean; goesOn?(page: readonly Comment[]): boolean }): Promise<Comment[]> {
@@ -320,7 +254,7 @@ const comment = (way: Way, isNote: boolean): Prepare => async ({ input, run, ask
     const { projectTypeKey: type } = (value as unknown as Issue).fields.project as JsonObject
     if (type !== 'service_desk') throw new BadInput('Only an issue of a service project has internal notes. Here, everybody who sees the issue would read it. Write a comment, if that is right.')
   }
-  return { comment: { body: way.written(input.text), properties: [...marked([], run), ...(isNote ? [{ key: INTERNAL, value: { internal: true } }] : [])] } }
+  return { comment: { body: way.texts.written(input.text), properties: [...marked([], run), ...(isNote ? [{ key: INTERNAL, value: { internal: true } }] : [])] } }
 }
 const commented: AppFunction = async ({ input, run, ask }) => {
   const from = Date.parse(attemptAt(run)) - CLOCKS_MS
@@ -330,11 +264,6 @@ const commented: AppFunction = async ({ input, run, ask }) => {
 const goneComment: AppFunction = async ({ input, ask }) => {
   const comments = await commentsOf({ ask }, issueIn(input), { most: 5_000, isNewestFirst: true })
   return { found: comments.some(({ id }) => id === input.comment) ? [] : [{}] }
-}
-function numberIn(input: JsonObject, name: string, what: string): string {
-  const value = input[name]
-  if (typeof value !== 'string' || !/^\d+$/.test(value)) throw new BadInput(`"${name}" has to be the number of ${what}, with digits only.`)
-  return value
 }
 
 // ── The fields of a company ────────────────────────────────────────────────────────
@@ -402,7 +331,7 @@ async function writtenValue(way: Way, id: string, meta: Meta, value: Json, parts
     return found?.id !== undefined ? { id: found.id } : { [form === 'choice' || form === 'choices' ? 'value' : 'name']: word }
   }
   switch (form) {
-    case 'long': return way.written(String(plain))
+    case 'long': return way.texts.written(String(plain))
     case 'choice': case 'named': return refer(plain!)
     case 'choices': case 'nameds': return (Array.isArray(plain) ? plain : [plain!]).map(refer)
     case 'below': {
@@ -553,7 +482,7 @@ const newIssue = (way: Way): Prepare => async ({ input, run, ask }) => {
   const fields = { ...(await usualFields(way, metas, usual, { ask })), ...(await ownFields(way, metas, input.more, { ask })) }
   if (isText(input.text)) {
     if (!metas.description) throw new BadInput('"text" cannot be written here: the screen for this kind of issue has no description.')
-    fields.description = way.written(input.text)
+    fields.description = way.texts.written(input.text)
   }
   if (isText(parent)) Object.assign(fields, below(metas, issueIn(input, 'parent'), `An issue of the type "${type.name}"`))
   const name = idOfKind(metas, EPIC_NAME)
@@ -586,7 +515,7 @@ const changedIssue = (way: Way): Prepare => async (parts) => {
   if (changesText) {
     if (!metas.description) throw new BadInput('The text of this issue cannot be changed: its screen has no description, or the account may not write it.')
     const before = issue.fields.description
-    fields.description = addText !== undefined ? way.behind(before, String(addText)) : text === null ? null : way.instead(before, String(text), mayLose === true)
+    fields.description = addText !== undefined ? way.texts.behind(before, String(addText)) : text === null ? null : way.texts.instead(before, String(text), mayLose === true)
   }
   if (parent !== undefined) Object.assign(fields, below(metas, parent === null ? null : issueIn(input, 'parent'), 'This issue'))
   const update = [...added.map((add) => ({ add })), ...removed.map((remove) => ({ remove }))]
@@ -711,7 +640,7 @@ const addedFile: AppFunction = async ({ input, run, ask, file }) => {
   const { value } = await ask({ method: 'GET', path: '/issue/{issue}', query: { fields: 'attachment' } }, { issue: issueIn(input) })
   const from = Date.parse(attemptAt(run)) - CLOCKS_MS
   const files = (value as unknown as Issue).fields.attachment as Array<{ id: string; filename: string; size: number; created: string }>
-  return { found: files.filter((one) => one.filename === name && one.size === size && Date.parse(one.created) >= from).slice(-1).map(({ id }) => ({ file: String(id) })) }
+  return { found: files.filter((one) => isFileNamed(one.filename, name) && one.size === size && Date.parse(one.created) >= from).slice(-1).map(({ id }) => ({ file: String(id) })) }
 }
 const goneFile: AppFunction = async ({ input, ask }) => {
   try {
@@ -763,7 +692,6 @@ const inTime = (field: 'created' | 'updated', { run, now }: Pick<FunctionParts, 
   // a change moves "updated", so one that came later hides nothing
   return `${field} >= "-${Math.max(1, ago(run.since!, 1))}m"${field === 'created' && end > 0 ? ` AND created <= "-${end}m"` : ''}`
 }
-const isInTime = (at: string, { since: from, until }: FunctionParts['run']): boolean => Date.parse(at) >= Date.parse(from!) && Date.parse(at) <= Date.parse(until!)
 const chosenBy = (input: JsonObject): string => `${isText(input.project) ? `project = ${quoted(input.project)} AND ` : ''}${isText(input.kind) ? `issuetype = ${quoted(input.kind)} AND ` : ''}`
 
 /** What this connection has done itself would start work that does the same again. */
@@ -807,8 +735,6 @@ const changes = (way: Way, pick: (history: History, issue: Issue) => JsonObject[
   }
   return { changes: allOrMore(entries, isWhole, limit) }
 }
-/** Who asks takes one more than the limit for "there are more", and asks again for a shorter time. */
-const allOrMore = (entries: JsonObject[], isWhole: boolean, limit: number): JsonObject[] => (isWhole || entries.length > limit ? entries : [...entries, ...Array.from({ length: limit + 1 - entries.length }, () => entries.at(-1) ?? {})])
 async function historyOf({ ask, run }: Pick<FunctionParts, 'ask' | 'run'>, { key }: Issue): Promise<History[]> {
   const all: History[] = []
   for (;;) {

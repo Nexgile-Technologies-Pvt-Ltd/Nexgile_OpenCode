@@ -9,15 +9,15 @@ import { item, WS } from './fixtures'
 const ORG = { slug: 'acme-dev' }
 
 describe('linkFor', () => {
-  test('a thread opens the workspace page on its project; without a project, the workspace page', () => {
-    expect(linkFor(item(1), ORG)).toBe(`/o/acme-dev/agents/w/${WS}?route=projects%2Fproject%2Fweb`)
+  test('a thread opens beside the chat of its project; without a project, the workspace page', () => {
+    expect(linkFor(item(1), ORG)).toBe(`/o/acme-dev/agents/w/${WS}?route=projects%2Fproject%2Fweb&thread=thread-1`)
     expect(linkFor(item(1, { payload: { workspaceId: WS, projectSlug: null, threadId: 't', title: 'x' } }), ORG)).toBe(`/o/acme-dev/agents/w/${WS}`)
     expect(linkFor(item(1, { type: 'workspace.failed', payload: { workspaceId: WS } }), ORG)).toBe(`/o/acme-dev/agents/w/${WS}`)
   })
 
   test('a projectSlug of ../../evil, or a workspace id with a slash, stays under /o/<slug>/agents/w/<id> (encoded)', () => {
     const link = linkFor(item(1, { payload: { workspaceId: WS, projectSlug: '../../evil', threadId: 't', title: 'x' } }), ORG)!
-    expect(link).toBe(`/o/acme-dev/agents/w/${WS}?route=projects%2Fproject%2F..%2F..%2Fevil`)
+    expect(link).toBe(`/o/acme-dev/agents/w/${WS}?route=projects%2Fproject%2F..%2F..%2Fevil&thread=t`)
     expect(new URL(link, 'https://app.example.test').pathname).toBe(`/o/acme-dev/agents/w/${WS}`)
     const odd = linkFor(item(1, { payload: { workspaceId: '../x', projectSlug: null, threadId: 't', title: 'x' } }), ORG)!
     expect(new URL(odd, 'https://app.example.test').pathname).toBe('/o/acme-dev/agents/w/..%2Fx')

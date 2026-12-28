@@ -93,6 +93,7 @@ import { isSnoozed, isWaiting } from '@nexgile/shared/threads/overview'
 import { ProjectIcon } from '@/components/projects/ProjectIcon'
 import { useProjectActions } from '@/components/projects/ProjectActions'
 import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
+import { addressWithoutThread, useThreadOfAddress } from './thread-in-address'
 import { ProjectRunBar } from '@/components/projects/ProjectEnvironment'
 import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
 import { ProjectArtifactLinks, ProjectArtifactsGrid } from '@/components/projects/ProjectArtifacts'
@@ -370,6 +371,14 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const paneThread = pane && state ? state.threads.find(th => th.id === pane.threadId) : undefined
   const threadDirectory = paneThread?.worktreeRemovedAt ? paneThread.folder : paneThread?.workDir || paneThread?.worktree || paneThread?.folder
   const threadsById = useMemo(() => new Map((state?.threads ?? []).map(th => [th.id, th])), [state?.threads])
+  // The address names one of this project's threads: it opens beside the chat as soon as the threads are here
+  const threadAsked = useThreadOfAddress()
+  useEffect(() => {
+    // Not one of these: the address may lead to another project, whose page is not here yet
+    if (!threadAsked || !threadsById.has(threadAsked)) return
+    window.history.replaceState(window.history.state, '', addressWithoutThread(window.location.href))
+    openThread(threadAsked)
+  }, [threadAsked, threadsById, openThread])
   const panelOpen = !!compared || !!paneThread || !!panel
   const projectBrowserOpen = !panelOpen && browserSessions.has(browserDockId)
   // The open thread's browser (at the right of its chat): the panel takes room for both

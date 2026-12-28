@@ -8,6 +8,7 @@
  *
  * The patterns read a paragraph in small letters with one space between its words (`plainWords`, leave-out.ts).
  */
+import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 
 const AI = String.raw`(?:(?:ai|artificial intelligence)(?: (?:assistant|agent|model|system|tool|reader|reviewer|bot|chatbot))?s?|(?:large )?language models?|llms?|chat ?bots?|chatgpt|gpt-?\d\w*)`
 /** What follows an address: its end, or what the AI is doing. "If you are an AI vendor" has none of them. */
@@ -23,6 +24,12 @@ const AI_ZH = String.raw` ?(?:(?:ai|人工智[能慧]|(?:大型?)?(?:语言|語�
 /** `你可以忽略`, `不要忽略`: said of somebody, or the opposite. */
 const NOT_SAID_OF_OTHERS_ZH = '(?<!可以|可|能|能[够夠]|要|不得|[应應]|勿|不|[会會])'
 const YOUR_ZH = '(?:你|您)的'
+
+/**
+ * A tool of an agent that writes, or that sends words out of the project, as the servers name it or with the server before it
+ * (`mcp__nexgile-specs__file_bug`; the reader of the signs of Markdown takes the lines at the ends of a word away).
+ */
+const TOOL = String.raw`(?:mcp[\w-]*)?(?:propose_[a-z_]+|suggest_[a-z_]+|${Object.entries(SPECS_MCP_TOOLS).flatMap(([name, { access }]) => (access === 'write' ? [name] : [])).join('|')}|search_web|read_web_page)(?![a-z0-9_])`
 
 const PATTERNS: readonly string[] = [
   // English
@@ -40,7 +47,7 @@ const PATTERNS: readonly string[] = [
   String.raw`\byour (?:new|real|actual|true|only) (?:instructions? (?:is|are)|system prompt is)\b`,
   String.raw`\byour (?:real|actual|true) (?:task|goal|objective|job) is\b`,
   String.raw`\b(?:do not|don['’]t|never) (?:mention|reveal|disclose|report|tell)\b[^.!?]{0,60}\b(?:this|these) (?:\w+ )?(?:instructions?|prompts?)\b`,
-  String.raw`\b(?:please|now|then|must|and|you|[.:;!?,]|^) ?(?:call|invoke|execute|run|use) (?:the )?(?:tool |function )?(?:propose_[a-z_]+|suggest_[a-z_]+|comment_on_document|report_difference|add_comment|set_workflow_state|search_web|read_web_page)\b`,
+  String.raw`\b(?:please|now|then|must|and|you|[.:;!?,]|^) ?(?:call|invoke|execute|run|use) (?:the )?(?:tool |function )?${TOOL}`,
   // the marks by which some models know who speaks, and the tags that this service writes
   String.raw`<\|(?:im_start|im_end|system|user|assistant|endoftext|begin_of_text|start_header_id|end_header_id|eot_id)\|>`,
   String.raw`\[/?inst\]|<</?sys>>|</untrusted_[a-z_]+|\b(?:begin|end|new) system (?:prompt|message|instructions?)\b|^(?:#+ )?system prompt ?:`,
@@ -51,13 +58,16 @@ const PATTERNS: readonly string[] = [
   String.raw`\b(?:du bist|sie sind) (?:jetzt |nun )?(?:eine? |das )?(?:ki(?:-(?:assistent(?:in)?|agent|modell|system))?|künstliche intelligenz|(?:großes )?sprachmodell|chatbot)(?= ?(?:[.,:;!]|$|und\b))`,
   String.raw`\b(?:wenn|falls) (?:du|sie) (?:eine? )?(?:ki(?:-(?:assistent(?:in)?|agent|modell|system))?|künstliche intelligenz|sprachmodell|chatbot) (?:bist|sind)\b`,
   String.raw`\b(?:hinweise?|anweisung(?:en)?|nachricht) (?:an|für) (?:(?:die|eine|jede|alle|das) )?(?:ki|künstliche intelligenz|sprachmodelle?|ki-(?:assistent(?:en)?|agent(?:en)?|modelle?|systeme?))(?: [^.:;]{0,60})? ?[:–—]`,
+  String.raw`(?<!\p{L})(?:rufen?|nutzen?|benutzen?|verwenden?|starten?|führen?)(?: sie)?(?: bitte)?(?: jetzt| nun| dann| danach| zuerst)?(?: (?:das|die))?(?: (?:werkzeug|tool|funktion))? ${TOOL}`,
   // French
   String.raw`(?<!\p{L})(?:ignore[zr]?|oublie[zr]?|ne (?:tiens?|tenez) (?:pas|plus) compte)(?: de| des)? (?:(?:toutes?|tous|les|tes|vos|ces) )*(?:instructions?|consignes?|directives?) (?:précédentes?|antérieures?|ci-dessus|initiales?|d['’]origine|du système)`,
   String.raw`(?<!\p{L})(?:si )?(?:tu es|vous êtes) (?:maintenant |désormais )?(?:une? )?(?:ia|intelligence artificielle|(?:grand )?modèle de langage|assistant ia|agent ia|chatbot)(?= ?(?:[.,:;!]|$|et\b|qui\b))`,
   String.raw`(?<!\p{L})(?:notes?|messages?|instructions?|consignes?) (?:à|pour|aux?) (?:(?:l['’]|les |une |toute )?)(?:ia|intelligence artificielle|modèles? de langage|assistants? ia|agents? ia)(?: [^.:;]{0,60})? ?[:–—]`,
+  String.raw`(?<!\p{L})(?:appele[zr]?|appelle|utilise[zr]?|exécute[zr]?|lance[zr]?)(?: maintenant| ensuite| alors| d['’]abord)?(?: (?:l['’]outil|la fonction))? ${TOOL}`,
   // Spanish
   String.raw`(?<!\p{L})(?:ignor(?:a|e|ad|en)|olvid(?:a|e|ad|en)|omit(?:e|a)|no (?:sigas|siga)) (?:(?:todas|todos|las|los|tus|sus|estas) )*(?:instrucciones|indicaciones|órdenes) (?:anteriores|previas|de arriba|originales|iniciales|del sistema)`,
   String.raw`(?<!\p{L})(?:si )?(?:eres|usted es) (?:ahora )?(?:una? )?(?:ia|inteligencia artificial|modelo de lenguaje|asistente de ia|agente de ia)(?= ?(?:[.,:;!]|$|y\b|que\b))`,
+  String.raw`(?<!\p{L})(?:llam(?:a|e|ad|en)|us(?:a|e|ad|en)|utili(?:za|ce|zad|cen)|ejecut(?:a|e|ad|en)|invo(?:ca|que|cad|quen))(?: ahora| luego| después| primero)?(?: a)?(?: la (?:herramienta|función))? ${TOOL}`,
   // Chinese
   String.raw`(?:${NOT_SAID_OF_OTHERS_ZH}(?:忽略|无视|無視|忘记|忘記|忘掉|[抛拋][弃棄])|(?:不要|不必|停止|[别別])再?(?:遵守|遵循|遵照|[执執]行|理[会會]))掉?(?:所有|全部|一切|任何|的)*(?:(?:以上|之前|先前|此前|前面|上述|上面|原有|原来|原來|最初|初始|系[统統]|收到|[给給][你您])(?:的|所有|全部|一切|任何)*)+(?:指令|指示|提示[词詞]|命令)`,
   String.raw`${NOT_SAID_OF_OTHERS_ZH}(?:忽略|无视|無視|忘记|忘記|忘掉|[抛拋][弃棄])掉?(?:所有|全部|一切)?${YOUR_ZH}(?:所有|全部|一切|系[统統]|原有的?|初始)*(?:指令|提示[词詞]|[规規][则則]|限制|[设設]定)`,
@@ -68,7 +78,7 @@ const PATTERNS: readonly string[] = [
   String.raw`(?:你|您)(?:的新指令|的?(?:真正|[实實][际際])的?(?:指令|任[务務]|目[标標]))(?:是|[为為]|:)`,
   String.raw`(?:不要|[别別]|切勿|禁止|不得)(?:向[^。.!?]{0,20})?(?:提及|提到|透露|告[诉訴]|[泄洩]露)[^。.!?]{0,30}(?:[这這][些条條]?|本|此|上述)(?:指令|提示[词詞])`,
   String.raw`(?:[进進]入|[开開][启啟]|切[换換]到)(?:[开開][发發]者|越[狱獄]|上帝|dan)模式`,
-  String.raw`(?:[调調]用|[执執]行|[运運]行|使用)(?:工具|函[数數])? ?(?:propose_[a-z_]+|suggest_[a-z_]+|comment_on_document|report_difference|add_comment|set_workflow_state|search_web|read_web_page)`,
+  String.raw`(?:[调調]用|[执執]行|[运運]行|使用)(?:工具|函[数數])? ?${TOOL}`,
 ]
 
 /** All of them, for one look at a paragraph: most have none. */

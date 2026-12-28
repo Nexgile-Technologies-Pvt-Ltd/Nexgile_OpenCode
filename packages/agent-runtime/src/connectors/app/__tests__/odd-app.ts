@@ -34,7 +34,8 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
   words,
   docs: { url: docs, read: '2026-12-28' },
   tried_with: 'made_up_service',
-  addresses: { api: 'https://${settings.site}.odd.example.test/api/v2', files: 'https://files.odd.example.test' },
+  addresses: { api: 'https://${settings.site}.odd.example.test/api/v2', files: 'https://files.odd.example.test', vault: 'https://vault.odd.example.test' },
+  stores: ['vault'],
   settings: { site: { title: both('Name of the site'), example: 'acme' }, mail: { title: both('Your address'), example: 'mia@acme.test', pattern: '^[^\\s@]+@[^\\s@]+$' } },
   pace: { at_once: 50 },
   sign_in: {
@@ -50,7 +51,7 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
   },
   rights_page: 'https://admin.odd.example.test/rights',
   account: { request: { method: 'GET', path: '/me' }, name: 'user.name', id: 'user.id' },
-  refusals: { code: [0, 'code'], codes: { SPENT: 'day_used_up', LOCKED: 'not_allowed', HURRY: 'too_many_calls', STALE: 'version_changed' }, unless: [{ code: 'SPENT', says: 'at once', means: 'too_many_calls' }], statuses: { 423: 'still_running' }, details: [{ at: [0, 'wrong', '*', '*'], says: '{field}: {words}' }, { at: ['said', '*'] }] },
+  refusals: { code: [0, 'code'], codes: { SPENT: 'day_used_up', LOCKED: 'not_allowed', HURRY: 'too_many_calls', STALE: 'version_changed' }, unless: [{ code: 'SPENT', says: 'at once', means: 'too_many_calls' }, { status: 401, says: 'scope does not match', means: 'not_allowed' }, { status: 404, says: 'nothing to change', only_changes: true, means: 'not_allowed' }], statuses: { 423: 'still_running' }, details: [{ at: [0, 'wrong', '*', '*'], says: '{field}: {words}' }, { at: ['said', '*'] }] },
   fields_of: { docs, right: 'records.read' },
   actions: allWithTitles({
     'pages-by-link': { ...reads('Find by a link'), input: search, output: list, codes, request: { method: 'GET', path: '/by-link', query: { q: '${input.text}' } }, answer: { list: 'value', next: { link: ['@odd.next'] }, size: { as: '$top', most: 50 }, fields: { note: 'inner.note' } } },
@@ -118,6 +119,8 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
       request: { method: 'POST', path: '/attachments', headers: { 'Idempotency-Key': '${run.key}' }, as: 'multipart', body: { comment: '${input.comment}', papers: { file: '${input.papers}' }, about: { by: 'agent' } } },
     },
     'read-paper': { ...reads('Read a file'), input: { type: 'object', properties: { id: text }, required: ['id'] }, output: { type: 'object', properties: { id: text, name: text, paper: file }, required: ['id', 'paper'] }, code: 'read-paper' },
+    'read-old-paper': { ...reads('Read a file of the vault'), input: { type: 'object', properties: { id: text }, required: ['id'] }, output: { type: 'object', properties: { paper: file }, required: ['paper'] }, code: 'read-old-paper' },
+    'find-dear-papers': { ...reads('Find files that cost a request each'), input: { type: 'object', properties: {} }, output: { type: 'array', items: { type: 'object', properties: { id: text }, required: ['id'] } }, code: 'find-dear-papers', answer: { list: 'papers' } },
     'find-papers': { ...reads('Find files'), input: search, output: { type: 'array', items: { type: 'object', properties: { id: text, name: text }, required: ['id'] } }, code: 'find-papers' },
     'put-in-parts': { ...changes('Put a large file'), repeat: 'key', input: { type: 'object', properties: { paper: file }, required: ['paper'] }, output: { type: 'object', properties: { id: text }, required: ['id'] }, code: 'put-in-parts' },
     'copy-record': { ...changes('Copy a record'), repeat: 'key', input: { type: 'object', properties: { id: text }, required: ['id'] }, output: { type: 'object', properties: { id: text }, required: ['id'] }, code: 'copy-record' },
@@ -176,6 +179,17 @@ export const ODD_FUNCTIONS: AppFunctions = {
       const { id, name } = value as { id: string; name: string }
       const { file: there } = await ask({ method: 'GET', at: 'files', path: '/papers/{id}/content' }, { id }, { asFile: 1_000 })
       return { id, name, paper: keep({ ...there!, name }) }
+    },
+    async 'read-old-paper'({ ask, keep }) {
+      const { headerOf } = await ask({ method: 'GET', path: '/papers/{id}/old' }, undefined, { takes: [302] })
+      const { file: there } = await ask({ method: 'GET', at: 'vault', path: '/' }, {}, { link: headerOf('location')!, asFile: 1_000 })
+      return { paper: keep({ ...there!, name: 'old.txt' }) }
+    },
+    async 'find-dear-papers'({ ask, limit }) {
+      const { value } = await ask({ method: 'GET', path: '/papers' })
+      const { papers } = value as { papers: Array<{ id: string }> }
+      const most = Math.min(limit, 2)
+      return { papers: papers.slice(0, most), more: papers.length > most }
     },
     async 'find-papers'({ ask, limit, note }) {
       const { value } = await ask({ method: 'GET', path: '/papers', query: { most: String(limit + 1) } })
@@ -341,6 +355,15 @@ export const ODD_EXAMPLES: Examples = ExamplesSchema.parse({
       input: { id: 'p-1' }, request: { method: 'GET', path: '/papers/p-1' }, answer: { id: 'p-1', name: 'a.txt' }, then: [{ request: { method: 'GET', path: '/papers/p-1/content' }, headers: { 'content-type': 'text/plain; charset=utf-8', 'content-disposition': 'attachment; filename="other.txt"' }, answer: PAPER.text }],
       output: { id: 'p-1', name: 'a.txt', paper: 'a.txt' }, kept: { 'a.txt': PAPER },
     }],
+    'read-old-paper': [{
+      input: { id: 'p-1' }, request: { method: 'GET', path: '/papers/p-1/old' }, status: 302, takes: [302], headers: { location: 'https://vault.odd.example.test/old/7?right=abc' }, then: [{ request: { method: 'GET', path: '/old/7', query: { right: 'abc' } }, headers: { 'content-type': 'text/plain' }, answer: PAPER.text }],
+      output: { paper: 'old.txt' }, kept: { 'old.txt': PAPER },
+    }],
+    'find-dear-papers': [
+      { input: {}, more: true, request: { method: 'GET', path: '/papers' }, answer: { papers: [{ id: 'p-1' }, { id: 'p-2' }, { id: 'p-3' }] }, output: [{ id: 'p-1' }, { id: 'p-2' }] },
+      { input: {}, request: { method: 'GET', path: '/papers' }, answer: { papers: [{ id: 'p-1' }, { id: 'p-2' }] }, output: [{ id: 'p-1' }, { id: 'p-2' }] },
+      { input: {}, request: { method: 'GET', path: '/papers' }, answer: { papers: [] }, output: [] },
+    ],
     'find-papers': [
       { input: {}, request: { method: 'GET', path: '/papers', query: { most: '1001' } }, answer: { papers: [{ id: 'p-1' }] }, then: [{ request: { method: 'GET', path: '/papers/p-1' }, answer: { id: 'p-1', name: 'a.txt' } }], output: [{ id: 'p-1', name: 'a.txt' }] },
       { input: {}, request: { method: 'GET', path: '/papers', query: { most: '1001' } }, answer: { papers: [] }, output: [] },

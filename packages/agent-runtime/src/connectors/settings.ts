@@ -102,8 +102,9 @@ export function proofProblem(signIn: unknown): [string[], string] | null {
 }
 
 /** Whether the connection signs in without a secret of its own. A client that signs with the key of the program, or that proves nothing, has none, and neither has the machine itself. */
-export const needsNoSecret = ({ system, sign_in: signIn = system === undefined ? undefined : usualWay(system), client_certificate: shows }: { system?: unknown; sign_in?: unknown; client_certificate?: unknown }): boolean =>
-  shows !== true && (signIn === 'none' || signIn === 'machine' || (typeof signIn === 'object' && signIn !== null && Object.values(signIn).some((given: { client_in?: string; access?: string } | null) => given?.access === 'machine' || ['none', 'signed'].includes(given?.client_in ?? ''))))
+export const needsNoSecret = ({ system, sign_in: signIn = system === undefined ? undefined : usualWay(system), client_certificate: shows, sites, search }: { system?: unknown; sign_in?: unknown; client_certificate?: unknown; sites?: unknown; search?: unknown }): boolean =>
+  // the pages of the web are open to everybody, and only a search has a key
+  shows !== true && ((signIn === undefined && sites !== undefined && search === undefined) || ['none', 'machine', 'kerberos'].includes(signIn as string) || (typeof signIn === 'object' && signIn !== null && Object.values(signIn).some((given: { client_in?: string; access?: string } | null) => given?.access === 'machine' || ['none', 'signed'].includes(given?.client_in ?? ''))))
 
 function addressProblem(value: string, example: string): string | null {
   if (!URL.canParse(value)) return `This is not a full address. ${example}`

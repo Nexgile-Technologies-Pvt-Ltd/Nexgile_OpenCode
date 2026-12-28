@@ -11,7 +11,7 @@ import { z } from 'zod'
 import type { AppDeps } from '../../http/deps.ts'
 import { isSameKey, openKeys, trialOfModelsKey } from './keys.ts'
 import type { TrialModel, TrialsConfig } from './settings.ts'
-import { CALL_MS, readTrial, TRIAL_TASK } from './store.ts'
+import { CALL_MS, readTrial } from './store.ts'
 
 /** The Runtime adds `/v1/messages`. */
 export const TRIAL_MODELS_PATH = '/api/v1/studio-trial-models'
@@ -235,7 +235,7 @@ function strangerIn({ messages }: Asked): string | null {
 
 /** The organisation whose trial has this key now. */
 async function orgOfKey({ deps, isOn }: TrialModelsOf, trialId: string, key: string): Promise<string | null> {
-  const [row] = await deps.db.system(TRIAL_TASK, (tx) => tx.named('studio.trials.org_of')<{ orgId: string }>`select org_id as "orgId" from studio_trials where id = ${trialId} and state in ('making', 'ready', 'waking') and machine_id is not null`, { name: 'studio.trials.org_of' })
+  const [row] = await deps.db.system('studio.trials', (tx) => tx.named('studio.trials.org_of')<{ orgId: string }>`select org_id as "orgId" from studio_trials where id = ${trialId} and state in ('making', 'ready', 'waking') and machine_id is not null`, { name: 'studio.trials.org_of' })
   if (!row || !isOn(row.orgId)) return null
   const isRight = await deps.db.withOrg(
     row.orgId,

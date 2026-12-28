@@ -11,6 +11,8 @@
  *   outside services  infra/dev/fake-apps.ts on 4154: made-up chat platforms, sign-ins for apps, mail, calendars, files and an agent of another company
  *   MCP servers       infra/dev/fake-oauth-mcp.ts on 4156: made-up servers with tools, texts and prompts, one for each way to sign in
  *   warehouses        infra/dev/fake-warehouses.ts on 4160 to 4165, with --features=connections: a made-up Snowflake, Databricks, BigQuery and Redshift
+ *   web               infra/dev/fake-web.ts on 4158, with --features=web: made-up searches, and a few sites that are reached through it as a proxy
+ *   website           infra/dev/fake-website.ts on 4166, with --features=knowledge: a made-up help site that a knowledge base can read, with a part behind a sign-in
  *   the console       apps/agent-console on 5182
  *   sealed boxes      with --boxes only, on 4155: the service that runs programs in boxes. It alone needs Docker
  *
@@ -32,7 +34,9 @@ import { clusterExists, clusterOwner, clusterUrl, connectOnly, ensureDatabases, 
 import { endTree, processMark, stillOurs, type Started } from './agents-dev/processes.ts'
 import { parseEnvFile, portOf } from './cloud-dev/env.ts'
 import { locatePostgres, MIN_POSTGRES_MAJOR, postgresBinCandidates } from './cloud-dev/local-postgres.ts'
+import { KEYS as SEARCH_KEYS, SEARCH_AT } from '../infra/dev/fake-web/searches.ts'
 import { DEV_LEDGERLY } from '../infra/dev/fake-business/ledgerly.ts'
+import { FAKE_SITE_PASSWORD, FAKE_SITE_USER } from '../infra/dev/fake-website.ts'
 import { installStockly, isStockly, STOCKLY_DATABASE, STOCKLY_LOGINS, STOCKLY_PERSON_SETTING, stocklyUrl } from '../infra/dev/fake-business/stockly.ts'
 import { DEV_ENTRA } from '../infra/dev/fake-apps/microsoft/entra.ts'
 import { DEV_SLACK_APP } from '../infra/dev/fake-apps/slack.ts'
@@ -107,7 +111,9 @@ export const AGENTS_PORTS = {
   apps: 'NEXGILE_DEV_APPS_PORT',
   boxes: 'NEXGILE_DEV_AGENTS_BOXES_PORT',
   mcp: 'NEXGILE_DEV_AGENTS_MCP_PORT',
+  web: 'NEXGILE_DEV_MADE_UP_WEB_PORT',
   warehouses: 'NEXGILE_DEV_WAREHOUSES_PORT',
+  website: 'NEXGILE_DEV_WEBSITE_PORT',
   console: 'NEXGILE_DEV_AGENT_CONSOLE_PORT',
   postgres: 'NEXGILE_DEV_AGENTS_PG_PORT',
 } as const
@@ -117,7 +123,7 @@ const PORTS_AFTER: Partial<Record<PortName, number>> = { warehouses: 5 }
 const portsOf = (name: PortName, ports: AgentsPorts): number[] => Array.from({ length: 1 + (PORTS_AFTER[name] ?? 0) }, (_, at) => ports[name] + at)
 export type AgentsPorts = Record<PortName, number>
 
-const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', businessTls: 'the made-up business systems over TLS', model: 'the scripted model', signIn: 'the development sign-in', apps: 'the made-up outside services', boxes: 'the service of the sealed boxes', mcp: 'the made-up MCP servers', warehouses: 'the made-up warehouses', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
+const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', businessTls: 'the made-up business systems over TLS', model: 'the scripted model', signIn: 'the development sign-in', apps: 'the made-up outside services', boxes: 'the service of the sealed boxes', mcp: 'the made-up MCP servers', web: 'the made-up web', warehouses: 'the made-up warehouses', website: 'the made-up website', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
 
 /** Names another folder for the cluster, for a machine where the user `postgres` cannot reach the repository. */
 export const PG_DIR_VARIABLE = 'NEXGILE_DEV_AGENTS_PG_DIR'
@@ -220,6 +226,8 @@ export const RELEASE_KEY_FILE = 'agents-releases.pem'
 export const RELEASES_FOLDER = 'agents-releases'
 /** The settings of the service that makes sealed boxes, and the key that the Runtime sends it. */
 export const BOXES_SETTINGS_FILE = 'agents-boxes.yaml'
+/** The authority of the made-up web, kept over starts. */
+const WEB_FOLDER = 'agents-web'
 const WAREHOUSES_KEYS_FILE = 'agents-warehouses.json'
 export const BOXES_KEY_FILE = 'agents-boxes.key'
 /** What docs/agents/sealed-box.md builds. */
@@ -240,7 +248,7 @@ export function signInClient(log: string): { id: string; secret: string } | null
 }
 
 /** What the connections of the area `finance` sign in with. All of it is made up and opens nothing but the systems of agents:dev. */
-export const CONNECTION_SECRETS = { AGENTS_LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk, AGENTS_STOCKLY_PASSWORD: STOCKLY_LOGINS.reader.password } as const
+export const CONNECTION_SECRETS = { AGENTS_LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk, AGENTS_STOCKLY_PASSWORD: STOCKLY_LOGINS.reader.password, AGENTS_HELP_PASSWORD: FAKE_SITE_PASSWORD, AGENTS_WEB_KEY: SEARCH_KEYS.brave } as const
 
 /** The same for the bots of `--features=chat,channels` in the made-up chat programs. */
 export const BOT_SECRETS = { AGENTS_TEAMS_SECRET: DEV_ENTRA.bot.clientSecret, AGENTS_SLACK_TOKEN: DEV_SLACK_APP.botToken, AGENTS_SLACK_SIGNING_SECRET: DEV_SLACK_APP.signingSecret, AGENTS_TELEGRAM_TOKEN: DEV_TELEGRAM_BOT.token } as const
@@ -304,7 +312,10 @@ mail:
 network:
   # Calls to this machine never go to a proxy, whatever the shell says
   noProxy: [127.0.0.1, localhost]
-${otlpPort === null ? '' : `telemetry:
+${features.includes('web') ? `  # The sites of the made-up web lie behind the program that agents:dev starts, with a certificate of its own authority
+  otherProxies: [{ hosts: [.example.test], proxy: 'http://127.0.0.1:${ports.web}' }]
+  certificates: [./${WEB_FOLDER}/authority.pem]
+` : ''}${otlpPort === null ? '' : `telemetry:
   # The collector of this machine, which has no certificate
   openTelemetry: { url: http://127.0.0.1:${otlpPort}, requireTls: false }
 `}${boxes ? `boxes:
@@ -340,8 +351,8 @@ areas:
     forTests: true${features.length === 0 ? '' : `
     features: [${features.join(', ')}]`}${features.includes('mcp') ? `
     # an administrator may add the made-up MCP servers of this machine on the page Connections
-    mcpServers: { hosts: [127.0.0.1] }` : ''}${features.includes('connections') || features.includes('a2a') ? `
-    # and may connect the made-up systems and agents of this machine there
+    mcpServers: { hosts: [127.0.0.1] }` : ''}${['connections', 'a2a', 'knowledge'].some((name) => features.includes(name)) ? `
+    # and may connect the made-up systems and agents of this machine there. A knowledge base may read the made-up website
     connectionHosts: [127.0.0.1, localhost]` : ''}${features.includes('channels') ? botsOn(ports.apps) : ''}
     # The made-up systems that agents:dev starts. Only this area reaches them
     connections:
@@ -356,7 +367,18 @@ areas:
         settings: { system: postgresql, host: 127.0.0.1, port: ${ports.postgres}, database: ${STOCKLY_DATABASE}, user: ${STOCKLY_LOGINS.reader.name}, tls: off, person_setting: ${STOCKLY_PERSON_SETTING} }
         secret: { env: AGENTS_STOCKLY_PASSWORD }
         test: true
-      # The own functions of the example packages/adk/examples/returned-goods
+${features.includes('knowledge') ? `      # The sign-in of the part /members/ of the made-up website, for a knowledge base that reads it
+      help-members:
+        kind: http
+        settings: { url: http://127.0.0.1:${ports.website}/members/, sign_in: { basic: { user: ${FAKE_SITE_USER} } } }
+        secret: { env: AGENTS_HELP_PASSWORD }
+` : ''}${features.includes('web') ? `      # The made-up web: a search, and the pages of two sites. The site "collect.example.test" is there too, and nobody here may open it
+      the-web:
+        kind: web
+        settings: { search: brave, url: "http://127.0.0.1:${ports.web}${SEARCH_AT.brave}", tls: "off", sites: [customs.example.test, post.example.test, "*.post.example.test"] }
+        secret: { env: AGENTS_WEB_KEY }
+        test: true
+` : ''}      # The own functions of the example packages/adk/examples/returned-goods
       return-desk-code: { kind: worker }
     roles:
       administrator: { people: [owner@acme.test, admin@acme.test] }
@@ -478,7 +500,7 @@ async function answers(url: string, holds: (body: string) => boolean = () => tru
 }
 
 interface Part {
-  name: 'runtime' | 'business' | 'apps' | 'mcp' | 'warehouses' | 'model' | 'signin' | 'boxes' | 'console'
+  name: 'runtime' | 'business' | 'apps' | 'mcp' | 'web' | 'warehouses' | 'website' | 'model' | 'signin' | 'boxes' | 'console'
   label: string
   port: PortName
   /** Another one that it opens. */
@@ -495,7 +517,7 @@ interface Part {
   stopMs?: number
 }
 
-function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: RuntimeDatabase | null, isOn: { boxes: boolean; warehouses: boolean }): Part[] {
+function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: RuntimeDatabase | null, isOn: { boxes: boolean; web: boolean; warehouses: boolean; website: boolean }): Part[] {
   return [
     {
       name: 'business',
@@ -553,6 +575,17 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       cwd: repoRoot,
       env: {},
     },
+    ...(isOn.web ? [{
+      name: 'web' as const,
+      label: 'web',
+      port: 'web' as const,
+      where: `${local(ports.web, '/_dev')}   (made-up searches, and sites whose names end in .example.test: what is there, and what was asked)`,
+      health: local(ports.web, '/healthz'),
+      isOurs: (body: string) => body.includes('"fake-web"'),
+      cmd: [BUN, '--no-env-file', 'infra/dev/fake-web.ts', '--port', String(ports.web), '--keep', join(dataDir, WEB_FOLDER)],
+      cwd: repoRoot,
+      env: {},
+    }] : []),
     ...(isOn.warehouses ? [{
       name: 'warehouses' as const,
       label: 'warehouses',
@@ -561,6 +594,17 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       health: local(ports.warehouses, '/healthz'),
       isOurs: (body: string) => body.includes('"fake-warehouses"'),
       cmd: [BUN, '--no-env-file', 'infra/dev/fake-warehouses.ts', '--port', String(ports.warehouses), '--database', clusterUrl(ports.postgres, 'postgres'), '--keep', join(dataDir, WAREHOUSES_KEYS_FILE)],
+      cwd: repoRoot,
+      env: {},
+    }] : []),
+    ...(isOn.website ? [{
+      name: 'website' as const,
+      label: 'website',
+      port: 'website' as const,
+      where: `${local(ports.website)}   (a made-up help site for the page Sources of a knowledge base; what to change on it: ${local(ports.website, '/_dev')})`,
+      health: local(ports.website, '/_dev'),
+      isOurs: (body: string) => body.includes('"fake-website"'),
+      cmd: [BUN, '--no-env-file', 'infra/dev/fake-website.ts', '--port', String(ports.website)],
       cwd: repoRoot,
       env: {},
     }] : []),
@@ -712,7 +756,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
 
   if (args.command === 'reset') {
     // What the Runtime keeps beside its database: large values, emails as files, its settings, and the key that only opens this database
-    const beside = ['agents-objects', 'agents-mail', RELEASES_FOLDER, RELEASE_KEY_FILE, `${RELEASE_KEY_FILE}.pub`, RUNTIME_SETTINGS_FILE, RUNTIME_KEY_FILE, BOXES_SETTINGS_FILE, BOXES_KEY_FILE, WAREHOUSES_KEYS_FILE].map(name => join(dataDir, name))
+    const beside = ['agents-objects', 'agents-mail', RELEASES_FOLDER, RELEASE_KEY_FILE, `${RELEASE_KEY_FILE}.pub`, RUNTIME_SETTINGS_FILE, RUNTIME_KEY_FILE, BOXES_SETTINGS_FILE, BOXES_KEY_FILE, WAREHOUSES_KEYS_FILE, WEB_FOLDER].map(name => join(dataDir, name))
     if (!args.yes) {
       io.err(`agents:dev: reset stops the agent stack and deletes its database and its logs:\n${[clusterDir, ...beside, logOf('*')].map(d => `  ${d}`).join('\n')}\nThey hold made-up data only. To do it, run: bun run agents:dev reset --yes`)
       return 1
@@ -745,7 +789,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
     allUp &&= stocklyUp
     io.out(row(stocklyUp ? 'up' : 'down', 'Stockly', `${stocklyReader(at.postgres)}   (a made-up database of a company's stock)`))
     const wasStarted = (part: Part['name']): boolean => recorded?.children.some(({ name }) => name === part) ?? false
-    for (const part of parts(repoRoot, dataDir, at, null, { boxes: wasStarted('boxes'), warehouses: wasStarted('warehouses') })) {
+    for (const part of parts(repoRoot, dataDir, at, null, { boxes: wasStarted('boxes'), web: wasStarted('web'), warehouses: wasStarted('warehouses'), website: wasStarted('website') })) {
       const up = await answers(part.health, part.isOurs)
       allUp &&= up
       io.out(row(up ? 'up' : 'down', part.label, part.where))
@@ -881,7 +925,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   if (isSearching && vectorModel === null) io.out('The model for the search by meaning is not on this machine: `bun run models:fetch` brings it (about 350 MB). Until then agents find words.')
   const childEnv = { ...partEnv(env), ...(noProxy === null ? {} : { NO_PROXY: noProxy, no_proxy: noProxy }) }
   const lines: string[] = []
-  for (const part of parts(repoRoot, dataDir, ports, database, { boxes: docker !== null, warehouses: args.features?.includes('connections') ?? false })) {
+  for (const part of parts(repoRoot, dataDir, ports, database, { boxes: docker !== null, web: args.features?.includes('web') ?? false, warehouses: args.features?.includes('connections') ?? false, website: isSearching })) {
     for (const port of [part.port, part.secondPort]) if (port) for (const one of portsOf(port, ports)) if (!(await portFree(one))) return giveUp(portTaken(port, ports, '', one))
     const more: Record<string, string> = {}
     if (part.name === 'runtime') {

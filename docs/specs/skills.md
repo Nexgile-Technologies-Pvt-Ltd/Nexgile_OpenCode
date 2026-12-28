@@ -2324,7 +2324,7 @@ the name empty: type one.
 ## Editing a skill
 
 The text below the front matter is edited like any document. The front matter is shown at the top but cannot be
-typed into ("Change the description and category in the Skill tab, and the name with Rename on the Skills tab"):
+typed into ("Change the description and category beside the text, under Skill, and the name with Rename on the Skills page"):
 
 - The **Skill** tab sets the category, the description and the [writing rules](#skill-rules). Each change is an
   ordinary edit: the others see it at once and Ctrl+Z undoes it. In Suggesting the tab is read only.

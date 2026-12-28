@@ -29,9 +29,8 @@ describe('the common list', () => {
     meddle: (apps) => apps.do('intercom', 'change', { person: 'eddie', ticket: burns(apps.state('intercom')), state: 'Resolved' }),
     holdsVersion: false,
     answer: (state, text) => ['answer-customer', { conversation: fire(state), text }],
-    note: (state, text) => ['write-note', { conversation: fire(state), text }],
+    note: { write: (state, text) => ['write-note', { conversation: fire(state), text }], all: (state) => state.conversations.flatMap((one: any) => one.messages.filter((part: any) => !part.isPublic).map((part: any) => part.text)) },
     sentOut: (state) => state.sent.map((one: any) => one.text),
-    inside: (state) => state.conversations.flatMap((one: any) => one.messages.filter((part: any) => !part.isPublic).map((part: any) => part.text)),
     own: {
       group: 'more',
       fields: {

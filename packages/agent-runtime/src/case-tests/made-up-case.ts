@@ -98,6 +98,9 @@ export function testFile(id: string, title: string, { shape, data, state }: Made
   return written.ok ? { ok: true, test, text: `# Made from a real case. Its personal data was replaced by made-up data before it left the Runtime.\n${written.text}` } : { ok: false, problem: written.problems[0]!.message }
 }
 
+/** The same case as it came out, for a try in this Runtime: nobody writes a file of it. */
+export const testOfCase = ({ shape, data, state }: MadeUpCase): PackageTest => testOf('case', 'A case', { shape, data: madeUp(data, state.pieces) as CaseData }, { isAsItWas: true, text: '', actions: [] })
+
 function testOf(id: string, title: string, { shape, data }: Pick<MadeUpCase, 'shape' | 'data'>, right: Right): PackageTest {
   const list = <T>(of: T[]): T[] | undefined => (of.length > 0 ? of : undefined)
   const files = (value: Json): Json => {

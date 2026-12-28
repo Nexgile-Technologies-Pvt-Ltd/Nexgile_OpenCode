@@ -35,7 +35,7 @@ export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.ac
 
 /** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), and the one about a trial only where there can be one (HST-1). */
 export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean } | null | undefined): readonly T[] {
-  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && type.startsWith('studio.trial.')))
+  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && type === 'studio.trial.ends'))
 }
 
 /** Email only: no in-app default, so no in-app switch (PLT-12's `invitation.received`). */
@@ -333,7 +333,7 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'studio.unit.no_administrator': ({ personName: name }, { somebody }) => ({ key: 'web.notifications.inbox.unitOfNobody', values: { name: personName(name, somebody) } }),
   'studio.trial.ends': (payload, { locale }) => {
     const date = day(textOf(payload, 'endsAt')?.slice(0, 10), locale)
-    return date ? { key: 'web.notifications.inbox.lastDay', values: { date } } : null
+    return date ? { key: 'web.notifications.inbox.trialEnds', values: { date } } : null
   },
   'handover.passed_on': (payload, { somebody }) => {
     // of several somebody was asked for, a no says which one it is about

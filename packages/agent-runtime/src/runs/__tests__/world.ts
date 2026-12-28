@@ -142,7 +142,7 @@ export class RunsWorld {
       databaseUrl: this.t.ownerUrl, objects: store.objects, clock, beatEveryMs: 50, deadAfterMs: 1_000, lookEveryMs: 20, maxInterruptions: 1_000, onRetry: retry => recordRetry({ store, record, clock }, retry),
       ...(this.putAsideAfterMs !== undefined && { putAsideAfterMs: this.putAsideAfterMs }),
     })
-    const content: ContentChecks = { check: (...args) => this.outside.content(...args), reveal: (...args) => this.outside.reveal(...args), settledTo: (...args) => this.outside.settledTo(...args) }
+    const content: ContentChecks = { check: (...args) => this.outside.content(...args), reveal: (...args) => this.outside.reveal(...args), knownIn: () => Promise.resolve([]), settledTo: (...args) => this.outside.settledTo(...args) }
     const people = { store, record, engine, clock, content, log: { warn: () => {} } }
     this.engine = engine
     this.live = this.newLive(content)

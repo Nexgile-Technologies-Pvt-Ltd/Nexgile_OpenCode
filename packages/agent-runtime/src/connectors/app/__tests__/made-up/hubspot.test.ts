@@ -33,9 +33,8 @@ describe('the common list', () => {
     meddle: (apps) => apps.do('hubspot', 'change', { person: 'eddie', ticket: fire(apps.state('hubspot')), properties: { hs_ticket_priority: 'LOW' } }),
     holdsVersion: false,
     answer: (state, text) => ['answer-customer', { ticket: fire(state), text }],
-    note: (state, text) => ['write-note-on-ticket', { ticket: fire(state), text }],
+    note: { write: (state, text) => ['write-note-on-ticket', { ticket: fire(state), text }], all: (state) => state.notes.map((one: any) => one.hs_note_body) },
     sentOut: (state) => state.mails.map((one: any) => one.text),
-    inside: (state) => state.notes.map((one: any) => one.hs_note_body),
     own: {
       group: 'more', hidden: 'secret_word',
       fields: { contract_level: { type: 'string' }, serial: { type: 'string', maxLength: 40 }, printers: { type: 'integer' }, visit: { type: 'string', format: 'date', nullable: true }, on_site: { type: 'boolean' }, parts: { type: 'array', items: { type: 'string' } } },
@@ -131,6 +130,12 @@ describe('only HubSpot', () => {
   test('words without a letter would find everything, so they are refused', async () => {
     for (const words of ['"} , {"', '*', '%%', '🔥']) expect(await connector.read({ ...call('find-tickets', { words }), attemptId: null })).toMatchObject({ kind: 'refused', code: 'bad_input' })
     expect(await connector.read({ ...call('find-tickets', {}), attemptId: null })).toMatchObject({ kind: 'refused', code: 'bad_input' })
+  })
+  test('HubSpot takes six conditions at once: a seventh is refused here, and none is left out in silence', async () => {
+    const six = { stage: '1', pipeline: '0', priority: 'HIGH', owner: '1', changedSince: '2026-01-01T00:00:00Z', madeSince: '2026-01-01T00:00:00Z' }
+    expect((await connector.read({ ...call('find-tickets', six), attemptId: null })).kind).toBe('done')
+    expect(await connector.read({ ...call('find-tickets', { ...six, contact: '1' }), attemptId: null }))
+      .toMatchObject({ kind: 'refused', code: 'bad_input', message: expect.stringContaining('at most six conditions') })
   })
   test('two customers with one name are both there, each with their address', async () => {
     const found = await read('find-contacts', { words: 'Kim Kunde' })

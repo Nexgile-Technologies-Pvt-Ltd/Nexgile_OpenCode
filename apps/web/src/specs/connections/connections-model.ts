@@ -3,11 +3,11 @@
  * not proved, and where each opens. Map and list are made from the same `shownConnections`, so they hold the same things.
  */
 import { parseStableCriterionId, parseStableRequirementId } from '@nexgile/spec-model/requirement-ids'
-import type { ConnectionEdge, ConnectionGroup, ConnectionKind, ConnectionMeaning, ConnectionNode, ConnectionPart, Connections, FeedbackStatus, OpenConnectionNode, ThemeStatus, WorkItemStatus } from '@nexgile/platform-client'
+import { OPEN_POINT_KEY_PATTERN, type ConnectionEdge, type ConnectionGroup, type ConnectionKind, type ConnectionMeaning, type ConnectionNode, type ConnectionPart, type Connections, type FeedbackStatus, type OpenConnectionNode, type ThemeStatus, type WorkItemStatus } from '@nexgile/platform-client'
 import { formatDate, formatNumber, lowerCase } from '../../format'
 import { STATUS_KEYS as FEEDBACK_STATUS_KEYS, THEME_STATUS_KEYS } from '../feedback/model'
 import { statusLabel } from '../items/statuses'
-import { feedbackItemPath, knowledgeFilePath, ownDocPath, placeHref, specPartPath, specPath, testCasePath, themePath, workItemPath } from '../paths'
+import { feedbackItemPath, knowledgeFilePath, openPointPath, ownDocPath, placeHref, specPartPath, specPath, testCasePath, themePath, workItemPath } from '../paths'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { SOURCE_KIND_KEYS } from '../sources/model'
 import { KIND_ORDER, type MapThing, type MapTie } from './map-layout'
@@ -85,6 +85,7 @@ const STATE_KEYS: Readonly<Record<string, string>> = {
   finished: 'specs.connections.state.finished',
   ok: 'specs.connections.state.codeFound',
   unchecked: 'specs.connections.state.codeUnchecked',
+  earlier: 'specs.connections.state.codeEarlier',
   changed: 'specs.connections.state.codeChanged',
   gone: 'specs.connections.state.codeGone',
   deleted: 'specs.connections.state.deleted',
@@ -99,15 +100,15 @@ const PULL_REQUEST_KEYS: Readonly<Record<string, string>> = {
   closed: 'specs.workItems.pr.closed',
 }
 /** A state that says more than the fact beside it: what is wrong with the thing. */
-const COMES_FIRST = new Set(['was_proved', 'changed', 'gone', 'deleted', 'removed', 'not_in_project', 'withdrawn', 'retired', 'empty'])
+const COMES_FIRST = new Set(['was_proved', 'earlier', 'changed', 'gone', 'deleted', 'removed', 'not_in_project', 'withdrawn', 'retired', 'empty'])
 
 const PLACES: ReadonlySet<ConnectionKind> = new Set(['requirement', 'criterion'])
 /** What something rested on, and that is not as it was. */
-const DOUBTFUL = new Set(['changed', 'gone', 'withdrawn', 'deleted', 'removed', 'not_in_project'])
+const DOUBTFUL = new Set(['earlier', 'changed', 'gone', 'withdrawn', 'deleted', 'removed', 'not_in_project'])
 const isDoubt = (kind: ConnectionKind, state: string): boolean => (PLACES.has(kind) || kind === 'test' ? state !== 'proved' : (kind === 'code' || kind === 'knowledge') && DOUBTFUL.has(state))
 /**
- * Whether nothing proves it today: no test, one that never ran or failed, or one that ran on what it said before; code or a file that it
- * rests on and that is not as it was.
+ * Whether nothing proves it today: no test, one that never ran or failed, or one that ran on what it said before; code that was
+ * named for what it said before; code or a file that it rests on and that is not as it was.
  */
 export const isUnproved = (node: Pick<OpenConnectionNode, 'kind' | 'state'>): boolean => node.state !== null && isDoubt(node.kind, node.state)
 
@@ -291,7 +292,7 @@ export const groupId = (kind: ConnectionKind): string => `group:${kind}`
 const isOpenNode = (node: ConnectionNode): node is OpenConnectionNode => !('hidden' in node)
 
 /** What is worth a word on a folded group, the worst first. */
-const WORST = ['failed', 'no_test', 'not_run', 'was_proved', 'gone', 'changed'] as const
+const WORST = ['failed', 'no_test', 'not_run', 'was_proved', 'gone', 'changed', 'earlier'] as const
 const worstOf = (group: ConnectionGroup | undefined): ShownGroup['worst'] => {
   const state = WORST.find((s) => (group?.states[s] ?? 0) > 0)
   return state ? { state, count: group!.states[state]! } : null
@@ -421,6 +422,9 @@ export function hrefOfNode(node: OpenConnectionNode, at: { orgSlug: string; proj
       return key === null ? null : inside(workItemPath(at.orgSlug, at.projectKey, key))
     case 'test':
       return key === null ? null : inside(testCasePath(at.orgSlug, at.projectKey, Number(key.replace(/^TC-/, ''))))
+    case 'source':
+      if (node.source === 'open_point' && key !== null) return OPEN_POINT_KEY_PATTERN.test(key) ? inside(openPointPath(at.orgSlug, at.projectKey, Number(key.slice(3)))) : null
+      return place.url ? { href: place.url, isOutside: true } : null
     case 'pull_request':
     case 'code':
       return place.url ? { href: place.url, isOutside: true } : null

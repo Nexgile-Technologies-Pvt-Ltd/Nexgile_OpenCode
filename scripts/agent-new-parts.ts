@@ -336,7 +336,7 @@ export const CONNECTION_PLACES: readonly Place[] = [
     file: 'apps/agent-runtime/src/package-tests/systems.ts',
     what: 'Which request a test means when it orders a fault for one read or action.',
     knows: has((name) => `kind === ${quoted(name)} && typeof call\\.`),
-    nothing: { for: ['mcp', 'a2a', 'sql', 'sharepoint', 'worker', 'documents', 'knowledge'], because: 'a fault can be ordered for all of it, and not for one call, or for none of it' },
+    nothing: { for: ['mcp', 'a2a', 'sql', 'sharepoint', 'web', 'worker', 'documents', 'knowledge'], because: 'a fault can be ordered for all of it, and not for one call, or for none of it' },
   },
   {
     file: 'apps/agent-runtime/src/package-tests/bench.ts',

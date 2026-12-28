@@ -14,6 +14,7 @@ import { CREDENTIAL_FILE_NAME, HostedRunnerProvider } from '../../../modules/run
 import { type MockProgram, MockRunnerHost, type MockRunnerHostOptions } from '../../../modules/runners/providers/mock-host.ts'
 import type { HostSandboxRequest } from '../../../modules/runners/providers/runner-host.ts'
 import { MadeUpRuntime } from '../../runtimes/__tests__/made-up-runtime.ts'
+import type { SendAnswer } from '../call.ts'
 import type { DoorMeta } from '../door.ts'
 import { trialEnv, trialFront } from '../index.ts'
 import type { TrialKeys } from '../keys.ts'
@@ -64,6 +65,10 @@ export interface TrialsWorld {
   came: Came[]
   /** The keys of each machine that started, the newest last. */
   keys: TrialKeys[]
+  /** The releases that machines were sent (HST-2). */
+  sent: Array<{ machine: string; digest: string; keys: Array<{ name: string; publicKey: string }>; by: string }>
+  /** What they say about the next ones, one after the other; `silent`: nothing that anybody could read. Without a word here they say yes. */
+  says: Array<SendAnswer | 'silent'>
   /** Another program that makes trials, on the same database and the same place. */
   another(more?: Partial<TrialEnv>): TrialEnv
   look(who?: Person, org?: string): Promise<StudioTrialLook>
@@ -90,6 +95,7 @@ export async function trialsWorld(options: { config?: Partial<TrialsConfig>; hos
   const w = await orgsWorld({ config: { trials: config } })
   const c = await twoOrgs(w, 'trial')
   const [wrong, came, keys, runtimes] = [[] as Wrong[], [] as Came[], [] as TrialKeys[], new Map<string, MadeUpRuntime>()]
+  const [sent, says]: [TrialsWorld['sent'], TrialsWorld['says']] = [[], []]
 
   const program = ({ volume, name }: HostSandboxRequest, files: Record<string, string>): MockProgram => {
     const given = JSON.parse(files[CREDENTIAL_FILE_NAME]!) as TrialKeys
@@ -115,6 +121,11 @@ export async function trialsWorld(options: { config?: Partial<TrialsConfig>; hos
           await connecting
           return Response.json({ database: true, answers: true, version: '1.14.0' })
         }
+        if (pathname === '/.nexgile/releases') {
+          sent.push({ machine: name, ...((await request.json()) as Omit<TrialsWorld['sent'][number], 'machine'>) })
+          const said = says.shift() ?? { ok: true, systems: [] }
+          return said === 'silent' ? new Response(null, { status: 502 }) : Response.json(said)
+        }
         const person = request.headers.get('x-nexgile-person')
         came.push({ machine: name, method: request.method, path: pathname + search, headers: Object.fromEntries(request.headers), body: await request.text(), person: person && JSON.parse(Buffer.from(person, 'base64url').toString()) })
         if (pathname === '/events') return new Response(new ReadableStream({ start: (out) => out.enqueue(new TextEncoder().encode('data: first\n\n')) }), { headers: { 'content-type': 'text/event-stream' } })
@@ -138,7 +149,7 @@ export async function trialsWorld(options: { config?: Partial<TrialsConfig>; hos
     await w.t.admin`update user_sessions set last_seen_at = last_seen_at + t.passed, idle_expires_at = idle_expires_at + t.passed, absolute_expires_at = absolute_expires_at + t.passed from (select make_interval(secs => ${ms / 1000}) as passed) t`
   }
   const world: TrialsWorld = {
-    w, c, config, host, env, wrong, came, keys,
+    w, c, config, host, env, wrong, came, keys, sent, says,
     another: (more = {}) => ({ ...env, ...more }),
     async look(who = c.members.A.owner, org = c.orgA.id) {
       const { status, body, text } = await w.call(who, 'GET', `/api/v1/orgs/${org}/studio/trial`)
@@ -177,7 +188,7 @@ export async function trialsWorld(options: { config?: Partial<TrialsConfig>; hos
       await w.t.admin`delete from studio_runtimes where id in (select runtime_id from studio_trials)`
       await w.t.admin`delete from studio_trials`
       for (const all of [host.sandboxes, host.volumes, host.secrets, host.snapshots]) all.clear()
-      for (const all of [wrong, came, keys, host.requests]) all.length = 0
+      for (const all of [wrong, came, keys, sent, says, host.requests]) all.length = 0
     },
     left: () => [host.sandboxes, host.volumes, host.secrets, host.snapshots].flatMap((all) => [...all.keys()]),
     front(address, { ip = '10.8.0.1', ...init } = {}) {

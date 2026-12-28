@@ -2,7 +2,7 @@
  * A button that asks once more before it does something large: what will happen, a reason, and one confirmation. When it fails, the dialog
  * stays with everything that was written, and says so loudly.
  */
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { ApiError } from '../api/client.ts'
 import { useConsole } from '../state/console.tsx'
 import { isHeard } from '../state/lost.ts'
@@ -103,7 +103,8 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
   const toHeading = (): void => (typeof goesAway === 'function' ? goesAway() : document.querySelector<HTMLElement>('main h1'))?.focus()
   useEffect(() => {
     openDialog(dialog.current)
-    ;((isForm ? null : field.current) ?? dialog.current?.querySelector<HTMLElement>('input, select, textarea'))?.focus()
+    // where there is nothing to write, the browser begins at the first button. Of a deletion that is the one that deletes
+    ;((isForm ? null : field.current) ?? dialog.current?.querySelector<HTMLElement>('input, select, textarea') ?? (look === 'danger' ? dialog.current?.querySelector<HTMLElement>('[data-leaves]') : null))?.focus()
     const here = address.here()
     return () => {
       // the page took the button away while the dialog was open, because what it does was done already
@@ -157,7 +158,7 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
     }
   }
   return (
-    <dialog ref={dialog} aria-labelledby={`${id}-title`} onClose={closed} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-xl border border-subtle bg-floating p-0 text-foreground shadow-elev-3">
+    <dialog ref={dialog} aria-labelledby={`${id}-title`} onClose={closed} onKeyDown={letGoFirst} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-xl border border-subtle bg-floating p-0 text-foreground shadow-elev-3">
       <form onSubmit={(event) => void submit(event)} className="flex max-h-[calc(100dvh-3rem-2px)] flex-col">
         <h2 id={`${id}-title`} className="shrink-0 border-b border-subtle px-4 py-4 text-title break-words sm:px-6">
           {title}
@@ -196,11 +197,16 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
           <Button type="submit" look={look} disabled={isSending}>
             {confirm}
           </Button>
-          <Button onClick={() => dialog.current?.close()}>{leave ?? t('reason.back')}</Button>
+          <Button data-leaves onClick={() => dialog.current?.close()}>{leave ?? t('reason.back')}</Button>
           {/* Away from the buttons: beside them it would push them along, and the second click of a person who clicks twice would hit "Go back" */}
           {isSending && <span className="order-first me-auto max-sm:basis-full text-label text-secondary">{t('reason.sends')}</span>}
         </div>
       </form>
     </dialog>
   )
+}
+
+/** Whoever holds Enter down on "Delete" for half a second has read nothing of the question yet: a key that repeats itself presses no button here. */
+function letGoFirst(event: KeyboardEvent): void {
+  if (event.repeat && event.target instanceof HTMLButtonElement && (event.key === 'Enter' || event.key === ' ')) event.preventDefault()
 }

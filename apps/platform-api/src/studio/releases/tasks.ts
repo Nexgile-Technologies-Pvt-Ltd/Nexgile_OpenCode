@@ -7,9 +7,10 @@ import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { appsNamed } from '@nexgile/agent-spec/apps'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { bytesOfWords, type PackageModel, readPackage } from '@nexgile/agent-spec/files'
-import { packPackage, prepareRelease, sha256, verifyRelease } from '@nexgile/agent-spec/release'
+import { packPackage, prepareRelease, readReleaseFiles, sha256, verifyRelease } from '@nexgile/agent-spec/release'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import { checkReport, comparedWithOneAgent, judgesOf, mainPart, readReport, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { type TrialOf, trialOf } from '@nexgile/agent-spec/trial'
 import { STUDIO_RELEASE_LIMITS as L, type StudioFinding, type StudioReportRefusal, type StudioTestReport } from '@nexgile/platform-client'
 import { findingJson } from '../reading/finding.ts'
 import { keptOf, type KeptNumbers } from '../trend/numbers.ts'
@@ -30,6 +31,8 @@ export type ReleaseTask =
   | { task: 'prepare'; files: Texts; report: Uint8Array | null; releasedBy: string; now: number }
   /** The one file, read again as somebody else reads it who has only the public key. */
   | { task: 'pack'; files: Texts; report: Uint8Array | null; envelope: Uint8Array; key: { name: string; publicKey: string } }
+  /** What a release needs in a Runtime, and what of that a trial has (HST-2). */
+  | { task: 'trial'; archive: Uint8Array }
   /** The report with one more exception. */
   | { task: 'allow'; report: Uint8Array; rule: Rule; person: string; reason: string; until: string }
 
@@ -61,12 +64,12 @@ export type Prepared = { ok: true; envelope: Uint8Array; toSign: Uint8Array } | 
 export type Packed = { ok: true; archive: Uint8Array; digest: string } | { ok: false; message: string }
 export type Allowed = { ok: true; report: Uint8Array } | { ok: false; message: string }
 
-export type ReleaseResult<T extends ReleaseTask> = T extends { task: 'look' } ? Looked : T extends { task: 'show' } ? ShownReport | null : T extends { task: 'numbers' } ? KeptNumbers | null : T extends { task: 'failures' } ? Failures | null : T extends { task: 'prepare' } ? Prepared : T extends { task: 'pack' } ? Packed : Allowed
+export type ReleaseResult<T extends ReleaseTask> = T extends { task: 'look' } ? Looked : T extends { task: 'show' } ? ShownReport | null : T extends { task: 'numbers' } ? KeptNumbers | null : T extends { task: 'failures' } ? Failures | null : T extends { task: 'prepare' } ? Prepared : T extends { task: 'pack' } ? Packed : T extends { task: 'trial' } ? TrialOf | null : Allowed
 
 const bytesOf = (files: Texts): Map<string, Uint8Array> => new Map(files.map(([path, content]) => [path, bytesOfWords(content)]))
 
 export async function runReleaseTask<T extends ReleaseTask>(task: T): Promise<ReleaseResult<T>>
-export async function runReleaseTask(task: ReleaseTask): Promise<Looked | ShownReport | KeptNumbers | Failures | Prepared | Packed | Allowed | null> {
+export async function runReleaseTask(task: ReleaseTask): Promise<Looked | ShownReport | KeptNumbers | Failures | Prepared | Packed | TrialOf | Allowed | null> {
   switch (task.task) {
     case 'look':
       return look(task)
@@ -86,6 +89,10 @@ export async function runReleaseTask(task: ReleaseTask): Promise<Looked | ShownR
     }
     case 'pack':
       return pack(task)
+    case 'trial': {
+      const read = await readReleaseFiles(task.archive)
+      return read.ok ? trialOf(read.model) : null
+    }
     case 'allow':
       return allow(task)
   }

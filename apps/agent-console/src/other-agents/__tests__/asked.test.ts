@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { type Caller, callersFor, canAsk, cardText, chosenOf, keyOf, matches, type Offer, offerPath, shortCard } from '../asked.ts'
 
 const offer = (name: string, more: Partial<Offer> = {}): Offer =>
-  ({ kind: 'workflow', package: 'refunds', name, title: `Title of ${name}`, packageTitle: 'Refunds', callers: [], on: false, forPrograms: true, forPeople: true, ...more }) as Offer
+  ({ kind: 'workflow', package: 'refunds', name, title: `Title of ${name}`, packageTitle: 'Refunds', callers: [], on: false, release: { version: '1.0.0' }, forPrograms: true, forPeople: true, ...more }) as Offer
 const caller = (key: string, more: Partial<Caller> = {}): Caller => ({ key, name: key, clientId: null, ...more }) as Caller
 
 describe('which one is shown', () => {
@@ -13,6 +13,13 @@ describe('which one is shown', () => {
     expect(chosenOf(offers, 'workflow/refunds/gone')?.name).toBe('b')
     expect(chosenOf([offers[0]!, offers[2]!], null)?.name).toBe('a')
     expect(chosenOf([], null)).toBeUndefined()
+  })
+  test('one that no active release has any more comes last, because it has no card', () => {
+    const gone = offer('gone', { on: true, release: null })
+    expect(chosenOf([gone, ...offers], null)?.name).toBe('b')
+    expect(chosenOf([gone, offers[0]!], null)?.name).toBe('a')
+    expect(chosenOf([gone], null)?.name).toBe('gone')
+    expect(chosenOf([gone, ...offers], keyOf(gone))?.name).toBe('gone')
   })
   test('its address keeps the search for the agents that ours ask', () => {
     expect(offerPath('finance', offers[0]!, 'fréight & co')).toBe('areas/finance/connections?list=agents&search=fr%C3%A9ight+%26+co&card=workflow%2Frefunds%2Fa')

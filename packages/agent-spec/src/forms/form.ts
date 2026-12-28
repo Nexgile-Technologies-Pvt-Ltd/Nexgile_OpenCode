@@ -151,7 +151,7 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
     return [...(ways.some((name) => has(value, name)) ? ways : []), ...(has(value, 'event') ? [] : ['key', 'deadline', 'output'])]
   }
   // a system of the catalogue is named by the kind "app" and by no other, and so is a knowledge base by its kind
-  if (part === 'connections' && path.length === 2) return [...(value.kind === 'app' ? [] : ['app']), ...(value.kind === 'knowledge' ? [] : ['base', 'test_documents'])]
+  if (part === 'connections' && path.length === 2) return [...(value.kind === 'app' ? [] : ['app']), ...(value.kind === 'knowledge' ? [] : ['base', 'test_documents']), ...(value.kind === 'web' ? [] : ['sites'])]
   if (part === 'workflows' && path.length === 2 && path[0] === 'kept') return has(value, 'entries') ? ['schema', 'begin'] : has(value, 'schema') ? ['entries'] : []
   if (value.kind === 'remember') {
     const ways: readonly string[] = REMEMBER_WAYS

@@ -236,7 +236,7 @@ A service that cannot delete, or that makes sentences of its own out of a text, 
 - **A customer asks what you know about them, or wants it deleted**: search for their number on the page Memory, once in each area, and delete it with every agent. This is beside the record of their cases, which has [its own way](record.md).
 - When the personal data of a case is deleted, what agents have kept out of this case goes with it, and so does what waits for a yes. An entry that a later case has written anew stays, without the version from this case.
 - When a run is deleted because its time is over, the entry stays until its own `keep` is over. Choose a `keep` that is not longer than you need.
-- The entries are in the database as they are written, like the rows of a run. They are in its backups too.
+- The entries are in the database as they are written, like the rows of a run. They are in its backups too: what is deleted today is really gone when the last backup from before today is deleted. After a [restore](restore.md#what-else-is-older-now) it is back, so delete it once more.
 
 ## Tests and tries
 

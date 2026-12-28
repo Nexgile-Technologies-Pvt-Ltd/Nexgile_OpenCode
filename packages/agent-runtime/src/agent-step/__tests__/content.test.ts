@@ -125,6 +125,7 @@ describe('what the area hides', () => {
     const eager: ContentChecks = {
       check: async ({ value }) => ({ verdict: 'pass', value: JSON.parse(JSON.stringify(value).replace(/\d{5}/g, '[address 1 kfzqt]')), found: [], marks: [], gaps: [], raisesApproval: false }),
       reveal: async ({ value }) => ({ value: value as never, revealed: [], unknown: [] }),
+      knownIn: () => Promise.resolve([]),
     }
     for (let i = 0; i < 60; i++) {
       const model = new PlayedModel([says(GOOD)])

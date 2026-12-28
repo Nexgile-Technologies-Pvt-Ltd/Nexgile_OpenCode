@@ -54,6 +54,7 @@ import {
   OPEN_POINT_KEY_PATTERN,
   openPointKey,
   REQUIREMENT_SOURCE_LIMITS,
+  type ConfirmRequirementSourceBody,
   type CreateRequirementSourceBody,
   type KnowledgeValidityBody,
   type OpenPointKind,
@@ -133,7 +134,8 @@ import { observationsOf } from './lost-programs/store.ts'
 import { insertSourceMeasurement, measurementsOf, takeMeasurementOfNow, type MeasuredLimit } from './measurements/store.ts'
 import { frameAt, framesOf, insertSourceFrame, takeFrameOfNow, type ShownFrame } from './frames/store.ts'
 import { ticketSourcesOf, ticketWords } from '../trackers/quotes.ts'
-import { wordingKey } from './rule-certainty.ts'
+import { syncFeatureRules } from './feature-rules.ts'
+import { nameForWordsOfNow, wordingKey } from './rule-certainty.ts'
 import { changeJson, changesOf, stillHolds, takePassageOfNow, withdrawnSources, type StoredChange } from './source-changes/rows.ts'
 import { configChangesShown, frameChangesShown, measurementChangesShown, sharedChangesShown } from './source-changes/switch.ts'
 import { answerValidity, hiddenValidity, holdsOn, setSourceValidity, validityOfSources } from './source-changes/validity.ts'
@@ -1333,6 +1335,7 @@ async function removedBy(tx: OrgTx, documentId: string, sourceId: string): Promi
 }
 
 const CONFIRM_WORDS = {
+  words: { again: 'The rule was reworded again. Look at the lines once more.', gone: 'There are no lines to read beside the rule: the code of this source is not what it was, or could not be read.', reason: 'no_lines' },
   code: { again: 'A push changed these lines again. Look at them once more.', gone: 'There are no new lines to take over: the code of this source is no longer there.', reason: 'no_lines' },
   file: { again: 'The file changed again. Look at the passage once more.', gone: 'There are no new words to take over: the passage is no longer in the file.', reason: 'no_passage' },
   withdrawn: { again: 'The file came back and was withdrawn again. Look at it once more.', gone: 'There are no new words to take over: the passage is no longer in the file.', reason: 'no_passage' },
@@ -1355,12 +1358,19 @@ async function confirmSharedSource(tx: OrgTx, sourceId: string, changedAt: Date,
   return said
 }
 
+/** Lines that no push changed, named for words that the rule no longer has: they do what it says now, when those are the words that the person read. */
+function wordsOfNow(row: Pick<SourceRow, 'anchorText'>, { code }: RequirementSource, words: string): 'taken' | 'again' | 'as_it_was' | 'gone' {
+  if (row.anchorText !== words) return 'again'
+  if (!code?.earlier) return 'as_it_was'
+  return code.state === 'checked' && code.text !== null ? 'taken' : 'gone'
+}
+
 /**
  * RUL-1.2, TRC-2, DSI-5, DBR-2, IMP-8, SGN-6: a person looked at lines that a push changed, at the passage of a new version of the file, at
  * what the frame shows now, at the value that a table has now or at what was measured since, and the place rests on them still; or the file was withdrawn, and what the place takes from it
  * still holds (TRC-3), or although its last day is near or over (TRC-4). Saying it twice is fine: the second answer has who said it first (`confirmed`).
  */
-export async function confirmSource(env: RequirementSourcesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, documentId: string, sourceId: string, body: { changedAt: string; note?: string | undefined }): Promise<{ projectId: string; source: RequirementSource }> {
+export async function confirmSource(env: RequirementSourcesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, documentId: string, sourceId: string, body: ConfirmRequirementSourceBody): Promise<{ projectId: string; source: RequirementSource }> {
   return env.db.withOrg(
     orgId,
     async (tx) => {
@@ -1375,14 +1385,18 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
       if (!row) throw await removedBy(tx, documentId, sourceId)
       const isCode = row.kind === 'code'
       if (isCode && !(env.codeEnabled?.({ orgId, userId: actor.userId }) ?? true)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.rule_evidence' } })
+      const at = new Date(env.now())
+      // what the lines are read beside is the text of now: the rules are not read up to it at once after a change
+      if (isCode) await syncFeatureRules(tx, documentId, at)
       const [before] = await sourcesFor(tx, reader, doc.id, doc.projectId, [row])
       // nobody says of words they cannot read that they are still right
       if (!before!.readable || (before!.change?.state === 'changed' && !before!.change.now)) throw new ApiError('forbidden', 'You cannot open the file of this source.')
-      const at = new Date(env.now())
-      const changedAt = new Date(body.changedAt)
-      const about = isCode ? 'code' : row.kind === 'frame' || row.kind === 'config_row' || row.kind === 'measurement' || row.kind === 'shared' ? row.kind : row.kind === 'knowledge' ? askedOf(before!) : 'file'
+      if (body.changedAt === undefined && !isCode) throw new ApiError('validation_failed', 'Only lines of code are named for the words of a rule: send changedAt.')
+      const changedAt = new Date(body.changedAt ?? at)
+      const about = isCode ? (body.words === undefined ? 'code' : 'words') : row.kind === 'frame' || row.kind === 'config_row' || row.kind === 'measurement' || row.kind === 'shared' ? row.kind : row.kind === 'knowledge' ? askedOf(before!) : 'file'
       const words = CONFIRM_WORDS[about]
-      const said = isCode ? await takeLinesOfNow(tx, sourceId, changedAt, at)
+      const said = body.words !== undefined ? wordsOfNow(row, before!, body.words)
+        : isCode ? await takeLinesOfNow(tx, sourceId, changedAt, at)
         : row.kind === 'frame' ? await takeFrameOfNow(tx, sourceId, changedAt)
         : row.kind === 'config_row' ? (configChangesShown(tx.orgId) ? await takeValueOfNow(tx, sourceId, changedAt) : 'as_it_was')
         : row.kind === 'measurement' ? await takeMeasurementOfNow(tx, sourceId, changedAt)
@@ -1395,6 +1409,8 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
       if (said === 'taken') {
         // TRC-4: whoever looked at the new words saw beside them that they end
         if (row.kind === 'knowledge') await answerValidity(tx, sourceId)
+        // the rule was reworded, and its code may have changed after that: the lines of now are read for the words of now
+        if (isCode) await nameForWordsOfNow(tx, documentId, sourceId)
         // never before the withdrawal it is said of, whatever the clocks say
         await tx.named('specs.sources.confirm')`update requirement_sources set confirmed_at = greatest(${at}, (select f.withdrawn_at from knowledge_files f where f.id = requirement_sources.file_id and f.org_id = ${tx.orgId})), confirmed_by = ${actor.userId}, confirm_note = ${body.note ?? null} where org_id = ${tx.orgId} and id = ${sourceId}`
         await recordSpecsEvent(tx, env.events, { ...sourceEvent('specs.source.confirmed', sourceId, doc, { kind: row.kind, proposed: row.activatedAt === null }), ...eventActor(actor), meta: actor.meta })

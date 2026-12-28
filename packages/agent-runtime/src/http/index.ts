@@ -10,7 +10,7 @@ import { X509Certificate } from 'node:crypto'
 import tls from 'node:tls'
 import { z } from 'zod'
 import { isNamed } from './inside.ts'
-import { overProxy } from './outside.ts'
+import { overProxy, plainHost } from './outside.ts'
 
 export * from './inside.ts'
 
@@ -26,6 +26,17 @@ export const networkSettings = z.strictObject({
   noProxy: z.array(z.string().regex(/^[^\s,]+$/, 'use the name of a host, or .example.com for all below it')).max(500).default([]),
   /** Hosts of the own network that people may name on a page, or programs with a request, as an address to be called: as in `noProxy`, or with a port. */
   insideHosts: z.array(z.string().regex(/^[^\s,/*]+$/, 'use the name of a host, erp.example.com:8443, or .example.com for all below it')).max(500).default([]),
+  /**
+   * Hosts that are reached through another proxy than the rest, such as the sites of the internet through the one of a filter: as in `noProxy`.
+   * It holds for services over HTTP, for pages of the web and for the browser. The login stands in no address, so such a proxy asks for none.
+   */
+  otherProxies: z
+    .array(z.strictObject({
+      hosts: z.array(z.string().regex(/^[^\s,/*:]+$/, 'use the name of a host, or .example.com for all below it')).min(1).max(500),
+      proxy: z.url({ protocol: /^https?$/, error: 'use an address such as http://proxy.example.com:3128' }).refine((text) => !URL.canParse(text) || (new URL(text).username === '' && new URL(text).password === ''), 'take the name and the password out of the address'),
+    }))
+    .max(20)
+    .default([]),
   /** The only hosts that the Runtime calls at all, written as those of `insideHosts`; everything else is refused before anything is sent. Without it, it calls every host. */
   only: z.array(z.string().regex(/^[^\s,/*]+$/, 'use the name of a host, erp.example.com:8443, or .example.com for all below it')).max(500).nullish(),
   /** PEM files with certificate authorities that are trusted beside the usual ones. */
@@ -47,6 +58,8 @@ export interface Network {
 export type OpenSocket = (address: string) => WebSocket
 export interface OpenNetwork extends Network {
   socket: OpenSocket
+  /** The proxy that finds this host. Null: the program goes there itself. */
+  proxyOf(host: string): string | null
 }
 
 export interface NetworkInput {
@@ -107,7 +120,14 @@ async function openToAll(input: NetworkInput): Promise<OpenNetwork> {
     setBoth(env, 'NO_PROXY', [...new Set([...ALWAYS_DIRECT, ...known, ...settings.noProxy])].join(','))
   }
 
-  if (settings.certificates.length === 0) return { fetch: (url, init) => fetch(url, fresh(url, init)), socket: socketsBy(env), secrets }
+  const otherOf = (host: string): string | null => settings.otherProxies.find(({ hosts }) => hosts.some((one) => isBelow(host, one)))?.proxy ?? null
+  const proxyOf = (host: string): string | null => otherOf(host) ?? (overProxy(host, env) ? (env.HTTPS_PROXY || env.https_proxy || null) : null)
+  const through = (url: string | URL | Request, init: RequestInit | undefined): RequestInit | undefined => {
+    const proxy = settings.otherProxies.length === 0 ? null : otherOf(new URL(url instanceof Request ? url.url : url).hostname)
+    return proxy === null ? init : ({ ...init, proxy } as RequestInit)
+  }
+
+  if (settings.certificates.length === 0) return { fetch: (url, init) => fetch(url, through(url, fresh(url, init))), socket: socketsBy(env), secrets, proxyOf }
 
   const own: string[] = []
   for (const [index, path] of settings.certificates.entries()) {
@@ -118,10 +138,17 @@ async function openToAll(input: NetworkInput): Promise<OpenNetwork> {
   return {
     // Bun's fetch does not read the defaults of Node's TLS
     // A caller who names an authority of its own trusts that one alone
-    fetch: (url, init) => fetch(url, { ...fresh(url, init), tls: { ca: trusted, ...(init as { tls?: object } | undefined)?.tls } } as RequestInit),
+    fetch: (url, init) => fetch(url, { ...through(url, fresh(url, init)), tls: { ca: trusted, ...(init as { tls?: object } | undefined)?.tls } } as RequestInit),
     socket: socketsBy(env, trusted),
     secrets,
+    proxyOf,
   }
+}
+
+/** `example.com` is this one host, `.example.com` is all below it and the host itself, as in NO_PROXY. */
+function isBelow(host: string, named: string): boolean {
+  const [one, wanted] = [plainHost(host), named.toLowerCase().replace(/^\./, '')]
+  return one === wanted || (named.startsWith('.') && one.endsWith(`.${wanted}`))
 }
 
 /** A line reads neither the environment nor the defaults of Node's TLS, so it hears of both here. */

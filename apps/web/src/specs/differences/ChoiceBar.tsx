@@ -11,6 +11,7 @@ import { LoaderCircle, X } from 'lucide-react'
 import type { DifferenceLine, DifferenceOverview } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { OrConnectAi } from '../agent/missing-ai'
 import { usd } from '../recovery/model'
 import type { SpecsProblem } from '../specs-errors'
 import '../suggestions/review-dock.css'
@@ -66,7 +67,7 @@ export function ChoiceBar({ choice, may, most, costPerDesign, doing, problem, on
           <div className="review-dock dark" role="group" aria-label={t('specs.differences.list.bar')} data-choice-bar="" data-designs={designs.length} data-requirements={requirements.length}>
             {problem && (
               <div className="review-dock-line" role="alert" data-tone="bad" data-choice-problem={problem.key}>
-                <span>{t(problem.key, problem.values)}</span>
+                <OrConnectAi problem={problem}><span>{t(problem.key, problem.values)}</span></OrConnectAi>
                 <button type="button" className={BUTTON} data-look="icon" onClick={onCloseProblem} aria-label={t('specs.differences.list.closeProblem')} title={t('specs.differences.list.closeProblem')}><X aria-hidden="true" /></button>
               </div>
             )}

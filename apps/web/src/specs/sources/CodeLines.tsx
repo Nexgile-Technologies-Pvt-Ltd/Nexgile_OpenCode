@@ -2,14 +2,14 @@
  * RUL-1: lines of code in the Sources tab: where they stand, the lines, and what is known of them. Lines that a push
  * changed are shown with what stands in their place now, side by side where there is room for it (the panel is narrow on
  * most screens: then one above the other); the lines that differ have a sign, a colour and nothing else to tell them
- * apart by sight alone. Of lines of a test it says so (DBR-7), and when that test is switched off. A reader who may edit the document says there that the rule still holds (**Still right**).
+ * apart by sight alone. No line is cut: the depth at which all of them stand is left out, and what is still too long goes on below. Of lines of a test it says so (DBR-7), and when that test is switched off. A reader who may edit the document says there that the rule still holds (**Still right**).
  */
 import { useTranslation } from 'react-i18next'
 import type { RequirementSourceCode } from '@nexgile/platform-client'
 import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
 import { formatDate } from '../../format'
 import { MarkButton } from '../do-not-touch/MarkButton'
-import { changedLines, CODE_STATE_KEYS, codeHost, codePlace } from './model'
+import { changedLines, CODE_STATE_KEYS, codeHost, codePlace, toRename, withoutSharedIndent } from './model'
 import { StillRight } from './PassageChange'
 
 type Place = Pick<RequirementSourceCode, 'path' | 'lineFrom' | 'lineTo' | 'commit' | 'text'> & { url: string | null }
@@ -37,10 +37,10 @@ function CodeBlock({ place, about, exported, differs, name }: CodeBlockProps) {
         {where}
       </p>
       {place.text !== null && (
-        <pre className="max-h-60 min-w-0 overflow-auto rounded-sm border border-border bg-foreground/5 px-2 py-1 font-mono text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" tabIndex={0} role="group" aria-label={label} dir="ltr" data-source-code-text="">
+        <pre className="max-h-60 min-w-0 overflow-auto rounded-sm border border-border bg-foreground/5 px-2 py-1 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" tabIndex={0} role="group" aria-label={label} dir="ltr" data-source-code-text="">
           {differs
             ? place.text.split('\n').map((line, i) => (
-                <span key={i} className={`block w-max min-w-full ${differs.lines[i] ? (differs.sign === '+' ? 'bg-accent/10' : 'bg-destructive/10') : ''}`} data-source-code-differs={differs.lines[i] ? '' : undefined}>
+                <span key={i} className={`block ps-[2ch] -indent-[2ch] ${differs.lines[i] ? (differs.sign === '+' ? 'bg-accent/10' : 'bg-destructive/10') : ''}`} data-source-code-differs={differs.lines[i] ? '' : undefined}>
                   {differs.lines[i] ? differs.sign : ' '} {line}
                 </span>
               ))
@@ -75,6 +75,7 @@ export function CodeLines({ code, onStillRight, busy, isMarkable = true }: CodeL
   const state = CODE_STATE_KEYS[code.state]
   const exported = isExportedPlace(code.path, code.routine)
   const differ = now && code.text !== null ? changedLines(code.text, now.text) : null
+  const [named, today] = withoutSharedIndent(code.text, now?.text ?? null)
   return (
     <>
       {code.part && (
@@ -92,15 +93,20 @@ export function CodeLines({ code, onStillRight, busy, isMarkable = true }: CodeL
           {t(state, { date: code.changedAt ? formatDate(code.changedAt) : '' })}
         </p>
       )}
+      {code.earlier && (
+        <p className="font-medium" data-source-code-earlier="">
+          {t('specs.sources.code.earlier')}
+        </p>
+      )}
       {now ? (
         <div className="@container min-w-0">
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 @lg:grid-cols-[repeat(2,minmax(0,1fr))]">
-            <CodeBlock name="named" place={code} exported={exported} about={[t('specs.sources.code.named'), code.repository, code.routine]} {...(differ ? { differs: { lines: differ.before, sign: '−' as const } } : {})} />
-            <CodeBlock name="now" place={now} exported={exported} about={[t('specs.sources.code.now'), now.path === code.path ? null : now.path]} {...(differ ? { differs: { lines: differ.after, sign: '+' as const } } : {})} />
+            <CodeBlock name="named" place={{ ...code, text: named ?? null }} exported={exported} about={[t('specs.sources.code.named'), code.repository, code.routine]} {...(differ ? { differs: { lines: differ.before, sign: '−' as const } } : {})} />
+            <CodeBlock name="now" place={{ ...now, text: today ?? null }} exported={exported} about={[t('specs.sources.code.now'), now.path === code.path ? null : now.path]} {...(differ ? { differs: { lines: differ.after, sign: '+' as const } } : {})} />
           </div>
         </div>
       ) : (
-        <CodeBlock name="named" place={code} exported={exported} about={[code.repository, code.routine]} />
+        <CodeBlock name="named" place={{ ...code, text: named ?? null }} exported={exported} about={[code.repository, code.routine]} />
       )}
       {/* MAP-5: the lines of an exported object are nobody's to name, and code that is gone cannot stay */}
       {isMarkable && !exported && code.state !== 'gone' && <MarkButton place={{ repository: code.repository, path: (now ?? code).path, lineFrom: (now ?? code).lineFrom, lineTo: (now ?? code).lineTo }} named />}
@@ -109,6 +115,7 @@ export function CodeLines({ code, onStillRight, busy, isMarkable = true }: CodeL
           {t('specs.sources.code.commitGone', { commit: code.commit.slice(0, 7) })}
         </p>
       )}
+      {onStillRight && toRename(code) && <StillRight name={codePlace(code, exported)} busy={busy} onStillRight={onStillRight} hintKey="specs.sources.code.earlierHint" />}
       {now && onStillRight && (
         <StillRight name={codePlace(code, exported)} busy={busy} onStillRight={onStillRight} hintKey="specs.sources.code.stillRightHint" />
       )}

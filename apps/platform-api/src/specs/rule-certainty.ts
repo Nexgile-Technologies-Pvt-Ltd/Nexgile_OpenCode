@@ -21,7 +21,7 @@
  *
  * The callers check the kill switch `specs.rule_certainty`.
  */
-import { wholeProject, type OrgTx } from '@nexgile/db'
+import { wholeProject, type OrgTx, type SqlFragment } from '@nexgile/db'
 import { OLD_SPEC_LIMITS, type FeatureRuleCertainty, type RuleCertaintyCounts } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
@@ -66,6 +66,17 @@ export const RULES = (tx: OrgTx, which: ReturnType<OrgTx['fragment']>) => tx.fra
            row_number() over (partition by f.document_id, f.ref order by f.position, f.id) as nth
     from feature_rules f where f.org_id = ${tx.orgId} and f.gone_at is null and ${which}
   ) n`
+
+/**
+ * The keys of the words that the rules of these documents have now, by document and number, for a left join as `w` with a row `s` of
+ * `requirement_sources` (`WORDS_OF`), and whether `s` was named for words that its rule no longer has (`NAMED_FOR_EARLIER`). A place that
+ * is no rule of a feature, and a rule without a key, say nothing about that.
+ */
+export const WORDS_OF_RULES = (tx: OrgTx, documentIds: SqlFragment) => tx.fragment`(
+  select f.document_id, f.ref, array_agg(f.text_key) as keys from feature_rules f
+  where f.org_id = ${tx.orgId} and f.gone_at is null and f.document_id in (${documentIds}) group by f.document_id, f.ref)`
+export const WORDS_OF = (tx: OrgTx, s: SqlFragment) => tx.fragment`w.document_id = ${s}.document_id and w.ref = split_part(${s}.anchor, '~', 1)`
+export const NAMED_FOR_EARLIER = (tx: OrgTx, s: SqlFragment) => tx.fragment`coalesce(${s}.wording_key <> all(w.keys), false)`
 
 /**
  * The code that is named for the rules of these documents, for a `with`: `sources` (one `requirement_sources` each) and `code` (its
@@ -295,6 +306,14 @@ async function rekeyWhole(tx: OrgTx, documentId: string, rules: readonly Rekeyed
     update old_spec_decisions x set now_keys = array_replace(x.now_keys, n.old, n.key) from ${of} where x.org_id = ${tx.orgId} and x.rule_id = n.id and n.old = any(x.now_keys)`
   await tx.named('specs.rule_certainty.rekey_comparisons')`
     update feature_comparison_cells c set text_key = n.key from ${of} where c.org_id = ${tx.orgId} and c.rule_id = n.id and c.text_key = n.old`
+}
+
+/** Somebody read the lines of a source beside what its rule says now, and said that they show it: they are named for those words from here on. */
+export async function nameForWordsOfNow(tx: OrgTx, documentId: string, sourceId: string): Promise<void> {
+  await tx.named('specs.rule_certainty.words_of_now')`
+    update requirement_sources s set wording_key = r.text_key
+    from (${RULES(tx, tx.fragment`f.document_id = ${documentId}`)}) r
+    where s.org_id = ${tx.orgId} and s.id = ${sourceId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'code' and r.text_key is not null`
 }
 
 /**

@@ -84,6 +84,7 @@ describe('the kinds', () => {
     ],
     content: [{}, { places: { to_model: { email: 'hide' } }, own: [{ name: 'Project', words: ['Bluebird'], then: 'refuse' }], topics: [{ name: 'Law', about: 'A question about the law' }] }],
     doorRequestsPerMinute: [1, 100_000],
+    improvesIn: [false],
     memoryServices: [{ address: 'https://api.mem0.ai', key: 'stored', textsLeaveTheNetwork: true }, { address: 'https://memory.acme.example', key: { vault: 'agents/memory#key' }, textsLeaveTheNetwork: true }],
     modelConnections: [
       { kind: 'anthropic', key: 'stored' },
@@ -171,6 +172,34 @@ describe('the kinds', () => {
       expect([testsFromCases.read('finance', 'yes', null).ok, testsFromCases.read('finance', null, null).ok, testsFromCases.second]).toEqual([false, false, 'looser'])
     }
     expect([kinds().testsFromCases.ofFile('finance'), kinds().testsFromCases.isInFile('finance')]).toEqual([true, false])
+  })
+
+  test('improving with real cases: off without it, only in an area for tests, and a page that lets more out needs a second person', () => {
+    const withTests = (yaml: string) => `${withLines(...yaml.split('\n'))}`.replace(/^ {2}sales:\n/m, '  sales:\n    forTests: true\n')
+    const parse = (yaml: string, change = (text: string) => text) => {
+      try {
+        return parseSettings(change(withTests(yaml)), { folder: '/tmp', env: { ...ENV, CHECK_SECRET: 'a'.repeat(40) } })
+      } catch (err) {
+        if (err instanceof SettingsError) return err.problems.map(({ field, message }) => `${field}: ${message}`)
+        throw err
+      }
+    }
+    const quality = 'features: [quality]'
+    expect(kinds().improvesIn.ofFile('finance')).toBe(false)
+    for (const [yaml, says] of [
+      ['improvesIn: nowhere', 'there is no area "nowhere"'], ['improvesIn: finance', 'names this area itself'], ['improvesIn: sales', 'needs "quality"'], ['improvesIn: true', 'is not the id'], ['improvesIn: Sales', 'is not the id'],
+    ] as const) expect(parse(yaml)).toEqual([expect.stringContaining(says)])
+    expect(parse(`improvesIn: sales\n${quality}`, (text) => text.replace(/^studio:\n(?: .*\n)+/m, ''))).toEqual([expect.stringContaining('needs "studio"')])
+    expect(problemsOf('improvesIn: sales')).toEqual([expect.stringContaining('is for real work')])
+
+    const settings = parse(`improvesIn: sales\n${quality}`)
+    if (Array.isArray(settings)) throw new Error(settings.join())
+    const { improvesIn } = areaSettingKinds(settings)
+    expect([improvesIn.isThere!('finance'), improvesIn.isThere!('sales'), improvesIn.second, improvesIn.console.how, improvesIn.ofFile('finance')]).toEqual([true, false, 'looser', 'free', 'sales'])
+    expect([improvesIn.looser!(false, 'sales'), improvesIn.looser!('sales', false), improvesIn.looser!('sales', 'sales'), improvesIn.looser!('sales', 'other')].map((all) => all.length)).toEqual([1, 0, 0, 1])
+    expect([improvesIn.read('finance', 'sales', null), improvesIn.read('finance', false, null)]).toEqual([{ ok: true, value: 'sales' }, { ok: true, value: false }])
+    for (const wrong of ['finance', 'nowhere', true, null, '', ['sales']]) expect(improvesIn.read('finance', wrong as Json, null).ok).toBe(false)
+    expect([improvesIn.needs!('finance', 'sales', () => ({})).length, improvesIn.needs!('finance', 'sales', () => ({ judge: {} })).length, improvesIn.needs!('finance', false, () => ({})).length]).toEqual([1, 0, 0])
   })
 
   test('servers of the company: a page asks one more, in more places, and is stricter while it is away. Less needs the file or a second person', () => {

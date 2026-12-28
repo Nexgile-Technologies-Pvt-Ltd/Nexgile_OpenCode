@@ -17,7 +17,7 @@ import { InboxClockwork, OPERATOR_ROLE } from '@nexgile/agent-runtime/people'
 import { giveRole, putApprovedPage, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
 import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
 import type { LevelsPart } from '@nexgile/agent-spec/test-report'
-import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, TestDocumentsSchema } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, TestDocumentsSchema, TestPagesSchema } from '@nexgile/agent-spec/schema'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import { enginePart } from '../engine-part.ts'
 import { hasFeature } from '../features.ts'
@@ -29,6 +29,7 @@ import { SettingsError, type AreaSettings, type Settings } from '../settings.ts'
 import { SharedTime, TestClock } from './clock.ts'
 import { basesOf, furnishBase, type TestBase } from './bases.ts'
 import { type Shelf, TestDocuments } from './documents.ts'
+import { TestPages } from './pages.ts'
 import { type Tested, TestReleases, throwawayKey, type TestKey } from './release.ts'
 import { openRunsOf, ProgramRoom } from './room.ts'
 import { isShared, openSystems } from './systems.ts'
@@ -128,7 +129,7 @@ const partsOf = (base: PartsBase): Part[] => [releasesPart(base), base.actions, 
 const TASKS_IN_TESTS: Partial<FollowTimes> = { roundMs: 200, pausesMs: [5_000, 60_000, 3_600_000, 43_200_000] }
 
 /** What stands in the test itself: nothing is asked of the system behind such a connection. */
-const IN_TEST: ReadonlySet<string> = new Set(['sharepoint'])
+const IN_TEST: ReadonlySet<string> = new Set(['sharepoint', 'web'])
 
 /** Tests need an own database and a mode in which nobody works. The answer is the area whose connections and models they get. */
 export function areaIn({ development, areas }: Settings): AreaSettings {
@@ -163,6 +164,7 @@ export class ProgramBench implements Bench {
   /** What a test may reach. The others are not even known in its area. */
   private readonly connections: ConnectionSettings[]
   private readonly documents = new TestDocuments()
+  private readonly pages = new TestPages()
   private running: Running | null = null
   private key: Promise<{ key: TestKey; releases: TestReleases }> | null = null
   /** Of the rooms that are open, by their areas. */
@@ -203,21 +205,31 @@ export class ProgramBench implements Bench {
     return found ? found.test !== undefined : null
   }
 
-  /** The connections to documents. The settings of the area need not know one: then nobody has a SharePoint here, and tests run all the same. */
+  /** The connections to documents and to the web. The settings of the area need not know one: then nobody has a SharePoint here, and tests run all the same. */
   private shelfNames(pkg: AgentPackage): string[] {
     const known = new Map(this.area.connections.map(({ name, kind }) => [name, kind]))
     return Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (IN_TEST.has(kind) && (known.get(name) ?? kind) === kind ? [name] : []))
   }
 
-  /** The documents that the test names, one shelf for each connection to them. */
+  /** The documents and the pages that the test names, one shelf for each connection to them. */
   private shelvesOf(pkg: AgentPackage, { start = {} }: PackageTest, areaId: string, now: () => Date): Map<string, Shelf> {
-    const read = this.shelfNames(pkg).map((connection) => {
-      const documents = readPart(TestDocumentsSchema, start[connection] ?? [])
-      if (!documents.ok) throw new CannotTest('bad_test', `The documents of "${connection}" are not right: ${documents.problems.map(({ path, message }) => `${pathText(['start', connection, ...path])}: ${message}`).join(' ')}`)
-      return { connection, documents: documents.value }
-    })
+    const read = <T>(connection: string, what: string, schema: Parameters<typeof readPart<T>>[0]): T => {
+      const given = readPart(schema, start[connection] ?? [])
+      if (!given.ok) throw new CannotTest('bad_test', `The ${what} of "${connection}" are not right: ${given.problems.map(({ path, message }) => `${pathText(['start', connection, ...path])}: ${message}`).join(' ')}`)
+      return given.value
+    }
     const sitesOf = (connection: string) => this.area.connections.find(({ name }) => name === connection)?.settings.sites
-    return new Map(read.map(({ connection, documents }) => [connection, this.documents.shelf({ areaId, connection, documents, sites: sitesOf(connection), now })]))
+    // all are read first: a shelf stays open until its test is over
+    const shelves = this.shelfNames(pkg).map((connection): [string, () => Shelf] => {
+      const { kind, sites } = pkg.connections!.connections[connection]!
+      if (kind === 'web') {
+        const pages = read(connection, 'pages', TestPagesSchema)
+        return [connection, () => this.pages.shelf({ areaId, connection, pages, sites })]
+      }
+      const documents = read(connection, 'documents', TestDocumentsSchema)
+      return [connection, () => this.documents.shelf({ areaId, connection, documents, sites: sitesOf(connection), now })]
+    })
+    return new Map(shelves.map(([connection, open]) => [connection, open()]))
   }
 
   /** The first model of a role here. Null: the area has none. */
@@ -349,7 +361,7 @@ export class ProgramBench implements Bench {
       const everybody = [...roles, ...(person ? (person.roles?.map((one) => one.slice('role:'.length)) ?? [NO_ROLE]) : [])]
       for (const base of bases) await furnishBase(tx, base, { pkg, roles: everybody, by: ISSUER, at })
       for (const [name, shelf] of shelves) {
-        await putConnection(tx, { name, kind: 'sharepoint', settings: shelf.settings, secret: null, by: ISSUER, at })
+        await putConnection(tx, { name, kind: shelf.kind, settings: shelf.settings, secret: null, by: ISSUER, at })
         for (const page of shelf.approved()) await putApprovedPage(tx, page)
       }
     }, 'tests.furnish')
@@ -402,7 +414,7 @@ export class ProgramBench implements Bench {
     const clock = new TestClock(at ?? undefined)
     await assertDatabaseForTests(settings)
     // a test can talk with an agent and begin with a file, and says what stands in a knowledge base, whatever the area itself has. A script fails by itself where there is no box
-    const features = [...new Set([...area.features, 'chat' as const, 'files' as const, 'knowledge' as const, 'sealed_box' as const])]
+    const features = [...new Set([...area.features, 'chat' as const, 'files' as const, 'knowledge' as const, 'sealed_box' as const, 'web' as const])]
     const own: Settings = {
       ...settings,
       listen: { host: '127.0.0.1', port: 0 },
@@ -414,7 +426,7 @@ export class ProgramBench implements Bench {
       models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])), areaConnections: Object.fromEntries(areas.map((id) => [id, settings.models.areaConnections?.[area.id] ?? {}])) },
       areas: areas.map((id) => ({ ...area, id, name: id, features, connections: this.connections, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
-    const program = await startProgram(own, { ...options, connectionsIn: 'database', clock, aroundCalls: this.aroundCalls, aroundFunctions: this.aroundFunctions, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
+    const program = await startProgram(own, { ...options, connectionsIn: 'database', clock, aroundCalls: this.aroundCalls, aroundFunctions: this.aroundFunctions, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log, outside } = program.runtime
     this.running = { program, judgeArea, free, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log, outside: outside.parts }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
   }

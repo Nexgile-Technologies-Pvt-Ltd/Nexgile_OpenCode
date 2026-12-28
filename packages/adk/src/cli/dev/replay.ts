@@ -24,6 +24,7 @@ const PLACEHOLDERS: Record<string, unknown> = {
   http: { kind: 'http', settings: { url: NOWHERE, sign_in: 'none' } },
   mcp: { kind: 'mcp', settings: { url: `${NOWHERE}/mcp`, sign_in: 'none' } },
   sql: { kind: 'sql', settings: { system: 'postgresql', host: '127.0.0.1', port: 9, database: 'none', user: 'none', tls: 'off' }, secret: { env: 'NEXGILE_DEV_KEY' } },
+  web: { kind: 'web', settings: { sites: ['nothing.invalid'] } },
   worker: { kind: 'worker' },
 }
 
@@ -47,6 +48,7 @@ export function settingsOfReplay({ settings: { time_zone, content, exchange_rate
     ...(has('app') ? ['connections'] : []),
     ...(Object.values(pkg?.connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge') ? ['knowledge'] : []),
     ...(runs.some(({ files }) => files?.some(isOfInput)) ? ['files'] : []),
+    ...(has('web') ? ['web'] : []),
     ...(Object.values(pkg?.workflows ?? {}).some(({ kept }) => kept !== undefined) ? ['memory'] : []),
   ]
   const value = {

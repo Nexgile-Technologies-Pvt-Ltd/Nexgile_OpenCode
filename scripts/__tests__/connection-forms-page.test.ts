@@ -8,14 +8,17 @@ import { APPS } from '../../packages/agent-connectors/src/all/index.ts'
 import { exampleSettings, waysOf as waysOfApp } from '../../packages/agent-connectors/src/settings/index.ts'
 import { draftForApp, formOfApp, wordsOfApp } from '../../apps/agent-console/src/connections/app-form.ts'
 import { kindMore, kindName } from '../../apps/agent-console/src/connections/kinds.ts'
-import { type Draft, draftOf, emptyDraft, ENTRA, fieldsOfPlace, fieldsOfWay, type Form, type FormField, formOf, type Kind, partsIn, placeOf, problemsOf, settingsOf, waysOf } from '../../apps/agent-console/src/http-services/form.ts'
+import { hiddenOf, hiding, USUALLY_HIDDEN as HIDDEN_ON_PAGE, webAllowsMore } from '../../apps/agent-console/src/connections/web-form.ts'
+import { type Draft, draftOf, emptyDraft, ENTRA, fieldsOfPlace, fieldsOfWay, type Form, type FormField, formOf, type Kind, leadsElsewhere, partsIn, placeOf, problemsOf, settingsOf, waysOf } from '../../apps/agent-console/src/http-services/form.ts'
 import { choiceWords, fieldWords, type FormWords, partWords, wayWords, wordsOfKind } from '../../apps/agent-console/src/http-services/words.ts'
 import { LOCALES } from '../../apps/agent-console/src/i18n/all.ts'
+import { allowsMore, otherWay } from '../../apps/agent-runtime/src/area-settings/connection-kinds.ts'
 import { appSettingsProblem } from '../../packages/agent-runtime/src/connectors/app/settings.ts'
 import { connectionForms } from '../../packages/agent-runtime/src/connectors/forms.ts'
 import { mcpSettingsProblem } from '../../packages/agent-runtime/src/connectors/mcp/settings.ts'
 import { serviceNowSettingsProblem } from '../../packages/agent-runtime/src/connectors/servicenow/settings.ts'
 import { sharePointSettingsProblem } from '../../packages/agent-runtime/src/connectors/sharepoint/settings.ts'
+import { USUALLY_HIDDEN, webSettingsProblem } from '../../packages/agent-runtime/src/connectors/web/index.ts'
 import { WorkerSettingsSchema } from '../../packages/agent-runtime/src/workers/settings.ts'
 
 /** Over the line, as the page gets them. */
@@ -52,6 +55,14 @@ const FULL: Record<Exclude<Kind, 'app' | 'http' | 'sql'>, { problem(settings: un
       })),
     ],
   },
+  web: {
+    problem: webSettingsProblem,
+    settings: [
+      { sites: ['customs.house.example'] },
+      { search: 'brave', sites: ['*'], country: 'DE', language: 'de', at_once: 4, per_second: 1 },
+      { search: 'anthropic', model: 'the-model', url: 'https://gateway.house.example/v1', tls: 'verify', sites: ['*.house.example', 'post.example'], never: ['old.house.example'], inside: ['wiki.house.example'], browser: true, forms: ['post.example'], hide: ['iban', 'name'] },
+    ],
+  },
   worker: { problem: (settings) => WorkerSettingsSchema.safeParse(settings).error?.message ?? null, settings: [{}, { functions: { 'tax-lookup': { secrets: ['tax-table', 'proxy'] }, 'send-letter': { secrets: ['printer'] } } }] },
 }
 const flat = (fields: readonly FormField[], place = ''): Array<{ place: string; field: FormField }> =>
@@ -83,7 +94,7 @@ function lacking(form: Form, words: FormWords, drafts: Draft[]): string[] {
 describe('each kind has its words and its form', () => {
   test('the forms are those of the kinds that this page knows, and each has a name and says for whom it is', () => {
     const kinds = [...new Set(known.forms.map(({ kind }) => kind))]
-    expect(kinds.toSorted()).toEqual(['app', 'http', 'mcp', 'servicenow', 'sharepoint', 'sql', 'worker'])
+    expect(kinds.toSorted()).toEqual(['app', 'http', 'mcp', 'servicenow', 'sharepoint', 'sql', 'web', 'worker'])
     const t = ((key: string) => key) as unknown as Parameters<typeof kindName>[0]
     for (const kind of [...kinds, 'a2a']) for (const key of [kindName(t, kind), kindMore(kind)]) expect([kind, Object.values(LOCALES).every((texts) => Boolean((texts as Record<string, string>)[key!]))]).toEqual([kind, true])
     expect([kindName(t, 'later'), kindMore('later'), kindName(t, 'constructor'), kindMore('__proto__')]).toEqual(['later', null, 'constructor', null])
@@ -132,6 +143,46 @@ describe('the functions of a worker, and lists', () => {
     expect(problemsOf(sharepoint, { ...emptyDraft(sharepoint), values: { sites: ' \n ' } }).get('sites')).toEqual({ kind: 'missing' })
     // where the Runtime says something about one of them, the list shows it
     expect([placeOf(sharepoint, 'person', 'settings.sites.1'), placeOf(form, 'none', 'settings.functions.tax-lookup.secrets.0'), placeOf(of('mcp'), 'none', 'settings.allow.tools.3')]).toEqual(['sites', 'functions', 'allow.tools'])
+  })
+})
+
+describe('the web', () => {
+  const form = of('web')
+  const typed = (values: Draft['values']): Draft => ({ ...emptyDraft(form), values: { sites: 'customs.example', ...values } })
+  const placesOf = (values: Draft['values'], where: 'first' | 'more') => fieldsOfPlace(form).map(({ name }) => name).filter((name) => wordsOfKind('web').stands!(name, typed(values)) === where)
+
+  test('who searches is asked at once, a model only where one searches, and forms only of a browser', () => {
+    expect(placesOf({}, 'first')).toEqual(['search', 'browser'])
+    expect(placesOf({}, 'more')).toEqual(['sites', 'never', 'inside'])
+    expect(placesOf({ search: 'brave' }, 'more')).toEqual(['url', 'tls', 'sites', 'never', 'inside', 'country', 'language', 'at_once', 'per_second'])
+    expect(placesOf({ search: 'openai', browser: 'yes' }, 'first')).toEqual(['search', 'model', 'browser', 'forms'])
+  })
+  test('only a search needs a key, and another search needs another one', () => {
+    expect([partsIn(form, typed({})), partsIn(form, typed({ search: 'brave' }))]).toEqual([[], [{ name: 'key', isRequired: true, isLong: false }]])
+    expect([leadsElsewhere({ search: 'brave', sites: ['a.example'] }, { search: 'tavily', sites: ['a.example'] }), leadsElsewhere({ search: 'brave', sites: ['a.example'] }, { search: 'brave', sites: ['b.example'] })]).toEqual([true, false])
+  })
+  test('what never goes out is what the Runtime says, until somebody chooses', () => {
+    expect([...HIDDEN_ON_PAGE].sort()).toEqual([...USUALLY_HIDDEN].sort())
+    const more = hiding(typed({}), 'name', true)
+    expect([hiddenOf(typed({})), settingsOf(form, more).hide]).toEqual([HIDDEN_ON_PAGE, [...HIDDEN_ON_PAGE, 'name']])
+    // back to what is usual, nothing is written
+    expect(settingsOf(form, hiding(more, 'name', false))).toEqual({ sites: ['customs.example'] })
+    const none = HIDDEN_ON_PAGE.reduce((draft, kind) => hiding(draft, kind, false), typed({}))
+    expect([settingsOf(form, none).hide, hiddenOf(draftOf(form, settingsOf(form, none), false))]).toEqual([[], []])
+  })
+  test('the page says that another administrator has to agree exactly when the Runtime asks for one', () => {
+    const all: Settings[] = [
+      { sites: ['customs.example'] }, { sites: ['*.customs.example'] }, { sites: ['a.customs.example', '*.a.customs.example'] }, { sites: ['*'] }, { sites: ['customs.example', 'post.example'], inside: ['post.example'] },
+      { sites: ['customs.example', 'post.example'], never: ['post.example'] }, { sites: ['customs.example'], hide: [] }, { sites: ['customs.example'], hide: ['name', 'card', 'iban', 'us_ssn', 'email', 'secret'] },
+      { sites: ['customs.example'], browser: true }, { sites: ['customs.example'], browser: true, forms: ['customs.example'] }, { search: 'brave', sites: ['customs.example'] }, { search: 'tavily', sites: ['customs.example'], url: 'https://gateway.example/v1' },
+    ]
+    const connection = (settings: Settings) => ({ name: 'the-web', kind: 'web' as const, settings: { sign_in: 'none', ...settings } as never, secret: null, forTests: false })
+    for (const before of all) {
+      for (const after of all) {
+        expect([before, after, webAllowsMore(draftOf(form, before, false), draftOf(form, after, false))]).toEqual([before, after, allowsMore(connection(before), connection(after)).length > 0])
+        expect([before, after, leadsElsewhere(before, after)]).toEqual([before, after, otherWay(connection(before), connection(after)).length > 0])
+      }
+    }
   })
 })
 

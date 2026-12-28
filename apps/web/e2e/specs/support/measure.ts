@@ -19,7 +19,7 @@
  * "Sees" means drawn: a control that is hidden, folded away, scrolled out of its own list or there for screen readers only does
  * not count. A choice that is drawn as its label counts, and one control inside another counts once.
  */
-import { expect, type Page, type Request, type Response } from '@playwright/test'
+import { expect, type Frame, type Page, type Request, type Response } from '@playwright/test'
 import { sideways } from '../../support/sideways.ts'
 import { animationsDone, steady } from '../../support/waits.ts'
 
@@ -48,9 +48,17 @@ const MESSAGE_CLOSE = '[data-sonner-toast] [data-close-button]'
 export async function openStill(page: Page, address: string, { inApp = false, timeout = CONTENT_MS }: { inApp?: boolean; timeout?: number } = {}): Promise<void> {
   const waiting = new Set<Request>()
   let last = Date.now()
+  let leaves: Request | null = null
   const asked = (request: Request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) leaves = request
     waiting.add(request)
     last = Date.now()
+  }
+  // What the page before still asked for ends with that page, and the browser does not always say so
+  const navigated = (frame: Frame) => {
+    if (leaves === null || frame !== page.mainFrame()) return
+    for (const request of waiting) if (request !== leaves) waiting.delete(request)
+    leaves = null
   }
   const done = (request: Request) => {
     if (waiting.delete(request)) last = Date.now()
@@ -59,7 +67,7 @@ export async function openStill(page: Page, address: string, { inApp = false, ti
   const answered = (response: Response) => {
     if (response.headers()['content-type']?.startsWith('text/event-stream')) done(response.request())
   }
-  page.on('request', asked).on('requestfinished', done).on('requestfailed', done).on('response', answered)
+  page.on('request', asked).on('requestfinished', done).on('requestfailed', done).on('response', answered).on('framenavigated', navigated)
   try {
     if (inApp) {
       await page.evaluate(to => {
@@ -84,7 +92,7 @@ export async function openStill(page: Page, address: string, { inApp = false, ti
     }
     await expect.poll(state, { timeout, intervals: [50], message: `${address}: what the page still waits for` }).toBe('still')
   } finally {
-    page.off('request', asked).off('requestfinished', done).off('requestfailed', done).off('response', answered)
+    page.off('request', asked).off('requestfinished', done).off('requestfailed', done).off('response', answered).off('framenavigated', navigated)
   }
   await page.locator(MESSAGE_CLOSE).evaluateAll(buttons => buttons.forEach(button => (button as HTMLElement).click()))
 }

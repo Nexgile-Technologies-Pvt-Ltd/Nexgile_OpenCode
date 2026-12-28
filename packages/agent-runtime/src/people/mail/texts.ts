@@ -20,8 +20,8 @@ export interface Line {
   entries?: ReadonlyArray<Pick<FindingRow, 'title' | 'entry' | 'state' | 'changes' | 'kind' | 'until' | 'usedBy'>>
   /** What each of the approved documents needs its owner for. */
   pages?: readonly PageNeed[]
-  /** What a knowledge base needs its owner for. `worse`: since its last change, fewer of its known questions find the right part. */
-  base?: BaseNeed | 'worse'
+  /** What a knowledge base needs its owner for. `worse`: since its last change, fewer of its known questions find the right part. `away`: one of its websites could not be read again and again. */
+  base?: BaseNeed | 'worse' | 'away'
   /** The source at which nobody can look. */
   look?: Pick<SourceLookRow, 'kind' | 'source' | 'unseenSince'>
 }
@@ -44,6 +44,7 @@ const BASES: Record<NonNullable<Line['base']>, string> = {
   waits: 'A knowledge base has a new version. Until you approve it, agents go on with the one before.',
   over: 'The last day of the approval of a knowledge base is over, so no agent decides by it any more. Approve its version again if it still holds.',
   ends: 'The last day of the approval of a knowledge base is near. After it no agent decides by it. Approve its version for longer if it still holds.',
+  away: 'A website that a knowledge base reads by itself could not be read two times one after the other. What was read before still answers. Look at what the site says, and change the source, or pause it.',
   worse: 'A knowledge base finds less than before. Since its last change, some of the questions whose answer is known do not find it any more. Look at which ones, and repair the documents or go back to the version before.',
 }
 const WORDS: Record<NoticeKind, (thing: string) => string> = {

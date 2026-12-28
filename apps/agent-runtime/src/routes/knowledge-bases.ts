@@ -3,7 +3,8 @@
  * to do with one hears that it is not there. docs/agents/knowledge-bases.md is the page.
  */
 import { MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
-import { type Asker, BASE_ID, type BaseRefusal, BaseRefused, type BaseView, EVERY_AGENT, type FoundInBase, type GivenDocument, giverOf, type HowItSearches, type Looked as LookedFor, mayMake, MOST_IN_A_CHANGE, whyNotRead } from '@nexgile/agent-runtime/knowledge-bases'
+import { addressOfPart, type Asker, BASE_ID, type BaseRefusal, BaseRefused, type BaseView, EVERY_AGENT, type FoundInBase, type GivenDocument, giverOf, type HowItSearches, type Looked as LookedFor, mayMake, MOST_IN_A_CHANGE, whyNotRead } from '@nexgile/agent-runtime/knowledge-bases'
+import { sourceIn } from '@nexgile/agent-runtime/knowledge-sources'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { baseCondition, changedSettings, fixedConditions } from '@nexgile/agent-runtime/search'
 import type { BaseDocumentRow, ChangeRow, FileRow, MadeBy, SearchSettings, VersionRow } from '@nexgile/agent-runtime/store'
@@ -23,7 +24,7 @@ import { namesIn, personOf } from './people.ts'
 
 const CODES: Record<BaseRefusal, HttpErrorCode> = {
   not_there: 'not_found', not_allowed: 'forbidden', exists: 'conflict', too_many: 'too_many', too_many_files: 'too_many', in_use: 'conflict', bad_file: 'bad_request', file_too_large: 'too_large', twice: 'bad_request',
-  not_waiting: 'conflict', is_gone: 'conflict', no_difference: 'conflict', bad_day: 'bad_request', bad_settings: 'bad_request', changed: 'conflict', bad_question: 'bad_request', bad_place: 'bad_request', too_many_questions: 'too_many', nothing_to_measure: 'conflict',
+  not_waiting: 'conflict', is_gone: 'conflict', no_difference: 'conflict', bad_day: 'bad_request', bad_settings: 'bad_request', changed: 'conflict', bad_question: 'bad_request', bad_place: 'bad_request', too_many_questions: 'too_many', nothing_to_measure: 'conflict', bad_source: 'bad_request', host_inside: 'bad_request', host_never: 'bad_request', bad_sign_in: 'bad_request', source_exists: 'conflict', too_many_sources: 'too_many', from_source: 'conflict',
 }
 /** What the desk refuses, as an answer of this program. `reason` says to programs what it was. */
 export async function asked<T>(work: Promise<T>): Promise<T> {
@@ -83,7 +84,7 @@ const ChangedBase = z
   .partial()
   .refine(({ seen: _, ...all }) => Object.values(all).some((value) => value !== undefined), 'says nothing that shall change')
 
-export const Maker = z.object({ kind: z.enum(['person', 'access_key', 'system']), id: z.string(), /** Null: it was no person, or nobody knows them here any more. */ name: z.string().nullable() })
+export const Maker = z.object({ kind: z.enum(['person', 'access_key', 'system']), id: z.string(), /** Of a person, or of the source of the base that has brought it (`source:<id>`). Null: it was neither, or nobody knows it here any more. */ name: z.string().nullable() })
 const May = z.object({ search: z.boolean(), change: z.boolean(), set: z.boolean(), give: z.boolean(), approve: z.boolean() })
 const Base = z.object({
   id: z.string(),
@@ -157,6 +158,8 @@ const Found = z.object({
   /** Of the part in its document, from 1. */
   number: z.int(),
   place: z.string(),
+  /** Where a person reads this part in the original: below its heading on a page of a website, or the document. */
+  address: z.string().nullable(),
   /** It comes from outside. */
   text: z.string(),
   by: z.enum(SEARCH_WAYS),
@@ -223,6 +226,8 @@ const Document = z.object({
   address: z.string().nullable(),
   /** When it was changed where it comes from. */
   changedOn: z.string().nullable(),
+  /** The website that keeps it up to date: nobody can write another text for it here. Null: people and programs bring it. */
+  source: z.object({ id: z.string(), title: z.string() }).nullable(),
   /** The version in which this text came. */
   version: z.int(),
   /** Of its file, as somebody gave it. */
@@ -236,6 +241,8 @@ const Document = z.object({
   noticed: z.array(z.object({ code: z.string(), count: z.int() })).nullable(),
   /** Something of the file is not in its text. */
   isInPart: z.boolean(),
+  /** What looks like an order to a model, in a page of a website: `speaks_to_model`, `unseen_text`, `invisible_characters`. It goes to an agent with a mark, and never as an order. */
+  marks: z.array(z.string()),
   /** `role:hr`, `person:<id>`. Null: whoever may search in the base. Not there for whoever does not change documents. */
   readers: z.array(z.string()).nullable().optional(),
   /** What is known about it beside its text, such as its country: what the head of its file says, and what somebody has said of it. A read can take only documents of which these fit. */
@@ -264,7 +271,8 @@ export const at = ({ area, caller, params: { base } }: Context) => [area, askerO
 /** Makers with the names of the people among them. */
 export async function makersIn(runtime: Runtime, area: string, all: ReadonlyArray<MadeBy | null>): Promise<(one: MadeBy) => z.input<typeof Maker>> {
   const names = await namesIn(runtime, area, all.flatMap((one) => (one?.kind === 'person' ? [one.id] : [])))
-  return ({ kind, id }) => ({ kind, id, name: (kind === 'person' && names.get(id)) || null })
+  const titles = await runtime.sourcesOfBases.titles(area, all.flatMap((one) => (one && sourceIn(one)) ?? []))
+  return ({ kind, id }) => ({ kind, id, name: (kind === 'person' ? names.get(id) : titles.get(sourceIn({ kind, id }) ?? '')) ?? null })
 }
 const person = (id: string): MadeBy => ({ kind: 'person', id })
 
@@ -292,8 +300,10 @@ async function versionsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, 
     decision: decidedBy === null ? null : { by: maker(person(decidedBy)), at: decidedAt!, note: said, until: approvedUntil },
   }))
 }
-const documentOf = ({ name, title, about, parts, words, readers }: BaseDocumentRow, seesReaders: boolean): z.input<typeof Document> => ({
-  name, title, address: about.address, changedOn: about.changedAt, version: Number(about.version), type: about.type, bytes: about.bytes, parts, words, notes: about.notes, noticed: about.noticed, isInPart: about.isInPart, fields: about.fields, said: Object.keys(about.set), ...(seesReaders && { readers }),
+/** The websites that have brought some of these documents, by their numbers. */
+const sourcesOf = ({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly BaseDocumentRow[]) => runtime.sourcesOfBases.titles(area, all.flatMap(({ about }) => about.source ?? []))
+const documentOf = ({ name, title, about, parts, words, readers }: BaseDocumentRow, seesReaders: boolean, sources: ReadonlyMap<string, string>): z.input<typeof Document> => ({
+  name, title, address: about.address, changedOn: about.changedAt, version: Number(about.version), type: about.type, bytes: about.bytes, parts, words, notes: about.notes, noticed: about.noticed, isInPart: about.isInPart, marks: about.page?.marks ?? [], source: about.source !== null && sources.has(about.source) ? { id: about.source, title: sources.get(about.source)! } : null, fields: about.fields, said: Object.keys(about.set), ...(seesReaders && { readers }),
 })
 const foundOf = ({ document: { name, title, address, version, at: cameAt }, ...part }: FoundInBase): z.input<typeof Found> => ({ document: { name, title, address, version: Number(version), at: cameAt }, ...part })
 /** What is left out stays as it is, and so does what was sent without a value. */
@@ -309,7 +319,7 @@ async function peopleAmong({ runtime, area }: Pick<Context, 'runtime' | 'area'>,
 }
 const seesReaders = async (ctx: Context) => (await asked(ctx.runtime.bases.get(...at(ctx)))).may.change
 
-const timeZoneOf = ({ settings }: Runtime, area: string): string => settings.areas.find(({ id }) => id === area)!.timeZone
+export const timeZoneOf = ({ settings }: Runtime, area: string): string => settings.areas.find(({ id }) => id === area)!.timeZone
 /** What somebody looks for among the documents of a version. */
 const Looked = {
   /** A part of the title or of the name. */
@@ -425,7 +435,8 @@ export const knowledgeBaseRoutes = [
       const { version, after, limit: most, ...looked } = ctx.query
       const sees = await seesReaders(ctx)
       const { version: of, count, documents } = await asked(ctx.runtime.bases.documents(...at(ctx), { ...(version !== undefined && { version }), ...lookedFor(looked), after: after ?? null, limit: most }))
-      return { version: of, count, documents: documents.map((one) => documentOf(one, sees)), next: documents.length < most ? null : documents.at(-1)!.name }
+      const sources = await sourcesOf(ctx, documents)
+      return { version: of, count, documents: documents.map((one) => documentOf(one, sees, sources)), next: documents.length < most ? null : documents.at(-1)!.name }
     },
   }),
   route({
@@ -483,14 +494,14 @@ export const knowledgeBaseRoutes = [
     summary: 'One document with its text, as agents get it, in the version that answers or in an older one. For whoever searches in the base and may read this document, and without its text for whoever changes documents.',
     params: BasePath,
     query: ofDocument,
-    answer: Document.extend({ inVersion: z.int(), /** What it says, part by part. The text comes from outside. Null: this one changes documents, but may not read this one. */ texts: z.array(z.object({ place: z.string(), text: z.string() })).nullable(), /** Whether its file is there, to be saved. */ hasFile: z.boolean(), /** The people among its readers, by their names. Not there for whoever does not change documents. */ people: z.array(z.object({ id: z.string(), name: z.string().nullable() })).optional() }),
+    answer: Document.extend({ inVersion: z.int(), /** What it says, part by part. The text comes from outside. Null: this one changes documents, but may not read this one. */ texts: z.array(z.object({ place: z.string(), /** Where a person reads it in the original. */ address: z.string().nullable(), text: z.string() })).nullable(), /** Whether its file is there, to be saved. */ hasFile: z.boolean(), /** The people among its readers, by their names. Not there for whoever does not change documents. */ people: z.array(z.object({ id: z.string(), name: z.string().nullable() })).optional() }),
     errors: ['conflict'],
     async handle(ctx) {
       const { name, version } = ctx.query
       const sees = await seesReaders(ctx)
       const document = await asked(ctx.runtime.bases.document(...at(ctx), name, version))
       const file = document.texts && (await asked(ctx.runtime.bases.file(...at(ctx), name, version)))
-      return { ...documentOf(document, sees), inVersion: document.inVersion, texts: document.texts, hasFile: file?.state === 'ready', ...(sees && { people: await peopleAmong(ctx, document.readers ?? []) }) }
+      return { ...documentOf(document, sees, await sourcesOf(ctx, [document])), inVersion: document.inVersion, texts: document.texts && document.texts.map((part) => ({ ...part, address: addressOfPart(document.about, part.place) })), hasFile: file?.state === 'ready', ...(sees && { people: await peopleAmong(ctx, document.readers ?? []) }) }
     },
   }),
   route({

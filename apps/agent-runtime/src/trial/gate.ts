@@ -2,9 +2,12 @@
  * What the machine of a trial answers, from its first second on. It speaks with the platform alone: every request has to show the key of the door, which only the two
  * know. What comes through goes on to the Runtime in the same machine, which has no other way in.
  *
- * Below `/.nexgile` is what is no page of the Runtime: `state` says how far the machine is, and `sign-in/authorize` is the sign-in of the trial (sign-in.ts).
+ * Below `/.nexgile` is what is no page of the Runtime: `state` says how far the machine is, `releases` takes a release that Studio sends (releases.ts), and `sign-in/authorize` is the
+ * sign-in of the trial (sign-in.ts).
  */
 import { createHash, timingSafeEqual } from 'node:crypto'
+import type { z } from 'zod'
+import { type SendAnswer, SendRelease } from './releases.ts'
 import { personIn, type TrialSignIn } from './sign-in.ts'
 
 export const DOOR_KEY_HEADER = 'x-nexgile-door'
@@ -24,6 +27,7 @@ export interface GateOf {
   signIn: TrialSignIn
   /** Null: the Runtime does not answer yet. */
   runtime(): string | null
+  send(asked: z.infer<typeof SendRelease>): Promise<SendAnswer>
 }
 
 /** Those of one connection, which end at each program on the way, and those that `fetch` writes itself. */
@@ -31,12 +35,16 @@ const NOT_ON = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authori
 
 const digest = (text: string): Buffer => createHash('sha256').update(text).digest()
 
-export function createGate({ doorKey, state, signIn, runtime }: GateOf): (request: Request) => Promise<Response> {
+export function createGate({ doorKey, state, signIn, runtime, send }: GateOf): (request: Request) => Promise<Response> {
   const key = digest(doorKey)
   return async (request) => {
     if (!timingSafeEqual(digest(request.headers.get(DOOR_KEY_HEADER) ?? ''), key)) return new Response('Forbidden', { status: 403 })
     const url = new URL(request.url)
     if (url.pathname === `${OWN_PATHS}/state`) return Response.json(state)
+    if (url.pathname === `${OWN_PATHS}/releases` && request.method === 'POST') {
+      const asked = SendRelease.safeParse(await request.json().catch(() => null))
+      return asked.success ? Response.json(await send(asked.data)) : new Response('Bad request', { status: 400 })
+    }
     const person = personIn(request.headers.get(PERSON_HEADER))
     if (person) signIn.seen(person)
     if (url.pathname === `${OWN_PATHS}/sign-in/authorize`) {

@@ -437,8 +437,13 @@ export const CODES = codes({
   },
   DOCUMENTS_CANNOT_DECIDE: {
     group: 'documents', severity: 'error',
-    says: 'A read for a decision searches in the documents of the package.',
-    why: 'For a decision, the owner of a document approves its version in the document system. The documents of a package have no owner there, so the Runtime would refuse the read.',
+    says: 'A read for a decision searches in the documents of the package, or on the web.',
+    why: 'For a decision, the owner of a document approves its version in the document system. The documents of a package and the pages of the web have no owner there, so the Runtime would refuse the read.',
+  },
+  PAGE_NOT_ALLOWED: {
+    group: 'documents', severity: 'warning',
+    says: 'A test begins with a page of the web on a site that the connection does not allow.',
+    why: 'Nothing reaches this page, in the test as in real work. That can be what the test is about, or a slip of the pen.',
   },
   FACTS_WITHOUT_DOCUMENT: {
     group: 'documents', severity: 'error',

@@ -13,7 +13,7 @@ import { ShellLink } from '../components/parts'
 import { SpecsSubNav } from '../components/SpecsSubNav'
 import { STATUS_KEYS } from '../items/model'
 import { odditiesPath, openPointsPath, workItemPath } from '../paths'
-import { codeHost } from '../sources/model'
+import { codeHost, withoutSharedIndent } from '../sources/model'
 import { useVersionTimes } from '../versions/parts'
 import { today } from './model'
 import type { Place } from './parts'
@@ -54,7 +54,7 @@ function CodePlace({ code }: { code: OpenPointCode }) {
     <li className="flex min-w-0 flex-col gap-1 rounded-lg border border-border p-3 text-label-sm" data-point-code={code.path}>
       <p className="min-w-0 font-mono wrap-anywhere">{words}</p>
       <p className="min-w-0 text-foreground/70 wrap-anywhere">{[code.repository, ...(code.lineFrom === null ? [t('specs.oddities.place.whole')] : []), ...(code.commit ? [t('specs.sources.code.commit', { commit: code.commit.slice(0, 7) })] : [])].join(' · ')}</p>
-      {code.text !== null && <pre className="max-h-60 min-w-0 overflow-auto rounded-sm border border-border bg-foreground/5 px-2 py-1 font-mono text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" tabIndex={0} aria-label={t('specs.sources.code.label', { place: words })} dir="ltr" data-point-code-text="">{code.text}</pre>}
+      {code.text !== null && <pre className="max-h-60 min-w-0 overflow-auto rounded-sm border border-border bg-foreground/5 px-2 py-1 font-mono text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" tabIndex={0} aria-label={t('specs.sources.code.label', { place: words })} dir="ltr" data-point-code-text="">{withoutSharedIndent(code.text)[0]}</pre>}
       {!code.isConnected ? (
         <p className="font-medium" data-point-code-gone="">{t('specs.oddities.place.disconnected')}</p>
       ) : (

@@ -7,7 +7,7 @@ import type { JobRegistry } from '../../jobs/registry.ts'
 import { registerDeletionStep, StepWaiting } from '../../privacy/deletion-job.ts'
 import { TRIAL_STEP_JOB } from './service.ts'
 import { removeStrangers, type TrialEnv, workOnTrial } from './steps.ts'
-import { CALL_MS, TRIAL_TASK } from './store.ts'
+import { CALL_MS } from './store.ts'
 
 export const TRIAL_WATCH_JOB = 'studio.trials.watch'
 const EVERY_SECONDS = 60
@@ -22,7 +22,7 @@ const WAIT_MS = 2_000
 export async function stepTrial(env: TrialEnv, id: string): Promise<void> {
   for (let turn = 0; turn < 5; turn++) {
     if ((await workOnTrial(env, id)) !== null) return
-    const [row] = await env.db.system(TRIAL_TASK, (tx) => tx.named('studio.trials.is_due')<{ due: boolean }>`select next_at <= ${new Date(env.now())} as due from studio_trials where id = ${id}`, { name: 'studio.trials.is_due' })
+    const [row] = await env.db.system('studio.trials', (tx) => tx.named('studio.trials.is_due')<{ due: boolean }>`select next_at <= ${new Date(env.now())} as due from studio_trials where id = ${id}`, { name: 'studio.trials.is_due' })
     if (!row?.due) return
     await Bun.sleep(WAIT_MS)
   }
@@ -48,7 +48,7 @@ export async function watchTrials(env: TrialEnv): Promise<{ looked: number; stra
 /** Codes and passes that are over; and calls of models that nobody heard of any more, which count as if they had cost the most. */
 async function settleCalls(db: Db, at: Date): Promise<void> {
   await db.system(
-    TRIAL_TASK,
+    'studio.trials',
     async (tx) => {
       await tx.named('studio.trials.old_passes')`delete from studio_trial_passes where expires_at < ${at}`
       await tx.named('studio.trials.old_calls')`

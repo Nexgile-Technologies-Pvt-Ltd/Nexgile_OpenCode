@@ -154,6 +154,18 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.tests.sets.noOwner': 'team',
   'studio.tests.untouched.withoutLocked': 'team',
   'studio.try.where.ask': 'team',
+  // a trial Runtime: who may ask for one and open it, and the page of the operators of this installation
+  'studio.trial.ended.askedBySomebody': 'team',
+  'studio.trial.offer.who': 'team',
+  'studio.trial.operators.find': 'otherSpace',
+  'studio.trial.operators.none': 'organisations',
+  'studio.trial.operators.noneFound': 'otherSpace',
+  'studio.trial.operators.off': 'organisations',
+  'studio.trial.operators.on': 'organisations',
+  'studio.trial.operators.organization': 'otherSpace',
+  'studio.trial.operators.reasonHint': 'otherSpace',
+  'studio.trial.operators.stop.text': 'otherSpace',
+  'studio.trial.whoOpens': 'team',
   // The releases of a project: what somebody below admin is told, and the second person that a personal space never has
   'studio.releases.ask.notForRole': 'team',
   'studio.releases.key.noneView': 'team',

@@ -16,6 +16,7 @@ import type { ConnectionMeaning, ConnectionPart } from '@nexgile/platform-client
 import { ACCEPTED_LINKS, FITS } from '../../testing/rule-rows.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { documentRepositorySql, linkFilePathSql, linkFileRepositorySql } from '../design-docs/link-repository.ts'
+import { NAMED_FOR_EARLIER, WORDS_OF, WORDS_OF_RULES } from '../rule-certainty.ts'
 import { idOf, kindOf, numbersOf, placeOf } from './refs.ts'
 
 /** How a thing was reached: `start` is the one asked about, and nothing goes on from a `leaf`. */
@@ -89,6 +90,9 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
   /** Whether the number `id` is of the place `pl`, and the place that an answer about more than one names. */
   const isOf = (id: SqlFragment) => tx.fragment`(${id} = pl.id or (pl.children is not null and starts_with(${id}, pl.children)))`
   const placeIfOther = (id: SqlFragment) => tx.fragment`nullif(${id}, pl.id)`
+
+  /** Whether the work item `i` names the rule with this number, as a word of its own. */
+  const namesRule = (number: SqlFragment) => tx.fragment`concat_ws(' ', i.title, i.purpose, i.acceptance::text) ~* ('(^|[^[:alnum:]-])' || replace(${number}, '.', '\\.') || '($|[^[:alnum:]-])')`
 
   /** The sources that count at the documents and the places of the step. */
   const sources = tx.fragment`(
@@ -204,6 +208,7 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
         case when r.kind in ('open_point', 'conclusion') then 'refers_to' else 'decided_in' end, 'up', r.quote, ${sourcePlace},
         jsonb_build_object('id', r.id, 'kind', r.kind, 'fileId', r.file_id, 'missingFileId', r.missing_file_id, 'refId', r.ref_id, 'passageRemoved', r.passage_removed_at is not null, 'label', r.label, 'url', r.url,
           'heading', r.heading_path[cardinality(r.heading_path)], 'documentId', r.document_id, 'saidBy', (select u.display_name from users u where u.id = r.said_by), 'saidAt', r.said_at,
+          'point', (select op.title from open_points op where r.kind = 'open_point' and op.org_id = ${org} and op.project_id = ${c.projectId} and op.id = r.ref_id),
           'repositoryId', (select cr.git_repository_id from spec_project_repositories cr where r.kind = 'change' and cr.org_id = ${org} and cr.id = r.ref_id))
       from ${sources} r left join work_items wi on r.kind = 'work_item' and wi.org_id = ${org} and wi.id = r.ref_id and wi.project_id = ${c.projectId}
       where r.w in ('start', 'up') and r.kind <> 'code'` },
@@ -284,6 +289,17 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
       select n.r, 'place:' || d.id || '/' || u.id, 'built_by', 'up', ${none}
       from n join work_items i on i.org_id = ${org} and i.id = n.id cross join lateral (select substring(q from '[^:]*$') as id from unnest(i.requirement_ids) q) u
         join spec_documents d on ${inProject} and d.spec_id = i.spec_id and d.kind in ('requirements', 'bugfix') where n.k = 'work_item' and n.w in ('start', 'up')` },
+    // an item that rests on a feature is the work on those of its rules that it names by their number; what it leaves out is none of it
+    { part: 'work', from: ['place'], ways: DOWN, sql: tx.fragment`
+      select pl.r, 'work_item:' || i.id, 'built_by', 'down', ${none}
+      from pl join spec_documents f on f.org_id = ${org} and f.id = pl.doc and f.kind = 'feature' join work_item_context_links l on l.org_id = ${org} and l.document_id = pl.doc
+        join work_items i on i.org_id = ${org} and i.id = l.item_id and i.project_id = ${c.projectId}
+      where pl.w in ('start', 'down') and pl.id !~ '^#' and ${namesRule(tx.fragment`pl.id`)}` },
+    { part: 'work', from: ['work_item'], ways: UP, sql: tx.fragment`
+      select n.r, 'place:' || d.id || '/' || f.ref, 'built_by', 'up', ${none}
+      from n join work_items i on i.org_id = ${org} and i.id = n.id join work_item_context_links l on l.org_id = ${org} and l.item_id = i.id
+        join spec_documents d on ${inProject} and d.id = l.document_id and d.kind = 'feature' join feature_rules f on f.org_id = ${org} and f.document_id = d.id and f.gone_at is null
+      where n.k = 'work_item' and n.w in ('start', 'up') and f.ref is not null and ${namesRule(tx.fragment`f.ref`)}` },
     // a page that was put on an item for whoever does it
     { part: 'work', from: ['work_item'], ways: UP, sql: tx.fragment`
       select z.* from (select n.r, ${ref(d)} as t, case when ${isDesign(tx, d)} then 'built_by' else 'refers_to' end, case when ${isDesign(tx, d)} then 'up' else 'out' end as d, null::text, '#' || l.heading, null::jsonb
@@ -317,8 +333,10 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
         where o.whole) z where z.w = 'start' or (z.w = 'down' and not z.page)` },
     { part: 'code', from: [...DOCUMENTS, 'place'], ways: DOWN, sql: tx.fragment`
       select r.r, 'code:' || x.repository || '/' || x.path, 'built_by', 'down', null::text, ${sourcePlace},
-        jsonb_build_object('evidence', true, 'lineFrom', x.line_from, 'lineTo', x.line_to, 'status', x.state, 'commit', x.commit_sha, 'commitGone', x.commit_gone, 'routine', x.routine, 'path', x.path, 'repository', x.repository, 'provider', g.provider, 'htmlUrl', g.url)
+        -- lines were named for the words that a rule had then: once it says something else, they show nothing of it (rule-certainty.ts)
+        jsonb_build_object('evidence', true, 'earlier', ${NAMED_FOR_EARLIER(tx, tx.fragment`r`)}, 'lineFrom', x.line_from, 'lineTo', x.line_to, 'status', x.state, 'commit', x.commit_sha, 'commitGone', x.commit_gone, 'routine', x.routine, 'path', x.path, 'repository', x.repository, 'provider', g.provider, 'htmlUrl', g.url)
       from ${sources} r join requirement_source_code x on x.org_id = ${org} and x.source_id = r.id
+        left join ${WORDS_OF_RULES(tx, tx.fragment`select o.id from own o union all select pl.doc from pl`)} w on ${WORDS_OF(tx, tx.fragment`r`)}
         left join lateral (select r.provider, ${repositoryUrlSql(tx)} as url from spec_project_repositories cr join repositories r on r.org_id = cr.org_id and r.id = cr.git_repository_id where cr.org_id = x.org_id and cr.id = x.repository_id) g on true
       where r.w in ('start', 'down') and r.kind = 'code'` },
 

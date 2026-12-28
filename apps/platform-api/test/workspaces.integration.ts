@@ -502,6 +502,26 @@ describe('stop, start and crashes', () => {
     expect(fake.runners.has(ref)).toBe(false)
   })
 
+  test('while a runner is being made, what only names the workspace does not wait for it; a second change of it does', async () => {
+    const ws = await newWorkspace()
+    const before = fake.calls.create
+    fake.hang('create')
+    let made: Promise<unknown> | null = null
+    try {
+      made = runners.reconciler!.reconcileOne(A(), ws.id)
+      const start = Date.now()
+      while (fake.calls.create === before && Date.now() - start < 5_000) await Bun.sleep(10)
+      expect(fake.calls.create).toBe(before + 1)
+      // the lock of a foreign key: the first answer of a project's agent writes which workspace it runs in
+      expect(await w.t.admin`select id from workspaces where id = ${ws.id} for key share nowait`).toHaveLength(1)
+      await expect((async () => await w.t.admin`select id from workspaces where id = ${ws.id} for no key update nowait`)()).rejects.toThrow('could not obtain lock')
+    } finally {
+      fake.release('create')
+      await made
+    }
+    expect((await row(ws.id)).state).toBe('running')
+  })
+
   test('a stop that never returns is forced with delete after 5 minutes; the volume stays', async () => {
     const ws = await newWorkspace()
     await settle(ws.id)

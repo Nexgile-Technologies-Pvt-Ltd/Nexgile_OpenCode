@@ -83,6 +83,7 @@ import { SummaryCard } from './SummaryCard'
 import { sentencesOf, visibleAnswerText, type ChatPlace } from './answer'
 import { moveToHeading } from './cited-heading'
 import { AgentSetupCard } from '../AgentSetupCard'
+import { OrConnectAi } from '../missing-ai'
 import { NOT_READY_PROBLEMS, type AgentProblem } from '../model'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
 import { answerProblemKey, draftToAskAgain, problemIsAt, problemPlace, questionToAskAgain, toolsNoteKey, waitingProblemKey } from './model'
@@ -646,7 +647,7 @@ function ChatProblem({ problem }: { problem: AgentProblem }) {
   const { t } = useTranslation()
   return (
     <div data-chat-problem={problem.key}>
-      <Notice>{t(problem.key, problem.values)}</Notice>
+      <OrConnectAi problem={problem}><Notice>{t(problem.key, problem.values)}</Notice></OrConnectAi>
     </div>
   )
 }

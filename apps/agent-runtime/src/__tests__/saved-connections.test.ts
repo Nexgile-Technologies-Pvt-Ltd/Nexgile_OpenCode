@@ -221,6 +221,20 @@ describe('the other kinds', () => {
     expect(said(big('bigquery.example.com'), named, ON)).toEqual([closed('bigquery.example.com')])
   })
 
+  test('the identity and the ticket of the machine open a SQL Server only where the settings file names its host, and a token comes from no address inside the network', () => {
+    const of = (settings: { [name: string]: Json }): Json => ({ kind: 'sql', settings: { system: 'sqlserver', host: 'Asks.database.windows.net', database: 'shop', ...settings } })
+    for (const way of ['machine', 'kerberos']) {
+      expect(said(of({ sign_in: way }), '', ON)).toEqual([expect.stringMatching(/^settings\.sign_in: is the identity of the installation, .+"Asks\.database\.windows\.net" there, under "connectionHosts" of the area$/)])
+      expect(said(of({ sign_in: way }), '    connectionHosts: [asks.database.windows.net]\n', ON)).toEqual([])
+    }
+    const principal = { sign_in: 'oauth', tenant: 'acme.example', client_id: 'agents' }
+    const from: Json = { ...(of(principal) as object), ...KEPT }
+    expect(said(from, '', ON)).toEqual([])
+    for (const address of ['https://127.0.0.1/', 'https://169.254.169.254/', 'http://login.example.com/']) expect(said({ ...(of({ ...principal, sign_in_url: address }) as object), ...KEPT }, '', ON)).toEqual([expect.stringMatching(/^settings\.sign_in_url: /)])
+    const looser = (settings: { [name: string]: Json }) => kind('', ON).looser!(read(from), read({ ...(of({ ...principal, ...settings }) as object), ...KEPT })).map(({ path }) => path.join('.'))
+    expect([looser({ tenant: 'other.example' }), looser({ client_id: 'other' }), looser({ sign_in_url: 'https://login.example.com' }), looser({ at_once: 2 })]).toEqual([['settings.tenant'], ['settings.client_id'], ['settings.sign_in_url'], []])
+  })
+
   test('another warehouse, project, role or service that lends a password needs a second administrator, and another limit does not', () => {
     const own = kind('', ON)
     const from = { system: 'snowflake', host: 'acme-eu1.snowflakecomputing.com', warehouse: 'WH', database: 'SALES', user: 'AGENTS', role: 'READER' }
@@ -245,6 +259,24 @@ describe('the other kinds', () => {
     same(app({ actions: ['find-tasks'] }))
     expect(said({ ...(app({ made_up: 'http://127.0.0.1:4154' }) as object), test: true }, '', ON)).toEqual([expect.stringMatching(/^settings\.made_up: leads into the network/)])
     expect(said(app({ app: 'nobody' }), '', ON)).toEqual([expect.stringMatching(/^settings\.app: The catalogue here has no system "nobody"/)])
+  })
+
+  test('the web: a search with its key, sites without one, and inside only what the settings file names', () => {
+    const WEB = `${ON}, web`
+    const web = (settings: { [name: string]: Json }, more: object = KEPT): Json => ({ kind: 'web', settings: { sites: ['customs.example.com'], ...settings }, ...more })
+    expect(said(web({ search: 'brave' }), '', ON)).toEqual([expect.stringMatching(/^kind: is the web, which is off in this area/)])
+    expect(said(web({ search: 'brave' }), '', WEB)).toEqual([])
+    expect(said(web({ search: 'brave' }, {}), '', WEB)).toEqual([expect.stringMatching(/^secret: is missing/)])
+    // whoever only opens pages signs in nowhere
+    expect(said(web({}, {}), '', WEB)).toEqual([])
+    expect(said(web({}), '', WEB)).toEqual([expect.stringMatching(/^secret: /)])
+    expect(said(web({ search: 'brave', url: 'https://10.0.0.1/search' }), '', WEB)).toEqual([expect.stringMatching(/^settings\.url: leads into the network/)])
+    expect(said(web({ search: 'altavista' }), '', WEB)).toEqual([expect.stringMatching(/^settings\.search: /)])
+    expect(said(web({ sites: ['https://customs.example.com/x'] }, {}), '', WEB)).toEqual([expect.stringMatching(/^settings\.sites\.0: /)])
+    const inside = web({ sites: ['*.corp.example.com'], inside: ['wiki.corp.example.com'] }, {})
+    expect(said(inside, '', WEB)).toEqual([expect.stringMatching(/^settings\.inside\.0: leads into the network of the Runtime\..*connectionHosts/)])
+    expect(said(inside, '    connectionHosts: [wiki.corp.example.com]\n', WEB)).toEqual([])
+    expect(said(web({ sites: ['*.corp.example.com'], inside: ['*.corp.example.com'] }, {}), '    connectionHosts: [wiki.corp.example.com]\n', WEB)).toEqual(['settings.inside.0: is a whole part of your network, and only the settings file can open one'])
   })
 
   test('a worker with the secrets of its functions, each kept in the Runtime', () => {

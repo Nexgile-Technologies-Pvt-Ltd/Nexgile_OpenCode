@@ -1,0 +1,7 @@
+# Names only. The settings of the area say which search is used and which sites are allowed there. A site has to stand in both places.
+connections:
+  the-web:
+    kind: web
+    sites: [customs.example.test, "*.post.example.test", post.example.test]
+    title: The pages of customs and of the post
+    access: itself

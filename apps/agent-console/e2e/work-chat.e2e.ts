@@ -253,7 +253,12 @@ test('the own conversations: found by what was said in them, with another name, 
   expect((await (await others.request.get(`${bench.address}/api/v1/areas/desk-four/conversations?search=parcel`)).json()).conversations).toEqual([])
   await others.close()
 
-  await page.getByRole('button', { name: 'Delete' }).click()
+  // whoever holds Enter down on "Delete" has not said yes to anything
+  await page.getByRole('button', { name: 'Delete' }).focus()
+  for (let press = 0; press < 9; press++) await page.keyboard.down('Enter')
+  await page.keyboard.up('Enter')
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Go back' })).toBeFocused()
+  expect((await page.request.get(`${bench.address}/api/v1/areas/desk-four/conversations/${address.split('/').at(-1)}`)).status()).toBe(200)
   await page.getByRole('dialog').getByRole('button', { name: 'Delete it for ever' }).click()
   await expect(page).toHaveURL(/\/work\/desk-four\/chat$/)
   await expect(talks.getByRole('link')).toHaveText([/And the chairs\?/])

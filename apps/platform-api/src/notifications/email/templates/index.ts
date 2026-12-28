@@ -53,10 +53,13 @@ const reason = (ctx: RenderContext): Msg => ({
 /** A guest's page of the organisation, or one of their documents there (SGN-2). */
 const guestPath = (ctx: PathContext, documentId?: string) => `/shared/${enc(ctx.orgSlug)}${documentId ? `/${enc(documentId)}` : ''}`
 
-/** `/o/<slug>/agents/w/<workspace>?route=projects%2Fproject%2F<project>`, or the workspace page without a project. */
-export function threadPath(ctx: RenderContext, workspaceId: string, projectSlug: string | null): string {
+/**
+ * `/o/<slug>/agents/w/<workspace>?route=projects%2Fproject%2F<project>&thread=<thread>`: the project's chat with the thread open beside
+ * it. The workspace page without a project.
+ */
+export function threadPath(ctx: RenderContext, workspaceId: string, projectSlug: string | null, threadId: string | null = null): string {
   const page = `${orgPath(ctx)}/agents/w/${enc(workspaceId)}`
-  return projectSlug ? `${page}?route=${enc(`projects/project/${projectSlug}`)}` : page
+  return projectSlug ? `${page}?route=${enc(`projects/project/${projectSlug}`)}${threadId ? `&thread=${enc(threadId)}` : ''}` : page
 }
 
 /**
@@ -94,7 +97,7 @@ const thread =
       subject,
       heading: subject,
       paragraphs: [{ key: `${P}.${type}.body` }],
-      action: { label: { key: `${P}.thread.action` }, href: threadPath(ctx, data.workspaceId, data.projectSlug) },
+      action: { label: { key: `${P}.thread.action` }, href: threadPath(ctx, data.workspaceId, data.projectSlug, data.threadId) },
       reason: reason(ctx),
     }
   }

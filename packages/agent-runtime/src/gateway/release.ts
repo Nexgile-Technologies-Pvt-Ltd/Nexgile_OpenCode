@@ -25,7 +25,7 @@ interface Tool {
   /** The business object that it is about. */
   object: string | null
   input: ObjectData
-  connection: { name: string; kind: ConnectionKind; access: 'person' | 'itself'; /** Of a ready connection: which system of the catalogue. */ app?: string }
+  connection: { name: string; kind: ConnectionKind; access: 'person' | 'itself'; /** Of a ready connection: which system of the catalogue. */ app?: string; /** Of the web: the sites that the package allows. */ sites?: string[] }
   /** What the connector gets as `operation`. */
   operation: JsonObject
   /** Itself and what it rests on: each of them has to be approved and valid. */
@@ -208,7 +208,7 @@ export class PreparedRelease {
   private connection(name: string): Tool['connection'] {
     const connection = own(this.pkg.connections?.connections ?? {}, name)
     if (!connection) throw new BrokenPackage(`There is no connection "${name}" in the package.`)
-    return { name, kind: connection.kind, access: connection.access, ...(connection.app !== undefined && { app: connection.app }) }
+    return { name, kind: connection.kind, access: connection.access, ...(connection.app !== undefined && { app: connection.app }), ...(connection.sites && { sites: connection.sites }) }
   }
 
   /** Whether a try of a draft reads documents of the package in place of this knowledge base. */
@@ -286,8 +286,8 @@ export class PreparedRelease {
   }
 }
 
-/** A ready connection has to hear which system the package means: two systems can have an action of the same name. */
-const operationFor = ({ app }: Tool['connection'], call: JsonObject): JsonObject => (app === undefined ? call : { ...call, app })
+/** A ready connection has to hear which system the package means: two systems can have an action of the same name. The web hears which sites it allows. */
+const operationFor = ({ app, sites }: Tool['connection'], call: JsonObject): JsonObject => (app === undefined && sites === undefined ? call : { ...call, ...(app !== undefined && { app }), ...(sites && { sites }) })
 
 /** The system can tell a repeat by our key. A function of a worker always gets it, and one attempt is one call of it. Of a ready connection the catalogue knows it. */
 function takesKey({ call, key_sent_as }: Action, connection: Tool['connection']): boolean {

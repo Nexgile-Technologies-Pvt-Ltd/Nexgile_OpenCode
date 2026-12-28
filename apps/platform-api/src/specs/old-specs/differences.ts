@@ -279,6 +279,8 @@ export async function shown(tx: OrgTx, projectId: string, differences: readonly 
         heading: cut(d.kind === 'only_code' ? (rule?.anchor ?? rule?.heading ?? '') : (row?.documentHeading ?? ''), 300) || null,
         ruleId: rule ? d.ruleId : null,
         changed: d.ruleId !== null && !d.nowKeys.includes(rule?.textKey ?? ''),
+        // the comparison looks only at rules that have code for their words of now: going on would not come to these
+        ...(d.ruleId === null || d.nowKeys.includes(rule?.textKey ?? '') || decidingLines(rule?.evidence ?? []).length > 0 ? {} : { stuck: rule ? ('no_code' as const) : ('gone' as const) }),
         document: (d.documentId && documents.get(d.documentId)) || null,
         places: places.get(d.id)!.map((p) => withAddress(addresses, p)),
       },

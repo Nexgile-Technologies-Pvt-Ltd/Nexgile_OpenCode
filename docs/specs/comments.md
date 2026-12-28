@@ -196,7 +196,8 @@ With the new screens, on the card of the finding and in its open thread:
   the other document instead, and has **Accept at once**.
 - While the change waits, the card says who suggested it, with **Show it**, **Accept the change** for whoever may decide, and **Take it back**
   for whoever suggested it.
-- A message at the top says what the press did and why something waits, with **Undo** for the whole step. The focus goes on to the next finding.
+- A message at the top says what the press did and why something waits, with **Undo** for the whole step. It follows what
+  becomes of the change: once somebody accepts or rejects it in the text, it does not wait any more. The focus goes on to the next finding.
 - When the words were changed since the review, the button says **Write it again**: it opens Ask the agent with the finding, the words it was
   about and those of now. Nothing is sent before the person sends it. A change that a person wrote has no such button; the card says that it
   does not fit any more.

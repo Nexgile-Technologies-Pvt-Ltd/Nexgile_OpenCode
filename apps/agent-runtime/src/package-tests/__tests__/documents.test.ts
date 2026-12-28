@@ -10,7 +10,7 @@ let now = BEGIN
 const all = new TestDocuments()
 const shelf = (documents: unknown[], more: Partial<ShelfOptions> = {}) => all.shelf({ areaId: 'test-1', connection: 'handbook', documents: TestDocumentsSchema.parse(documents), now: () => new Date(now), ...more })
 const ask = (on: Shelf, account: string | null, path: string, body?: JsonObject) =>
-  all.fetch(`${on.settings.url as string}${path}`, { headers: account === null ? {} : { authorization: `Bearer ${on.accountOf(account).access}` }, ...(body && { method: 'POST', body: JSON.stringify(body) }) })
+  all.fetch(`${on.settings.url as string}${path}`, { headers: account === null ? {} : { authorization: `Bearer ${on.accountOf(account)!.access}` }, ...(body && { method: 'POST', body: JSON.stringify(body) }) })
 const look = async (on: Shelf, account: string, words: string, size = 25) => {
   const { value } = (await (await ask(on, account, '/search/query', { requests: [{ query: { queryString: `(${words}) (path:"https://example.com")` }, size }] })).json()) as { value: [{ hitsContainers: [{ hits: Array<{ hitId: string }>; moreResultsAvailable: boolean }] }] }
   const [{ hits, moreResultsAvailable }] = value[0].hitsContainers

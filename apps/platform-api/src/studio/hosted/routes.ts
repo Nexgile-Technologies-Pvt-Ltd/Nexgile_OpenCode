@@ -6,18 +6,21 @@ import { createJobQueue } from '@nexgile/db'
 import type { STUDIO_TRIAL_ROUTES, StudioTrialLook } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import { roleAllows } from '../../authz/policy.ts'
+import { allowsInProject } from '../../authz/studio-project.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
-import { actorOf } from '../projects/routes.ts'
+import { actorOf, standingIn } from '../projects/routes.ts'
 import { isTrialOperator } from './operators.ts'
+import { offerOf, sendToTrial, type SendRights } from './releases.ts'
 import { askForTrial, endTrial, enterTrial, lookAtTrial, TRIALS_FLAG, type TrialRights, type TrialServiceEnv, wakeTrial } from './service.ts'
 
 /** The page looks every second while a trial is being made. */
 const LOOKS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId' } as const
+const EDIT = { action: 'studio.package.edit', orgFrom: 'params.orgId' } as const
 const USE = { action: 'studio.project.create', orgFrom: 'params.orgId' } as const
 const OWN_ROWS = { none: 'writes its own studio.trial.* audit row in the transaction of the change (none when nothing changed)' } as const
 
@@ -37,6 +40,7 @@ export function studioTrialHandlers(deps: AppDeps): Handlers<typeof STUDIO_TRIAL
     const operate = ctx.principal.kind === 'user' && (await isTrialOperator(deps.db, env.config, ctx.principal.userId))
     return lookAtTrial(env, orgScope(ctx).tx, actorOf(ctx), { ...rightsOf(ctx), operate })
   }
+  const sendRights = (ctx: RequestContext): SendRights => ({ edit: allowsInProject(standingIn(ctx), 'studio.package.edit'), use: rightsOf(ctx).use })
   return {
     'studio.trial.get': { authz: VIEW, rateLimit: LOOKS, audit: null, handle: look },
     'studio.trial.create': {
@@ -58,6 +62,21 @@ export function studioTrialHandlers(deps: AppDeps): Handlers<typeof STUDIO_TRIAL
       async handle(ctx, { body }) {
         await endTrial(trialEnvOf(deps), orgScope(ctx).tx, actorOf(ctx), body.trialId, rightsOf(ctx))
         return look(ctx)
+      },
+    },
+    'studio.trial.release': {
+      authz: VIEW, rateLimit: LOOKS, audit: null,
+      handle(ctx, { params }) {
+        trialEnvOf(deps)
+        return offerOf(orgScope(ctx).tx, sendRights(ctx), params.projectId, params.releaseId)
+      },
+    },
+    'studio.trial.send': {
+      authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        await sendToTrial(trialEnvOf(deps), tx, actorOf(ctx), { ...rightsOf(ctx), operate: false }, params.projectId, params.releaseId)
+        return offerOf(tx, sendRights(ctx), params.projectId, params.releaseId)
       },
     },
     'studio.trial.enter': {

@@ -65,7 +65,15 @@ describe('the sentence', () => {
     expect(only(pull('closed'), node('work_item', { key: 'SHOP-2', state: 'todo' }))).toContain('SHOP-2')
     expect(only(node('work_item', { key: 'SHOP-2', state: 'canceled' }))).toBe('Nothing planned or built for it yet.')
     expect(only(node('work_item', { key: 'A-1', state: 'done' }), node('work_item', { key: 'A-2', state: 'todo' }))).toContain('1 of 2')
-    expect(only(node('code', { title: 'merge-basket.ts' }))).toContain('merge-basket.ts')
+    expect(only(node('code', { title: 'merge-basket.ts' }))).toBe('Built in merge-basket.ts.')
+  })
+  test('code that does not show what the text says now is never said to build it', () => {
+    const only = (...states: string[]) => say(about(states.map((state) => node('code', { title: 'due.cbl', state })), { closed: ['sources', 'tests'] }))
+    expect(['ok', 'unchecked', 'changed', 'earlier', 'gone'].map((state) => only(state))).toEqual([
+      'Built in due.cbl.', 'Built in due.cbl.', 'Built in due.cbl (changed since).', 'Built for an earlier wording in due.cbl.', 'Built in due.cbl (no longer in the repository).',
+    ])
+    expect(only('ok', 'changed', 'unchecked', 'earlier', 'gone', 'gone')).toBe('Built in 3 files, 1 of them changed since, 1 file named for an earlier wording, 2 files no longer in the repository.')
+    expect(only('earlier', 'earlier')).toBe('2 files named for an earlier wording.')
   })
   test('its tests: one word when all passed, else each state with its number', () => {
     const only = (...states: string[]) => say(about(tests(...states), { closed: ['sources', 'work'] }))
