@@ -20,6 +20,8 @@ export interface TableColumn extends Column {
   fraction?: number
   /** The signs in which it is kept, where that is not Unicode for sure. */
   charset?: string
+  /** The order of letters, where it is not the one that looks at each letter. */
+  collation?: string
 }
 
 /** A value beside the text. `as`: the type of the driver for it, when the usual one does not fit. */
@@ -53,6 +55,10 @@ export interface Dialect {
   limited(text: string, rows: number): string
   /** How many digits a number can have, when that is not 38. */
   digits?: number
+  /** What stands in a query in the place of no value, for a system that takes none beside the text. */
+  nothing?: string
+  /** A list of a query that a person wrote, for a system that has lists. Without it, a list is JSON. */
+  list?(items: readonly Scalar[], place: Place): string
 }
 
 export interface Made {
@@ -127,7 +133,8 @@ export function queryText(dialect: Dialect, { parts, values: given }: Extract<Qu
   const values: Value[] = []
   const place: Place = (text, as) => dialect.place(values.push({ text, ...(as !== undefined && { as }) }))
   const placeOf = (value: Scalar | Scalar[] | null): string => {
-    if (Array.isArray(value)) return place(JSON.stringify(value))
+    if (Array.isArray(value)) return dialect.list?.(value, place) ?? place(JSON.stringify(value))
+    if (value === null && dialect.nothing !== undefined) return dialect.nothing
     if (typeof value === 'boolean') return dialect.flag(value, place)
     const number = typeof value === 'number' ? numberText(value) : null
     if (number !== null) return dialect.number(number, place)

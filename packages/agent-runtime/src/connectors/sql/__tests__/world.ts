@@ -3,9 +3,13 @@ import { randomBytes } from 'node:crypto'
 import { createTestDatabase } from '@nexgile/db/src/testing.ts'
 import pg from 'pg'
 import type { JsonObject, ToolCall } from '../../../contracts/index.ts'
+import type { Around } from '../driver.ts'
 import { createSqlConnector, type SqlConnector, type SqlSettings } from '../index.ts'
 
 export const SECRET = `pw-${randomBytes(9).toString('hex')}`
+
+/** What a session needs of whoever opens it, for a test that opens one itself. */
+export const AROUND: Around = { fetch: globalThis.fetch, now: () => new Date(), kept: new Map(), area: 'sales' }
 
 export interface Shop {
   /** With every right: to look at what is there, or to change it behind the connector's back. */

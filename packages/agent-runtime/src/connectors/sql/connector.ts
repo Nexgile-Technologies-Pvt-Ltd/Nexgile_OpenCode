@@ -7,13 +7,14 @@
 import { createHash } from 'node:crypto'
 import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import type { OpenedDatabase } from '../../sql-reader/index.ts'
-import type { JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import { WAKE_WITHIN_MS, type JsonObject, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
+import type { Fetch } from '../../http/index.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
 import { whyNoSettings } from '../failure.ts'
 import { outputSchemaOf } from '../output.ts'
 import { askOver } from './asking.ts'
-import { MAX_READ_MS, type AccountReport, type RawAnswer, type Session } from './driver.ts'
+import { MAX_READ_MS, type AccountReport, type Around, type RawAnswer, type Session } from './driver.ts'
 import { SqlFailure } from './failure.ts'
 import { lookWith, type DatabaseLook, type DatabaseQuestions } from './look.ts'
 import { SessionPool } from './pool.ts'
@@ -43,6 +44,8 @@ export interface SqlConnectorOptions {
    */
   addressOf?(areaId: string, person: string): Promise<string | null>
   now?: () => Date
+  /** `Network.fetch` of the program, for the systems that are asked over HTTPS. */
+  fetch?: Fetch
 }
 
 export interface SqlConnector extends ToolConnector {
@@ -88,10 +91,12 @@ class OverError extends Error {
   }
 }
 
-export function createSqlConnector({ connectionOf, addressOf, now = () => new Date() }: SqlConnectorOptions): SqlConnector {
+export function createSqlConnector({ connectionOf, addressOf, now = () => new Date(), fetch = (input, init) => globalThis.fetch(input, init) }: SqlConnectorOptions): SqlConnector {
   const pools = new Map<string, { digest: string; pool: SessionPool }>()
   /** Who asks while a test runs gets its answer too: an account with a wrong password is locked after a few tries. */
   const tests = new Map<string, Promise<ConnectionTest>>()
+
+  const aroundOf = (area: string): Around => ({ fetch, now, kept: new Map(), area })
 
   async function settingsOf(areaId: string, name: string): Promise<{ settings: SqlSettings; secret: DatabaseSecret; secrets: string[] }> {
     let connection: SqlConnection | null
@@ -116,7 +121,8 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     const digest = createHash('sha256').update(JSON.stringify([settings, secret])).digest('hex')
     const before = pools.get(key)
     if (before?.digest === digest) return { pool: before.pool, settings, secrets }
-    const pool = new SessionPool(settings.at_once ?? DEFAULT_AT_ONCE, (signal) => openChecked(settings, secret, signal))
+    const around = aroundOf(areaId)
+    const pool = new SessionPool(settings.at_once ?? DEFAULT_AT_ONCE, (signal) => openChecked(settings, secret, signal, around))
     pools.set(key, { digest, pool })
     before?.pool.close()
     return { pool, settings, secrets }
@@ -133,8 +139,10 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     const operation = operationOf(call.operation)
     const schema = outputSchemaOf(call.outputSchema)
     const over = new AbortController()
-    const end = performance.now() + call.timeoutMs
-    const timer = setTimeout(() => over.abort(new OverError('timeout')), call.timeoutMs)
+    const begin = performance.now()
+    let withinMs = call.timeoutMs
+    const endAt = (end: number) => setTimeout(() => over.abort(new OverError('timeout')), end - performance.now())
+    let timer = endAt(begin + withinMs)
     const cancel = () => over.abort(new OverError('canceled'))
     if (signal?.aborted) cancel()
     signal?.addEventListener('abort', cancel, { once: true })
@@ -146,17 +154,29 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       const { question, person, limit } = questionOf(operation, { input: call.input, forPerson: await untilOver(inWordsOfDatabase(call), over.signal) })
       const found = await untilOver(poolOf(call.areaId, call.connection), over.signal)
       secrets = found.secrets
+      const { most_rows: mostRows } = found.settings
+      if (mostRows !== undefined && limit > mostRows) throw new SqlFailure('refused', 'too_many_rows', `This read asks for up to ${limit.toLocaleString('en-US')} rows, and the connection allows ${mostRows.toLocaleString('en-US')} for one question. It was not asked. Write a smaller "limit" into the read, or let an administrator raise "most_rows".`)
+      const { inCloud } = systemOf(found.settings)
+      if (inCloud) {
+        withinMs += call.wakeMs ?? 0
+        clearTimeout(timer)
+        timer = endAt(begin + withinMs)
+      }
+      const end = begin + withinMs
+      const readMs = inCloud?.readMs(found.settings) ?? MAX_READ_MS
+      const label = { area: call.areaId, agent: call.from?.agentId ?? null, run: call.from?.runId ?? null }
       for (let attempt = 1; ; attempt++) {
         const at = now()
         try {
           const answer = await found.pool.use(over.signal, (session) => {
             hasLeft = true
-            return session.read({ question, person, limit, timeoutMs: Math.max(1, Math.min(MAX_READ_MS, Math.floor(end - performance.now()))) }, over.signal)
+            const leftMs = Math.max(1, Math.floor(end - performance.now()))
+            return session.read({ question, person, limit, timeoutMs: Math.min(readMs, leftMs), withinMs: leftMs, label }, over.signal)
             // as in "Deadline": who comes to its turn late has no time left for the answer
-          }, Math.max(0, end - performance.now() - call.timeoutMs / 2))
+          }, Math.max(0, end - performance.now() - withinMs / 2))
           if (sizeOf(answer.rows) >= LARGE_BYTES) roomForLarge()
           const { output, notes } = shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
-          return { kind: 'done', output, at: at.toISOString(), version: null, more: answer.more, notes: [...notesAbout(operation, answer), ...notes] }
+          return { kind: 'done', output, at: at.toISOString(), version: null, more: answer.more, notes: [...notesAbout(operation, answer), ...notes], ...(answer.used && { used: answer.used }) }
         } catch (error) {
           if (!(error instanceof SqlFailure && error.mayPass) || attempt === TRIES) throw error
           await pause(WAIT_MS * attempt ** 2, over.signal)
@@ -166,7 +186,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       if (error instanceof SqlFailure) return { kind: error.kind, code: error.code, message: withoutSecrets(error.message, secrets) }
       if (!(error instanceof OverError)) throw error
       if (error.code === 'canceled') return { kind: 'not_known', code: 'canceled', message: 'The read was canceled.' }
-      const message = `The database did not answer within ${call.timeoutMs >= 1000 ? `${Math.round(call.timeoutMs / 1000)} seconds` : `${call.timeoutMs} milliseconds`}.`
+      const message = `The database did not answer within ${withinMs >= 1000 ? `${Math.round(withinMs / 1000)} seconds` : `${withinMs} milliseconds`}.`
       return hasLeft ? { kind: 'not_known', code: 'timeout', message } : { kind: 'not_sent', code: 'timeout', message }
     } finally {
       clearTimeout(timer)
@@ -177,7 +197,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
   async function test(areaId: string, name: string): Promise<ConnectionTest> {
     try {
       const { settings, secret, secrets } = await settingsOf(areaId, name)
-      const { steps, ...rest } = await testConnection(settings, secret)
+      const { steps, ...rest } = await testConnection(settings, secret, aroundOf(areaId))
       return { ...rest, steps: steps.map((step) => ({ ...step, message: withoutSecrets(step.message, secrets) })) }
     } catch (error) {
       if (error instanceof SqlFailure) return { ok: false, version: null, warnings: [], steps: [], code: error.code, message: error.message }
@@ -196,7 +216,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       const signal = AbortSignal.timeout(10_000)
       try {
         const { settings, secret } = await settingsOf(areaId, name)
-        const session = await systemOf(settings).open(settings, secret, signal)
+        const session = await systemOf(settings).open(settings, secret, signal, aroundOf(areaId))
         try {
           const found = await session.inspect(signal)
           const report = { ...found, refusal: refusalOf(settings, found) }
@@ -237,7 +257,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     async catalogue(areaId, name, signal) {
       const { pool, settings, secrets } = await poolOf(areaId, name)
       const system = systemOf(settings)
-      const connection = askOver(pool, { connections: settings.at_once ?? DEFAULT_AT_ONCE, timeoutMs: QUESTION_MS, waitMs: WAY_MS, title: system.title, secrets, ...(signal && { signal }) })
+      const connection = askOver(pool, { connections: settings.at_once ?? DEFAULT_AT_ONCE, timeoutMs: QUESTION_MS, waitMs: system.inCloud ? WAKE_WITHIN_MS : WAY_MS, title: system.title, secrets, ...(signal && { signal }) })
       return { system: settings.system, title: system.title, zone: settings.time_zone ?? null, reader: system.reader(connection, name), rows: system.rows(connection) }
     },
     close() {
@@ -248,8 +268,8 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
 }
 
 /** A connection whose account is no danger: for one that may do everything, no rule of the database holds. */
-async function openChecked(settings: SqlSettings, secret: DatabaseSecret, signal: AbortSignal): Promise<Session> {
-  const session = await systemOf(settings).open(settings, secret, signal)
+async function openChecked(settings: SqlSettings, secret: DatabaseSecret, signal: AbortSignal, around: Around): Promise<Session> {
+  const session = await systemOf(settings).open(settings, secret, signal, around)
   try {
     const refusal = refusalOf(settings, await session.inspect(signal))
     if (refusal !== null) throw new SqlFailure('refused', 'too_many_rights', refusal)

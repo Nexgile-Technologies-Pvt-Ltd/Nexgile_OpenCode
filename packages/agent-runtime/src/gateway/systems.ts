@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskedBack, type ContentAbout, type ContentAnswer, type FoundDocument, type FoundWrite, type Json, type JsonObject, NotNow, type RunScope, TOO_MANY_CALLS, type ToolCall, type ToolConnector, type ToolOutcome } from '../contracts/index.ts'
+import { type AnsweredBack, type ApprovedVersion, type AskedBack, type ContentAbout, type ContentAnswer, type FoundDocument, type FoundWrite, type Json, type JsonObject, NotNow, type ReadUse, type RunScope, TOO_MANY_CALLS, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { NoRoom } from '../engine/large.ts'
 import { type Evidence, untilItAnswers } from '../ledger/index.ts'
 import { SETTINGS_AWAY } from '../connectors/failure.ts'
@@ -29,12 +29,14 @@ export const writeWithinMs = (tool: PreparedAction): number => whole(tool, WRITE
 const GRACE_MS = 5_000
 
 /** `shown` is what an agent, the record and an observation get: with signs in place of hidden values. Null: a check refuses to show anything. */
-export type Seen = { kind: 'done'; output: Json; shown: { value: Json } | null; version: string | null; notes: string[]; at: string; documents: FoundDocument[] } | Exclude<ToolOutcome, { kind: 'done' }>
+export type Seen = { kind: 'done'; output: Json; shown: { value: Json } | null; version: string | null; notes: string[]; at: string; documents: FoundDocument[]; used?: ReadUse } | Exclude<ToolOutcome, { kind: 'done' }>
 
 /** For whom something is asked, and who gets to know what the checks of the content found. When that cannot be noted, `note` rejects. */
 export interface Asking {
   scope: RunScope
   requestKey: string
+  /** The agent that asks, or null for a step of the workflow. */
+  agentId?: string | null
   /** What is not in here is not called. */
   accounts: Accounts
   /** For the try of a draft: a connection that is not for tests is not called. */
@@ -94,9 +96,9 @@ export class Systems {
     if (onlyPages && !outcome.documents) return { kind: 'refused', code: 'no_documents', message: `The connection "${tool.connection.name}" cannot say which documents it gives, so nothing of it can be used for a decision.` }
     const fits = fitData(tool.output, outcome.output)
     if (!fits.ok) return { kind: 'not_known', code: 'wrong_shape', message: `The answer of the system has another shape than the read "${tool.id}" says: ${whereOf(fits.problems)}` }
-    const { version, at, notes, more } = outcome
+    const { version, at, notes, more, used } = outcome
     const [shown, documents] = [await this.shown(asking, fits.value), await this.documents(asking, outcome.documents ?? [])]
-    return { kind: 'done', output: fits.value, shown: documents && shown, version, at, notes: wordsFrom(more ? ['There is more than this: a limit cut it.', ...notes] : notes), documents: documents ?? [] }
+    return { kind: 'done', output: fits.value, shown: documents && shown, version, at, notes: wordsFrom(more ? ['There is more than this: a limit cut it.', ...notes] : notes), documents: documents ?? [], ...(used && { used }) }
   }
 
   /**
@@ -277,7 +279,7 @@ export class Systems {
   }
 
   /** The connector and the call as it gets it, or why nothing can be sent. */
-  private async wayTo({ scope: { areaId, caseId, runId }, requestKey, accounts, onlyForTests, passOn, back }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>, hasInput = true): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
+  private async wayTo({ scope: { areaId, caseId, runId }, requestKey, agentId, accounts, onlyForTests, passOn, back }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>, hasInput = true): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
     const { name, kind } = tool.connection
     const own = tool.kind === 'read' ? (tool.own ?? (onlyForTests ? tool.inTries : null)) : null
     const account = accounts.get(name)
@@ -294,14 +296,14 @@ export class Systems {
     if (closed !== null) return { kind: 'not_sent', code: 'no_access', message: closed }
     const sent = hasInput ? sentData(tool.input, given.input) : { ok: true as const, value: given.input as Json }
     if (!sent.ok) return { kind: 'not_sent', code: 'bad_input', message: `The connection "${name}" cannot take this input: ${whereOf(sent.problems)}` }
-    return { connector, call: { ...given, areaId, connection: account, operation: tool.operation, from: { runId, requestKey }, ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), outputSchema: tool.output as JsonObject | null, input: sent.value as JsonObject } }
+    return { connector, call: { ...given, areaId, connection: account, operation: tool.operation, from: { runId, requestKey, ...(agentId && { agentId }) }, ...(kind === 'sql' && { wakeMs: WAKE_WITHIN_MS }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), outputSchema: tool.output as JsonObject | null, input: sent.value as JsonObject } }
   }
 
   /** No connector holds a run up, and none brings it down. */
-  private async inTime<T>({ signal }: Asking, tool: PreparedRead | PreparedAction, { timeoutMs }: Pick<ToolCall, 'timeoutMs'>, work: () => Promise<T>, changesSomething = false): Promise<T | Extract<ToolOutcome, { kind: 'not_known' }>> {
+  private async inTime<T>({ signal }: Asking, tool: PreparedRead | PreparedAction, { timeoutMs, wakeMs = 0 }: Pick<ToolCall, 'timeoutMs' | 'wakeMs'>, work: () => Promise<T>, changesSomething = false): Promise<T | Extract<ToolOutcome, { kind: 'not_known' }>> {
     let timer: ReturnType<typeof setTimeout> | undefined
     const silence = new Promise<Extract<ToolOutcome, { kind: 'not_known' }>>((resolve) => {
-      timer = setTimeout(() => resolve({ kind: 'not_known', code: 'timeout', message: 'The connector did not come back in time.' }), timeoutMs + GRACE_MS)
+      timer = setTimeout(() => resolve({ kind: 'not_known', code: 'timeout', message: 'The connector did not come back in time.' }), timeoutMs + wakeMs + GRACE_MS)
     })
     try {
       return await Promise.race([work(), silence])

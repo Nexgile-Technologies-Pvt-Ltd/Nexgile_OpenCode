@@ -1,12 +1,12 @@
 # Databases of a company
 
-An agent reads the databases of a company where they are, live, and changes nothing in them: PostgreSQL, SQL Server, Oracle, MySQL and MariaDB. This page says how an administrator prepares a database, what a package writes for a read, and what an agent gets. The code is in `packages/agent-runtime/src/connectors/sql`.
+An agent reads the databases of a company where they are, live, and changes nothing in them: PostgreSQL, SQL Server, Oracle, MySQL and MariaDB, and the warehouse Snowflake. This page says how an administrator prepares a database, what a package writes for a read, and what an agent gets. The code is in `packages/agent-runtime/src/connectors/sql`.
 
 The rules that make this safe do not depend on a model:
 
 - A read stands in the package: a table with its columns and conditions, or a query that a person wrote. A model chooses only values, and each value goes to the database beside the text of the query, never in it.
-- Each read is a transaction that is taken back at its end. On PostgreSQL it is read-only, so the database itself refuses to write. SQL Server has no such transaction, and on Oracle, MySQL and MariaDB a statement such as `create table` ends it. There an account that can change anything is refused too, and so is a query with a word such as `delete` or `call`.
-- The database ends a read after 5 seconds. A read of an agent gives at most as many rows as the package says, and at most 4 MB.
+- Each read is a transaction that is taken back at its end. On PostgreSQL it is read-only, so the database itself refuses to write. SQL Server and a warehouse have no such transaction, and on Oracle, MySQL and MariaDB a statement such as `create table` ends it. There an account that can change anything is refused too, and so is a query with a word such as `delete` or `call`.
+- The database ends a read after 5 seconds, a warehouse after the time that [its connection says](#warehouses). A read of an agent gives at most as many rows as the package says, and at most 4 MB.
 - An account for which no rule of the database holds, such as a superuser, is refused.
 
 | Database | Versions | How the account signs in | Rules about rows for a person |
@@ -15,8 +15,9 @@ The rules that make this safe do not depend on a model:
 | SQL Server, Azure SQL | 2016 or later | Password | Yes |
 | [Oracle](#prepare-an-oracle-database) | 19c or later | Password, with a wallet where the server asks for one | Yes |
 | [MySQL, MariaDB](#prepare-a-mysql-or-mariadb-database) | MySQL 8.0 or later, MariaDB 10.6 or later | Password, or a certificate of its own | No |
+| [Snowflake](#prepare-snowflake) | Snowflake keeps one version for all | A pair of keys, or OAuth | No |
 
-The Runtime speaks to each of them by itself: no program of the maker is installed beside it. Oracle, MySQL and MariaDB are new, and an area has them when its settings say [`features: [connections]`](runtime.md#new-parts-of-an-area). They were tried with servers of these versions in containers; Oracle only with 23ai, because there is no free image of 19c.
+The Runtime speaks to each of them by itself: no program of the maker is installed beside it. All but PostgreSQL and SQL Server are new, and an area has them when its settings say [`features: [connections]`](runtime.md#new-parts-of-an-area). They were tried with servers of these versions in containers; Oracle only with 23ai, because there is no free image of 19c. **Snowflake was tried with a made-up service** that follows its documents and refuses what they say it refuses, and not yet with an account of its own.
 
 ## Prepare a PostgreSQL database
 
@@ -113,6 +114,60 @@ The settings are those of PostgreSQL with `system: mysql` or `system: mariadb`, 
 - A `timestamp` is a moment and is given in UTC; a `datetime` has no zone and gets the one of the connection. The day `0000-00-00` is left out with a note.
 - A list is JSON in a query: `where order_no in (select no from json_table(:orderNos, '$[*]' columns (no varchar(100) path '$')) as l)`.
 - In a query `"…"` is a text, and a name with special signs stands in backticks.
+
+## Warehouses
+
+In a warehouse each question costs money. So a connection to one has limits that a package cannot lift, and that hold for each question of an agent, a check of the map and a draft:
+
+```yaml
+most_seconds: 20               # the warehouse ends a question after this time; at most 60
+most_megabytes: 500            # what a question may read, where the warehouse says it before
+most_rows: 1000                # what a read may ask for; this one is there for every database
+```
+
+- **A question that would read more is not run.** The warehouse says how much it would read before it runs it, and the read is refused with `too_expensive` and both numbers: "Snowflake says that this question would read 5,000 MB, and the connection allows 500 MB for one question. It was not asked. Ask for fewer days or fewer columns, …" For a question of which the warehouse cannot say it, the time is the limit.
+- A question that nobody waits for any more, because a run was stopped, the time was over, or enough rows had come, is ended over there, and not only here.
+- **A warehouse that sleeps wakes up first**, for at most a minute. This time does not count as the time of the question. When it needs longer, the call says so and is tried again, as after "too many calls".
+- When the service is busy (429, 503), the Runtime waits as long as it is told to, or a little longer each time. When an answer is lost on the way, it looks for the question that it sent, and does not send a second one.
+- **Each question carries where it comes from**: the area, the agent and the number of the run, and no person and nothing of the case. So a bill, or a list of what was asked, can be taken apart by agent.
+- The record of a run holds for each read what the warehouse said before, what was read, and the time. The Console shows it at the step: "Said before 1.3 MB · Read 900 B · Time 1.4 s".
+- There are no rules about rows for a person that a connection could use, so `person: row_rules` is refused. Name the column with the person, or write `:for_person` into the query.
+- An account that may change anything is refused with the right that is too much. The look at its rights is kept for 10 minutes, and the columns of a table for 5 minutes.
+- Columns with groups and lists (such as `VARIANT`, `OBJECT` and `ARRAY`) come as JSON.
+
+## Prepare Snowflake
+
+Give the agents a role, an account and a small warehouse of their own. Only then their questions wait for nobody, and what they cost stands alone on the bill:
+
+```sql
+create role NEXGILE_READER;
+create warehouse NEXGILE_AGENTS warehouse_size = xsmall auto_suspend = 60 initially_suspended = true statement_timeout_in_seconds = 60;
+grant usage on warehouse NEXGILE_AGENTS to role NEXGILE_READER;
+grant usage on database SHOP to role NEXGILE_READER;
+grant usage on schema SHOP.SALES to role NEXGILE_READER;
+grant select on SHOP.SALES.ORDERS to role NEXGILE_READER;
+create user NEXGILE_READER type = service default_role = NEXGILE_READER default_secondary_roles = () rsa_public_key = '…';
+grant role NEXGILE_READER to user NEXGILE_READER;
+```
+
+```yaml
+system: snowflake
+host: acme-eu1.snowflakecomputing.com
+warehouse: NEXGILE_AGENTS
+database: SHOP
+schema: SALES                  # without it, a table is looked for in PUBLIC
+role: NEXGILE_READER           # without it, the usual role of the account
+user: NEXGILE_READER
+```
+
+- The secret is the private key, as PEM: `openssl genrsa 2048 | openssl pkcs8 -topk8 -out key.p8` makes one that is locked with a password, and `openssl rsa -in key.p8 -pubout` gives the public one for the account. With a password the secret of the connection is JSON: `{"private_key": "…", "private_key_password": "…"}`. A password alone is not taken, because Snowflake takes none from a program any more.
+- With `sign_in: oauth` the Runtime gets a token from the sign-in service of the company, with `token_url`, `client_id` and, if it needs one, `scope`, in place of `user`. The secret is the one of this program. Snowflake has to know the service (`create security integration … type = external_oauth`).
+- When the address does not begin with the name of the account, as with a private line, write it as `account: ACME-EU1`.
+- **Names are in capitals.** Snowflake keeps a name in capitals when nobody wrote it in quotes, so a read says `columns: { orderNo: ORDER_NO }`. A table is also found when the read writes it in small letters. A table in another database has three parts: `table: CRM.PUBLIC.CONTACTS`.
+- With `default_secondary_roles = ('ALL')`, which is the usual setting of a new account, the rights of all its roles hold. Then all of them are looked at.
+- A list is JSON in a query: `where ORDER_NO in (select value::varchar from table(flatten(parse_json(:orderNos))))`.
+- What a question did read comes from the list of its questions, which can be some seconds late; then the record says "unknown".
+- A query with a function that begins with `system$`, or with `->>`, is refused, because the first can change something and the second runs a second statement.
 
 ## Reads in the name of a person
 

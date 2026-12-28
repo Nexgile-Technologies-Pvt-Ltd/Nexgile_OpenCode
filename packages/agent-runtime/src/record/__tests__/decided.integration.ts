@@ -387,7 +387,7 @@ describe('what the events of an approval say', () => {
   const askedFor = (v: 2 | 3, peopleNeeded = 2, approvalId = id) => ({ type: 'approval.asked', v, approvalId, requestKey: 'pay', title: 'It', digest: 'c'.repeat(64), role: 'finance-lead', deadline: '2027-01-04T09:00:00.000Z', askedBy: 'x', ...(v === 3 && { peopleNeeded }) }) as Extract<RunEvent, { type: Of }>
   const said = (person: string, answer: 'yes' | 'no' = 'yes', approvalId = id) => ({ type: 'approval.said', v: 1, approvalId, requestKey: 'pay', person, answer, role: 'finance-lead', moreNeeded: 0, reason: null, saw: '' }) as Extract<RunEvent, { type: Of }>
   const decided = (v: 1 | 2, people: string[], result: 'given' | 'refused' = 'given', approvalId = id) => ({ type: 'approval.decided', v, approvalId, requestKey: 'pay', result, people, reason: null, askedBy: 'x', decisions: [], saw: '' }) as Extract<RunEvent, { type: Of }>
-  const done: RunEvent = { type: 'action.done', v: 3, requestKey: 'pay', receipt: 'R-1', output: null, allowedBy: ['small-refund', id], saw: null, notes: [], documents: [] }
+  const done: RunEvent = { type: 'action.done', v: 4, requestKey: 'pay', receipt: 'R-1', output: null, allowedBy: ['small-refund', id], saw: null, notes: [], documents: [], used: null }
 
   const NO_YES = 'a person gave it'
   const cases: Array<[what: string, events: RunEvent[], missing: string | null]> = [

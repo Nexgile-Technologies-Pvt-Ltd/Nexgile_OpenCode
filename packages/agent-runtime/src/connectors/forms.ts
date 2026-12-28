@@ -18,6 +18,8 @@ export interface WayToSignIn {
   isOne: boolean
   /** The settings need not name it. */
   isUsual: boolean
+  /** The fields stand beside `sign_in` in the settings, and not in it: `sign_in: key_pair, user: AGENTS`. */
+  isBeside?: true
   fields: FormField[]
 }
 
@@ -71,7 +73,7 @@ const databases = (): ConnectionForm[] =>
     system: { id, title, port },
     fields: fields.filter(({ name }) => name !== 'user'),
     account: fields.filter(({ name }) => name === 'user'),
-    signIn: signIn.map(({ way }, at) => ({ way, isOne: false, isUsual: at === 0, fields: [] })),
+    signIn: signIn.map(({ way, fields: own }, at) => ({ way, isOne: false, isUsual: at === 0, ...(own.length > 0 && { isBeside: true as const }), fields: own })),
   }))
 
 const worker = (): ConnectionForm => ({ kind: 'worker', system: null, fields: formFields(describe(WorkerSettingsSchema)), account: [], signIn: [] })

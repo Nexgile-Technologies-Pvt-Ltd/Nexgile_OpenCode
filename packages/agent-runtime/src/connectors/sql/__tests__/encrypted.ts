@@ -7,10 +7,15 @@ import { join } from 'node:path'
 import { createServer as createTlsServer } from 'node:tls'
 import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
 import { makeCertificates, type TestDatabase } from '../../../testing/databases.ts'
+import type { SystemName } from '../settings.ts'
 import type { SystemShop } from './systems-world.ts'
 
-/** Another address of the same server. The Oracle for tests has no TLS, so there the door is what decrypts. */
-async function openDoor(server: TestDatabase, host: string, folder: string | null, asksForOne = false): Promise<{ port: number; close(): Promise<void> }> {
+type Place = Pick<TestDatabase, 'host' | 'port' | 'certificates'>
+/** How an account shows its certificate. A warehouse knows no such way. */
+const WAYS: Partial<Record<SystemName, 'wallet' | 'certificate'>> = { oracle: 'wallet', mysql: 'certificate', mariadb: 'certificate' }
+
+/** Another address of the same server. The Oracle for tests and the made-up warehouses have no TLS, so there the door is what decrypts. */
+async function openDoor(server: Place, host: string, folder: string | null, asksForOne = false): Promise<{ port: number; close(): Promise<void> }> {
   const sockets = new Set<Socket>()
   const pass = (near: Socket) => {
     const far = connect({ host: server.host, port: server.port, noDelay: true })
@@ -34,11 +39,12 @@ async function openDoor(server: TestDatabase, host: string, folder: string | nul
   }
 }
 
-export function encryptionTests(theServer: () => TestDatabase, theShop: () => SystemShop, attempt: (settings: JsonObject, password?: string) => Promise<ToolOutcome>): void {
+export function encryptionTests(system: SystemName, theServer: () => Place, theShop: () => SystemShop, attempt: (settings: JsonObject, password?: string) => Promise<ToolOutcome>): void {
   let [folder, other] = ['', '']
   let doors: Record<'right' | 'elsewhere' | 'asking', { port: number; close(): Promise<void> }>
   const file = (name: string, from = folder) => readFileSync(join(from, name), 'utf8')
-  const isOracle = () => theShop().system === 'oracle'
+  const way = WAYS[system]
+  const encryptsItself = way === 'certificate'
   const codeOf = async (settings: JsonObject, password?: string) => {
     const outcome = await attempt(settings, password)
     const said = JSON.stringify(outcome)
@@ -48,9 +54,9 @@ export function encryptionTests(theServer: () => TestDatabase, theShop: () => Sy
   const right = () => ({ host: 'localhost', port: doors.right.port, tls: 'verify', ca: file('ca.pem') })
   beforeAll(async () => {
     const server = theServer()
-    if (server.certificates === null && !isOracle()) throw new Error('The address of the server for tests needs "?ca=" with the certificate of its authority.')
+    if (server.certificates === null && encryptsItself) throw new Error('The address of the server for tests needs "?ca=" with the certificate of its authority.')
     ;[folder, other] = await Promise.all([server.certificates ?? makeCertificates(), makeCertificates()])
-    const own = isOracle() ? folder : null
+    const own = encryptsItself ? null : folder
     const [near, elsewhere, asking] = await Promise.all([openDoor(server, '127.0.0.1', own), openDoor(server, '127.0.0.2', own), openDoor(server, '127.0.0.1', own, true)])
     doors = { right: near, elsewhere, asking }
   }, 30_000)
@@ -78,29 +84,30 @@ export function encryptionTests(theServer: () => TestDatabase, theShop: () => Sy
 
   test('nothing is sent in the open to a server that does not encrypt', async () => {
     const heard: Buffer[] = []
-    const { greeting, shop } = { greeting: isOracle() ? null : theShop().system, shop: theShop() }
+    const shop = theShop()
     // MySQL greets first, and says there whether it can encrypt. This one is a server that cannot
     const plain = createServer((socket) => {
       socket.on('error', () => {})
-      socket.on('data', (data) => { heard.push(Buffer.from(data as Uint8Array)); if (isOracle()) socket.end() })
-      if (greeting) socket.write(greetingWithoutTls())
+      socket.on('data', (data) => { heard.push(Buffer.from(data as Uint8Array)); if (!encryptsItself) socket.end() })
+      if (encryptsItself) socket.write(greetingWithoutTls())
     })
     await new Promise<void>((resolve) => plain.listen(0, '127.0.0.1', resolve))
     try {
-      expect(await codeOf({ ...right(), port: (plain.address() as { port: number }).port })).toMatch(/^not_sent (not_encrypted|not_reachable)$/)
+      expect(await codeOf({ ...right(), port: (plain.address() as { port: number }).port })).toMatch(/^not_sent (not_encrypted|not_reachable|connection_lost)$/)
       expect(Buffer.concat(heard).includes(shop.reader)).toBe(false)
     } finally {
       plain.close()
     }
   }, 20_000)
 
+  if (way === undefined) return
+
   test('an account shows its certificate, with or without a password beside it, and the key can have a password of its own', async () => {
     const shop = theShop()
-    const { user } = await shop.login('shows')
-    const account = isOracle() ? user : `'${user}'@'%'`
-    if (!isOracle()) await shop.run(`alter user ${account} require x509`)
+    const { user, who: account } = await shop.login('shows')
+    if (encryptsItself) await shop.run(`alter user ${account} require x509`)
     await shop.grant('shop.orders', 'select', account)
-    const [way, pem] = [isOracle() ? 'wallet' : 'certificate', `${file('client.pem')}\n${file('client.key')}`]
+    const pem = `${file('client.pem')}\n${file('client.key')}`
     const settings = { ...right(), user, port: doors.asking.port }
     const locked = `Key${randomBytes(6).toString('hex')}`
     const made = Bun.spawnSync(['openssl', 'pkcs8', '-topk8', '-v2', 'aes-256-cbc', '-in', join(folder, 'client.key'), '-passout', 'env:LOCKED'], { env: { ...process.env, LOCKED: locked } })
@@ -114,8 +121,8 @@ export function encryptionTests(theServer: () => TestDatabase, theShop: () => Sy
     expect(await signIn({ [way]: lockedPem, [`${way}_password`]: 'another' })).toBe('not_sent bad_connection')
     expect(await signIn({ [way]: lockedPem })).toBe('not_sent bad_connection')
     expect(await signIn({ [way]: `${file('client.pem')}\n${file('client.key', other)}` })).toBe('not_sent bad_connection')
-    expect(await signIn({ [way]: pem, password: 'another-secret' })).toBe('refused no_login')
-    if (!isOracle()) {
+    expect(await signIn({ [way]: pem, password: shop.wrongSecret })).toBe('refused no_login')
+    if (encryptsItself) {
       await shop.run(`alter user ${account} identified by ''`)
       expect(await codeOf({ ...settings, sign_in: way }, JSON.stringify({ [way]: pem }))).toBe('done')
     }
@@ -124,7 +131,6 @@ export function encryptionTests(theServer: () => TestDatabase, theShop: () => Sy
   }, 30_000)
 
   test('a secret without its parts is told by the names of the parts, before anything is sent', async () => {
-    const way = isOracle() ? 'wallet' : 'certificate'
     for (const secret of ['only-a-password', '{}', JSON.stringify({ [way]: 'no certificate' }), JSON.stringify({ [way]: file('client.pem') }), '[1]']) {
       const outcome = await attempt({ ...right(), sign_in: way }, secret)
       expect(outcome).toMatchObject({ kind: 'not_sent', code: 'bad_connection', message: expect.stringContaining(`"${way}"`) })

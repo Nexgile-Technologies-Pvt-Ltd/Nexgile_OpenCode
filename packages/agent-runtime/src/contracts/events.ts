@@ -5,6 +5,7 @@ import type { LeftOut, SourceDocument } from './documents.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelName, ModelUsage } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
+import type { ReadUse } from './tools.ts'
 
 /**
  * What can happen in a run. The run record (RTM-8) keeps these events, the Console shows them, and the tests of a package read them.
@@ -384,7 +385,7 @@ interface ActionAsked {
   undoes: string | null
 }
 
-type ActionDone = ActionDone1 | ActionDone2 | ActionDone3
+type ActionDone = ActionDone1 | ActionDone2 | ActionDone3 | ActionDone4
 
 interface ActionDone1 {
   type: 'action.done'
@@ -408,6 +409,12 @@ interface ActionDone3 extends Omit<ActionDone2, 'v'> {
   v: 3
   /** Those that a read has found, also what could not be used. Their text is in `output`. */
   documents: Omit<SourceDocument, 'parts'>[]
+}
+
+interface ActionDone4 extends Omit<ActionDone3, 'v'> {
+  v: 4
+  /** What a read took over at a system where each question costs money. Null everywhere else. */
+  used: ReadUse | null
 }
 
 interface ActionRefused1 {
@@ -743,7 +750,7 @@ export const RUN_EVENTS = {
   'code.ended': [1],
   'model.called': [1, 2],
   'action.asked': [1],
-  'action.done': [1, 2, 3],
+  'action.done': [1, 2, 3, 4],
   'action.refused': [1, 2],
   'action.failed': [1, 2],
   'action.unknown': [1, 2],

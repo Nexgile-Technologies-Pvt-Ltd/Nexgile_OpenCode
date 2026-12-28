@@ -86,7 +86,7 @@ const placesIn = (fields: readonly FormField[], place = ''): string[] => fields.
 const placesOfForm = ({ fields, account, signIn }: ConnectionForm): string[] => [
   ...placesIn([...fields, ...account]),
   ...(signIn.length > 0 ? ['sign_in'] : []),
-  ...signIn.flatMap(({ way, isOne, fields: own }) => [`sign_in.${way}`, ...(isOne ? [] : placesIn(own, `sign_in.${way}.`))]),
+  ...signIn.flatMap(({ way, isOne, isBeside, fields: own }) => [`sign_in.${way}`, ...(isOne ? [] : placesIn(own, isBeside ? '' : `sign_in.${way}.`))]),
 ]
 
 describe('a page can set up every kind completely', () => {
@@ -110,7 +110,7 @@ describe('a page can set up every kind completely', () => {
       const own = placesOfForm(form)
       // where there is only one way, nothing names it
       if (one.properties!.sign_in === undefined) expect(form.signIn).toEqual([{ way: 'password', isOne: false, isUsual: true, fields: [] }])
-      expect([...own.filter((place) => one.properties!.sign_in !== undefined || !place.startsWith('sign_in')), 'system'].sort()).toEqual([...new Set(placesOf(one))].sort())
+      expect([...new Set(own)].filter((place) => one.properties!.sign_in !== undefined || !place.startsWith('sign_in')).concat('system').sort()).toEqual([...new Set(placesOf(one))].sort())
     }
   })
   test('there is a form for each kind that the settings file knows', () => {
@@ -122,7 +122,7 @@ describe('a form that is filled in is right', () => {
   const some = (form: ConnectionForm, values: Record<string, unknown>, way: ConnectionForm['signIn'][number], isWhole: boolean) => {
     const of = (fields: readonly FormField[]) => Object.fromEntries(fields.filter(({ isRequired }) => isWhole || isRequired).map((one) => [one.name, values[one.name] ?? valueOf(one)]))
     const given = way.isOne ? (way.fields[0]!.choices?.[0] ?? valueOf(way.fields[0]!)) : of(way.fields)
-    return { ...of(form.fields), ...of(form.account), ...(!way.isUsual && { sign_in: way.fields.length === 0 ? way.way : { [way.way]: given } }) }
+    return { ...of(form.fields), ...of(form.account), ...(!way.isUsual && { sign_in: way.isBeside || way.fields.length === 0 ? way.way : { [way.way]: given } }), ...(way.isBeside && of(way.fields)) }
   }
   test('ServiceNow, SharePoint and MCP servers', () => {
     const KINDS = [
@@ -142,14 +142,16 @@ describe('a form that is filled in is right', () => {
       }
     }
   })
+  /** Of the secret of a way, where it is not called like the way. */
+  const FIRST_PART: Record<string, string> = { oauth: 'client_secret', key_pair: 'private_key' }
   test('databases: the certificate is a way of its own, and the usual way is not written', () => {
     const values = { host: 'db.acme.test', port: 5000, database: 'orders', user: 'reads', tls: 'verify', time_zone: 'Europe/Berlin', person_setting: 'app.person' }
     for (const form of formsOf('sql')) {
       for (const way of form.signIn) {
         const settings: Record<string, unknown> = { system: form.system!.id, ...some(form, values, way, true) }
         expect([form.system!.id, way.way, settingsProblem(settings)]).toEqual([form.system!.id, way.way, null])
-        expect(settings.sign_in).toBe(way.way === 'password' ? undefined : way.way)
-        expect(partsOfKind('sql', settings)[0]!.name).toBe(way.way)
+        expect(settings.sign_in).toBe(way.isUsual ? undefined : way.way)
+        expect(partsOfKind('sql', settings)[0]!.name).toBe(FIRST_PART[way.way] ?? way.way)
       }
     }
   })
