@@ -5,6 +5,7 @@
  */
 import { createKnowledgeConnector } from '@nexgile/agent-runtime/connectors/knowledge'
 import type { Clock, ModelClient, Stops, ToolConnector } from '@nexgile/agent-runtime/contracts'
+import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
 import type { Files } from '@nexgile/agent-runtime/files'
 import { BaseKeeper, BaseSearching, Drafts, KnowledgeBases, usersIn } from '@nexgile/agent-runtime/knowledge-bases'
 import { DRAFT_ROLE } from '@nexgile/agent-runtime/models'
@@ -22,7 +23,7 @@ interface Base {
   settings: Settings
   areaSettings: AreaSettingsNow
   store: Store
-  files: Files
+  files: Files & { office: OpensOldFiles | null }
   search: Pick<SearchInProgram, 'search' | 'ring' | 'models' | 'forModel'>
   /** Writes the drafts with which a base is searched. */
   models: ModelClient
@@ -58,7 +59,7 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
   })
   const modelOf = (area: string): string | null => search.models.of(area)?.model.name ?? null
   const connector = createKnowledgeConnector({ store, clock, search: search.search, drafts, addressOf: (place) => `${origin}${path}${documentPath(place)}` })
-  const keeper = new BaseKeeper({ store, clock, files, log, areas: () => areas, isStopped: async (areaId) => (await stops.covering({ areaId })) !== null, onRead: () => search.ring(), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files') })
+  const keeper = new BaseKeeper({ store, clock, files, log, reader: createDocumentReader({ office: files.office }), areas: () => areas, isStopped: async (areaId) => (await stops.covering({ areaId })) !== null, onRead: () => search.ring(), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files') })
   const bases = new KnowledgeBases({ store, clock, files, usersOf: async (areaId) => usersIn(await releases.inUse(areaId)), ring: () => keeper.ring() })
   const searching = new BaseSearching({ store, clock, search: search.search, drafts, modelsOf: (area) => ({ meaning: modelOf(area), sorts: search.models.sorting(area) !== null, drafts: roleOf(area) !== null }), ring: () => keeper.ring(), wakeSorting: (area) => search.models.sorting(area)?.warm?.() })
   const over = new AbortController()

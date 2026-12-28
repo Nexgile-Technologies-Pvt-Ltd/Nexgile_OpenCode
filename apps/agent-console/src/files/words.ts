@@ -2,6 +2,7 @@
 import { type KindWord, wordOfType, wordsOfTypes } from '@nexgile/agent-spec/file-kinds'
 import { keyNamed, type Language, type TextKey, type Texts } from '../i18n/index.ts'
 import { sizeOf } from '../ui/FormField.tsx'
+import type { IconName } from '../ui/Icon.tsx'
 import { visible } from '../ui/outside.ts'
 import type { FileOfCase } from './recognised.ts'
 import type { FileLimits, FileProblem, SentFile } from './sending.ts'
@@ -52,6 +53,12 @@ export function problemOfFile(texts: Texts, { problem, size }: Pick<SentFile, 'p
 /** What the Runtime says about a file when the run should begin, by the code of the field. */
 const CODES: Readonly<Record<string, FileProblem>> = { file_unknown: 'gone', file_not_whole: 'lost', file_used: 'used', file_kind: 'kind', file_too_large: 'too_large' }
 export const problemOfCode = (code: string): FileProblem => (Object.hasOwn(CODES, code) ? CODES[code]! : 'other')
+
+/** The drawing beside its name. */
+export const iconOf = (type: string | null): IconName => {
+  const kind = type === null ? 'other' : wordOfType(type)
+  return kind === 'picture' ? 'picture' : kind === 'zip' ? 'archive' : 'file'
+}
 
 /** One file in it that is locked says nothing about the others. */
 export const isArchive = ({ type }: Pick<FileOfCase, 'type'>): boolean => wordOfType(type) === 'zip'

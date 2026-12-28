@@ -31,6 +31,15 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- end }}
 {{- end }}
 
+{{- /* The image of the Runtime with LibreOffice in it, for the service that opens files of old Office programs */ -}}
+{{- define "agents.officeImage" -}}
+{{- $image := .Values.office.image }}
+{{- $repository := required "office.image.repository is missing: the address of the image \"agent-office\", from the list of images of the release or in your own registry." $image.repository }}
+{{- if $image.digest }}{{ $repository }}@{{ $image.digest }}
+{{- else }}{{ $repository }}:{{ required "office.image.digest is missing: \"sha256:…\" from the list of images of the release. For a trial, office.image.tag is enough." $image.tag }}
+{{- end }}
+{{- end }}
+
 {{- define "agents.boxNamespace" -}}
 {{- $namespace := .Values.boxes.namespace.name | default (printf "%s-boxes" .Release.Namespace) }}
 {{- if eq $namespace .Release.Namespace }}

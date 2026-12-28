@@ -1,7 +1,10 @@
 /** From files to the parts of their text that fit a question. What is done with a text alone stands in the package format, because Studio does it too. */
 export { formOf, type Form } from './convert.ts'
 export { addHtml } from './html.ts'
-export { createDocumentReader, type DocumentReader } from './reader.ts'
+export { type OfficeState } from './office/order.ts'
+export { OfficeAway, RemoteOffice, type RemoteOfficeOptions } from './office/remote.ts'
+export { type OfficeServiceOptions, serveOffice } from './office/service.ts'
+export { createDocumentReader, type DocumentReader, type DocumentReaderOptions, officeProcess, type OpensOldFiles } from './reader.ts'
 export { type AnyFile, cannotRead, FORM_BY_TYPE, isInPart, type NamedFile, readAny } from './whole/any.ts'
 export { readerTypeOf, type WholeType } from './whole/kinds.ts'
 export { type InsideOf, nameOfPage, type Paper, paperOf } from './whole/papers.ts'

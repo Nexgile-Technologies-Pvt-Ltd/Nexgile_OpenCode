@@ -1,6 +1,5 @@
 /** The files of the case to which a run belongs: what came in, and beside it the one that is chosen, with the places that the agents used. `files/<file>/<page>` in the address. */
 import { useEffect, useMemo, useState } from 'react'
-import { wordOfType } from '@nexgile/agent-spec/file-kinds'
 import type { Answer } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
@@ -8,7 +7,7 @@ import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { PageViewer } from '../../files/PageViewer.tsx'
 import { Reading } from '../../files/Reading.tsx'
 import type { FileOfCase, Value } from '../../files/recognised.ts'
-import { aboutFileOfCase, isArchive, kindName, standingOf } from '../../files/words.ts'
+import { aboutFileOfCase, iconOf, isArchive, kindName, standingOf } from '../../files/words.ts'
 import { FileLink } from '../../inbox/pages/GivenFiles.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { sizeOf } from '../../ui/FormField.tsx'
@@ -97,7 +96,7 @@ function CameIn({ area, run, files, hidden, chosen }: { area: string; run: strin
                 aria-current={file.id === chosen ? 'true' : undefined}
                 className="flex min-h-11 items-start gap-2.5 px-1 py-2 text-label hover:bg-fill-hover aria-[current=true]:bg-accent-tint"
               >
-                <Icon name={wordOfType(file.type) === 'picture' ? 'picture' : 'file'} className="mt-0.5" />
+                <Icon name={iconOf(file.type)} className="mt-0.5" />
                 <span className="min-w-0 flex-1">
                   <bdi className="block font-semibold wrap-anywhere">{visible(file.name)}</bdi>
                   <span className="block break-words text-secondary">{aboutFileOfCase(texts, file)}</span>

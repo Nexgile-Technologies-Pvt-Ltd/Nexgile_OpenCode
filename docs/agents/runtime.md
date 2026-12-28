@@ -25,6 +25,7 @@ docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runt
 | `rules` | Says which version of [the rules of the whole organization](content-rules.md) holds, takes one from its signed file, and ends it |
 | `studio` | Connects this Runtime with Nexgile Studio, says how the connection is, and ends it ([connect-studio.md](connect-studio.md#pair-a-runtime)) |
 | `boxes` | `boxes serve` is the service that makes sealed boxes for code, a program of its own with [settings of its own](sealed-box.md#settings-of-the-service). `boxes state` says how it is, and `boxes try` runs a program in a box ([sealed-box.md](sealed-box.md#try-a-program)) |
+| `office` | `office serve` is the service that opens files of old Office programs, a program of its own with [settings of its own](files.md#files-of-old-office-programs). `office state` says how it is, and `office try` prints the text of a file as an agent gets it |
 | `draft-map` | Drafts the business map from a SQL database ([business-map.md](business-map.md#drafts-from-a-database)), from the OpenAPI file of a service ([drafts-from-openapi.md](drafts-from-openapi.md)), or from written procedures ([drafts-from-documents.md](drafts-from-documents.md)). It needs no settings and no running Runtime |
 | `try-read` | [Tests a connection](connections.md#the-test), such as one to a database ([databases.md](databases.md#try-a-connection-and-a-read)) or to a system of the catalogue ([ready-connections.md](ready-connections.md#try-it)), names the tools, texts and prompts of an MCP server ([mcp.md](mcp.md#find-a-tool-and-its-digest)), and tries a read of a package with it, also from an HTTP service ([http.md](http.md#try-a-connection-and-a-read)), from ServiceNow ([servicenow.md](servicenow.md#try-it)) or from SharePoint ([sharepoint.md](sharepoint.md#try-it)). It needs no settings and no running Runtime |
 | `check-map` | Holds the business map of a package in a folder against its databases, its systems and past cases ([map-checks.md](map-checks.md#reads-and-actions)): `nexgile-agents map check`, and with it the reads and the actions. It needs no settings and no running Runtime |
@@ -146,6 +147,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `studio.contentRules` | no | `true` or `false`: whether new versions of [the rules of the whole organization](content-rules.md) come in from Studio by themselves. Without it, an administrator of every area decides it on a page |
 | `studio.testDatabase` | with `tests` in `studio.orders` | A PostgreSQL server with the two logins as in `database`, for the [tests of a draft](connect-studio.md#the-tests-of-a-draft): `url` for the program, `ownerUrl` for a login that may make databases there. It is not the database of this Runtime |
 | `boxes` | no | The service that runs code in [sealed boxes](sealed-box.md#install-it): its `address` and the `key` (secret) that both have. `requireTls: false` lets the address begin with `http://`, only for a machine in the same closed network. Without it, code is refused everywhere |
+| `office` | no | The service that opens [files of old Office programs](files.md#files-of-old-office-programs) such as `.doc`: its `address` and the `key` (secret) that both have, and `requireTls` as for `boxes`. Without it, an agent hears that such a file cannot be opened here |
 | `releases.keys` | no | The public keys whose [releases](releases.md) may be installed. Without one, none can |
 | `checks.<id>` | no | A server of your company that is asked before a text or an action goes on, over HTTP or an Open Policy Agent ([company-checks.md](company-checks.md#switch-it-on)). It is asked only for the areas that name it. The [filter of a cloud](cloud-checks.md) that looks at texts stands here, too: `azure-content-safety`, `bedrock-guardrail`, `model-armor` or `nemo-guardrails` |
 | `telemetry.record` | no | Every new event of the record as a line of JSON to your own system: to `url`, or into `file` ([telemetry.md](telemetry.md#the-record-as-a-stream)) |
@@ -422,7 +424,7 @@ Who starts a run, what is checked before, and what happens above a limit is in [
 
 ## What an operator has to repair
 
-A run that hangs or failed is with the runs ([engine.md](engine.md)). What is wrong beside them, such as a model that its vendor has taken away or that has not answered for five minutes, or a key that is refused, is an entry of its area:
+A run that hangs or failed is with the runs ([engine.md](engine.md)). What is wrong beside them, such as a model that its vendor has taken away or that has not answered for five minutes, a key that is refused, or a service for old Office files that is away, is an entry of its area:
 
 | Route, below `/api/v1/areas/<area>` | What it does |
 | --- | --- |
@@ -498,6 +500,8 @@ docker build -f infra/Dockerfile.agent-runtime -t nexgile/agent-runtime:dev .
 NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=agent-runtime bun test ./infra/tests/
 ```
 
+`docker build -f infra/Dockerfile.agent-runtime --build-arg OFFICE=libreoffice -t nexgile/agent-office:dev .` makes the image `agent-office`, the same with LibreOffice in it, and `infra/tests/agent-office-image.test.ts` gives it real files.
+
 `infra/tests/agent-runtime-compose.test.ts` starts the trial of `infra/agent-runtime/compose.yaml` in the same way. `infra/tests/agent-runtime-chart.test.ts` checks what Helm makes of `infra/agent-runtime/chart`, and with a cluster of [kind](https://kind.sigs.k8s.io) installs it beside a made-up company, kills replicas under load, and takes it away again:
 
 ```sh
@@ -507,8 +511,8 @@ NEXGILE_KIND_TESTS=agents bun test ./infra/tests/agent-runtime-chart.test.ts
 
 ### A new version for customers
 
-The workflow [`agents-release.yml`](../../.github/workflows/agents-release.yml) is started by hand on `main` with the number of the version. For each processor it builds the image on a machine of that kind, tests and scans it, and only then pushes it. Then it gives both one name, signs it, adds the lists of its parts (SBOM), and packs the chart, in which the image stands by its digest. A version that is published already is refused.
+The workflow [`agents-release.yml`](../../.github/workflows/agents-release.yml) is started by hand on `main` with the number of the version. For each processor it builds the images on a machine of that kind, tests and scans them, and only then pushes them. Then it gives both of a kind one name, signs them, adds the lists of their parts (SBOM), and packs the chart, in which the images stand by their digests. A version that is published already is refused.
 
 After the release, add the version to [`upgrades.json`](../../packages/agent-runtime/upgrades.json), so that CI upgrades from it: its tag, the number of its newest migration, `"back": true`, `"everyKind": true`, `"readsNewer": true`, and as `image` the name with the digest that the workflow has written into its summary. [`upgrade.test.ts`](../../infra/agent-runtime/__tests__/upgrade.test.ts) runs both images side by side while 100 cases are open, steps back, does the same while a case stands at every place at which one can wait, and brings a database back from a copy. An entry goes away only when nobody may upgrade from that version in one step any more.
 
-In GitHub, the packages `agent-runtime` and `charts/nexgile-agents` are private at first. An owner of the organisation makes them public once, in the settings of each package.
+In GitHub, the packages `agent-runtime`, `agent-box`, `agent-office` and `charts/nexgile-agents` are private at first. An owner of the organisation makes them public once, in the settings of each package.

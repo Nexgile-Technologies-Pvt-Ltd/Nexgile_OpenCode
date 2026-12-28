@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { NoteCode, Unreadable } from '@nexgile/agent-runtime/documents'
 import { textsOf } from '../../i18n/all.ts'
 import type { FileProblem } from '../sending.ts'
-import { aboutFileOfCase, holdsText, limitsText, noticedTexts, problemOfCode, problemOfFile, recognisedText, standingOf, whyText } from '../words.ts'
+import { aboutFileOfCase, holdsText, iconOf, limitsText, noticedTexts, problemOfCode, problemOfFile, recognisedText, standingOf, whyText } from '../words.ts'
 
 const MB = 1024 * 1024
 const EXCEL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -126,4 +126,8 @@ describe('what an agent got of a file', () => {
     }
     expect([noticedTexts(en, [{ code: 'something_new', count: 2 }]), holdsText(en, [{ what: 'something_new', count: 2 }])]).toEqual([[], ''])
   })
+})
+
+test('a picture, an archive and every other file have each their drawing', () => {
+  expect(['image/png', 'image/heic', 'application/zip', 'application/pdf', 'message/rfc822', 'application/x-unknown', null].map(iconOf)).toEqual(['picture', 'picture', 'archive', 'file', 'file', 'file', 'file'])
 })

@@ -42,16 +42,17 @@ LibreOffice turns the old file into today's format, and today's reader reads tha
 - **A new, empty profile for each file** (`file-readers/office-profile.ts`): macros and active content off, links never updated, the numbers of a workbook as they were saved, and what opens web addresses taken out. The process gets `PATH`, `HOME` and `TMPDIR`, and its folder is deleted afterwards.
 - **One set of limits for the whole tree of processes.** At the time limit the converter and all it started are stopped, and their memory counts together (`converter-process.ts`).
 - **The bytes decide, not the name** (`file-readers/file-kind.ts`). A web page, a web archive or a table of text that some program saved as `.xls` or `.doc`, and a new file under an old name, are read as what they are. Anything else ends `convert_error`: LibreOffice would show its bytes as text.
+- **The agent Runtime does the same** (2026-12-28, FIL-3, #2024): `infra/Dockerfile.agent-runtime` takes the same `--build-arg OFFICE=libreoffice`, and that image is called `agent-office`. Its command `office serve` is a service with one key, no other secret and no way out, which gives back the text of a file ([files.md](../agents/files.md#files-of-old-office-programs)). The image `agent-runtime` stays without LibreOffice.
 - **Without LibreOffice** (`process` mode in the image `platform-api`, a developer's machine) old Office files are refused at the upload with 415, `details.reason` `cannot_read_here`. Saved emails are read everywhere.
 
 ## Consequences
 
 - An installation reads old Office files when it runs the extract service from `knowledge-extract`. No environment of ours does yet: staging on Fly.io converts in `process` mode, so it answers 415 for them. The release manifest (`scripts/deploy/manifest.ts`) names the image when an environment runs the service.
-- `infra/images.json` lists both images, and Cloud CI builds, checks and scans them.
+- `infra/images.json` lists all of these images, and Cloud CI builds, checks and scans them.
 - `infra/api/extract-smoke-test.sh` runs `old-office.test.ts` in the image without a network, and shows there that a LibreOffice without our profile asks for the linked picture and one with it does not.
 - Replies to comments and whether one is resolved are not in the old Word format. A date field that updates itself may show the day of the conversion.
 - Personal data in an old file is found but cannot be hidden in it: save the file in today's format for that.
-- LibreOffice's licence (MPL 2.0) and those of its packages are in the image's list of notices, as for every Debian package.
+- LibreOffice's licence (MPL 2.0) and those of its packages are in each such image's list of notices, as for every Debian package.
 - Not read: older Visio files (`.vsd`) and OneNote.
 
 ## Issues this unblocks

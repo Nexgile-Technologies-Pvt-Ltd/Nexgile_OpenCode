@@ -17,6 +17,7 @@
  *     bun run src/main.ts try-read   checks a connection to a database, an HTTP service or an MCP server, and tries a read of a package with it (try-read.ts). It needs no settings either
  *     bun run src/main.ts check-map  checks the business map of a package in a folder against its databases, its systems and past cases (check-map.ts). It needs no settings either
  *     bun run src/main.ts boxes      the service that makes sealed boxes for code, a program of its own with settings of its own, and a try of it (boxes-command.ts)
+ *     bun run src/main.ts office     the service that opens files of old Office programs, a program of its own with settings of its own, and a try of it (office-command.ts)
  *     bun run src/main.ts try-models asks every model of the settings one short question (try-models.ts)
  *     bun run src/main.ts version    prints the version
  *
@@ -28,6 +29,7 @@ import { BOXES_USAGE, boxesCommand, readBoxesCommand } from './boxes-command.ts'
 import { draftMap } from './draft-map.ts'
 import { KEYS_USAGE, keysCommand, readKeysCommand } from './keys-command.ts'
 import { migrateDatabase, startProgram, type Program } from './program.ts'
+import { OFFICE_USAGE, officeCommand, readOfficeCommand } from './office-command.ts'
 import { readRecordCommand, RECORD_USAGE, recordCommand } from './record-command.ts'
 import { readRecoveryCommand, RECOVERY_USAGE, recoveryCommand } from './recovery-command.ts'
 import type { Environment } from './models-part.ts'
@@ -46,7 +48,7 @@ export interface Output {
   err(text: string): void
 }
 
-const COMMANDS = 'run, check, migrate, record, stops, keys, settings, recovery, rules, studio, test, boxes, draft-map, check-map, try-read, try-models, version'
+const COMMANDS = 'run, check, migrate, record, stops, keys, settings, recovery, rules, studio, test, boxes, office, draft-map, check-map, try-read, try-models, version'
 
 /** In development nobody waits for the end of long work: an open run goes on at the next start. */
 const DEVELOPMENT_STOP_MS = 5_000
@@ -130,6 +132,12 @@ export async function main(args: string[], output: Output, env: Record<string, s
     const boxes = readBoxesCommand(rest)
     if (boxes) return await boxesCommand(boxes, output, env, untilStopped)
     output.err(BOXES_USAGE)
+    return 2
+  }
+  if (command === 'office') {
+    const office = readOfficeCommand(rest)
+    if (office) return await officeCommand(office, output, env, untilStopped)
+    output.err(OFFICE_USAGE)
     return 2
   }
   if (command === 'draft-map') return await draftMap(rest, output, env, untilStopped())

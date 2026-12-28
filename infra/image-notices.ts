@@ -21,7 +21,7 @@ export const DEBIAN_SCRIPT = 'infra/notices/debian-packages.sh'
 const LABEL = 'org.opencontainers.image.'
 
 /** The app whose production install each image of infra/images.json lists (scripts/licenses/collect.ts CLOUD_ENTRIES). One with `workspace: false` has none, and lists its programs itself. */
-export const IMAGE_APPS: Record<string, string> = { 'platform-api': 'apps/platform-api', 'knowledge-extract': 'apps/platform-api', 'cloud-runner': 'apps/cloud-runner', backup: 'apps/platform-api', 'agent-runtime': 'apps/agent-runtime' }
+export const IMAGE_APPS: Record<string, string> = { 'platform-api': 'apps/platform-api', 'knowledge-extract': 'apps/platform-api', 'cloud-runner': 'apps/cloud-runner', backup: 'apps/platform-api', 'agent-runtime': 'apps/agent-runtime', 'agent-office': 'apps/agent-runtime' }
 
 const COLLECTOR = 'scripts/licenses'
 /** What the stage of the collector needs of the repository: the collector with every file that it loads, its rules, and our own texts. */

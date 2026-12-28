@@ -57,6 +57,15 @@ spec:
               app.kubernetes.io/component: boxes
       ports: [{ protocol: TCP, port: 4160 }]
     {{- end }}
+    {{- if .Values.office.enabled }}
+    # the service that opens files of old Office programs
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "agents.selector" . | nindent 14 }}
+              app.kubernetes.io/component: office
+      ports: [{ protocol: TCP, port: 4170 }]
+    {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

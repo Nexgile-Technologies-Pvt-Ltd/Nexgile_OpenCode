@@ -1,0 +1,54 @@
+# The trial of compose.yaml with files: a run can begin with a file, and an agent reads it, also one of an old Office program such as .doc,
+# .xls and .ppt (docs/agents/files.md):
+#
+#   docker compose -f infra/agent-runtime/compose.yaml -f infra/agent-runtime/compose.office.yaml up
+#
+# "down -v" with the same two files takes everything away. With compose.boxes.yaml beside it, the trial has sealed boxes too.
+name: nexgile-agents-try
+
+services:
+  prepare:
+    environment:
+      NEXGILE_TRY_OFFICE: libreoffice
+    volumes:
+      - keys-office:/keys/office
+
+  # LibreOffice is a large program, and a file can be made to take it over. So it is a program of its own, which has no secret but the key that
+  # the Runtime sends, and a network that leads nowhere
+  office:
+    image: ${NEXGILE_OFFICE_IMAGE:-nexgile/agent-office:dev}
+    build: { context: ../.., dockerfile: infra/Dockerfile.agent-runtime, args: { OFFICE: libreoffice } }
+    attach: false
+    command: [office, serve, --settings, /keys/office/office.yaml]
+    networks: [office]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    healthcheck:
+      test: [CMD, bun, -e, "fetch('http://127.0.0.1:4170/health/live').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      retries: 30
+    volumes:
+      - keys-office:/keys/office:ro
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+
+  # the Runtime shares the network of this container
+  company:
+    networks: [default, office]
+
+  migrate:
+    environment: { NEXGILE_AGENTS_SETTINGS: /keys/runtime.yaml }
+
+  runtime:
+    environment: { NEXGILE_AGENTS_SETTINGS: /keys/runtime.yaml }
+    depends_on:
+      office: { condition: service_healthy }
+
+networks:
+  office:
+    internal: true
+
+volumes:
+  keys-office:

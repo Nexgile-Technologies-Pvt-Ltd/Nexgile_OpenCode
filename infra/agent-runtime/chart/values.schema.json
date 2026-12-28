@@ -129,6 +129,26 @@
         "resources": { "type": "object" }
       }
     },
+    "office": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repository": { "type": "string", "pattern": "^[^@\\s]*$" },
+            "digest": { "type": "string", "pattern": "^(sha256:[0-9a-f]{64})?$" },
+            "tag": { "type": "string" }
+          }
+        },
+        "keySecret": { "type": "object", "additionalProperties": false, "properties": { "name": { "type": "string" }, "key": { "type": "string", "minLength": 1 } } },
+        "replicas": { "type": "integer", "minimum": 1 },
+        "atOnce": { "type": "integer", "minimum": 1, "maximum": 32 },
+        "resources": { "type": "object" }
+      }
+    },
     "podAnnotations": { "$ref": "#/definitions/words" },
     "podLabels": { "$ref": "#/definitions/words" },
     "nodeSelector": { "$ref": "#/definitions/words" },

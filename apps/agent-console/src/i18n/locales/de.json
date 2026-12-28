@@ -3965,6 +3965,7 @@
   "problems.about.connection.secret_ends": "Das Geheimnis einer Verbindung läuft bald ab oder ist abgelaufen",
   "problems.about.content.harm": "Ein Text, der Menschen verletzen kann",
   "problems.about.event.refused": "Ein Ereignis wurde abgelehnt",
+  "problems.about.files.office_away": "Dateien alter Office-Programme können im Moment nicht geöffnet werden",
   "problems.about.files.scanner_away": "Im Moment sucht niemand in Dateien nach Viren",
   "problems.about.files.virus": "In einer Datei wurde ein Virus gefunden",
   "problems.about.identity.ends_soon": "Der letzte Tag eines Agenten kommt",

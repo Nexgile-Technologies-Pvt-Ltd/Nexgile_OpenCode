@@ -189,8 +189,8 @@ export interface StudioSettings {
   contentRules: boolean | null
 }
 
-/** The service that makes sealed boxes for code: another program, `nexgile-agent-runtime boxes serve`. */
-export interface BoxesLink {
+/** A service of the installation that is another program: the one that makes sealed boxes for code (`boxes serve`), and the one that opens files of old Office programs (`office serve`). */
+export interface ServiceLink {
   address: string
   key: string
 }
@@ -220,7 +220,9 @@ export interface Settings {
   /** Nexgile Studio, and what it may order here: the list of releases, one try of a draft, the tests of a draft. Null: the Runtime calls nobody. */
   studio: StudioSettings | null
   /** Null: there are no sealed boxes, and code is refused everywhere. */
-  boxes: BoxesLink | null
+  boxes: ServiceLink | null
+  /** Null: files of old Office programs, such as `.doc`, are opened by the LibreOffice of this machine, or not at all. */
+  office: ServiceLink | null
   /** The keys whose signature makes a release one that may run here, also those that are revoked. */
   releases: { keys: TrustedKey[] }
   telemetry: TelemetrySettings
@@ -273,7 +275,7 @@ export const Web = z.string().max(500).refine((value) => webAddress(value) !== n
 
 /** One of the five roles, or one that a package names, as `role:finance-lead` without `role:`. */
 export const ROLE = /^[a-z0-9][a-z0-9-]{0,63}$/
-export const LISTEN = /^(\[[0-9a-f:.]+\]|[a-z0-9][a-z0-9.-]*):(\d{1,5})$/i
+const LISTEN = /^(\[[0-9a-f:.]+\]|[a-z0-9][a-z0-9.-]*):(\d{1,5})$/i
 const EMAIL = /^[^\s@]+@[^\s@]+$/
 
 /** Three, because who starts a run may not approve what it does, and an action can need the yes of two. */
@@ -344,6 +346,30 @@ export function secretsFrom({ folder, env }: Pick<SettingsSource, 'folder' | 'en
         return wrong ? refuse(wrong) : text
       })
 }
+
+/** Where a program listens. In a container it is `0.0.0.0` with this port. */
+export const listenAt = (port: number, usual = '') =>
+  z
+    .string()
+    .refine((v) => Number(LISTEN.exec(v)?.[2] ?? -1) <= 65_535 && LISTEN.test(v), `is not an address with a port, such as 0.0.0.0:${port}`)
+    .prefault(usual || `127.0.0.1:${port}`)
+    .transform((v) => {
+      const [, host, port] = LISTEN.exec(v)!
+      return { host: host!.replace(/^\[|\]$/g, ''), port: Number(port) }
+    })
+
+/** What the Runtime sends to another program of the same installation, and what that one compares it with. */
+export const serviceKey = (secret: ReturnType<typeof secretsFrom>) => secret((key) => (/^[\x21-\x7e]{32,500}$/.test(key) ? null : 'is not at least 32 random characters: make it with "openssl rand -hex 32"'))
+/** With `requireTls: false` also plain http to another machine, such as a collector in the same closed network. */
+const isAddress = ({ url, requireTls }: { url?: string; requireTls: boolean }) => url === undefined || webAddress(requireTls ? url : url.replace(/^http:/i, 'https:')) !== null
+const NO_WEB_TARGET = `${NOT_WEB}. With "requireTls: false" it may be http:// to a machine in the same closed network`
+const serviceLink = (secret: ReturnType<typeof secretsFrom>) =>
+  z
+    .strictObject({ address: z.string().max(500), key: serviceKey(secret), requireTls: z.boolean().default(true) })
+    .refine(({ address, requireTls }) => isAddress({ url: address, requireTls }), { path: ['address'], message: NO_WEB_TARGET })
+    .transform(({ address, key }): ServiceLink => ({ address: address.replace(/\/+$/, ''), key }))
+    .nullish()
+    .transform((v) => v ?? null)
 
 /** What happens with personal data, keys and hidden orders in texts, and with texts that can hurt people. */
 export const contentSchema = ContentSchema.nullish().transform((given) => parseContentPolicy(given))
@@ -437,13 +463,10 @@ function schemas({ folder, env }: SettingsSource) {
   }
   type Target = { url?: string; requireTls: boolean; headers: Record<string, string>; ca?: string; certificate?: string; key?: string }
   const targetOf = ({ url, headers, ca, certificate, key }: Target): TargetSettings => ({ url: url!, headers, tls: { ...(ca ? { ca } : {}), ...(certificate ? { cert: certificate } : {}), ...(key ? { key } : {}) } })
-  /** With `requireTls: false` also plain http to another machine, such as a collector in the same closed network. */
-  const isAddress = ({ url, requireTls }: { url?: string; requireTls: boolean }) => url === undefined || webAddress(requireTls ? url : url.replace(/^http:/i, 'https:')) !== null
   const isPair = (v: object) => {
     const { certificate, key }: Partial<Target> = v
     return (certificate === undefined) === (key === undefined)
   }
-  const NO_WEB_TARGET = `${NOT_WEB}. With "requireTls: false" it may be http:// to a machine in the same closed network`
   const NO_PAIR = 'needs "certificate" and "key" together'
   const recordStream = z
     .strictObject({ ...target, file: text(1000).transform(at).optional(), personalData: z.boolean().default(false) })
@@ -586,15 +609,8 @@ function schemas({ folder, env }: SettingsSource) {
       const url = webAddress(value)!
       return { origin: url.origin, path: url.pathname.replace(/\/+$/, ''), secure: url.protocol === 'https:' }
     }),
-    listen: z
-      .string()
-      .refine((v) => Number(LISTEN.exec(v)?.[2] ?? -1) <= 65_535 && LISTEN.test(v), 'is not an address with a port, such as 0.0.0.0:4150')
-      // the image names another one: in a container, nobody outside reaches this one
-      .prefault(env.NEXGILE_AGENTS_LISTEN || `127.0.0.1:${DEFAULT_PORT}`)
-      .transform((v) => {
-        const [, host, port] = LISTEN.exec(v)!
-        return { host: host!.replace(/^\[|\]$/g, ''), port: Number(port) }
-      }),
+    // the image names another one: in a container, nobody outside reaches this one
+    listen: listenAt(DEFAULT_PORT, env.NEXGILE_AGENTS_LISTEN),
     // from the variable when the file names none: the task that migrates then has the same settings as the program, which does not get the login
     database: z.strictObject({ url: databaseUrl, ownerUrl: env[OWNER_URL] ? databaseUrl.prefault({ env: OWNER_URL }) : databaseUrl.optional(), connections: z.int().min(2).max(200).default(10) }).transform((v) => ({ ...v, ownerUrl: v.ownerUrl ?? null })),
     objects: place,
@@ -656,12 +672,8 @@ function schemas({ folder, env }: SettingsSource) {
       })
       .nullish()
       .transform((v): StudioSettings | null => v ?? null),
-    boxes: z
-      .strictObject({ address: z.string().max(500), key: secret((key) => (/^[\x21-\x7e]{32,500}$/.test(key) ? null : 'is not at least 32 random characters: make it with "openssl rand -hex 32"')), requireTls: z.boolean().default(true) })
-      .refine(({ address, requireTls }) => isAddress({ url: address, requireTls }), { path: ['address'], message: NO_WEB_TARGET })
-      .transform(({ address, key }): BoxesLink => ({ address: address.replace(/\/+$/, ''), key }))
-      .nullish()
-      .transform((v) => v ?? null),
+    boxes: serviceLink(secret),
+    office: serviceLink(secret),
     releases: z
       .strictObject({ keys: z.array(trustedKey).max(100).default([]).refine((keys) => new Set(keys.map(({ name }) => name)).size === keys.length, 'has two keys with the same name') })
       .nullish()

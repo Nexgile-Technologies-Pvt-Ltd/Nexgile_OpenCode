@@ -191,7 +191,7 @@ In an area with `files` among its `features`, an agent gets the text of every fi
 | Archives (`.zip`) | Each file in it, by its way in the archive, such as `photos/receipt 1.jpg`, read as if it had come alone. See [below](#archives-and-emails-with-files) |
 | PDF | Its pages with their numbers. Pages that are pictures are [recognised](#scans-and-photos) |
 | Web pages, Markdown, CSV, text, drawings of processes (`.vsdx`, `.drawio`), transcripts (`.vtt`, `.srt`) | Their text. Of a drawing, its boxes and arrows |
-| Old files (`.doc`, `.xls`, `.ppt`) and `.rtf`, `.odt`, `.ods`, `.odp` | The same as of the files of today, where LibreOffice is installed on the machine. The image of the Runtime does not have it, for the reasons of [ADR 0024](../adr/0024-old-office-files.md). There the agent hears that somebody has to save the file in a new format |
+| Old files (`.doc`, `.xls`, `.ppt`) and `.rtf`, `.odt`, `.ods`, `.odp` | The same as of the files of today, where the installation has the [service that opens them](#files-of-old-office-programs). Without it, the agent hears that somebody has to save the file in a new format |
 
 - **What was not read is said.** Behind the text, the agent hears in sentences what is missing: `2 pictures have no text here`, `1 file in it opens only with a password, and was not read: "secret.pdf"`, `These cells are missing: "Orders" from row 40,000 on`. It also hears what a person would not see at once, such as a hidden sheet, and which words were left out because nobody sees them, such as white ones on white. So an agent does not take a part for the whole.
 - **A file that cannot be read has a reason:** it needs a password, it is damaged, it is not what its name says, or nothing here reads this kind. The agent hears the reason, and gets no text.
@@ -223,6 +223,66 @@ An archive is refused as a whole, in under a second and without unpacking it, wh
 These limits do not refuse the archive. What is beyond them is named as not read: a file with more than 100 MB, files after the 200th, and what is left when three minutes are over.
 
 The same readers work for the documents of a [knowledge base](knowledge-bases.md), for files on [SharePoint](sharepoint.md), and for the [documents of a package](knowledge.md#documents-of-a-package) in Studio.
+
+### Files of old Office programs
+
+LibreOffice opens them and turns them into today's format, which is then read like any other file. It is a large program, and a file can be made to take such a program over. So it is not in the image of the Runtime, but in a service of its own, from the image `agent-office` ([ADR 0024](../adr/0024-old-office-files.md)). The service has the key that the Runtime sends and no other secret, no right and no way out of its machine. It gets the bytes of a file and gives back its text. It keeps neither, and its log has the kind of a file, its size and how long it took.
+
+**In a cluster**, the [chart of the Runtime](install.md) brings it:
+
+1. Make a key, and put it into the Secret with the files of the Runtime:
+
+   ```sh
+   openssl rand -hex 32 > office-key
+   kubectl create secret generic agents-files --from-file=ledgerly-key --from-file=release.pub --from-file=office-key --dry-run=client -o yaml | kubectl apply -f -
+   ```
+
+2. Name the service in `runtime.yaml`. `agents` is the name of the installation:
+
+   ```yaml
+   office:
+     address: http://agents-office:4170
+     # inside of the cluster, and only the Runtime reaches this port
+     requireTls: false
+     key: { file: /run/secrets/agents/office-key }
+   ```
+
+3. Turn it on in `my-values.yaml`: `office: { enabled: true, keySecret: { name: agents-files } }`. `replicas` and `atOnce` say how many files are opened at the same time. A file takes a second or two, a processor and up to 1 GB of memory.
+4. `helm upgrade agents ./nexgile-agents --values my-values.yaml --set-file settings=runtime.yaml --wait`, and look at it:
+
+   ```sh
+   kubectl exec deployment/agents -- nexgile-agent-runtime office state
+   ```
+
+**On a machine with Docker**, write `/etc/nexgile-agents/office.yaml` with `key: { env: OFFICE_KEY }`, and start the service in a network that leads nowhere else. The Runtime is in that network too, beside its own:
+
+```sh
+docker network create --internal office
+docker run --detach --name office --network office --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+  --env OFFICE_KEY --env NEXGILE_AGENTS_LISTEN=0.0.0.0:4170 --volume /etc/nexgile-agents/office.yaml:/etc/nexgile-agents/office.yaml:ro \
+  registry.example.com/nexgile/agent-office@sha256:… office serve
+```
+
+The variable `NEXGILE_AGENTS_LISTEN` tells the health check of the image which port to ask. In the settings of the Runtime, the address is `http://office:4170`.
+
+**To try it on one machine** with a copy of this repository: `docker compose -f infra/agent-runtime/compose.yaml -f infra/agent-runtime/compose.office.yaml up`.
+
+| Setting in `office.yaml` | What it is |
+| --- | --- |
+| `key` (secret) | The Runtime sends it with each file. At least 32 characters |
+| `listen` | `127.0.0.1:4170` without it. In a container `0.0.0.0:4170` |
+| `atOnce` | So many files at the same time: 2 without it, at most 32. As many again wait, and the next one is told to come back |
+
+| Command | What it does |
+| --- | --- |
+| `office serve` | The service. It takes its settings from `--settings`, or from the file that `NEXGILE_AGENTS_OFFICE_SETTINGS` names, or from `/etc/nexgile-agents/office.yaml` |
+| `office check` | Reads these settings and says everything that is wrong with them |
+| `office state` | Asks the service that the settings of the Runtime name: its version, how many files it opens now and how many wait |
+| `office try <file>` | Prints the text of a file as an agent gets it, and what was not read |
+
+- **While the service is away,** no work is lost: a run that needs an old file waits and goes on by itself, a document of a knowledge base stays "waiting", and all other files are read. Operators see it under [what they have to repair](runtime.md#what-an-operator-has-to-repair), until the service answers again.
+- **A file that brings the service down** three times in a row is given up. The agent hears that it cannot be read.
+- **Without `office` in the settings,** the Runtime takes the LibreOffice of its own machine, where there is one. That is for the machine of a developer: beside the Runtime, a file that takes LibreOffice over finds its secrets.
 
 ## Scans and photos
 

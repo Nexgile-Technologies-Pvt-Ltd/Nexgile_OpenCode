@@ -1,10 +1,12 @@
 /** Knowledge bases with their documents, versions, owners and readers, on a real PostgreSQL and a folder (KBS-2). */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import { excelFile } from '@nexgile/file-readers/testing/excel-file'
 import { fixture } from '@nexgile/file-readers/testing/fixtures'
 import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import { emlFile } from '@nexgile/file-readers/testing/message-file'
-import { createDocumentReader } from '../../documents/reader.ts'
+import { OfficeAway } from '../../documents/index.ts'
+import { createDocumentReader, type DocumentReader } from '../../documents/reader.ts'
 import { MOST_FOR_BASES, MOST_OF_A_FILE, MOST_UNUSED, USUAL_FILE_RULES } from '../../files/index.ts'
 import { letGoItems, listGoneFiles, listTroubles, takeItem } from '../../store/index.ts'
 import { docxFile, oldWord, paragraph as docxParagraph, pdfFile } from '../../testing/made-up-documents.ts'
@@ -217,6 +219,29 @@ describe('Documents', () => {
     expect((await w.bases.documents(AREA, SVEN, base)).documents.map(({ name, title }) => [name, title])).toEqual([['fees', 'Fees of 2026'], ['mail', 'Reply'], ['slides', 'Terms'], ['terms', 'All terms']])
     for (const [key, , , question, words] of files) expect((await ask(question)).find((said) => said.startsWith(`${key}@`))).toContain(words)
     expect((await w.bases.unreadable(AREA, EDDIE, base)).map(({ name, why }) => [name, why])).toEqual([['film', 'other_file'], ['locked', 'password'], ['out', 'archive_names']])
+  }, 30_000)
+
+  test('of old Office programs wait while the service that opens them is away. The others are read, and it counts as no attempt', async () => {
+    await make()
+    let isAway = true
+    const own = createDocumentReader()
+    const reader: DocumentReader = { ...own, readWhole: (type, ...of) => (type !== TYPES.doc ? own.readWhole(type, ...of) : isAway ? Promise.reject(new OfficeAway('it is away.')) : own.readWhole(TYPES.docx, docxFile(docxParagraph('A zeppelin needs a hangar.')))) }
+    const program = w.program({ reader, readsEveryKind: () => true })
+    await send('old', 'Zeppelins.doc', fixture('old-office/terms.doc'))
+    await send('new', 'balloons.txt', new TextEncoder().encode('A balloon needs a basket.'))
+    const waiting = async () => (await w.sql`select i.name, i.state, i.tries from knowledge_items i where i.base_id = ${base} order by i.name`).map(({ name, state, tries }: { name: string; state: string; tries: number }) => [name, state, tries])
+    // more often than a file is tried that brings its reader down
+    for (let round = 1; round <= 7; round++) {
+      await program.round(AREA, new AbortController().signal)
+      expect(await waiting()).toEqual([['old', 'waiting', 0]])
+      w.later(31_000)
+    }
+    const documents = async () => (await w.bases.documents(AREA, SVEN, base)).documents.map(({ name }) => name)
+    expect([(await w.bases.get(AREA, EDDIE, base)).state, await documents()]).toEqual(['reads', ['new']])
+    isAway = false
+    await program.round(AREA, new AbortController().signal)
+    expect(await documents()).toEqual(['new', 'old'])
+    expect(await ask('What does a zeppelin need?')).toContain('old@2: A zeppelin needs a hangar.')
   }, 30_000)
 
   test('that came twice with the same bytes change nothing, and with others only themselves', async () => {
