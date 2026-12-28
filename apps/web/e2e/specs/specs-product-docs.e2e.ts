@@ -45,6 +45,7 @@ import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorMarkdown, editorSpec, openDocument, p95, seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
+import { pressTool } from './support/own-bar.ts'
 
 const COMMENTER = 'member@acme.test'
 
@@ -544,7 +545,7 @@ test('the Product page: the starter set once, New document, axe, and the kill sw
   await expectOpenTab(page, 'product')
   await expect(page.locator('[data-product-empty]')).toBeVisible()
   await expectNoSeriousViolations(page)
-  await page.locator('[data-set-up-product-docs]').click()
+  await pressTool(page, '[data-set-up-product-docs]')
   await expect(page.locator('[data-product-list="steering"] [data-product-doc]')).toHaveCount(3)
   await expect(page.locator('[data-product-list="product"] [data-product-doc]')).toHaveCount(4)
   await expect(page.locator('[data-set-up-product-docs]')).toHaveCount(0)

@@ -246,7 +246,7 @@ describe('the list', () => {
   })
 
   test('the tabs carry their counts; the owner and the spec of the address stay chosen though unknown', () => {
-    const markup = render(<PointFiltersBar filters={{ ...NO_FILTERS, owner: id(8), spec: SPEC }} counts={{ open: 3, proposed: 1, decided: 0, confirmed: 0, wrong: 0, dismissed: 0 }} members={[{ userId: ME, displayName: 'Mia Member' }]} specs={[]} me={ME} onFilters={noop} />)
+    const markup = render(<PointFiltersBar at={AT} filters={{ ...NO_FILTERS, owner: id(8), spec: SPEC }} counts={{ open: 3, proposed: 1, decided: 0, confirmed: 0, wrong: 0, dismissed: 0 }} members={[{ userId: ME, displayName: 'Mia Member' }]} specs={[]} me={ME} onFilters={noop} />)
     const text = textOf(markup)
     expect(text).toContain('Open (3)')
     expect(text).toContain('Proposed by the agent (1)')

@@ -31,6 +31,7 @@ import { promptOf } from './support/rule-verdicts.ts'
 import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { hasTool } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -313,7 +314,7 @@ test('RUL-9: the result of 60 files: the sum, one difference of three copies, wh
     await expect(editor.locator('[data-old-specs-replace]')).toHaveCount(0)
     await openShown(editor, team, pathOf(team, '/old-specs'), editor.locator('[data-old-specs-off]'))
     await openShown(editor, team, pathOf(team, '/open-points'), editor.locator('[data-open-points]'))
-    await expect(editor.locator('[data-old-specs-page]')).toHaveCount(0)
+    expect(await hasTool(editor, '[data-old-specs-page]')).toBe(false)
   } finally {
     await setFlag('specs.old_specs', '--remove-deny-org', team.orgSlug)
   }

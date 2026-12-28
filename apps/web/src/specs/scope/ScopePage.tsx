@@ -8,6 +8,7 @@
  * A moved card stands in its new column at once; the cut comes with the board the server sends after it.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Scale } from 'lucide-react'
 import type { Release, ScopeBoard, ScopeImportance, SetScopeBody, Spec, SpecProjectDetail } from '@nexgile/platform-client'
@@ -23,6 +24,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SELECT } from '../demands/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { useOneAction } from '../hooks/useOneAction'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -112,7 +114,8 @@ interface Moving {
 type State = { status: 'loading' } | { status: 'ready'; board: ScopeBoard } | { status: 'error'; error: unknown }
 type Dialog = { kind: 'move' | 'change'; key: string } | { kind: 'settings' } | null
 
-function Board({ org, project, client, of, onTitle }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; of: BoardOf; onTitle(title: string): void }) {
+/** `beside`: the place beside the choice of the board, where the new screens have the hint and the settings; null on the screens of before. */
+function Board({ org, project, client, of, beside, onTitle }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; of: BoardOf; beside: HTMLElement | null; onTitle(title: string): void }) {
   const { t } = useTranslation()
   const { orgId } = org
   const [state, setState] = useState<State>({ status: 'loading' })
@@ -242,8 +245,15 @@ function Board({ org, project, client, of, onTitle }: { org: CurrentOrg; project
   }
   const opened = dialog && dialog.kind !== 'settings' ? columns.flatMap((c) => [...c.cards, ...c.apart]).find((c) => c.requirement.key === dialog.key)?.requirement : undefined
 
+  const howTo = (
+    <>
+      <p className="min-w-0 text-label-sm text-foreground/70">{t(editable ? 'specs.scope.hint' : 'specs.scope.hintRead')}</p>
+      {board.enabled && project.allowed.includes('project.manage') && <SecondaryButton onClick={() => setDialog({ kind: 'settings' })} data-scope-settings="">{t('specs.scope.settings.open')}</SecondaryButton>}
+    </>
+  )
+
   return (
-    <div ref={area} className="flex min-w-0 flex-col gap-4" data-scope-board={`${board.of.type}:${board.of.id}`}>
+    <div ref={area} className={`flex min-w-0 flex-col ${beside ? 'gap-2.5' : 'gap-4'}`} data-scope-board={`${board.of.type}:${board.of.id}`}>
       <p className="sr-only" role="status" data-scope-said="">{said}</p>
       {!board.enabled && <Notice tone="info">{t('specs.scope.off')}</Notice>}
       {board.requirements.length === 0 ? (
@@ -260,6 +270,7 @@ function Board({ org, project, client, of, onTitle }: { org: CurrentOrg; project
               setSaid(t('specs.scope.said.plan'))
             }}
             onStale={() => void load()}
+            isLine={beside !== null}
           />
           <CutPanel
             board={board}
@@ -276,10 +287,7 @@ function Board({ org, project, client, of, onTitle }: { org: CurrentOrg; project
               setSaid(t('specs.scope.said.undone'))
             })}
           />
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-            <p className="min-w-0 text-label-sm text-foreground/70">{t(editable ? 'specs.scope.hint' : 'specs.scope.hintRead')}</p>
-            {board.enabled && project.allowed.includes('project.manage') && <SecondaryButton onClick={() => setDialog({ kind: 'settings' })} data-scope-settings="">{t('specs.scope.settings.open')}</SecondaryButton>}
-          </div>
+          {beside ? createPortal(howTo, beside) : <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">{howTo}</div>}
           <SpecsProblemNotice problem={problem} {...(problem?.retryable ? { onRetry: () => { setProblem(null); void load() } } : {})} />
           <ScopeColumns
             columns={columns}
@@ -325,11 +333,13 @@ function Board({ org, project, client, of, onTitle }: { org: CurrentOrg; project
 
 function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
+  const newScreens = useNewScreens()
   const id = useId()
   const named = boardIn(useShellSearch())
   const { snapshot: specs, store } = useProjectSpecs(org.orgId, project.id, client)
   const releases = usePlannedReleases(org.orgId, project.id, client)
   const [title, setTitle] = useState<{ of: string; title: string } | null>(null)
+  const [beside, setBeside] = useState<HTMLElement | null>(null)
   useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'release.changed', releases.reload)
   useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'spec.changed', () => void store.refresh())
   const isListed = releases.items !== null && specs.status !== 'loading'
@@ -338,15 +348,24 @@ function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProject
   const at = of ? valueOf(of) : null
   const onTitle = useCallback((words: string) => at && setTitle({ of: at, title: words }), [at])
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="scope">
-      <section className="flex min-w-0 flex-col gap-4" aria-labelledby={`${id}-title`} data-scope="">
-        <div className="specs-intro flex min-w-0 flex-col gap-1">
-          <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.scope.title')}</h2>
-          <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.scope.intro')}</p>
-        </div>
-        {of && <BoardPicker of={of} title={title?.of === at ? title.title : null} releases={releases.items ?? []} specs={specs.items} onChoose={(next) => navigateShell(scopePath(org.slug, project.key, next))} />}
-        {of ? (
-          <Board key={at} org={org} project={project} client={client} of={of} onTitle={onTitle} />
+    <ProjectFrame orgSlug={org.slug} project={project} current="scope" own={{ fact: t('specs.scope.fact') }}>
+      <section className={`flex min-w-0 flex-col ${newScreens ? 'gap-2.5' : 'gap-4'}`} aria-labelledby={`${id}-title`} data-scope="">
+        {newScreens ? (
+          <h2 id={`${id}-title`} className="sr-only">{t('specs.scope.title')}</h2>
+        ) : (
+          <div className="specs-intro flex min-w-0 flex-col gap-1">
+            <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.scope.title')}</h2>
+            <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.scope.intro')}</p>
+          </div>
+        )}
+        {of && (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+            <BoardPicker of={of} title={title?.of === at ? title.title : null} releases={releases.items ?? []} specs={specs.items} onChoose={(next) => navigateShell(scopePath(org.slug, project.key, next))} />
+            {newScreens && <div ref={setBeside} className="flex min-w-0 flex-1 basis-60 flex-wrap items-center justify-between gap-x-4 gap-y-2" />}
+          </div>
+        )}
+        {of && (!newScreens || beside) ? (
+          <Board key={at} org={org} project={project} client={client} of={of} beside={beside} onTitle={onTitle} />
         ) : !isListed ? (
           <SkeletonRows rows={5} label={t('specs.scope.loading')} />
         ) : specs.status === 'error' ? (

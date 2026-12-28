@@ -2,6 +2,8 @@
  * The bar of a page of the new screens that has none of its own yet: its name, the search in this project, and the agent (SHL-1).
  * What has **Connections** (LNK-2) has that button in the place of the search, which stands in the menu then; its keys work all the same.
  * So has the home, whose main button is **New change** (HLP-2). The home greets the person, and its menu leads whoever may add knowledge to it.
+ * And so has a smaller tool with a main button: it says what it is, what its button does and what else there is with `own`, and begins with
+ * its content below the bar.
  */
 import type { Ref } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -14,8 +16,20 @@ import { useConnectionsAction } from '../connections/useConnectionsAction'
 import { canManageKnowledge } from '../knowledge/model'
 import { knowledgePath, startChangePath } from '../paths'
 import { seesLess } from '../permissions'
-import { PageBar, type PageBarState } from './PageBar'
+import { PageBar, type PageBarAction, type PageBarGroup, type PageBarState } from './PageBar'
 import { useSearchAndAgent } from './useSearchAndAgent'
+
+/** What a page without a bar of its own has to say in this one. */
+export interface OwnInBar {
+  /** What is so about the thing on the page: a test run that is done. */
+  state?: PageBarState | null
+  /** One short sentence without a full stop: what the page is for, or how far the thing on it is. */
+  fact?: string | null
+  /** The main button, for whoever may press it. */
+  action?: PageBarAction | false
+  /** Everything else that can be done to the whole page. */
+  entries?: PageBarGroup['entries']
+}
 
 interface FrameBarProps {
   org: CurrentOrg
@@ -31,9 +45,10 @@ interface FrameBarProps {
   /** What the page is, for **Connections** (`document:<id>`); null where it has none. */
   connections: string | null
   state: PageBarState | null
+  own: OwnInBar | null
 }
 
-export function FrameBar({ org, project, title, headingRef, withAgent, isHome, newChange, connections, state }: FrameBarProps) {
+export function FrameBar({ org, project, title, headingRef, withAgent, isHome, newChange, connections, state, own }: FrameBarProps) {
   const { t } = useTranslation()
   const { session } = useSession()
   const [search, agent] = useSearchAndAgent(org, project)
@@ -41,15 +56,16 @@ export function FrameBar({ org, project, title, headingRef, withAgent, isHome, n
   const door = newChange && { id: 'newChange', label: t('specs.newChange.title'), icon: Sparkles, primary: true, href: startChangePath(org.slug, project.key), data: { 'data-new-change-door': '' } }
   const adds = newChange && !seesLess(project) && canManageKnowledge({ projectRole: project.myRole })
   const knowledge = adds && { id: 'addKnowledge', label: t('specs.project.home.addKnowledge'), icon: BookPlus, href: knowledgePath(org.slug, project.key) }
-  const isSearchInMenu = connected !== null || newChange
+  const main = door || (own?.action ? { primary: true, ...own.action } : false)
+  const isSearchInMenu = connected !== null || main !== false
   return (
     <PageBar
       title={title}
       headingRef={headingRef}
-      state={state}
-      fact={project.kind === 'programme' ? t('specs.programmes.one') : isHome ? greetingFor(t, session?.user.displayName, Date.now()) : null}
-      actions={door ? [withAgent && agent, door] : [connected ?? search, withAgent && agent]}
-      menu={[{ id: 'page', entries: [knowledge, isSearchInMenu && search] }]}
+      state={own?.state ?? state}
+      fact={project.kind === 'programme' ? t('specs.programmes.one') : isHome ? greetingFor(t, session?.user.displayName, Date.now()) : (own?.fact ?? null)}
+      actions={main ? [withAgent && agent, main] : [connected ?? search, withAgent && agent]}
+      menu={[{ id: 'own', entries: own?.entries ?? [] }, { id: 'page', entries: [knowledge, isSearchInMenu && search] }]}
     />
   )
 }

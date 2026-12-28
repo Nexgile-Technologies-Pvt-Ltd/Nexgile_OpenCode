@@ -8,6 +8,7 @@
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { clientOf, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { pressTool, toolOrMenu } from './support/own-bar.ts'
 
 const KEY = 'BOTH'
 /** The one who saves meanwhile. */
@@ -49,13 +50,13 @@ test('settings that somebody else saved meanwhile keep both changes', async ({ b
   await expect.poll(fixSettings).toEqual({ label: 'hotfix', workingDays: 4, blockAt: null })
 
   // the rules of a release, in a dialog
-  await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/releases`, page.locator('[data-release-policy-open]'))
-  await page.locator('[data-release-policy-open]').click()
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/releases`, toolOrMenu(page, '[data-release-policy-open]'))
+  await pressTool(page, '[data-release-policy-open]')
   await page.locator('[data-release-policy="openPoints"]').check()
   await other.call('specs.releases.setPolicy', { params: at, body: { pendingSuggestions: 'stop', openPoints: 'warn', unapprovedPhases: 'warn' } })
   await page.locator('[data-release-policy-save]').click()
   await expect(page.locator('[data-settings-dialog="release-policy"]')).toHaveCount(0)
-  await page.locator('[data-release-policy-open]').click()
+  await pressTool(page, '[data-release-policy-open]')
   await expect(page.locator('[data-release-policy="pendingSuggestions"]')).toBeChecked()
   await expect(page.locator('[data-release-policy="openPoints"]')).toBeChecked()
   await page.keyboard.press('Escape')

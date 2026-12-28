@@ -18,6 +18,9 @@ import { COLUMN_KEYS, columnOf, daysText, faultText, movesOf, planFormOf, planOf
 /** The changes of a cut that are listed; the rest is a number. */
 const MOVES_SHOWN = 20
 
+/** A field with its name before it. */
+const IN_LINE = '!flex-row flex-wrap items-center !gap-2 [&>input]:!w-28 [&>input[type=date]]:!w-40'
+
 export interface PlanPanelProps {
   board: ScopeBoard
   editable: boolean
@@ -26,9 +29,11 @@ export interface PlanPanelProps {
   releasesHref: string
   onPlan(plan: ScopePlan, was: ScopePlan): Promise<void>
   onStale(): void
+  /** The new screens: a line above the board, not a box of its own. */
+  isLine?: boolean
 }
 
-export function PlanPanel({ board, editable, releasesHref, onPlan, onStale }: PlanPanelProps) {
+export function PlanPanel({ board, editable, releasesHref, onPlan, onStale, isLine = false }: PlanPanelProps) {
   const { t } = useTranslation()
   const id = useId()
   const { plan } = board
@@ -71,22 +76,22 @@ export function PlanPanel({ board, editable, releasesHref, onPlan, onStale }: Pl
     })
   }
   return (
-    <section className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 text-label-sm sm:px-5`} aria-labelledby={`${id}-title`} data-scope-plan={plan.capacityDays ?? ''}>
-      <h3 id={`${id}-title`} className="text-label font-semibold">{t('specs.scope.plan.title')}</h3>
+    <section className={isLine ? 'flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-label-sm' : `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 text-label-sm sm:px-5`} aria-labelledby={`${id}-title`} data-scope-plan={plan.capacityDays ?? ''}>
+      <h3 id={`${id}-title`} className={isLine ? 'sr-only' : 'text-label font-semibold'}>{t('specs.scope.plan.title')}</h3>
       {editable ? (
         <form
           noValidate
-          className="flex min-w-0 flex-wrap items-end gap-3"
+          className={`flex min-w-0 flex-wrap gap-3 ${isLine ? 'items-center' : 'items-end'}`}
           onSubmit={(event) => {
             event.preventDefault()
             save()
           }}
         >
-          <Labelled id={`${id}-days`} label={t('specs.scope.plan.days')} fault={fault} className="w-40">
+          <Labelled id={`${id}-days`} label={t('specs.scope.plan.days')} fault={fault} className={isLine ? IN_LINE : 'w-40'}>
             <input ref={days} id={`${id}-days`} inputMode="decimal" autoComplete="off" maxLength={20} className={FIELD} disabled={busy} value={form.days} onChange={(event) => setForm((f) => ({ ...f, days: event.target.value }))} {...describedBy(`${id}-days`, { fault })} data-scope-capacity="" />
           </Labelled>
           {!isRelease && (
-            <Labelled id={`${id}-until`} label={t('specs.scope.plan.until')} className="w-44">
+            <Labelled id={`${id}-until`} label={t('specs.scope.plan.until')} className={isLine ? IN_LINE : 'w-44'}>
               <input id={`${id}-until`} type="date" className={FIELD} disabled={busy} value={form.until} onChange={(event) => setForm((f) => ({ ...f, until: event.target.value }))} data-scope-until="" />
             </Labelled>
           )}

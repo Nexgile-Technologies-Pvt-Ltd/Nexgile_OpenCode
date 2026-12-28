@@ -164,7 +164,7 @@ other: edited together, commented, with a history and an export. (MAP-4, `apps/p
 **Where it is.** The [line under the name](editing.md#what-there-is-to-know-of-a-document-in-one-line) of a feature says how it stands with
 its design; a press opens **How it works inside** with the way to it, and the design names its feature there. In the tree beside a design, on the map of the system and in the lists of the Design page the designs of the features
 stand together under **By feature**. The map also names the designs of specs there, but no more once a spec is finished and what it decided stands
-in the design of each feature that it changed. **How features work inside** above the feature tree lists every feature with how new its design is.
+in the design of each feature that it changed. **How features work inside**, in the menu (**…**) of the Features page, lists every feature with how new its design is.
 
 **The first time.** On the page of a feature without one, **Let the agent write it** makes the document and has the agent propose its
 text; **Write it myself** opens the form for a new design with the feature chosen. In the list, a mark in front of features chooses up to 20

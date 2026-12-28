@@ -26,6 +26,7 @@ import { expectStatus, idOf, panel } from './support/knowledge-page.ts'
 import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, type EditorSpec } from './support/spec-editor.ts'
 import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
+import { hasTool, pressTool, toolOrMenu } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -226,10 +227,10 @@ test('a table for many documents: each row, the one that is wrong, and the rest 
 
   const editor = team.people[EDITOR]!.page
   await openShown(editor, team, history, editor.locator('[data-project-history]'))
-  await expect(editor.locator('[data-past-table-open]')).toHaveCount(0)
+  expect(await hasTool(editor, '[data-past-table-open]')).toBe(false)
 
-  await openShown(page, team, history, page.locator('[data-past-table-open]'))
-  await page.locator('[data-past-table-open]').click()
+  await openShown(page, team, history, toolOrMenu(page, '[data-past-table-open]'))
+  await pressTool(page, '[data-past-table-open]')
   const table = page.locator('[data-settings-dialog="past-versions-table"]')
   await table.locator('[data-choice]').first().check()
   await table.locator('[data-past-table-read]').click()
