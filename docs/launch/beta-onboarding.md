@@ -16,7 +16,7 @@ install apps on the repositories you want to work on, and an API key of an AI pr
 1. **Sign in.** Open the web app and sign in with your Nexgile account. The first time, you create your organisation
    or accept the invitation you were sent ([signing-in.md](../cloud/signing-in.md#signing-in)). You are asked to
    accept the beta terms once.
-2. **Install the GitHub App.** In **Agents**, choose **New workspace**, then **Install the Nexgile GitHub App**. On
+2. **Install the GitHub App.** In **Agents**, choose **New workspace**, then **Connect GitHub**. On
    GitHub, choose the account and the repositories the App may use
    ([connect-a-repository.md](../cloud/connect-a-repository.md#installing-the-nexgile-github-app)). This needs an
    owner or admin of the organisation.

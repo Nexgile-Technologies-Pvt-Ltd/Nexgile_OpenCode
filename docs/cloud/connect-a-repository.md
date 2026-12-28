@@ -46,7 +46,7 @@ another space stays there.
 
 For a new installation, follow these steps.
 
-1. Choose **Install the Nexgile GitHub App**. Your browser goes to GitHub.
+1. Choose **Connect GitHub**. Your browser goes to GitHub.
 2. On GitHub choose the account and the repositories the App may use, and install it.
 3. GitHub sends you back to the organisation's **Git** page, which says the App is installed and on which account.
    **Create a workspace** takes you back to New workspace.

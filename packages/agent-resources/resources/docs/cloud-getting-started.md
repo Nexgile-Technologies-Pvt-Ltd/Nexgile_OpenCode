@@ -41,7 +41,7 @@ You are now the organisation's **owner**, on its **Agents** page.
 Workspaces reach your repositories through the Nexgile GitHub App. An owner or admin of the organisation installs it
 once for each GitHub account.
 
-1. On **Agents**, press **New workspace**, then **Install the Nexgile GitHub App**. Your browser goes to GitHub.
+1. On **Agents**, press **New workspace**, then **Connect GitHub**. Your browser goes to GitHub.
 2. On GitHub, choose the account and **Only select repositories**, pick the repositories Cloud may use, and press
    **Install**.
 3. GitHub sends you back to the organisation's **Settings > Git** page, which says the App is installed. Press

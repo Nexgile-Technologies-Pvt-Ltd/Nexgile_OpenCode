@@ -445,7 +445,7 @@ describe("a person's personal space (ADR 0014)", () => {
     expect(urlsOf(quota.html)[0]).toBe(`${SAMPLE_PUBLIC_URL}/o/personal-abcdefghijkl/settings/usage`)
 
     const untitled = { ...SAMPLE_PAYLOADS['thread.failed'], title: null }
-    expect(renderEmail('thread.failed', untitled, personal()).subject).toBe('A thread in your personal space failed')
+    expect(renderEmail('thread.failed', untitled, personal()).subject).toBe('The agent stopped with an error in your personal space')
     expect(renderEmail('org.suspended', SAMPLE_PAYLOADS['org.suspended'], personal()).subject).toBe('Your personal space was suspended')
     expect(renderEmail('workspace.failed', { ...SAMPLE_PAYLOADS['workspace.failed'], reason: 'quota' }, personal()).text).toContain('It reached a limit of your personal space.')
 
@@ -455,7 +455,7 @@ describe("a person's personal space (ADR 0014)", () => {
 
     const { ctx: org } = ctxRecording()
     expect(renderEmail('quota.warning', SAMPLE_PAYLOADS['quota.warning'], org).subject).toBe(`${SAMPLE_ORG.name} has used 80% of its monthly runner time`)
-    expect(renderEmail('thread.failed', untitled, org).subject).toBe(`A thread in ${SAMPLE_ORG.name} failed`)
+    expect(renderEmail('thread.failed', untitled, org).subject).toBe(`The agent stopped with an error in ${SAMPLE_ORG.name}`)
     expect(renderDigest([item, item, item], org).subject).toBe(`3 updates in ${SAMPLE_ORG.name}`)
     expect(renderEmail('quota.warning', SAMPLE_PAYLOADS['quota.warning'], org).text).toContain(`You get this email because of your notification settings in ${SAMPLE_ORG.name}.`)
   })
@@ -488,7 +488,7 @@ describe('escaping and header values', () => {
     const { ctx } = ctxRecording()
     const e = renderEmail('thread.failed', { ...SAMPLE_PAYLOADS['thread.failed'], title: 'Build\r\nBcc: victim@example.test' }, ctx)
     expect(e.subject).not.toMatch(/[\r\n]/)
-    expect(e.subject).toBe('A thread failed: Build Bcc: victim@example.test')
+    expect(e.subject).toBe('The agent stopped with an error: Build Bcc: victim@example.test')
     const raw = mimeText({ to: 'a@example.test', from: 'n@nexgile.example', subject: e.subject, text: e.text, html: e.html, headers: {}, idempotencyKey: 'x' }, 'x@y', new Date(0))
     expect(raw.split('\r\n\r\n')[0]!.split('\r\n').filter((l) => /^bcc:/i.test(l))).toEqual([])
     expect(headerValue('a\u2028b\u0000c\td')).toBe('a b c d')
@@ -546,7 +546,7 @@ describe('organisation detail', () => {
   test('minimal leaves thread titles out of the subject and the body', () => {
     const { ctx } = ctxRecording({ detail: 'minimal' })
     const e = renderEmail('thread.needs_you', SAMPLE_PAYLOADS['thread.needs_you'], ctx)
-    expect(e.subject).toBe('A thread in Acme Robotics needs you')
+    expect(e.subject).toBe('The agent needs you in Acme Robotics')
     expect(e.html).not.toContain('Fix the flaky sign-in test')
     expect(e.text).not.toContain('Fix the flaky sign-in test')
   })

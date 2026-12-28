@@ -572,6 +572,10 @@ describe('a suggestion that answers a question of a review (RVW-5)', () => {
     expect(shown.get(id(4))).not.toContain('data-suggestion-answer=')
     const decided = render(<SuggestionsPanelView {...props({ pending: [], decided: [record(5, { status: 'accepted', source: 'agent', sourceRef: why })] })} />)
     expect(textOf(decided)).toContain('How long may it take? Answer: 2 seconds. For it: The same as Payment.')
+    // a reason that the agent wrote as a sentence ends once
+    const sentence = [record(6, { source: 'agent', sourceRef: { ...why, because: 'It is what you said to Tom. Twice. ' } })]
+    expect(textOf(render(<SuggestionsPanelView {...props({ pending: sentence, options: filterOptions(sentence, t) })} />))).toContain('For it: It is what you said to Tom. Twice.')
+    expect(textOf(render(<SuggestionsPanelView {...props({ pending: sentence, options: filterOptions(sentence, t) })} />))).not.toContain('..')
   })
 })
 

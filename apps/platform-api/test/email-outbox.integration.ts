@@ -135,7 +135,7 @@ describe('sending', () => {
     const msg = provider.messages[0]!
     expect(msg.to).toBe(m.owner.email.toLowerCase())
     expect(msg.from).toBe(FROM)
-    expect(msg.subject).toBe('A thread needs you: <img src=x onerror=alert(1)>')
+    expect(msg.subject).toBe('The agent needs you: <img src=x onerror=alert(1)>')
     expect(msg.html).toContain('&lt;img src=x onerror=alert(1)&gt;')
     expect(msg.html).not.toContain('<img')
     expect(msg.html).toContain(`${w.config.publicUrl}/o/${ctx.orgA.slug}/agents/w/${ws}?route=projects%2Fproject%2Fweb-app`)
@@ -365,7 +365,7 @@ describe('digests and limits', () => {
     const msg = provider.messages[0]!
     expect(msg.subject).toBe(`25 updates in ${ctx.orgA.name}`)
     expect(msg.headers['X-Nexgile-Notification']).toBe('digest')
-    expect(msg.text.split('\n').filter((line) => line.startsWith('- '))).toEqual(Array.from({ length: 20 }, (_, i) => `- A thread finished: Task ${i + 1}`))
+    expect(msg.text.split('\n').filter((line) => line.startsWith('- '))).toEqual(Array.from({ length: 20 }, (_, i) => `- The agent finished: Task ${i + 1}`))
     expect(msg.text).toContain('and 5 more')
     const rows = await outbox()
     expect(rows.every((r) => r.status === 'sent' && r.provider_message_id === 'memory:1' && r.data === null)).toBe(true)

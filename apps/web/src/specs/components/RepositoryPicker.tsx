@@ -430,7 +430,8 @@ export function RepositoryPicker({ org, project, client, repositories, connected
 }) {
   const { t } = useTranslation()
   const id = useId()
-  const [picked, setPicked] = useState<Repository | null>(null)
+  /** Undefined: the person has not looked at the list yet. */
+  const [picked, setPicked] = useState<Repository | null | undefined>(undefined)
   const search = useRepositorySearch(client, org.orgId, truncated)
   const offered = useMemo(() => {
     const listed = search.found ?? repositories
@@ -449,7 +450,9 @@ export function RepositoryPicker({ org, project, client, repositories, connected
       client.call('specs.repositories.connect', { params: { orgId: org.orgId, projectId: project.id }, body }, { idempotencyKey })),
     [client, org.orgId, project.id],
   )
-  const chosen = picked ? offered.find(r => placeOf(r) === placeOf(picked)) : undefined
+  // the first one of a project, and there is no other: nothing to choose
+  const only = picked === undefined && !truncated && connected.size === 0 && offered.length === 1 && !elsewhere.has(offered[0]!.id) ? offered[0] : undefined
+  const chosen = picked ? offered.find(r => placeOf(r) === placeOf(picked)) : only
   const sharedWith = chosen ? elsewhere.get(chosen.id) ?? [] : []
   const specsFault = touched ? rootFault(specsRoot) : null
   const steeringFault = touched ? steeringRootFault(specsRoot, steeringRoot) : null
@@ -467,7 +470,7 @@ export function RepositoryPicker({ org, project, client, repositories, connected
     setBusy(false)
     if (outcome.kind === 'done') {
       onConnected(outcome.value)
-      setPicked(null)
+      setPicked(undefined)
       search.change('')
       setTouched(false)
     } else if (outcome.kind === 'failed') {

@@ -10,7 +10,7 @@ start-up view.
 
 Workspaces check out, pull and push repositories through the Nexgile GitHub App. An owner or admin of your
 organisation installs it once on each GitHub account (a person's or a GitHub organisation's): from **New workspace** >
-**Install the Nexgile GitHub App**, or **Settings > Git** > **Install on another account**.
+**Connect GitHub**, or **Settings > Git** > **Install on another account**.
 
 On GitHub you choose **which repositories** the App may use: all of them, or only the ones you select. We recommend
 selecting only the repositories you want to work on in Cloud. Workspaces can never reach a repository the App was not

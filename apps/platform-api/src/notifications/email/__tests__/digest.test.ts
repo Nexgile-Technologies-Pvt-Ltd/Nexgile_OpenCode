@@ -14,7 +14,7 @@ describe('renderDigest', () => {
     expect(DIGEST_MAX_ITEMS).toBe(20)
     expect(e.subject).toBe('25 updates in Acme Robotics')
     expect(e.text.split('\n').filter((l) => l.startsWith('- '))).toHaveLength(20)
-    expect(e.text).toContain('- A thread finished: Thread 20')
+    expect(e.text).toContain('- The agent finished: Thread 20')
     expect(e.text).not.toContain('Thread 21')
     expect(e.text).toContain('and 5 more')
     expect((e.html.match(/<li /g) ?? []).length).toBe(20)
@@ -38,7 +38,7 @@ describe('renderDigest', () => {
   test('minimal detail lists items without thread titles; an empty digest is refused', () => {
     const e = renderDigest(finished(3), { ...ctx, detail: 'minimal' })
     expect(e.text).not.toContain('Thread 1')
-    expect(e.text).toContain('- A thread in Acme Robotics finished')
+    expect(e.text).toContain('- The agent finished in Acme Robotics')
     expect(() => renderDigest([], ctx)).toThrow('at least one item')
   })
 })

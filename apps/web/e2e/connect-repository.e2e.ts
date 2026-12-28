@@ -45,7 +45,7 @@ test.describe('installing the App', () => {
     await expectNoSeriousViolations(page)
     await page.getByRole('button', { name: en('cloud.agents.newWorkspace') }).click()
     await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/agents/new`)
-    const install = page.getByRole('button', { name: en('cloud.github.install') })
+    const install = page.getByRole('button', { name: en('cloud.github.connect') })
     await expect(install).toBeVisible()
     await expectNoSeriousViolations(page)
     await install.click()
@@ -69,7 +69,7 @@ test.describe('installing the App', () => {
     await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/agents/new`)
     await expect(page.getByRole('checkbox', { name: `${account}/hello-world` })).toBeVisible({ timeout: 20_000 })
     await expect(page.getByRole('checkbox', { name: `${account}/specs-demo` })).toBeVisible()
-    await expect(page.getByRole('button', { name: en('cloud.github.install') })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: en('cloud.github.connect') })).toHaveCount(0)
     await expectNoSeriousViolations(page)
   })
 
@@ -78,7 +78,7 @@ test.describe('installing the App', () => {
     await signInAs(page, 'editor@acme.test', `/o/${org.slug}/agents/new`)
     await expect(page.getByText(en('cloud.newWorkspace.askAdmin', { org: org.name }))).toBeVisible()
     await expect(page.getByRole('button', { name: en('cloud.common.copyLink') })).toBeVisible()
-    await expect(page.getByRole('button', { name: en('cloud.github.install') })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: en('cloud.github.connect') })).toHaveCount(0)
     await expectNoSeriousViolations(page)
   })
 })
@@ -249,7 +249,7 @@ test.describe('at 390 px', () => {
     await expectNoSeriousViolations(page)
 
     await page.goto(`/o/${org.slug}/agents/new`)
-    await expect(page.getByRole('button', { name: en('cloud.github.install') })).toBeVisible()
+    await expect(page.getByRole('button', { name: en('cloud.github.connect') })).toBeVisible()
     await expectNoSeriousViolations(page)
 
     await addMember(org, 'editor@acme.test', 'editor')
