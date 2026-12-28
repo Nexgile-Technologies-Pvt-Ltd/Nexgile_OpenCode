@@ -26,7 +26,8 @@ judge the rest, and the page says so.
 | Delete a set | | their own | ✓ | ✓ |
 | Allow real data for the organisation, bring it in, change for whom and until when it is there | | | | ✓ |
 
-A person who may not see a set gets the answer 404, as for a set that does not exist. A program with an API token can read
+A person who may not see a set gets the answer 404, as for a set that does not exist. People with a role on only a part of the
+project, and guests, see no test data: the pages, the test cases and the runs leave it out for them. A program with an API token can read
 and make drafts of made-up rows; a person signed in to the web app decides, keeps and deletes. Every change and every
 download stands in the [audit log](../cloud/audit-log.md), with counts and names of fields, never with a value.
 

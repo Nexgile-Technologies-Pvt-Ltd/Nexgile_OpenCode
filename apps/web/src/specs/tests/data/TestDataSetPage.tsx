@@ -33,7 +33,7 @@ import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { useSendOf } from '../../hooks/use-send'
 import { WithProject } from '../../pages/ProjectHomePage'
 import { testCasePath, testDataPath, testDataSetPath } from '../../paths'
-import { onPartsOnly } from '../../permissions'
+import { seesLess } from '../../permissions'
 import { useVersionTimes } from '../../versions/parts'
 import { TestsNav } from '../parts'
 import { ColumnsForm, SmallGroups } from './ColumnsForm'
@@ -330,7 +330,7 @@ export default function TestDataSetPage({ projectKey, setId, client = platform }
       projectKey={projectKey}
       client={client}
       render={(org, project) =>
-        !isNew || onPartsOnly(project) ? <NotFoundPage /> : <TestDataSetController key={`${org.orgId}:${project.id}:${setId}`} org={org} project={project} setId={setId} client={client} />
+        !isNew || seesLess(project) ? <NotFoundPage /> : <TestDataSetController key={`${org.orgId}:${project.id}:${setId}`} org={org} project={project} setId={setId} client={client} />
       }
     />
   )
