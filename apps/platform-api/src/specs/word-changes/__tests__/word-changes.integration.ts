@@ -1514,6 +1514,27 @@ describe('what follows: names, test cases and the list of terms', () => {
     expect(await termsOf(next)).toEqual([{ term: 'client', avoid: ['customer'], meaning: 'Said by hand.', state: 'agreed' }])
   })
 
+  test('a term that two words of one change are about goes back as a whole; terms of the organisation and of another language are not touched', async () => {
+    const s = await scene()
+    await feature(s, ['The policy of a customer ends.'])
+    await addTerm(s, { term: 'client', avoid: ['contract', 'buyer'] })
+    for (const [project, language, word] of [[null, 'en', 'contract'], [s.projectId, 'de', 'contract']] as const)
+      await w.t.admin`insert into spec_terms (id, org_id, project_id, term, term_key, meaning, language, state, source) values (gen_random_uuid(), ${A}, ${project}, ${word}, ${word}, 'Not of this change.', ${language}, 'agreed', 'person')`
+    const all = async () => [...(await w.t.admin`select project_id is not null as own, language, term, avoid, meaning from spec_terms where org_id = ${A} and (project_id = ${s.projectId} or meaning = 'Not of this change.') order by own, language, term`)].map((t) => ({ ...(t as object) }))
+    const before = await all()
+    const id = await madeAll(s, exchange([{ from: 'policy', to: 'contract' }, { from: 'customer', to: 'client' }], { keep: true }))
+    expect((await put(s, id)).terms).toBe('kept')
+    expect(await all()).toEqual([
+      { own: false, language: 'en', term: 'contract', avoid: [], meaning: 'Not of this change.' },
+      { own: true, language: 'de', term: 'contract', avoid: [], meaning: 'Not of this change.' },
+      { own: true, language: 'en', term: 'client', avoid: ['buyer', 'customer'], meaning: '' },
+      { own: true, language: 'en', term: 'contract', avoid: ['policy'], meaning: '' },
+    ])
+    expect((await back(s, id)).terms).toBe('back')
+    expect(await all()).toEqual(before)
+    await w.t.admin`delete from spec_terms where org_id = ${A} and project_id is null`
+  })
+
   test('words that are exchanged for each other are both still in use; a list that takes no more is said', async () => {
     const s = await scene()
     await feature(s, ['A customer has an account.'])
