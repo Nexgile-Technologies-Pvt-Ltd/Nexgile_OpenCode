@@ -6,6 +6,7 @@ import type { AppService, Around, Refusal } from './core.ts'
 import type { Account } from './google/accounts.ts'
 import { API_HOST, createBase, GOOGLE_DOCS, GoogleError, tokenOf, unauthenticated } from './google/base.ts'
 import { CALENDAR_FOLLOWS, CALENDAR_REFUSALS, createCalendar } from './google/calendar.ts'
+import { createDocs, DOC_EDITOR, DOCS_FOLLOWS, DOCS_HOST, DOCS_REFUSALS } from './google/docs.ts'
 import { createDrive, DRIVE_FOLLOWS, DRIVE_REFUSALS, type Drive, type Editor } from './google/drive.ts'
 import { createGmail, GMAIL_FOLLOWS, GMAIL_HOST, GMAIL_REFUSALS, type Gmail } from './google/gmail.ts'
 import { ACCOUNTS_HOST, createIdentity, IDENTITY_FOLLOWS, IDENTITY_REFUSALS, TOKEN_HOST, USER_HOST } from './google/identity.ts'
@@ -28,6 +29,7 @@ const REFUSALS: readonly Refusal[] = [
   ...PEOPLE_REFUSALS,
   ...DRIVE_REFUSALS,
   ...SHEETS_REFUSALS,
+  ...DOCS_REFUSALS,
 ]
 
 export function createGoogle(around: Around): AppService {
@@ -42,15 +44,16 @@ export function createGoogle(around: Around): AppService {
     base => (gmail = createGmail(base, pubsub)),
     base => createCalendar(base, gmail),
     createPeople,
-    base => (drive = createDrive(base, gmail, [SHEET_EDITOR as Editor])),
+    base => (drive = createDrive(base, gmail, [SHEET_EDITOR as Editor, DOC_EDITOR as Editor])),
     base => createSheets(base, drive),
+    base => createDocs(base, drive),
   ])
   const signsIn = (host: string, path: string) => SIGN_IN.includes(host) || (host === API_HOST && path.startsWith('/oauth2/'))
 
   return {
     name: 'google',
-    label: 'Google Workspace: sign-in, Gmail, Pub/Sub, Calendar, contacts, Drive and Sheets',
-    hosts: [...SIGN_IN, API_HOST, GMAIL_HOST, PUBSUB_HOST, PEOPLE_HOST, SHEETS_HOST],
+    label: 'Google Workspace: sign-in, Gmail, Pub/Sub, Calendar, contacts, Drive, Sheets and Docs',
+    hosts: [...SIGN_IN, API_HOST, GMAIL_HOST, PUBSUB_HOST, PEOPLE_HOST, SHEETS_HOST, DOCS_HOST],
     handle: call => (signsIn(call.host, call.path) ? identity.handle(call) : google.handle(call)),
     failure(kind, call) {
       if (signsIn(call.host, call.path)) {
@@ -66,11 +69,11 @@ export function createGoogle(around: Around): AppService {
     state: () => ({ sign_in: identity.state(), ...Object.assign({}, ...google.apis.map(api => api.state())) }),
     signIns: () => identity.signIns(),
     guide: {
-      follows: [...IDENTITY_FOLLOWS, 'https://cloud.google.com/apis/design/errors', ...GMAIL_FOLLOWS, ...PUBSUB_FOLLOWS, ...CALENDAR_FOLLOWS, ...PEOPLE_FOLLOWS, ...DRIVE_FOLLOWS, ...SHEETS_FOLLOWS],
+      follows: [...IDENTITY_FOLLOWS, 'https://cloud.google.com/apis/design/errors', ...GMAIL_FOLLOWS, ...PUBSUB_FOLLOWS, ...CALENDAR_FOLLOWS, ...PEOPLE_FOLLOWS, ...DRIVE_FOLLOWS, ...SHEETS_FOLLOWS, ...DOCS_FOLLOWS],
       read: '2026-12-28',
       notPlayed: [
         'a password, a second factor, the choice between several accounts', 'code_challenge_method plain', 'DPoP and refresh tokens that end after a time that the person chose', 'a header Retry-After: Google sends none, so the app waits by itself, longer each time',
-        'in the search of Gmail: AROUND, category:reservations and category:purchases, colours of stars', 'gmail/v1 import, insert, filters, forwarding and the other settings', 'BYSETPOS, BYWEEKNO, BYYEARDAY and hours in the rule of a series, more than ten years of it; importing events; colours of calendars', 'changing several contacts in one call, groups of contacts, photos', 'schemas, snapshots, filters and dead letters of Pub/Sub', 'in Drive: comments, revisions, labels, approvals, requests for access, folders with limited access, the space appDataFolder, themes and colours, `useDomainAdminAccess`, `files.download`; a PDF or a picture as a document; the text of Office files in a search', 'in Sheets: charts, filters, colours, merged cells, tables, comments, connected data, a search by a pattern, most of the functions; languages besides en_US, en_GB and de_DE', 'a name in the query that Calendar and Drive would leave out in silence is refused here',
+        'in the search of Gmail: AROUND, category:reservations and category:purchases, colours of stars', 'gmail/v1 import, insert, filters, forwarding and the other settings', 'BYSETPOS, BYWEEKNO, BYYEARDAY and hours in the rule of a series, more than ten years of it; importing events; colours of calendars', 'changing several contacts in one call, groups of contacts, photos', 'schemas, snapshots, filters and dead letters of Pub/Sub', 'in Drive: comments, revisions, labels, approvals, requests for access, folders with limited access, the space appDataFolder, themes and colours, `useDomainAdminAccess`, `files.download`; a PDF or a picture as a document; the text of Office files in a search', 'in Sheets: charts, filters, colours, merged cells, tables, comments, connected data, a search by a pattern, most of the functions; languages besides en_US, en_GB and de_DE', 'in Docs: suggestions, comments, footnotes, pictures, merged cells, sections, a search by a pattern; places that move with the changes of others (targetRevisionId); HTML that becomes a document', 'a name in the query that Calendar and Drive would leave out in silence is refused here',
       ],
       refusals: REFUSALS,
     },

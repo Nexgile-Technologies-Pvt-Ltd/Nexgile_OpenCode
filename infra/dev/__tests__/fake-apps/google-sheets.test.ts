@@ -276,7 +276,7 @@ describe('files', () => {
     const copied = (await call(mia, 'POST', `www.googleapis.com/drive/v3/files/${excel}/copy`, { mimeType: 'application/vnd.google-apps.spreadsheet' })).body
     id = copied.id
     expect(await read('A2')).toEqual([['Carla']])
-    expect(await refusal(call(mia, 'POST', `www.googleapis.com/drive/v3/files/${orders}/copy`, { mimeType: 'application/vnd.google-apps.document' }))).toEqual([400, 'badRequest'])
+    expect(await refusal(call(mia, 'POST', `www.googleapis.com/drive/v3/files/${orders}/copy`, { mimeType: 'application/vnd.google-apps.document' }))).toEqual([400, 'conversionUnsupportedConversionPath'])
     // Its cells are found by the search of Drive
     expect((await call(mia, 'GET', 'www.googleapis.com/drive/v3/files?q=fullText%20contains%20\'carla\'')).body.files).toHaveLength(2)
   })

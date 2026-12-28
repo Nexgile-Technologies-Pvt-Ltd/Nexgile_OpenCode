@@ -409,6 +409,8 @@ export function createDrive(base: Base, gmail: Gmail, editors: readonly Editor[]
     const mime = given.mime ?? from.mime
     const name = given.name ?? `Copy of ${from.name}`
     const id = idFor(c.body.id, mime)
+    // A document of Google does not become one of another kind
+    if (mime !== from.mime && from.bytes === null) throw refused('conversionUnsupportedConversionPath', 'The requested conversion is not supported.', 400)
     const content = mime !== from.mime ? contentFor(mime, from.bytes && { type: from.mime, bytes: from.bytes }, name) : { bytes: from.bytes, content: editorOf(mime)?.copy(from.content) ?? null }
     if (id) used.add(id)
     return store.add({ ...(id ? { id } : {}), name, mime, ...content, parent: folder.id, owner: c.account, target: from.target, description: given.description ?? from.description, properties: merged(from.properties, given.properties), appProperties: merged(from.appProperties, given.appProperties), byApp: true }, c.account)
