@@ -103,7 +103,7 @@ const HOLDS_NONE: Record<string, string> = {
   'what happened, by ids and codes': `activity_events work_item_label_starts spec_agent_chat_steps audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events
     schema_migrations design_standard_checks drift_checks drift_difference_asks drift_difference_findings spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters feedback_told test_counters spec_exports knowledge_removals knowledge_removal_places
     knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states recovery_runs spec_impact_approvals lost_program_sessions`,
-  'code and repositories': `studio_git_commits code_sort_repositories code_sort_files code_sort_pieces code_sort_jobs rule_verdict_jobs code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
+  'code and repositories': `studio_git_commits code_sort_repositories code_sort_files code_sort_pieces code_sort_jobs rule_verdict_jobs word_change_jobs code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
     spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories release_branches workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
     feature_rechecks project_forks fork_comparisons feature_code_commits feature_vectors feature_looks feature_look_pairs spec_code_owner_files`,
   'which program got words of which file, by ids': `program_given_files`,
@@ -352,6 +352,9 @@ describe('what the report reads', () => {
     rule_sample_layers: '',
     rule_sample_rules: 'ref text_key code_key',
     rule_sample_grades: 'answer',
+    word_changes: 'way state putting pause error terms',
+    word_change_texts: 'kind ref before_key after_key made_by state step reason',
+    word_change_jobs: 'step error',
     feature_recheck_items: 'verdict reason commits pairs state error rights',
     fork_comparison_items: 'area verdict cause reason pairs places digest state error',
     feature_comparison_rows: 'result',

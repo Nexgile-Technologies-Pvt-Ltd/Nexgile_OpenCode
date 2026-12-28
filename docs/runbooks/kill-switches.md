@@ -848,6 +848,17 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
 - **Command and back on**: `kill specs.rule_samples`, then `set specs.rule_samples --enabled true`. Grading goes on where it was.
   Guide: [../specs/rule-checks.md](../specs/rule-checks.md#how-sure-can-we-be).
 
+### specs.word_changes
+
+- **When**: a change of words (OLD-6) misbehaves: words that nobody asked for in documents, agents that cost more than was said, or a look at a
+  large project that slows the database down.
+- **What stops**: nobody looks at what a change would do, makes one, has it go on or writes it into the documents (403 `feature_disabled`). No agent
+  starts, and what one at work answers then is not used. Writing that is under way ends after the document at hand.
+- **What stays**: every change, with the old and the new words. Anybody who may edit can still stop one and take one back. Words that are in the
+  documents stay there.
+- **Command and back on**: `kill specs.word_changes`, then `set specs.word_changes --enabled true`. What was made goes on when somebody presses the
+  button again. Guide: [../specs/terms.md](../specs/terms.md#change-a-word-everywhere).
+
 ### specs.gitlab_code
 
 - **When**: reading the files of GitLab repositories (RPO-2.1) goes wrong: link checks give wrong statuses for them, their

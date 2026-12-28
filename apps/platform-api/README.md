@@ -1312,6 +1312,31 @@ stop a run of the kind `check`, too.
 - **Events** `specs.rule_sample.changed`: ids, counts and codes. Kill switch `specs.rule_samples`. Tests: `rule-samples/__tests__/`,
   `packages/spec-model/src/__tests__/rule-samples.test.ts` (1,000 simulated samples).
 
+**One word instead of another in all rules (OLD-6, `src/specs/word-changes/`, migration `0499_word_changes.sql`).** What people read about it:
+[docs/specs/terms.md](../../docs/specs/terms.md#change-a-word-everywhere). All paths are under `/spec-projects/:projectId/word-changes`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` | `specs.wordChanges.list` | `specs.document.read` |
+| `POST …/look` | `specs.wordChanges.look` | `specs.document.read`; stores nothing; what it may cost only for who may start agents |
+| `POST …` | `specs.wordChanges.create` | `specs.document.edit`; makes the trial of ten |
+| `GET …/:changeId` | `specs.wordChanges.get` | `specs.document.read` |
+| `GET …/:changeId/texts?kind=&show=&cursor=` | `specs.wordChanges.texts` | `specs.document.read` |
+| `POST …/:changeId/make` | `specs.wordChanges.make` | `specs.document.edit`; with `budgetUsd` when agents are asked |
+| `POST …/:changeId/put` | `specs.wordChanges.put` | `specs.document.edit` |
+| `POST …/:changeId/follow` | `specs.wordChanges.follow` | `specs.document.edit`; the names, or the test cases (only with the caller's `tests.write`) |
+| `POST …/:changeId/decide` | `specs.wordChanges.decide` | `specs.document.edit` |
+| `POST …/:changeId/stop`, `…/back` | `specs.wordChanges.stop`, `.back` | `specs.document.edit`, also while the switch is off |
+
+- **Which words change** is pure, in `packages/spec-model/src/word-changes.ts` (`wordExchange`, on the forms of `terms.ts`): never a word in a word, in a
+  quotation, in code or in a name in braces. The prompts and what counts as an answer are in `word-changes-prompt.ts`.
+- `look.ts` collects the texts, for the preview and for the change alike. `work.ts` starts the agents (`kind.ts` reads their answers, `course.ts` says
+  what an answer makes of a text, `estimate.ts` what the rest costs). Until a person presses, nothing is in a document.
+- `put.ts` writes, as the person who pressed, one document after the other, and only over words that still are what they were (`document.ts`). A
+  confirmed rule gets a suggestion. `moved.ts` carries over what was said of a rule when only a word is another one; `terms.ts` keeps the list of terms.
+- **Events** `specs.word_change.changed`: ids, counts and codes, never a word. Kill switch `specs.word_changes`. Tests: `word-changes/__tests__/`,
+  `packages/spec-model/src/__tests__/word-changes.test.ts`.
+
 **An old system on one page, with its seven steps (OLD-1, `src/specs/old-system/`, migration `0435_old_systems.sql`).** What people
 read about it: [docs/specs/old-systems.md](../../docs/specs/old-systems.md). All paths are under `/spec-projects/:projectId/old-system`.
 

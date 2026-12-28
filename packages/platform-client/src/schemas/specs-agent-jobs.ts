@@ -641,7 +641,15 @@ export const RuleVerdictJobReport = z.object({
 })
 export type RuleVerdictJobReport = z.infer<typeof RuleVerdictJobReport>
 
-export const AgentJobReport = z.union([DesignUpdateJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, CommentChecksJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, DifferenceChangesJobReport])
+/** OLD-6's `check_sentences`, `reword_rules` and `check_new_words` reports (some rules of a change of words): counts. The words are in `specs.wordChanges.texts`. */
+export const WordChangeJobReport = z.object({
+  kind: z.enum(['check_sentences', 'reword_rules', 'check_new_words']),
+  changeId: Id,
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type WordChangeJobReport = z.infer<typeof WordChangeJobReport>
+
+export const AgentJobReport = z.union([DesignUpdateJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, CommentChecksJobReport, WordChangeJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, DifferenceChangesJobReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

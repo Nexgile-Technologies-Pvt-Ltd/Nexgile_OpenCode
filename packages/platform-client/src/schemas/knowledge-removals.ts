@@ -41,6 +41,7 @@ export const KNOWLEDGE_REMOVAL_PLACE_KINDS = [
   'difference',
   'old_spec_decision',
   'rule_sample',
+  'word_change',
   'question_set',
   'feedback_item',
   'feedback_theme',

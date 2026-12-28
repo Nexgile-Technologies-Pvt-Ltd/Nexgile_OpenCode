@@ -10,7 +10,7 @@
  * urgent fix, and is no rule itself.
  */
 import { FEATURE_RULE_LIMITS } from '@nexgile/platform-client'
-import { proposeSuggestion, suggestionMark, suggestionPartKind, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { N, proposeSuggestion, suggestionMark, suggestionPartKind, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { typedCodeNames } from '@nexgile/spec-model/code-names'
 import { plainRuleText, splitRuleRef } from '@nexgile/spec-model/feature-rules'
 import { rewordedRule, rulesWithValues, ruleWords } from '@nexgile/spec-model/rule-values'
@@ -53,7 +53,7 @@ export function changedWords(before: string, after: string): WordChange | null {
 }
 
 /** A character of a block as it reads without the pending suggestions, and where it is. `fixed`: a suggestion takes it away, or it is no text. */
-interface Letter {
+export interface Letter {
   char: string
   pos: number
   fixed: boolean
@@ -86,7 +86,8 @@ export function lineAt(doc: ReturnType<CollabDocAdapter['read']>, start: number)
     const pos = start + offset
     const parts = node.marks.map(suggestionPartKind)
     if (parts.includes('insert')) inserted.push(pos)
-    else if (!node.isText) letters.push({ char: '\ufffc', pos, fixed: true })
+    // a line break inside a rule reads as a space
+    else if (!node.isText) letters.push({ char: node.type.name === N.hardBreak ? '\n' : '\ufffc', pos, fixed: true })
     // by code units, as the document counts its places
     else for (let i = 0; i < node.text!.length; i++) letters.push({ char: node.text![i]!, pos: pos + i, fixed: parts.includes('delete') })
   })
@@ -138,7 +139,7 @@ export const correctRule = (rule: RuleInText, right: string): LiveWriter =>
 /** Puts a line in italics that says why in the place of the rule, its id included. The writer answers false also when anything on the line waits for a decision. */
 export const takeRuleOut = (rule: RuleInText, why: string): LiveWriter =>
   onLine(ruleLine(rule), (tr, id, { letters, inserted }) => {
-    if (letters.length === 0 || inserted.length > 0 || letters.some((l) => l.fixed && l.char !== '\ufffc')) return false
+    if (letters.length === 0 || inserted.length > 0 || letters.some((l) => l.fixed && l.char !== '\ufffc' && l.char !== '\n')) return false
     const { schema } = tr.doc.type
     const to = letters.at(-1)!.pos + 1
     tr.addMark(letters[0]!.pos, to, suggestionMark(schema, 'delete', id))

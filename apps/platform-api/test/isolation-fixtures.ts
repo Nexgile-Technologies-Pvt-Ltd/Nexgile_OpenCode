@@ -53,6 +53,7 @@ import { createRun as createRecoveryRun } from '../src/specs/recovery/service.ts
 import { insertAreas as insertRecoveryAreas, insertRun as insertRecoveryRun, writeRun as writeRecoveryRun } from '../src/specs/recovery/store.ts'
 import { rulesWithCode, type RuleWithCode } from '../src/specs/rule-verdicts/evidence.ts'
 import { insertVerdicts, verdictsByIds, writeVerdicts } from '../src/specs/rule-verdicts/store.ts'
+import { insertChange, insertTexts, readChange, writeChange } from '../src/specs/word-changes/store.ts'
 import { addDate as addClosingDate, addPoint as addClosingPoint, closeSystem, propose as proposeClosing, startClosing } from '../src/specs/parity/closing/service.ts'
 import { closingJson } from '../src/specs/parity/closing/reads.ts'
 import { proposeForRows } from '../src/specs/product-merges/agent.ts'
@@ -932,6 +933,34 @@ function meetingFixture(make: (m: { projectId: string; fileId: string; pointId: 
         values (${pointId}, ${A(ctx)}, ${f.projectId}, ${readingId}, ${f.fileId}, 1, 1, 'add', ${f.documentId}, ${words}, ${words}, ${words}, 'A secret speaker')`
       const input = make({ projectId: f.projectId, fileId: f.fileId, pointId }, ctx)
       return { input, ids: [...f.ids, readingId, pointId, words, 'A secret speaker'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** OLD-6: a change of words in A's project, with a rule and a name whose new words are made. */
+function wordChangeFixture(make: (c: { projectId: string; changeId: string; textId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, state: 'trial' | 'ready' | 'done' | 'stopped' = 'ready'): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const userId = ctx.members.A.owner.userId
+      const at = new Date(ctx.world.clock.now)
+      const [changeId, textId, nameId, secret] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), `secret${crypto.randomUUID().slice(0, 8)}`]
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          await insertChange(tx, { id: changeId, projectId: p.projectId, way: 'exchange', words: [{ from: secret, to: 'price', meaning: '', language: 'en' }], writing: '', grammar: false, keep: false, terms: 'not_asked', createdBy: userId, at })
+          const text = { documentId: null, ruleId: null, caseId: null, title: `The ${secret}`, heading: null, isConfirmed: false, sameMeaning: true, beforeKey: 'a'.repeat(64), afterKey: 'b'.repeat(64), madeBy: 'words' as const, step: null, reason: null, why: null, tries: 0, parts: null, suggestionId: null }
+          const rule = state === 'done' ? ('changed' as const) : ('made' as const)
+          await insertTexts(tx, { id: changeId, projectId: p.projectId }, [
+            { ...text, id: textId, place: 1, isTrial: true, kind: 'rule', ref: 'REQ-SEC-001', before: `The ${secret} is due.`, after: 'The price is due.', state: rule },
+            { ...text, id: nameId, place: 2, isTrial: false, kind: 'name', ref: null, before: `The ${secret}`, after: 'The price', state: 'made' },
+          ], at)
+          await writeChange(tx, { ...(await readChange(tx, changeId))!, state }, at)
+        },
+        { userId },
+      )
+      const input = make({ projectId: p.projectId, changeId, textId }, ctx)
+      return { input, ids: [...p.ids, changeId, textId, nameId, secret], mixed: underB(ctx, input) }
     },
   }
 }
@@ -5191,6 +5220,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.ruleSamples.next': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId } })),
   'specs.ruleSamples.grade': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId, ruleId: p.ruleId }, body: { answer: 'right' } })),
   'specs.ruleSamples.rules': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId } })),
+  'specs.wordChanges.list': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.wordChanges.look': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { way: 'exchange', words: [{ from: 'premium', to: 'price' }], writing: '' } })),
+  'specs.wordChanges.create': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { way: 'exchange', words: [{ from: 'premium', to: 'price' }], writing: '', grammar: false } }), 'stopped'),
+  'specs.wordChanges.get': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId } })),
+  'specs.wordChanges.texts': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId } })),
+  'specs.wordChanges.make': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId }, body: {} }), 'trial'),
+  'specs.wordChanges.put': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId } })),
+  'specs.wordChanges.follow': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId }, body: { kind: 'name' } }), 'done'),
+  'specs.wordChanges.decide': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId }, body: { textId: p.textId, decision: 'leave' } })),
+  'specs.wordChanges.stop': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId } })),
+  'specs.wordChanges.back': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId } }), 'done'),
   'specs.recovery.list': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.recovery.create': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: {} })),
   'specs.recovery.get': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),

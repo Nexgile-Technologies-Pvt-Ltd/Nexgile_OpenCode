@@ -1948,6 +1948,11 @@ The base tables:
   `private_area`, `area_limit`, `kept_from_model` and `source_readers`: whoever may not open the file reads neither. Both go with the file.
   `spec_project_phases.note` is what a meeting said about a phase's time, and `spec_projects.speaker_names` whether a card names who said it.
   Expand only.
+- `0499_word_changes.sql` (OLD-6, [../specs/terms.md](../specs/terms.md#change-a-word-everywhere)) adds three tables on the tenant convention with
+  `area_limit`. `word_changes`: one change of words in the rules of a project, with what was asked for, how far it is and what it may cost; at most one
+  of a project is under way (`word_changes_under_way_idx`). `word_change_texts`: every rule, name and test case that it is about, with its words before
+  and after, so that all of it can go back. `word_change_jobs`: what was asked of which agent job. All go with the project; the rule, the document, the
+  test case, the suggestion and the people are set to null. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

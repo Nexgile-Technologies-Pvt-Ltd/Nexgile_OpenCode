@@ -269,6 +269,16 @@ export const SCANS: readonly Scan[] = [
       from rule_samples s where s.org_id = ${tx.orgId} and s.id > ${after}::uuid order by s.id limit ${limit}`,
   },
   {
+    // OLD-6: the words of the rules before and after a change of words, and what is needed to go back; one place for a change
+    kind: 'word_change',
+    tables: ['word_changes', 'word_change_texts'],
+    rows: 5,
+    read: (tx, after, limit) => tx.named('knowledge.places.word_changes')<ScanRow>`
+      select c.id::text as id, c.id::text as object, c.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(c.words, c.writing, c.terms_before,
+        (select jsonb_agg(jsonb_build_array(t.title, t.heading, t.before_text, t.after_text, t.why, t.parts)) from word_change_texts t where t.org_id = c.org_id and t.change_id = c.id)) as text
+      from word_changes c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
+  },
+  {
     kind: 'question_set',
     tables: ['question_sets', 'question_set_questions', 'question_asks'],
     rows: 100,

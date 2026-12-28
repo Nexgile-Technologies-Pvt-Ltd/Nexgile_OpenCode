@@ -1552,6 +1552,17 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.views.myWorkCreate` (POST /api/v1/orgs/:orgId/my-work/views) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.views.myWorkList` (GET /api/v1/orgs/:orgId/my-work/views) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.views.update` (PATCH /api/v1/orgs/:orgId/views/:viewId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
+| `specs.wordChanges.back` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes/:changeId/back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes/:changeId/decide) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.follow` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes/:changeId/follow) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes/:changeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.look` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes/look) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.make` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes/:changeId/make) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.put` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes/:changeId/put) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.stop` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes/:changeId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.texts` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes/:changeId/texts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
 | `specs.wordTemplate.delete` (DELETE /api/v1/orgs/:orgId/word-template) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.wordTemplate.get` (GET /api/v1/orgs/:orgId/word-template) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.wordTemplate.put` (PUT /api/v1/orgs/:orgId/word-template) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
@@ -2276,6 +2287,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Parts of a meeting that are read | file and project | 16 | — | the rest is not read, and the panel says so | KNW-4 |
 | Decisions, things to do and what was only talked about of a meeting | file and project | 400, 40 of one part | — | the rest is left out, and the panel says how many | KNW-4 |
 | Decisions of a meeting that are suggested at once | request | 100 | — | 400 `validation_failed` | KNW-4 |
+| Words changed at once; what a person says about how rules are written | request | 20; 2,000 characters | — | 400 `validation_failed` | OLD-6 |
+| Changes of words under way; changes of a project that are kept | project | 1; 50 | — | 409 `conflict` (`details.reason`: `other_change`); the oldest that are over go | OLD-6 |
+| The trial of a change of words, before anybody names an amount | change | 10 texts, US$1 | — | the change makes a break (`budget`) | OLD-6 |
 | Questions an interview is sent with | interview | 14 and the last one, “What did we not ask?” | — | 400 `validation_failed`; the agent asks no more | RUL-5 |
 | Further questions about an answer | answer | 1 | — | none is asked | RUL-5 |
 | Questions of an interview with those that were added since | interview | 60 | — | 422 `limit_reached` (`details.limit`: `expert_questions`) for one that is passed on; no further question is asked | RUL-5 |
