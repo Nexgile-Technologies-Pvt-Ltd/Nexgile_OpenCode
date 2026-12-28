@@ -888,8 +888,13 @@ const MATRIX: Record<string, RouteCase> = {
   // MAP-1: the map of the project's designs, and the parts that the code shows (the rest of its cases: specs/design-map/__tests__/design-map.integration.ts)
   'specs.designMap.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map`) },
   'specs.designMap.fromCode': { action: 'document.suggest', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/design-map/from-code`) },
+  // MAP-2: a new part, by the form of the map (the rest of its cases: specs/design-map/__tests__/change.integration.ts)
+  'specs.designMap.change': { action: 'document.suggest', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/design-map/changes`, { what: 'box', kind: 'service', name: `Part ${crypto.randomUUID()}` }) },
   // LNK-1: what is connected to the feature (the rest of its cases: connections.integration.ts)
   'specs.connections.get': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/connections?of=feature:${s.featureId}`) },
+  // LNK-4: the same as a file, and whether a file is one of ours (the rest of its cases: specs/connections/evidence/__tests__/evidence.integration.ts)
+  'specs.connections.evidence': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/connections/evidence?of=feature:${s.featureId}`) },
+  'specs.connections.checkEvidence': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/connections/evidence/check?sha256=${'0'.repeat(64)}`) },
   'specs.features.move': { action: 'document.edit', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.featureId}/position`, { parentId: null }) },
   // IMP-3: a feature's rules and what a spec does to them (the rest of their cases: feature-rules.integration.ts)
   'specs.featureRules.list': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/rules`) },

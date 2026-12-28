@@ -19,12 +19,8 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { DESIGN_MAP_LIMITS, SUGGESTION_LIMITS, type DesignMapDocument, type DesignMapFromCode, type DesignMapKind, type DesignMapSuggested } from '@nexgile/platform-client'
-import { blockSuggestionOf } from '@nexgile/spec-editor'
 import { addToComponentSource, componentNameOf, componentSource, type ComponentUse } from '@nexgile/spec-model/component-text'
-import { designBlockKindOf, parseDesignBlock } from '@nexgile/spec-model/design-blocks'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
-import { plainHeading } from '@nexgile/spec-model/plain-heading'
-import { designTemplateSections } from '@nexgile/spec-model/project-docs'
 import { nextFreeSpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../../http/errors.ts'
 import { SpecsForbidden, SpecsNotFound, type SpecsCheck } from '../../authz.ts'
@@ -36,6 +32,7 @@ import { readFilesOnce, textOfSource } from '../../repo-sync/files-once.ts'
 import type { SpecsContext } from '../../store.ts'
 import { createBlockSuggestion, type BlockSuggestionPlace, type SuggestionActor, type SuggestionsEnv } from '../../suggestions.ts'
 import { projectWritingStandard } from '../../templates.ts'
+import { blocksCalled, DEPENDS_ON, endOf, fenced, SECTIONS, SERVICES } from '../block-place.ts'
 import { buildMap, nameKey, type MapBox, type MapDocument, type SystemMap } from '../build.ts'
 import { readMap, type MapOptions } from '../read.ts'
 import { FILE_BYTES, filesToRead, joined, partsOfRepository, type FoundPart } from './find.ts'
@@ -146,48 +143,8 @@ export function proposalsOf(parts: readonly FoundPart[], map: SystemMap): { prop
   return { proposals, known }
 }
 
-// ── where a block goes in the live document ─────────────────────────────────
+// ── what a proposal writes ─────────────────────────────────────────────────
 
-type Doc = Parameters<BlockSuggestionPlace>[0]
-
-const LANGUAGES: readonly SpecLanguage[] = ['en', 'de', 'fr']
-const sections = (scope: 'overview' | 'service', at: number) => new Set(LANGUAGES.map((l) => designTemplateSections(scope, l)[at]!.toLowerCase()))
-const SERVICES = sections('overview', 1)
-const SECTIONS: Partial<Record<DesignMapKind, ReadonlySet<string>>> = { store: sections('overview', 2), outside: sections('overview', 3) }
-const DEPENDS_ON = sections('service', 3)
-
-/** The end of the first section that is called like this, else of the document. */
-function endOf(doc: Doc, ...headings: Array<ReadonlySet<string> | undefined>): number {
-  for (const names of headings) {
-    if (names === undefined) continue
-    let level = 0
-    let end: number | null = null
-    doc.forEach((node, offset) => {
-      if (end !== null || node.type.name !== 'heading') return
-      const depth = Number(node.attrs.level ?? 1)
-      if (level === 0 && names.has(plainHeading(node.textContent).toLowerCase())) level = depth
-      else if (level > 0 && depth <= level) end = offset
-    })
-    if (level > 0) return end ?? doc.content.size
-  }
-  return doc.content.size
-}
-
-/** The component blocks of the live document that are called like this, those that only wait to be there too. */
-function blocksCalled(doc: Doc, keys: ReadonlySet<string>): Array<{ from: number; to: number; source: string; waits: boolean }> {
-  const out: ReturnType<typeof blocksCalled> = []
-  doc.forEach((node, offset) => {
-    if (typeof node.attrs.info !== 'string' || designBlockKindOf(node.attrs.info) !== 'component') return
-    const source = node.textContent
-    const read = parseDesignBlock('component', source)
-    // a block with somebody's suggestion inside may not read just now: its first line still says its name
-    const names = read.ok && read.block.kind === 'component' ? [read.block.name, read.block.title ?? null] : [/^name:\s*(.+)$/m.exec(source)?.[1] ?? null]
-    if (names.some((n) => n !== null && keys.has(nameKey(n)))) out.push({ from: offset, to: offset + node.nodeSize, source, waits: blockSuggestionOf(node) !== null })
-  })
-  return out
-}
-
-const fenced = (source: string) => `\`\`\`component\n${source}\n\`\`\``
 const usesOf = (p: Proposal): ComponentUse[] => p.uses.map((u) => ({ on: u.name }))
 /** The folders as the document's text names them: with the repository where it is not the document's own. */
 const codeOf = (p: Proposal, repository: string | null): string[] => p.code.map((c) => (c.repository.toLowerCase() === repository?.toLowerCase() ? c.path || '.' : `${c.repository}//${c.path}`))
@@ -293,7 +250,7 @@ export function overviewOf(map: SystemMap): MapDocument | null {
 }
 
 /** The overview, made when the project has none: by one request at a time, since the project is locked. */
-async function requireOverview(env: FromCodeEnv, tx: OrgTx, actor: SuggestionActor & { userId: string }, projectId: string): Promise<{ id: string; name: string | null; title: string; isNew: boolean }> {
+export async function requireOverview(env: Pick<FromCodeEnv, 'check' | 'specs'>, tx: OrgTx, actor: SuggestionActor & { userId: string }, projectId: string): Promise<{ id: string; name: string | null; title: string; isNew: boolean }> {
   try {
     await env.check(tx, { userId: actor.userId, source: 'person' }, 'spec.create', { projectId })
   } catch (err) {
@@ -314,7 +271,7 @@ async function requireOverview(env: FromCodeEnv, tx: OrgTx, actor: SuggestionAct
   return { id: doc.id, name: doc.name, title: doc.title, isNew: true }
 }
 
-const documentJson = (d: Pick<MapDocument, 'id' | 'name' | 'title' | 'scope' | 'spec'>): DesignMapDocument => ({ id: d.id, title: d.title, scope: d.scope, name: d.name, spec: d.spec })
+export const documentJson = (d: Pick<MapDocument, 'id' | 'name' | 'title' | 'scope' | 'spec'>): DesignMapDocument => ({ id: d.id, title: d.title, scope: d.scope, name: d.name, spec: d.spec })
 
 /** Suggests what the code of the project's repositories shows and the map does not have (see the file comment). */
 export async function updateFromCode(env: FromCodeEnv, actor: SuggestionActor & { userId: string }, input: { orgId: string; projectId: string }, options: MapOptions): Promise<DesignMapFromCode> {

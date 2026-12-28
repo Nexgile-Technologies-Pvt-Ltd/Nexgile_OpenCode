@@ -974,6 +974,7 @@ describe('the specs module sources', () => {
         // MAP-1: the map is what the project's designs say, and what the code shows more is suggested in them
         'specs.designMap.get specs.document.read spec_project',
         'specs.designMap.fromCode specs.document.suggest spec_project',
+        'specs.designMap.change specs.document.suggest spec_project',
         // SCP-12: the topics of a project, and the organisation's own
         'specs.ownTopics.list org.read -',
         'specs.ownTopics.create org.update -',

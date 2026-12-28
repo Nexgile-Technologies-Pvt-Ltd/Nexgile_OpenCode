@@ -860,7 +860,7 @@ export async function createBlockSuggestion(
   actor: SuggestionActor,
   orgId: string,
   documentId: string,
-  input: { place: BlockSuggestionPlace; note?: string; id?: string; answersThreadId?: string | undefined; sources?: SuggestedSources | undefined; check?: AcceptedTextCheck | undefined },
+  input: { place: BlockSuggestionPlace; note?: string; id?: string; answersThreadId?: string | undefined; quiet?: boolean | undefined; sources?: SuggestedSources | undefined; check?: AcceptedTextCheck | undefined },
 ): Promise<MadeSuggestion | { skipped: BlockSuggestionSkip }> {
   const { place: placeOf, ...rest } = input
   return createWrittenSuggestion(env, actor, orgId, documentId, {

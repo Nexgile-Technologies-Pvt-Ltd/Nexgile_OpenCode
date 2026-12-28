@@ -5443,6 +5443,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.features.connected': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id } })),
   'specs.designMap.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.designMap.fromCode': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
+  'specs.designMap.change': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { what: 'box', name: 'Isolation service', kind: 'service' } })),
   'specs.connections.get': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { of: `feature:${f.id}` } })),
   'specs.connections.evidence': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { of: `feature:${f.id}` } })),
   'specs.connections.checkEvidence': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { sha256: 'a'.repeat(64) } })),

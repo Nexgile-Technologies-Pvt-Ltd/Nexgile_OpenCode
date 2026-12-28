@@ -609,6 +609,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.designDocs.mentions` (GET /api/v1/orgs/:orgId/documents/:documentId/mentions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designDocs.paths` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/paths) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designDocs.setRelease` (PUT /api/v1/orgs/:orgId/documents/:documentId/release) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.designMap.change` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/design-map/changes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | MAP-2 |
 | `specs.designMap.fromCode` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/design-map/from-code) | person | 6 | 1 min | 429 `rate_limited` with `Retry-After` | MAP-1 |
 | `specs.designMap.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-map) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | MAP-1 |
 | `specs.differences.counts` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/differences/counts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |

@@ -3,7 +3,7 @@
  * another for), each mistake with its line, and the text a program writes: a new block, and an existing one with more in it.
  */
 import { describe, expect, test } from 'bun:test';
-import { addToComponentSource, componentNameOf, componentSource } from '../component-text.ts';
+import { addToComponentSource, changeComponentSource, componentNameOf, componentSource } from '../component-text.ts';
 import { DESIGN_BLOCK_LIMITS, PART_KINDS, parseDesignBlock } from '../design-blocks.ts';
 
 const block = (source: string) => {
@@ -100,5 +100,24 @@ describe('the text of a block a program writes', () => {
     expect(addToComponentSource('name: [A', { part: 'service' })).toBeNull();
     const full = `name: A\ndepends_on:\n${Array.from({ length: DESIGN_BLOCK_LIMITS.listItems }, (_, i) => `  - B${i}`).join('\n')}`;
     expect(addToComponentSource(full, { dependsOn: [{ on: 'C' }] })).toBeNull();
+  });
+
+  test('another title and another line: the rest stays as people wrote it, their comments too', () => {
+    const was = ['# the basket', 'name: BasketMerge', 'kind: piece # inside', 'depends_on: [Store]', 'owner: Checkout'].join('\n');
+    expect(changeComponentSource(was, { title: 'Joined baskets', responsibility: 'Two baskets: one' })).toBe(
+      ['# the basket', 'name: BasketMerge', 'title: Joined baskets', 'kind: piece # inside', 'responsibility: "Two baskets: one"', 'depends_on: [Store]', 'owner: Checkout'].join('\n'),
+    );
+    const full = 'name: Orders\ntitle: Old\nresponsibility: Makes the order';
+    expect(changeComponentSource(full, { title: 'New' })).toBe('name: Orders\ntitle: New\nresponsibility: Makes the order');
+    // the name itself needs no title, and an empty line is none
+    expect(changeComponentSource(full, { title: 'Orders', responsibility: '' })).toBe('name: Orders');
+    expect(changeComponentSource(full, { responsibility: null })).toBe('name: Orders\ntitle: Old');
+  });
+
+  test('no change, a title over its limit, or a block that does not read: null', () => {
+    expect(changeComponentSource('name: Orders', { title: 'Orders', responsibility: null })).toBeNull();
+    expect(changeComponentSource('name: Orders\ntitle: A', { title: 'A' })).toBeNull();
+    expect(changeComponentSource('name: Orders', { title: 'x'.repeat(DESIGN_BLOCK_LIMITS.titleChars + 1) })).toBeNull();
+    expect(changeComponentSource('name: Orders\nnonsense: [', { title: 'A' })).toBeNull();
   });
 });

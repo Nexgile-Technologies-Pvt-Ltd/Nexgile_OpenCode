@@ -99,8 +99,9 @@ export interface MapBox {
   own: MapDocument | null
   documents: MapDocument[]
   component: string | null
-  /** The document its component block is written in. */
+  /** The document its component block, or the sheet of a system of others, is written in, and which of the two it is. */
   blockIn: string | null
+  blockKind: 'component' | 'integration' | null
   isWritten: boolean
   code: Place[]
   state: DesignMapState
@@ -157,8 +158,8 @@ export function buildMap(input: MapInput): SystemMap {
   const uses: Array<{ from: MapBox; to: { name?: string; box?: MapBox }; word: string | null }> = []
   const parentNames = new Map<MapBox, string>()
 
-  const add = (b: Omit<MapBox, 'parent' | 'state' | 'differences' | 'checkedAt' | 'usedBy' | 'code'> & { code?: Place[] }, ...names: Array<string | null>): MapBox => {
-    const box: MapBox = { ...b, code: b.code ?? [], parent: null, state: 'not_written', differences: 0, checkedAt: null, usedBy: 0 }
+  const add = (b: Omit<MapBox, 'parent' | 'state' | 'differences' | 'checkedAt' | 'usedBy' | 'code' | 'blockKind'> & { code?: Place[] }, ...names: Array<string | null>): MapBox => {
+    const box: MapBox = { ...b, code: b.code ?? [], blockKind: null, parent: null, state: 'not_written', differences: 0, checkedAt: null, usedBy: 0 }
     boxes.push(box)
     byId.set(box.id, box)
     for (const name of [b.name, ...names]) {
@@ -213,6 +214,7 @@ export function buildMap(input: MapInput): SystemMap {
       if (box.component === null) {
         box.component = b.name
         box.blockIn = d.id
+        box.blockKind = at.kind
       }
       box.isWritten = true
       if (!box.documents.includes(d)) box.documents.push(d)
@@ -329,7 +331,7 @@ function homes(m: {
     let at = byName.get(key)
     if (at === box) continue
     if (!at) {
-      at = { id: `name:${key}`, kind: kindOfWords(name), isKindSaid: false, level: 'part', name, line: null, parent: null, since: `${box.since} ${key}`, own: null, documents: [], component: null, blockIn: null, isWritten: false, code: [], state: 'not_written', differences: 0, checkedAt: null, usedBy: 0 }
+      at = { id: `name:${key}`, kind: kindOfWords(name), isKindSaid: false, level: 'part', name, line: null, parent: null, since: `${box.since} ${key}`, own: null, documents: [], component: null, blockIn: null, blockKind: null, isWritten: false, code: [], state: 'not_written', differences: 0, checkedAt: null, usedBy: 0 }
       boxes.push(at)
       m.byId.set(at.id, at)
       byName.set(key, at)
@@ -392,6 +394,15 @@ function homes(m: {
   follow()
 }
 
+/**
+ * Which words of a box a form can write (change.ts). The words of an outside system are those of its sheet, and a box that a list
+ * only names has the name that the list gives it.
+ */
+export function changesOf(b: MapBox): DesignMapBox['changes'] {
+  if (b.own === null && b.blockKind === 'integration') return []
+  return b.own !== null || b.blockKind === 'component' ? ['name', 'line'] : ['line']
+}
+
 // ── one picture ─────────────────────────────────────────────────────────────
 
 /** The box on a level that stands for one below it. */
@@ -451,6 +462,7 @@ export function levelOf(map: SystemMap, level: string): DesignMap | null {
     documents: b.documents.slice(0, DESIGN_MAP_LIMITS.documents).map(documentJson),
     component: b.component,
     code: b.code.slice(0, DESIGN_MAP_LIMITS.code),
+    changes: changesOf(b),
     place: places.get(b.id)!,
   })
 

@@ -28918,6 +28918,17 @@
                               "additionalProperties": false
                             }
                           },
+                          "changes": {
+                            "maxItems": 2,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "name",
+                                "line"
+                              ]
+                            }
+                          },
                           "place": {
                             "type": "object",
                             "properties": {
@@ -28963,6 +28974,7 @@
                           "documents",
                           "component",
                           "code",
+                          "changes",
                           "place"
                         ],
                         "additionalProperties": false

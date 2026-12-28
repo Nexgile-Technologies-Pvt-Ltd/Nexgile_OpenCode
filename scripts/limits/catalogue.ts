@@ -652,6 +652,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.connections.evidence', 'LNK-4'],
   ['specs.connections.checkEvidence', 'LNK-4'],
   ['specs.designMap.*', 'MAP-1'],
+  ['specs.designMap.change', 'MAP-2'],
   ['specs.features.move', 'DOC-2'],
   ['specs.featureRules.list', 'IMP-3'],
   ['specs.featureRules.confirm', 'RUL-2'],
