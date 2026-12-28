@@ -326,6 +326,15 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: isGone(() => mine), count: async () => ((await get('stops')).stops.some(({ by }: { by: string }) => by === id) ? 0 : 1) }
     },
   },
+  'code that may run in an area': {
+    route: 'box.set',
+    hears: /^On: code may run in this area\./,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, AREA, 'sealed-box', ['administrator'], { first: (send) => send('PUT', 'box', { isOn: false, reason: 'For the next test.' }) })
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Allow code' }), 'Reason, for the record', 'Allow it now')
+      return { page, ...form, shows: says(page, 'On: code may run in this area.'), count: async () => ((await get('box')).switch?.isOn ? 1 : 0) }
+    },
+  },
   'a release that is activated': {
     route: 'releases.activate',
     hears: /^bookings \S+ is active now\./,

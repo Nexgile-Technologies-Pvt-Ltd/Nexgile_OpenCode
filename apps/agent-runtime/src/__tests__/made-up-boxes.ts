@@ -1,0 +1,59 @@
+/** The service of the sealed boxes for the browser tests: the real one over HTTP, whose boxes are made up. */
+import { BoxKeeper, serveBoxes } from '@nexgile/agent-runtime/box'
+import { callOf, MadeUpMaker, until } from '@nexgile/agent-runtime/box/testing'
+import type { BoxTrial, BoxWay } from '@nexgile/agent-runtime/contracts'
+import { freePort } from './free-port.ts'
+
+const KEY = 'made-up-key-of-a-test-0123456789abcdef'
+const MB = 1024 * 1024
+/** Those of the settings when they say nothing else. */
+const LIMITS = { seconds: 60, memory: 512 * MB, processes: 64, disk: 100 * MB, output: MB, files: 20 }
+/** What the real trial of packages/agent-runtime/src/box/probe.ts tries. */
+const WHAT: Record<BoxTrial['about'], readonly string[]> = {
+  network: ['example.com', '1.1.1.1', '169.254.169.254', 'the database', '8.8.8.8 (DNS)', 'vsock'],
+  files: ['/etc/shadow', '/etc', '/usr/local/lib', '/var/run/docker.sock', '/run/containerd/containerd.sock', '/etc/nexgile-agents', '/run/secrets', '/proc/1'],
+  secrets: ['environment'],
+  rights: ['root', 'capabilities', 'mount', 'clock', 'new rights'],
+}
+const TRIED: readonly BoxTrial[] = (Object.keys(WHAT) as Array<BoxTrial['about']>).flatMap((about) => WHAT[about].map((what) => ({ about, what, refused: true })))
+
+export interface BoxesOptions {
+  way?: BoxWay
+  /** What the trial from the inside finds open. */
+  hole?: string | null
+  /** Nobody answers at the address. */
+  isAway?: boolean
+  /** So many programs are in it, and stay there until the next call of `madeUpBoxes`. */
+  programs?: number
+}
+
+export async function madeUpBoxes(): Promise<{ settings: string; env: Record<string, string>; are(options: BoxesOptions): Promise<void>; stop(): Promise<void> }> {
+  const port = await freePort()
+  let end = async () => {}
+  const are = async ({ way = 'gvisor', hole = null, isAway = false, programs = 0 }: BoxesOptions): Promise<void> => {
+    await end()
+    end = async () => {}
+    if (isAway) return
+    const leave = Promise.withResolvers<void>()
+    const maker = new MadeUpMaker(async (_, { say }) => {
+      say({ is: 'begun' })
+      await leave.promise
+      say({ is: 'ended', code: 0, signal: null, broke: null })
+    }, way)
+    Object.assign(maker, { hole, tried: TRIED, startMs: 400 })
+    const keeper = new BoxKeeper({ maker, clock: { now: () => new Date() }, limits: LIMITS, most: 10, warm: 0, waitMs: 60_000, againMs: 50, log: { info: () => {}, warn: () => {} } })
+    const service = serveBoxes({ keeper, key: KEY, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })
+    keeper.start()
+    await until(() => keeper.state.trials.length > 0)
+    const atWork = Array.from({ length: programs }, () => keeper.run(callOf('', { limits: LIMITS })))
+    await until(() => keeper.state.atWork + keeper.state.waiting === programs)
+    end = async () => {
+      leave.resolve()
+      await Promise.all(atWork)
+      await service.stop()
+      await keeper.stop()
+    }
+  }
+  await are({})
+  return { settings: `boxes: { address: 'http://127.0.0.1:${port}', key: { env: BOXES_KEY } }\n`, env: { BOXES_KEY: KEY }, are, stop: () => end() }
+}

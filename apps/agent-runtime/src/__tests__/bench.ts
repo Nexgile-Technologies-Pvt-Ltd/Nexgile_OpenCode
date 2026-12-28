@@ -8,6 +8,7 @@
  */
 import { cpSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { BoxLimit, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPublicKey } from '@nexgile/agent-spec/release'
@@ -28,6 +29,7 @@ import { askApproval, askQuestion, openRun, readBefore, unknownResult } from './
 import { freePort } from './free-port.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
 import { madeUpChannels, seenThere, sendEvent } from './made-up-channels.ts'
+import { madeUpBoxes } from './made-up-boxes.ts'
 import { activate } from './orders.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation, RELEASE_KEY } from './test-program.ts'
@@ -80,18 +82,24 @@ BOOKING_AREAS.push('fort')
 BOOKING_AREAS.push('lagoon', 'atoll', 'geyser')
 const channels = madeUpChannels({ echo: [['chat', 'Made-up chat']], lagoon: [['teams', 'Microsoft Teams'], ['slack', 'Slack'], ['telegram', 'Telegram']], atoll: [['teams', 'Microsoft Teams']], geyser: [] })
 channels.talks.offered = [{ id: 'help.desk', title: 'Help desk' }, { id: 'refunds.agent', title: 'Refunds' }]
+// and those of the sealed boxes (#2072): where code is off, where it is allowed, and where it was broken off. The buttons are pressed in `echo`
+const BOX_AREAS = ['canyon', 'grotto', 'cavern']
+BOOKING_AREAS.push(...BOX_AREAS)
+const boxes = await madeUpBoxes()
+/** The new parts that are switched on in an area. */
+const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${channels.areas.has(id) ? '    features: [channels]\n' : ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
 /** Beside the model that `withLedgerly` gives to `finance`. */
 const withBookings = (text: string): string =>
   `${text
     .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n`)
-    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n$&${BOOKING_AREAS.map((id) => `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}network: { noProxy: [127.0.0.1] }\n`
+    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n$&${BOOKING_AREAS.map((id) => `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}network: { noProxy: [127.0.0.1] }\n${boxes.settings}`
 
 /** What `starts` adds for a workflow that reads with the access of a person. */
 const READ_AS_PERSON = {
@@ -154,6 +162,7 @@ function nextConsole(): string {
 let program: Program | null = null
 /** The runs of `refundAgain`, by their number. */
 const asking = new Map<string, Refunds>()
+Object.assign(installation.env, boxes.env)
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
@@ -602,6 +611,15 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const buttons = channel.sent.filter(({ place }) => place === `dm:T1/${id}`).flatMap(({ message }) => message.buttons ?? [])
     return { texts: channel.in(`dm:T1/${id}`), link: buttons.flatMap((button) => ('link' in button ? [button.link] : [])).at(-1) ?? null }
   },
+  /** How the service of the sealed boxes is from now on: `BoxesOptions`. Without any it works. */
+  async boxes(options) {
+    await boxes.are(options)
+  },
+  /** Programs of an area that came to these limits, `{ area, limits: ['time'] }`. */
+  async brokenOff({ area, limits }) {
+    const ended = (limit: BoxLimit, n: number): RunEvent => ({ type: 'code.ended', v: 1, step: 'sum', requestKey: `sum/${n}`, result: 'broke_off', limit, refusal: null, way: 'gvisor', limits: null, times: null, exit: null, output: '', errors: '', files: [] })
+    return { id: await recordedRun(program!, { area, events: (limits as BoxLimit[]).map(ended) }) }
+  },
   async letAnswer() {
     letAnswer()
     bookings.holdAnswer = null
@@ -643,4 +661,5 @@ await service.close()
 await collector.stop(true)
 await bookings.stop()
 await business.stop()
+await boxes.stop()
 process.exit(0)

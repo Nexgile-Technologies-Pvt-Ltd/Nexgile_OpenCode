@@ -247,6 +247,10 @@ The page **Memory** (`areas/<area>/memory`) shows operators and auditors [what a
 
 The page **Channels** (`areas/<area>/channels`) is there when the area has the part [`channels`](channels.md). Administrators, operators and auditors see each chat program in which agents of the area answer: whether it works, how many people are linked, which agents answer, and when the last message came. Administrators and operators send themselves a test message. **Who is who** shows administrators and auditors which account belongs to each person who has written to a bot, 50 at a time and with a search; administrators undo a link. Everybody with a role sees and undoes their own.
 
+## Sealed box
+
+The page **Sealed box** (`areas/<area>/sealed-box`) is there when the area has the part [`sealed_box`](sealed-box.md). Administrators, operators and auditors see what code in a box can do, what a program of the Runtime tried from the inside on this server and was refused, which walls are in use, how many boxes are at work, and what was broken off today in the area. When the service does not work or does not answer, the page says why, and something that was *not* refused stands there in red. Administrators allow code in the area, and forbid it again, each time with a reason for the record.
+
 ## People and keys
 
 The page **People and keys** (`areas/<area>/access`) is for administrators and auditors. It lists who has which role and when they were here for the last time, and the [access keys](runtime.md#access-keys) of programs: what each one may do, who made it, until when it is valid, and when it was used for the last time.

@@ -1,7 +1,7 @@
 /** Boxes that are none: they speak as the first program of a box does, and do what the test says. */
 import { FrameReader, frameOf } from '../frames.ts'
 import { type BoxMaker, NoBox, type OpenBox } from '../maker.ts'
-import type { BoxCall, BoxLimits, BoxWay } from '../../contracts/boxes.ts'
+import type { BoxCall, BoxLimits, BoxTrial, BoxWay } from '../../contracts/boxes.ts'
 
 export const LIMITS: BoxLimits = { seconds: 1, memory: 1e8, processes: 8, disk: 1_000_000, output: 1000, files: 3 }
 export const callOf = (program: string, more: Partial<BoxCall> = {}): BoxCall => ({ language: 'python', program, files: [], sites: [], limits: LIMITS, writtenBy: 'people', ...more })
@@ -27,8 +27,7 @@ export const prints: Behave = ({ program }, { say }) => {
   say({ is: 'ended', code: 0, signal: null, broke: null })
 }
 
-const trialAnswer = (hole: string | null, kernel: string): string =>
-  JSON.stringify({ tried: Array.from({ length: 12 }, (_, at) => ({ about: 'network', what: `place ${at}`, refused: true })).concat(hole === null ? [] : [{ about: 'files', what: hole, refused: false }]), kernel })
+const PLACES: readonly BoxTrial[] = Array.from({ length: 12 }, (_, at) => ({ about: 'network', what: `place ${at}`, refused: true }))
 
 export class MadeUpMaker implements BoxMaker {
   readonly way: BoxWay
@@ -36,6 +35,8 @@ export class MadeUpMaker implements BoxMaker {
   readonly open = new Set<string>()
   /** What the trial from the inside finds open. */
   hole: string | null = null
+  /** What it tries, and finds refused. */
+  tried = PLACES
   kernel = 'Linux version 4.19.0-gvisor'
   /** Why no box can be made. */
   broken: string | null = null
@@ -75,6 +76,12 @@ export class MadeUpMaker implements BoxMaker {
     }
   }
 
+  private trialAnswer(): string {
+    const { hole, kernel } = this
+    const others = this.tried.filter(({ what }) => what !== hole)
+    return JSON.stringify({ tried: hole === null ? others : [...others, { about: 'files', what: hole, refused: false }], kernel })
+  }
+
   private box() {
     let end = () => {}
     let put = (_: Uint8Array) => {}
@@ -101,7 +108,7 @@ export class MadeUpMaker implements BoxMaker {
         else if (head.do === 'run') {
           if (files.has('places.json')) {
             this.trials++
-            prints({ program: trialAnswer(this.hole, this.kernel), language: 'python', limits: LIMITS, files }, box)
+            prints({ program: this.trialAnswer(), language: 'python', limits: LIMITS, files }, box)
           } else void this.behave({ program: Buffer.from(body).toString(), language: String(head.language), limits: head.limits as BoxLimits, files }, box)
         }
       }
