@@ -221,6 +221,20 @@ describe('the other kinds', () => {
     expect(said(big('bigquery.example.com'), named, ON)).toEqual([closed('bigquery.example.com')])
   })
 
+  test('the identity and the ticket of the machine open a SQL Server only where the settings file names its host, and a token comes from no address inside the network', () => {
+    const of = (settings: { [name: string]: Json }): Json => ({ kind: 'sql', settings: { system: 'sqlserver', host: 'Asks.database.windows.net', database: 'shop', ...settings } })
+    for (const way of ['machine', 'kerberos']) {
+      expect(said(of({ sign_in: way }), '', ON)).toEqual([expect.stringMatching(/^settings\.sign_in: is the identity of the installation, .+"Asks\.database\.windows\.net" there, under "connectionHosts" of the area$/)])
+      expect(said(of({ sign_in: way }), '    connectionHosts: [asks.database.windows.net]\n', ON)).toEqual([])
+    }
+    const principal = { sign_in: 'oauth', tenant: 'acme.example', client_id: 'agents' }
+    const from: Json = { ...(of(principal) as object), ...KEPT }
+    expect(said(from, '', ON)).toEqual([])
+    for (const address of ['https://127.0.0.1/', 'https://169.254.169.254/', 'http://login.example.com/']) expect(said({ ...(of({ ...principal, sign_in_url: address }) as object), ...KEPT }, '', ON)).toEqual([expect.stringMatching(/^settings\.sign_in_url: /)])
+    const looser = (settings: { [name: string]: Json }) => kind('', ON).looser!(read(from), read({ ...(of({ ...principal, ...settings }) as object), ...KEPT })).map(({ path }) => path.join('.'))
+    expect([looser({ tenant: 'other.example' }), looser({ client_id: 'other' }), looser({ sign_in_url: 'https://login.example.com' }), looser({ at_once: 2 })]).toEqual([['settings.tenant'], ['settings.client_id'], ['settings.sign_in_url'], []])
+  })
+
   test('another warehouse, project, role or service that lends a password needs a second administrator, and another limit does not', () => {
     const own = kind('', ON)
     const from = { system: 'snowflake', host: 'acme-eu1.snowflakecomputing.com', warehouse: 'WH', database: 'SALES', user: 'AGENTS', role: 'READER' }

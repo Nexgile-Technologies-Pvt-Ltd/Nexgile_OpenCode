@@ -12,7 +12,7 @@ The rules that make this safe do not depend on a model:
 | Database | Versions | How the account signs in | Rules about rows for a person |
 | --- | --- | --- | --- |
 | PostgreSQL | One that its makers still support | Password, or a certificate of its own | Yes |
-| SQL Server, Azure SQL | 2016 or later | Password | Yes |
+| [SQL Server, Azure SQL](#prepare-a-sql-server-database) | 2016 or later | Password, or [without one](#sql-server-without-a-password): an identity of Microsoft Entra, or a Windows account with Kerberos | Yes |
 | [Oracle](#prepare-an-oracle-database) | 19c or later | Password, with a wallet where the server asks for one | Yes |
 | [MySQL, MariaDB](#prepare-a-mysql-or-mariadb-database) | MySQL 8.0 or later, MariaDB 10.6 or later | Password, or a certificate of its own | No |
 | [Snowflake](#prepare-snowflake) | Snowflake keeps one version for all | A pair of keys, or OAuth | No |
@@ -20,7 +20,7 @@ The rules that make this safe do not depend on a model:
 | [BigQuery](#prepare-bigquery) | Google keeps one version for all | The service account of the machine, without a key, or the key file of one | No |
 | [Redshift](#prepare-redshift) | Amazon keeps the version, for a cluster and for Redshift Serverless | Password, or a role or an access key of AWS | No |
 
-The Runtime speaks to each of them by itself: no program of the maker is installed beside it. All but PostgreSQL and SQL Server are new, and an area has them when its settings say [`features: [connections]`](runtime.md#new-parts-of-an-area). They were tried with servers of these versions in containers; Oracle only with 23ai, because there is no free image of 19c. **Snowflake, Databricks, BigQuery and Redshift were tried with made-up services** that follow their documents and refuse what these say is refused, and not yet with an account there.
+The Runtime speaks to each of them by itself: no program of the maker is installed beside it. All but PostgreSQL and SQL Server are new, and so are the ways into SQL Server without a password. An area has them when its settings say [`features: [connections]`](runtime.md#new-parts-of-an-area). They were tried with servers of these versions in containers; Oracle only with 23ai, because there is no free image of 19c. **Snowflake, Databricks, BigQuery and Redshift were tried with made-up services** that follow their documents and refuse what these say is refused, and not yet with an account there. The identities of **Microsoft Entra** come from a made-up service too, and a door before a real SQL Server looks at their tokens. The tickets of **Kerberos** come from a real one, that of MIT, and not from a Windows domain.
 
 ## Connect a database on a page
 
@@ -34,7 +34,7 @@ With `features: [connections, settings]` in the area, administrators connect a d
 
 The [page of the connection](connections.md#the-page) (`…/connections/all/<name>`) shows the same fields. Another limit holds at once. Another machine, database or account, and another way to sign in, wait for a second administrator, and then somebody gives the secret of the new account.
 
-- An address inside of your network is refused until whoever runs the Runtime names its host in `connectionHosts` of the area. The same holds for the service account of the machine (BigQuery) and its role (Redshift): a page may use them only for a host that is named there, for BigQuery usually `bigquery.googleapis.com`.
+- An address inside of your network is refused until whoever runs the Runtime names its host in `connectionHosts` of the area. The same holds for what the machine itself is: its service account (BigQuery), its role (Redshift), its identity in Azure and its ticket of a Windows account (SQL Server). A page may use them only for a host that is named there, for BigQuery usually `bigquery.googleapis.com`.
 - The key of a service account of Google is a whole file. Its address for tokens has to be one of Google, else the file is refused.
 - Operators and auditors see where a connection leads and how it signs in, and never a secret. Builders see which there are.
 
@@ -70,7 +70,7 @@ at_once: 5                     # reads at the same time; the others wait
 
 ## Prepare a SQL Server database
 
-SQL Server 2016 or later, or Azure SQL. The account signs in with a name and a password; an account of Windows or Entra cannot be used yet.
+SQL Server 2016 or later, or Azure SQL. This account signs in with a name and a password. The next part shows how to do [without one](#sql-server-without-a-password).
 
 ```sql
 create login agent_reader with password = '…';
@@ -87,6 +87,58 @@ The settings are the same, with `system: sqlserver`. Without `port` it is 1433.
 - An account sees the checks of a table only with `grant view definition on object::sales.orders to agent_reader`. Without it a draft of the business map has no choices for its columns. It gives no right to change anything.
 - In a query that a person wrote, the comparison is the server's own. For a `varchar` column write `where code = cast(:code as varchar(20))`, or its index is not used.
 - A list is JSON in a query: `where order_no in (select value from openjson(:orderNos))`. On PostgreSQL it is `where order_no = any(:orderNos)`.
+
+## SQL Server without a password
+
+An identity of Microsoft Entra, or a Windows account, signs in to SQL Server and Azure SQL. No password of the database exists then: none stands in the settings, in the store of secrets or in the log. The area needs `features: [connections]`.
+
+| `sign_in` | Who signs in | Fields beside `host` and `database` | The secret of the connection |
+| --- | --- | --- | --- |
+| `machine` | The managed identity of the machine in Azure on which the Runtime runs | `client_id`, only when the machine has several identities | None |
+| `oauth` | A service principal with a client secret | `tenant` and `client_id` | The client secret. It goes to Microsoft Entra, never to the database |
+| `certificate` | A service principal with a certificate | `tenant` and `client_id` | JSON: `{"certificate": "…", "certificate_password": "…"}`, with the certificate and its key as PEM, one below the other |
+| `kerberos` | A Windows account, by a ticket that the machine of the Runtime has | `service_name`, only when the domain knows the database by another name | None |
+
+```yaml
+system: sqlserver
+host: acme.database.windows.net
+database: sales
+sign_in: machine
+```
+
+**With Microsoft Entra**, an administrator of the database who signed in with Entra makes the user, by the name of the identity or of the application:
+
+```sql
+create user [nexgile-agents] from external provider;
+grant select on sales.orders (order_no, buyer, amount, status) to [nexgile-agents];
+```
+
+- Microsoft Entra gives a token for about an hour. The Runtime keeps it in its memory only and asks for the next one before it ends, so no read waits for it. A connection that was opened with it is not used for a new read after its end.
+- When the service that gives the tokens is away, reads go on with the token that is there. A read that needs a new one asks again until its own time is over, and then it says that nobody could sign in and that the database was not asked.
+- A token opens the database for whoever has it, so it never travels on a connection that is not encrypted: `tls: off` is refused with these three ways.
+- The databases of the clouds of Azure for the government of the USA (`….database.usgovcloudapi.net`) and in China (`….database.chinacloudapi.cn`) are known by their address. When such a database has an address of your own network, name the sign-in of its cloud, as in `sign_in_url: https://login.microsoftonline.us`.
+- On your own servers, SQL Server 2022 or later knows Microsoft Entra. Its administrator [sets it up](https://learn.microsoft.com/sql/relational-databases/security/authentication-access/azure-ad-authentication-sql-server-setup-tutorial) first.
+
+**With Kerberos**, an administrator of the domain makes an account for the agents, and one of the database lets it in:
+
+```sql
+create login [ACME\nexgile-agents] from windows;
+create user [ACME\nexgile-agents] for login [ACME\nexgile-agents];
+grant select on sales.orders (order_no, buyer, amount, status) to [ACME\nexgile-agents];
+```
+
+Whoever runs the Runtime gives the machine three things. The container image has the library of MIT Kerberos already (`libgssapi-krb5-2`).
+
+1. The settings of the domain in `/etc/krb5.conf`, or in a file that `KRB5_CONFIG` names.
+2. A file with the keys of the account (a keytab), which `KRB5_CLIENT_KTNAME` names in the environment of the Runtime. The library gets a ticket with it and renews it by itself. Only the account of the Runtime may read this file. Without one, a ticket from `kinit` works until it ends, and `KRB5CCNAME` says where it is.
+3. A clock that is at most five minutes away from the one of the domain.
+
+- The domain has to know the database as `MSSQLSvc/<host>:<port>`, with the `host` of the settings. An administrator of the domain writes this name with `setspn`. If it is another one, write that into `service_name`.
+- The older way of Windows accounts (NTLM) cannot be used: it needs the password of the account, and Microsoft [prefers Kerberos](https://learn.microsoft.com/windows-server/security/kerberos/ntlm-overview) too.
+
+**The rows of one person** work in the same way with every one of these: the account of the connection asks, and the database gets the person of the run beside it ([Reads in the name of a person](#reads-in-the-name-of-a-person)). The account is one for all people, so a person needs no user of their own in the database.
+
+When a sign-in fails, [the test](connections.md#the-test) names who said no. If Microsoft Entra or Kerberos gave nothing, the line about the certificate stays open, because the database was not asked.
 
 ## Prepare an Oracle database
 

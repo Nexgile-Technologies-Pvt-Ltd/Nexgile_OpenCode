@@ -86,7 +86,9 @@ function databaseAddress(settings: JsonObject): string | null {
 }
 
 /** Beside the host: where a warehouse in the cloud asks for its token or its password. */
-const SIGN_IN_OF_DATABASE = ['token_url', 'credentials_url', 'sts_url']
+const SIGN_IN_OF_DATABASE = ['token_url', 'credentials_url', 'sts_url', 'sign_in_url']
+/** The identity or the ticket that the machine of the Runtime has. */
+const OF_MACHINE: ReadonlySet<string> = new Set(['machine', 'kerberos'])
 
 /** More skills are none of it: each one has its rules in the package that uses it. */
 function agentAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
@@ -140,7 +142,7 @@ const KINDS = {
       ...SIGN_IN_OF_DATABASE.flatMap((field) => (typeof settings[field] === 'string' ? [{ path: ['settings', field], address: settings[field] }] : [])),
     ],
     way: (settings) => wayOfDatabase(settings).map(([field, value]) => [['settings', field], value]),
-    machineAt: (settings) => (ofWay(settings, 'sign_in') === 'machine' ? ofWay(settings, 'host') : null),
+    machineAt: (settings) => (OF_MACHINE.has(ofWay(settings, 'sign_in')) ? ofWay(settings, 'host') : null),
   },
   // it comes to the Runtime itself, with an access key
   worker: { switch: 'connections', addresses: () => [], way: () => [] },

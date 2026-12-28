@@ -4,6 +4,7 @@
  * (`partsOfKind`).
  */
 import { z } from 'zod'
+import { partsOfKind } from '@nexgile/agent-connectors/secrets'
 import { type Parts, partsIn } from '../http/sign-ins/secret.ts'
 import { CallFailure } from '../failure.ts'
 import { addressSchema } from '../settings.ts'
@@ -40,7 +41,7 @@ function isOfGoogle(address: string, own: string | undefined): boolean {
 export function secretOf(settings: SqlSettings, text: string): DatabaseSecret {
   const way = wayOf(settings)
   if (way === 'password' || way === 'oauth') return { password: text }
-  if (way === 'machine') return { password: '' }
+  if (way === 'machine' || way === 'kerberos') return { password: '' }
   if (way === 'access_key') {
     try {
       return { password: '', access: partsIn({ sign_in: { aws: {} } }, text, 'Redshift') }
@@ -67,10 +68,11 @@ export function secretOf(settings: SqlSettings, text: string): DatabaseSecret {
     if (success) return { password: data.password ?? '', certificate: { pem: data.wallet, ...(data.wallet_password !== undefined && { password: data.wallet_password }) } }
   } else {
     const { success, data } = WITH_CERTIFICATE.safeParse(given)
-    if (success) return { password: data.password ?? '', certificate: { pem: data.certificate, ...(data.certificate_password !== undefined && { password: data.certificate_password }) } }
+    if (success && (data.password === undefined || partsOfKind('sql', settings).some(({ name }) => name === 'password'))) return { password: data.password ?? '', certificate: { pem: data.certificate, ...(data.certificate_password !== undefined && { password: data.certificate_password }) } }
   }
   const what = way === 'wallet' ? 'the text of the file "ewallet.pem"' : 'the certificate and its key as PEM in one text'
-  throw new SqlFailure('not_sent', 'bad_connection', `The secret of this connection has to be JSON with the fields "${way}" (${what}), "${way}_password" when the key has one, and "password" when the account has one.`)
+  const hasPassword = partsOfKind('sql', settings).some(({ name }) => name === 'password')
+  throw new SqlFailure('not_sent', 'bad_connection', `The secret of this connection has to be JSON with the fields "${way}" (${what})${hasPassword ? `, "${way}_password" when the key has one, and "password" when the account has one` : ` and, when the key has one, "${way}_password"`}.`)
 }
 
 function jsonOf(text: string): unknown {

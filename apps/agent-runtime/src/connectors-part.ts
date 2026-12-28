@@ -129,7 +129,11 @@ export function checkSwitches({ connections, features }: { connections: readonly
     if (kind === 'app') ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a ready connection, and those are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
     const newWay = kind === 'http' ? newInHttp(settings) : null
     if (newWay) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', ...newWay], message: 'is a new part of connections over HTTP, which is off in this area. Write "features: [connections]" beside "connections" to switch it on', input: undefined })
-    if (kind !== 'sql' || BEFORE_THE_SWITCH.includes(settings.system as string)) continue
+    if (kind !== 'sql') continue
+    if (BEFORE_THE_SWITCH.includes(settings.system as string)) {
+      if (settings.system === 'sqlserver' && settings.sign_in !== undefined && settings.sign_in !== 'password') ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', 'sign_in'], message: 'is a new way to sign in, which is off in this area. Write "features: [connections]" beside "connections" to switch it on', input: undefined })
+      continue
+    }
     ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', 'system'], message: 'is one of the new databases, which are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
   }
 }

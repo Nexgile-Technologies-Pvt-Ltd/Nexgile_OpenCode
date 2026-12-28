@@ -82,7 +82,12 @@ export const SYSTEMS: { readonly [Name in SystemName]: DatabaseSystem<Name> } = 
     reader: sqlServerReader,
     rows: sqlServerRows,
     whyOnlyReading: 'SQL Server has no transaction that can only read, so the account must have no right to change.',
-    accountForReading: ({ database }) => `create login ${NEW_ACCOUNT} with password = '${PASSWORD}'; use [${database}]; create user ${NEW_ACCOUNT} for login ${NEW_ACCOUNT}; grant select on schema::dbo to ${NEW_ACCOUNT};`,
+    accountForReading: ({ database, sign_in: way = 'password' }) => {
+      const user = (name: string, from: string) => `use [${database}]; create user ${name} ${from}; grant select on schema::dbo to ${name};`
+      if (way === 'password') return `create login ${NEW_ACCOUNT} with password = '${PASSWORD}'; ${user(NEW_ACCOUNT, `for login ${NEW_ACCOUNT}`)}`
+      if (way === 'kerberos') return `create login [ACME\\${NEW_ACCOUNT}] from windows; ${user(`[ACME\\${NEW_ACCOUNT}]`, `for login [ACME\\${NEW_ACCOUNT}]`)}`
+      return user('[<the name of the identity in Microsoft Entra>]', 'from external provider')
+    },
   },
   oracle: {
     title: 'Oracle',

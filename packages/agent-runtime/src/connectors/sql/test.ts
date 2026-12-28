@@ -9,7 +9,7 @@ import { type ConnectionTest, type OldOne, type Said, saidNo, type TestQuestion,
 import { networkFailure } from '../failure.ts'
 import type { Around, Session } from './driver.ts'
 import { askingWith } from './asking.ts'
-import { SqlFailure } from './failure.ts'
+import { NoProof, SqlFailure } from './failure.ts'
 import type { DatabaseSecret } from './secret.ts'
 import type { SqlSettings } from './settings.ts'
 import { howToRead, refusalOf, systemOf, type DatabaseSystem } from './systems.ts'
@@ -42,8 +42,10 @@ export async function testConnection(settings: SqlSettings, secret: DatabaseSecr
     session = await system.open(settings, secret, signal, around)
   } catch (error) {
     const failure = failureIn(error, testMs)
-    const at = FAILED_AT[failure.code] ?? (settings.tls === 'off' ? 'sign_in' : 'certificate')
-    if (at === 'sign_in') certificateIsRight()
+    // the database was not asked, so nobody has seen its certificate
+    const isBefore = error instanceof NoProof
+    const at = isBefore ? 'sign_in' : (FAILED_AT[failure.code] ?? (settings.tls === 'off' ? 'sign_in' : 'certificate'))
+    if (at === 'sign_in' && !isBefore) certificateIsRight()
     const said = saidNo(failure)
     const before = at === 'sign_in' && old ? await old() : null
     sheet.set(at, before ? withOldOne(said, before) : said)

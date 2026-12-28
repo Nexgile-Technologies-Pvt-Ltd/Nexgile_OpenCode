@@ -81,5 +81,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # DAT-3 (#2005): a Windows account signs in to SQL Server with a ticket of a Kerberos of our own
+      - name: Install the programs of Kerberos
+        if: matrix.database == 'sqlserver'
+        run: sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends krb5-kdc krb5-admin-server krb5-user
+
       - name: Read the made-up shop
         run: bun run test:databases ${{ matrix.database }}

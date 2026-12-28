@@ -66,7 +66,7 @@ export const HOST_OF_BIGQUERY = 'bigquery.googleapis.com'
 
 /** What says which database it is, who reads there, and how the line is protected. The others are its limits, and what stands before a name that has none. */
 const WAY_OF_DATABASE = [
-  'system', 'host', 'port', 'account', 'project', 'database', 'catalog', 'sign_in', 'user', 'client_id', 'token_url', 'scope', 'role', 'external_id', 'region', 'cluster', 'workgroup', 'credentials_url', 'sts_url', 'tls', 'ca',
+  'system', 'host', 'port', 'account', 'project', 'database', 'catalog', 'sign_in', 'user', 'tenant', 'client_id', 'sign_in_url', 'service_name', 'token_url', 'scope', 'role', 'external_id', 'region', 'cluster', 'workgroup', 'credentials_url', 'sts_url', 'tls', 'ca',
   // the database hears for whom it reads, and it may show each person other rows
   'person_setting',
 ]
@@ -78,8 +78,8 @@ export function wayOfDatabase(settings: Readonly<Record<string, unknown>>): Arra
 }
 
 const ofDatabase = (way: string): SecretPart[] =>
-  // the machine has a name of its own, and nothing is stored
-  way === 'machine'
+  // the machine has a name or a ticket of its own, and nothing is stored
+  way === 'machine' || way === 'kerberos'
     ? []
     : way === 'access_key'
     ? ofWay({ aws: {} })
@@ -92,6 +92,9 @@ const ofDatabase = (way: string): SecretPart[] =>
     : way === 'key_pair'
     ? [{ name: 'private_key', isRequired: true, isLong: true }, { name: 'private_key_password', isRequired: false, isLong: false }]
     : [{ name: way, isRequired: true, isLong: true }, { name: `${way}_password`, isRequired: false, isLong: false }, { name: 'password', isRequired: false, isLong: false }]
+
+/** A certificate is the whole account there: it stands for a service principal, or for a user of its own. */
+const CERTIFICATE_ALONE: readonly unknown[] = ['sqlserver', 'mongodb']
 
 /** With these, a database lets the password of before go on beside the new one: https://dev.mysql.com/doc/refman/8.4/en/password-management.html (dual passwords), and "gradual database password rollover" of Oracle. */
 const TWO_PASSWORDS: readonly unknown[] = ['mysql', 'oracle']
@@ -118,7 +121,10 @@ export function secretsOfFunctions(functions: unknown): string[] {
  * `settings` are those that its description makes of them (`openApp`): what it signs in with stands there.
  */
 export function partsOfKind(kind: string, settings: Readonly<Record<string, unknown>>): SecretPart[] {
-  if (kind === 'sql') return ofDatabase(typeof settings.sign_in === 'string' ? settings.sign_in : usualWay(settings.system))
+  if (kind === 'sql') {
+    const parts = ofDatabase(typeof settings.sign_in === 'string' ? settings.sign_in : usualWay(settings.system))
+    return settings.sign_in === 'certificate' && CERTIFICATE_ALONE.includes(settings.system) ? parts.filter(({ name }) => name !== 'password') : parts
+  }
   if (kind === 'worker') return secretsOfFunctions(settings.functions).map((name) => ({ name, isRequired: true, isLong: true }))
   return partsFor(settings)
 }

@@ -71,6 +71,16 @@ test('a database that is new needs the switch, and the two that were there befor
   }
 })
 
+test('SQL Server is there without a switch, and its new ways to sign in need one', () => {
+  const connection = (way: string, more = '') => `connections: { shop: { kind: sql, settings: { system: sqlserver, host: db.acme.test, database: SHOP, ${way} }${/oauth|certificate/.test(way) ? ', secret: { env: NEXGILE_SHOP_PASSWORD }' : ''} } }${more}`
+  const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.shop.settings.sign_in`
+  const ofEntra = 'tenant: acme.test, client_id: agents'
+  for (const way of ['sign_in: machine', `sign_in: oauth, ${ofEntra}`, `sign_in: certificate, ${ofEntra}`, 'sign_in: kerberos']) {
+    expect(problemOf(connection(way))).toBe(`${field} (${LINE}): is a new way to sign in, which is off in this area. Write "features: [connections]" beside "connections" to switch it on`)
+    expect(read(connection(way, '\n    features: [connections]')).areas[0]!.connections).toMatchObject([{ name: 'shop', kind: 'sql' }])
+  }
+})
+
 test('BigQuery needs no secret where the machine signs in, and one for a key file', () => {
   const connection = (more: string, secret = '') => `connections: { shop: { kind: sql, settings: { system: bigquery, project: acme-sales, location: EU${more} }${secret} } }\n    features: [connections]`
   const secret = ', secret: { env: NEXGILE_SHOP_PASSWORD }'

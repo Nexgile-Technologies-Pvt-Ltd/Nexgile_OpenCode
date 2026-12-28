@@ -21,7 +21,7 @@ import { Choices, Field } from '../../ui/PageField.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { Tick } from '../../ui/Tick.tsx'
 import { Said } from '../../ui/Voice.tsx'
-import { databaseField, databasePart, databaseWay, LIMITS, TRIED_WITH_MADE_UP, USUALLY_ASKED } from '../words.ts'
+import { databaseField, databasePart, databaseWay, isTriedWithMadeUp, LIMITS, USUALLY_ASKED } from '../words.ts'
 
 export interface DatabaseFormProps extends EditProps {
   form: Form & { system: NonNullable<Form['system']> }
@@ -101,6 +101,7 @@ export function DatabaseForm({ systems = [], chooseSystem, heard, children, ...p
   const ofWay = [...form.account, ...fieldsOfWay(form, draft.way)]
   const shared: Omit<FieldsProps, 'fields'> = { place: '', draft, change, wrong, words }
   const about = words.way(draft.way).hint
+  const madeUp = isTriedWithMadeUp(system, draft.way)
   const wrongWay = wrong.get('way') ?? null
   const nameOf = (way: string): string => {
     const { label } = words.way(way)
@@ -111,7 +112,7 @@ export function DatabaseForm({ systems = [], chooseSystem, heard, children, ...p
       <section aria-labelledby={id} className="space-y-4 rounded-lg border bg-paper p-4">
         <div className="space-y-1">
           <CardHead id={id}>{visible(title)}</CardHead>
-          {TRIED_WITH_MADE_UP.includes(system) && <p className="text-label text-secondary">{t('database.madeUp')}</p>}
+          {madeUp === 'system' && <p className="text-label text-secondary">{t('database.madeUp')}</p>}
         </div>
         <FormGrid>
           {edit.nameField}
@@ -149,6 +150,7 @@ export function DatabaseForm({ systems = [], chooseSystem, heard, children, ...p
         )}
         <div id={`${id}-way`} className="text-label empty:hidden">
           {about && <p className="max-w-prose text-secondary">{t(about)}</p>}
+          {madeUp === 'way' && <p className="mt-1 max-w-prose text-secondary">{t('database.madeUp')}</p>}
           {wrongWay !== null && <p className="mt-1 font-medium text-destructive">{wrongWay}</p>}
         </div>
         <Fields key={draft.way} {...shared} fields={ofWay} beside={edit.secret} />

@@ -66,7 +66,24 @@ const PostgresSettings = z.strictObject({
   person_setting: personSetting.refine((name) => name === undefined || name.includes('.'), 'On PostgreSQL the name of an own setting has a point in it, such as "app.person".'),
   sign_in: byCertificate,
 })
-const SqlServerSettings = z.strictObject({ system: z.literal('sqlserver'), ...onMachine, person_setting: personSetting })
+const SqlServerSettings = z.strictObject({
+  system: z.literal('sqlserver'),
+  ...onMachine,
+  person_setting: personSetting,
+  /**
+   * `machine`, `oauth` and `certificate`: Microsoft Entra. The identity that the machine of the Runtime has in Azure, so nothing is stored, or a service principal
+   * with a secret or with a certificate. `kerberos`: the Windows account whose ticket the machine has.
+   */
+  sign_in: z.enum(['password', 'machine', 'oauth', 'certificate', 'kerberos']).optional(),
+  user: onMachine.user.optional(),
+  /** Of the service principal. For a machine with several identities it names one of them. */
+  client_id: wordSchema.optional(),
+  tenant: z.string().max(255).regex(/^[A-Za-z0-9][A-Za-z0-9.-]*$/, 'Write the ID of the tenant, or one of its domains.').optional(),
+  /** Only for a cloud of its own whose databases do not say it, and for a private endpoint. */
+  sign_in_url: addressSchema('https://login.microsoftonline.com').optional(),
+  /** Only when the name of the machine is not the one that the domain has written to the account of the database. */
+  service_name: z.string().max(300).regex(/^MSSQLSvc\/[A-Za-z0-9.-]+(:[A-Za-z0-9_$-]+)?(@[A-Za-z0-9.-]+)?$/, 'Write the name of the service, such as MSSQLSvc/sql1.corp.example.com:1433.').optional(),
+})
 const MysqlSettings = z.strictObject({ system: z.literal('mysql'), ...onMachine, ...megabytesOfQuestions, sign_in: byCertificate })
 const MariaDbSettings = z.strictObject({ system: z.literal('mariadb'), ...onMachine, ...megabytesOfQuestions, sign_in: byCertificate })
 const OracleSettings = z.strictObject({
@@ -168,8 +185,10 @@ export function placeInAws({ host, region, cluster, workgroup }: Pick<z.infer<ty
 }
 
 const OF_AWS = { region: false, cluster: false, workgroup: false, role: false, external_id: false, credentials_url: false, sts_url: false }
+const OF_ENTRA = { tenant: true, client_id: true, sign_in_url: false }
 /** Fields that belong to one way to sign in alone. `true`: this way does not work without it. */
 export const FIELDS_OF_WAYS: Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, boolean>>>>>> = {
+  sqlserver: { password: { user: true }, machine: { client_id: false }, oauth: OF_ENTRA, certificate: OF_ENTRA, kerberos: { service_name: false } },
   snowflake: { key_pair: { user: true }, oauth: { token_url: true, client_id: true, scope: false } },
   redshift: { password: { user: true }, machine: OF_AWS, access_key: OF_AWS },
 }
@@ -186,6 +205,8 @@ export const SqlSettingsSchema = z
         if (of[name] === true && !isThere) ctx.addIssue({ code: 'custom', message: `This way to sign in needs it ("sign_in: ${way}").`, path: [name] })
         if (of[name] === undefined && isThere) ctx.addIssue({ code: 'custom', message: `This way to sign in has no use for it ("sign_in: ${way}"). Take it out.`, path: [name] })
       }
+      // who holds it is the account until it ends, so it never travels where others can read it
+      if (settings.system === 'sqlserver' && ['machine', 'oauth', 'certificate'].includes(way) && settings.tls === 'off') ctx.addIssue({ code: 'custom', message: 'A token of Microsoft Entra only travels on an encrypted connection. Take out "tls: off".', path: ['sign_in'] })
       if (settings.system === 'redshift' && way !== 'password') {
         const { role } = settings
         const { region, cluster, workgroup } = placeInAws(settings)

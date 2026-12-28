@@ -22,7 +22,7 @@ type Settings = ReturnType<typeof settingsOf>
 /** What a person types, for every field of every system. */
 const TYPED: Record<string, string> = {
   host: 'db.acme.example', port: '5000', time_zone: 'Europe/Berlin', person_setting: 'app.person', most_seconds: '20', most_megabytes: '300', most_rows: '500', at_once: '3', ca: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----',
-  region: 'eu-central-1', cluster: 'asks', role: 'arn:aws:iam::123456789012:role/asks', token_url: 'https://id.acme.example/token', credentials_url: 'https://redshift.acme.example', sts_url: 'https://sts.acme.example',
+  region: 'eu-central-1', cluster: 'asks', role: 'arn:aws:iam::123456789012:role/asks', token_url: 'https://id.acme.example/token', credentials_url: 'https://redshift.acme.example', sts_url: 'https://sts.acme.example', tenant: 'acme.example', sign_in_url: 'https://login.acme.example', service_name: 'MSSQLSvc/sql1.acme.example:1433',
 }
 const typed = (form: Form, way: string): Record<string, string> =>
   Object.fromEntries([...fieldsOfPlace(form), ...fieldsOfWay(form, way)].filter(({ name }) => name !== 'workgroup').map(({ name, type, choices }) => [name, type === 'choice' ? choices![0]! : (TYPED[name] ?? name.replaceAll('_', '-'))]))
@@ -112,6 +112,7 @@ describe('the secret', () => {
     expect(parts('bigquery', 'machine')).toEqual([])
     expect(parts('bigquery', 'key')).toEqual(['key'])
     expect(parts('redshift', 'password')).toEqual(['password'])
+    expect(['password', 'machine', 'oauth', 'certificate', 'kerberos'].map((way) => parts('sqlserver', way))).toEqual([['password'], [], ['client_secret'], ['certificate', 'certificate_password?'], []])
     expect(parts('redshift', 'machine')).toEqual([])
     expect(parts('redshift', 'access_key')).toEqual(['access_key_id', 'secret_access_key', 'session_token?'])
   })
@@ -121,7 +122,7 @@ describe('the secret', () => {
       const other = (change: Settings) => leadsElsewhere(before, { ...before, ...change })
       expect([system, way, other({ most_rows: 7, most_seconds: 9, at_once: 1, schema: 'other' })]).toEqual([system, way, false])
       expect([system, way, other({ host: 'other.acme.example' })]).toEqual([system, way, true])
-      for (const name of ['user', 'role', 'client_id', 'token_url', 'credentials_url', 'sts_url', 'account'].filter((one) => before[one] !== undefined)) expect([system, way, name, other({ [name]: 'https://other.acme.example' })]).toEqual([system, way, name, true])
+      for (const name of ['user', 'role', 'client_id', 'tenant', 'sign_in_url', 'service_name', 'token_url', 'credentials_url', 'sts_url', 'account'].filter((one) => before[one] !== undefined)) expect([system, way, name, other({ [name]: 'https://other.acme.example' })]).toEqual([system, way, name, true])
     }
   })
 })
@@ -134,7 +135,7 @@ test('the limits stand together, and nothing that has to be filled in is hidden'
     expect([system, fieldsOfPlace(form).filter(({ name, isRequired }) => isRequired && Object.hasOwn(LIMITS, name))]).toEqual([system, []])
     for (const name of USUALLY_ASKED[system] ?? []) expect(names).toContain(name)
   }
-  expect(forms.filter(([, form]) => fieldsOfPlace(form).some(({ name }) => name === 'most_megabytes')).map(([system]) => system)).toEqual(['snowflake', 'bigquery'])
+  expect(forms.filter(([, form]) => fieldsOfPlace(form).some(({ name }) => name === 'most_megabytes')).map(([system]) => system)).toEqual(['postgresql', 'mysql', 'mariadb', 'snowflake', 'bigquery'])
 })
 
 test('a database has an address, with a name of any signs', () => {

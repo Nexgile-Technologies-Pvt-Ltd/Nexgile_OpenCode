@@ -6,12 +6,13 @@
  */
 import { SQLSERVER_TIMEOUT, SqlFailed, sqlServerFailure } from '@nexgile/agent-ontology/from-sql'
 import type { Connection } from 'tedious'
-import { MAX_ANSWER_BYTES, MAX_READ_MS, type AccountReport, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
+import { MAX_ANSWER_BYTES, MAX_READ_MS, type AccountReport, type Around, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
 import { SqlFailure } from './failure.ts'
 import { fitting, fittingId } from './fit.ts'
 import { connectionLost, guarded, openedInTime, tooLarge } from './guard.ts'
 import type { DatabaseSecret } from './secret.ts'
 import { personSettingOf, type SettingsOf } from './settings.ts'
+import { notLetIn, type Proof, proofOf, signInWithKerberos } from './sqlserver-access.ts'
 import { numberText, type SimpleKind } from './values.ts'
 
 const quoted = (name: string): string => `[${name.replaceAll(']', ']]')}]`
@@ -221,13 +222,24 @@ const CONNECT_MS = 5_000
 
 type Settings = SettingsOf<'sqlserver'>
 
-export async function openSqlServer(settings: Settings, { password }: DatabaseSecret, signal: AbortSignal): Promise<Session> {
+export async function openSqlServer(settings: Settings, secret: DatabaseSecret, signal: AbortSignal, around: Around): Promise<Session> {
   signal.throwIfAborted()
+  const proof = await proofOf(settings, secret, signal, around)
+  try {
+    return await openWith(settings, proof, signal, around)
+  } catch (error) {
+    // a token that was there from before can have been taken back since
+    if (!(error instanceof SqlFailure) || error.code !== 'no_login' || !proof.token?.isKept) throw error
+    return await openWith(settings, await proofOf(settings, secret, signal, around, proof.token.value), signal, around)
+  }
+}
+
+async function openWith(settings: Settings, proof: Proof, signal: AbortSignal, { now }: Around): Promise<Session> {
   // only who reads a SQL Server loads its driver
   const driver = await import('tedious')
   const connection = new driver.Connection({
     server: settings.host,
-    authentication: { type: 'default', options: { userName: settings.user, password } },
+    authentication: proof.authentication,
     options: {
       port: settings.port ?? 1433,
       database: settings.database,
@@ -239,30 +251,40 @@ export async function openSqlServer(settings: Settings, { password }: DatabaseSe
       requestTimeout: 0,
       appName: 'nexgile-agent',
       abortTransactionOnError: true,
+      // Kerberos takes each proof once
+      ...(proof.kerberos && { maxRetriesOnTransientErrors: 0 }),
     },
   })
+  if (proof.kerberos) await signInWithKerberos(connection, proof.kerberos)
+  const said: number[] = []
+  connection.on('errorMessage', ({ number }) => said.push(number))
   // an error of a connection that nobody uses at the moment must not end the program
   connection.on('error', () => {})
-  await openedInTime(signal, () => new Promise<void>((resolve, reject) => connection.connect((error) => (error ? reject(error) : resolve()))), () => connection.close(), connectFailure)
-  return new SqlServerSession(settings, connection, driver)
+  await openedInTime(signal, () => new Promise<void>((resolve, reject) => connection.connect((error) => (error ? reject(error) : resolve()))), () => connection.close(), (error) => connectFailure(error, said, () => notLetIn(settings, proof)))
+  return new SqlServerSession(settings, connection, driver, () => now().getTime() < (proof.endsAt ?? Infinity))
 }
 
 type Row = Record<string, unknown>
 
 class SqlServerSession implements Session {
-  usable = true
+  private isOpen = true
+  get usable(): boolean {
+    return this.isOpen && this.holds()
+  }
 
   constructor(
     private readonly settings: Settings,
     private readonly connection: Connection,
     private readonly driver: typeof import('tedious'),
+    /** Whether the token with which it was opened still holds: Azure can end a connection together with it. */
+    private readonly holds: () => boolean,
   ) {
-    connection.on('error', () => { this.usable = false })
-    connection.on('end', () => { this.usable = false })
+    connection.on('error', () => { this.isOpen = false })
+    connection.on('end', () => { this.isOpen = false })
   }
 
   destroy(): void {
-    this.usable = false
+    this.isOpen = false
     this.connection.close()
   }
 
@@ -295,7 +317,7 @@ class SqlServerSession implements Session {
       const [row] = await this.run(`
         select cast(serverproperty('ProductVersion') as nvarchar(100)) as version, cast(serverproperty('EngineEdition') as int) as edition, is_srvrolemember('sysadmin') as is_sysadmin, is_member('db_owner') as is_owner,
           (select top (1) p.permission_name + case when p.class = 1 then N' on ' + isnull(object_schema_name(p.major_id) + N'.' + object_name(p.major_id), N'a table') when p.class = 3 then N' on the schema ' + isnull(schema_name(p.major_id), N'') else N'' end
-           from sys.database_permissions p where p.major_id >= 0 and p.state in ('G', 'W') and p.permission_name in ('INSERT', 'UPDATE', 'DELETE', 'ALTER', 'CONTROL', 'TAKE OWNERSHIP', 'IMPERSONATE') and (p.grantee_principal_id = user_id() or is_member(user_name(p.grantee_principal_id)) = 1)) as granted,
+           from sys.database_permissions p where p.major_id >= 0 and p.state in ('G', 'W') and p.permission_name in ('INSERT', 'UPDATE', 'DELETE', 'ALTER', 'CONTROL', 'TAKE OWNERSHIP', 'IMPERSONATE') and (p.grantee_principal_id = user_id() or is_member(user_name(p.grantee_principal_id)) = 1 or p.grantee_principal_id in (select t.principal_id from sys.user_token t where t.principal_id > 0))) as granted,
           (select top (1) f.permission_name from sys.fn_my_permissions(null, 'DATABASE') f where f.permission_name in ('INSERT', 'UPDATE', 'DELETE', 'ALTER', 'CONTROL')) as everywhere,
           (select top (1) f.permission_name from sys.fn_my_permissions(null, 'DATABASE') f where f.permission_name = 'EXECUTE') as can_execute`)
       const { version, edition, is_sysadmin: isSysadmin, is_owner: isOwner, granted, everywhere, can_execute: canExecute } = row as { version: string; edition: number; is_sysadmin: number | null; is_owner: number | null; granted: string | null; everywhere: string | null; can_execute: string | null }
@@ -394,7 +416,7 @@ class SqlServerSession implements Session {
   private guarded<T>(signal: AbortSignal, timeoutMs: number, work: () => Promise<T>, failure: (error: unknown) => unknown = failureOf): Promise<T> {
     // the server ends what a connection does as soon as the connection is closed
     const drop = () => this.destroy()
-    return guarded({ signal, timeoutMs, isUsable: () => this.usable, stop: drop, undo: () => this.run('if @@trancount > 0 rollback transaction', [], true), drop, failure }, work)
+    return guarded({ signal, timeoutMs, isUsable: () => this.isOpen, stop: drop, undo: () => this.run('if @@trancount > 0 rollback transaction', [], true), drop, failure }, work)
   }
 
   /** A new session on the same connection: what the last read set is gone, also the person. */
@@ -420,7 +442,7 @@ class SqlServerSession implements Session {
       bytes += piece.length
       pieces.push(piece)
       if (bytes > MAX_ANSWER_BYTES) {
-        this.usable = false
+        this.isOpen = false
         large.reject(tooLarge())
       }
     }, () => { sets++ })
@@ -488,12 +510,19 @@ function* errorsIn(error: unknown): Generator<{ code?: string; number?: number; 
   yield* errorsIn((error as { cause?: unknown }).cause)
 }
 
+/** Azure SQL: https://learn.microsoft.com/azure/azure-sql/database/troubleshoot-common-errors-issues (read on 28 December 2026) */
+const FIREWALL = new Set([40615, 40914])
+const BUSY = new Set([40197, 40501, 40613, 49918, 49919, 49920, 10928, 10929])
 /** Nothing was asked yet: whatever went wrong, no read has reached the database. */
-function connectFailure(error: unknown): Error {
+function connectFailure(error: unknown, numbers: readonly number[], notLetIn: () => string): Error {
   const all = [...errorsIn(error)]
   const codes = all.map(({ code }) => code ?? '')
   const said = all.map(({ message }) => message).join(' ')
-  if (codes.includes('ELOGIN')) return refused('no_login', 'The database did not accept the account of the connection, or the account may not use this database.')
+  if (codes.includes('ELOGIN')) {
+    if (numbers.some((number) => FIREWALL.has(number))) return refused('no_login', 'The firewall of the database does not let this machine in. Its administrator adds the address from which the Runtime comes, or its network.')
+    if (numbers.some((number) => BUSY.has(number))) return new SqlFailure('not_sent', 'busy', 'The database takes nobody in at the moment: it starts, moves to another machine, or has too much to do.', true)
+    return refused('no_login', notLetIn())
+  }
   if (codes.includes('ENOTFOUND')) return new SqlFailure('not_sent', 'not_reachable', 'The name of the machine of the database is not known.')
   const certificate = codes.find((code) => /CERT|SELF_SIGNED|UNABLE_TO/.test(code)) ?? (/certificate|self.signed/i.test(said) ? 'no authority that is known' : undefined)
   if (certificate !== undefined) return new SqlFailure('not_sent', 'not_trusted', `The certificate of the database is not trusted (${certificate}). Put the certificate of your certificate authority into the settings of the connection.`)
