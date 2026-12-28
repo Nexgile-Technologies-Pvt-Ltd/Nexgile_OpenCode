@@ -77,10 +77,12 @@ function proposal(title: string, over: Record<string, unknown> = {}, change: Rec
   } as unknown as AgentChatProposal
 }
 
-/** Sends the words; answers the chat, whose answer the test ends itself. */
+/** Sends the words; answers the chat, whose answer the test ends itself. The address names the chat a moment before it has the question. */
 async function draftIt(page: Page, text: string): Promise<string> {
   await field(page).fill(text)
+  const asked = page.waitForResponse((r) => r.request().method() === 'POST' && /\/agent-chats\/[^/]+\/messages$/.test(new URL(r.url()).pathname), { timeout: 30_000 })
   await go(page, 'draft').click()
+  await asked
   await expect.poll(() => chatIn(page), { timeout: 30_000 }).not.toBeNull()
   return chatIn(page)!
 }
