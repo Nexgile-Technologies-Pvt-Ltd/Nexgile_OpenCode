@@ -40,7 +40,7 @@ import { en } from '../support/session-checks.ts'
 import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
 import { dragOnto } from './support/drag.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { openPanel } from './support/side-panel.ts'
+import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -223,7 +223,7 @@ test('an Editor creates "Checkout", links "Saved cards" to it in New spec, finis
   await expect(change(editor, 'saved-cards').locator('[data-change-state-line]')).toHaveText(finishedOn)
   await expect(change(editor, 'saved-cards').locator('[data-update-line]')).toHaveText(notUpdated)
   await expect(change(editor, 'saved-cards').locator('[data-feature-change-link]')).toHaveAttribute('href', specsPaths.spec(team.orgSlug, 'SHOP', 'saved-cards'))
-  await expectNoSeriousViolations(editor, { include: '[data-side-panel]' })
+  await expectNoSeriousViolations(editor, { include: SIDE_PANEL })
 
   // a Viewer: the list without New feature, Rename or Delete; the API refuses them
   await viewer.goto(featuresPage(team, 'SHOP'))

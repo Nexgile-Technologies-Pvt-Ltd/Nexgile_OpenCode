@@ -167,6 +167,63 @@ describe('reading a frozen release', () => {
     for (const id of [later, foreign, Bun.randomUUIDv7()]) expect(errorOf(await read(id))).toEqual([404, 'not_found'])
   })
 
+  test('PGE-5: the releases of one document: the frozen ones that hold it and the planned ones that would take it as they are now, page by page', async () => {
+    const p = await project()
+    const payments = await document(p.id, 'feature', 'payments', 'Payments')
+    const refunds = await document(p.id, 'feature', 'refunds', 'Refunds')
+    const basket = await document(p.id, 'feature', 'basket', 'Basket')
+    await w.t.admin`update spec_documents set parent_id = ${payments} where id = ${refunds}`
+    const s = await spec(p.id, 'Checkout')
+    await inA((tx) => setSpecFeatures(tx, sctx, actorOf(P.projectOwner), s.id, [refunds]))
+    const base = `/api/v1/orgs/${A}/spec-projects/${p.id}/releases`
+    const plan = async (name: string, scope?: Record<string, unknown>) => expect((await call(P.admin, 'POST', base, { name, kind: 'release', ...(scope ? { scope } : {}) })).status).toBe(201)
+    const of = async (documentId: string, query = '', who: Person = P.viewer) => {
+      const res = await call(who, 'GET', `${base}?documentId=${documentId}${query}`)
+      expect([res.status, res.status === 200 ? '' : res.text]).toEqual([200, ''])
+      return { names: (res.body.items as Release[]).map((r) => r.name), next: res.body.nextCursor as string | null, deleted: res.body.deleted as unknown[] }
+    }
+    await freeze(p.id, { name: 'With payments', scope: { type: 'features', featureIds: [payments] } })
+    await freeze(p.id, { name: 'With basket', scope: { type: 'features', featureIds: [basket] } })
+    await freeze(p.id, { name: 'All of it' })
+    expect((await of(refunds)).names).toEqual(['All of it', 'With payments'])
+    expect((await of(basket)).names).toEqual(['All of it', 'With basket'])
+    // a spec goes with the feature that it changes
+    expect((await of(s.documents.design!)).names).toEqual(['All of it', 'With payments'])
+
+    await plan('Next: payments', { type: 'features', featureIds: [payments] })
+    await plan('Next: basket', { type: 'features', featureIds: [basket] })
+    await plan('Next: the spec', { type: 'specs', specIds: [s.id] })
+    await plan('Next: everything')
+    expect((await of(refunds)).names).toEqual(['Next: everything', 'Next: payments', 'All of it', 'With payments'])
+    expect((await of(payments)).names).toEqual(['Next: everything', 'Next: payments', 'All of it', 'With payments'])
+    expect((await of(basket)).names).toEqual(['Next: everything', 'Next: basket', 'All of it', 'With basket'])
+    expect((await of(s.documents.tasks!)).names).toEqual(['Next: everything', 'Next: the spec', 'Next: payments', 'All of it', 'With payments'])
+    // page by page, and with a state
+    const first = await of(refunds, '&limit=3')
+    expect([first.names, (await of(refunds, `&limit=3&cursor=${first.next}`)).names]).toEqual([['Next: everything', 'Next: payments', 'All of it'], ['With payments']])
+    expect((await of(refunds, '&state=frozen')).names).toEqual(['All of it', 'With payments'])
+
+    // it moved: a planned release takes what is there when it is frozen, a frozen one holds what it held
+    await w.t.admin`update spec_documents set parent_id = ${basket} where id = ${refunds}`
+    expect((await of(refunds)).names).toEqual(['Next: everything', 'Next: basket', 'All of it', 'With payments'])
+    // no planned release takes a feature that is retired, nor a document that is deleted
+    await w.t.admin`update spec_documents set retired_at = now() where id = ${refunds}`
+    expect((await of(refunds)).names).toEqual(['All of it', 'With payments'])
+    await w.t.admin`update spec_documents set retired_at = null, deleted_at = now() where id = ${refunds}`
+    expect((await of(refunds)).names).toEqual(['All of it', 'With payments'])
+
+    // a document of another project or organisation has no release here; what is no id is refused; without a role there is nothing
+    const other = await project()
+    expect((await of(await document(other.id, 'feature', 'payments', 'Payments'))).names).toEqual([])
+    expect((await of(Bun.randomUUIDv7())).names).toEqual([])
+    expect((await call(P.viewer, 'GET', `${base}?documentId=basket`)).status).toBe(400)
+    expect((await call(P.stranger, 'GET', `${base}?documentId=${basket}`)).status).toBe(404)
+    // the deleted releases are the project's, not the document's
+    const gone = await freeze(p.id, { name: 'Gone' })
+    expect((await call(P.projectOwner, 'DELETE', releasePath(gone.id), { reason: 'a mistake' })).status).toBeLessThan(300)
+    expect(await of(basket)).toEqual({ names: ['Next: everything', 'Next: basket', 'All of it', 'With basket'], next: null, deleted: [] })
+  })
+
   test('the recorded states in parts of 1,000; a planned release holds nothing yet; an unknown section or part', async () => {
     const p = await project()
     const s = await spec(p.id, 'Many items')

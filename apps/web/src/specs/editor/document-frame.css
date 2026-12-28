@@ -831,7 +831,7 @@
 }
 
 /* The same words are the first line of the text: that one is the name */
-.document-name.sr-only ~ * .spec-editor .spec-editor-content > :is(h1:first-child, .spec-under-title:first-child + h1) {
+.document-name.sr-only ~ * .spec-editor .spec-editor-content > :is(h1:first-child, .spec-under-title:first-child + h1, .spec-front-matter:first-child + h1, .spec-under-title:first-child + .spec-front-matter + h1) {
   margin-block-end: 1rem;
   font-size: 1.75rem;
   font-weight: 650;
@@ -839,12 +839,73 @@
 }
 
 /* Under the name of the document, `# Requirements Document` only says which one of its texts this is */
-.document-name:not(.sr-only) ~ * .spec-editor .spec-editor-content > :is(h1:first-child, .spec-under-title:first-child + h1) {
+.document-name:not(.sr-only) ~ * .spec-editor .spec-editor-content > :is(h1:first-child, .spec-under-title:first-child + h1, .spec-front-matter:first-child + h1, .spec-under-title:first-child + .spec-front-matter + h1) {
   color: var(--text-secondary);
   font-size: var(--fs-label);
   font-weight: 500;
   letter-spacing: 0;
 }
+
+/* What the front matter says stands beside the text and is changed there. A change of it that waits for an answer is shown (PGE-5) */
+.document-frame [data-live-editor-area] .spec-editor-content > .spec-front-matter:not(.spec-suggest-block, .spec-change-framed, :has(.spec-suggest-part, .spec-review-current)) { display: none; }
+
+/* The facts under the name: one line that opens (FactsLine.tsx) */
+.facts-line {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .5rem;
+
+  & > button, & > .facts-wait {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 1.75rem;
+    align-items: center;
+    align-self: flex-start;
+    gap: .25rem;
+    margin-inline-start: -.375rem;
+    padding: .125rem .375rem;
+    border-radius: .375rem;
+    color: var(--text-secondary);
+    text-align: start;
+    @media (pointer: coarse) { min-height: 2.75rem; }
+  }
+  & > button {
+    &:hover { background: var(--fill-hover); color: var(--foreground); }
+    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    & > svg { width: .875rem; height: .875rem; flex: none; transition: rotate .12s; }
+    &[aria-expanded=true] > svg { rotate: 90deg; }
+    &:dir(rtl) > svg { scale: -1 1; }
+    @media (prefers-reduced-motion: reduce) { & > svg { transition: none; } }
+  }
+  & .facts-words { display: flex; min-width: 0; flex-wrap: wrap; }
+  & .facts-words > span {
+    overflow: hidden;
+    max-width: 100%;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:not(:last-child)::after { white-space: pre; content: " · "; content: " · " / ", "; }
+    &[data-tone=warning] { color: var(--warning-text); font-weight: 600; }
+  }
+  & > .facts-wait { animation: facts-wait 0s .6s both; }
+  & > dl {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: .75rem;
+    padding: .75rem .875rem;
+    border: 1px solid var(--border);
+    border-radius: .625rem;
+
+    & > div { display: flex; min-width: 0; flex-wrap: wrap; gap: .125rem 1rem; }
+    & dt { flex: 0 0 8.5rem; color: var(--text-secondary); }
+    & dd { min-width: min(100%, 14rem); flex: 1 1 14rem; margin: 0; overflow-wrap: anywhere; }
+  }
+}
+/* Nobody reads that something is read while it takes no time */
+@keyframes facts-wait { from { visibility: hidden; } }
 
 /* What stands under the name (under-title.ts): no part of the text, though it stands in it */
 .spec-editor .spec-editor-content > .spec-under-title {

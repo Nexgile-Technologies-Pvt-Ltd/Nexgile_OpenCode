@@ -1,80 +1,117 @@
 /**
  * MAP-4: on the page of a feature, how it works inside: the design that says it, and how new that is. On the page of that design, the
- * feature it belongs to. When a finished spec has decided something that the design does not say, a card asks to bring it up to date;
- * without a design, people who edit let the agent write one or write it themselves.
+ * feature it belongs to. It is one of the facts under the name (PGE-5, `editor/FactsLine.tsx`). When a finished spec has decided
+ * something that the design does not say, a card asks to bring it up to date; without a design, people who edit let the agent write one
+ * or write it themselves.
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LoaderCircle, Workflow } from 'lucide-react'
 import type { FeatureDesign, SpecProjectDetail } from '@nexgile/platform-client'
-import { formatDate } from '../../format'
+import { formatDate, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { navigateShell } from '../../shell/router'
 import type { AgentProblem } from '../agent/model'
-import { AlertCard } from '../components/AlertCard'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { NewDesignDocDialog } from '../design-docs/NewDesignDocDialog'
 import { useDocumentAlerts, type DocumentAlert } from '../editor/DocumentAlerts'
-import { useNewScreens } from '../hooks/useNewScreens'
+import type { Fact } from '../editor/FactsLine'
 import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { designDocPath, featurePath } from '../paths'
 import { projectAllows } from '../permissions'
+import type { T } from '../product-docs/facts'
 import { behindLine, canWrite, notUpdatedKey, stateLine, writeProblem } from './model'
 import { useFeatureDesigns } from './useFeatureDesigns'
 
 const LINK = 'min-w-0 rounded-sm font-medium underline underline-offset-2 wrap-anywhere hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export interface HowItWorksInsideProps {
+export interface WorksInsideProps {
   client: SpecsClient
   orgId: string
   orgSlug: string
   project: SpecProjectDetail
-  featureId: string
+  /** The feature, or that of the design; undefined for a design of something else. */
+  featureId: string | undefined
   /** Whose page it stands on. */
   on: 'feature' | 'design'
 }
 
-export function HowItWorksInside(props: HowItWorksInsideProps) {
-  const { client, orgId, orgSlug, project, featureId } = props
-  const isOn = useNewScreens()
-  const { state, refresh } = useFeatureDesigns(client, orgId, isOn ? project.id : null, featureId)
+/** The fact, null when there is nothing to say: a feature that is retired has none, and a list that cannot be read is no reason to disturb the text. */
+export function useWorksInside({ client, orgId, orgSlug, project, featureId, on }: WorksInsideProps): { fact: Fact | null; isReading: boolean } {
+  const { t } = useTranslation()
+  const { state, refresh } = useFeatureDesigns(client, orgId, featureId === undefined ? null : project.id, featureId)
   const [isWriting, setWriting] = useState(false)
   const { busy, problem, run } = useOneAction<AgentProblem>(writeProblem)
-  // a list that cannot be read now is no reason to disturb the text; a feature that is retired has no line
   const design = state.status === 'ready' ? state.data[0] : undefined
-  if (!design) return null
+  const mayWrite = projectAllows(project, 'document.edit')
   const write = () =>
     run(async () => {
+      if (featureId === undefined) return
       await client.call('specs.featureDesigns.write', { params: { orgId, projectId: project.id }, body: { featureIds: [featureId] } })
       refresh()
     })
-  return (
-    <>
-      <HowItWorksInsideView
-        orgSlug={orgSlug}
-        projectKey={project.key}
-        design={design}
-        on={props.on}
-        mayWrite={projectAllows(project, 'document.edit')}
-        mayCreate={projectAllows(project, 'spec.create')}
-        busy={busy}
-        problem={problem}
-        onWrite={write}
-        onWriteMyself={() => setWriting(true)}
-      />
-      {isWriting && (
-        <NewDesignDocDialog
-          orgId={orgId}
-          projectId={project.id}
-          client={client}
-          feature={{ id: design.featureId, name: design.featureName, title: design.featureTitle }}
-          onClose={() => setWriting(false)}
-          onCreated={(doc) => navigateShell(designDocPath(orgSlug, project.key, doc.name))}
-        />
-      )}
-    </>
-  )
+  // the card asks also while the facts are closed, and says there why the agent did not begin
+  useDocumentAlerts('feature-design', [design && mayWrite && behindAlert(design, problem, write, t)])
+  if (!design) return { fact: null, isReading: featureId !== undefined && state.status === 'loading' }
+  return {
+    isReading: false,
+    fact: {
+      id: 'inside',
+      words: insideWords(design, on, t),
+      isWarning: design.state === 'behind',
+      label: t('specs.featureDesigns.link'),
+      details: (
+        <>
+          <HowItWorksInsideView
+            orgSlug={orgSlug}
+            projectKey={project.key}
+            design={design}
+            on={on}
+            mayWrite={mayWrite}
+            mayCreate={projectAllows(project, 'spec.create')}
+            busy={busy}
+            problem={problem}
+            onWrite={write}
+            onWriteMyself={() => setWriting(true)}
+          />
+          {isWriting && (
+            <NewDesignDocDialog
+              orgId={orgId}
+              projectId={project.id}
+              client={client}
+              feature={{ id: design.featureId, name: design.featureName, title: design.featureTitle }}
+              onClose={() => setWriting(false)}
+              onCreated={(doc) => navigateShell(designDocPath(orgSlug, project.key, doc.name))}
+            />
+          )}
+        </>
+      ),
+    },
+  }
+}
+
+/** What the line says of it: on the page of the design whose it is, and on both how new it is. */
+export function insideWords(design: Pick<FeatureDesign, 'state' | 'suggestions' | 'featureTitle'>, on: 'feature' | 'design', t: T): string {
+  const { state, suggestions: count, featureTitle: title } = design
+  if (on === 'design') return t(state === 'behind' ? 'specs.frame.facts.inside.ofBehind' : 'specs.frame.facts.inside.of', { title })
+  return t(`specs.frame.facts.inside.${state}`, { count, formatted: formatNumber(count) })
+}
+
+/** The card that asks to bring the design up to date. `problem`: why the agent did not begin when somebody pressed it. */
+export function behindAlert(design: FeatureDesign, problem: AgentProblem | null, onWrite: () => Promise<void>, t: T): DocumentAlert | null {
+  const older = design.state === 'behind' ? behindLine(design, formatDate) : null
+  if (!older) return null
+  const why = notUpdatedKey(design.behind)
+  const reason = problem ? t(problem.key, problem.values) : why && t(why)
+  return {
+    id: 'feature-design-behind',
+    weight: 40,
+    kind: 'warning',
+    title: t('specs.featureDesigns.behindTitle'),
+    text: `${t(older.key, older.values)}${reason ? ` ${reason}` : ''}`,
+    main: { label: t('specs.featureDesigns.update'), onPress: onWrite, data: { 'data-feature-design-write': '' } },
+  }
 }
 
 export interface HowItWorksInsideViewProps {
@@ -94,18 +131,6 @@ export function HowItWorksInsideView({ orgSlug, projectKey, design, on, mayWrite
   const { t } = useTranslation()
   const line = stateLine(design)
   const older = design.state === 'behind' ? behindLine(design, formatDate) : null
-  const why = notUpdatedKey(design.behind)
-  const alert: DocumentAlert | null = older && mayWrite
-    ? {
-        id: 'feature-design-behind',
-        weight: 40,
-        kind: 'warning',
-        title: t('specs.featureDesigns.behindTitle'),
-        text: `${t(older.key, older.values)}${why ? ` ${t(why)}` : ''}`,
-        main: { label: t('specs.featureDesigns.update'), onPress: onWrite, data: { 'data-feature-design-write': '' } },
-      }
-    : null
-  const areCards = useDocumentAlerts('feature-design', [alert])
   return (
     <section aria-label={t('specs.featureDesigns.region')} className="flex min-w-0 flex-col gap-2 text-label-sm" data-feature-design={design.state}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
@@ -133,7 +158,6 @@ export function HowItWorksInsideView({ orgSlug, projectKey, design, on, mayWrite
         )}
       </div>
       {older && !mayWrite && <p className="wrap-anywhere text-foreground/70" data-feature-design-older="">{t(older.key, older.values)}</p>}
-      {alert && !areCards && <AlertCard kind={alert.kind} title={alert.title} text={alert.text} main={alert.main} />}
       <SpecsProblemNotice problem={problem} />
     </section>
   )

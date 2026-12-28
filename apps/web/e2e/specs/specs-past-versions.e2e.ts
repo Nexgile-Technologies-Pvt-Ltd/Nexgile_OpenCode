@@ -47,13 +47,13 @@ async function openHistory(page: Page, team: SpecsTeam, target: EditorSpec): Pro
   await expect(page.locator('[data-history-panel] [data-history-current]')).toBeVisible()
 }
 
-/** Uploads a file into the project's knowledge and waits until it was read. */
-async function addFile(page: Page, team: SpecsTeam, key: string, file: string | { name: string; mimeType: string; buffer: Buffer }, name: string): Promise<string> {
-  await openShown(page, team, `${specsPaths.project(team.orgSlug, key)}/knowledge`, page.locator('[data-knowledge-panel]'))
+/** Uploads a file into the project's knowledge, on the page of before as on the new one, and waits until it was read. */
+async function addFile(page: Page, team: SpecsTeam, { id: projectId, key }: Pick<EditorSpec['project'], 'id' | 'key'>, file: string | { name: string; mimeType: string; buffer: Buffer }, name: string): Promise<string> {
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, key)}/knowledge`, page.locator('[data-knowledge-panel], [data-knowledge-home]'))
   await page.locator('[data-knowledge-file-input]').setInputFiles(file)
-  const row = page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]', { hasText: name }) })
-  await expect(row).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: STORED_MS })
-  return (await row.getAttribute('data-knowledge-file'))!
+  const added = async () => (await clientOf(team).call('specs.knowledge.project.list', { params: { orgId: team.orgId, projectId } })).items.find((one) => one.name === name)
+  await expect.poll(async () => (await added())?.status, { timeout: STORED_MS }).toBe('ready')
+  return (await added())!.id
 }
 
 const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
@@ -63,7 +63,7 @@ test('by hand: what is missing, a day that is too new, a link and a file as proo
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   const target = await editorSpec(team, { [EDITOR]: 'editor', [VIEWER]: 'viewer' })
   const documentId = target.documents.requirements!
-  const fileId = await addFile(page, team, target.project.key, SIGNED, 'signatures.docx')
+  const fileId = await addFile(page, team, target.project, SIGNED, 'signatures.docx')
   const viewer = team.people[VIEWER]!.page
   await openHistory(viewer, team, target)
   await expect(part(viewer)).toHaveCount(0)
@@ -222,7 +222,7 @@ test('a table for many documents: each row, the one that is wrong, and the rest 
   const history = `${specsPaths.project(team.orgSlug, target.project.key)}/history`
   const slug = target.spec.slug
   const csv = `Document;Version;Date;Approved by;Approved on;Cost centre\n${slug}/requirements;1.0;12.03.2023;K. Weber;13.03.2023;17\n${slug}/design.md;0.9;2022-01-02;;;17\nnobody/design;1.0;2022-01-02;;;17\n`
-  await addFile(page, team, target.project.key, { name: 'history.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) }, 'history.csv')
+  await addFile(page, team, target.project, { name: 'history.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) }, 'history.csv')
 
   const editor = team.people[EDITOR]!.page
   await openShown(editor, team, history, editor.locator('[data-project-history]'))
@@ -306,7 +306,7 @@ test.describe('with runner containers', () => {
     const target = await editorSpec(team, {})
     const approvals = () => clientOf(team).call('specs.approvals.get', { params: { orgId: team.orgId, specId: target.spec.id } })
     const before = await approvals()
-    const fileId = await addFile(page, team, target.project.key, SIGNED, 'signatures.docx')
+    const fileId = await addFile(page, team, target.project, SIGNED, 'signatures.docx')
     await openHistory(page, team, target)
     await part(page).locator('[data-past-versions-open]').click()
     await dialog(page).locator(`[data-choice="${fileId}"]`).check()

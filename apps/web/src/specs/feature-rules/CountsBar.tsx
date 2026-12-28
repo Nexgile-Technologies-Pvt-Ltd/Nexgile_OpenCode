@@ -1,9 +1,11 @@
 /**
  * RUL-2: the line above a feature document that says how far its rules can be relied on: "42 rules: 30 read, 9
- * concluded, 3 confirmed". It opens the Rules tab. Nothing is shown for a feature of which nobody said anything.
+ * concluded, 3 confirmed". It opens the Rules tab. Nothing is shown for a feature of which nobody said anything. On the new screens
+ * the facts under the name say it (`features/FeatureFacts.tsx`), and this line goes with the switch (#1883).
  */
 import { useTranslation } from 'react-i18next'
 import type { RuleCertaintyCounts } from '@nexgile/platform-client'
+import { useDocumentFrame } from '../editor/DocumentFrame'
 import { showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
 import { countsWords, markedCounts } from './certainty'
 import { useRules } from './rule-list'
@@ -22,7 +24,8 @@ export function CountsLine({ counts, onOpen }: { counts: RuleCertaintyCounts; on
 }
 
 export function CountsBar({ ctx, panel }: { ctx: Pick<SpecDocumentContext, 'documentId'>; panel: string }) {
+  const isInFrame = useDocumentFrame() !== null
   const list = useRules(ctx.documentId)
   const counts = list && markedCounts(list)
-  return counts ? <CountsLine counts={counts} onOpen={() => showSpecSidePanel(panel)} /> : null
+  return counts && !isInFrame ? <CountsLine counts={counts} onOpen={() => showSpecSidePanel(panel)} /> : null
 }
