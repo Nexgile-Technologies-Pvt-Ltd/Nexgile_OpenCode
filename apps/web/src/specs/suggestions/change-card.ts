@@ -15,6 +15,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { N, suggestionsIn } from '@nexgile/spec-editor'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 
 interface Span {
   from: number
@@ -121,7 +122,7 @@ function keepFocus(host: HTMLElement): { put(): void } {
   return {
     put() {
       if (awaySince !== null && Date.now() - awaySince > AWAY_MS) held = null
-      if (held?.isConnected && document.activeElement === document.body) held.focus({ preventScroll: true })
+      if (held?.isConnected && isFocusLost()) held.focus({ preventScroll: true })
     },
   }
 }
