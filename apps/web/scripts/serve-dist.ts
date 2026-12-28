@@ -130,7 +130,9 @@ export async function proxyHttp(request: Request, platformUrl: string): Promise<
     const answer = new Headers(upstream.headers)
     for (const name of ['connection', 'keep-alive', 'transfer-encoding']) answer.delete(name)
     return new Response(method === 'HEAD' ? null : upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: answer })
-  } catch {
+  } catch (error) {
+    // the page only says that it did not work: the reason is here
+    console.error(`[serve-dist] ${method} ${url.pathname}: ${String(error)}`)
     return new Response(JSON.stringify({ error: { code: 'platform_unavailable', message: 'platform-api did not answer' } }), {
       status: 502,
       headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },

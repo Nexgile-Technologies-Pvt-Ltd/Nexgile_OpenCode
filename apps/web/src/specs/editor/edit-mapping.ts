@@ -21,6 +21,14 @@ export function editMapping(tr: Transaction): Mapping {
   return new Mapping(ranges.length > 0 ? [new StepMap(ranges)] : [])
 }
 
+/**
+ * Whether the text comes with this transaction: there was an empty line at most. What is drawn beside it is read at once then. The wait for
+ * the end of the typing would show a page that moves a moment after it opened.
+ */
+export const isFirstText = (tr: Transaction): boolean => tr.docChanged && tr.before.content.size <= 2 && tr.doc.content.size > 2
+/** How long to wait after an `update` of the editor before the text is read: `ms`, or not at all when the text comes with it. */
+export const waitAfter = (event: { transaction?: Transaction } | undefined, ms: number): number => (event?.transaction && isFirstText(event.transaction) ? 0 : ms)
+
 const childrenOf = (node: ProseMirrorNode): ProseMirrorNode[] => Array.from({ length: node.childCount }, (_, i) => node.child(i))
 const sizeOf = (nodes: readonly ProseMirrorNode[]): number => nodes.reduce((size, node) => size + node.nodeSize, 0)
 const isSame = (a: ProseMirrorNode, b: ProseMirrorNode): boolean => a === b || a.eq(b)

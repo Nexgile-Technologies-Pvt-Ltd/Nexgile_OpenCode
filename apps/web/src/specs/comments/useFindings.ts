@@ -4,7 +4,7 @@ import type { Transaction } from '@tiptap/pm/state'
 import type { SpecCommentThread } from '@nexgile/platform-client'
 import type { SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { platform } from '../../shell/platform'
-import { editMapping } from '../editor/edit-mapping'
+import { editMapping, waitAfter } from '../editor/edit-mapping'
 import type { SpecDocumentContext } from '../editor/registries'
 import { anchorAt, followPlaces, type PlacedAnchor } from '../sources/source-marks'
 import { FOLLOW_DEBOUNCE_MS, placesIn } from '../sources/useRequirementSources'
@@ -52,7 +52,7 @@ export function usePlaceAt({ editor, kind }: Pick<SpecDocumentContext, 'editor' 
     const onTransaction = ({ transaction }: { transaction: Transaction }) => {
       if (!transaction.docChanged) return
       setAnchors((before) => followPlaces(before, editMapping(transaction)))
-      readIn(FOLLOW_DEBOUNCE_MS)
+      readIn(waitAfter({ transaction }, FOLLOW_DEBOUNCE_MS))
     }
     readIn(0)
     editor.on('transaction', onTransaction)

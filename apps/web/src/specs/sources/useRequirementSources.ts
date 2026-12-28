@@ -10,12 +10,13 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
-import { TextSelection } from '@tiptap/pm/state'
+import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import { DecorationSet } from '@tiptap/pm/view'
 import { sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { serializedDoc } from '../checks/serialized'
+import { waitAfter } from '../editor/edit-mapping'
 import { showSpecSidePanel } from '../editor/registries'
 import { reportEditorProblem } from '../editor/report'
 import { keepInSight, OPENING_MS, revealRange } from '../editor/reveal'
@@ -186,10 +187,10 @@ export function followSources(editor: SourcesEditor, store: SourcesStore, kind: 
     if (timer !== null) clearTimeout(timer)
     timer = setTimeout(run, ms)
   }
-  const onUpdate = () => {
+  const onUpdate = (event?: { transaction?: Transaction }) => {
     // the marks were mapped by the edit: they are drawn again even when nothing else changed
     marked = ''
-    soon(debounceMs)
+    soon(waitAfter(event, debounceMs))
   }
   let seen = store.snapshot()
   const stopStore = store.subscribe(() => {

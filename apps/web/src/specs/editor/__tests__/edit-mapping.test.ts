@@ -8,7 +8,7 @@ import { EditorState, type Transaction } from '@tiptap/pm/state'
 import { initProseMirrorDoc, prosemirrorJSONToYXmlFragment, ySyncPlugin } from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
 import { parseSpecMarkdown, SPEC_COLLAB_FIELD, specSchema, type SpecDocumentKind } from '@nexgile/spec-editor'
-import { editMapping } from '../edit-mapping'
+import { editMapping, isFirstText, waitAfter } from '../edit-mapping'
 
 const KIND: SpecDocumentKind = 'requirements'
 const schema = specSchema(KIND)
@@ -161,6 +161,17 @@ test('a change of one\'s own has the mapping of its steps', () => {
   const tr = state.tr.insertText('x', placeOf(doc, 'Bravo')!)
   expect(editMapping(tr)).toBe(tr.mapping)
   expect(editMapping(state.tr).maps).toEqual([])
+})
+
+test('the text comes: from nothing or an empty line to words, and not when somebody goes on writing or empties it', () => {
+  const doc = schema.nodeFromJSON(parseSpecMarkdown(TEXT, KIND).doc)
+  const empty = EditorState.create({ schema, doc: schema.topNodeType.createAndFill()! })
+  const comes = empty.tr.replaceWith(0, empty.doc.content.size, doc.content)
+  expect([isFirstText(comes), isFirstText(empty.tr)]).toEqual([true, false])
+  const there = empty.apply(comes)
+  expect(isFirstText(there.tr.insertText('x', placeOf(there.doc, 'Bravo')!))).toBe(false)
+  expect(isFirstText(there.tr.delete(0, there.doc.content.size))).toBe(false)
+  expect([waitAfter({ transaction: comes }, 400), waitAfter({ transaction: there.tr.insertText('x', 3) }, 400), waitAfter({}, 400), waitAfter(undefined, 400)]).toEqual([0, 400, 400, 400])
 })
 
 test('after any change of the text, each place outside of what differs is where its words are', () => {

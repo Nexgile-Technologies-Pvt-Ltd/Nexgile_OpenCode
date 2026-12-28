@@ -6,11 +6,13 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
+import type { Transaction } from '@tiptap/pm/state'
 import { SOURCED_KINDS } from '../sources/model'
 import { mayEditSources } from '../sources/rights'
 import { anchorAt } from '../sources/source-marks'
 import { sourcesStoreFor } from '../sources/store'
 import { placesIn, showPlaceSoon, startAddingSource } from '../sources/useRequirementSources'
+import { isFirstText } from '../editor/edit-mapping'
 import type { SpecDocumentContext } from '../editor/registries'
 import { reportEditorProblem } from '../editor/report'
 import { platform } from '../../shell/platform'
@@ -76,9 +78,10 @@ export function PlaceFollower({ editor, ctx }: { editor: Editor | null; ctx: Pic
       pressAt.current(place.from)
       openConnections(refOfPlace(documentId, anchor))
     }
+    let isOver = false
     const draw = () => {
       timer = null
-      if (editor.isDestroyed) return
+      if (isOver || editor.isDestroyed) return
       try {
         const numbers = numbersOfPlaces(editor.state.doc, placesIn(editor, kind))
         if (!showsNumbers(editor.state, numbers)) editor.view.dispatch(setPlaceNumbers(editor.state.tr, { numbers, open, label: (place) => t('specs.connections.number', { place }) }))
@@ -87,14 +90,18 @@ export function PlaceFollower({ editor, ctx }: { editor: Editor | null; ctx: Pic
         reportEditorProblem(error, 'sources', documentId)
       }
     }
-    const onUpdate = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+    const onUpdate = ({ transaction }: { transaction: Transaction }) => {
       if (!transaction.docChanged) return
       if (timer !== null) clearTimeout(timer)
-      timer = setTimeout(draw, FOLLOW_MS)
+      timer = null
+      // the first time before the text is painted
+      if (isFirstText(transaction)) queueMicrotask(draw)
+      else timer = setTimeout(draw, FOLLOW_MS)
     }
     editor.on('transaction', onUpdate)
     draw()
     return () => {
+      isOver = true
       editor.off('transaction', onUpdate)
       if (timer !== null) clearTimeout(timer)
       if (!editor.isDestroyed) editor.view.dispatch(setPlaceNumbers(editor.state.tr, null))

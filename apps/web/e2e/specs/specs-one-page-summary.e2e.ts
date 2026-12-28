@@ -126,6 +126,10 @@ test('PGE-7, the normal way: made for the product, corrected, its PDF on one pag
   await expect(bar.state).toHaveText(RIGHT, { timeout: 20_000 })
   await showTab(page, 'connections')
   await expect(bar.from).toContainText(en('specs.summary.from.right'))
+  // the phase that it names is there by its name, not as a web page with a bare address
+  const phase = page.locator(SIDE_PANEL).getByRole('listitem').filter({ hasText: en('specs.connections.kind.phase') }).filter({ hasText: 'Payments' })
+  await expect(phase).toHaveCount(1)
+  await expect(page.locator(SIDE_PANEL)).not.toContainText(en('specs.sources.kind.web'))
 
   // ── a source changes: the panel says which one, and the button stands there ──
   await seedDocument(team, s.basket.requirements, BASKET.replace('30 days', '45 days'))

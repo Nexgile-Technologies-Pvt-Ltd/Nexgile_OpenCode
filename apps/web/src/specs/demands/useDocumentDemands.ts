@@ -5,12 +5,13 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
-import type { Plugin } from '@tiptap/pm/state'
+import type { Plugin, Transaction } from '@tiptap/pm/state'
 import { PluginKey } from '@tiptap/pm/state'
 import { DecorationSet } from '@tiptap/pm/view'
 import { DEMAND_REQUIREMENT_KINDS } from '@nexgile/platform-client'
 import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
+import { waitAfter } from '../editor/edit-mapping'
 import { refreshSpecSidePanels, showSpecSidePanel } from '../editor/registries'
 import { reportEditorProblem } from '../editor/report'
 import { placeName } from '../sources/model'
@@ -63,7 +64,7 @@ export function followDemands(editor: SourcesEditor, store: DocumentDemandsStore
     if (timer !== null) clearTimeout(timer)
     timer = setTimeout(run, ms)
   }
-  const onUpdate = () => soon(deps.debounceMs ?? FOLLOW_DEBOUNCE_MS)
+  const onUpdate = (event?: { transaction?: Transaction }) => soon(waitAfter(event, deps.debounceMs ?? FOLLOW_DEBOUNCE_MS))
   const stop = store.subscribe(() => {
     if (store.snapshot().demands === shown) return
     shown = store.snapshot().demands
