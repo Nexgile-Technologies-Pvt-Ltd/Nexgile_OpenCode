@@ -359,6 +359,7 @@ describe('bun run db:migrate', () => {
       'spec_activity',
       'spec_agent_chat_attachments',
       'spec_agent_chat_messages',
+      'spec_agent_chat_steps',
       'spec_agent_chats',
       'spec_api_callers',
       'spec_api_change_plans',
