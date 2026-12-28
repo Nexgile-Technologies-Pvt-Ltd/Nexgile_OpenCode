@@ -16,6 +16,9 @@ import {
   AgentChatAttachment,
   AgentChatChanges,
   AgentChatCitation,
+  AgentChatHelper,
+  AgentChatHelperWithResult,
+  AgentHelpersSettings,
   AgentChatQuestion,
   AgentChatQuestions,
   CreateAgentChatAttachmentBody,
@@ -35,6 +38,7 @@ import {
   ShareAgentChatBody,
   SharedAgentChat,
   SharedAgentChatMessage,
+  SharedAgentChatHelper,
   SPECS_AGENT_CHAT_ROUTES,
   unansweredQuestions,
   UpdateAgentChatBody,
@@ -43,8 +47,30 @@ import {
 const ID = '01936f3c-7a2b-7c4d-8e5f-60718293a4b6'
 const AT = '2026-12-04T10:00:00.000Z'
 
+describe('LIV-3: the helpers of an answer', () => {
+  const helper = { id: 'h1', title: 'Checkout and its 4 parts', state: 'done', reason: null, stoppedBy: null, startedAt: AT, endedAt: AT, costUsd: 0.04, hasResult: true }
+
+  test('one says what it looks into, how it stands and what it cost, and not what it told the agent: that is read apart', () => {
+    expect(AgentChatHelper.parse(helper)).toEqual(helper as never)
+    expect(AgentChatHelper.safeParse({ ...helper, result: 'Found.' }).success).toBe(false)
+    expect(AgentChatHelperWithResult.parse({ ...helper, result: 'Found.' }).result).toBe('Found.')
+    for (const wrong of [{ id: 'h0' }, { id: '1' }, { title: '' }, { title: 'x'.repeat(121) }, { state: 'paused' }, { reason: 'bored' }, { costUsd: -1 }]) expect([wrong, AgentChatHelper.safeParse({ ...helper, ...wrong }).success]).toEqual([wrong, false])
+    expect(AgentChatHelperWithResult.safeParse({ ...helper, result: 'x'.repeat(20_001) }).success).toBe(false)
+  })
+
+  test('a copy of a chat has no place for its title, its cost or who stopped it', () => {
+    expect(Object.keys(SharedAgentChatHelper.shape)).toEqual(['id', 'state', 'startedAt', 'endedAt'])
+    expect(SharedAgentChatHelper.safeParse(helper).success).toBe(false)
+  })
+
+  test('an organisation allows none to four', () => {
+    for (const atOnce of [0, 1, 4]) expect(AgentHelpersSettings.parse({ atOnce })).toEqual({ atOnce })
+    for (const atOnce of [-1, 5, 1.5, '2', null, undefined]) expect(AgentHelpersSettings.safeParse({ atOnce }).success).toBe(false)
+  })
+})
+
 describe('the routes', () => {
-  test('twenty-five organisation routes of a session, in ROUTES (AGT-4.2 added the five of a chat\'s files, AGT-5 update, read and export, AGT-6 the five of chats shared on work items, AGT-7 the models, AGT-9 removing a waiting message)', () => {
+  test('the organisation routes of a session, in ROUTES (LIV-1 added the steps of an answer, LIV-3 its helpers and the stop of one, AGT-4.2 the five of a chat\'s files, AGT-5 update, read and export, AGT-6 the five of chats shared on work items, AGT-7 the models, AGT-9 removing a waiting message)', () => {
     const routes = Object.values(SPECS_AGENT_CHAT_ROUTES)
     expect(routes.map((r) => [r.id, r.method, r.path, ('status' in r ? r.status : 200)])).toEqual([
       ['specs.agentChats.list', 'GET', '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats', 200],
@@ -61,6 +87,8 @@ describe('the routes', () => {
       ['specs.agentChats.export', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/export.md', 200],
       ['specs.agentChats.apply', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply', 200],
       ['specs.agentChats.steps', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/steps', 200],
+      ['specs.agentChats.helper', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/helpers/:helperId', 200],
+      ['specs.agentChats.stopHelper', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/helpers/:helperId/stop', 200],
       ['specs.agentChats.changes', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/changes', 200],
       ['specs.agentChats.decideChanges', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide', 200],
       ['specs.agentChats.createAttachment', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments', 201],
