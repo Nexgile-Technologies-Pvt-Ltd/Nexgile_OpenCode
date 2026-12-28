@@ -273,7 +273,7 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
       }
       const publish = () => {
         const state = commentHighlightsKey.getState(view.state)
-        if (state) store.setPlaced(state.placed, state.outdated, state.isPreviewOld)
+        if (state) store.setPlaced(state.placed, state.outdated, state.isPreviewOld, state.stale)
       }
       publish()
       // another plugin came or went (Suggesting was turned on): the views are made again, and the shared document drew its

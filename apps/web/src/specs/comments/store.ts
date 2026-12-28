@@ -46,7 +46,8 @@ export interface CommentStore {
   placed(): ReadonlyMap<string, { from: number; to: number }>
   /** RVW-4: the findings whose words are others by now than those that their change was offered for. */
   outdated(): ReadonlySet<string>
-  setPlaced(placed: ReadonlyMap<string, { from: number; to: number }>, outdated?: ReadonlySet<string>, isPreviewOld?: boolean): void
+  /** `isMoving`: somebody types, and the places only went along with the text. Then `subscribe` hears of them once they stand still. */
+  setPlaced(placed: ReadonlyMap<string, { from: number; to: number }>, outdated?: ReadonlySet<string>, isPreviewOld?: boolean, isMoving?: boolean): void
   preview(): AnswerPreview | null
   setPreview(preview: AnswerPreview | null): void
   /** The words of the previewed answers are others by now. */
@@ -73,7 +74,9 @@ export interface CommentStore {
    */
   watch(projectId: string | null): () => void
   subscribe(listener: () => void): () => void
-  /** Changes on every change of the store. */
+  /** What `subscribe` tells, and each move of the places while somebody types: for what stands beside a line, not for a list of them all. */
+  subscribePlaces(listener: () => void): () => void
+  /** Changes on every change of the store that `subscribe` tells. */
   version(): number
   /** Changes when the threads, the open one, the previewed answer or the view of the findings change (not when only the places do). */
   revision(): number
@@ -113,12 +116,16 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
   let v = 0
   let rev = 0
   const listeners = new Set<() => void>()
+  const followers = new Set<() => void>()
+  /** The places moved since the listeners were told. */
+  let hasMoved = false
   let round = 0
   let running: Promise<void> | null = null
   let again = false
   const emit = () => {
     v++
-    for (const l of [...listeners]) l()
+    hasMoved = false
+    for (const l of [...listeners, ...followers]) l()
   }
 
   const read = async () => {
@@ -218,9 +225,16 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
       rev++
       emit()
     },
-    setPlaced(next, outdated = NONE, isPreviewOld = false) {
+    setPlaced(next, outdated = NONE, isPreviewOld = false, isMoving = false) {
       const isSame = next.size === placedMap.size && [...next].every(([id, r]) => placedMap.get(id)?.from === r.from && placedMap.get(id)?.to === r.to)
-      if (isSame && isPreviewOld === isOldPreview && outdated.size === outdatedSet.size && [...outdated].every((id) => outdatedSet.has(id))) return
+      const isAlike = isPreviewOld === isOldPreview && outdated.size === outdatedSet.size && [...outdated].every((id) => outdatedSet.has(id))
+      if (isSame && isAlike && (isMoving || !hasMoved)) return
+      if (isMoving && isAlike && next.size === placedMap.size && [...next.keys()].every((id) => placedMap.has(id))) {
+        placedMap = next
+        hasMoved = true
+        for (const l of [...followers]) l()
+        return
+      }
       placedMap = next
       outdatedSet = outdated
       isOldPreview = isPreviewOld
@@ -284,6 +298,10 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
+    },
+    subscribePlaces(listener) {
+      followers.add(listener)
+      return () => followers.delete(listener)
     },
     version: () => v,
     revision: () => rev,

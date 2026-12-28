@@ -268,6 +268,50 @@ describe('RVW-4: a change whose words are others by now', () => {
   })
 })
 
+describe('somebody types in a text with comments', () => {
+  test('a list of them is told once the places stand still, what stands beside a line at each key', async () => {
+    const { ydoc, state } = shared()
+    const lock = anchored(ydoc, state, 'lock the account')
+    const store = storeWith([lock])
+    store.upsert(lock)
+    const { editor, view, plugins } = fakeEditor(state)
+    installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
+    const drawn = plugins()
+      .find((p) => p.spec.key === commentHighlightsKey)!
+      .spec.view!(view as never)
+    const told = { list: 0, line: 0 }
+    const off = [store.subscribe(() => told.list++), store.subscribePlaces(() => told.line++)]
+    const version = store.version()
+    const { from } = store.placed().get(lock.id)!
+    const put = (tr: typeof view.state.tr) => {
+      const before = view.state
+      view.dispatch(tr)
+      drawn.update!(view as never, before)
+    }
+    for (let i = 1; i <= 5; i++) {
+      put(view.state.tr.insertText('x', 1))
+      expect(store.placed().get(lock.id)!.from).toBe(from + i)
+      expect([told.list, told.line]).toEqual([0, i])
+    }
+    // below the last comment nothing moves
+    put(view.state.tr.insertText('x', view.state.doc.content.size - 1))
+    expect([told.list, told.line, store.version()]).toEqual([0, 5, version])
+    // what is read again says that they stand still: once, also where they are the same
+    const all = commentHighlightsKey.getState(view.state)!
+    store.setPlaced(all.placed, all.outdated, false)
+    store.setPlaced(new Map(all.placed), all.outdated, false)
+    expect([told.list, told.line, store.version()]).toEqual([1, 6, version + 1])
+    // the words of a comment go: the list hears of it at once
+    const { from: start, to } = store.placed().get(lock.id)!
+    put(view.state.tr.delete(start, to))
+    expect([told.list, store.placed().size]).toEqual([2, 0])
+    for (const stop of off) stop()
+    put(view.state.tr.insertText('x', 1))
+    expect([told.list, told.line]).toEqual([2, 7])
+    drawn.destroy!()
+  })
+})
+
 describe('RVW-5: the answer that a person looks at, drawn where it would go', () => {
   const change = { change: 'replace' as const, text: 'warn first' }
   const world = (ydoc: CollabDoc, threads: SpecCommentThread[], preview: Parameters<ReturnType<typeof storeWith>['setPreview']>[0]) => {

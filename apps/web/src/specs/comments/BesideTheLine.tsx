@@ -36,7 +36,9 @@ export function useLineBeside(ctx: SpecDocumentContext, store: CommentStore): nu
   useSyncExternalStore(store.subscribe, store.version, store.version)
   useSyncExternalStore(walk.subscribe, walk.snapshot, walk.snapshot)
   const { hasMargin } = useFrameTabs()
-  return hasMargin ? lineOf(ctx, store) : null
+  // the line goes with the text while somebody types above it
+  const read = () => (hasMargin ? lineOf(ctx, store) : null)
+  return useSyncExternalStore(store.subscribePlaces, read, read)
 }
 
 export function BesideTheLine({ ctx, store, children }: { ctx: SpecDocumentContext; store: CommentStore; children: ReactNode }) {
