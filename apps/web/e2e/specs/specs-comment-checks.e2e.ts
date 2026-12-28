@@ -21,7 +21,7 @@ import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { answered, askButton, checksReply, commentsAsked, looking, putAnswer, threadView, type AskedComment, type ScriptedCheck } from './support/comment-checks.ts'
-import { cards, comment, findingsPage, type FindingsPage } from './support/findings.ts'
+import { cards, comment, findingsPage, nobodyAcceptsAtOnce, type FindingsPage } from './support/findings.ts'
 import { openPanel } from './support/side-panel.ts'
 import { editorContent, openDocument, selectText, storedMarkdown, untilStored, writeFromOutside } from './support/spec-editor.ts'
 import { clientOf, expect, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -155,6 +155,7 @@ test('said at the button: no AI connection, a limit that is used up, a server th
 test('the answers: links to what was read, a change to take on a comment without a kind, the person who might know; a Viewer reads, and without the new screens there is no button', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, PEOPLE)
   const { page, userId } = team.people[EDITOR]!
+  await nobodyAcceptsAtOnce(team)
   const made = await findingsPage(team, ROLES)
   const right = await comment(team, made.documentId, { exact: 'keep the Pay button off', body: 'Say for how long.' }, COMMENTER)
   const wrong = await comment(team, made.documentId, { exact: 'put every item of both baskets in the merged one', body: 'Only those of the saved basket.' }, COMMENTER)
@@ -325,6 +326,7 @@ test.describe('the agent answers, with runner containers', () => {
     const { page, userId } = team.people[EDITOR]!
     const commenter = team.people[COMMENTER]!.page
     const viewer = team.people[VIEWER]!.page
+    await nobodyAcceptsAtOnce(team)
     const made = await findingsPage(team, ROLES)
     savedId = made.savedId
     documentId = made.documentId
