@@ -1331,6 +1331,9 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   revokeAccessKey: { call: (tx) => store.revokeAccessKey(tx, 'key-of-sales', { by: 'p', at }), answer: null },
   // inbox.ts
   getPersonInArea: { call: (tx) => store.getPersonInArea(tx, PERSON).then((person) => person?.roles), answer: [] },
+  // a sign-in belongs to a person and to no area, and only a look at their own search asks for it
+  groupsOfPerson: { call: (tx) => store.groupsOfPerson(tx, PERSON), answer: [] },
+  countKnownReaders: { call: async (tx) => [await store.countKnownReaders(tx, 'roles', ['operator', 'finance-head', 'nobody']), await store.countKnownReaders(tx, 'emails', ['sam@example.com']), await store.countKnownReaders(tx, 'groups', ['staff'])], answer: [0, 0, 0] },
   findPersonOfDirectory: { call: (tx) => store.findPersonOfDirectory(tx, 'tenant/sales').then((person) => person?.roles), answer: [] },
   listPeopleFor: { call: (tx) => store.listPeopleFor(tx, { roles: ['operator'], people: [PERSON, 'sam@example.com'] }), answer: [] },
   lockInboxOfRun: { call: (tx, ids) => store.lockInboxOfRun(tx, ids.runId), answer: { isOver: false, isTry: false } },

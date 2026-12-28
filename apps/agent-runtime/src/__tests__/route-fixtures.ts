@@ -18,7 +18,7 @@ import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
 import { fileOfRun, handedIn, handIn, photoOfRun, runWith, writeIn } from './handed-in.ts'
 import { askApproval, askQuestion, letterGiven, unknownResult } from './inbox-things.ts'
-import { knownBase, newBase, newSource, NO_SITE, OWNER, PATH as BASES, sameBase, sameSource } from './knowledge-base.ts'
+import { emptyBase, knownBase, newBase, newSource, NO_SITE, OWNER, PATH as BASES, sameBase, sameSource } from './knowledge-base.ts'
 import { helpdeskWithoutSystems, quietConversation } from './helpdesk.ts'
 import { recordedRun } from './recorded-run.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
@@ -179,6 +179,8 @@ async function storedSecret({ runtime: { store, clock, keptSecrets } }: Program,
 }
 
 const LEDGER = { kind: 'http', settings: { url: 'https://ledger.example.com', sign_in: 'none' }, secret: null, test: false, replaces: null, reason: 'A new system' } as const
+/** An index of a company at a door that nobody answers. */
+const NOBODYS_INDEX = { use: 'read', store: 'qdrant', url: 'http://127.0.0.1:1', tls: 'off', sign_in: 'key', index: 'help', fields: { text: 'content', rights: 'groups' }, rights: 'groups' } as const
 /** A connection that somebody has saved on a page. In an area without these pages there is none, and no route that asks for it. */
 async function savedConnection({ runtime }: Program): Promise<string> {
   const name = `made-${crypto.randomUUID().slice(0, 8)}`
@@ -779,6 +781,10 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.withdraw': { who: 'any_role', status: 204, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${await approvedBase(program)}/withdraw`, body: { note: 'It is old.' } }) },
   'knowledge_bases.back': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${await changedBase(program)}/back`, body: { version: 1 } }) },
   'knowledge_bases.search': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/search`, body: { question: 'refund for a night', by: 'both', limit: 3, version: 1 } }) },
+  'knowledge_bases.index': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await sameBase(program)).path}/index` }) },
+  // nobody answers there: a test says so, and nothing is kept of it
+  'knowledge_bases.test_index': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await emptyBase(program)).path}/index/test`, body: { settings: NOBODYS_INDEX, secret: { key: 'made-up' }, replaces: null } }) },
+  'knowledge_bases.save_index': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await emptyBase(program)).path}/index`, body: { settings: NOBODYS_INDEX, secret: { key: 'made-up' }, replaces: null, reason: 'The help desk works with it' } }) },
   'knowledge_bases.questions': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/questions?state=known&search=night` }) },
   'knowledge_bases.add_question': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/questions`, body: { question: `What is ${crypto.randomUUID()} of a night?`, right: [{ document: 'limits', text: 'We refund 80 euros for a night.' }, { document: 'limits', isWrong: true }] } }) },
   'knowledge_bases.mark_part': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/questions/mark`, body: { question: 'What do we refund?', document: 'limits', version: 1, part: 1, is: 'right' } }) },

@@ -11,11 +11,11 @@ import type { SearchWay } from '@nexgile/agent-spec/schema'
 import type { Clock, Decimal } from '../contracts/index.ts'
 import { dayOf } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
-import { EARLIER_SETTINGS, type FoundPart, MOST_PARTS_ASKED, type NotSorted, settingsProblem, type WithoutMeaning } from '../search/index.ts'
+import { EARLIER_SETTINGS, type FoundPart, MOST_PARTS_ASKED, type NotSorted, type OutsideOfBases, settingsProblem, type WithoutMeaning } from '../search/index.ts'
 import {
   type AreaTx, type BaseDocumentRow, type BaseRow, countWithoutVectors, draftCostOf, dropRebuild, findKnownQuestion, getArea, getPersonInArea, getRebuild, getVersion, listAreaPeople, type MadeBy, makeSettingsVersion, type Mark, needsRebuild, type RebuildProgress, rebuildProgress, type RebuildRow, type SearchSettings, setFirstSettings, setRebuild, type Store, versionTimes,
 } from '../store/index.ts'
-import { baseFor, BaseRefused, editionFor } from './allowed.ts'
+import { baseFor, BaseRefused, editionFor, fromOutside, settingsOutside } from './allowed.ts'
 import { approvedOn } from './approval.ts'
 import { askBase, type AskParts } from './ask.ts'
 import type { NotDrafted } from './drafts.ts'
@@ -88,6 +88,8 @@ export interface SearchedBase {
   /** What a model has written for this question. It is no answer: what is in it can be wrong. */
   draft: string | null
   notDrafted: NotDrafted | null
+  /** The index of the company in which it was searched, and what that one could not do, in whole sentences. Null: in the database of the Runtime. */
+  outside: { title: string; index: string; said: string[] } | null
   ms: number
 }
 
@@ -112,13 +114,15 @@ export interface BaseSearchingParts extends AskParts {
   store: Store
   clock: Pick<Clock, 'now'>
   modelsOf(areaId: string): { /** The model that makes the vectors. Null: there is none, and only words are compared. */ meaning: string | null; /** There is one that reads the best parts again. */ sorts: boolean; /** There is one that writes drafts. */ drafts: boolean }
+  /** Which bases are searched in an index of the company. `search` knows it by itself. */
+  outside?: Pick<OutsideOfBases, 'of'>
   /** There is something to read. */
   ring(): void
   /** Somebody wants the best parts read again from now on: the first question must not wait until the model that does it is in the memory. */
   wakeSorting?(areaId: string): void
 }
 
-const NOTHING_FOUND = { mayNot: false, parts: [], more: false, isHeld: false, under: [], underCount: 0, least: 0, alike: [], without: null, waiting: 0, sortedBy: null, notSorted: null, ms: 0 }
+const NOTHING_FOUND = { mayNot: false, parts: [], more: false, isHeld: false, under: [], underCount: 0, least: 0, alike: [], without: null, waiting: 0, sortedBy: null, notSorted: null, outside: null, ms: 0 }
 
 const MOST_WAITING = 1_000
 
@@ -181,29 +185,35 @@ export class BaseSearching {
   /** What somebody finds in it, with their own rights. Only whoever may change the settings tries others. */
   async search(areaId: string, asker: Asker, id: string, { question, version, tries, signal, as, where, isForDecision = false, ...own }: AskedOfBase): Promise<SearchedBase> {
     const { store, clock, modelsOf } = this.parts
+    const index = this.parts.outside?.of(areaId, id) ?? null
     const { edition, settings, day, reader, known, isHeld, waiting } = await store.inArea(areaId, async (tx) => {
       const { base, may } = await baseFor(tx, asker, id, as === undefined || as === 'nobody' ? 'search' : 'set', { ...(as === 'nobody' && { orElse: 'set' }) })
       if (tries && !may.change) throw new BaseRefused('not_allowed', 'Only whoever may change this knowledge base tries other settings.')
-      const edition = await editionFor(tx, base, may, version)
+      const edition = index ? base.startsAfter : await editionFor(tx, base, may, version)
       const row = edition === base.startsAfter ? null : (await getVersion(tx, id, edition))!
       const day = await today(tx, clock)
       const reader = as === undefined ? readerOf(asker) : as === 'nobody' ? NO_READER : await this.readerAs(tx, base, asker, as.person, edition)
       const model = modelsOf(areaId).meaning
-      return { edition: edition === base.startsAfter ? 0 : edition, settings: tried(row ? row.settings : base.settings, tries), day, isHeld: isForDecision && row !== null && approvedOn(base, row, day) === null, reader, known: may.change ? await findKnownQuestion(tx, id, question.trim()) : null, waiting: row && model !== null ? await countWithoutVectors(tx, { shelf: base.shelf, edition, model }, MOST_WAITING) : 0 }
+      return { edition: edition === base.startsAfter ? 0 : edition, settings: tried(index ? await settingsOutside(tx, base) : row ? row.settings : base.settings, tries), day, isHeld: isForDecision && (index !== null || (row !== null && approvedOn(base, row, day) === null)), reader, known: may.change ? await findKnownQuestion(tx, id, question.trim()) : null, waiting: row && model !== null ? await countWithoutVectors(tx, { shelf: base.shelf, edition, model }, MOST_WAITING) : 0 }
     }, 'bases.may_search')
     const nothing = { known: known?.id ?? null, draft: null, notDrafted: null, ...NOTHING_FOUND }
-    if (edition === 0) return { ...nothing, version: 0 }
+    if (edition === 0 && !index) return { ...nothing, version: 0 }
     if (reader === null) return { ...nothing, version: edition, mayNot: true }
     const limit = own.limit === undefined ? undefined : Math.min(own.limit, MOST_PARTS_ASKED)
     // before a base had settings, a person who did not say how got both ways
     const by = own.by ?? (settings === null ? 'both' : undefined)
-    const { answer, draft, notDrafted, limit: given, by: way } = await askBase(this.parts, { areaId, base: id, version: edition, settings, reader, question, day, isForDecision, isTry: tries !== undefined, ...(where && { where }), ...(by !== undefined && { by }), ...(limit !== undefined && { limit }), ...(signal && { signal }) })
+    const { answer, draft, notDrafted, limit: given, by: way } = await fromOutside(askBase(this.parts, { areaId, base: id, version: edition, settings, reader, question, day, isForDecision, isTry: tries !== undefined, ...(where && { where }), ...(by !== undefined && { by }), ...(limit !== undefined && { limit }), ...(signal && { signal }) }))
     if (!answer) return { ...nothing, version: edition, draft, notDrafted }
-    const numbers = [...answer.parts, ...answer.under, ...answer.alike].map(({ of }) => Number(of.about.version))
-    const shown = shownFor(question, known?.marks ?? [], await store.inArea(areaId, (tx) => versionTimes(tx, id, [...new Set(numbers)]), 'bases.found'))
+    const numbers = index ? [] : [...answer.parts, ...answer.under, ...answer.alike].map(({ of }) => Number(of.about.version))
+    const times = numbers.length === 0 ? new Map<number, Date>() : await store.inArea(areaId, (tx) => versionTimes(tx, id, [...new Set(numbers)]), 'bases.found')
     const { underCount, without, sortedBy, notSorted, ms } = answer
     const { chosen } = choose(answer, given, isForDecision)
-    return { version: edition, mayNot: false, known: known?.id ?? null, parts: chosen.map(shown), more: answer.more || answer.parts.length > chosen.length, isHeld, under: answer.under.map(shown), underCount, least: (settings ?? EARLIER_SETTINGS).least, alike: answer.alike.map(shown), without, waiting: way === 'words' || without !== null ? 0 : waiting, sortedBy, notSorted, draft, notDrafted, ms: Math.round(ms) }
+    // what stands in an index of the company has no version here, and only that one may say when it was changed
+    const shown = (part: FoundPart): FoundInBase => {
+      const one = shownFor(question, known?.marks ?? [], times)(part)
+      return index ? { ...one, document: { ...one.document, version: '0', at: typeof part.of.about.changedAt === 'string' ? new Date(part.of.about.changedAt) : null } } : one
+    }
+    return { version: edition, mayNot: false, known: known?.id ?? null, parts: chosen.map(shown), more: answer.more || answer.parts.length > chosen.length, isHeld, under: answer.under.map(shown), underCount, least: (settings ?? EARLIER_SETTINGS).least, alike: answer.alike.map(shown), without, waiting: way === 'words' || without !== null ? 0 : waiting, sortedBy, notSorted, draft, notDrafted, outside: index && { title: index.title, index: index.index, said: answer.said ?? [] }, ms: Math.round(ms) }
   }
 
   /** For whom somebody can search: everybody with a role in the area, by name. Only for whoever may search as somebody else. */

@@ -6,6 +6,7 @@ export { forgottenValues, MemoryHiddenValues, type CaseRef, type HiddenValues, t
 export { MeaningsAway, processMeaningFinder, type MeaningFinder, type MeaningFinderOptions, type WhyAway } from './meaning/finder.ts'
 export { harmDesk, type HarmDesk } from './harm/desk.ts'
 export { heldHarms } from './harm/held.ts'
+export { mayLeave } from './leaving.ts'
 export { asksPerson } from './note.ts'
 export { answerFor, languageOf, textsOf } from './harm/says.ts'
 export { DEFAULT_HARM_POLICY, HARM_ANSWERS, harmLevels, isInOrder, looksForHarm, TOLD_AT_FIRST, type HarmAnswer, type HarmLevels, type HarmPolicy } from './harm/rules.ts'

@@ -3692,6 +3692,7 @@
   "connect.kind.app": "Ready connection",
   "connect.kind.http": "Service over HTTP",
   "connect.kind.http.short": "HTTP",
+  "connect.kind.index": "Index of the company",
   "connect.kind.mcp": "MCP server",
   "connect.kind.servicenow": "ServiceNow",
   "connect.kind.sftp": "Server for files (SFTP)",

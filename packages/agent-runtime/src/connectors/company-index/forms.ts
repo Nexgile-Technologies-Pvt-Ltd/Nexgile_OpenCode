@@ -1,0 +1,55 @@
+/** What a page asks for each store in which a knowledge base can be searched, made from the schema that checks the settings (docs/agents/company-index.md). */
+import { type Described, describe, type FormField, formFields } from '../form-fields.ts'
+import { aboutStore, CompanyIndexSchema, STORE_NAMES, type StoreName, type Way } from './settings.ts'
+
+export interface WayIntoIndex {
+  /** Its name in `sign_in`. */
+  way: Way
+  /** The settings name the account as `user`. */
+  hasUser: boolean
+  /** What stands behind the name of the way. Without any, the settings have only its name. */
+  fields: FormField[]
+}
+
+export interface IndexForm {
+  store: StoreName
+  title: string
+  /** An address or a machine as its owner finds it. */
+  example: string
+  /** The Runtime can make an index of its own there. */
+  writes: boolean
+  /** Where it is. */
+  fields: FormField[]
+  /** The usual one first. */
+  signIn: WayIntoIndex[]
+}
+
+const WHERE = { http: ['url'], sql: ['host', 'port', 'database'], commands: ['host', 'port', 'database'] } as const
+/** What somebody sets who knows why, for every store. */
+const MORE = ['tls', 'ca', 'at_once', 'per_second']
+/** Only whoever runs the machine says who it is in the cloud of AWS. */
+const ONLY_IN_FILE = ['access']
+const NOT_WRITTEN: readonly StoreName[] = ['neptune', 'neptune-analytics']
+
+let made: IndexForm[] | null = null
+/** The schema is the same as long as the program runs. */
+export const indexForms = (): IndexForm[] => (made ??= STORE_NAMES.map(formOf))
+
+function formOf(store: StoreName): IndexForm {
+  const { title, over, ways, example, audience } = aboutStore(store)
+  const described = describe(CompanyIndexSchema)
+  const all = formFields(described)
+  const named = (names: readonly string[]): FormField[] => names.flatMap((name) => all.find((one) => one.name === name) ?? [])
+  // a database of a cluster is found without a port, and an index of MongoDB says its database itself
+  const needed = over === 'sql' ? ['host', 'database'] : over === 'commands' ? ['host'] : ['url']
+  const objects = described.properties!.sign_in!.anyOf!.flatMap(({ properties = {} }) => Object.entries(properties))
+  const fieldsOf = (way: Way): FormField[] => {
+    const own = objects.find(([name]) => name === way)?.[1] as Described | undefined
+    return own ? formFields(own, ONLY_IN_FILE).map((field) => (field.name === 'audience' && way === 'machine' && audience === undefined ? { ...field, isRequired: true } : field)) : []
+  }
+  return {
+    store, title, example, writes: !NOT_WRITTEN.includes(store),
+    fields: [...named(WHERE[over]).map((field) => ({ ...field, isRequired: needed.includes(field.name) })), ...named(MORE.filter((name) => over === 'http' || name !== 'per_second'))],
+    signIn: ways.map((way) => ({ way, hasUser: over === 'sql' || way === 'password', fields: fieldsOf(way) })),
+  }
+}

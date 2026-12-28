@@ -8,7 +8,7 @@
  */
 import type { JsonObject } from '../../contracts/index.ts'
 import { type Filter, type Value, type Writer, written } from './filter.ts'
-import { cosineFrom, type FieldKind, flat, type HttpLine, type IndexField, type IndexHit, type IndexPlace, type IndexStore, inRange, kindOf, loose, mayRead, type Measure, numberOf, numbers, textOf, theList, wanted } from './store.ts'
+import { cosineFrom, type FieldKind, flat, type HttpLine, type IndexField, type IndexHit, type IndexPlace, type IndexStore, inRange, kindOf, loose, mayRead, type Measure, numberOf, numbers, textOf, theList, UUID, wanted } from './store.ts'
 
 const TITLE = 'Qdrant'
 const at = (index: string): string => `/collections/${encodeURIComponent(index)}`
@@ -101,7 +101,10 @@ export const qdrant: IndexStore<HttpLine> = {
     return hits(loose(loose(answer).result).points, near(field))
   },
   async one(line, place, id, signal) {
-    const { answer } = await line.ask({ method: 'POST', path: `${at(place.index)}/points`, body: { ids: [/^\d+$/.test(id) ? Number(id) : id], with_payload: wanted(place), with_vector: false } }, signal)
+    const isNumber = /^\d+$/.test(id)
+    // the ids of this store are whole numbers and UUIDs, and it refuses to look for anything else
+    if (isNumber ? !Number.isSafeInteger(Number(id)) : !UUID.test(id)) return null
+    const { answer } = await line.ask({ method: 'POST', path: `${at(place.index)}/points`, body: { ids: [isNumber ? Number(id) : id], with_payload: wanted(place), with_vector: false } }, signal)
     return hits(loose(answer).result, () => null)[0] ?? null
   },
   own: {

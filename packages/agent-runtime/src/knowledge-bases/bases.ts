@@ -5,19 +5,20 @@
  * For whoever may not see a base it is not there, and the answer is the same as for a name that nobody has given.
  */
 import { createHash } from 'node:crypto'
+import { wordsOf } from '@nexgile/agent-spec/documents'
 import type { Clock } from '../contracts/index.ts'
 import { formOf } from '../documents/index.ts'
 import { type FileProblem, type Files, whyRefused } from '../files/index.ts'
 import { dayAfter, dayOf } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
-import { USUAL_SETTINGS } from '../search/index.ts'
+import { type OutsideIndex, type OutsideOfBases, USUAL_SETTINGS } from '../search/index.ts'
 import {
   deleteSource, erasePage, leaveRemovedOut, listSources, sourcesOfDocuments,
   addBase, addChange, addRemovalOf, type AreaTx, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
   forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, forgetMarksOf, type MadeBy, makeVersionLike, type NewItem, readDocumentParts, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval,
 } from '../store/index.ts'
 import { splitHead } from './head.ts'
-import { baseFor, BaseRefused, editionFor, versionFor } from './allowed.ts'
+import { baseFor, BaseRefused, editionFor, fromOutside, standsOutside, versionFor } from './allowed.ts'
 import { actorOf, madeByOf, ofVersion } from './of-version.ts'
 import { tellBaseOwners } from './owners.ts'
 import { type Asker, type BaseRights, mayMake, mayRead, NO_RIGHTS, readerOf, rightsOf, seesAll } from './rights.ts'
@@ -46,10 +47,22 @@ export interface BaseView extends BaseNow {
   may: BaseRights
   /** The agents and workflows that search in it: of the releases for new runs, and of those with open runs. */
   users: BaseUser[]
+  /** Where its parts are searched when not in the database of the Runtime. Null: there. */
+  index: IndexOfBase | null
   /** The last change has made the search worse: fewer known questions find the right part than before it. Null: it did not, or this one does not change the base. */
   worse: { number: number; version: number; lost: number; won: number } | null
   /** Names what somebody can say with `set`. Whoever sends it along changes nothing that they have not seen. */
   seen: string
+}
+
+/** `read`: the documents stand in an index that the company has already. `write`: our own documents, with their vectors in an index that the Runtime has made. */
+export interface IndexOfBase {
+  use: 'read' | 'write'
+  /** Which store it is, and what people call it. */
+  store: string
+  title: string
+  /** Null: the Runtime has not made it yet. */
+  index: string | null
 }
 
 export interface GivenDocument {
@@ -77,6 +90,10 @@ export interface BasesParts {
   files: Pick<Files, 'begin' | 'receive' | 'get' | 'drop'>
   /** Which agents and workflows of the area search in which base. */
   usersOf(areaId: string): Promise<ReadonlyMap<string, BaseUser[]>>
+  /** Null: a base is searched in the database of the Runtime. */
+  indexOf?(areaId: string, base: string): IndexOfBase | null
+  /** Reads parts there, for whoever opens one. */
+  outside?: OutsideOfBases
   /** There is something to read, or to end. */
   ring(): void
 }
@@ -110,7 +127,7 @@ export class KnowledgeBases {
     }, 'bases.list')
     return rows.flatMap((row) => {
       const may = rightsOf(row, asker)
-      return may.see ? [viewOf(row, may, users, worse)] : []
+      return may.see ? [viewOf(row, may, users, worse, this.indexOf(areaId, row.id))] : []
     })
   }
 
@@ -125,11 +142,15 @@ export class KnowledgeBases {
     return seesAll(new Set(roles)) || this.parts.store.inArea(areaId, (tx) => hasBaseFor(tx, roles), 'bases.has')
   }
 
+  private indexOf(areaId: string, id: string): IndexOfBase | null {
+    return this.parts.indexOf?.(areaId, id) ?? null
+  }
+
   async get(areaId: string, asker: Asker, id: string): Promise<BaseView> {
     const users = await this.parts.usersOf(areaId)
     return this.parts.store.inArea(areaId, async (tx) => {
       const { may } = await baseFor(tx, asker, id, 'see')
-      return viewOf((await listBases(tx, [id]))[0]!, may, users, await listWorse(tx, [id]))
+      return viewOf((await listBases(tx, [id]))[0]!, may, users, await listWorse(tx, [id]), this.indexOf(areaId, id))
     }, 'bases.get')
   }
 
@@ -353,6 +374,8 @@ export class KnowledgeBases {
   /** Whether this one may bring documents to the base, before they send a file for it. */
   async mayChange(areaId: string, asker: Asker, id: string): Promise<void> {
     await this.parts.store.inArea(areaId, (tx) => baseFor(tx, asker, id, 'change'), 'bases.may_change')
+    const index = this.parts.outside?.of(areaId, id)
+    if (index) throw standsOutside(index, 'Documents are added, changed and deleted there.')
   }
 
   /** What nobody could read, by its name. */
@@ -387,6 +410,8 @@ export class KnowledgeBases {
    * list, so that they can say again who may read it, or take it out.
    */
   document(areaId: string, asker: Asker, id: string, name: string, version?: number): Promise<BaseDocumentRow & { inVersion: number; texts: Array<{ place: string; text: string }> | null }> {
+    const index = this.parts.outside?.of(areaId, id)
+    if (index) return this.partOutside(index, areaId, asker, id, name)
     return this.parts.store.inArea(areaId, async (tx) => {
       const { base, may } = await baseFor(tx, asker, id, 'search', { orElse: 'change' })
       const { row, edition } = await this.documentIn(tx, { base, may, name, version, reader: may.change ? null : readerOf(asker) })
@@ -394,8 +419,21 @@ export class KnowledgeBases {
     }, 'bases.document')
   }
 
+  /** A part in an index of the company, by the id that it has there. Whoever may not read it hears the same as when it is not there. */
+  private async partOutside(index: OutsideIndex, areaId: string, asker: Asker, id: string, name: string): Promise<Awaited<ReturnType<KnowledgeBases['document']>>> {
+    await this.parts.store.inArea(areaId, (tx) => baseFor(tx, asker, id, 'search'), 'bases.may_read')
+    const found = await fromOutside(this.parts.outside!.search.one(index, { areaId, id: name, reader: readerOf(asker) }))
+    if (!found) throw new BaseRefused('not_there', 'There is no such document in this version, or it is not for you.')
+    const { of: { about, ...row }, text } = found
+    return {
+      ...row, parts: 1, words: wordsOf(text).length, readers: null, inVersion: 0, texts: [{ place: '', text }],
+      about: { address: about.address as string | null, changedAt: about.changedAt as string | null, version: '0', notes: [], noticed: [], isInPart: false, file: null, type: 'text/plain', bytes: Buffer.byteLength(text), source: null, fields: {}, set: {} },
+    }
+  }
+
   /** The file of which the text was read, as somebody gave it. Null: it is not here any more, or the document never had one. */
   file(areaId: string, asker: Asker, id: string, name: string, version?: number): Promise<FileRow | null> {
+    if (this.parts.outside?.of(areaId, id)) return Promise.resolve(null)
     return this.parts.store.inArea(areaId, async (tx) => {
       const { row } = await this.documentIn(tx, { ...(await baseFor(tx, asker, id, 'search')), name, version, reader: readerOf(asker) })
       return typeof row.about.file === 'string' ? getFile(tx, row.about.file) : null
@@ -532,11 +570,11 @@ export class KnowledgeBases {
   }
 }
 
-function viewOf(row: BaseNow, may: BaseRights, users: ReadonlyMap<string, BaseUser[]>, worse: ReadonlyMap<string, NonNullable<BaseView['worse']>>): BaseView {
-  const state: BaseState = row.waiting > 0 || row.openChanges > 0 ? 'reads' : row.latest > row.inUse ? 'waits' : row.unreadable > 0 ? 'unreadable' : row.inUse === row.startsAfter ? 'empty' : 'ready'
+function viewOf(row: BaseNow, may: BaseRights, users: ReadonlyMap<string, BaseUser[]>, worse: ReadonlyMap<string, NonNullable<BaseView['worse']>>, index: IndexOfBase | null): BaseView {
+  const state: BaseState = index?.use === 'read' ? 'ready' : row.waiting > 0 || row.openChanges > 0 ? 'reads' : row.latest > row.inUse ? 'waits' : row.unreadable > 0 ? 'unreadable' : row.inUse === row.startsAfter ? 'empty' : 'ready'
   // the numbers of a base go on after those of a deleted one with the same name, and without a version of its own it has none
   const own = (number: number): number => (number === row.startsAfter ? 0 : number)
-  return { ...row, inUse: own(row.inUse), latest: own(row.latest), state, may, users: users.get(row.id) ?? [], worse: may.change ? (worse.get(row.id) ?? null) : null, seen: tokenOf(row) }
+  return { ...row, inUse: own(row.inUse), latest: own(row.latest), index, state, may, users: users.get(row.id) ?? [], worse: may.change ? (worse.get(row.id) ?? null) : null, seen: tokenOf(row) }
 }
 
 /** Whose the files are that this one hands in for a base. */

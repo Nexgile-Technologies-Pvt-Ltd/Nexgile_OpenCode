@@ -36,6 +36,14 @@ export function sameBase(program: Program): Promise<MadeBase> {
   return made
 }
 
+const empty = new WeakMap<Program, Promise<MadeBase>>()
+/** One without any document, for calls that leave it like that. */
+export function emptyBase(program: Program): Promise<MadeBase> {
+  const made = empty.get(program) ?? newBase(program, { isEmpty: true })
+  empty.set(program, made)
+  return made
+}
+
 const known = new WeakMap<Program, Promise<MadeBase>>()
 /** One in which the answer of a question is known, and it was measured: its measurement has the number 1. */
 export function knownBase(program: Program): Promise<MadeBase> {

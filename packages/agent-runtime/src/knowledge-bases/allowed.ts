@@ -1,5 +1,7 @@
 /** The first question of everything that somebody does with a knowledge base: is it there for them, and may they do this? */
-import { type AreaTx, type BaseRow, getBase, getVersion, type VersionRow } from '../store/index.ts'
+import type { OutsideIndex } from '../search/index.ts'
+import { IndexAway, StoreProblem } from '../search/stores/index.ts'
+import { type AreaTx, type BaseRow, getBase, getVersion, type SearchSettings, type VersionRow } from '../store/index.ts'
 import { type Asker, type BaseRights, rightsOf } from './rights.ts'
 
 /**
@@ -27,8 +29,10 @@ import { type Asker, type BaseRights, rightsOf } from './rights.ts'
  * - `too_many_sources`: the base has as many sources as there may be
  * - `from_source`: a source brings the text of this document, and would write over another one
  * - `nothing_to_measure`: no version answers yet, or no question has a right part
+ * - `stands_outside`: the documents of this base stand in an index of the company, and nobody changes them here
+ * - `index_away`: that index does not answer now. `index_wrong`: somebody has to put something right before it does
  */
-export type BaseRefusal = 'bad_place' | 'bad_source' | 'host_inside' | 'host_never' | 'bad_sign_in' | 'source_exists' | 'too_many_sources' | 'from_source' | 'not_there' | 'not_allowed' | 'exists' | 'too_many' | 'too_many_files' | 'in_use' | 'bad_file' | 'file_too_large' | 'twice' | 'not_waiting' | 'is_gone' | 'no_difference' | 'bad_day' | 'bad_settings' | 'changed' | 'bad_question' | 'too_many_questions' | 'nothing_to_measure'
+export type BaseRefusal = 'bad_place' | 'bad_source' | 'host_inside' | 'host_never' | 'bad_sign_in' | 'source_exists' | 'too_many_sources' | 'from_source' | 'not_there' | 'not_allowed' | 'exists' | 'too_many' | 'too_many_files' | 'in_use' | 'bad_file' | 'file_too_large' | 'twice' | 'not_waiting' | 'is_gone' | 'no_difference' | 'bad_day' | 'bad_settings' | 'changed' | 'bad_question' | 'too_many_questions' | 'nothing_to_measure' | 'stands_outside' | 'index_away' | 'index_wrong'
 
 export class BaseRefused extends Error {
   override readonly name = 'BaseRefused'
@@ -58,6 +62,23 @@ export async function baseFor(tx: AreaTx, asker: Asker, id: string, needs: keyof
   if (!base || !may!.see) throw new BaseRefused('not_there', NOT_THERE)
   if (!may![needs] && !(orElse && may![orElse])) throw new BaseRefused('not_allowed', NEEDS[needs](base))
   return { base, may: may! }
+}
+
+/** For a base whose documents stand in an index of the company. `what`: what cannot be done here. */
+export const standsOutside = ({ title, index }: Pick<OutsideIndex, 'title' | 'index'>, what: string): BaseRefused =>
+  new BaseRefused('stands_outside', `The documents of this knowledge base stand in the index "${index}" of ${title}, which belongs to the company and which the Runtime only reads. ${what}`)
+
+/** How a base is searched whose documents stand in an index of the company: as the version says that answers, when there ever was one. */
+export const settingsOutside = async (tx: AreaTx, base: BaseRow): Promise<SearchSettings | null> => (base.inUse === base.startsAfter ? base.settings : (await getVersion(tx, base.id, base.inUse))!.settings)
+
+/** What an index of the company answered in place of what was asked for. */
+export async function fromOutside<T>(work: Promise<T>): Promise<T> {
+  try {
+    return await work
+  } catch (error) {
+    if (error instanceof IndexAway || error instanceof StoreProblem) throw new BaseRefused(error instanceof IndexAway && error.mayPass ? 'index_away' : 'index_wrong', error.message)
+    throw error
+  }
 }
 
 /** The version that somebody reads: the one that answers, or the one that they name. One that waits, or was refused, is only for those who change documents. */

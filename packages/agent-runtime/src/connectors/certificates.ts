@@ -3,6 +3,7 @@ import type { X509Certificate } from 'node:crypto'
 import type { JsonObject } from '../contracts/index.ts'
 import type { ConnectionRow } from '../store/index.ts'
 import { certificatesIn } from '../secrets/keys.ts'
+import { certificateOfIndex, type CompanyIndexSettings } from './company-index/index.ts'
 import { clientCertificate, partsIn, signingKey } from './http/sign-ins/secret.ts'
 import { secretOf as databaseSecret } from './sql/secret.ts'
 import type { SqlSettings } from './sql/settings.ts'
@@ -23,11 +24,12 @@ const inside = (value: unknown): JsonObject => (typeof value === 'object' && val
 const isNamed = ({ sign_in: signIn }: JsonObject): boolean => [inside(inside(signIn).signed_token), inside(inside(inside(signIn).oauth).signed)].some(({ certificate_as: as }) => as !== undefined)
 
 export const showsCertificate = ({ kind, settings }: Pick<Connection, 'kind' | 'settings'>): boolean =>
-  kind === 'sql' ? settings.sign_in === 'certificate' || settings.sign_in === 'wallet' : (kind === 'http' || kind === 'a2a') && (settings.client_certificate === true || isNamed(settings))
+  kind === 'sql' || kind === 'index' ? settings.sign_in === 'certificate' || settings.sign_in === 'wallet' : (kind === 'http' || kind === 'a2a') && (settings.client_certificate === true || isNamed(settings))
 
 /** The own one first. Rejects when the secret cannot be used. */
 export function certificatesOf({ kind, name, settings }: Connection, secret: string): X509Certificate[] {
   if (kind === 'sql') return certificatesIn(databaseSecret(settings as unknown as SqlSettings, secret).certificate!.pem)
+  if (kind === 'index') return certificatesIn(certificateOfIndex(settings as unknown as CompanyIndexSettings, secret))
   const parts = partsIn(settings, secret, name)
   return [...(settings.client_certificate === true ? clientCertificate(parts, name).chain : []), ...(isNamed(settings) ? signingKey(parts, true, name).chain : [])]
 }

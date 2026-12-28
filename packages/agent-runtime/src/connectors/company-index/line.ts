@@ -9,7 +9,7 @@ import { SecretUnreadable } from '../../secrets/unreadable.ts'
 import type { JsonObject } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 import type { OldSecret } from '../../secrets/index.ts'
-import { type HttpLine, StoreProblem, type StoreRequest } from '../../search/stores/index.ts'
+import { type HttpLine, IndexAway, StoreProblem, type StoreRequest } from '../../search/stores/index.ts'
 import { CallFailure, SIGN_IN_NEEDED } from '../failure.ts'
 import { type HttpConnection, HttpWay } from '../http/way.ts'
 import type { HttpSettings } from '../http/settings.ts'
@@ -29,19 +29,6 @@ export interface LineParts {
   secrets?: SecretSource
   /** Tests: where a machine in Azure asks for its own identity. */
   machineAddress?: string
-}
-
-/** Something that ended a call. The message is a whole sentence for people, and holds no value and no secret. */
-export class IndexAway extends Error {
-  override readonly name = 'IndexAway'
-  constructor(
-    readonly code: string,
-    message: string,
-    /** It can work in a moment. */
-    readonly mayPass: boolean,
-  ) {
-    super(message)
-  }
 }
 
 /** The most that is read of one answer. A hundred parts with 4,000 letters are less than a megabyte. */
@@ -123,7 +110,7 @@ export class HttpLines {
   private readonly way: HttpWay<HttpSettings>
   private readonly tokens: MachineTokens
 
-  constructor(parts: LineParts) {
+  constructor(private readonly parts: LineParts) {
     this.tokens = new MachineTokens(parts)
     this.way = new HttpWay<HttpSettings>(CheckedSettings, {
       connectionOf: async (areaId, name) => {
@@ -143,7 +130,9 @@ export class HttpLines {
       return await this.once(around, title, work)
     } catch (error) {
       // a token of the machine can be taken back before its end, and another one may be good
-      if (!(error instanceof IndexAway) || error.code !== SIGN_IN_NEEDED || !this.tokens.refused()) throw error
+      if (!(error instanceof IndexAway) || error.code !== SIGN_IN_NEEDED) throw error
+      const open = await this.parts.connectionOf(around.areaId, around.connection)
+      if (!open || wayOf(open.settings.sign_in) !== 'machine' || !this.tokens.refused(open.settings)) throw error
       return this.once(around, title, work)
     }
   }
@@ -190,14 +179,17 @@ export const mayPass = (code: string): boolean => PASSES.has(code)
 /** Tokens of the machine itself, kept while they hold: one for each service. */
 export class MachineTokens {
   private readonly kept = new Map<string, { access: ReturnType<typeof azureLogin>; given: string | null; isRefused: boolean }>()
-  private last: { given: string | null; isRefused: boolean } | null = null
 
   constructor(private readonly parts: LineParts) {}
 
-  async of({ store, sign_in: signIn }: CompanyIndexSettings): Promise<string> {
-    const { fetch = globalThis.fetch, secrets = NOTHING_STORED, now = () => new Date(), machineAddress } = this.parts
+  private asks({ store, sign_in: signIn }: CompanyIndexSettings): { identity: string | undefined; audience: string; key: string } {
     const { identity, audience = aboutStore(store).audience! } = typeof signIn === 'object' && 'machine' in signIn ? signIn.machine : {}
-    const key = JSON.stringify([identity ?? null, audience])
+    return { identity, audience, key: JSON.stringify([identity ?? null, audience]) }
+  }
+
+  async of(settings: CompanyIndexSettings): Promise<string> {
+    const { fetch = globalThis.fetch, secrets = NOTHING_STORED, now = () => new Date(), machineAddress } = this.parts
+    const { identity, audience, key } = this.asks(settings)
     let one = this.kept.get(key)
     if (!one) {
       const access = azureLogin({ access: identity === undefined ? 'machine' : { identity }, signInAddress: SIGN_IN_OF_AZURE, audience, setting: 'sign_in', orOnPage: 'the page of this index' }, { fetch, own: secrets, now, ...(machineAddress !== undefined && { machineAddress }) })
@@ -205,15 +197,14 @@ export class MachineTokens {
     }
     one.given = await one.access.token(one.isRefused ? one.given : null)
     one.isRefused = false
-    this.last = one
     return one.given
   }
 
   /** The one that was given last was not accepted. False: none was given. */
-  refused(): boolean {
-    if (this.last === null) return false
-    this.last.isRefused = true
-    this.last = null
+  refused(settings: CompanyIndexSettings): boolean {
+    const one = this.kept.get(this.asks(settings).key)
+    if (!one?.given) return false
+    one.isRefused = true
     return true
   }
 }

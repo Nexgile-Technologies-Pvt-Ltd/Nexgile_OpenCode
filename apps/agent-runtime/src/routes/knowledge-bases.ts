@@ -24,7 +24,7 @@ import { namesIn, personOf } from './people.ts'
 
 const CODES: Record<BaseRefusal, HttpErrorCode> = {
   not_there: 'not_found', not_allowed: 'forbidden', exists: 'conflict', too_many: 'too_many', too_many_files: 'too_many', in_use: 'conflict', bad_file: 'bad_request', file_too_large: 'too_large', twice: 'bad_request',
-  not_waiting: 'conflict', is_gone: 'conflict', no_difference: 'conflict', bad_day: 'bad_request', bad_settings: 'bad_request', changed: 'conflict', bad_question: 'bad_request', bad_place: 'bad_request', too_many_questions: 'too_many', nothing_to_measure: 'conflict', bad_source: 'bad_request', host_inside: 'bad_request', host_never: 'bad_request', bad_sign_in: 'bad_request', source_exists: 'conflict', too_many_sources: 'too_many', from_source: 'conflict',
+  not_waiting: 'conflict', is_gone: 'conflict', no_difference: 'conflict', bad_day: 'bad_request', bad_settings: 'bad_request', changed: 'conflict', bad_question: 'bad_request', bad_place: 'bad_request', too_many_questions: 'too_many', nothing_to_measure: 'conflict', bad_source: 'bad_request', host_inside: 'bad_request', host_never: 'bad_request', bad_sign_in: 'bad_request', source_exists: 'conflict', too_many_sources: 'too_many', from_source: 'conflict', stands_outside: 'conflict', index_away: 'unavailable', index_wrong: 'conflict',
 }
 /** What the desk refuses, as an answer of this program. `reason` says to programs what it was. */
 export async function asked<T>(work: Promise<T>): Promise<T> {
@@ -99,6 +99,11 @@ const Base = z.object({
   keepDays: z.int(),
   /** `empty`: nothing was brought yet. `reads`: documents are being read, and what was there before answers. `waits`: a new version waits for the owner. `unreadable`: some documents could not be read, and all others answer. `ready`: all of it answers. */
   state: z.enum(['empty', 'reads', 'waits', 'unreadable', 'ready']),
+  /**
+   * Where its parts are searched. Null: in the database of the Runtime. `read`: the documents stand in an index that the company has already, and nobody
+   * changes them here. `write`: the documents are here, and their vectors stand in an index that the Runtime has made for them.
+   */
+  index: z.object({ use: z.enum(['read', 'write']), store: z.string(), title: z.string(), /** Null: the Runtime has not made it yet. */ index: z.string().nullable() }).nullable(),
   /** The version that answers. 0: there is none yet. */
   inUse: z.int(),
   /** The newest version. One that is newer than `inUse` waits for the owner. After a base with the same name was deleted, the numbers go on where they were. */
@@ -477,7 +482,7 @@ export const knowledgeBaseRoutes = [
     }),
     pieces: BYTES,
     answer: Change,
-    errors: ['too_many'],
+    errors: ['conflict', 'too_many'],
     async handle(ctx) {
       const { name, file = name, title, address, changed_on: changedOn, readers, fields, type, digest, wait: seconds } = ctx.query
       const size = ctx.query.size ?? lengthOf(ctx.request)
@@ -495,7 +500,7 @@ export const knowledgeBaseRoutes = [
     params: BasePath,
     query: ofDocument,
     answer: Document.extend({ inVersion: z.int(), /** What it says, part by part. The text comes from outside. Null: this one changes documents, but may not read this one. */ texts: z.array(z.object({ place: z.string(), /** Where a person reads it in the original. */ address: z.string().nullable(), text: z.string() })).nullable(), /** Whether its file is there, to be saved. */ hasFile: z.boolean(), /** The people among its readers, by their names. Not there for whoever does not change documents. */ people: z.array(z.object({ id: z.string(), name: z.string().nullable() })).optional() }),
-    errors: ['conflict'],
+    errors: ['conflict', 'unavailable'],
     async handle(ctx) {
       const { name, version } = ctx.query
       const sees = await seesReaders(ctx)
@@ -567,7 +572,7 @@ export const knowledgeBaseRoutes = [
     pieces: BYTES,
     answer: GivenFile,
     status: 201,
-    errors: ['too_many'],
+    errors: ['conflict', 'too_many'],
     async handle(ctx) {
       const { runtime, area, query, request } = ctx
       const [, asker, base] = at(ctx)
@@ -893,9 +898,11 @@ export const knowledgeBaseRoutes = [
       draft: z.string().nullable(),
       /** Why there is no draft, although the settings want one: `no_model`, `no_price`, `no_money`, `away`, `late`, `kept`. */
       notDrafted: z.string().nullable(),
+      /** The index of the company in which it was searched, with what that one could not do, in whole sentences. Null: in the database of the Runtime. */
+      outside: z.object({ title: z.string(), index: z.string(), said: z.array(z.string()) }).nullable(),
       ms: z.int(),
     }),
-    errors: ['conflict'],
+    errors: ['conflict', 'unavailable'],
     async handle(ctx) {
       const { version, by, limit: most, tries, question, as, where, isForDecision } = ctx.body
       const { without, parts, under, alike, ...found } = await asked(ctx.runtime.searching.search(...at(ctx), {

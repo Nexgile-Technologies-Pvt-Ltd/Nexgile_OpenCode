@@ -5104,6 +5104,12 @@ export interface ApiRoutes {
         forTests: boolean
         keepDays: number
         state: "empty" | "reads" | "waits" | "unreadable" | "ready"
+        index: {
+          use: "read" | "write"
+          store: string
+          title: string
+          index: string | null
+        } | null
         inUse: number
         latest: number
         documents: number
@@ -5171,6 +5177,12 @@ export interface ApiRoutes {
       forTests: boolean
       keepDays: number
       state: "empty" | "reads" | "waits" | "unreadable" | "ready"
+      index: {
+        use: "read" | "write"
+        store: string
+        title: string
+        index: string | null
+      } | null
       inUse: number
       latest: number
       documents: number
@@ -5226,6 +5238,12 @@ export interface ApiRoutes {
       forTests: boolean
       keepDays: number
       state: "empty" | "reads" | "waits" | "unreadable" | "ready"
+      index: {
+        use: "read" | "write"
+        store: string
+        title: string
+        index: string | null
+      } | null
       inUse: number
       latest: number
       documents: number
@@ -5293,6 +5311,12 @@ export interface ApiRoutes {
       forTests: boolean
       keepDays: number
       state: "empty" | "reads" | "waits" | "unreadable" | "ready"
+      index: {
+        use: "read" | "write"
+        store: string
+        title: string
+        index: string | null
+      } | null
       inUse: number
       latest: number
       documents: number
@@ -6474,7 +6498,224 @@ export interface ApiRoutes {
       notSorted: string | null
       draft: string | null
       notDrafted: string | null
+      outside: {
+        title: string
+        index: string
+        said: Array<string>
+      } | null
       ms: number
+    }
+  }
+  /** Where a knowledge base is searched, for the page that connects an index of the company: what is connected now, the stores with what each of them asks for, and the models that can have made the vectors. No secret is in the answer. */
+  'knowledge_bases.index': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      connection: string
+      now: {
+        kind: string
+        from: "file" | "page"
+        change: number | null
+        settings: Record<string, unknown>
+        test: boolean
+        parts: Array<{
+          name: string
+          isRequired: boolean
+          isLong: boolean
+        }>
+        secret: "kept" | "missing" | "none" | "elsewhere"
+        missing: Array<string>
+        certificate: {
+          name: string | null
+          issuer: string | null
+          from: string
+          until: string
+        } | null
+        certificateProblem: string | null
+        endsAt: string | null
+        oldUntil: string | null
+        mayGoOn: boolean
+        eventSecret: {
+          state: "kept" | "missing" | "elsewhere"
+          endsAt: string | null
+          oldUntil: string | null
+        } | null
+        isInFile: boolean
+        takeOver: {
+          problem: string | null
+        } | null
+        lastTest: {
+          ok: boolean
+          version: string | null
+          steps: Array<{
+            question: "reached" | "certificate" | "sign_in" | "can_read" | "no_write"
+            state: "yes" | "no" | "not_tested"
+            code?: string
+            message: string
+            ms?: number
+            count?: number
+          }>
+          warnings: Array<string>
+          code?: string
+          message?: string
+          old?: {
+            works: boolean
+            until: string | null
+          }
+          at: string
+          by: {
+            id: string
+            name: string | null
+          } | null
+          goodAt: string | null
+          refusedSince: string | null
+        } | null
+        waiting: number
+        timeZone: string
+      } | null
+      whyNot: "has_documents" | "only_in_file" | null
+      documents: number
+      stores: Array<{
+        store: "pgvector" | "azure-ai-search" | "opensearch" | "elasticsearch" | "qdrant" | "weaviate" | "milvus" | "pinecone" | "mongodb-atlas" | "neptune" | "neptune-analytics"
+        title: string
+        example: string
+        fields: Array<{
+          name: string
+          type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+          isRequired: boolean
+          choices?: Array<string>
+          least?: number
+          most?: number
+          longest?: number
+          usual?: string | number
+          fields?: Array<{
+            name: string
+            type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+            isRequired: boolean
+            choices?: Array<string>
+            least?: number
+            most?: number
+            longest?: number
+            usual?: string | number
+          }>
+        }>
+        signIn: Array<{
+          way: "key" | "password" | "certificate" | "machine" | "oauth" | "aws" | "none"
+          hasUser: boolean
+          fields: Array<{
+            name: string
+            type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+            isRequired: boolean
+            choices?: Array<string>
+            least?: number
+            most?: number
+            longest?: number
+            usual?: string | number
+            fields?: Array<{
+              name: string
+              type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+              isRequired: boolean
+              choices?: Array<string>
+              least?: number
+              most?: number
+              longest?: number
+              usual?: string | number
+            }>
+          }>
+          parts: Array<{
+            name: string
+            isRequired: boolean
+            isLong: boolean
+          }>
+        }>
+      }>
+      models: {
+        area: string | null
+        connections: Array<string>
+      }
+    }
+  }
+  /** From now on the knowledge base is searched in this index of the company, by agents and by people. It is tested first, and kept only when a search finds something in it. It is a change of the setting `connections.<name>` with its rules: another place, another field for the rights, or opening it to all needs a second administrator. The way back is to take this setting away. */
+  'knowledge_bases.save_index': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      settings: Record<string, unknown>
+      secret: Record<string, string> | null
+      replaces: number | null
+      secretEndsAt?: string | null
+      reason: string
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+      secret: "kept" | "missing" | "none"
+    }
+  }
+  /** Looks at an index of the company with settings and a secret that are not saved yet: how many parts it has, which field is which, whether the model of the area made its vectors, and whether three questions find something. It reads ten parts and shows none of them. Nothing is kept, and nothing is written there. */
+  'knowledge_bases.test_index': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      settings: Record<string, unknown>
+      secret: Record<string, string> | null
+      replaces: number | null
+    }
+    answer: {
+      ok: boolean
+      code: string | null
+      message: string | null
+      found: {
+        parts: number | null
+        fields: Array<{
+          name: string
+          kind: "text" | "texts" | "number" | "day" | "yes" | "vector" | "other" | "unknown"
+          size: number | null
+        }>
+        read: number
+        matched: Array<{
+          ours: "text" | "vector" | "title" | "address" | "rights" | "date"
+          field: string | null
+          kind: "text" | "texts" | "number" | "day" | "yes" | "vector" | "other" | "unknown" | null
+          size: number | null
+          filled: number
+          problem: "not_there" | "other_kind" | "not_found_by" | "hidden" | "other_size" | "no_words" | "no_address" | "no_time" | "empty" | null
+          isUsable: boolean
+        }>
+        rights: "groups" | "emails" | "roles" | null
+        readers: {
+          read: number
+          known: number
+        } | null
+        can: {
+          words: "ranked" | "found" | null
+          meaning: boolean
+        }
+        model: {
+          name: string | null
+          size: number | null
+          problem: "no_model" | "away" | "late" | "kept" | "no_vector" | null
+          tried: number
+          found: number
+          fits: boolean | null
+        } | null
+        questions: {
+          asked: number
+          found: number
+          ms: number | null
+        }
+      } | null
     }
   }
   /** The questions of a knowledge base whose answer is known, or the drafts of a model that nobody has looked at, the newest first. For the owner, the editors and an administrator. */
@@ -16181,6 +16422,9 @@ knowledge_bases.settings GET ~/knowledge-bases/{base}/settings *
 knowledge_bases.set_settings PATCH ~/knowledge-bases/{base}/settings *
 knowledge_bases.stop_rebuild DELETE ~/knowledge-bases/{base}/settings/rebuild *
 knowledge_bases.search POST ~/knowledge-bases/{base}/search *
+knowledge_bases.index GET ~/knowledge-bases/{base}/index administrator
+knowledge_bases.save_index PUT ~/knowledge-bases/{base}/index administrator
+knowledge_bases.test_index POST ~/knowledge-bases/{base}/index/test administrator
 knowledge_bases.questions GET ~/knowledge-bases/{base}/questions *
 knowledge_bases.add_question POST ~/knowledge-bases/{base}/questions *
 knowledge_bases.mark_part PUT ~/knowledge-bases/{base}/questions/mark *

@@ -3692,6 +3692,7 @@
   "connect.kind.app": "Fertige Verbindung",
   "connect.kind.http": "Dienst über HTTP",
   "connect.kind.http.short": "HTTP",
+  "connect.kind.index": "Index des Unternehmens",
   "connect.kind.mcp": "MCP-Server",
   "connect.kind.servicenow": "ServiceNow",
   "connect.kind.sftp": "Dateiserver (SFTP)",

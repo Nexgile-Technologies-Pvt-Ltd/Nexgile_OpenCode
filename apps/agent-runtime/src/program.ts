@@ -105,6 +105,8 @@ import { createStarts } from './starts-part.ts'
 import { createSwitches } from './stops-part.ts'
 import { createSearch, type SearchOptions } from './search-part.ts'
 import { createKnowledge } from './knowledge-part.ts'
+import { CompanyIndexes } from './company-indexes.ts'
+import { IndexDesk } from './index-desk.ts'
 import { createStudio, createStudioRules, studioPart } from './studio-part.ts'
 import { createStudioClassifying } from './studio-classifying.ts'
 import { StudioImproving } from './studio-improving.ts'
@@ -462,13 +464,14 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       search.memoryWritten()
       memoryServices.ring(area)
     }
-    const knowledge = createKnowledge({ settings, areaSettings, store, files, search, models: tape ? vendors : models, labelsOf: labelsOfAgents(releases), releases, stops, network, signInOf: (...args) => connectors.signInOfSite(...args), clock, log })
+    const indexes = new CompanyIndexes({ settings, now: connectionsNow, store, network, secrets, env, search, stops, clock, log })
+    const knowledge = createKnowledge({ settings, areaSettings, store, files, search, indexes, models: tape ? vendors : models, labelsOf: labelsOfAgents(releases), releases, stops, network, signInOf: (...args) => connectors.signInOfSite(...args), clock, log })
     const personAccess = createPersonAccess({ settings, store, network, secrets, questions, clock })
     const areaAccess = createAreaAccess({ settings, store, network, secrets, clock })
     const { workers, part: workersPart } = createWorkers({ settings, store, engine, secrets, stops, clock, log }, options.workerTimes)
     const worker = new WorkerConnector(workers)
     const toolChanged: ConnectorsParts['toolChanged'] = ({ areaId, connection, tool, seen }) => tools.sawAtCall(areaId, connection, tool, seen)
-    const connectors = await createConnectors({ office: files.office, now: connectionsNow, basesOf: knowledge.connectorOf, settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, accounts: areaAccess, log, toolChanged, documentsFetch: options.documentsFetch, web: options.web, insteadOf: options.insteadOf, clock })
+    const connectors = await createConnectors({ office: files.office, now: connectionsNow, basesOf: knowledge.connectorOf, testIndex: (asked) => indexes.test(asked), settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, accounts: areaAccess, log, toolChanged, documentsFetch: options.documentsFetch, web: options.web, insteadOf: options.insteadOf, clock })
     const readyConnections = new ReadyConnections({ store, clock, accounts: areaAccess, accountOf: connectors.accountOf, packagesOf: (area) => releases.inUse(area), isOn: (area) => hasFeature(settings, area, 'connections') })
     const trySystems = new TrySystems({ settings, store, clock, fetch: network.fetch, log, connect: (ways) => connectorsInWorld({ settings, store, network, secrets, toolChanged, clock, office: files.office }, ways) }, options.tryTimes?.systemsMs)
     const tools = new ToolWatch({ store, clock, packagesOf: (area) => releases.inUse(area), look: (area, connection, signal, prompts) => connectors.lookAtTools(area, connection, signal, prompts), log })
@@ -541,6 +544,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       mayGoOn,
     })
     const savedConnections = new SavedConnections({ now: connectionsNow, store, desk: settingsDesk, secrets, folder: settings.folder, kept: keptSecrets, connectors, clock })
+    const indexDesk = new IndexDesk({ indexes, saved: savedConnections, store, clock })
     const otherAgents = new OtherAgentPages({ settings, now: connectionsNow, rules, connectors, kept: keptSecrets, clock })
     const savedAlerts = new SavedAlerts({ settings, areaSettings, store, desk: settingsDesk, alerts, clock })
     const savedChannels = new SavedChannels({ settings, areaSettings, store, desk: settingsDesk, secrets, channels, setAsking, clock })
@@ -552,7 +556,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       const active = await releases.activeRelease(area, name)
       const shape = active?.pkg.workflows[workflow]?.kept?.[of]
       return shape ? { shape, release: active!.digest } : null
-    } }), code, calculations, record, recordCheck, engine, secrets, keptSecrets, connectors, mcpServers, savedChannels, alerts, savedAlerts, runQuestions, otherAgents, savedConnections, personAccess, areaAccess, readyConnections, repairs, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, modelConnections, modelTests, companyChecks, files, starts, repeats, eventDoor, appAsker, appEventDoor, appEvents, workflows, workers, tasks, door, budgets, usage, quality, caseTests, conversations, live, streams: new EventStreams({ store, clock, log }, options.streamTimes), asked: new Asked({ store, clock, log, keys: settings.encryptionKeys }), channels, programs, search, bases: knowledge.bases, searching: knowledge.searching, questionsOfBases: knowledge.questions, measurements: knowledge.measurements, sourcesOfBases: knowledge.sources, studio, studioRules, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
+    } }), code, calculations, record, recordCheck, engine, secrets, keptSecrets, connectors, mcpServers, savedChannels, alerts, savedAlerts, runQuestions, otherAgents, savedConnections, indexDesk, personAccess, areaAccess, readyConnections, repairs, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, modelConnections, modelTests, companyChecks, files, starts, repeats, eventDoor, appAsker, appEventDoor, appEvents, workflows, workers, tasks, door, budgets, usage, quality, caseTests, conversations, live, streams: new EventStreams({ store, clock, log }, options.streamTimes), asked: new Asked({ store, clock, log, keys: settings.encryptionKeys }), channels, programs, search, bases: knowledge.bases, searching: knowledge.searching, questionsOfBases: knowledge.questions, measurements: knowledge.measurements, sourcesOfBases: knowledge.sources, studio, studioRules, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })
@@ -608,7 +612,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       const end = performance.now() + 5000
       while (running > 0 && performance.now() < end) await Bun.sleep(20)
       await server.stop(true)
-      await Promise.all([connectors.close(), trySystems.stop(), meanings.close()])
+      await Promise.all([connectors.close(), indexes.close(), trySystems.stop(), meanings.close()])
       await store.close()
       log.info('stopped', { late: late.join(', ') || null })
       await logSender?.stop()

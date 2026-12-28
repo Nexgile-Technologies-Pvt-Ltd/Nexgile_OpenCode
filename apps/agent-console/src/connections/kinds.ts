@@ -7,7 +7,7 @@ import { visible } from '../ui/outside.ts'
 export type Listed = Answer<'connections.list'>['connections'][number]
 
 const KINDS: Readonly<Record<string, TextKey>> = {
-  a2a: 'connect.kind.a2a', app: 'connect.kind.app', http: 'connect.kind.http', mcp: 'connect.kind.mcp', servicenow: 'connect.kind.servicenow', sftp: 'connect.kind.sftp', sharepoint: 'connect.kind.sharepoint', sql: 'connect.kind.sql', web: 'connect.kind.web', worker: 'connect.kind.worker',
+  a2a: 'connect.kind.a2a', app: 'connect.kind.app', http: 'connect.kind.http', index: 'connect.kind.index', mcp: 'connect.kind.mcp', servicenow: 'connect.kind.servicenow', sftp: 'connect.kind.sftp', sharepoint: 'connect.kind.sharepoint', sql: 'connect.kind.sql', web: 'connect.kind.web', worker: 'connect.kind.worker',
 }
 export const kindName = (t: Texts['t'], kind: string): string => (Object.hasOwn(KINDS, kind) ? t(KINDS[kind]!) : visible(kind))
 

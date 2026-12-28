@@ -95,6 +95,13 @@ const ofDatabase = (way: string): SecretPart[] =>
 
 /** A certificate is the whole account there: it stands for a service principal, or for a user of its own. */
 const CERTIFICATE_ALONE: readonly unknown[] = ['sqlserver', 'mongodb']
+const withCertificate = (isAlone: boolean): SecretPart[] => ofDatabase('certificate').filter(({ name }) => !isAlone || name !== 'password')
+
+/** Of an index that a company has already: some are services over HTTP, others are databases. */
+function ofIndex({ store, sign_in: signIn }: Readonly<Record<string, unknown>>): SecretPart[] {
+  if (typeof signIn === 'object' && signIn !== null) return 'machine' in signIn ? [] : ofWay(signIn)
+  return signIn === 'key' ? [need('key')] : signIn === 'password' ? [need('password')] : signIn === 'certificate' ? withCertificate(store === 'mongodb-atlas') : []
+}
 
 /** With these, a database lets the password of before go on beside the new one: https://dev.mysql.com/doc/refman/8.4/en/password-management.html (dual passwords), and "gradual database password rollover" of Oracle. */
 const TWO_PASSWORDS: readonly unknown[] = ['mysql', 'oracle']
@@ -106,6 +113,8 @@ const TWO_PASSWORDS: readonly unknown[] = ['mysql', 'oracle']
 export function mayOverlap(kind: string, settings: Readonly<Record<string, unknown>>): boolean {
   if (kind === 'worker' || partsOfKind(kind, settings).length === 0) return false
   const { sign_in: signIn } = settings
+  // a line to a database stays open, and is opened with one secret
+  if (kind === 'index' && (signIn === 'password' || signIn === 'certificate')) return false
   if (kind === 'sftp') return signIn === 'key'
   if (kind === 'sql') return (signIn ?? usualWay(settings.system)) !== 'password' || TWO_PASSWORDS.includes(settings.system)
   return !(typeof signIn === 'object' && signIn !== null && ('basic' in signIn || 'soap_header' in signIn))
@@ -123,11 +132,12 @@ export function secretsOfFunctions(functions: unknown): string[] {
  */
 export function partsOfKind(kind: string, settings: Readonly<Record<string, unknown>>): SecretPart[] {
   if (kind === 'sql') {
-    const parts = ofDatabase(typeof settings.sign_in === 'string' ? settings.sign_in : usualWay(settings.system))
-    return settings.sign_in === 'certificate' && CERTIFICATE_ALONE.includes(settings.system) ? parts.filter(({ name }) => name !== 'password') : parts
+    if (settings.sign_in === 'certificate') return withCertificate(CERTIFICATE_ALONE.includes(settings.system))
+    return ofDatabase(typeof settings.sign_in === 'string' ? settings.sign_in : usualWay(settings.system))
   }
   // the same two forms as those of a database
   if (kind === 'sftp') return ofDatabase(settings.sign_in === 'key' ? 'key_pair' : 'password')
+  if (kind === 'index') return ofIndex(settings)
   if (kind === 'worker') return secretsOfFunctions(settings.functions).map((name) => ({ name, isRequired: true, isLong: true }))
   // whoever only opens pages signs in nowhere
   if (kind === 'web') return settings.search === undefined ? [] : [{ name: 'key', isRequired: true, isLong: false }]

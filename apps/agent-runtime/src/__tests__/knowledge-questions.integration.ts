@@ -91,6 +91,7 @@ describe('with the switch on', () => {
     const mark = (body: object, who: Who = 'eddie') => as(who, 'PUT', `${BASES}/${base}/questions/mark`, { question: 'What is the refund for a night?', ...seen, ...body })
     expect((await good(mark({ is: 'right' }))).question).toMatchObject({ state: 'known', from: 'search', by: { name: 'Eddie' }, marks: [{ name: 'limits', title: 'limits', text: 'The refund is 80 euros for a night.', isRight: true, isHidden: false }] })
     // the same question in other letters is the same one
+    await ready(base)
     const same = await good(as('eddie', 'POST', search, { question: 'what is the  REFUND for a night?' }))
     expect([same.known, same.parts[0].is, same.parts.slice(1).every(({ is }: any) => is === null)]).toEqual([expect.any(String), 'right', true])
     // whoever only searches does not hear of it, and marks nothing

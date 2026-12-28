@@ -8,6 +8,7 @@ import type { ConnectionRow } from '../store/index.ts'
 import { usableSecret } from './access.ts'
 import { openApp } from './app/settings.ts'
 import { shownCertificate, type ShownCertificate } from './certificates.ts'
+import { type CompanyIndexSettings, settingsOfSecret } from './company-index/index.ts'
 import { CallFailure } from './failure.ts'
 import { SignIns } from './http/sign-ins/index.ts'
 import { partsIn, signingKey } from './http/sign-ins/secret.ts'
@@ -63,6 +64,10 @@ export async function lookAtSecret(connection: Connection, text: string, now: Da
     if (certificate && certificate.from > now) return { ok: false, message: `The certificate holds from ${day(certificate.from)} on, and until then every call would be refused. Give it then.` }
     if (connection.kind === 'sql') databaseSecret(connection.settings as unknown as SqlSettings, text)
     else if (connection.kind === 'sftp') signInOf(connection.settings as unknown as SftpSettings, text, `the system "${connection.name}"`)
+    else if (connection.kind === 'index') {
+      const ofService = settingsOfSecret(connection.settings as unknown as CompanyIndexSettings, text)
+      if (ofService) await checkHttp(connection.name, ofService.http, ofService.text, now)
+    }
     // what a function gets is a matter between it and its system
     else if (connection.kind !== 'worker') await checkHttp(connection.name, settingsOnTheWay(connection) as unknown as HttpSettings, text, now)
     return { ok: true, certificate }

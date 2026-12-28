@@ -52,6 +52,26 @@ export async function getPersonInArea(tx: AreaTx, personId: string): Promise<Per
   return row ? toPerson(row) : null
 }
 
+/** The groups in which the sign-in service of the company has this person, as it said them at their newest sign-in or its last look. Without any, when the account is turned off. */
+export async function groupsOfPerson(tx: AreaTx, personId: string): Promise<string[]> {
+  const [row] = await sqlOf(tx)<{ groups: string }>`
+    select to_jsonb(s.groups)::text as groups from sign_ins s join people p on p.id = s.person_id
+    where s.person_id = ${personId} and p.deactivated_at is null order by s.checked_at desc limit 1`
+  return row ? (JSON.parse(row.groups) as string[]) : []
+}
+
+/** How many of these groups, email addresses or roles somebody has who has a role in the area. */
+export async function countKnownReaders(tx: AreaTx, kind: 'groups' | 'emails' | 'roles', values: readonly string[]): Promise<number> {
+  const [row] = await sqlOf(tx)<{ count: number }>`
+    with here as (select r.role, p.id, p.email from area_roles r join people p on p.id = r.person_id where r.area_id = ${tx.area} and p.deactivated_at is null),
+      asked as (select distinct value from jsonb_array_elements_text(${JSON.stringify(values)}::text::jsonb) value)
+    select count(*)::int as count from asked where case ${kind}::text
+      when 'roles' then exists (select from here where here.role = asked.value)
+      when 'emails' then exists (select from here where lower(here.email) = lower(asked.value))
+      else exists (select from sign_ins s where s.person_id in (select id from here) and asked.value = any(s.groups)) end`
+  return row!.count
+}
+
 /** The one whom the directory of the company knows under this number (`people.directory_id`). Null: nobody, or several, whose accounts come from different sign-in services. */
 export async function findPersonOfDirectory(tx: AreaTx, directoryId: string): Promise<PersonInArea | null> {
   const rows = await sqlOf(tx)<RawPerson>`
