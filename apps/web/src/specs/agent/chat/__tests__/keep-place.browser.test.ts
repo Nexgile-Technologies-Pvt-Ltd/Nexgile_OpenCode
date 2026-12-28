@@ -130,6 +130,27 @@ describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it'
     })
   }, 60_000)
 
+  test('a new chat begins at its top, however much comes into it; its first question is followed', async () => {
+    await fixture.open(async (page) => {
+      await page.locator('#box').waitFor()
+      await drawn(page)
+      // the names of the chats and the ready starts come one after the other
+      for (let i = 0; i < 3; i++) {
+        await page.evaluate(() => {
+          const more = Object.assign(document.createElement('div'), { className: 'came-later', textContent: 'A ready start' })
+          more.style.height = '300px'
+          document.querySelector('[data-chat-messages]')!.before(more)
+        })
+        await drawn(page)
+      }
+      expect(await page.evaluate(() => [document.getElementById('box')!.scrollTop, document.getElementById('box')!.scrollHeight > 900])).toEqual([0, true])
+      await page.evaluate(() => document.querySelectorAll('.came-later').forEach((el) => el.remove()))
+      await put(page, answer({ text: paragraphs('New', 20) }))
+      await drawn(page)
+      expect(await endUnder(page)).toBeLessThanOrEqual(0)
+    })
+  }, 60_000)
+
   test('a question that is sent from the middle of the chat: its answer is followed from there on', async () => {
     await fixture.open(async (page) => {
       await put(page, answer({ status: 'done', finishedAt: at(5), text: 'A short answer' }))
