@@ -196,7 +196,7 @@ export const mcpServerRoutes = [
     path: '/api/v1/areas/:area/mcp-servers/:connection/for-package',
     feature: 'mcp',
     who: { kind: 'roles', roles: ['builder', 'administrator'], people: true },
-    summary: 'One tool, text or prompt of the server in the form in which a package names it, with the digest of what the server says now. For a prompt, `fixed` has the values that are always the same.',
+    summary: 'One tool, text or prompt of the server as a file of a package, a draft with its place in the first line and the digest of what the server says now. For a prompt, `fixed` has the values that are always the same.',
     params,
     body: z.union([z.strictObject({ tool: z.string().min(1).max(200) }), z.strictObject({ text: z.string().min(1).max(1_000) }), z.strictObject({ prompt: z.string().min(1).max(200), fixed: z.record(z.string().max(200), z.string().max(10_000)).default({}) })]),
     answer: z.object({ /** YAML. Null: the server could not be asked. */ text: z.string().nullable(), /** Why it cannot be used, or was not found out. */ problem: z.string().nullable() }),

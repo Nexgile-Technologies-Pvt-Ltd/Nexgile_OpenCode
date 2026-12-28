@@ -247,7 +247,7 @@ function serverIn({ kind, connection, connector }: Opened<'mcp'>, options: Optio
         return false
       }
       for (const one of named) {
-        const { text, problem } = toolForPackage(null, [one])!
+        const { text, problem } = toolForPackage([one])!
         output.out(text)
         if (problem !== null) output.err(`It cannot be used: ${plain(problem)}`)
       }
@@ -274,7 +274,7 @@ async function onePrompt(connector: Opened<'mcp'>['connector'], connection: Open
     output.err(`${answer.message} (${answer.code})`)
     return false
   }
-  const { text, problem } = promptForPackage(null, ask, answer.prompt)
+  const { text, problem } = promptForPackage(ask, answer.prompt)
   output.out(text)
   if (problem !== null) output.err(`It cannot be used: ${plain(problem)}`)
   else output.err('The server got a sign such as {{language}} in place of each open value, and never sees the value itself. Read the whole text before you take its digest.')

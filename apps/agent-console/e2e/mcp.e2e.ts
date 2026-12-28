@@ -278,7 +278,7 @@ test('for a package: a tool, a text and a prompt with a value that is always the
   await expect(tools(builder).getByRole('listitem').filter({ hasText: 'delete_order' })).toContainText('Not allowed')
   await button(builder, 'For a package: part_stock').click()
   const text = dialog(builder).getByRole('region', { name: 'Text for a package' })
-  await expect(text).toContainText(/connection: parts\s+call:\s+tool: part_stock\s+digest: sha256:[0-9a-f]{64}/)
+  await expect(text).toContainText(/# ontology\/reads\/part-stock\.yaml[\s\S]+connection: parts\s+call:\s+tool: part_stock\s+digest: sha256:[0-9a-f]{64}/)
   await expectAccessible(builder)
   await dialog(builder).getByRole('button', { name: 'Copy the text' }).click()
   if (browserName === 'chromium') {

@@ -11,7 +11,7 @@ import {
   type Challenge, clientByDocument, clientInOf, findSignIn, hostOf, type KnownClient, type McpAllow, type McpOffer, McpSettingsSchema, register, scopeFor, signInAddresses, type SignInFor, signInSettings, type SignInService, waysToBeKnown,
 } from '@nexgile/agent-runtime/connectors/mcp'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
-import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
+import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { Fetch } from '@nexgile/agent-runtime/http'
 import { type AreaSecrets, type KeptSecrets, SecretUnreadable, type ShownConnection, usableAsSecret } from '@nexgile/agent-runtime/secrets'
 import { type PromptAsk, toolEffect, type ToolEffect } from '@nexgile/agent-spec/mcp'
@@ -20,7 +20,7 @@ import { notOffered, type ServerRules, serversFor } from './area-settings/connec
 import { type ConnectionSettings, type ConnectionsNow, clientAddress, CONNECT_PATH } from './connectors-part.ts'
 import { hasFeature } from './features.ts'
 import type { Log } from './log.ts'
-import { type PackageText, promptForPackage, textForPackage, toolForPackage } from './mcp-package-text.ts'
+import { fileOfPrompt, fileOfText, fileOfTool, type PackageFile } from './mcp-package-file.ts'
 import type { McpServersSettings, Settings } from './settings.ts'
 
 /** How a server is signed in to, as a person chooses it. A secret goes to the server and, with the connection, into the database. It is never an answer. */
@@ -137,6 +137,7 @@ export interface McpServersOptions {
   kept: Pick<KeptSecrets, 'put'>
   people: Pick<PersonAccess, 'tokenOf'>
   fetch: Fetch
+  clock: Clock
   log: Log
 }
 
@@ -210,8 +211,8 @@ export class McpServers {
     return { ...looked, service: serviceIn(connection.settings.sign_in) }
   }
 
-  /** One thing of a saved server, in the form in which a package names it. Null: there is no such connection. */
-  async forPackage(areaId: string, name: string, person: string, what: { tool: string } | { text: string } | { prompt: string; fixed: Record<string, string> }, signal?: AbortSignal): Promise<PackageText | { problem: { code: string; message: string } } | null> {
+  /** One thing of a saved server as a file of a package. Null: there is no such connection. */
+  async forPackage(areaId: string, name: string, person: string, what: { tool: string } | { text: string } | { prompt: string; fixed: Record<string, string> }, signal?: AbortSignal): Promise<PackageFile | { problem: { code: string; message: string } } | null> {
     const connection = await this.of(areaId, name)
     if (!connection) return null
     const opened = await this.opened(areaId, connection, person)
@@ -219,13 +220,14 @@ export class McpServers {
     const offer = await this.options.connectors.surveyMcp(opened, signal)
     if (!offer.ok) return { problem: { code: offer.code, message: offer.message } }
     const gone = (message: string) => ({ problem: { code: 'not_there', message } })
-    if ('tool' in what) return toolForPackage(name, offer.tools.filter(({ definition }) => definition.name === what.tool)) ?? gone(`The server has no tool with the name "${what.tool}".`)
-    if ('text' in what) return textForPackage(name, offer.texts.find(({ address }) => address === what.text)) ?? gone(`The server has no text at "${what.text}".`)
+    const day = this.options.clock.now().toISOString().slice(0, 10)
+    if ('tool' in what) return fileOfTool(name, offer.tools.filter(({ definition }) => definition.name === what.tool), day) ?? gone(`The server has no tool with the name "${what.tool}".`)
+    if ('text' in what) return fileOfText(name, offer.texts.find(({ address }) => address === what.text), day) ?? gone(`The server has no text at "${what.text}".`)
     const listed = offer.prompts.find((one) => one.name === what.prompt)
     if (!listed) return gone(`The server has no prompt with the name "${what.prompt}".`)
     const ask: PromptAsk = { name: what.prompt, fixed: what.fixed, open: listed.values.map((value) => value.name).filter((value) => !Object.hasOwn(what.fixed, value)) }
     const prompt = await this.options.connectors.mcpPrompt(opened, ask, signal)
-    return prompt.ok ? promptForPackage(name, ask, prompt.prompt) : { problem: { code: prompt.code, message: prompt.message } }
+    return prompt.ok ? fileOfPrompt(name, ask, prompt.prompt, day) : { problem: { code: prompt.code, message: prompt.message } }
   }
 
   /** Saves the connection, and then its secret. Another administrator may have to agree first: then nothing is kept of the secret. */

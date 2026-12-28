@@ -725,7 +725,7 @@ export interface ApiRoutes {
       } | null
     }
   }
-  /** One tool, text or prompt of the server in the form in which a package names it, with the digest of what the server says now. For a prompt, `fixed` has the values that are always the same. */
+  /** One tool, text or prompt of the server as a file of a package, a draft with its place in the first line and the digest of what the server says now. For a prompt, `fixed` has the values that are always the same. */
   'mcp_servers.for_package': {
     params: {
       area: string

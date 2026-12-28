@@ -157,7 +157,7 @@ describe('a server that is saved', () => {
     expect(namesOf(seen.offer)).toEqual(TOOLS)
     const tool = await api('POST', '/shop/for-package', { tool: 'part_stock' }, bea)
     expect(tool.problem).toBeNull()
-    expect(tool.text).toMatch(/^connection: shop\ncall:\n {2}tool: part_stock\n {2}digest: sha256:[0-9a-f]{64}\n/)
+    expect(tool.text).toMatch(/^# ontology\/reads\/part-stock\.yaml\n[\s\S]+\nconnection: shop\ncall:\n {2}tool: part_stock\n {2}digest: sha256:[0-9a-f]{64}\n/)
     expect((await api('POST', '/shop/for-package', { text: 'shop://invoices/{id}' }, bea)).text).toContain('resource: shop://invoices/{id}')
     expect((await api('POST', '/shop/for-package', { prompt: 'word_a_complaint', fixed: { language: 'de' } }, bea)).text).toMatch(/values:\n {4}language: de\n {4}part: \$\{input\.part\}/)
     expect(await api('POST', '/shop/for-package', { tool: 'nothing' }, bea)).toMatchObject({ status: 200, text: null, problem: expect.stringMatching(/no tool with the name "nothing"/) })

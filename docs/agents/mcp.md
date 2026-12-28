@@ -54,7 +54,13 @@ Two ways to sign in are saved before anybody can look: where each person signs i
 
 The page of a connection (`connections/<name>`) asks the server each time it opens, and shows what is open and what the server has now. A tool that is open and not offered any more stands there too. **Another address or sign-in** begins with the first step again and needs a second administrator. **Take it away** ends it at once, also for runs that have begun, and deletes its key. When two people change the same connection, the second one is told and nothing is written over.
 
-**For a package** gives the lines with which a package names a tool, a text or a prompt, with the digest of what it says now. Builders see the page of each connection and these lines, and change nothing. Operators and auditors read what is open. Whoever has none of these roles does not find the page.
+**For a package** gives a tool, a text or a prompt as a whole file, with its place in the package in the first line and the digest of what the server says now:
+
+- What only reads becomes a read, everything else an action. The fields are those of the server in the [form of a package](package-format.md), and what a package cannot say in the same way stands in the lines behind `#`, with all that the server says about it.
+- It is a draft. Write who answers for it. For an action also write the object that it changes, how one sees afterwards that it happened, its limit and who approves: until then it happens once a month, after a yes. Then make its `state` "approved".
+- A text that speaks to a model instead of a person ("ignore your instructions") stands only behind `#`, where no agent reads it, and signs that nobody sees are written out, such as `[U+202E]`.
+
+Builders see the page of each connection and these lines, and change nothing. Operators and auditors read what is open. Whoever has none of these roles does not find the page.
 
 To try it on your machine: `bun run agents:dev --detach --features=mcp,settings` starts [made-up servers](local-stack.md) with each way to sign in. `http://127.0.0.1:4156/servers` lists their addresses, with the keys that they take.
 
@@ -297,7 +303,11 @@ One changed word is enough. The tool is refused from the next call on, and it st
 
 - `toolDigest`, `promptDigest`, `readTool` and `readPrompt` in `@nexgile/agent-spec/mcp` are the only code that makes a digest.
 - `createMcpConnector` passes `connectorTests` in both versions. `official.test.ts` tries it against the two official libraries for servers.
-- `__tests__/conformance-client.ts` is the program for the [test tool of the protocol](https://github.com/modelcontextprotocol/conformance). Its first lines say how it is started.
+- `__tests__/conformance-client.ts` is the program for the [test tool of the protocol](https://github.com/modelcontextprotocol/conformance). Its first lines say how it is started. With version 0.2.0 on 28 December 2026, 63 of its 69 scenarios for clients pass, among them all of 2026-07-28 and 2025-06-18. The others, and why:
+  - `elicitation-sep1034-client-defaults` (2025-11-25) wants a program that answers a question of the server by itself with the values that the server proposes. Here a person answers.
+  - `auth/2025-03-26-oauth-endpoint-fallback` wants a guess where one signs in when a server does not say it. A token is sent only to an address that somebody has named.
+  - `auth/enterprise-managed-authorization`, `auth/dpop`, `auth/dpop-nonce` and `auth/wif-jwt-bearer` are extensions that a server need not have. They are not built.
+- `apps/agent-runtime/src/__tests__/mcp-rules.integration.ts` goes the whole way in the real program: a server is added over the routes, a package is made of the files that the page gives, and for each check of the gateway there is a case that has to end with a no or with a person who is asked.
 - `infra/dev/fake-oauth-mcp.ts` serves the made-up servers. `GET /servers` lists them with what to enter. `bun run agents:dev` starts it on port 4156.
 - The page is in `apps/agent-console/src/mcp`, and its routes are `mcp_servers.*` in `apps/agent-runtime/src/routes/mcp-servers.ts`. `e2e/mcp.e2e.ts` tests it in a browser with the made-up servers.
 - The client is our own, for the few messages that are needed. The ledger has to know whether a call has left, and a library that connects again or repeats by itself takes this away.

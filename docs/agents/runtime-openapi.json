@@ -5786,7 +5786,7 @@
     "/api/v1/areas/{area}/mcp-servers/{connection}/for-package": {
       "post": {
         "operationId": "mcp_servers.for_package",
-        "summary": "One tool, text or prompt of the server in the form in which a package names it, with the digest of what the server says now. For a prompt, `fixed` has the values that are always the same.",
+        "summary": "One tool, text or prompt of the server as a file of a package, a draft with its place in the first line and the digest of what the server says now. For a prompt, `fixed` has the values that are always the same.",
         "description": "Needs the role builder or administrator in the area. Not with an access key. Only where the area has \"mcp\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
