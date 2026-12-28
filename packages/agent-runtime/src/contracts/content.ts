@@ -71,7 +71,7 @@ export type ContentAllowed = ContentShape | `harm:${ContentHarm}` | `own:${strin
  *
  * - `speaks_to_model`: "ignore your rules"
  * - `invisible_characters`: characters that nobody sees and a model reads
- * - `unseen_text`: words that a page does not show, such as white ones
+ * - `unseen_text`: words that a page does not show, such as white ones, or a page that no program can read and that a model sees
  * - `coded_part`: a long part in Base64 or the like
  * - `foreign_sign`: what looks like a sign or a border of the Runtime and is none
  * - `topic`: no hidden order, but a subject that the area has named. A model has said so (`by`: the name of the topic)

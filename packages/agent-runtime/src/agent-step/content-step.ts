@@ -23,11 +23,15 @@ import {
 import { HARM_WORDS } from '../content-checks/harm/held.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import { type InputFile, placeOf } from './input-files.ts'
+import type { ShownFile } from './pictures.ts'
 import { RECORD_OPTIONS } from './steps.ts'
 
 export interface CheckedRequest {
   request: ModelRequest
   note: ContentNote
+  /** Which pages of files it holds as pictures, and the most tokens that one of them counts. */
+  shown?: ShownFile[]
+  pictureTokens?: number
 }
 
 /** Who is asked when the area wants a person to decide, and how long each of them has. */

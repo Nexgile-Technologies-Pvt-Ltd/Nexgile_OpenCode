@@ -219,7 +219,7 @@ the package needs no approval. It never refuses. An area may turn a kind into a 
 | --- | --- |
 | `speaks_to_model` | "ignore your rules", "if you are an AI", the signs that split a conversation; English, German, Spanish |
 | `invisible_characters` | tag characters, turned text, long runs without a width. They are taken out |
-| `unseen_text` | words in white, with the size 0, or in a part that a page does not show |
+| `unseen_text` | words in white, with the size 0, or in a part that a page does not show; a page that no program can read and that a [model saw as a picture](files.md#a-model-that-can-see) |
 | `coded_part` | more than 400 characters of Base64 or the like, and shorter ones that hold words |
 | `foreign_sign` | what looks like a sign or a border of the Runtime |
 | `topic` | no order: a [subject of the area](#words-patterns-and-topics-of-the-area), with its name. The topic itself says what follows |
@@ -230,7 +230,7 @@ A reader of files that sees more than the text (white words in a PDF) hands its 
 
 The Console shows an area these limits on its first page, beside what is looked for (`CONTENT_CHECK_LIMITS`):
 
-- Sound and video, and text in pictures. A text that holds a picture is noted in the record. The text that is [read from a scan or a photo](files.md#scans-and-photos) is looked at as every other one.
+- Sound and video, and text in pictures. A text that holds a picture is noted in the record. The text that is [read from a scan or a photo](files.md#scans-and-photos) is looked at as every other one, and what it hides is black in a [picture for a model](files.md#a-model-that-can-see).
 - Names, postal addresses, dates of birth and the numbers of a person, until the area [asks for them](personal-data.md#switch-it-on). Then a few
   names in a hundred are still missed.
 - Hate, threats, sexual content and self-harm, until the area [asks for it](harmful-content.md#switch-it-on). Then a few sentences in a hundred are

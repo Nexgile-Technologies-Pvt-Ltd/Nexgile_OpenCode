@@ -18,6 +18,7 @@ export type RunEvent =
   | FileGiven
   | FileRead
   | FileCorrected
+  | FileShown
   | StepStarted
   | StepFinished
   | StepRetried
@@ -126,6 +127,19 @@ interface FileCorrected {
   word: number
   was: string
   now: string
+}
+
+/** The model of an agent has got pages of a file as pictures (FIL-2). Once for each file and step, and once more when something about it has changed. */
+interface FileShown {
+  type: 'file.shown'
+  v: 1
+  step: string
+  file: string
+  pages: number[]
+  /** Those of them on which no program could read everything that stands there. */
+  unread: number[]
+  /** So many words were covered in black. */
+  covered: number
 }
 
 interface StepStarted {
@@ -651,6 +665,7 @@ export const RUN_EVENTS = {
   'file.given': [1],
   'file.read': [1],
   'file.corrected': [1],
+  'file.shown': [1],
   'step.started': [1],
   'step.finished': [1, 2],
   'step.retried': [1],

@@ -3,7 +3,7 @@
  * or not known gets the value of `DEFAULT_CONTENT_POLICY`, which is the careful one.
  */
 
-import { CONTENT_MEANINGS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS, type ContentPlace, type ContentRule, type ContentShape, type OrderMark } from '../contracts/index.ts'
+import { CONTENT_MEANINGS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS, type ContentPlace, type ContentRule, type ContentShape, type HarmRule, type OrderMark } from '../contracts/index.ts'
 import { type HarmPolicy, looksForHarm, parseHarmPolicy } from './harm/rules.ts'
 import type { OwnRule } from './own-rules.ts'
 
@@ -65,6 +65,15 @@ export const asksForHarm = ({ harm }: ContentPolicy): boolean => CONTENT_PLACES.
 
 /** Whether the area does something with what only the small model finds: names, addresses, user names. */
 export const asksForMeanings = ({ places }: ContentPolicy): boolean => CONTENT_PLACES.some((place) => CONTENT_MEANINGS.some((kind) => places[place][kind] !== 'let_through'))
+
+/**
+ * Whether the area keeps something from its models. Then a picture that nobody can read is kept from them too: a number of an account could stand
+ * in it.
+ */
+export const keepsFromModels = ({ places, own, topics, harm }: ContentPolicy): boolean =>
+  CONTENT_SHAPES.some((kind) => changes(places.to_model[kind])) || own.some((rule) => changes(rule.places.to_model)) || topics.some((topic) => topic.places.includes('to_model')) ||
+  (harm !== null && Object.values(harm.places.to_model).some((levels) => Object.values(levels).some(changes)))
+const changes = (rule: ContentRule | HarmRule): boolean => rule !== 'let_through' && rule !== 'note'
 
 const record = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
 /** An own property alone: `constructor` in a stored object is none. */

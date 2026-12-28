@@ -10,6 +10,7 @@ import { googleVertexApi } from '@earendil-works/pi-ai/api/google-vertex.lazy'
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy'
 import type { Fetch } from '../http/index.ts'
+import { seesPictures } from './chosen.ts'
 import type { GoogleAccess } from './google-access.ts'
 import type { ListedModel } from './price-list.ts'
 import type { SecretSource } from '../secrets/local.ts'
@@ -95,7 +96,7 @@ export async function vendorCall(
     provider: `runtime:${name}`,
     baseUrl: addressOf(connection),
     reasoning: listed?.reasoning ?? chosen.thinking !== 'off',
-    input: ['text'],
+    input: seesPictures(chosen, listed) ? ['text', 'image'] : ['text'],
     // The costs are counted here and not by Pi, which does it with floating point numbers
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: chosen.contextTokens ?? listed?.contextTokens ?? DEFAULT_CONTEXT_TOKENS,

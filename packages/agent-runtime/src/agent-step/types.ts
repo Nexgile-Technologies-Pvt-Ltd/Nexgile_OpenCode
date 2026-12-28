@@ -23,6 +23,7 @@ import type {
 import type { Budgets, SharedBudget } from './budget.ts'
 import type { StepHelper } from './helper-step.ts'
 import type { CaseFiles, InputFile } from './input-files.ts'
+import type { CasePictures } from './pictures.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
 import type { RulesInUse, RunTime, StepRule, StepSkill } from './own-tools.ts'
@@ -174,6 +175,8 @@ export interface AgentStepServices {
   sources: SourceAnswers
   /** The files that people gave with an answer in this case. */
   files: CaseFiles
+  /** The same files as pictures, for a model that can see. Without it, and in an area that does not allow it, an agent reads only their text. */
+  pictures?: CasePictures
   /** What agents remember from one case for the next one. */
   memory: AgentMemory
   /** Hears of what went wrong beside the work, such as an answer that could not be shown while it came. The work goes on. */

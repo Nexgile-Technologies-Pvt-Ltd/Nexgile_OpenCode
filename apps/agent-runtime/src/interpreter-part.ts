@@ -11,7 +11,7 @@ import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/gateway'
 import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type HashKeys, type InnerRuns, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
 import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
-import { type PicturesOfCases, StoredCaseFiles } from '@nexgile/agent-runtime/people'
+import { type CasePicturesOptions, type PicturesOfCases, StoredCaseFiles, StoredCasePictures } from '@nexgile/agent-runtime/people'
 import type { RuntimeKeys, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { StoredSourceAnswers } from '@nexgile/agent-runtime/knowledge'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '@nexgile/agent-runtime/runs'
@@ -40,8 +40,8 @@ export interface InterpreterBase {
   hashKeys: HashKeys
   /** The windows in which people read an answer while it is written, and stop it. */
   live: Pick<LiveTalks, 'onStop'>
-  /** Who reads the text of scans and photos. */
-  files: PicturesOfCases
+  /** Who reads the text of scans and photos, and shows them to models that can see. */
+  files: PicturesOfCases & Pick<CasePicturesOptions, 'pages' | 'shower' | 'shownToModels'>
   clock: Clock
   log: Log
   /** What stands around the calls of functions and the runs that a step starts, such as a recording. */
@@ -62,6 +62,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
   const events = new StoredEventWaits({ store, engine, clock, content: base.content, keys: base.settings.encryptionKeys })
   const runs = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals })
   const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops, isTest: base.settings.development !== null })
+  const { pages, shower, shownToModels } = base.files
   const files = new StoredCaseFiles({ store, keys: base.settings.encryptionKeys, pictures: base.files })
   const cancel: Workflows['cancel'] = (request) => cancelRun({ engine, journal, approvals, runs }, request)
   const services: InterpreterServices = {
@@ -73,6 +74,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     budgets: new StoredBudgets({ store, clock }),
     sources: new StoredSourceAnswers({ store, clock }),
     files,
+    pictures: new StoredCasePictures({ store, keys: base.settings.encryptionKeys, clock, content: base.content, pages, shower, shownToModels }),
     memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys }),
     chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, cancel }),
     journal, events, runs: base.around?.runs(runs) ?? runs,

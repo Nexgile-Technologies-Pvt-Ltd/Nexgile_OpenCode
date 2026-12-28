@@ -3,7 +3,7 @@
  * their places, and the page as a picture that is drawn anew. Somebody who works on the case says what a word is when it was read wrongly.
  */
 import { FileLost } from '@nexgile/agent-runtime/files'
-import type { Corrected, KeptWord, PageOfFile } from '@nexgile/agent-runtime/recognition'
+import { type Corrected, formOfFile, type KeptWord, type PageOfFile } from '@nexgile/agent-runtime/recognition'
 import { loadFile, namesOfIds } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
@@ -12,7 +12,7 @@ import { Time } from '../http/fields.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
 import { askedAboutFile, type Found } from './given-file.ts'
-import { formOfFile, PageState, stateOf } from './recognised.ts'
+import { PageState, stateOf } from './recognised.ts'
 
 const Word = z.object({
   /** Its place in the order in which a person reads the page. The first one is 1. */
@@ -77,7 +77,7 @@ export async function pictureOfPage(runtime: Runtime, area: string, found: Found
   const bytes = await bytesOf(runtime, area, found)
   if (bytes === null) throw new HttpError('not_found', 'This file is not there any more as it was given.', { reason: 'file_lost' })
   const shown = await runtime.files.shower.show(bytes, { form, page, mostSide }, signal)
-  if (shown.ok) return new Response(shown.webp as Uint8Array<ArrayBuffer>, { headers: { 'content-type': 'image/webp' } })
+  if (shown.ok) return new Response(shown.bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': 'image/webp' } })
   if (shown.why === 'no_room') throw new HttpError('unavailable', 'This machine has no memory left to show a picture. Try again in a moment.', { headers: { 'retry-after': '5' } })
   throw new HttpError('not_found', shown.why === 'broken' ? 'There is no such page, or it is damaged.' : 'This page is too large to be shown. Save the file, and open it with a program of your own.', { reason: shown.why === 'broken' ? 'page_damaged' : 'page_too_large' })
 }

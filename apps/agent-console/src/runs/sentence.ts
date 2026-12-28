@@ -92,6 +92,16 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       const noWord = was === '' && now === '' ? null : words.t('runs.value.noWord')
       return say('plain', sentence('runs.story.wordChecked', { who: words.person('id' in actor ? actor.id : ''), page }), fact('runs.fact.wordWas', was || noWord), fact('runs.fact.wordNow', now || noWord))
     }
+    case 'file.shown': {
+      const { pages, unread, covered } = event
+      const values = { step: words.step(event.step), count: pages.length }
+      const about = [
+        fact('runs.fact.pages', pages.join(', ')),
+        fact('runs.fact.pagesUnread', unread.join(', ') || null),
+        fact('runs.fact.covered', covered || null),
+      ]
+      return say('plain', sentence('runs.story.fileShown', values), ...about)
+    }
     case 'step.started':
       return say('plain', sentence('runs.story.stepStarted', { step: words.step(event.step) }))
     case 'step.finished': {

@@ -1,9 +1,6 @@
 /** How much was read of the scans and photos among some files (FIL-2), for a list. The words themselves are in `file-pages.ts`. */
-import { isUnclear, type PageForm } from '@nexgile/agent-runtime/recognition'
+import { formOfFile, isUnclear } from '@nexgile/agent-runtime/recognition'
 import { type AreaTx, countReadPages, type FileRow, type ReadPageRow } from '@nexgile/agent-runtime/store'
-import { plainType } from '@nexgile/agent-spec/file-kinds'
-import { mediaTypeOf } from '@nexgile/agent-spec/schema'
-import { PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import { z } from 'zod'
 
 /** What was read of the pictures of a file. Null: it has none, or no agent has read it yet. */
@@ -35,14 +32,6 @@ async function recognisedIn(tx: AreaTx, files: readonly string[]): Promise<Map<s
     const sum = (what: 'words' | 'unsure') => read.reduce((so, page) => so + page[what], 0)
     return [[id, { pages: read.length, words: sum('words'), unsure: sum('unsure'), unread: pages.filter((page) => ['unclear', 'failed'].includes(stateOf(page))).length }]]
   }))
-}
-
-/** How a page of it is drawn. Null: nothing here draws it, or somebody made it up for a try, and only its text is there. */
-export function formOfFile({ told, type, name }: Pick<FileRow, 'told' | 'type' | 'name'>): PageForm | null {
-  if (told !== null) return null
-  const kind = plainType(type)
-  const known = kind === 'application/octet-stream' ? mediaTypeOf(name) : kind
-  return known === 'application/pdf' ? 'pdf' : PICTURE_TYPES.includes(known) ? 'picture' : null
 }
 
 /** What a list says of a file beside its name and its size. */

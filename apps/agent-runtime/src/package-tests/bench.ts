@@ -367,6 +367,7 @@ export class ProgramBench implements Bench {
 
   private readonly aroundModels = (client: ModelClient): ModelClient => ({
     highestCost: (request) => client.highestCost(request),
+    ...(client.takesPictures && { takesPictures: (request) => client.takesPictures!(request) }),
     call: async (request, signal, watch) => {
       // a run that is still open would hear so from its tools, and ask what to do now
       if (this.over.has(request.areaId)) return { kind: 'failed', code: 'bad_request', message: 'The test is over.', retryAfterMs: null, model: null, usage: null, costUsd: '0', tries: [] }

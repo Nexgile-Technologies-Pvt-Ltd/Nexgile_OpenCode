@@ -27,6 +27,7 @@ export const TROUBLES = [
   'map.unclear',
   'model.away',
   'model.model_gone',
+  'model.no_pictures',
   'model.no_price',
   'model.not_allowed',
   'model.not_for_agent',

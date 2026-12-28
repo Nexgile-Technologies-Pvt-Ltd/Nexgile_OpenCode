@@ -11,6 +11,8 @@ export interface ListedModel {
   prices: ModelPrices | null
   contextTokens: number
   maxOutputTokens: number
+  /** It takes pictures. */
+  sees: boolean
   reasoning: boolean
   thinkingLevelMap: Model<Api>['thinkingLevelMap']
   compat: Model<Api>['compat']
@@ -25,6 +27,7 @@ export async function listedModel(connection: WritingConnection, name: string): 
     prices: pricesOf(found),
     contextTokens: found.contextWindow,
     maxOutputTokens: found.maxTokens,
+    sees: found.input.includes('image'),
     reasoning: found.reasoning,
     thinkingLevelMap: found.thinkingLevelMap,
     compat: found.compat,

@@ -5,7 +5,7 @@ import { pdfFile } from '../../testing/made-up-documents.ts'
 import { createPageShower, type ShownPage } from '../index.ts'
 
 const shower = createPageShower()
-const formOf = async (answer: ShownPage) => (answer.ok ? { ...(await new Bun.Image(answer.webp).metadata()), says: [answer.width, answer.height] } : answer.why)
+const formOf = async (answer: ShownPage) => (answer.ok ? { ...(await new Bun.Image(answer.bytes).metadata()), says: [answer.width, answer.height] } : answer.why)
 
 describe('a page is drawn', () => {
   test('from a photo of a phone, a fax and a PDF, at most as large as asked, two at the same time and the third behind them', async () => {

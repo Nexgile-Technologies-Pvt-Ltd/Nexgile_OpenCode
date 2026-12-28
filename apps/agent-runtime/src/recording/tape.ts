@@ -62,7 +62,13 @@ const DRAWN = /<\/?data-[0-9a-f]{16}\b|\b(?:observation|receipt|attempt) [0-9a-f
 
 const askedOf = ({ role, instructions, messages, tools }: ModelRequest, own: OwnValues): AskedOfModel => {
   const digest = (value: unknown): string => inputDigest(ordered(named(value, own)).replaceAll(DRAWN, '')).slice(0, 16)
-  return { role, instructions: digest(instructions), tools: digest(tools), messages: messages.map((message) => ({ role: message.role, ...(message.role === 'tool' ? { by: message.name } : {}), digest: digest(message) })) }
+  return { role, instructions: digest(instructions), tools: digest(tools), messages: messages.map((message) => ({ role: message.role, ...(message.role === 'tool' ? { by: message.name } : {}), digest: digest(withoutPictures(message)) })) }
+}
+/** The text of a page says what stands in its picture, and another setting of the area lets the picture go along or not. */
+const withoutPictures = (message: ModelRequest['messages'][number]) => {
+  if (message.role !== 'user') return message
+  const { pictures: _, ...said } = message
+  return said
 }
 
 /** `name`: as `GivenFile` has it. */
@@ -191,6 +197,7 @@ export class Tape {
   models(client: ModelClient): ModelClient {
     const { player } = this
     return {
+      ...(client.takesPictures && { takesPictures: (request) => client.takesPictures!(request) }),
       highestCost: async (request) => {
         const place = await this.place(request.areaId)
         if (!place) return client.highestCost(request)

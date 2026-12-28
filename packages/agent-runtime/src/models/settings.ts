@@ -127,6 +127,10 @@ const whichModel = {
   prices: prices.optional(),
   contextTokens: tokens.optional(),
   maxOutputTokens: tokens.optional(),
+  /** It takes pictures. Without it, the list that comes with the program says so, and for a model that is not there: no. */
+  sees: z.boolean().optional(),
+  /** The most tokens that its vendor counts for one picture, for the check of a budget. Without it, the highest number that vendors name. */
+  pictureTokens: tokens.optional(),
 }
 
 /** Why the next model of a list steps in: those before it do not answer, their first word takes too long, or their vendor takes no more requests. */

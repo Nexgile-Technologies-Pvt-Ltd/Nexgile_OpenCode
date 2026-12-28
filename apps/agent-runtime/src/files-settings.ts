@@ -16,10 +16,16 @@ export interface FilesSettings {
   pictures: {
     /** In what the text of scans and photos is written. */
     languages: Languages
+    /**
+     * What a model that can see gets of them. `checked`: only what a program has read, and nothing that the area keeps from its models. `all`: also
+     * what nobody can read.
+     */
+    toModels: (typeof TO_MODELS)[number]
   }
 }
+const TO_MODELS = ['off', 'checked', 'all'] as const
 
-export const USUAL_FILES: FilesSettings = { from: [], keepUnusedHours: USUAL_FILE_RULES.keepUnusedMs / HOUR, viruses: null, pictures: { languages: { codes: BUILT_IN_LANGUAGES, folder: null } } }
+export const USUAL_FILES: FilesSettings = { from: [], keepUnusedHours: USUAL_FILE_RULES.keepUnusedMs / HOUR, viruses: null, pictures: { languages: { codes: BUILT_IN_LANGUAGES, folder: null }, toModels: 'off' } }
 
 const address = (kind: 'clamd' | 'icap') =>
   z.string().superRefine((value, ctx) => {
@@ -39,14 +45,15 @@ export const filesSchema = (at: (path: string) => string) => z
       .transform((v): FilesSettings['viruses'] => (v ? { ...(v.clamd === undefined ? { kind: 'icap', address: v.icap! } : { kind: 'clamd', address: v.clamd }), ...(v.name !== undefined && { name: v.name }), whileAway: v.whileAway } : null)),
     pictures: z
       .strictObject({
-        languages: z.array(z.string().regex(LANGUAGE_CODE, 'is not the code of a language, such as "eng", "deu" or "fra"')).min(1, 'needs at least one language').max(10).refine((codes) => new Set(codes).size === codes.length, 'has the same language twice').default([...BUILT_IN_LANGUAGES]),
+        languages: z.array(z.string().regex(LANGUAGE_CODE, 'is not the code of a language, such as "eng", "deu" or "fra"')).max(10).refine((codes) => codes.length > 0, 'needs at least one language').refine((codes) => new Set(codes).size === codes.length, 'has the same language twice').default([...BUILT_IN_LANGUAGES]),
         languageFolder: z.string().trim().min(1).max(1000).transform(at).nullish().transform((v) => v ?? null),
+        toModels: z.enum(TO_MODELS, { error: 'is "off", "checked" or "all"' }).default('off'),
       })
       .superRefine(({ languages, languageFolder }, ctx) => {
         for (const code of missingLanguages(languages, languageFolder)) ctx.addIssue({ code: 'custom', path: ['languages', languages.indexOf(code)], message: languageFolder === null ? `comes not with the program: name the folder in which "${code}.traineddata" lies as "languageFolder"` : `has no file "${code}.traineddata" in ${JSON.stringify(languageFolder)}` })
       })
       .nullish()
-      .transform((v): FilesSettings['pictures'] => (v ? { languages: { codes: v.languages, folder: v.languageFolder } } : USUAL_FILES.pictures)),
+      .transform((v): FilesSettings['pictures'] => (v ? { languages: { codes: v.languages, folder: v.languageFolder }, toModels: v.toModels } : USUAL_FILES.pictures)),
   })
   .nullish()
   .transform((v): FilesSettings => v ?? USUAL_FILES)

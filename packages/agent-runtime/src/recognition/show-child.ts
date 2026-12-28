@@ -11,5 +11,5 @@ export interface ShowOrder extends ShowOptions {
 console.log = () => {}
 
 const { form, page, ...options } = JSON.parse(process.argv[2]!) as ShowOrder
-const { webp, width, height } = await showPage(form, new Uint8Array(await Bun.stdin.arrayBuffer()), page, options)
-await Bun.write(Bun.stdout, JSON.stringify({ webp: Buffer.from(webp).toString('base64'), width, height }))
+const { bytes, width, height } = await showPage(form, new Uint8Array(await Bun.stdin.arrayBuffer()), page, options)
+await Bun.write(Bun.stdout, JSON.stringify({ base64: Buffer.from(bytes).toString('base64'), width, height }))

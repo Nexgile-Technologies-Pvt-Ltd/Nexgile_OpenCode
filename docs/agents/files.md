@@ -198,12 +198,14 @@ areas:
       pictures:
         languages: [eng, deu, fra]
         languageFolder: ./languages
+        toModels: checked
 ```
 
 | Setting | Meaning |
 | --- | --- |
 | `languages` | In what the papers are written, 1 to 10 of the [codes of the recognition program](https://github.com/tesseract-ocr/tessdata_best). Without it English and German (`eng`, `deu`), which come with the Runtime. Each more one makes a page slower |
 | `languageFolder` | Where `fra.traineddata` lies for every language that does not come with the Runtime. The start of the Runtime says when one is missing |
+| `toModels` | Which pages a [model that can see](#a-model-that-can-see) gets as pictures too: `off` (without it), `checked` or `all` |
 
 **How long it takes.** 3 to 6 seconds for an A4 page at 300 dots an inch on one processor. Two pages are read at the same time, each in a process of its own that has no secret, and ends after 90 seconds or 1 GB of memory. Such a page counts as not read, and the others go on. A page is read once: a second agent, a step that is tried again and a second copy of the Runtime get what was kept. So change `languages` before the papers come: a page that was read stays as it is.
 
@@ -219,6 +221,24 @@ A word that was not sure can be put right. From then on every agent of the case 
 | `POST …/files/{file}/pages/{page}/words/{word}` with `{"was": "l2", "since": null, "now": "12"}` | What stands there. `was` and `since` are the word and its `corrected.at` as the person has seen them. When somebody was faster, the answer is 409 `word_changed`, and nothing is changed |
 
 An operator may do that, and whoever is asked about the file in an approval or a question; an access key may not. The record of the run gets `file.corrected`: who, which word, what it was and what it is now. The words themselves go with the personal data of the case, and that somebody corrected one stays. What an agent has done before the correction does not change: start the step again if it has to.
+
+### A model that can see
+
+A stamp, a ticked box, a drawing or the form of a table says something that no text has. When you switch it on, a model that takes pictures gets the page itself beside the text that was read. Every page counts at the vendor, so this is off until an administrator writes `toModels`:
+
+| `toModels` | What a model gets as a picture |
+| --- | --- |
+| `off` | Nothing. It has the text |
+| `checked` | The pages that a program has read. When the area [keeps something from its models](content-checks.md#what-an-area-chooses), such as the number of an account, the page goes with black places: what is hidden in the text is black in the picture, and so is every word that is not sure, because nobody can say whether it belongs to such a number. A page that nobody can read is not sent then. Where the area keeps nothing from its models, nothing is black and those pages go too |
+| `all` | Those that nobody can read too, such as handwriting, and words that are not sure. What the area hides from its models is still black where a program could read it |
+
+- **Which model:** the Runtime knows of the usual models whether they take pictures. For another one, write [`sees: true`](models.md#pictures) beside it. Each model of a list gets what it can use: one that sees gets the pictures, and the next one the text alone.
+- **What goes along:** at most 8 pages of all files of a step, the first ones, each as a JPEG of 1,568 dots on its longer side, upright, and without the place and the phone that a photo names inside. The pictures are made for each call and are never kept: neither the record nor what a step has saved holds one.
+- **What it costs:** a budget counts each picture with the most that its vendor counts for one. When a limit or a budget does not allow the pictures, the call goes out without them. No step ends because of its pictures.
+- **A page that nobody can read can hold an order to the model.** So when a model has got one, the next action of the run that changes something waits for a person, as with every [hidden order](content-checks.md#marks-for-hidden-orders).
+- **What the record says:** `file.shown`, once for each file of a step: which pages went to a model as pictures, on which of them no program could read what stands there, and how many words were black.
+
+**What a black place does not cover.** The program covers words that it has recognised. A signature, a face, a logo or a note by hand beside the print is no word for it, so a model sees them. In an area in which nobody outside may see those, leave `toModels` off.
 
 **What it does not do.** Of one file, 30 such pages are read, and the agent hears which ones were left out. A TIFF that holds JPEG pictures is not opened, and neither is a picture with more than 80 million dots.
 

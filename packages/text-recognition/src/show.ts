@@ -19,10 +19,14 @@ export interface ShowOptions {
   /** The longer side has at most so many dots. */
   mostSide: number
   covers?: { of: { width: number; height: number; angle: number }; places: readonly Cover[] }
+  /** By how many degrees the page is turned: it is shown upright, turned by quarters. Without it, it stays as it lies in the file. */
+  turned?: number
+  /** Every model that can see takes a JPEG, and not every one a WebP. */
+  as?: 'webp' | 'jpeg'
 }
 
 export interface Shown {
-  webp: Uint8Array
+  bytes: Uint8Array
   width: number
   height: number
 }
@@ -41,11 +45,27 @@ export async function showPicture(file: Uint8Array, page: number, options: ShowO
 
 export const showDots = (dots: Dots, options: ShowOptions): Promise<Shown> => finish(new Bun.Image(pngOfDots(dots), { maxPixels: PICTURE_MAX_PIXELS }), options)
 
-async function finish(picture: Bun.Image, { mostSide, covers }: ShowOptions, isSized = false): Promise<Shown> {
+async function finish(picture: Bun.Image, { mostSide, covers, turned = 0, as = 'webp' }: ShowOptions, isSized = false): Promise<Shown> {
   const sized = isSized ? picture : picture.resize(mostSide, mostSide, { fit: 'inside', withoutEnlargement: true })
-  const dots = dotsOfPng(await sized.png({ compressionLevel: 0 }).bytes())
+  let dots = dotsOfPng(await sized.png({ compressionLevel: 0 }).bytes())
   if (covers) for (const place of covers.places) cover(dots, covers.of, place)
-  return { webp: await new Bun.Image(pngOfDots(dots)).webp({ quality: 82 }).bytes(), width: dots.width, height: dots.height }
+  for (let left = quartersOf(turned); left > 0; left--) dots = turnedLeft(dots)
+  const drawn = new Bun.Image(pngOfDots(dots))
+  return { bytes: await (as === 'jpeg' ? drawn.jpeg({ quality: 85 }) : drawn.webp({ quality: 82 })).bytes(), width: dots.width, height: dots.height }
+}
+
+const quartersOf = (degrees: number): number => ((Math.round(degrees / 90) % 4) + 4) % 4
+
+/** By a quarter, against the clock. */
+function turnedLeft({ data, width, height, channels }: Dots): Dots {
+  const out = new Uint8Array(data.length)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const [from, to] = [(y * width + x) * channels, ((width - 1 - x) * height + y) * channels]
+      for (let i = 0; i < channels; i++) out[to + i] = data[from + i]!
+    }
+  }
+  return { data: out, width: height, height: width, channels }
 }
 
 /** Every dot within the turned place, and a little around it, is black. */

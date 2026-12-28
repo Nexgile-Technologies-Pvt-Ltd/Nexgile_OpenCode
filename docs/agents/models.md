@@ -217,6 +217,17 @@ An agent can ask for its own values in its file, as text: `temperature: "0.2"` a
 
 Both are part of the [test report](test-report.md#the-values-of-a-model), like `thinking` and `agentsMaySet`: after a change the releases of the area need new tests before they can be activated.
 
+### Pictures
+
+A model that can see gets pages of scans and photos as pictures, when an area [allows that](files.md#a-model-that-can-see). Two more fields say what a model does with them:
+
+| Field | Meaning |
+| --- | --- |
+| `sees` | `true`: it takes pictures. `false`: it gets the text alone. Without it, the list of models that comes with the Runtime says so, and a model that is not in it gets none |
+| `pictureTokens` | The most tokens that its vendor counts for one picture of 1,568 dots, for the budget before a call. Without it 6,500, the highest number that a vendor named in December 2026 (48,200 for `gpt-4o-mini`). The invoice counts what the vendor says after the call |
+
+A vendor that refuses a request with pictures is asked at once without them, because the text of the pages stands in it too. When that is taken, the model gets the text alone for an hour, and the operators get an entry (`model.no_pictures`). A model that cannot see and says nothing about it only answers worse: `try-models` does not find that, so look at one run.
+
 ### One reserve
 
 An area without the part `models` has one reserve, as it always had: the role `reserve`, for the role `main` alone. It goes on to work after the part is on, until `main` has a `next`.

@@ -12,17 +12,17 @@ import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
 import { pause } from '../clock/index.ts'
 import type { Clock, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelRequest, ModelTry, ModelUsage, ModelWatch, PassedOverReason, Stops } from '../contracts/index.ts'
 import type { Network } from '../http/index.ts'
-import { type Chosen, nameOf, type NextChosen, placeOf } from './chosen.ts'
+import { type Chosen, nameOf, type NextChosen, placeOf, seesPictures } from './chosen.ts'
 import { compare, highest, sum } from './decimal.ts'
 import { failureOf, MAY_PASS, retryAfterOf, sentenceFor } from './failures.ts'
 import { googleAccess, GoogleAccessProblem, type GoogleAccess } from './google-access.ts'
-import { beginningOf, leastInputTokens, mostInputTokens, mostOutputTokens } from './highest-use.ts'
+import { beginningOf, leastInputTokens, mostInputTokens, mostOutputTokens, pictureTokensOf } from './highest-use.ts'
 import { type AboutCall, aboutCall, askInTurn, type AwayOfList } from './in-turn.ts'
 import { KeyProblem, vendorCall, type VendorCall } from './kinds.ts'
-import { fromPi, toPi } from './messages.ts'
+import { fromPi, sentPictures, toPi } from './messages.ts'
 import { listedModel, type ListedModel } from './price-list.ts'
 import { costOf, highestCostOf, type ModelPrices } from './prices.ts'
-import { withoutQuestion } from './repeated.ts'
+import { withoutPictures, withoutQuestion } from './repeated.ts'
 import { SecretMissing, type SecretSource } from '../secrets/local.ts'
 import { withoutMasked, withoutSecrets } from '../secrets/without.ts'
 import { type ConnectionSettings, labelsInWords, lacksLabels, ownPrices, type ModelChoice, type ModelSettings, reportValuesOf, SLOW_AFTER_SECONDS } from './settings.ts'
@@ -33,7 +33,7 @@ import { type ModelStates, statesInMemory } from './states.ts'
 /** Something that a person has to repair. The same one is told at most once an hour. */
 export interface ModelNotice {
   areaId: string
-  code: 'model_gone' | 'not_allowed' | 'not_set_up' | 'no_price' | 'away' | 'not_tested' | 'not_for_agent'
+  code: 'model_gone' | 'not_allowed' | 'not_set_up' | 'no_price' | 'away' | 'not_tested' | 'not_for_agent' | 'no_pictures'
   /** The connection and the model, or the role that has none. */
   about: { connection: string; model: string } | { role: string }
   message: string
@@ -74,6 +74,8 @@ const WAITS_MS = [1_000, 4_000]
 /** A vendor that asks for a longer wait is not asked again here. */
 const LONGEST_WAIT_MS = 20_000
 const SAME_NOTICE_MS = 60 * 60_000
+/** So long a model gets no pictures after its vendor has refused a request with some and taken it without them. */
+const BLIND_MS = 60 * 60_000
 /** A model that has not answered for so long is told. A shorter time passes by itself before anybody has read of it. */
 const AWAY_MS = 5 * 60_000
 /** Of an answer, at least so much is read, and more for a model that may write more: a vendor sends some hundred bytes around each token. */
@@ -99,6 +101,8 @@ interface Asking {
   reader?: ModelWatch | undefined
   /** In seconds: a model that has not begun by then is given up. */
   slowAfter?: number | undefined
+  /** It gets the texts alone. */
+  isBlind?: boolean
 }
 
 /** What a model costs: what the settings say, and else the list that comes with the program. */
@@ -119,8 +123,26 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   const states = parts.states ?? statesInMemory()
   /** The values that a vendor has said its model does not take, until the program begins again. */
   const refused = new Map<string, ReadonlySet<LeftOutValue>>()
+  /** The models whose vendor has refused pictures, and when. */
+  const blind = new Map<string, Date>()
+  /** The requests that went out with their pictures. */
+  const shown = new WeakSet<ModelRequest>()
 
-  return { highestCost, call }
+  return { highestCost, takesPictures, call }
+
+  function sees(chosen: Chosen): boolean {
+    const since = blind.get(keyOf(chosen))
+    return seesPictures(chosen.choice, chosen.listed) && (since === undefined || parts.clock.now().getTime() - since.getTime() >= BLIND_MS)
+  }
+
+  async function takesPictures(about: Pick<ModelRequest, 'areaId' | 'runId' | 'role' | 'labels'>): Promise<number | null> {
+    const request: ModelRequest = { ...about, releaseDigest: '', instructions: '', messages: [], tools: [], maxOutputTokens: 1 }
+    const main = await chosenFor(request, request.role)
+    if (!main) return null
+    const others = main.choice.next ? await nextOf(request, main) : request.role === 'main' ? [await chosenFor(request, 'reserve')] : []
+    const seeing = [main, ...others].filter((one): one is Chosen => one !== null && sees(one) && lacksLabels(one.connection, request.labels).length === 0)
+    return seeing.length === 0 ? null : Math.max(...seeing.map(({ choice }) => pictureTokensOf(choice)))
+  }
 
   async function highestCost(request: ModelRequest): ReturnType<ModelClient['highestCost']> {
     const main = await chosenFor(request, request.role)
@@ -146,6 +168,11 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   }
 
   async function call(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch): Promise<ModelAnswer> {
+    const answer = await answerTo(request, signal, reader)
+    return shown.has(request) ? { ...answer, hadPictures: true } : answer
+  }
+
+  async function answerTo(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch): Promise<ModelAnswer> {
     signal?.throwIfAborted()
     const main = await chosenFor(request, request.role)
     if (!main) {
@@ -266,15 +293,30 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   async function ask(request: ModelRequest, chosen: Chosen, tries: ModelTry[], about: AboutCall, asking: Asking): Promise<ModelAnswer> {
     const known = [...knownLeftOut(chosen.connection.kind, chosen.choice, chosen.listed), ...(refused.get(keyOf(chosen)) ?? [])]
     const learned: LeftOutValue[] = []
+    const hasPictures = sees(chosen) && request.messages.some(message => sentPictures(message).length > 0)
+    let isBlind = !hasPictures
+    let why = ''
     for (;;) {
       const leftOut = [...known, ...learned]
       const values = without(chosen.values, leftOut)
-      const answer = await once(request, chosen, values, tries, about, asking)
+      const answer = await once(request, chosen, values, tries, about, { ...asking, isBlind })
       const isRefused = answer.kind === 'failed' && answer.code === 'bad_request'
       const value = isRefused ? refusedValue(about.said, values) : null
       if (value !== null) {
         learned.push(value)
         continue
+      }
+      // the text of the pages is there too, so the work can go on without the pictures
+      if (!isBlind && (isRefused || (answer.kind === 'failed' && answer.code === 'too_long'))) {
+        isBlind = true
+        // a request that is too long says nothing about the next one
+        if (isRefused) why = about.forOperators
+        continue
+      }
+      if (why !== '' && answer.kind === 'answer') {
+        blind.set(keyOf(chosen), parts.clock.now())
+        const place = placeOf(chosen)
+        await tell({ areaId: request.areaId, code: 'no_pictures', about: place, message: `The model "${place.model}" of the connection "${place.connection}" did not take a request with pictures, and took it without them. For an hour it gets the texts alone. When it cannot see, write "sees: false" beside it in the settings. ${why}` })
       }
       // when it says no without the value too, the value was not what it did not like
       if (learned.length > 0 && !isRefused) refused.set(keyOf(chosen), new Set([...(refused.get(keyOf(chosen)) ?? []), ...learned]))
@@ -284,7 +326,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   }
 
   /** One request to one vendor. */
-  async function once(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, { signal, reader, slowAfter }: Asking): Promise<ModelAnswer> {
+  async function once(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, { signal, reader, slowAfter, isBlind }: Asking): Promise<ModelAnswer> {
     const ended = new AbortController()
     const both = AbortSignal.any([ended.signal, ...(signal ? [signal] : []), ...(reader ? [reader.enough] : [])])
     const seen: { status: number | null; retryAfterMs: number | null; networkError: string | null; tooLarge: string | null } = { status: null, retryAfterMs: null, networkError: null, tooLarge: null }
@@ -338,7 +380,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     let timer = endAfter('first', firstWithin)
     let answer: AssistantMessage
     try {
-      const context = normalizeContext(toPi(request, { ...placeOf(chosen), api: vendor.model.api, provider: vendor.model.provider }))
+      const context = normalizeContext(toPi(request, { ...placeOf(chosen), api: vendor.model.api, provider: vendor.model.provider, sees: !isBlind }))
+      if (!isBlind) shown.add(request)
       const stream = vendor.stream(context, {
         ...vendor.options,
         maxTokens: Math.max(request.maxOutputTokens, Math.min(request.maxOutputTokens + vendor.roomToThink, vendor.model.maxTokens)),
@@ -394,7 +437,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       }
     }
 
-    const text = withoutMasked(withoutSecrets(seen.tooLarge ?? [withoutPiece(answer.errorMessage ?? ''), seen.networkError ?? ''].filter(one => one !== '').join(' '), secrets), secrets)
+    const said = seen.tooLarge ?? [withoutPiece(answer.errorMessage ?? ''), seen.networkError ?? ''].filter(one => one !== '').join(' ')
+    const text = withoutMasked(withoutSecrets(isBlind ? said : withoutPictures(said), secrets), secrets)
     // A word of a customer, such as "expired", does not say why the vendor said no
     const own = withoutQuestion(text, request)
     const bedrock = answer.diagnostics?.find(one => one.type === 'bedrock_response_failure')?.details
@@ -539,7 +583,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
 const keyOf = (chosen: Chosen): string => JSON.stringify(placeOf(chosen))
 
 const mostOf = (request: ModelRequest, chosen: Chosen): { inputTokens: number; outputTokens: number } => ({
-  inputTokens: mostInputTokens(request, placeOf(chosen), chosen.choice.contextTokens ?? chosen.listed?.contextTokens ?? null),
+  inputTokens: mostInputTokens(request, placeOf(chosen), chosen.choice.contextTokens ?? chosen.listed?.contextTokens ?? null, seesPictures(chosen.choice, chosen.listed) ? pictureTokensOf(chosen.choice) : 0),
   outputTokens: mostOutputTokens(request, chosen.choice.thinking !== 'off'),
 })
 

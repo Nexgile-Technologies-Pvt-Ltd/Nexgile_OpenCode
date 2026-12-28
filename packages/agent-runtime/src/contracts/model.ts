@@ -10,9 +10,20 @@ export interface ModelToolCall {
   inputProblem?: string
 }
 
+/** One page of a file as a picture, for a model that can see (FIL-2). */
+export interface ModelPicture {
+  file: string
+  /** The first one is 1. */
+  page: number
+  /** What it is, for the model. It stands before the picture and holds nothing of the case. */
+  about: string
+  /** In base64. Only what goes to a model has it: in a message that is kept, the page is only named. */
+  jpeg?: string
+}
+
 /** What was said so far. Texts from documents and systems are only ever in `tool` and `user` messages, never in the instructions. */
 export type ModelMessage =
-  | { role: 'user'; text: string }
+  | { role: 'user'; text: string; pictures?: ModelPicture[] }
   | {
       role: 'assistant'
       text: string
@@ -136,7 +147,12 @@ interface OfList {
   left?: LeftCall
 }
 
-export type ModelAnswer = OfList & AnswerOfOne
+interface WithPictures {
+  /** Pictures went along to a model. Missing: there were none, or no model that was asked can see. */
+  hadPictures?: true
+}
+
+export type ModelAnswer = OfList & WithPictures & AnswerOfOne
 type AnswerOfOne =
   | {
       kind: 'answer'
@@ -197,6 +213,16 @@ export interface ModelClient {
    * - Cancel: does not concern it.
    */
   highestCost(request: ModelRequest): Promise<{ kind: 'cost'; usd: Decimal; usdOfTwo?: Decimal } | { kind: 'price_unknown'; model: ModelName }>
+
+  /**
+   * The most tokens that one picture counts, at the models that may answer this request. Null: none of them can see, so no picture has to be made.
+   * Without this method: null.
+   *
+   * - Repeat: the same answer, until somebody changes the settings, or a vendor says that its model takes no pictures.
+   * - Restart: nothing is kept.
+   * - Cancel: does not concern it.
+   */
+  takesPictures?(request: Pick<ModelRequest, 'areaId' | 'runId' | 'role' | 'labels'>): Promise<number | null>
 
   /**
    * One call. A failure is an answer, not an exception; it rejects only for a cancel. It repeats what may pass (429, 5xx, no connection) by

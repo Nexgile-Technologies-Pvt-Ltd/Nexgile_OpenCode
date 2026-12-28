@@ -27,6 +27,7 @@ import {
   type JsonObject,
   type ModelAnswer,
   type ModelMessage,
+  type ModelPicture,
   type ModelRequest,
   recordedProblem,
   type Refusal,
@@ -40,13 +41,14 @@ import type { SharedBudget } from './budget.ts'
 import { Decision } from './decision.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
-import { askPerson, checkForModel, kindsWith, whyAnswerHeld, whyFileHeld, whyHeld } from './content-step.ts'
+import { askPerson, checkForModel, type CheckedRequest, kindsWith, whyAnswerHeld, whyFileHeld, whyHeld } from './content-step.ts'
 import { markAsData } from './data-text.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
 import { MOST_FILES, MOST_OF_A_FILE, MOST_OF_ALL_FILES, textOfFile } from './input-files.ts'
 import { asMoney, emptyUse, moneyToBillionths, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
 import { type AnswerReader, betweenParts, LiveAnswer } from './live-answer.ts'
 import { callModel, type ModelStepResult, type Watch } from './model-step.ts'
+import { allPictures, MOST_PICTURES, picturesOf, type ShownFile, withPictures } from './pictures.ts'
 import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, withUniqueCallIds } from './pi-messages.ts'
 import { askRule, readSkill, type StepRule } from './own-tools.ts'
 import { buildFirstMessage, buildInstructions, chatMessage, type PromptParts, type ServerPrompt, type SourceText } from './prompt.ts'
@@ -71,6 +73,8 @@ const NAME = /^[A-Za-z0-9_:.-]{1,100}$/
 const SOURCE_TOKENS = 2_048
 /** What was asked, behind the name of a source. */
 const LONGEST_ASKED = 80
+/** Who says that a file holds something that no program could read. */
+const PICTURES = 'pictures'
 /** The tool that reads the text of a skill. */
 const SKILL_TOOL = 'read-skill'
 const ANSWER_NOW = 'Give your final answer now, with what you know. Where that is not enough, the answer says so.'
@@ -90,6 +94,12 @@ interface Offered {
   /** As people call it. */
   title?: string
   call: (key: string, input: JsonObject, observationIds: string[]) => Promise<ToolOutcome>
+}
+
+/** The files that the input names: their texts, and which of their pages a model may see. */
+interface ReadInput {
+  texts: SourceText[]
+  pictures: ModelPicture[]
 }
 
 type Ending =
@@ -148,6 +158,8 @@ class AgentStep {
   private readonly allowed: ContentAllowed[]
   /** The last thing that was written about the content. Each call sends all messages, so each one finds the same again. */
   private noted = ''
+  /** What was written down about each file that a model has seen, by the number of the file. */
+  private readonly notedShown = new Map<string, string>()
   /** What the model wrote as input, by the id of the call. */
   private readonly asked = new Map<string, unknown>()
   /** How often each helper was called, for the keys of its steps. */
@@ -188,11 +200,12 @@ class AgentStep {
   }
 
   /** The first messages, with the text of the files that the input names. */
-  private first(parts: PromptParts, files: readonly SourceText[]): ModelMessage[] {
+  private first(parts: PromptParts, { texts: files, pictures }: ReadInput): ModelMessage[] {
     const { chat, time: { timeZone } } = this.request
-    if (!chat) return [{ role: 'user', text: buildFirstMessage({ ...parts, documents: [...parts.documents, ...files] }) }]
+    const seen = pictures.length > 0 && { pictures }
+    if (!chat) return [{ role: 'user', text: buildFirstMessage({ ...parts, documents: [...parts.documents, ...files] }), ...seen }]
     const before = chat.history.map((one): ModelMessage => (one.by === 'person' ? { role: 'user', text: chatMessage(one.text, { sentAt: one.sentAt, timeZone }) } : { role: 'assistant', text: one.text, toolCalls: [], vendor: null }))
-    return [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, files }) }]
+    return [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, files }), ...seen }]
   }
 
   async run(): Promise<AgentStepResult> {
@@ -241,11 +254,12 @@ class AgentStep {
     return prompts
   }
 
-  /** The text of the files that the input names. Null: the rules of the area do not let one of them in, and `ending` says so. */
-  private async readFiles(): Promise<SourceText[] | null> {
-    const { ctx, files, content, record } = this.services
+  /** The files that the input names. Null: the rules of the area do not let one of them in, and `ending` says so. */
+  private async readFiles(): Promise<ReadInput | null> {
+    const { ctx, files, content, record, models, pictures } = this.services
     const { key, scope, files: named } = this.request
     const texts: SourceText[] = []
+    const shown: ModelPicture[] = []
     let left = MOST_OF_ALL_FILES
     for (const [index, file] of named.entries()) {
       if (index === MOST_FILES || left <= 0) {
@@ -259,9 +273,13 @@ class AgentStep {
           const kept = await files.read(scope, file.id, signal)
           if (kept?.recognised) await record.append({ scope, eventKey: `file.read:${file.id}`, actor: { kind: 'system' }, event: { type: 'file.read', v: 1, file: file.id, ...kept.recognised } })
           const found = textOfFile(file, kept, most)
-          const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text }, ...this.forModels }, signal)
+          const mayBeSeen = kept?.pictures !== undefined && pictures !== undefined && (await models.takesPictures?.(this.whoAsks)) != null
+          const seen = mayBeSeen ? picturesOf(file, index + 1, kept.pictures!) : []
+          // a model that sees such a page can read an order in it that no program has read
+          const marks = seen.length > 0 && kept!.pictures!.unread.length > 0 ? [{ kind: 'unseen_text' as const, by: PICTURES }] : undefined
+          const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text }, ...(marks && { marks }), ...this.forModels }, signal)
           if (saysSomething(note)) await record.append({ scope, actor: this.actor, ...noteEvent(`${key}/file-${index + 1}`, 'from_outside', note) })
-          return note.verdict === 'refuse' ? { refused: whyFileHeld(file, note) } : value
+          return note.verdict === 'refuse' ? { refused: whyFileHeld(file, note) } : { ...(value as JsonObject), ...(seen.length > 0 && { pictures: seen as unknown as Json }) }
         },
         TOOL_OPTIONS,
       )
@@ -269,11 +287,12 @@ class AgentStep {
         this.ending = { kind: 'failed', code: 'content_refused', message: (read as { refused: string }).refused, attemptId: null }
         return null
       }
-      const text = read as unknown as SourceText
+      const { pictures: seen = [], ...text } = read as unknown as SourceText & { pictures?: ModelPicture[] }
       left -= text.text.length
       texts.push(text)
+      shown.push(...seen.slice(0, MOST_PICTURES - shown.length))
     }
-    return texts
+    return { texts, pictures: shown }
   }
 
   private async work(): Promise<void> {
@@ -384,7 +403,7 @@ class AgentStep {
 
   /** One call of the model with everything around it. Null: the step is over, and `ending` says why. */
   private async ask(key: string, request: ModelRequest, counted: { messages: number; tokens: number }, mostCalls: number, isAnswer = false): Promise<Extract<ModelStepResult, { kind: 'answered' }>['answer'] | null> {
-    const { ctx, models, stops, content, questions, budgets } = this.services
+    const { ctx, models, stops, questions, budgets } = this.services
     const { agent, scope, workflowId, until = null, waitsForModel = false, waitsForRepair = [], calledBy, chat, reader } = this.request
     const result = await callModel({
       ctx,
@@ -394,7 +413,7 @@ class AgentStep {
       scope,
       who: { agentIds: [agent.id, ...(calledBy === undefined ? [] : [calledBy])], workflowId },
       request,
-      check: (request, signal) => checkForModel(content, scope, request, this.allowed, signal),
+      check: (request, signal) => this.check(request, signal),
       ask: async (callKey, note) => {
         const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agentId: agent.id, note, until })
         if (isAllowed) this.allowed.push(...kindsWith(note, 'ask'))
@@ -410,7 +429,7 @@ class AgentStep {
       ...(reader && { watch: () => (isAnswer && chat ? this.watch(reader) : quietWatch(reader)) }),
       use: this.use,
       counted,
-      report: (callKey, answer, note) => this.recordCall(callKey, answer, note),
+      report: (callKey, answer, note, shown) => this.recordCall(callKey, answer, note, shown),
     })
     if (result.kind === 'answered') return result.answer
     if (result.kind === 'limit') return this.end(result.hit)
@@ -427,6 +446,18 @@ class AgentStep {
       return null
     }
     return this.endWithFailure(result.answer.code, result.answer.message, result.triedOften)
+  }
+
+  /** The request by the rules of the area, with the pictures that it names. They are made for each call, because a rule can change while a step waits. */
+  private async check(request: ModelRequest, signal: AbortSignal): Promise<CheckedRequest> {
+    const { content, models, pictures } = this.services
+    const checked = await checkForModel(content, this.request.scope, request, this.allowed, signal)
+    const named = allPictures(checked.request)
+    if (named.length === 0 || checked.note.verdict !== 'pass') return checked
+    const pictureTokens = pictures ? await models.takesPictures?.(request) : null
+    if (pictureTokens == null) return { ...checked, request: withPictures(checked.request, []) }
+    const given = await pictures!.forModel(this.request.scope, named, { allowed: this.allowed, ...this.forModels }, signal)
+    return { ...checked, request: withPictures(checked.request, given.pictures), shown: given.shown, pictureTokens }
   }
 
   /** Shows the person the words of the next answer while the model writes them. */
@@ -450,20 +481,23 @@ class AgentStep {
     return modelLabels === undefined ? {} : { modelLabels }
   }
 
+  /** For whom a model is asked: what decides which one it is. */
+  private get whoAsks(): Pick<ModelRequest, 'areaId' | 'runId' | 'role' | 'labels'> {
+    const { agent, scope } = this.request
+    return { areaId: scope.areaId, runId: scope.runId, role: agent.model, ...(agent.modelLabels !== undefined && { labels: agent.modelLabels }) }
+  }
+
   private modelRequest(): ModelRequest {
     const { agent, scope } = this.request
     return {
-      areaId: scope.areaId,
-      runId: scope.runId,
+      ...this.whoAsks,
       releaseDigest: scope.releaseDigest,
-      role: agent.model,
       instructions: this.system,
       messages: [...this.messages],
       tools: [...this.tools.values()].map(({ name, description, input }) => ({ name, description, input })),
       maxOutputTokens: agent.maxOutputTokens,
       ...(agent.temperature !== undefined && { temperature: agent.temperature }),
       ...(agent.topP !== undefined && { topP: agent.topP }),
-      ...(agent.modelLabels !== undefined && { labels: agent.modelLabels }),
     }
   }
 
@@ -804,7 +838,7 @@ class AgentStep {
     }
   }
 
-  private async recordCall(callKey: string, answer: ModelAnswer | null, note: ContentNote): Promise<void> {
+  private async recordCall(callKey: string, answer: ModelAnswer | null, note: ContentNote, shown: readonly ShownFile[] = []): Promise<void> {
     const { key, agent } = this.request
     const events: RunEvent[] = []
     const { verdict, found, harms, marks, gaps, raisesApproval } = note
@@ -813,6 +847,11 @@ class AgentStep {
       this.noted = noted
       const place = 'to_model'
       events.push({ type: 'content.checked', v: 1, step: key, requestKey: null, place, verdict, found, ...(harms && { harms }), marks, gaps, raisesApproval })
+    }
+    for (const one of shown) {
+      if (this.notedShown.get(one.file) === JSON.stringify(one)) continue
+      this.notedShown.set(one.file, JSON.stringify(one))
+      events.push({ type: 'file.shown', v: 1, step: key, ...one })
     }
     if (answer) {
       const failure = answer.kind === 'failed' ? answer.code : null

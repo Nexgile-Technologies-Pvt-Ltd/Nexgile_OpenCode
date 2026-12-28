@@ -33,7 +33,15 @@ export interface Recognised {
   unread: number
 }
 
-export type FileOfCase = { name: string; recognised?: Recognised } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[] } | { kind: 'no_text'; why: Unreadable | 'lost' })
+/** The pages of a file that are pictures, when the area lets a model see them. */
+export interface PicturesOfFile {
+  /** The numbers of the pages: 1 for a photo. */
+  pages: readonly number[]
+  /** Those of them on which nobody could read what stands there. */
+  unread: readonly number[]
+}
+
+export type FileOfCase = { name: string; recognised?: Recognised; pictures?: PicturesOfFile } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[] } | { kind: 'no_text'; why: Unreadable | 'lost' })
 
 export interface CaseFiles {
   /**
