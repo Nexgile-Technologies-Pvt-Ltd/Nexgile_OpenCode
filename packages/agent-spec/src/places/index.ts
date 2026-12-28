@@ -253,6 +253,10 @@ class WorkflowPlaces {
       case 'data':
         this.outputs.set(step.id, surely(this.results(step, path, around)))
         return
+      case 'script':
+        input(step.with, step.input)
+        this.outputs.set(step.id, fieldOfData(step.output, true))
+        return
       case 'code':
         input(step.with, undefined)
         this.outputs.set(step.id, fieldOfData(step.output, true))

@@ -116,6 +116,7 @@ const EACH_KIND: readonly (readonly [kind: StepKind, step: string, words: string
   ['repeat', 'again', 'max: 2\n', 'max: 3\n', 'at most 3 times'],
   ['wait', 'rest', 'for: 1h', 'for: 3h', '3 hours'],
   ['data', 'reshape', 'base64_encode', 'url_encode', 'texts for addresses'],
+  ['script', 'counted', 'title: Count again', 'title: Count it once more', 'Count it once more'],
   ['code', 'compute', 'function: sum', 'function: add', 'add in own'],
   ['workflow', 'more', 'title: More', 'title: More of it', 'More of it'],
   ['end', 'over', 'result: closed', 'result: shut', 'Result: shut'],

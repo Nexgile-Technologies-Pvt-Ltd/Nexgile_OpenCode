@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'chats' | 'documents' | 'given' | 'judges' | 'mails' | 'questions'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'chats' | 'documents' | 'given' | 'judges' | 'mails' | 'questions' | 'scripts'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -34,6 +34,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   judges: { title: 'Judges', about: 'A judge says whether an answer is good, where no business system shows it ([Judges](judges.md)). One that cannot judge leaves its test without a result.' },
   mails: { title: 'Emails, and answers from outside', about: 'An email that says something waits can be read by many people, and whoever answers from outside the company has no account here. [The guide of the answers from outside](outside-answers.md) says what they see.' },
   documents: { title: 'Documents', about: 'What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first.' },
+  scripts: { title: 'Scripts', about: 'A script is read before the release, and never run by the check. It runs in a sealed box, and finds there only what [the guide of the box](sealed-box.md) lists.' },
 }
 
 const codes = <Code extends string>(all: Readonly<Record<Code, CodeInfo>>) => all
@@ -463,6 +464,46 @@ export const CODES = codes({
     group: 'mails', severity: 'error',
     says: 'What the page shows as a file is no file that a person gave.',
     why: 'The page would show a file that nobody can open.',
+  },
+  SCRIPT_UNREADABLE: {
+    group: 'scripts', severity: 'error',
+    says: 'A script is not written as its language wants it.',
+    why: 'Every run would fail at this step, before the first line of the script.',
+  },
+  SCRIPT_WITHOUT_RUN: {
+    group: 'scripts', severity: 'error',
+    says: 'A script has no function "run" that takes the input and gives a result.',
+    why: 'The step would have nothing to call, or no result for the steps after it.',
+  },
+  SCRIPT_WRONG_RESULT: {
+    group: 'scripts', severity: 'error',
+    says: 'A result that stands in a script does not fit the output of its step.',
+    why: 'The step would fail each time that the script takes this way.',
+  },
+  SCRIPT_RESULT_LEFT_OUT: {
+    group: 'scripts', severity: 'warning',
+    says: 'A script gives a field that the output of its step does not name.',
+    why: 'The field is left out, and no later step ever sees it.',
+  },
+  SCRIPT_UNKNOWN_FIELD: {
+    group: 'scripts', severity: 'error',
+    says: 'A script takes a field from its input that the step does not give it.',
+    why: 'The field is never there, so the script fails or works with nothing.',
+  },
+  SCRIPT_NOT_IN_BOX: {
+    group: 'scripts', severity: 'error',
+    says: 'A script takes a package or a file that is not in the sealed box.',
+    why: 'Nothing can be installed in a box, so every run would fail at this step.',
+  },
+  SCRIPT_NEEDS_NETWORK: {
+    group: 'scripts', severity: 'warning',
+    says: 'A script takes something that speaks over the network.',
+    why: 'A sealed box has no network. The script fails as soon as it uses it.',
+  },
+  SCRIPT_UNUSED: {
+    group: 'scripts', severity: 'warning',
+    says: 'No step uses a script.',
+    why: 'A second person has to read every script before a release, and this one for nothing.',
   },
 })
 export type CheckCode = keyof typeof CODES

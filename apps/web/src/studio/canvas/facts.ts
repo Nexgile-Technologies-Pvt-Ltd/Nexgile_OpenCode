@@ -2,10 +2,10 @@
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
-import { ApprovalSchema, filePath, LimitSchema, needsApproval, OutsideSchema, QuestionMailSchema, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
+import { ApprovalSchema, filePath, isScriptLanguage, LimitSchema, needsApproval, OutsideSchema, QuestionMailSchema, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, outsideFiles, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
 import { reshapeFact } from '../reshape/words'
-import type { Speaker } from '../changes/values'
+import { scriptLanguage, scriptLimits, type Speaker } from '../changes/values'
 import { formLine, limitLines, resultWords, shapeLines, speakerOf } from '../data-words'
 import { isError, isFields, textOf, type Fields, type Picture, type PictureLane, type PictureStep } from './picture'
 import { factsOf, type FactName } from './size'
@@ -36,13 +36,13 @@ export const titlesOf = (picture: Picture): ReadonlyMap<string, string> => new M
 export const KIND_WORDS: Readonly<Record<StepKind, string>> = {
   agent: 'studio.canvas.kind.agent', read: 'studio.canvas.kind.read', rule: 'studio.canvas.kind.rule', action: 'studio.canvas.kind.action', ask: 'studio.canvas.kind.ask',
   choose: 'studio.canvas.kind.choose', parallel: 'studio.canvas.kind.parallel', each: 'studio.canvas.kind.each', repeat: 'studio.canvas.kind.repeat', wait: 'studio.canvas.kind.wait',
-  data: 'studio.canvas.kind.data', code: 'studio.canvas.kind.code', workflow: 'studio.canvas.kind.workflow', end: 'studio.canvas.kind.end',
+  data: 'studio.canvas.kind.data', script: 'studio.canvas.kind.script', code: 'studio.canvas.kind.code', workflow: 'studio.canvas.kind.workflow', end: 'studio.canvas.kind.end',
 }
 /** What a kind of step does, in a sentence for somebody who sees it for the first time. */
 export const KIND_ABOUT: Readonly<Record<StepKind, string>> = {
   agent: 'studio.canvas.about.agent', read: 'studio.canvas.about.read', rule: 'studio.canvas.about.rule', action: 'studio.canvas.about.action', ask: 'studio.canvas.about.ask',
   choose: 'studio.canvas.about.choose', parallel: 'studio.canvas.about.parallel', each: 'studio.canvas.about.each', repeat: 'studio.canvas.about.repeat', wait: 'studio.canvas.about.wait',
-  data: 'studio.canvas.about.data', code: 'studio.canvas.about.code', workflow: 'studio.canvas.about.workflow', end: 'studio.canvas.about.end',
+  data: 'studio.canvas.about.data', script: 'studio.canvas.about.script', code: 'studio.canvas.about.code', workflow: 'studio.canvas.about.workflow', end: 'studio.canvas.about.end',
 }
 export const kindAbout = (t: TFunction, { known }: PictureStep): string => (known ? t(KIND_ABOUT[known]) : t('studio.canvas.about.unknown'))
 export const kindWord = (t: TFunction, { known, kind }: PictureStep): string => (known ? t(KIND_WORDS[known]) : t('studio.canvas.kind.unknown', { kind }))
@@ -88,6 +88,7 @@ export function whatWords(context: Context, step: PictureStep): string {
       if (!field('event')) return '…'
       return t('studio.canvas.what.waitEvent', { event: given('event'), time: durationWords(t, given('deadline')) })
     case 'data': return reshapeFact(t, value.results)
+    case 'script': return t('studio.canvas.what.script')
     case 'code': return t('studio.canvas.what.code', { name: given('function'), system: given('connection') })
     case 'workflow': return usedTitle(context, 'workflows', given('workflow'))
     case 'end': return value.state === 'failed' ? t('studio.canvas.what.endFailed', { result: given('result') }) : t('studio.canvas.what.end', { result: given('result') })
@@ -174,6 +175,9 @@ function plain({ t, titles }: Context, value: unknown): string {
 const outputWords = (context: Context, isMap: boolean, output: Fields, saying: Speaker): string[] =>
   isMap ? Object.entries(output).map(([name, value]) => `${name}: ${plain(context, value)}`) : shapeLines(output as Json, saying)
 
+/** The file of a script, such as `scripts/days-late.py`, or nothing while the step does not say which. */
+export const scriptFile = ({ language, script }: Fields): string | null => (isScriptLanguage(language) && textOf(script) ? filePath(language, textOf(script)) : null)
+
 /** Everything that a step says, for its side page. What has no words of its own comes last, so nothing is ever left out. */
 export function rowsOf(context: Context, step: PictureStep): Row[] {
   const { t, model, titles } = context
@@ -215,6 +219,12 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
   if (value.give_up) say('give_up', t('studio.canvas.row.giveUp'), durationWords(t, textOf(value.give_up)))
   say('when', t('studio.canvas.row.when'), step.when && whenWords(context, step.when))
   if (Array.isArray(value.after)) say('after', t('studio.canvas.row.after'), value.after.length > 0 ? value.after.map((id) => titles.get(textOf(id)) ?? textOf(id)) : t('studio.canvas.afterNothing'))
+  if (step.known === 'script') {
+    say('language', t('studio.canvas.row.language'), scriptLanguage(value.language as Json, saying))
+    say('script', t('studio.canvas.row.script'), scriptFile(value))
+    if (isFields(value.input)) say('input', t('studio.canvas.row.input'), outputWords(context, false, value.input, saying))
+    say('limits', t('studio.canvas.row.limits'), scriptLimits(value.limits as Json, saying))
+  }
   if (isFields(value.with)) say('with', t('studio.canvas.row.with'), Object.entries(value.with).map(([name, given]) => `${name}: ${plain(context, given)}`))
   if (isFields(value.retry)) {
     const count = Number(value.retry.attempts) || 1

@@ -31,6 +31,7 @@ exports[`words for people every choice has one, except for words that are the sa
   "kind: repeat",
   "kind: rule",
   "kind: schedule",
+  "kind: script",
   "kind: shape",
   "kind: text",
   "kind: tool",

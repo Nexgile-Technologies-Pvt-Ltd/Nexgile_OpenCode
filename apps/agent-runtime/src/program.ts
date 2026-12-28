@@ -358,7 +358,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { part: inbox, approvals, questions, outside } = createInbox({ settings, store, record, engine, content, harm, files, isInTests: options.inTest !== undefined, log, clock })
     const stops = new StoredStops({ store, record, clock })
     const code = new CodeDesk({ store, clock, record, content, stops, boxes: settings.boxes && new RemoteBoxes({ ...settings.boxes, fetch: network.fetch }), isHere: (area) => hasFeature(settings, area, 'sealed_box') })
-    const releases = createReleases({ settings, areaSettings, store, clock, inTest: options.inTest, onChange: () => search.ring(), accounts: (tx, pkg) => readyConnections.needsIn(tx, pkg) }, closing.signal)
+    const releases = createReleases({ settings, areaSettings, store, clock, code, inTest: options.inTest, onChange: () => search.ring(), accounts: (tx, pkg) => readyConnections.needsIn(tx, pkg) }, closing.signal)
     const tape = recording && new Tape({ store, files, log, path: tapeIn(recording.folder), play })
     const vendors = await createModels({ settings, areaSettings, env, network, store, stops, releases, clock, machineClock, log })
     const modelTests = createModelTests({ settings, areaSettings, env, network, store, stops, clock, machineClock, log })
@@ -385,7 +385,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const approvedPages = new StoredPages({ store, clock })
     const pages = new PageDesk({ store, clock, connectors, stops, pages: approvedPages, ownersOf: (area) => areaSettings.of(area, 'pageOwners') })
     const live = createLiveTalks({ settings, areaSettings, store, content, log })
-    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, harm, models, stops, releases, facts, workers, hashKeys: hashKeysOf(settings, secrets), live, files, clock, log, ...(tape ? { around: tape } : {}) })
+    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, harm, models, stops, releases, facts, workers, code, hashKeys: hashKeysOf(settings, secrets), live, files, clock, log, ...(tape ? { around: tape } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const [secretsOf, secretsOfConnection] = [eventSecrets(settings, secrets), connectionEventSecrets(settings, secrets)]
     const { budgets, part: budgetsPart } = await createBudgets({ settings, areaSettings, store, releases, clock, log, onMore: () => line.onWaits() })

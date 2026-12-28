@@ -1,8 +1,8 @@
 /** What a package holds, for the checks that go from one file to another. */
 import { actionOf, appOf, NO_APPS, type AppActionFacts, type AppCatalogue } from '../apps/index.ts'
-import { PACKAGE_PARTS, filePath, isAppCall, partOfPath, toolOf, walkSteps, type Action, type Agent, type AgentPackage, type Connection, type PartName, type Read, type Rule, type Step, type StepPath, type Workflow } from '../schema/index.ts'
+import { filePath, isAppCall, partOfPath, toolOf, walkSteps, type Action, type Agent, type AgentPackage, type Connection, type PartName, type Read, type Rule, type ScriptLanguage, type Step, type StepPath, type Workflow } from '../schema/index.ts'
 
-type Named = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'numbers' | 'skills' | 'documents' | 'facts' | 'policies' | 'tests' | 'judges'
+type Named = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'numbers' | 'skills' | 'documents' | 'facts' | 'policies' | 'tests' | 'judges' | ScriptLanguage
 
 export interface PlacedStep {
   step: Step
@@ -34,8 +34,10 @@ export class Known {
   }
 
   ids(part: Named): string[] {
-    const { before } = PACKAGE_PARTS[part]
-    const broken = [...this.broken].flatMap((file) => (file.startsWith(before) ? [partOfPath(file)?.id ?? []].flat() : []))
+    const broken = [...this.broken].flatMap((file) => {
+      const named = partOfPath(file)
+      return named?.part === part && named.id !== undefined ? [named.id] : []
+    })
     return [...new Set([...Object.keys(this.pkg[part]), ...broken])].sort()
   }
 

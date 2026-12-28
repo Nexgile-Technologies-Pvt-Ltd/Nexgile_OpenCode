@@ -199,6 +199,32 @@ describe('activate', () => {
     expect(await lacking()).toEqual([])
   })
 
+  test('with scripts it is refused where no code may run, and what is here already is not made active there (SBX-2)', async () => {
+    let why: string | null = 'No administrator of this area has allowed that code runs here.'
+    const asked: string[] = []
+    const parts = releasesWith([key.trust], { features: () => ['sealed_box'], whyNoCode: async (areaId) => (asked.push(areaId), why) })
+    const release = (version: string) => testRelease(key, { version, add: { 'scripts/count.js': 'export const run = (input) => 1\n' } })
+    const refused = { kind: 'refused', reason: 'code_not_allowed', message: 'This release has scripts, which run in a sealed box. No administrator of this area has allowed that code runs here.' } as const
+    const first = await release('2.0.0')
+    expect(await install(first, 'upload', parts)).toEqual(refused)
+    expect((await events()).at(-1)).toMatchObject({ type: 'release.refused', details: { reason: 'code_not_allowed', package: 'refund', version: '2.0.0' } })
+    // a release without scripts asks nobody
+    expect((await install(await testRelease(key), 'upload', parts)).kind).toBe('installed')
+    expect(asked).toEqual([area])
+
+    why = null
+    await connect()
+    const [one, two] = [await installed(first, parts), await installed(await release('2.1.0'), parts)]
+    const activate = (releaseId: string) => parts.activate({ areaId: area, releaseId, ...by })
+    expect((await activate(one.release.id)).kind).toBe('active')
+    why = refused.message.split('box. ')[1]!
+    expect(await activate(two.release.id)).toEqual(refused)
+    // the active one stays, and the same file may come again
+    expect((await activate(one.release.id)).kind).toBe('active')
+    expect(await install(first, 'upload', parts)).toMatchObject({ kind: 'installed', isNew: false })
+    expect((await installed(first, releasesWith([key.trust], { features: () => [] }))).missing.features).toEqual(['sealed_box'])
+  })
+
   test('names a part of the Runtime that it uses and that is switched off, and is not activated until it is on (#1994)', async () => {
     const heard: string[] = []
     const withParts = (features: string[]) => releasesWith([key.trust], { features: () => features, onChange: (areaId) => heard.push(areaId) })

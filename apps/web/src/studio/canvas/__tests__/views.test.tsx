@@ -41,6 +41,7 @@ function look(files: PackageFiles, id: string, more: Finding[] = []) {
 const refund = look(fixture('refund'), 'refund')
 const everything = look(fixture('everything'), 'everything')
 const orders = look(fixture('orders'), 'price-order')
+const deliveries = look(fixture('deliveries'), 'late-delivery')
 
 // React says for each drawing on a server that a layout effect does nothing there, which is what these tests want
 const { error } = console
@@ -76,7 +77,7 @@ describe('notes in the list of steps (FLW-8)', () => {
 
 describe('the picture and the list', () => {
   test('have the same steps in the same order, with the same facts', () => {
-    for (const shown of [refund, everything, orders]) {
+    for (const shown of [refund, everything, orders, deliveries]) {
       const [picture, list] = [drawPicture(shown), drawList(shown)]
       const ids = shown.picture.steps.map(({ id }) => id)
       expect(all(picture, /data-step="([^"]*)"/g)).toEqual(ids)
@@ -148,7 +149,7 @@ describe('the words about a step', () => {
     }
   })
   test('every field of every step is on the side page, and no key of a text', () => {
-    for (const { picture, context } of [refund, everything, orders]) {
+    for (const { picture, context } of [refund, everything, orders, deliveries]) {
       for (const step of picture.steps) {
         const rows = rowsOf(context, step)
         const labels = rows.map(({ label }) => label)
@@ -159,6 +160,18 @@ describe('the words about a step', () => {
     const labels = (id: string) => rowsOf(everything.context, everything.step(id)).map(({ label }) => label)
     expect(labels('close')).toEqual(['What happens', 'The action', 'Can it be taken back?', 'Limit', 'Approval', 'Taken back by', 'When it is done', 'Begins after', 'What it gets', 'Attempts', 'Longest time of one attempt', 'If it fails'])
     expect(labels('ask')).toEqual(['What happens', 'The question', 'What the person fills in', 'Without any answer it fails after', 'When it is done', 'Begins after', 'If it fails'])
+  })
+  test('a step with code: that it is sealed on its card, and its file, its shapes and its limits on its side page', () => {
+    const late = deliveries.step('days-late')
+    expect(factsInWords(deliveries.context, late).map(({ text }) => text)).toEqual(['Sealed: no network'])
+    const rows = Object.fromEntries(rowsOf(deliveries.context, late).map(({ label, text }) => [label, text]))
+    expect(rows).toMatchObject({
+      Language: 'Python', 'Its file': 'scripts/days-late.py', 'Its limits': '2 seconds and 128 MB', 'If it fails': 'The run stops.',
+      'The shape of what it gets': ['due: a day.', 'came: a day.', 'value: a number or an amount in EUR.'], 'What it gives': ['days: a whole number. At least 0.', 'claim: a number or an amount in EUR.'],
+    })
+    // the usual limits are said too, although nothing in the file says them
+    const usual = { ...late, value: { ...late.value, limits: undefined } }
+    expect(rowsOf(deliveries.context, usual).find(({ label }) => label === 'Its limits')!.text).toBe('10 seconds and 256 MB')
   })
   test('a step that reshapes data: in short on its card, and each result on its side page', () => {
     const [what] = factsInWords(orders.context, orders.step('together'))

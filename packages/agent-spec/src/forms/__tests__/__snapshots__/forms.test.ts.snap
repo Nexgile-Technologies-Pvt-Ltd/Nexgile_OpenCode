@@ -436,6 +436,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "repeat",
     "wait",
     "data",
+    "script",
     "code",
     "workflow",
     "end",
@@ -446,6 +447,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "date",
     "text",
     "file",
+  ],
+  "workflows step.input.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
   ],
   "workflows step.on_failure": [
     "stop",

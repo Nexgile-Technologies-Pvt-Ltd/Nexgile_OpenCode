@@ -1,12 +1,12 @@
 /** Names that one file uses and another one has to have, and calls that fit the kind of their connection. */
 import { closest } from '../expr/problem.ts'
-import { PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, type PackageTest, type PartName, type ProblemPath, type ReadCall, type Step, testedBy, workflowsOf } from '../schema/index.ts'
+import { PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, type PackageTest, type PartName, type ProblemPath, type ReadCall, type ScriptLanguage, type Step, testedBy, workflowsOf } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
-type FilePart = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'skills'
+type FilePart = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'skills' | ScriptLanguage
 
-const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill' }
+const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill', python: 'Python script', javascript: 'JavaScript script' }
 const OF_TOOL = { read: 'reads', action: 'actions', rule: 'rules', object: 'objects' } as const
 
 const a = (word: string) => `${/^[aeio]/.test(word) ? 'an' : 'a'} ${word}`
@@ -111,6 +111,7 @@ export function checkNames(known: Known, add: Add): void {
     for (const { step, path } of known.stepsOf(workflow)) {
       const used = usedBy(step)
       if (used) file(from, [...path, step.kind], used.part, used.id)
+      if (step.kind === 'script') file(from, [...path, 'script'], step.language, step.script)
       if (step.kind !== 'code') continue
       const kind = inside(from, [...path, 'connection'], 'connections', step.connection)
       if (kind !== null && kind !== 'worker') {

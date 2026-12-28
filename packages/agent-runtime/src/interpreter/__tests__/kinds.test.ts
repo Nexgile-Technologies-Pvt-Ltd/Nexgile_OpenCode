@@ -1,5 +1,6 @@
 /** Each kind of step: done, failed, skipped, done again after a stop at every place, and canceled in the middle. */
 import { describe, expect, test } from 'bun:test'
+import { MadeUpBoxes } from '../../box/testing/index.ts'
 import { type ActionGateway, type RunEvent, workerSignal } from '../../contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import type { StopPlace } from '../../testing/index.ts'
@@ -146,6 +147,13 @@ const KINDS: Record<string, Kind> = {
     day: 'format_date(\${input.day}, "dd.MM.yyyy")'`,
     output: { longest: 3, count: 3, lines: [{ invoice: 'R-3', place: 1 }, { invoice: 'R-1', place: 2 }, { invoice: 'R-3', place: 3 }], day: '20.01.2027' },
     fails: { steps: '- { id: it, title: It, kind: data, results: { mail: "parse_json(${input.invoiceId})" } }', code: 'expression' },
+  },
+  script: {
+    steps: '- { id: it, title: It, kind: script, language: python, script: twice, input: { type: object, properties: { of: { type: integer } } }, with: { of: 2 }, output: { type: object, properties: { is: { type: integer } }, required: [is] } }',
+    more: [['scripts/twice.py', 'def run(input):\n    return {"is": input["of"] * 2}\n']],
+    options: () => ({ boxes: new MadeUpBoxes(({ of }) => ({ result: { is: Number(of) * 2 } })) }),
+    output: { is: 4 },
+    fails: { options: () => ({ boxes: new MadeUpBoxes(() => ({ result: { is: 'four' } })) }), code: 'script_result' },
   },
   code: {
     steps: '- { id: it, title: It, kind: code, connection: own, function: double, version: "1", with: { of: 2 }, output: { type: object, properties: { is: { type: integer } }, required: [is] } }',

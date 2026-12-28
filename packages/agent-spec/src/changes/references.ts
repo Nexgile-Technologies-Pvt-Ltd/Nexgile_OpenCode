@@ -50,6 +50,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
       if (step.kind === 'rule') add('rules', step.rule, [...path, 'rule'], here)
       if (step.kind === 'action') add('actions', step.action, [...path, 'action'], here)
       if (step.kind === 'workflow') add('workflows', step.workflow, [...path, 'workflow'], here)
+      if (step.kind === 'script') add(step.language, step.script, [...path, 'script'], here)
       if (step.kind === 'code') add('connections', step.connection, [...path, 'connection'], here)
     })
   },

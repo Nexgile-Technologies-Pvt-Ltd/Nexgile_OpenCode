@@ -1,7 +1,7 @@
 /** What each kind of step does. `workflow-run.ts` has done its `when` before, and does its `on_failure` after. */
 import {
   type ActionStep, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type DataSchema, type DataStep, type EachStep, type EndStep, fitData, formDetails, formShape, type ObjectData, type ParallelStep, type ReadStep,
-  type RepeatStep, type Retry, type RuleStep, type Step, VALUE_LIMIT, type WaitStep, type WorkflowStep,
+  type RepeatStep, type Retry, type RuleStep, type ScriptStep, type Step, USUAL_SCRIPT_LIMITS, VALUE_LIMIT, type WaitStep, type WorkflowStep,
 } from '@nexgile/agent-spec/schema'
 import { behindResult, calculateResults, resultPlaces, type ResultPath } from '@nexgile/agent-spec/data-step'
 import { hashKeysIn, opensText, sizeOf } from '@nexgile/agent-spec/expr'
@@ -9,6 +9,7 @@ import { evaluateRule } from '@nexgile/agent-spec/tables'
 import { type AgentStepResult, type AnswerReader, type ChatAnswer, memoryProblem, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
 import { harmDesk } from '../content-checks/harm/desk.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
+import { answerOf, inputFile, programOf, runCode, takenFrom } from '../code/index.ts'
 import { notPutBack } from '../content-checks/signs.ts'
 import { type ActionRequest, approvalSignal, busyPauseMs, type HarmFinding, type Json, type JsonObject, LONGEST_BUSY_MS, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, TOO_MANY_CALLS, workerSignal } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
@@ -52,7 +53,7 @@ const TURN_MS = 20
 const NAMED_ITEMS = 20
 
 const KINDS: { [Kind in Step['kind']]: (run: WorkflowRun, work: Work<Extract<Step, { kind: Kind }>>) => Promise<Done> } = {
-  agent, read: callSystem, action: callSystem, rule, ask, choose, parallel, each, repeat, wait, data, code, workflow, end,
+  agent, read: callSystem, action: callSystem, rule, ask, choose, parallel, each, repeat, wait, data, script, code, workflow, end,
 }
 export const doStep = (run: WorkflowRun, work: Work): Promise<Done> => KINDS[work.step.kind](run, work as never)
 
@@ -208,6 +209,57 @@ async function code(run: WorkflowRun, work: Work<CodeStep>): Promise<Done> {
     afterStop = 'stopId' in begun.value
     if ('stopId' in begun.value) await untilContinued(ctx, begun.value.stopId, name.key, frame.deadline)
     else if ((await ctx.waitFor(workerSignal(begun.value.waits), untilOf(frame.deadline))).kind === 'deadline') return OVERDUE
+  }
+}
+
+const MB = 1024 * 1024
+
+/**
+ * A script of the package in a sealed box (SBX-2). It changes nothing outside, so doing it twice gives the same. It works with the true values
+ * of what the area hides, and hands on their signs. A mistake of the script comes again each time, so only a box that could not be had is
+ * tried again.
+ */
+async function script(run: WorkflowRun, work: Work<ScriptStep>): Promise<Done> {
+  const { step, name, frame } = work
+  const { ctx, scope, start, services: { code: desk, content } } = run
+  const { language, output } = step
+  const text = run.checked.pkg[language][step.script]!
+  const input = run.input(work, step.input)
+  const begun = await run.first(work, input, async () => {
+    if (!desk) throw new StepProblem('code_not_here', 'There is no sealed box on this server, and code never runs without one.')
+    await mustFit(run, input, step.input, `the script "${step.script}"`)
+    return { retries: ctx.retries }
+  })
+  if (begun === null) return OVERDUE
+  const { value, rests } = input as Extract<typeof input, { value: unknown }>
+  const { seconds, memory_mb } = { ...USUAL_SCRIPT_LIMITS, ...step.limits }
+  const { attempts = 1, waitMs = 0 } = triesOf(step.retry, 0)
+  let { retries } = begun.value
+  for (let attempt = 1, failures = 0; ; attempt++) {
+    const key = `${name.key}/box${attempt === 1 ? '' : `-${attempt}`}`
+    const answer = await runCode(desk!, {
+      ctx, scope, actor: { kind: 'workflow', id: start.workflow }, workflowId: start.workflow, agentId: null, step: name.key, key, writtenBy: 'people', language, program: programOf(language, text), files: [inputFile(value)],
+      known: async () => {
+        const known = await knownValues(content, scope, value)
+        return { files: [inputFile(known.value)], taken: files => takenFrom(files, output), hide: made => known.hide(made) }
+      },
+      // the one file is its result
+      limits: { seconds, memory: memory_mb * MB, files: 1 }, until: frame.deadline,
+    })
+    if (answer.kind === 'refused' && answer.code === 'overdue') return OVERDUE
+    const seen = retries
+    const kept = await run.durable(`${key}@end`, async () => {
+      const outcome = answerOf(answer, { script: step.script, language, text })
+      if (outcome.ok) return run.writeDone(work, outcome.result, rests)
+      const isWorthIt = outcome.again && failures + 1 < attempts
+      // a person let this step go again: the script begins anew, because its last answer would only fail again
+      if (isWorthIt || ctx.retries > seen) return { again: true, retries: ctx.retries, by: isWorthIt ? 'package' : 'person' }
+      throw new StepProblem(outcome.problem.code, outcome.problem.message)
+    })
+    if ('output' in kept) return { kind: 'done', ...kept }
+    retries = kept.retries
+    if (kept.by === 'person') failures = 0
+    else await ctx.sleepUntil(later(ctx.now(), waitMs * 2 ** failures++))
   }
 }
 

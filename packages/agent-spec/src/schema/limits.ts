@@ -84,6 +84,13 @@ export const PACKAGE_LIMITS = {
   openTo: 20,
   /** Branches of one `choose` or `parallel` step. */
   branches: 60,
+  /** Files in `scripts/` of one language, and the characters of one: a script is short, and what is longer is a worker. */
+  scripts: 200,
+  scriptText: 80_000,
+  /** The most that a script may ask for. The server of the boxes can allow less. */
+  scriptSeconds: 600,
+  scriptMemoryMb: 4_096,
+  scriptLeastMemoryMb: 64,
   /** Rounds of one `repeat` step. */
   rounds: 50,
   /** Named results of one `data` step, and the fields that one of them writes into each item. */

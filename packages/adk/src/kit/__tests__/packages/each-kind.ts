@@ -1,9 +1,9 @@
 /**
  * What every kind of step and every kind of trigger can say, said at each kind. The package next to it (everything.ts) has each field
  * once. The schema of the format repeats a field at each kind that takes it, so this one writes them there too: steps of its own after a
- * failure at twelve kinds of step, the kind of error to try again after at each kind that tries again, and the limit per hour at each trigger.
+ * failure at thirteen kinds of step, the kind of error to try again after at each kind that tries again, and the limit per hour at each trigger.
  */
-import { action, agent, agentPackage, list, money, object, policy, read, role, rule, text, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, list, money, object, policy, read, role, rule, script, text, workflow } from '@nexgile/adk'
 
 const DESK = role('desk-lead')
 const APPROVED = { state: 'approved', owner: DESK, valid: { from: '2027-01-01', until: null } } as const
@@ -62,6 +62,8 @@ export const tell = workflow('tell', { timeZone: 'UTC', case: { key: ({ input })
   w.end('told')
 })
 
+export const addOne = script('add-one', { language: 'javascript', text: 'export const run = ({ a }) => a + 1\n', input: { a: 'integer' }, output: 'integer' })
+
 export const eachKind = workflow(
   'each-kind',
   {
@@ -99,6 +101,7 @@ export const eachKind = workflow(
     })
     w.wait('rest', { for: '1h', onFailure: { steps: (f) => f.end('rest-failed'), then: 'continue' } })
     w.data('count', () => ({ notes: look.output.notes.length() }), { onFailure: { steps: (f) => f.end('count-failed'), then: 'continue' } })
+    w.script('add', addOne, { a: 1 }, { retry: TRY, onFailure: { steps: (f) => f.end('add-failed'), then: 'continue' } })
     w.code('compute', { connection: 'own', function: 'sum', version: '1', with: { a: 1 }, output: 'integer', retry: { ...TRY, errors: 'any_error' }, onFailure: { steps: (f) => f.end('compute-failed'), then: 'continue' } })
     w.workflow('more', tell, with_, { onFailure: { steps: (f) => f.end('more-failed'), then: 'continue' } })
     w.end('done')

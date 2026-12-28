@@ -17,6 +17,9 @@ export const LOOK_EVERY_MS = 5_000
 /** A file that cannot be unpacked may still be on its way, over a line that hangs. Only when nothing was added for so long is it damaged. */
 export const COPYING_MS = 120_000
 
+/** An administrator allows code in an area, and the file is still there. */
+export const ALLOWED_MEANWHILE_MS = 60_000
+
 export interface FolderLog {
   info(event: string, fields: Record<string, string | number | boolean>): void
   warn(event: string, fields: Record<string, string | number | boolean>): void
@@ -28,6 +31,8 @@ interface Seen {
   /** Since when it is like this, by our clock: the time of a file can be that of the machine where it was made. */
   since: number
   isDone: boolean
+  /** It was refused for something that a person can change meanwhile. */
+  againAt?: number
 }
 
 export class ReleaseFolder {
@@ -67,13 +72,16 @@ export class ReleaseFolder {
     if (file === null) return
     const before = this.seen.get(name)
     if (!before || !isSame(before, file)) return void this.seen.set(name, { ...file, since: now, isDone: false })
-    if (before.isDone) return
+    if (before.isDone || now < (before.againAt ?? 0)) return
     // One byte more than a release can have is enough to know that it is none
     const archive = await Bun.file(path).slice(0, LARGEST_RELEASE + 1).bytes()
     if (now - before.since < COPYING_MS && !unpackPackage(archive).ok) return
 
     const result = await releases.install({ areaId, archive, actor: { kind: 'system' }, from: name })
-    before.isDone = true
+    const isFirst = before.againAt === undefined
+    if (result.kind === 'refused' && result.reason === 'code_not_allowed') before.againAt = now + ALLOWED_MEANWHILE_MS
+    else before.isDone = true
+    if (result.kind === 'refused' && !isFirst && !before.isDone) return
     if (result.kind === 'refused') log.warn('release_refused', { area: areaId, file: name, reason: result.reason })
     else if (result.isNew) log.info('release_installed', { area: areaId, file: name, release: result.release.id, package: result.release.package, version: result.release.version })
   }

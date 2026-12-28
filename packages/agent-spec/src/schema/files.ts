@@ -107,6 +107,14 @@ export const PolicySchema = fileText(PACKAGE_LIMITS.policyText)
   .refine((value) => !value.startsWith('\uFEFF'), { error: 'This text begins with the invisible mark U+FEFF. Take it out.' })
   .meta({ id: 'Policy', title: 'Policy' })
 
+/** `scripts/<id>.py` and `scripts/<id>.js`: a short program that a step of the kind `script` runs in a sealed box (../scripts reads it). */
+const script = (language: string) =>
+  fileText(PACKAGE_LIMITS.scriptText)
+    .refine((value) => !value.startsWith('\uFEFF'), { error: 'This text begins with the invisible mark U+FEFF. Take it out.' })
+    .meta({ id: `Script${language}`, title: `Script in ${language}` })
+export const PythonScriptSchema = script('Python')
+export const JavaScriptScriptSchema = script('JavaScript')
+
 /** `skills/<name>/SKILL.md`: the head between two lines of `---`, and the text below it. */
 export const SkillSchema = z
   .strictObject({

@@ -10,8 +10,8 @@ import type { AreaModels, TestsReason } from './tests-of.ts'
 /** The bytes of the largest release: a package of 20 MB and a test report of 10 MB, not smaller by the packing, with their names. */
 export const LARGEST_RELEASE = 34 * 1024 * 1024
 
-/** Why a file is not installed: a reason of `verifyRelease`, or `version_taken`. The words are stored, so they never change. */
-export type InstallRefusal = ReleaseRefusal | 'version_taken'
+/** Why a file is not installed: a reason of `verifyRelease`, or one of the area. The words are stored, so they never change. */
+export type InstallRefusal = ReleaseRefusal | 'version_taken' | 'code_not_allowed'
 
 /** What is wrong in a file of a release that somebody signed all the same. `fix` says how it is repaired, when the check of packages found it. */
 export interface ReleaseProblem {
@@ -92,6 +92,8 @@ export type ChangeRefusal =
   | 'missing_labels'
   | 'missing_features'
   | 'missing_bases'
+  /** It has scripts, and no code runs in this area. */
+  | 'code_not_allowed'
   /** Its tests did not pass, or they are no proof in this area. `reasons` says why. */
   | 'tests_not_passed'
   /** Somebody else was faster. `active` says which release is active now. */
@@ -134,6 +136,8 @@ export interface ReleasesOptions {
   dollarsFor?(currency: string): string | null
   /** The parts that are switched on in the area. Without it, nobody looks for those that a package needs, and no area has emails in own words (`flows`). */
   features?(areaId: string): readonly string[]
+  /** Why no code runs in this area, or null. Without it, nobody asks: the tests of a package have an area of their own, and a script without a box fails there by itself. */
+  whyNoCode?(areaId: string): Promise<string | null>
   /** What of the accounts at business systems is missing for this package. Without it, nobody looks. */
   accounts?(tx: AreaTx, pkg: AgentPackage): Promise<AccountNeed[]>
   /** Hears that a release was installed, activated, retired or deleted here. */

@@ -75,7 +75,7 @@ test('each small change to a step changes the picture or its side page', () => {
     const is = after.model.workflows[id]!
     tried++
     // ids are names for the file. There, a second attempt never comes, so the wait before it is none
-    if (said(was) === said(is)) unseen.push(...meaningOf(before, after, ['step.renamed', 'branch.renamed', 'form_field.renamed']).map((key) => `${key}: ${what}`).filter((one) => !/steps\.12\.retry\.wait /.test(one)))
+    if (said(was) === said(is)) unseen.push(...meaningOf(before, after, ['step.renamed', 'branch.renamed', 'form_field.renamed']).map((key) => `${key}: ${what}`).filter((one) => !/steps\.1[23]\.retry\.wait /.test(one)))
   }
   expect(unseen).toEqual([])
   expect(tried).toBeGreaterThan(1_000)

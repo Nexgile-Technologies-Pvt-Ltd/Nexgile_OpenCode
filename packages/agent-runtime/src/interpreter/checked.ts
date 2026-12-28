@@ -231,6 +231,7 @@ export class CheckedWorkflow {
     }
     else if (step.kind === 'workflow') missing('workflow', this.pkg.workflows, step.workflow)
     else if (step.kind === 'rule') this.rule(step.rule)
+    else if (step.kind === 'script') missing('script', this.pkg[step.language], step.script)
     else if (step.kind === 'data') {
       const { circle } = orderOfResults(step)
       if (circle) throw new CannotRun(`${place}: the results ${circle.map(name => `"${name}"`).join(' → ')} need each other.`)

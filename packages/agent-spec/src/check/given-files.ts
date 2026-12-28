@@ -35,7 +35,7 @@ export function checkGivenFiles(known: Known, { file, ...place }: Place & { file
     }
   }
   // code that only hands the number on says so in its output
-  if (step?.kind !== 'code' || holdsFile(typeOfData(step.output))) return
+  if ((step?.kind !== 'code' && step?.kind !== 'script') || holdsFile(typeOfData(step.output))) return
   const [first] = lostIn(checked.checked, undefined, [], place.path)
   if (!first) return
   add({

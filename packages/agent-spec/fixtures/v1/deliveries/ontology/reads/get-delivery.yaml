@@ -1,0 +1,23 @@
+id: get-delivery
+title: Read a delivery
+object: delivery
+connection: shop
+call: { method: GET, path: "/deliveries/{deliveryId}" }
+input:
+  type: object
+  properties:
+    deliveryId: { type: string, minLength: 1, maxLength: 40 }
+  required: [deliveryId]
+output:
+  type: object
+  properties:
+    deliveryId: { type: string }
+    supplier: { type: string }
+    due: { type: string, format: date }
+    came: { type: string, format: date }
+    value: { type: string, format: decimal, currency: EUR }
+  required: [deliveryId, supplier, due, came, value]
+state: approved
+source: { kind: service, ref: shop, place: "GET /deliveries/{deliveryId}" }
+owner: role:purchasing-lead
+valid: { from: 2026-12-01, until: null }

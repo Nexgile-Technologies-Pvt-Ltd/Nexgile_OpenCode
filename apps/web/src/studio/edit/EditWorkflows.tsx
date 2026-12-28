@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { Boxes, Plus, Workflow, X } from 'lucide-react'
 import { clipOf, readClip, tryMoves, type Command, type EditProblem } from '@nexgile/agent-spec/edit'
 import { lookAt } from '@nexgile/agent-spec/files'
-import { filePath, STEP_KINDS, type Json, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
+import { filePath, STEP_KINDS, type Json, type PartName, type ScriptLanguage, type StepKind } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAP_KINDS } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -44,7 +44,7 @@ import type { TriesOf } from '../reshape/use-values'
 import { queryOf } from '../try/place'
 import { EditNotes, EditTools } from './EditNotes'
 import { MoveToDialog } from './MoveToDialog'
-import { newStep, newThing, today } from './new-things'
+import { idOf, newScript, newStep, newThing, today } from './new-things'
 import { NewStepPanel } from './NewStepPanel'
 import { NewThingDialog } from './NewThingDialog'
 import { PANEL_BUTTON } from './panel'
@@ -63,7 +63,8 @@ const NewConnection = lazy(() => import('../ready/NewConnection').then(({ NewCon
 
 const isWriting = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
 
-const WITHOUT_DATA = STEP_KINDS.filter((kind) => kind !== 'data')
+/** The kinds of steps behind a switch of their own. A project that has one shows it in any case. */
+const kindsOffered = (hasData: boolean, hasScripts: boolean) => STEP_KINDS.filter((kind) => (kind !== 'data' || hasData) && (kind !== 'script' || hasScripts))
 
 type Panel = { kind: 'parts' } | { kind: 'step'; at: string }
 interface Question {
@@ -193,8 +194,9 @@ export default function EditWorkflows({ project, version, files: saved, findings
     const found = after.steps.find(({ key }) => key === at?.join('.'))
     return found ? nameOfStep(after, found) : null
   }
-  const addStep = (kind: StepKind, title: string, place: StepPlace) => {
-    const done = run({ do: 'addStep', workflow, where: place.where, step: newStep(kind, title) }, t('studio.edit.did.added', { title }))
+  const addStep = (kind: StepKind, title: string, place: StepPlace, language?: ScriptLanguage) => {
+    const script = language && newScript(language, title, files, today())
+    const done = run([...(script ? [script.file] : []), { do: 'addStep', workflow, where: place.where, step: script?.step ?? newStep(kind, title) }], t('studio.edit.did.added', { title }))
     if (!done) return
     wanted.current = { heading: true }
     openStep(nameAt(done.step))
@@ -367,7 +369,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   }
   const onNew = (part: PartName, use: (id: string) => void) => setMaking({ part, use, problem: null })
   const aside = panel?.kind === 'step'
-    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} kinds={offersData ? STEP_KINDS : WITHOUT_DATA} onAdd={addStep} onClose={closePanel} />
+    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} kinds={kindsOffered(offersData, editing.hasScripts)} onAdd={addStep} onClose={closePanel} />
     : panel?.kind === 'parts'
       ? <PartsPanel ref={heading} editing={editing} onOpen={(next) => openThing(next)} onNew={(part) => setMaking({ part, problem: null })} onReady={editing.hasConnections ? () => setTaking({ wanted: 'all', problem: null }) : undefined} onClose={closePanel} />
       : thing && (

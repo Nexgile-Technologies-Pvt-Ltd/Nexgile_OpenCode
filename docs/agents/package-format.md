@@ -98,6 +98,8 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `ontology/actions/<id>.yaml` | [One action](#actions): a change in a business system |
 | `ontology/numbers/<id>.yaml` | [One number with one meaning](#numbers), such as turnover: how it is worked out |
 | `policies/<id>.cedar` | [Who may do what](policies.md), in the language [Cedar](https://www.cedarpolicy.com/). Without a policy that allows it, a read or an action is refused |
+| `scripts/<id>.py` | [One script in Python](#scripts): a short program for a step, in a sealed box |
+| `scripts/<id>.js` | [One script in JavaScript](#scripts) |
 | `connections.yaml` | [The business systems](#connections-and-models) by name. Never an address or a secret |
 | `models.yaml` | [The models](#connections-and-models) by role |
 | `skills/<name>/SKILL.md` | [Know-how](#skills) that an agent reads when it needs it |
@@ -570,7 +572,7 @@ Every step has `kind` and these fields:
 | `after` |  | list: text | The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none. |
 | `when` |  | text | False: the step is skipped. |
 
-For `agent`, `read`, `rule`, `action`, `code`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `script`, `code`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -582,22 +584,27 @@ For `agent`, `read`, `code`:
 | --- | --- | --- | --- |
 | `retry` |  | fields | Trying again after a failure. Without it, there is one attempt. |
 
-For `agent`, `read`, `action`, `code`:
+For `agent`, `read`, `action`, `script`, `code`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `retry.attempts` | yes | whole number | All attempts, with the first one. |
 | `retry.wait` | yes | text | The time before the second attempt. It doubles for each one after it. |
+
+For `agent`, `read`, `action`, `code`:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `code`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `code`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `code`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `code`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -729,6 +736,19 @@ For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `rep
 | `results.<name>.each` | yes | text | The list. Inside, "${item}" is one of its items and "${index}" its place, from 0. |
 | `results.<name>.fields` | yes | by name: text | What each item gets: a new field, or one that is written in another way. |
 | `results.<name>.only` |  | `true` | True: an item has these fields and no others. |
+
+**`kind: script`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `language` | yes | `python`, `javascript` | The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 22. |
+| `script` | yes | text | A file in scripts/: "days-late" is scripts/days-late.py, or scripts/days-late.js for JavaScript. It has a function "run" that gets the input and gives the result. |
+| `input` |  | [shape](#shapes-of-data) of the type `object` | The shape of what the script gets. Without it, it gets nothing. |
+| `output` | yes | [shape](#shapes-of-data) | The shape of what the script gives. Fields that are not named here are left out. |
+| `limits` |  | fields | What the script may have at most. A script that needs more is ended, and the step fails with the name of the limit. |
+| `limits.seconds` |  | whole number | The longest time. 10 when nothing is written. |
+| `limits.memory_mb` |  | whole number | The most memory, in MB. 256 when nothing is written. |
+| `retry` |  | fields | Trying again when no box could be had. A mistake of the script itself comes again each time, so it is not tried again. |
 
 **`kind: code`**
 
@@ -1610,6 +1630,60 @@ permit (
 `forbid` in place of `permit` takes something away, whatever other policies allow. The input of the call is
 `context.input`: `when { context.input.country == "DE" }`. An amount is compared with
 `context.input.amount.lessThan(decimal("50.00"))`.
+
+## Scripts
+
+`scripts/<id>.py` and `scripts/<id>.js` are short programs for the steps of the kind `script`. Each has a function `run` that gets the input
+of its step and gives the result. It runs in a [sealed box](sealed-box.md): without a network, without a secret, and it changes nothing
+outside. [The guide of the scripts](scripts.md) says what it can use and what the check looks for.
+
+<!-- example: deliveries/scripts/days-late.py -->
+
+```
+from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
+
+
+def run(input):
+    due = date.fromisoformat(input["due"])
+    came = date.fromisoformat(input["came"])
+    days = max((came - due).days, 0)
+    # Half a percent of the value for each day, as the contract says it.
+    claim = Decimal(input["value"]) * days * Decimal("0.005")
+    return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
+```
+
+<!-- end -->
+
+The step that uses it names the language, the file, and the shapes of the input and of the result:
+
+```yaml
+# steps
+- id: days-late
+  title: Work out the days late
+  kind: script
+  language: python
+  script: days-late
+  input:
+    type: object
+    properties:
+      due: { type: string, format: date }
+      came: { type: string, format: date }
+      value: { type: string, format: decimal, currency: EUR }
+    required: [due, came, value]
+  with:
+    due: ${steps.delivery.output.due}
+    came: ${steps.delivery.output.came}
+    value: ${steps.delivery.output.value}
+  output:
+    type: object
+    properties:
+      days: { type: integer, minimum: 0 }
+      claim: { type: string, format: decimal, currency: EUR }
+    required: [days, claim]
+  limits: { seconds: 2, memory_mb: 128 }
+  on_failure: stop
+```
 
 ## Skills
 

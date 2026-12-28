@@ -4,7 +4,7 @@
  * without any word keeps its name.
  */
 import type { TFunction } from 'i18next'
-import type { PartName, StepPath } from '@nexgile/agent-spec/schema'
+import { isScriptLanguage, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import { READY } from '@nexgile/agent-spec/judges'
 import { i18n } from '@nexgile/shared/i18n'
 import { formatLanguageName } from '../../format'
@@ -51,7 +51,7 @@ export function choiceWord(t: TFunction, part: PartName, path: StepPath, value: 
   if (typeof value !== 'string' && typeof value !== 'number') return String(value)
   // an entry of a list of words: the list has the name
   if (typeof path.at(-1) === 'number') return wordOf(t, `studio.form.choice.${parent}_${value}`) ?? String(value)
-  if (name === 'language') return formatLanguageName(String(value))
+  if (name === 'language' && !isScriptLanguage(value)) return formatLanguageName(String(value))
   if (name === 'ready') return READY.find(({ id }) => id === value)?.title ?? String(value)
   return (group && wordOf(t, `studio.changes.word.${group}.${value}`))
     ?? wordOf(t, `studio.form.choice.${parent}_${name}_${value}`) ?? wordOf(t, `studio.form.choice.${name}_${value}`) ?? String(value)

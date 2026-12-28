@@ -1,0 +1,7 @@
+# A process with two short programs. They run in a sealed box: without a network, without a secret, and gone when they are done.
+format: nexgile.agents/v1
+name: deliveries
+version: "1.0.0"
+title: Look at a late delivery
+description: Works out how many days a delivery came too late and how reliable its supplier was before. A claim is worth it from three days on.
+owner: role:purchasing-lead

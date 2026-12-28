@@ -12,12 +12,12 @@ export interface OneChange {
 }
 
 export const versionOf = (model: Partial<AgentPackage>): Version => ({
-  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {}, ...model },
+  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, python: {}, javascript: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {}, ...model },
   files: new Map(),
   broken: new Set(),
 })
-/** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, people outside who answer, a step that reshapes data, tables that agents may ask, one whose models have to be in a region, a system of the catalogue, and systems that speak XML. */
-export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/helpdesk', 'v1/judges', 'v1/offer', 'v1/orders', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+/** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, people outside who answer, a step that reshapes data, steps with code, tables that agents may ask, one whose models have to be in a region, a system of the catalogue, and systems that speak XML. */
+export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/offer', 'v1/orders', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
 
 /** Other values that fit where the first one stands. */
 const LIKE: [RegExp, string[]][] = [
@@ -41,7 +41,7 @@ const GROUPS = [
   ['person', 'itself'], ['once', 'never'], ['one', 'first'], ['signature', 'access_key'], ['before_effect', 'any_error'], ['up', 'down'], ['from', 'to', 'both', 'none'], ['done', 'failed', 'waiting'], ['yes', 'no', 'none'],
   ['create', 'update'], ['equals', 'more', 'one_of'], ['in_query', 'row_rules'], ['decimal', 'date', 'email'], ['GET', 'POST', 'PUT', 'DELETE'], ['slow', 'late', 'twice'], ['document', 'code', 'person'], ['key', 'match', 'model'],
   ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents'], ['none', 'connection'],
-  ['every_test', 'named'], ['yes_no', 'percent'], ['input', 'instructions', 'sources'], ['all', 'any', 'none'], ['characters', 'words'], ['de', 'fr'], ['1.1', '1.2'], ['follows-instructions', 'complete'],
+  ['every_test', 'named'], ['yes_no', 'percent'], ['input', 'instructions', 'sources'], ['all', 'any', 'none'], ['characters', 'words'], ['de', 'fr'], ['1.1', '1.2'], ['python', 'javascript'], ['follows-instructions', 'complete'],
 ]
 function others(value: unknown): unknown[] {
   if (typeof value === 'number') return [value + 1, Math.max(value - 1, 0)]
@@ -112,11 +112,14 @@ function* changesOf(value: unknown, tried: Set<string>): Generator<{ what: strin
   }
 }
 
+/** One text each, without fields: `largerChanges` has them. */
+const TEXTS: ReadonlySet<PartName> = new Set(['policies', 'python', 'javascript'])
+
 /** All of them, each as a package that holds only the changed file. `parts`: only those. */
 export function* everyChange(parts: readonly PartName[] = Object.keys(PACKAGE_PARTS) as PartName[]): Generator<OneChange> {
   for (const { name, model } of models) {
     for (const part of parts) {
-      if (part === 'policies' || model[part] === undefined) continue
+      if (TEXTS.has(part) || model[part] === undefined) continue
       const single = PACKAGE_PARTS[part].after === undefined
       const files: [string, unknown][] = single ? [['', model[part]]] : Object.entries(model[part] as object)
       const packed = (id: string, value: unknown) => versionOf({ [part]: single ? value : { [id]: value } })
@@ -192,5 +195,14 @@ export function* largerChanges(): Generator<OneChange> {
   const [asked, ready, checked] = [judge({ question: 'Is it kind?', scale: 'yes_no' }), judge({ ready: 'tone', version: 1 }), judge({ check: { kind: 'language', language: 'de' } })]
   yield pair('a ready judge instead of a question', asked, ready)
   yield pair('a program instead of a model', ready, checked)
+  const script = (id: string, text: string) => versionOf({ python: { [id]: text } })
+  yield pair('another line in a script', script('s', 'def run(input):\n    return 1\n'), script('s', 'def run(input):\n    return 2\n'))
+  yield pair('another name of a script', script('s', 'def run(input):\n    return 1\n'), script('t', 'def run(input):\n    return 1\n'))
+  yield pair('a new script', versionOf({}), script('s', 'def run(input):\n    return 1\n'))
+  const box = { kind: 'script', language: 'python', script: 's', output: { type: 'integer' } }
+  const takes = { input: { type: 'object', properties: { a: { type: 'string' } } } }
+  yield pair('a script gets something', step(box), step({ ...box, ...takes }))
+  yield pair('a script gets nothing more', step({ ...box, ...takes }), step(box))
+  yield pair('a script in another language', script('s', 'def run(input):\n    return 1\n'), versionOf({ javascript: { s: 'export const run = () => 1\n' } }))
   yield pair('no policy', policy('p', 'permit (principal, action, resource);'), versionOf({}))
 }

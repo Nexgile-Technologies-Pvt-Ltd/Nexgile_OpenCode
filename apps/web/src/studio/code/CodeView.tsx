@@ -70,6 +70,7 @@ type Words = Pick<Found, 'at' | 'length'>
 export default function CodeView({ project, version, files, findings, mayEdit, onReload, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  const hasScripts = useGap('sbx', org.orgId)
   const userId = useKnownSession().session?.user.id ?? ''
   const id = useId()
   const first = useRef({ version, files })
@@ -429,7 +430,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
           }
         />
       )}
-      {asks === 'new' && <NewFileDialog files={code.files} like={path} onClose={() => setAsks(null)} onMake={makeFile} />}
+      {asks === 'new' && <NewFileDialog files={code.files} like={path} hasScripts={hasScripts} onClose={() => setAsks(null)} onMake={makeFile} />}
       {asks === 'drop' && path !== null && <DropFileDialog path={path} onClose={() => setAsks(null)} onDrop={dropFile} />}
       {secrets && !leave && (
         <SecretsDialog

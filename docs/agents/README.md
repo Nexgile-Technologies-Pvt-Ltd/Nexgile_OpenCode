@@ -77,7 +77,7 @@ Words for parts that are being built, such as knowledge base, stand with their G
 What is not there yet, although you may look for it:
 
 - **Tests of your own functions from Studio.** A package that calls [a function of yours](workers.md) is tested at a terminal with [`nexgile-agents test`](tests.md#your-own-functions), and not with the button in Studio.
-- **A step or an agent that runs code.** The [sealed box](sealed-box.md) for it is there, with its page, its switch and its walls, and `boxes try` lets a program run in it. The step on the canvas and the tool of an agent are being built.
+- **An agent that calculates with code.** A step of a workflow can run [a script](scripts.md) in a [sealed box](sealed-box.md). The tool with which an agent writes and runs one is being built.
 - **Studio in other languages.** Studio's pages are in English. Your procedures, your questions and what agents write can be in any language, and the Console is in English and German.
 
 ## For those who set it up

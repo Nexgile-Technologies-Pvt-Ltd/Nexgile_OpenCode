@@ -14,6 +14,7 @@ import { DescriptionError, isGroup, makeEntry, needs, only, said, titleOf, type 
 import { conditionText, describing, expressionText, isExpr, itemsOf, namedValue, passedOn, pathOf, root, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type Condition, type ExprOf, type IntegerExpr, type ListExpr, type NamedExpr, type ObjectExpr, type RunExpr, type SpecOf, type UnknownExpr, type ValueFor } from './expr.ts'
 import type { With as WithMore } from './list-types.ts'
 import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
+import type { ScriptEntry } from './scripts.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
 
 export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'deadline', 'budget', 'onFailure', 'decidesAbout'] as const
@@ -114,6 +115,12 @@ export interface WorkOptions<I extends Shape = Shape> extends StepOptions<I> {
   retry?: { attempts: number; wait: Duration; errors?: 'before_effect' | 'any_error' }
   /** The longest time of one attempt. */
   timeout?: Duration
+}
+
+/** What the step of a script can say. */
+export interface ScriptOptions<I extends Shape = Shape> extends StepOptions<I> {
+  /** Asking for a box again when there was none. Without it, there is one attempt. */
+  retry?: { attempts: number; wait: Duration }
 }
 
 /** The input that a step gives: each needed field, as a value of the case or a fixed value. */
@@ -280,6 +287,14 @@ export interface StepBuilder<I extends Shape = Shape> {
    * // what it gave back is there after the step: open.output.total
    */
   data<Given>(id: string, results: (data: ResultBuilder) => Given, options?: StepOptions<I>): Step<ResultsOf<Given>>
+  /**
+   * Runs a script of the package in a sealed box: a few lines of Python or JavaScript, without a network and without a secret. It is only
+   * tried again when no box could be had, because a mistake of the script comes again each time.
+   *
+   * @example
+   * const late = w.script('days-late', daysLate, { due: delivery.output.due, came: delivery.output.came })
+   */
+  script<SI extends Shape, SO extends FieldSpec>(id: string, script: Ref<ScriptEntry<SI, SO>>, ...rest: {} extends With<SI> ? [input?: With<SI>, options?: ScriptOptions<I>] : [input: With<SI>, options?: ScriptOptions<I>]): Step<ExprOf<SO>>
   /**
    * Calls a function of the company that only reads or calculates.
    *
@@ -656,6 +671,16 @@ class Builder {
     if (typeof results !== 'function') throw new DescriptionError(`The step "${id}" has a function that gives its results: w.data('${id}', (data) => ({ total: w.input.lines.sum('price') })).`)
     const written = new ResultList(id)
     return this.add(id, 'data', options, () => ({ results: this.whole.resultsOf(written, results as (data: ResultList) => unknown) }), () => this.out(id, { type: 'object', properties: Object.fromEntries(written.shapes) }, 'its results'), FAILING)
+  }
+
+  script(id: string, ref: Ref<ScriptEntry>, input?: unknown, options?: ScriptOptions) {
+    const entry = this.whole.compiler.use(ref, `the script of the step "${id}"`, 'python', 'javascript')
+    const { limits } = entry
+    return this.add(id, 'script', options, () => said({
+      language: entry.part, script: entry.id, input: objectOf(entry.input), output: dataOf(entry.output),
+      with: input === undefined ? undefined : passedOn(input, `the input of the step "${id}"`),
+      limits: limits && said({ seconds: limits.seconds, memory_mb: limits.memoryMb }),
+    }), () => this.out(id, dataOf(entry.output), `the script "${entry.id}"`), STEP_OPTIONS.filter((name) => name !== 'timeout'))
   }
 
   code(id: string, call: Record<string, unknown> & WorkOptions) {

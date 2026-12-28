@@ -2,6 +2,8 @@
 
 Some steps are code: a price formula, a call to an old library. An action worker runs them, on your machines and with your accounts, and the [Runtime](runtime.md) still decides when they run, with which limits and approvals, and writes down what happened.
 
+If a step only calculates with the values that it gets, it needs no worker: a [script](scripts.md) is a part of the package and runs in a sealed box. A worker is for what needs your network, an account, or a package that the box does not have.
+
 A worker only calls out, over HTTPS. It listens nowhere, so no firewall has to be opened for it.
 
 The first part of this page is in TypeScript. [In Python](#in-python) it is the same worker.
