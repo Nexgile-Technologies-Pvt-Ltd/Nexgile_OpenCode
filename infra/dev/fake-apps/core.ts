@@ -42,8 +42,8 @@ export interface Answer {
   headers?: Record<string, string>
   /** A string or bytes are sent as they are, anything else as JSON. */
   body?: unknown
-  /** Sent piece by piece until it ends, in place of `body`: events of a server (SSE). */
-  stream?: (out: { write(text: string): void; closed: Promise<void> }) => Promise<void>
+  /** Sent piece by piece until it ends, in place of `body`: events of a server (SSE). `cut` breaks the connection off. */
+  stream?: (out: { write(text: string): void; cut(): void; closed: Promise<void> }) => Promise<void>
 }
 
 /** A command under `POST /_dev/<service>/<name>`. */

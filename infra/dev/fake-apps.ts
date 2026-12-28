@@ -37,6 +37,7 @@ import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { BadCommand, BadOrder, CALL_FAULTS, FAULTS, FaultQueue, formOf, isRecord, jsonOf, Limits, mediaType, PEOPLE, SEND_FAULTS, SERVICE_NAMES, wrongShape, type Answer, type AppCall, type AppService, type Around, type Entry, type FaultKind, type FaultOrder, type Send, type SentAnswer, type ServiceName, type Signed } from './fake-apps/core.ts'
 import { createSignIn, escapeHtml } from './fake-apps/oauth.ts'
+import { createA2a } from './fake-apps/a2a.ts'
 import { createGoogle } from './fake-apps/google.ts'
 import { createMicrosoft } from './fake-apps/microsoft.ts'
 import { createSlack } from './fake-apps/slack.ts'
@@ -45,6 +46,7 @@ import { createTelegram } from './fake-apps/telegram.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
 export { BadCommand, BadOrder, FAULT_KINDS, FAULTS, madeUpAddress, PEOPLE, SERVICE_NAMES, type Entry, type FaultKind, type FaultOrder, type ServiceName } from './fake-apps/core.ts'
+export { ELSEWHERE_HOST, FREIGHT_HOST, FREIGHT_KEYS, KEY_HEADER as FREIGHT_KEY_HEADER } from './fake-apps/a2a/card.ts'
 export { DEV_GOOGLE } from './fake-apps/google.ts'
 export { DEV_ENTRA, entraId } from './fake-apps/microsoft.ts'
 export { DEV_SIGN_IN, SIGN_IN_HOST } from './fake-apps/oauth.ts'
@@ -62,7 +64,7 @@ const LARGEST_BODY = 64 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Partial<Record<ServiceName, (around: Around) => AppService>> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft, google: createGoogle }
+const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a }
 
 /** What a test does with the services in its own process. */
 export interface Apps {
@@ -129,6 +131,9 @@ async function send(response: ServerResponse, answer: Answer, head = false): Pro
     await answer.stream({
       write(text) {
         if (!response.destroyed) response.write(text)
+      },
+      cut() {
+        response.destroy()
       },
       closed,
     })
@@ -249,10 +254,7 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
     limits,
     next: () => ++counted,
   }
-  for (const name of SERVICE_NAMES) {
-    const create = CREATE[name]
-    if (create) services.set(name, create(around))
-  }
+  for (const name of SERVICE_NAMES) services.set(name, CREATE[name](around))
   const byHost = new Map([...services.values()].flatMap(service => service.hosts.map(host => [host, service] as const)))
 
   async function run(due: (entry: Waiting) => boolean): Promise<number> {

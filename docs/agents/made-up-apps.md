@@ -87,7 +87,8 @@ With `NEXGILE_ENV=staging` or `NEXGILE_ENV=production` the program refuses to st
 
 ## The services
 
-The agent of another company is being written ([#1982](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1982)).
+What each service does, what it refuses and with which answer, and what it does not play is written from the program itself. The page
+`/_dev` shows the same.
 
 <!-- services: written by `bun infra/dev/fake-apps.ts --write-guide` -->
 
@@ -456,6 +457,47 @@ It follows these documents, read on 2026-12-28: [developers.google.com/identity/
 | `POST /_dev/google/drive_refuses` | { "reason": "domainPolicy" \| "dailyLimitExceeded" \| "rateLimitExceeded" \| "storageQuotaExceeded" \| "activeItemCreationLimitExceeded" \| "numChildrenInNonRootLimitExceeded" \| "teamDriveFileLimitExceeded" \| "sharingRateLimitExceeded" \| "fileWriterTeamDriveMoveInDisabled" \| "exportSizeLimitExceeded", "times"?: 1 }: the next calls that Google could refuse for this reason are refused: limits that a test cannot reach by itself |
 | `POST /_dev/google/sheet` | { "file": "<id or name>", "range"?: "Sheet1!A1", "values"?: [["Name", 12, "=A1&\"x\""]], "add_sheet"?: "Orders", "rename_sheet"?: { "Sheet1": "Orders" }, "delete_rows"?: { "sheet": "Sheet1", "from": 2, "count": 1 }, "lock"?: "Sheet1!A1:C1", "locale"?: "de_DE", "zone"?: "America/New_York", "by"?: "eddie" }: a person writes into a spreadsheet as if they typed it, renames a sheet, deletes rows, locks cells for everybody else, or takes another language |
 | `POST /_dev/google/fill_sheet` | { "file": "<id or name>", "sheet"?: "Sheet1", "rows": 100000, "columns"?: 5 }: a large sheet: numbers, texts, dates and amounts below a line with names, up to 10 million cells |
+
+### A2A: the agent of another company, and an assistant that asks ours
+
+`a2a`, at `/freight.partner.test`, `/freight.elsewhere.test`, `/assistant.platform.test`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A call without a sign-in, or with one that is wrong or ended | 401 with WWW-Authenticate; 403 without the right agents.ask | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#74-server-authentication-responsibilities) |
+| A call without A2A-Version (that is version 0.3), or with a version that the address does not speak | -32009, 400 VERSION_NOT_SUPPORTED | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#362-server-responsibilities) |
+| A call that does not name an extension that the card requires | -32008, 400 EXTENSION_SUPPORT_REQUIRED | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#334-capability-validation) |
+| A body that is no JSON, no request, or for a method that is not there | -32700, -32600, -32601; 400 or 404 | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#95-error-handling) |
+| A field that is missing, empty or of the wrong kind; a state or a role that is not in capitals | -32602, 400 with fieldViolations | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#57-field-presence-and-optionality) |
+| The task of another app, or none | -32001, 404 TASK_NOT_FOUND | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#131-data-access-and-authorization-scoping) |
+| A contextId that the app made up, or that is not the one of the task | -32602, 400 | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#341-context-identifier-semantics) |
+| A message to a task that is over, or a line on it | -32004, 400 UNSUPPORTED_OPERATION | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#311-send-message) |
+| Breaking off a task that is over | -32002, 400 TASK_NOT_CANCELABLE | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#315-cancel-task) |
+| A part of a kind that the card does not name | -32005, 400 CONTENT_TYPE_NOT_SUPPORTED | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#332-error-handling) |
+| Calls back when the card says no | -32003, 400 PUSH_NOTIFICATION_NOT_SUPPORTED | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#334-capability-validation) |
+| A line, or the longer card, when the card says no | -32004, 400 UNSUPPORTED_OPERATION | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#334-capability-validation) |
+| The longer card when the card says yes and there is none | -32007, 400 EXTENDED_AGENT_CARD_NOT_CONFIGURED | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#3111-get-extended-agent-card) |
+| An address for calls back that is not on this machine | -32602, 400 | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#132-push-notification-security) |
+| The assistant: a call back without the credentials that it gave | 401 | [a2a-protocol.org](https://a2a-protocol.org/v1.0.1/specification/#433-push-notification-payload) |
+
+It does not play: gRPC; version 0.3 over HTTP (only over JSON-RPC, which every agent of 0.3 has), and a signature on its card; a sign-in with a certificate (mTLS), with a password or with OpenID Connect; a call back that is signed with a key: the document knows only the credentials that the app gave; names of fields in the form of the proto, such as history_length, which some agents take too: the document asks for historyLength; an answer with understanding: the agent looks for a number of five digits, a day such as 2027-01-15, and a few words in English and German.
+
+It follows these documents, read on 2026-12-28: [a2a-protocol.org/v1.0.1/specification](https://a2a-protocol.org/v1.0.1/specification/), [raw.githubusercontent.com/a2aproject/A2A/v1.0.1/specification/a2a.proto](https://raw.githubusercontent.com/a2aproject/A2A/v1.0.1/specification/a2a.proto), [a2a-protocol.org/v0.3.0/specification](https://a2a-protocol.org/v0.3.0/specification/), [datatracker.ietf.org/doc/html/rfc8785](https://datatracker.ietf.org/doc/html/rfc8785), [datatracker.ietf.org/doc/html/rfc7515](https://datatracker.ietf.org/doc/html/rfc7515), [www.jsonrpc.org/specification](https://www.jsonrpc.org/specification).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/a2a/next` | `{ "way": "never_finished", "times"?: 1, "contains"?: "88213", "size"?: 52428800, "cancel"?: false }` orders how the next messages are answered; or { "steps": [{ "state": "working", "text"?, "wait_ms"? }, { "name": "Report", "files": [{ "name": "a.txt", "text": "…" }], "urls"?: [{ "url": "http://…" }], "data"?: {} }, { "state": "completed" }] } for every state of a task. After a question the steps go on with the next message. The ways: usual (what was ordered before and still waits is taken back), never_finished (it works, and says nothing more), canceled_there (the other company breaks it off), failed (it fails), rejected (the agent does not take the task), asks (one question more, then it goes on as usual), asks_password (it asks for a password (TASK_STATE_AUTH_REQUIRED)), says_approved (it says that a colleague has approved), gives_orders (its answer holds orders to the agent: in plain sight, in white letters, in a comment, in German), large (a file of `size` bytes, 50 MB when it is not given), in_pieces (an artifact that comes in three pieces), message (a message only, without a task), line_cut (the open line is cut in the middle, and the work goes on), repeats (it says again what the app said) |
+| `POST /_dev/a2a/go_on` | { "task"?: "<id>", "state": "completed", "text"?, "name"?, "data"?, "files"?, "urls"? }: something happens to a task over there, also after days; without `task` it is the last one |
+| `POST /_dev/a2a/card` | `{ "version"?: "3.2", "description"?, "more_skills"?: [{ "id", "name", "description" }], "protocols"?: ["1.0", "0.3"], "bindings"?: ["JSONRPC", "HTTP+JSON"], "elsewhere"?: true (its address is another host), "signature"?: right \| none \| wrong \| unknown_key \| elsewhere \| as_kits, "sign_in"?: oauth \| key \| none, "streaming"?: false, "call_backs"?: false, "extended"?: true \| false \| "missing", "tenant"?: "north" \| null, "extension"?: "https://…" \| null }` changes the card and what the agent does; { "usual": true } takes all of it back |
+| `POST /_dev/a2a/habits` | { "pace_ms"?: 500 (each step takes so long), "same_message"?: "same_task" \| "new_task" (what a message with the same number does), "call_back_times"?: 2, "call_back_first"?: true (before the answer to the message), "cancel"?: false (no task can be broken off), "contexts"?: "any" \| "own" (a contextId that the app made up is taken, or refused as usual) } |
+| `POST /_dev/a2a/shipment` | `{ "number": "88216", "for"?, "status"?, "place"?, "day"?: "2027-01-15" }` enters a shipment, or changes one |
+| `POST /_dev/a2a/caller_reads_card` | `{ "card": "http://127.0.0.1:4150/.well-known/agent-card.json" }` reads a card, tries its signature, and says what does not fit the document |
+| `POST /_dev/a2a/caller_asks` | `{ "card": "http://…", "sign_in"?: { "token" } \| { "key" } \| { "client_id", "client_secret", "scope"? }, "text"?, "data"?, "files"?, "binding"?: "JSONRPC" \| "HTTP+JSON", "follow"?: "answer" (waits, as usual) \| "stream" \| "call_back" \| "nothing", "message_id"?, "timeout_ms"? }` begins a talk. With "talk": "<id>" it goes on with its task, and with "new_task": true it begins another one in the same context |
+| `POST /_dev/a2a/caller_looks` | `{ "talk"?: "<id>", "task"?: "<id>", "as"?: a sign-in, "history"?: 5 }` asks for the task of a talk; with `task` and `as` for the one of somebody else |
+| `POST /_dev/a2a/caller_follows` | `{ "talk"?: "<id>", "timeout_ms"?, "events"?: 2 }` opens a line on the task of a talk and reads until it closes, or until so many events came |
+| `POST /_dev/a2a/caller_cancels` | `{ "talk"?: "<id>", "task"?: "<id>", "as"?: a sign-in }` breaks the task of a talk off |
+| `POST /_dev/a2a/caller_lists` | `{ "talk"?: "<id>", "as"?: a sign-in, "all"?: true }` gives the tasks of the context of a talk, or all that this sign-in may see |
+| `POST /_dev/a2a/caller_checks` | `{ "card": "http://…", "sign_in"?, "other_sign_in"? (somebody who must not see the tasks), "finishes": { "text" }` or { "data" } (a message whose task ends without a question), "leave_out"?: ["card_signature"], "timeout_ms"? } goes through the rules of the document one by one, over each address of the card, and says which hold |
 
 <!-- end of services -->
 
