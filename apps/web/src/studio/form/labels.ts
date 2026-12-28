@@ -38,7 +38,7 @@ const wordOf = (t: TFunction, key: string): string | null => capital(said(t, key
 
 /** The words of STU-7 that say the same, by the name of the field. */
 const SAID_ALREADY: Readonly<Record<string, string>> = {
-  access: 'access', answer: 'answer', call_by: 'searchBy', change: 'change', connections_kind: 'connection', database: 'database', direction: 'direction', effect: 'effect', errors: 'errors', fault: 'fault', fits: 'fits', format: 'format', is: 'is',
+  access: 'access', answer: 'answer', call_by: 'searchBy', change: 'change', connections_kind: 'connection', database: 'database', direction: 'direction', effect: 'effect', errors: 'errors', fault: 'fault', fits: 'fits', format: 'format', history_older: 'older', is: 'is',
   many: 'many', mode: 'mode', person: 'person', proof: 'proof', sent_as: 'sentAs', state: 'state', steps_state: 'end', expect_state: 'end', then: 'failure', when_missed: 'missed',
 }
 

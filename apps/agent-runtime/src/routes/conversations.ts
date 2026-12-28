@@ -36,6 +36,8 @@ const CODES: Record<TalkRefusal, HttpErrorCode> = {
   result_unknown: 'conflict',
   busy: 'unavailable',
   budget_over: 'too_many',
+  no_such_summary: 'not_found',
+  summary_changed: 'conflict',
 }
 
 const WAIT: Partial<Record<TalkRefusal, string>> = { busy: '1', files_wait: '10' }
@@ -148,8 +150,38 @@ const Message = z.discriminatedUnion('role', [
     run: Id,
   }),
 ])
+/** The older messages of a long conversation, of which the agent hears a summary. */
+const Summary = z.object({
+  number: z.int(),
+  /** So many messages of the person are in it, with their answers. The last of them is `upTo`. */
+  messages: z.int(),
+  upTo: z.int(),
+  /** Who wrote it as it is. */
+  by: z.enum(['agent', 'person']),
+  /** The person has corrected it, or one that it goes on from. */
+  isCorrected: z.boolean(),
+  at: Time,
+})
+const WholeSummary = Summary.extend({
+  /** False: nobody can read it any more. */
+  isReadable: z.boolean(),
+  /** The next answer goes on from it, so it is the one that can be corrected. */
+  isNewest: z.boolean(),
+  /** One line for each point. Each begins with "- " and ends with the messages that it comes from. */
+  text: z.string(),
+  /** What a program has copied out of the messages: amounts, numbers, days and the names of files. `turn`: the number of the message. */
+  values: z.array(z.object({ turn: z.int(), by: z.enum(['person', 'agent']), values: z.array(z.string()) })),
+  /** What became of the actions of the agent, by the record. `input`: in one line; null: it is deleted. */
+  acts: z.array(z.object({ turn: z.int(), action: z.string(), title: z.string(), input: z.string().nullable(), state: z.enum(['done', 'failed', 'unknown', 'approved', 'refused', 'over', 'withdrawn', 'open']) })),
+  /** Those before it that are still there, the oldest first. */
+  earlier: z.array(Summary),
+})
 const Messages = z.object({
   messages: z.array(Message),
+  /** Null: the agent hears every message word for word. `conversations.summary` gives its text. */
+  summary: Summary.nullable(),
+  /** So many messages at the beginning are deleted, because the area keeps none for longer (`conversations.messageDays`). */
+  deleted: z.int(),
   hasEarlier: z.boolean(),
   hasLater: z.boolean(),
   /** The number of the last event that is in these messages. `conversations.events` goes on behind it. */
@@ -196,7 +228,14 @@ function lastSeen(request: Request): number | undefined {
   return /^\d{1,15}$/.test(sent) ? Number(sent) : undefined
 }
 
-const TalkFile = z.object({ format: z.literal('nexgile.conversation/v1'), conversation: Titled, messages: z.array(Message) })
+const TalkFile = z.object({
+  format: z.literal('nexgile.conversation/v1'), conversation: Titled,
+  /** So many messages at the beginning are deleted. Left out: none. */
+  deleted: z.int().optional(),
+  messages: z.array(Message),
+  /** What the agent hears of the older messages. Left out: it hears every message word for word. */
+  summary: WholeSummary.omit({ earlier: true, isNewest: true }).optional(),
+})
 
 const PAGE = {
   /** The messages behind this one of the person, by its `turn`. */
@@ -261,8 +300,16 @@ const EXAMPLE_MESSAGES = {
       ],
     },
   ],
-  hasEarlier: false, hasLater: false, events: 14,
+  summary: null, deleted: 0, hasEarlier: false, hasLater: false, events: 14,
 } as const
+const EXAMPLE_SUMMARY = { number: 2, messages: 14, upTo: 14, by: 'agent', isCorrected: false, at: '2027-01-04T09:30:00.000Z' } as const
+const EXAMPLE_WHOLE_SUMMARY = {
+  ...EXAMPLE_SUMMARY, isReadable: true, isNewest: true, text: '- The invoice INV-2026-118 of Nordwind is about EUR 1,250.00, and the person asks for EUR 350.00 of it back. (messages 2, 3)\n- The refund was refused, because the goods did not come back. (message 5)',
+  values: [{ turn: 2, by: 'person', values: ['INV-2026-118', 'EUR 1,250.00'] }], acts: [{ turn: 5, action: 'create-credit-note', title: 'Create a credit note', input: 'invoice: INV-2026-118; amount: 350', state: 'refused' }],
+  earlier: [{ number: 1, messages: 4, upTo: 4, by: 'agent', isCorrected: false, at: '2027-01-04T08:40:00.000Z' }],
+} as const
+const SummaryQuery = z.object({ /** One from before, by its number. Without it, the newest. */ number: z.coerce.number().int().min(1).max(1_000_000).optional() })
+const noSuchSummary = (): HttpError => new HttpError('not_found', 'The agent hears every message of this conversation word for word, so there is no summary, or it is deleted.', { reason: 'no_such_summary' })
 
 export const conversationRoutes = [
   route({
@@ -405,6 +452,42 @@ export const conversationRoutes = [
     },
   }),
   route({
+    id: 'conversations.summary',
+    method: 'GET',
+    path: '/api/v1/areas/:area/conversations/:conversation/summary',
+    who: OWN,
+    ...FEATURE,
+    summary: 'What the agent hears in the place of the older messages, when a conversation is long: a summary that a model has written, and the numbers, amounts and days that a program has copied out of them. 404 with "no_such_summary": there is none, because it hears every message word for word.',
+    params: ConversationPath,
+    query: SummaryQuery,
+    answer: WholeSummary,
+    example: { answer: EXAMPLE_WHOLE_SUMMARY },
+    async handle({ runtime, area, caller, params, query }) {
+      const { id } = personOf(caller)
+      const found = await runtime.conversations.summary(area, id, params.conversation, query.number)
+      if (found) return found
+      throw (await runtime.conversations.get(area, id, params.conversation)) ? noSuchSummary() : noSuchConversation(caller, area)
+    },
+  }),
+  route({
+    id: 'conversations.correct_summary',
+    method: 'PUT',
+    path: '/api/v1/areas/:area/conversations/:conversation/summary',
+    who: OWN,
+    ...FEATURE,
+    summary: 'The person writes the summary anew, and the agent goes on from theirs with the next message. The one before stays, and the record names both. "instead": the number of the summary that is corrected. When a newer one has come in between, 409 with "summary_changed".',
+    params: ConversationPath,
+    body: z.strictObject({ /** One line for each point, at most about 8,000 characters. A line can end with the messages that it comes from: "(message 3)". */ text: z.string(), instead: z.int().min(1) }),
+    errors: ['conflict'],
+    answer: Summary,
+    example: { body: { text: '- The invoice is INV-2026-119, and not INV-2026-118. (message 2)', instead: 2 }, answer: { ...EXAMPLE_SUMMARY, number: 3, by: 'person', isCorrected: true } },
+    async handle({ runtime, area, caller, params, body }) {
+      const done = await runtime.conversations.correctSummary(area, personOf(caller).id, params.conversation, body)
+      if ('kind' in done) throw refusedNow(done, caller, area)
+      return done
+    },
+  }),
+  route({
     id: 'conversations.events',
     method: 'GET',
     path: '/api/v1/areas/:area/conversations/:conversation/events',
@@ -491,7 +574,7 @@ export const conversationRoutes = [
         const { timeZone } = runtime.settings.areas.find(({ id }) => id === area)!
         return new Response(conversationAsMarkdown(found, { language: query.language, timeZone }), { headers: file('text/markdown; charset=utf-8', 'md') })
       }
-      const talk = TalkFile.parse({ format: 'nexgile.conversation/v1', conversation: found.conversation, messages: found.messages.map(messageOf) })
+      const talk = TalkFile.parse({ format: 'nexgile.conversation/v1', conversation: found.conversation, ...(found.deleted > 0 && { deleted: found.deleted }), messages: found.messages.map(messageOf), ...(found.summary && { summary: found.summary }) })
       return new Response(`${JSON.stringify(talk, null, 2)}\n`, { headers: file('application/json', 'json') })
     },
   }),
@@ -523,10 +606,28 @@ export const conversationRoutes = [
     answer: Messages,
     example: { answer: EXAMPLE_MESSAGES },
     async handle({ runtime, area, caller, params, query }) {
-      if (!mayReadTexts(runtime, area, caller)) throw new HttpError('forbidden', 'What people and agents say to each other in this area is for these people alone, unless its settings name a role that may read it ("conversations.textsFor").')
+      assertMayRead(runtime, area, caller)
       const found = await runtime.conversations.messagesFor(area, personOf(caller), params.conversation, pageOf(query))
       if (!found) throw noSuchConversation(caller, area)
       return messagesOf(found)
+    },
+  }),
+  route({
+    id: 'conversations.read_summary',
+    method: 'GET',
+    path: '/api/v1/areas/:area/all-conversations/:conversation/summary',
+    who: PEOPLE,
+    ...FEATURE,
+    summary: 'The summary of the older messages in the conversation of somebody else, by the same rules as their messages ("conversations.textsFor"). Each look stands in the record of the area. What the area hides stays hidden.',
+    params: ConversationPath,
+    query: SummaryQuery,
+    answer: WholeSummary,
+    example: { answer: EXAMPLE_WHOLE_SUMMARY },
+    async handle({ runtime, area, caller, params, query }) {
+      assertMayRead(runtime, area, caller)
+      const found = await runtime.conversations.summaryFor(area, personOf(caller), params.conversation, query.number)
+      if (found) return found
+      throw (await runtime.conversations.all(area, { id: params.conversation })).length > 0 ? noSuchSummary() : noSuchConversation(caller, area)
     },
   }),
 ]
@@ -540,6 +641,10 @@ function refusedNow(refused: TalkRefused, caller: Caller, area: string): HttpErr
 function mayReadTexts({ settings }: Pick<Runtime, 'settings'>, area: string, caller: Caller): boolean {
   const roles = rolesOf(caller, area)
   return caller.kind === 'person' && (settings.areas.find(({ id }) => id === area)?.conversations.textsFor.some((role) => roles.has(role)) ?? false)
+}
+
+function assertMayRead(runtime: Runtime, area: string, caller: Caller): void {
+  if (!mayReadTexts(runtime, area, caller)) throw new HttpError('forbidden', 'What people and agents say to each other in this area is for these people alone, unless its settings name a role that may read it ("conversations.textsFor").')
 }
 
 function withoutTitle<T extends { title: unknown; titleBy: unknown }>({ title: _, titleBy: __, ...rest }: T): Omit<T, 'title' | 'titleBy'> {

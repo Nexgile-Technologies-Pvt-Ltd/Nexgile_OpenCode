@@ -438,6 +438,18 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       raisesApproval: z.boolean(),
     }),
   },
+  'conversation.heard': {
+    1: z.strictObject({
+      type: z.literal('conversation.heard'),
+      v: v1,
+      step: name,
+      turn: count,
+      from: count,
+      summary: z.strictObject({ number: count.nullable(), digest: name.nullable(), upTo: count, isCorrected: z.boolean(), isNew: z.boolean() }).nullable(),
+      leftOut: z.strictObject({ from: count, to: count }).nullable(),
+      noSummary: name.nullable(),
+    }),
+  },
   'run.stopped': {
     1: z.strictObject({
       type: z.literal('run.stopped'),

@@ -457,6 +457,8 @@ const AGENT: Shape = {
           keep: time(more(duration)),
           max_turns: value(more(count)),
           budget: { as: 'group', shape: budget('agent.chat.budget') },
+          // what the agent may do stays the same, whatever it remembers
+          history: { as: 'group', optional: true, shape: { name: 'agent.chat.history', fields: { last: value(neutral, absent(8)), older: value(neutral, absent('summary')), model: value(neutral, optional) } } },
         },
       },
     },

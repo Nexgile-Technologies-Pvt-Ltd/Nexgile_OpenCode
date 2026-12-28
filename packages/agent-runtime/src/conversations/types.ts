@@ -1,6 +1,6 @@
 /** What people do with conversations (CHT-1), and what they get. docs/agents/conversations.md is the page. */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { AnswerSource } from '../agent-step/index.ts'
+import type { AnswerSource, KeptAct } from '../agent-step/index.ts'
 import type { BudgetDesk, BudgetStopTold } from '../budgets/index.ts'
 import type { HarmDesk } from '../content-checks/index.ts'
 import type { Clock, ContentChecks, ContentKind, Decimal, ToolRef } from '../contracts/index.ts'
@@ -41,6 +41,10 @@ export type TalkRefusal =
   | 'other_message'
   /** There is nothing to try again: the last answer came, or is on its way. */
   | 'not_failed'
+  /** The conversation has no summary with this number, or it is deleted. */
+  | 'no_such_summary'
+  /** A newer summary has come in between: that one is to be corrected. */
+  | 'summary_changed'
   /** Nobody knows yet what became of an action, so the answer cannot go on. */
   | 'result_unknown'
   /** The releases change all the time, or two do the same at this moment. */
@@ -190,13 +194,50 @@ export type MessageView = {
     }
 )
 
+/** The older messages of a long conversation, of which the agent hears a summary (CHT-5). */
+export interface SummaryView {
+  number: number
+  /** So many messages of the person are in it, with their answers. The last of them is `upTo`. */
+  messages: number
+  upTo: number
+  /** Who wrote it as it is. */
+  by: 'agent' | 'person'
+  /** The person has corrected it, or one that it goes on from. */
+  isCorrected: boolean
+  at: Date
+}
+export interface WholeSummaryView extends SummaryView {
+  /** False: nobody can read it any more, because its key is lost. */
+  isReadable: boolean
+  /** The next answer goes on from it, so it is the one that can be corrected. */
+  isNewest: boolean
+  /** One line for each point, with the messages that it comes from. The person can write it anew. */
+  text: string
+  /** What a program has copied out of the messages: amounts, numbers and days, by the number of the message. */
+  values: Array<{ turn: number; by: 'person' | 'agent'; values: string[] }>
+  /** What became of the actions of the agent, by the record. `input`: in one line. */
+  acts: Array<{ turn: number; action: string; title: string; input: string | null; state: KeptAct['state'] }>
+  /** Those before it that are still there, the oldest first. */
+  earlier: SummaryView[]
+}
+
 export interface MessagesView {
   messages: MessageView[]
+  /** Null: the agent hears every message word for word. */
+  summary: SummaryView | null
+  /** So many messages at the beginning are deleted, because the area keeps none for longer. */
+  deleted: number
   /** There are earlier ones, and later ones. */
   hasEarlier: boolean
   hasLater: boolean
   /** The number of the last event that these messages know of: a stream that goes on behind it leaves no hole. */
   events: number
+}
+
+/** What a person takes along. */
+export interface WholeConversation extends Pick<MessagesView, 'messages' | 'deleted'> {
+  conversation: ConversationView
+  summary: WholeSummaryView | null
 }
 
 /** By the numbers of the messages of the person: with those after one, with those before one, or with the newest. */
@@ -207,6 +248,9 @@ export interface AreaOfTalks {
   releaseDays: number
   /** For so many days the area keeps the records of its runs, and with them what was said in them. Null: for ever. */
   recordDays: number | null
+  /** For so many days it keeps a message, also while the conversation goes on, and what a summary says of one. Null: as long as the conversation. */
+  messageDays: number | null
+  summaryDays: number | null
   /** The kinds of hidden values that it shows to people. */
   shownToPeople: readonly ContentKind[]
 }

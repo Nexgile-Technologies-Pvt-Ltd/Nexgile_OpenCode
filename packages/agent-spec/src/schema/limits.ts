@@ -140,6 +140,7 @@ export const PACKAGE_LIMITS = {
   memoryEntries: 200,
   /** Messages of a person in one conversation with an agent. */
   chatTurns: 1_000,
+  chatHistory: 50,
   /** Characters of the question that an agent is asked from time to time. It goes to the model each time, so it is short. */
   signOfLife: 500,
   /** The longest duration, in days. */

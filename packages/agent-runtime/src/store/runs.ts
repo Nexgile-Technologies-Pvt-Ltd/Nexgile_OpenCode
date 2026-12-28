@@ -278,7 +278,7 @@ export interface RunThatFailed extends Pick<RunSummary, 'id' | 'package' | 'work
 /** The runs that failed after `endedAfter` and whose record is still there, the latest first: only what is needed to put many of them together. */
 export async function listFailedRuns(tx: AreaTx, { endedAfter, at, limit }: { endedAfter: Date; at: Date; limit: number }): Promise<RunThatFailed[]> {
   const rows = await sqlOf(tx)<{ id: string; package: string; workflow: string; release_id: string; code: string | null; ended_at: Date; is_over: boolean }>`
-    select r.id, r.package, r.workflow, r.release_id, r.error ->> 'code' as code, r.ended_at, (r.deadline_at <= ${at}) is true or c.data_key_destroyed_at is not null as is_over
+    select r.id, r.package, r.workflow, r.release_id, r.error ->> 'code' as code, r.ended_at, (r.deadline_at <= ${at}) is true or c.data_key_destroyed_at is not null or r.values_deleted_at is not null as is_over
     from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
     where r.area_id = ${tx.area}
       ${runsThatFit(tx, { states: ['failed'], endedAfter })}

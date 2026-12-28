@@ -50,9 +50,12 @@ export function basesOf(pkg: AgentPackage): Array<{ base: string; connections: s
   return [...Map.groupBy(basesIn(pkg), ([, base]) => base)].map(([base, named]) => ({ base, connections: named.map(([name]) => name).sort(), decides: named.some(([name]) => deciding.has(name)) })).sort((a, b) => (a.base < b.base ? -1 : 1))
 }
 
+/** For its answers, and for the summary of a long conversation. */
+const modelsOfAgent = ({ model, chat }: Agent): string[] => [...new Set([model, ...(chat?.history?.model ? [chat.history.model] : [])])]
+
 /** The models that the agents ask for, by their role, and those that only stand in for one. */
 export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: string[] } {
-  const needed = new Set(Object.values(pkg.agents).map(({ model }) => model))
+  const needed = new Set(Object.values(pkg.agents).flatMap(modelsOfAgent))
   const reserves = [...needed].flatMap((role) => pkg.models?.models[role]?.reserve ?? []).filter((role) => !needed.has(role))
   return { needed: [...needed].sort(), reserves: [...new Set(reserves)].sort() }
 }
@@ -63,8 +66,10 @@ export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: re
   for (const agent of Object.values(pkg.agents)) for (const { agent: helper } of agent.team?.helpers ?? []) callers.set(helper, [...(callers.get(helper) ?? []), agent])
   return Object.values(pkg.agents).flatMap((agent) => {
     const asked = modelLabelsOf([agent, ...(callers.get(agent.id) ?? [])])
-    const labels = asked.length === 0 ? [] : lacks(agent.model, asked)
-    return labels.length === 0 ? [] : [{ role: agent.model, agent: agent.id, labels: [...labels] }]
+    return modelsOfAgent(agent).flatMap((role) => {
+      const labels = asked.length === 0 ? [] : lacks(role, asked)
+      return labels.length === 0 ? [] : [{ role, agent: agent.id, labels: [...labels] }]
+    })
   })
 }
 

@@ -241,6 +241,15 @@ test('a release whose agent asks for a label is not activated where the model of
   expect(await troubles()).toMatchObject([{ message: expect.stringContaining('a model of the role "main" with the labels "eu", "no-training" for the agent "letter-reader"') }])
 })
 
+test('the model that writes the summary of long conversations is needed too, and reads what the agent reads: its labels hold for it', async () => {
+  const chat = "model_labels: [eu]\nchat: { open_to: ['role:clerk'], time_zone: Europe/Berlin, keep: 30d, max_turns: 100, budget: { money: { amount: '2.00', currency: EUR } }, history: { model: small } }\n"
+  const { id } = await install({ change: { 'agents/letter-reader.yaml': ['model: main\n', `model: main\n${chat}`], 'models.yaml': ['models:\n', 'models:\n  small: { description: Writes summaries. }\n'] } })
+  const on = (roles: string[], lacking: string) => releasesWith({ features: () => ['models', 'chat'], models: () => Object.fromEntries(roles.map((role) => [role, 'made-up'])), lacksLabels: (_area, role, labels) => (role === lacking ? labels : []) })
+  expect(await activate(id, on(['main', 'reserve'], ''))).toMatchObject({ kind: 'refused', reason: 'missing_models', names: ['small'] })
+  expect(await activate(id, on(['main', 'reserve', 'small'], 'small'))).toMatchObject({ kind: 'refused', reason: 'missing_labels', names: ['small'], message: expect.stringContaining('"eu", which the agent "letter-reader" asks for') })
+  expect((await activate(id, on(['main', 'reserve', 'small'], ''))).kind).toBe('active')
+})
+
 describe('with cases that really ran', () => {
   /** Reads the amount of the invoice and wants all of it back. */
   const reader: Reply = (request, place) => {

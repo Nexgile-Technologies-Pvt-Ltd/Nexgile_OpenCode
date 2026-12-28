@@ -10,5 +10,5 @@ export { titleOf } from './title.ts'
 export { StoredChatTurns, type StoredChatTurnsOptions } from './turns.ts'
 export {
   type AnswerProblem, type AnswerState, type AreaOfTalks, type BeginRequest, type ConversationsOptions, type ConversationView, LONGEST_TITLE, type MessagePart, type MessagesPage, type MessagesView, type MessageTaken, type MessageView,
-  MOST_CHARACTERS, type SendRequest, type TalkAgentView, type Talker, type TalkRefusal, type TalkRefused, type TextReader,
+  MOST_CHARACTERS, type SendRequest, type SummaryView, type TalkAgentView, type Talker, type TalkRefusal, type TalkRefused, type TextReader, type WholeSummaryView,
 } from './types.ts'

@@ -30,6 +30,7 @@ function toolsOfCheck(check: JudgeCheck, add: (id: string, path: ValuePath) => v
 const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: string | undefined | null, path: ValuePath, step?: FileReference['step']) => void) => void } = {
   agents(agent: Model['agents'][string], add) {
     add('models', agent.model, ['model'])
+    add('models', agent.chat?.history?.model, ['chat', 'history', 'model'])
     agent.tools.forEach((tool, index) => add(PART_OF[toolOf(tool).kind], toolOf(tool).id, ['tools', index]))
     agent.knows?.forEach((ref, index) => add(PART_OF[ref.slice(0, ref.indexOf(':')) as 'object' | 'rule'], ref.slice(ref.indexOf(':') + 1), ['knows', index]))
     agent.skills?.forEach((skill, index) => add('skills', skill, ['skills', index]))

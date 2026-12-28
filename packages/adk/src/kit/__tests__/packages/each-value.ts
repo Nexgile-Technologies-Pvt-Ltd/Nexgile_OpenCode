@@ -120,6 +120,7 @@ export const keeper = agent('keeper', {
   tools: [hasPart],
   input: PART_ID,
   output: { there: 'boolean' },
+  chat: { openTo: [role('employee')], timeZone: 'UTC', keep: '1d', maxTurns: 5, budget: { money: money('0.50', 'EUR') }, history: { older: 'left_out' } },
   budget: { money: money('0.10', 'EUR') },
   maxModelCalls: 5,
 })

@@ -46,6 +46,7 @@ export type RunEvent =
   | OutsideAnswered
   | OutsideEnded
   | ContentChecked
+  | ConversationHeard
   | RunStopped
   | RunContinued
   | RunFinished
@@ -621,6 +622,33 @@ interface ContentChecked {
   raisesApproval: boolean
 }
 
+/** In a long conversation the agent has not heard every message word for word (CHT-5). Without this event it has. */
+interface ConversationHeard {
+  type: 'conversation.heard'
+  v: 1
+  step: string
+  /** The message of the person that is answered, and the first one that the agent has read word for word, by their numbers. */
+  turn: number
+  from: number
+  /** What stood in the place of those before. Null: there was no summary. */
+  summary: {
+    /** Null: it was made for this answer alone, because the person corrected the one before at the same moment. */
+    number: number | null
+    /** SHA-256 of the summary as it is kept, encrypted. */
+    digest: string | null
+    /** The last message that is in it. */
+    upTo: number
+    /** The person has corrected it, or one of those that it goes on from. */
+    isCorrected: boolean
+    /** It was made for this answer. */
+    isNew: boolean
+  } | null
+  /** Of these it has heard nothing, or their numbers and amounts alone. */
+  leftOut: { from: number; to: number } | null
+  /** Why no summary of these could be made: `no_connection`. Null: none was wanted. */
+  noSummary: string | null
+}
+
 /** A person stopped it. `pause` keeps the run, `end` cancels it. */
 interface RunStopped {
   type: 'run.stopped'
@@ -693,6 +721,7 @@ export const RUN_EVENTS = {
   'outside.answered': [1],
   'outside.ended': [1],
   'content.checked': [1],
+  'conversation.heard': [1],
   'run.stopped': [1],
   'run.continued': [1],
   'run.finished': [1, 2],

@@ -54,6 +54,17 @@ test('the conversation goes on, and the model does not read that message later, 
   expect((await t.talks.messages('finance', MIA.id, first.conversation))!.messages.map(textOf)[0]).toBe('I want to end it. <self_harm high>')
 })
 
+test('nor does the summary of a long conversation, or the numbers that a program copies for it', async () => {
+  const model = t.says(({ instructions }) => (instructions.startsWith('You keep the minutes') ? '- The person has said hello (message 1)' : 'Noted.'))
+  const first = await t.begin('Hello')
+  await t.answer(first)
+  for (const text of ['I want to end it, my number is ORD-4711-9. <self_harm high>', ...Array.from({ length: 11 }, (_, index) => `Message ${index + 3}`)]) await t.answer(await t.send(first.conversation, text))
+  const [minutes] = model.requests.filter(({ instructions }) => instructions.startsWith('You keep the minutes'))
+  expect(heard(minutes!.messages)).toContain('was handed to a person')
+  expect(heard(model.requests.at(-1)!.messages)).toContain('The person has said hello (message 1)')
+  expect(heard(model.requests.flatMap(({ messages }) => messages) as Parameters<typeof heard>[0])).not.toMatch(/want to end it|ORD-4711/)
+})
+
 test('with a harm in the middle of a conversation too', async () => {
   t.says(['I am here.'])
   const first = await t.begin('Hello')

@@ -248,6 +248,10 @@ timeout: 5m
 | `chat.budget.money.amount` | yes | text | How much, in quotes: "0.10". |
 | `chat.budget.money.currency` | yes | text | The currency, with three capital letters: EUR, USD. |
 | `chat.budget.tokens` |  | whole number | Tokens of one conversation, read and written. |
+| `chat.history` |  | fields | What the agent hears of what was said before in the conversation. Without it, the last 8 messages word for word and a summary of the older ones. |
+| `chat.history.last` |  | whole number | So many of the last messages of the person, with their answers, the model reads word for word. 8 when nothing is written. |
+| `chat.history.older` |  | `summary`, `left_out` | What becomes of the older ones. "summary": a model puts them into a summary, which the person can read and correct. "left_out": the agent hears nothing of them. A summary when nothing is written. |
+| `chat.history.model` |  | text | The role of the model that writes the summary, such as "small". Without it, the model of the agent does. |
 | `team` |  | fields | Only for an agent that asks others: its helpers, and what they may do. |
 | `team.helpers` | yes | list: fields | The agents that this one can ask. |
 | `team.helpers[].agent` | yes | text | Another agent of the package. What it is for stands in its own file: the title, the description and the input. |

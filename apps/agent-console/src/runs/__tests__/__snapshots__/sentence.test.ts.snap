@@ -188,6 +188,33 @@ exports[`every event has a sentence in every language en 1`] = `
     Result: texts Ada Example 3.1, Ada Example 4.2"
 ,
   
+"conversation.heard: The agent read the messages of the conversation word for word from message 5 on. Of those before, up to message 4, it read summary 2, which was made for this answer.
+    (plain)
+    Digest of the summary: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+,
+  
+"conversation.heard: The agent read the messages of the conversation word for word from message 5 on. Of those before, up to message 4, it read summary 2. The person has corrected the summary.
+    (plain)
+    Digest of the summary: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+,
+  
+"conversation.heard: The agent read the messages of the conversation word for word from message 5 on. Of those before, up to message 4, it read a summary that was made for this answer alone, because the person corrected the one before at the same moment.
+    (plain)"
+,
+  
+"conversation.heard: The agent read the messages of the conversation word for word from message 5 on. It did not read the messages 1 to 4, because its package leaves older messages out.
+    (plain)"
+,
+  
+"conversation.heard: The agent read the messages of the conversation word for word from message 5 on. No summary could be made of the messages 1 to 4 (unavailable), so it read only the numbers and amounts in them.
+    (bad)"
+,
+  
+"conversation.heard: The agent read the messages of the conversation word for word from message 5 on. Of those before, up to message 4, it read summary 2, which was made for this answer. No summary could be made of the messages 3 to 4 (answer_invalid), so it read only the numbers and amounts in them.
+    (bad)
+    Digest of the summary: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+,
+  
 "memory.used: “Letter reader” kept something for later cases, as entry 3.1 of its memory.
     (plain)
     With: text Ada Example wants letters on paper."
@@ -1159,6 +1186,33 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: words letters
     Ergebnis: texts Ada Example 3.1, Ada Example 4.2"
+,
+  
+"conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Von denen davor, bis Nachricht 4, hat er die Zusammenfassung 2 gelesen, die für diese Antwort gemacht wurde.
+    (plain)
+    Digest der Zusammenfassung: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+,
+  
+"conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Von denen davor, bis Nachricht 4, hat er die Zusammenfassung 2 gelesen. Die Person hat die Zusammenfassung berichtigt.
+    (plain)
+    Digest der Zusammenfassung: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+,
+  
+"conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Von denen davor, bis Nachricht 4, hat er eine Zusammenfassung gelesen, die nur für diese Antwort gemacht wurde, weil die Person im selben Moment die vorige berichtigt hat.
+    (plain)"
+,
+  
+"conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Die Nachrichten 1 bis 4 hat er nicht gelesen, weil sein Paket ältere Nachrichten weglässt.
+    (plain)"
+,
+  
+"conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Von den Nachrichten 1 bis 4 konnte keine Zusammenfassung gemacht werden (unavailable). Er hat nur die Nummern und Beträge daraus gelesen.
+    (bad)"
+,
+  
+"conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Von denen davor, bis Nachricht 4, hat er die Zusammenfassung 2 gelesen, die für diese Antwort gemacht wurde. Von den Nachrichten 3 bis 4 konnte keine Zusammenfassung gemacht werden (answer_invalid). Er hat nur die Nummern und Beträge daraus gelesen.
+    (bad)
+    Digest der Zusammenfassung: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 ,
   
 "memory.used: „Letter reader“ hat etwas für spätere Fälle behalten, als Eintrag 3.1 im eigenen Gedächtnis.

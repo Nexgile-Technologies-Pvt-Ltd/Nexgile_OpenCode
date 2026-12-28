@@ -135,6 +135,11 @@ export const chat: Phrase = (value, say) => {
   const { open_to: people, budget } = fieldsOf(value)
   return say.t('studio.changes.value.chat', { who: formatList(itemsOf(people).map((one) => who(one, say))) || MISSING, money: money(fieldsOf(budget).money, say) })
 }
+/** What an agent hears of what was said before in a conversation. */
+export const history: Phrase = (value, say) => {
+  const { last = 8, older = 'summary' } = fieldsOf(value)
+  return say.t('studio.changes.value.history', { last: count('messages')(last, say), older: word('older')(older, say) })
+}
 /** The question that an agent is asked from time to time. */
 export const question: Phrase = (value) => raw(fieldsOf(value).question)
 /** What an agent keeps, for whom and for how long. */

@@ -10,13 +10,12 @@ import { parseArgs } from 'node:util'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { isGood, JUDGE_ROLE, judgingCost, type ReleaseBench, type ReleaseRun, runTests, testRelease, type TestResult } from '@nexgile/agent-runtime/evals'
 import { modelsInOrder, sum } from '@nexgile/agent-runtime/models'
-import { modelsOf } from '@nexgile/agent-runtime/releases'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { type ExpectedJudge, judgingRoles } from '@nexgile/agent-spec/judges'
 import { oneAgentOf, teamsOf } from '@nexgile/agent-spec/one-agent'
 import { digestPackage, unpackPackage } from '@nexgile/agent-spec/release'
 import { type AgentPackage, type PackageTest, TestSchema } from '@nexgile/agent-spec/schema'
-import { START_RULES, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { rolesAtWork, START_RULES, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { z } from 'zod'
 import { jsonLog } from './log.ts'
 import type { Output } from './main.ts'
@@ -136,9 +135,9 @@ const withFirstModels = (models: AreaModels): AreaModels => Object.fromEntries(O
 export function settingsForTests(settings: Settings, pkg: AgentPackage): { first: Settings; others: Array<{ reserveFor: string; settings: Settings }> } {
   const [area] = settings.areas
   const models = (area && settings.models.areas[area.id]) ?? {}
-  const [first, { needed }] = [withFirstModels(models), modelsOf(pkg)]
+  const first = withFirstModels(models)
   const withModels = (models: AreaModels): Settings => (area ? { ...settings, models: { ...settings.models, areas: { ...settings.models.areas, [area.id]: models } } } : settings)
-  const inTheirPlace = needed.flatMap((role): Array<{ role: string; models: AreaModels }> => {
+  const inTheirPlace = rolesAtWork(pkg).flatMap((role): Array<{ role: string; models: AreaModels }> => {
     const [one, ...next] = models[role] ? modelsInOrder(models[role]) : []
     // one model at two places is one model, as in the report: it runs the tests once
     const names = new Set([one?.model])
@@ -226,7 +225,7 @@ async function runCommand(command: TestCommand, settings: Settings, output: Outp
       return isGood(report) ? 0 : 1
     }
     const cases = [...Object.values(pkg.tests), ...locked]
-    const roles = [...new Set([...modelsOf(pkg).needed, ...(cases.some(({ expect }) => expect.judge) ? [JUDGE_ROLE] : []), ...judgingRoles(pkg, cases)])]
+    const roles = [...new Set([...rolesAtWork(pkg), ...(cases.some(({ expect }) => expect.judge) ? [JUDGE_ROLE] : []), ...judgingRoles(pkg, cases)])]
     const asBench = (one: ProgramBench): Pick<ReleaseBench, 'bench' | 'judge' | 'models' | 'close'> => ({ bench: one, judge: one.judge, models: () => one.models(roles), close: () => one.close() })
     const inTheirPlace = others.map(({ reserveFor, settings }) => ({ reserveFor, bench: benchWith(settings) }))
     benches.push(...inTheirPlace.map(({ bench }) => bench))

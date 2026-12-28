@@ -87,9 +87,11 @@ export interface AreaSettings {
   budgets: Budgets
   /**
    * `textsFor`: the roles that may read what people and agents say in their conversations, beside each person their own. Each look stands in the
-   * record of the area. `releaseDays`: for so long a conversation keeps the version of the agent with which it began.
+   * record of the area. `releaseDays`: for so long a conversation keeps the version of the agent with which it began. `messageDays`: for so long
+   * a message stays, also while its conversation goes on. `summaryDays`: and what the summary of a long conversation says of it. Null: as long as
+   * the conversation.
    */
-  conversations: { textsFor: Role[]; releaseDays: number }
+  conversations: { textsFor: Role[]; releaseDays: number; messageDays: number | null; summaryDays: number | null }
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
   forTests: boolean
   /** The new parts that are on here. */
@@ -523,9 +525,17 @@ function schemas({ folder, env }: SettingsSource) {
       .strictObject({
         textsFor: z.array(z.enum(ROLES, { error: `is not one of ${ROLES.join(', ')}` })).nullish().transform((v): Role[] => ROLES.filter((role) => v?.includes(role))),
         releaseDays: z.int().min(1).max(365).default(CONVERSATION_DAYS),
+        messageDays: z.int().min(1).max(36_500).nullish().transform((v) => v ?? null),
+        summaryDays: z.int().min(1).max(36_500).nullish().transform((v) => v ?? null),
+      })
+      .superRefine(({ messageDays, summaryDays }, ctx) => {
+        const wrong = (message: string): void => ctx.addIssue({ code: 'custom', path: ['summaryDays'], message })
+        if (summaryDays !== null && messageDays === null) wrong('needs "messageDays" beside it: without it, messages stay as long as their conversation, and a summary of them too')
+        else if (summaryDays !== null && summaryDays < messageDays!) wrong(`is shorter than "messageDays" (${messageDays}). A summary would go before the messages that are in it`)
       })
       .nullish()
-      .transform((v) => v ?? { textsFor: [], releaseDays: CONVERSATION_DAYS }),
+      // without days of its own, a summary goes with its messages
+      .transform((v) => (v ? { ...v, summaryDays: v.summaryDays ?? v.messageDays } : { textsFor: [], releaseDays: CONVERSATION_DAYS, messageDays: null, summaryDays: null })),
     forTests: z.boolean().default(false),
     features: z
       .array(z.string().transform((name, ctx) => (isFeature(name) ? name : (ctx.addIssue({ code: 'custom', message: notAFeature(name), input: undefined }), z.NEVER))))

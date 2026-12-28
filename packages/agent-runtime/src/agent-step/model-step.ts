@@ -100,6 +100,8 @@ export interface ModelStepInput {
   waitsForRepair: readonly ToRepair[]
   /** A person waits for the answer at this moment. */
   isWatched: boolean
+  /** The step can go on without this answer, so nobody waits until the model can be asked again. */
+  isAskedOnce?: boolean
   /** Asked for each time that a model is about to be called. It shows them the words, and says when they want no more of the answer. */
   watch?(): Promise<Watch>
   /** Is changed by the call: what it used is added. */
@@ -151,6 +153,7 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     }
     if (saved.kind === 'not_wanted') return saved
     if (saved.kind === 'crowded') {
+      if (input.isAskedOnce) return { kind: 'limit', hit: { code: 'budget_reached', message: 'Other agents have taken what is left of a shared budget.' } }
       await ctx.sleepUntil(latest(later(ctx.now(), CROWDED_MS[Math.min(crowded++, CROWDED_MS.length - 1)]!)))
       continue
     }
@@ -180,7 +183,7 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     if (what === null && !RETRIED.has(answer.code)) return { kind: 'failed', answer, triedOften: false }
     if (what === null) waiting.for = null
     const isTooLong = input.isWatched && (answer.retryAfterMs ?? 0) > LONGEST_WATCHED_MS
-    const wait = what !== null ? pauseFor(what) : isTooLong ? undefined : (input.isWatched ? WATCHED_RETRY_AFTER_MS : RETRY_AFTER_MS)[retries++]
+    const wait = what !== null ? pauseFor(what) : isTooLong || input.isAskedOnce ? undefined : (input.isWatched ? WATCHED_RETRY_AFTER_MS : RETRY_AFTER_MS)[retries++]
     if (wait === undefined) return { kind: 'failed', answer, triedOften: true }
     await ctx.sleepUntil(latest(later(ctx.now(), retryWait(wait, answer.retryAfterMs))))
   }

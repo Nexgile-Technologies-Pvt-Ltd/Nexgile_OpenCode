@@ -9,7 +9,7 @@ It describes and runs nothing. `build` gives the files of the package, the same 
 """
 
 from nexgile_adk import approval, call, data, decide, expr, form, judging, limit, mail, outside, start, testing
-from nexgile_adk.agents import Agent, agent, chat, helper, memory, prompt, team
+from nexgile_adk.agents import Agent, agent, chat, helper, history, memory, prompt, team
 from nexgile_adk.asking import Questions, all_rows, questions, rows
 from nexgile_adk.checking import Finding
 from nexgile_adk.entries import (
@@ -45,6 +45,6 @@ from nexgile_adk.workflows import Step, Steps, Workflow, decides_about, retry, w
 __all__ = [
     "Action", "Agent", "AgentPackage", "Built", "BusinessObject", "Connection", "Document", "DocumentFacts", "Fact", "Finding", "Judge", "KnownAnswer", "Link", "Model", "Money", "Number", "Place", "Policy", "Questions",
     "Read", "Rule", "Skill", "Step", "Steps", "Thing", "Value", "Workflow", "WrongExpression", "WrongPackage", "action", "agent", "agent_package", "all_rows", "approval", "approved", "build", "business_object", "call",
-    "chat", "check", "connection", "data", "decide", "decides_about", "document", "expr", "fact", "facts", "form", "found_by", "helper", "judge", "judging", "known", "limit", "link", "mail", "memory", "model", "money",
+    "chat", "check", "connection", "data", "decide", "decides_about", "document", "expr", "fact", "facts", "form", "found_by", "helper", "history", "judge", "judging", "known", "limit", "link", "mail", "memory", "model", "money",
     "number", "outside", "person", "policy", "prompt", "questions", "read", "retry", "role", "rows", "rule", "sent_in_field", "sent_in_header", "skill", "source", "start", "team", "testing", "thing", "workflow",
 ]  # fmt: skip

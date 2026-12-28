@@ -86,6 +86,11 @@ describe('an agent', () => {
       ['budget', { money: { amount: '0', currency: 'EUR' } }, 'chat.budget.money.amount wrong_value'],
     ]
     for (const [field, value, place] of wrong) expect(places(AgentSchema, agent({ chat: { ...chat, [field]: value } }))).toEqual([place])
+    for (const history of [{}, { last: 1 }, { last: L.chatHistory, older: 'summary', model: 'small' }, { older: 'left_out' }]) valid(AgentSchema, agent({ chat: { ...chat, history } }))
+    for (const [history, place] of [
+      [{ last: 0 }, 'chat.history.last wrong_value'], [{ last: 2.5 }, 'chat.history.last wrong_type'], [{ last: L.chatHistory + 1 }, 'chat.history.last too_large'],
+      [{ older: 'forget' }, 'chat.history.older wrong_value'], [{ model: 'Small One' }, 'chat.history.model wrong_value'], [{ first: 1 }, 'chat.history.first unknown_field'],
+    ] as const) expect(places(AgentSchema, agent({ chat: { ...chat, history } }))).toEqual([place])
   })
 
   test('every field that is required says so', () => {

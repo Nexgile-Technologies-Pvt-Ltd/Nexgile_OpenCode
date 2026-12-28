@@ -119,6 +119,7 @@ export const EXAMPLES: readonly RunEvent[] = [
     gaps: [{ kind: 'picture', count: 2, paths: ['/files/0'], by: 'reader' }],
     raisesApproval: true,
   },
+  { type: 'conversation.heard', v: 1, step: 'answer', turn: 24, from: 16, summary: { number: 3, digest: '5b2402ed'.repeat(8), upTo: 12, isCorrected: true, isNew: false }, leftOut: { from: 13, to: 15 }, noSummary: 'no_connection' },
   { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'pause', person: 'person-4', reason: 'Ada Example called: the prices are wrong today.' },
   { type: 'run.continued', v: 1, stopId: 'stop-1', person: 'person-4', reason: 'Ada Example has the right price now.' },
   { type: 'run.finished', v: 1, result: 'done', output: { paid: '300.00', to: 'Ada Example' }, problem: null, costUsd: '0.012630' },

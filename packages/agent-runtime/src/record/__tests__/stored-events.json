@@ -1195,6 +1195,39 @@
       },
       "private": null,
       "digest": "702f4a14ef2ff5f8fa391756ed788b0f1d923e6a156b307a4306dfc26e75dad3"
+    },
+    {
+      "number": 48,
+      "key": "example-48",
+      "at": "2026-12-04T10:00:48.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "conversation.heard",
+      "v": 1,
+      "previousDigest": "702f4a14ef2ff5f8fa391756ed788b0f1d923e6a156b307a4306dfc26e75dad3",
+      "details": {
+        "type": "conversation.heard",
+        "v": 1,
+        "step": "answer",
+        "turn": 24,
+        "from": 16,
+        "summary": {
+          "number": 3,
+          "digest": "5b2402ed5b2402ed5b2402ed5b2402ed5b2402ed5b2402ed5b2402ed5b2402ed",
+          "upTo": 12,
+          "isCorrected": true,
+          "isNew": false
+        },
+        "leftOut": {
+          "from": 13,
+          "to": 15
+        },
+        "noSummary": "no_connection"
+      },
+      "private": null,
+      "digest": "1b94be83bd1ad874b2633d1ce7eeaebf8c6268f2ea8c293b9e65720c8c17d896"
     }
   ]
 }

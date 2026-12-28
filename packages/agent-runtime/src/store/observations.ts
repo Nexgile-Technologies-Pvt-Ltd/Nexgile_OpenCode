@@ -2,7 +2,7 @@
 import type { SeenPage } from '../contracts/documents.ts'
 import type { JsonObject } from '../contracts/json.ts'
 import type { ToolRef } from '../contracts/scope.ts'
-import { sqlOf, type AreaTx } from './internal.ts'
+import { all, type AreaTx, sqlOf } from './internal.ts'
 import { runFamily } from './run-family.ts'
 
 export interface ObservationRow {
@@ -76,6 +76,15 @@ export async function getObservations(tx: AreaTx, runId: string, ids: readonly s
     from (select distinct named from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb) named) ids
       cross join lateral (select * from observations where area_id = ${tx.area} and id = named offset 0) one where run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb))) order by at, id`
   return rows.map(toObservation)
+}
+
+/** Those of them of which something is left: the record of the others was deleted, so nobody can ask any more whether they still hold. */
+export async function listKeptObservations(tx: AreaTx, ids: readonly string[]): Promise<string[]> {
+  if (ids.length === 0) return []
+  const rows = await sqlOf(tx)<{ id: string }>`
+    select id from observations where area_id = ${tx.area} and digest <> '' and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`
+  const kept = new Set(all(rows).map(({ id }) => id))
+  return ids.filter((id) => kept.has(id))
 }
 
 /**

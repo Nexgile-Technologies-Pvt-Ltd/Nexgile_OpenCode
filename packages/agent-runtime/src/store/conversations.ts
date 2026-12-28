@@ -203,6 +203,7 @@ export async function emptyConversation(tx: AreaTx, id: string): Promise<void> {
   await sql`update conversations set state = 'deleting', title = null, begin_key = null where area_id = ${tx.area} and id = ${id}`
   await sql`update conversation_turns set said = '', answered = case when answered is null then null else ''::bytea end, shown = null, body = '' where area_id = ${tx.area} and conversation_id = ${id}`
   await sql`delete from conversation_events where area_id = ${tx.area} and conversation_id = ${id}`
+  await sql`delete from conversation_summaries where area_id = ${tx.area} and conversation_id = ${id}`
   // the windows that show it close, and an answer that is being written ends
   await tellOfConversation(tx, id, all(await sql<{ runId: string }>`select run_id as "runId" from conversation_turns where area_id = ${tx.area} and conversation_id = ${id} and writer is not null`).map(({ runId }) => runId))
 }
@@ -242,10 +243,72 @@ export async function getTurnOfRun(tx: AreaTx, runId: string): Promise<TurnOfRun
   return row && { ...row, said: new Uint8Array(row.said), answered: row.answered && new Uint8Array(row.answered), shown: row.shown && new Uint8Array(row.shown), title: row.title && new Uint8Array(row.title) }
 }
 
-/** Those whose time is over and that have no open work, and those whose deletion has begun: the oldest first. */
+/** Conversations of which a message was sent before this moment, by their ids, after `after`. */
+export async function listConversationsWithOldTurns(tx: AreaTx, before: Date, page: { after?: string; limit?: number } = {}): Promise<string[]> {
+  const rows = all(await sqlOf(tx)<{ id: string }>`
+    select id from conversations c where area_id = ${tx.area} and id > ${page.after ?? ''} and state <> 'deleting' and created_at < ${before}
+      and (select t.said_at from conversation_turns t where t.area_id = c.area_id and t.conversation_id = c.id order by t.number limit 1) < ${before}
+    order by id limit ${pageSize(page.limit)}`)
+  return rows.map(({ id }) => id)
+}
+
+/** A turn that is over, with all runs that belong to it. */
+export interface OldTurn {
+  number: number
+  runIds: string[]
+}
+
+/**
+ * The turns of a conversation that came to their end before this moment, the oldest first. They stay while an answer of it is open, because it can
+ * rest on them, and while nobody knows yet whether an action of theirs happened.
+ */
+export async function listOldTurns(tx: AreaTx, conversationId: string, before: Date): Promise<OldTurn[]> {
+  const rows = await sqlOf(tx)<{ number: number; runIds: string }>`
+    with recursive family as (
+      select t.number, t.run_id as id from conversation_turns t cross join lateral (select r.ended_at from runs r where r.area_id = t.area_id and r.id = t.run_id offset 0) r
+      where t.area_id = ${tx.area} and t.conversation_id = ${conversationId} and t.said_at < ${before} and r.ended_at < ${before} and coalesce(t.answered_at, r.ended_at) < ${before}
+        and not exists (select 1 from conversations c join runs o on o.area_id = c.area_id and o.case_id = c.case_id where c.area_id = ${tx.area} and c.id = ${conversationId} and (c.state = 'deleting' or o.ended_at is null))
+      union all select f.number, r.id from family f join runs r on r.area_id = ${tx.area} and r.parent_run_id = f.id
+    )
+    select number, jsonb_agg(id order by id)::text as "runIds" from family f group by number
+    having not exists (select 1 from action_attempts a where a.area_id = ${tx.area} and a.run_id = any (array_agg(f.id)) and a.ended_at is null)
+    order by number`
+  return all(rows).map(({ number, runIds }) => ({ number, runIds: JSON.parse(runIds) as string[] }))
+}
+
+/** The answers that came behind one of these runs with files, and that have read them too. */
+export async function listAnswersWithFilesOf(tx: AreaTx, conversationId: string, runIds: readonly string[]): Promise<string[]> {
+  const rows = all(await sqlOf(tx)<{ id: string }>`
+    select t.run_id as id from conversation_turns t where t.area_id = ${tx.area} and t.conversation_id = ${conversationId} and t.number > (
+      select min(o.number) from conversation_turns o join files f on f.area_id = o.area_id and f.run_id = o.run_id
+      where o.area_id = ${tx.area} and o.conversation_id = ${conversationId} and o.run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))
+    ) order by t.number`)
+  return rows.map(({ id }) => id)
+}
+
+/** When the messages up to this one were sent. */
+export async function listSaidTimes(tx: AreaTx, conversationId: string, upTo: number): Promise<Array<{ number: number; saidAt: Date }>> {
+  return all(await sqlOf(tx)<{ number: number; saidAt: Date }>`select number, said_at as "saidAt" from conversation_turns where area_id = ${tx.area} and conversation_id = ${conversationId} and number <= ${upTo} order by number`)
+}
+
+/** How many messages of the person are still there, and the number of the first one. */
+export async function countTurns(tx: AreaTx, conversationId: string): Promise<{ count: number; first: number | null }> {
+  const [row] = await sqlOf(tx)<{ count: number; first: number | null }>`select count(*)::int as count, min(number) as first from conversation_turns where area_id = ${tx.area} and conversation_id = ${conversationId}`
+  return row!
+}
+
+/** All its messages are deleted, and what the summaries said of them too. */
+export async function isNothingLeft(tx: AreaTx, conversationId: string): Promise<boolean> {
+  const [row] = await sqlOf(tx)<{ is: boolean }>`
+    select not exists (select 1 from conversation_turns where area_id = ${tx.area} and conversation_id = ${conversationId}) and not exists (select 1 from conversation_summaries where area_id = ${tx.area} and conversation_id = ${conversationId}) as is`
+  return row!.is
+}
+
+/** Those whose time is over and that have no open work, those of which nothing is left, and those whose deletion has begun: the oldest first. */
 export async function listConversationsToDelete(tx: AreaTx, now: Date, limit = 100): Promise<Array<Pick<ConversationRow, 'id' | 'state'>>> {
   return all(await sqlOf(tx)<Pick<ConversationRow, 'id' | 'state'>>`
-    select id, state from conversations c where area_id = ${tx.area} and (state = 'deleting' or (until <= ${now} and not exists (select 1 from runs r where r.area_id = c.area_id and r.case_id = c.case_id and r.ended_at is null)))
+    select id, state from conversations c where area_id = ${tx.area} and (state = 'deleting' or (until <= ${now} and not exists (select 1 from runs r where r.area_id = c.area_id and r.case_id = c.case_id and r.ended_at is null))
+      or (not exists (select 1 from conversation_turns t where t.area_id = c.area_id and t.conversation_id = c.id) and not exists (select 1 from conversation_summaries s where s.area_id = c.area_id and s.conversation_id = c.id)))
     order by until, id limit ${limit}`)
 }
 
@@ -345,6 +408,11 @@ export async function listTurns(tx: AreaTx, conversationId: string, page: { afte
   return (await turnsWhere(tx, conversationId, partOf(tx)`and (${before}::int is null or t.number < ${before}) order by t.number desc limit ${limit}`)).reverse()
 }
 
+/** These, in their order. */
+export async function listTurnsNumbered(tx: AreaTx, conversationId: string, numbers: readonly number[]): Promise<TurnRow[]> {
+  return numbers.length === 0 ? [] : turnsWhere(tx, conversationId, partOf(tx)`and t.number = any(array(select jsonb_array_elements_text(${JSON.stringify(numbers)}::text::jsonb)::int)) order by t.number`)
+}
+
 export async function getTurn(tx: AreaTx, conversationId: string, by: { number: number } | { keys: readonly string[] }): Promise<TurnRow | null> {
   return one(await turnsWhere(tx, conversationId, 'number' in by
     ? partOf(tx)`and t.number = ${by.number}`
@@ -438,6 +506,15 @@ export async function listTurnTools(tx: AreaTx, runIds: readonly string[]): Prom
     select run_id, id, 'action', action, state, claimed_at from action_attempts where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${ids}::text::jsonb)))
     order by at, id`
   return rows.map(({ kind, name, ...row }) => ({ ...row, tool: { kind, id: name } }))
+}
+
+/** How these attempts and approvals stand now. One that is not there any more is left out. */
+export async function statesOfActs(tx: AreaTx, ids: readonly string[]): Promise<Array<{ id: string; state: AttemptState | TurnApproval['state'] }>> {
+  if (ids.length === 0) return []
+  const named = JSON.stringify(ids)
+  return all(await sqlOf(tx)<{ id: string; state: AttemptState | TurnApproval['state'] }>`
+    select id, state from action_attempts where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${named}::text::jsonb)))
+    union all select id, state from approvals where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${named}::text::jsonb))) order by id`)
 }
 
 /** What people were asked to approve in these runs, the oldest first. */

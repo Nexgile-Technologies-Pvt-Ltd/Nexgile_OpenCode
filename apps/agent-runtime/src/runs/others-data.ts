@@ -100,6 +100,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'outside.opened':
     case 'outside.ended':
     case 'content.checked':
+    case 'conversation.heard':
     case 'run.stopped':
     case 'run.continued':
       return false

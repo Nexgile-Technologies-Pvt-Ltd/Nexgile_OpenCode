@@ -29,7 +29,7 @@ from nexgile_adk.part import (
 )
 from nexgile_adk.resources import Model, Skill
 
-__all__ = ["Agent", "Chat", "Helper", "Memory", "Prompt", "Team", "agent", "chat", "helper", "memory", "prompt", "team"]
+__all__ = ["Agent", "Chat", "Helper", "History", "Memory", "Prompt", "Team", "agent", "chat", "helper", "history", "memory", "prompt", "team"]
 
 
 class Agent(Part):
@@ -90,24 +90,44 @@ def memory(what: str, *, keep: Duration, about: str | None = None) -> Memory:
 
 
 @dataclass(frozen=True, slots=True)
+class History:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def history(*, last: int | None = None, older: Literal["summary", "left_out"] | None = None, model: Model | str | None = None) -> History:
+    """What an agent hears of what was said before in a conversation: ``history(last=8, older="summary", model="small")``.
+
+    The model reads the ``last`` messages of the person, with their answers, word for word. The older ones become a summary, which the person can
+    read and correct, or are left out. ``model`` writes the summary; without it, the model of the agent does.
+    """
+    used = Used()
+    return History(written(last=last, older=older, model=used.id(model)), tuple(used.parts))
+
+
+@dataclass(frozen=True, slots=True)
 class Chat:
     value: Mapping[str, Json]
+    uses: tuple[Part, ...] = ()
 
 
 def chat(
-    *, open_to: Sequence[Role], time_zone: str, keep: Duration, max_turns: int, budget: Money, budget_tokens: int | None = None
+    *, open_to: Sequence[Role], time_zone: str, keep: Duration, max_turns: int, budget: Money, budget_tokens: int | None = None,
+    history: History | None = None,
 ) -> Chat:
     """People talk with an agent: ``chat(open_to=[role("employee")], time_zone="Europe/Berlin", keep="30d", max_turns=100, budget=money("2.00", "EUR"))``.
 
     Each message is one step of the agent, with the tools, the policies, the limits and the approvals that it has in a workflow too. Each person sees
     their own conversations and no others. A conversation is kept for ``keep`` after its last message, has at most ``max_turns`` messages of the
-    person, and may cost ``budget`` from its first message to its last.
+    person, and may cost ``budget`` from its first message to its last. ``history`` says what the agent hears of what was said before; without it,
+    that is the last 8 messages word for word and a summary of the older ones.
     """
     return Chat(
         written(
             open_to=open_to, time_zone=time_zone, keep=maybe_duration(keep), max_turns=max_turns,
-            budget=written(money=money_fields(budget), tokens=budget_tokens),
-        )
+            budget=written(money=money_fields(budget), tokens=budget_tokens), history=history and history.value,
+        ),
+        history.uses if history else (),
     )  # fmt: skip
 
 
@@ -196,5 +216,5 @@ def agent(
         id,
         value,
         place_of_caller(),
-        (*used.parts, *(part for one in asked or () for part in one.uses), *(() if team is None else team.uses)),
+        (*used.parts, *(part for one in asked or () for part in one.uses), *(() if team is None else team.uses), *(() if chat is None else chat.uses)),
     )

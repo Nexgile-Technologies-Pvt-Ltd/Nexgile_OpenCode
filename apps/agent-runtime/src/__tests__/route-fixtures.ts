@@ -7,7 +7,7 @@
  */
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
-import { activateRelease, addRunView, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listPeopleFor, markRecoveryTold, putAreaAccess, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
+import { activateRelease, addRunView, addSummary, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listPeopleFor, listTurns, markRecoveryTold, putAreaAccess, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
 import { hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
@@ -201,6 +201,16 @@ async function conversationOf(program: Program, person?: string): Promise<string
   return quietConversation(program, isPerson ? person : (await anybody(program)).id, 'operator')
 }
 const ownTalk = (path = '', body?: unknown) => async (program: Program, _: unknown, caller?: TestCaller) => ({ path: `/api/v1/areas/finance/conversations/${await conversationOf(program, caller?.id)}${path}`, ...(body === undefined ? {} : { body }) })
+/** The older messages of this conversation stand in a summary, which nobody can read any more. */
+async function withSummary(program: Program, conversationId: string): Promise<string> {
+  const at = program.runtime.clock.now()
+  await program.runtime.store.inArea('finance', async (tx) => {
+    const [first] = await listTurns(tx, conversationId, {})
+    await addSummary(tx, { conversationId, isForAll: false, basedOn: null, upTo: 1, waiting: [], messages: 1, by: 'agent', isCorrected: false, runId: first!.runId, body: new Uint8Array([1]), rests: [], at, oldestAt: at })
+  })
+  return conversationId
+}
+const ownSummary = (body?: unknown) => async (program: Program, _: unknown, caller?: TestCaller) => ({ path: `/api/v1/areas/finance/conversations/${await withSummary(program, await conversationOf(program, caller?.id))}/summary`, ...(body === undefined ? {} : { body }) })
 
 /** What an agent remembers about somebody, by its id. */
 async function rememberedIn({ runtime }: Program): Promise<string> {
@@ -367,10 +377,13 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'conversations.events': { who: 'own', status: 200, request: ownTalk('/events?as=list') },
   'conversations.stop': { who: 'own', status: 200, request: ownTalk('/stop', {}) },
   'conversations.again': { who: 'own', onlyFor: ['operator'], status: 200, request: ownTalk('/again') },
+  'conversations.summary': { who: 'own', status: 200, request: ownSummary() },
+  'conversations.correct_summary': { who: 'own', status: 200, request: ownSummary({ text: '- The invoice is INV-2', instead: 1 }) },
   'conversations.export': { who: 'own', status: 200, request: ownTalk('/export?format=markdown&language=de') },
   'conversations.all': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/all-conversations?limit=2') },
   // the settings of the area name nobody who may read what others say
   'conversations.read': { who: 'any_role', keys: false, status: 403, request: async (program) => ({ path: `/api/v1/areas/finance/all-conversations/${await conversationOf(program)}/messages` }) },
+  'conversations.read_summary': { who: 'any_role', keys: false, status: 403, request: async (program) => ({ path: `/api/v1/areas/finance/all-conversations/${await conversationOf(program)}/summary` }) },
   'starts.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/starts') },
   'starts.form': {
     who: 'any_role',

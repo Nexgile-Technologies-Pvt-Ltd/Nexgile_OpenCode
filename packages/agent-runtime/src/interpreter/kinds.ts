@@ -19,7 +19,7 @@ import { formProblem } from '../people/form.ts'
 import { untilContinued } from '../stops/index.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { subjectOf } from './case-name.ts'
-import { type ChatBefore, type ChatTurn, type ChatTurns, chatTurnOf } from './chat-turn.ts'
+import { type ChatBefore, type ChatTurn, type ChatTurns, chatTurnOf, historyOf } from './chat-turn.ts'
 import { lengthOf } from './checked.ts'
 import { holdsSigns, knownValues } from './hidden.ts'
 import { stopThatCounts } from './next.ts'
@@ -249,10 +249,11 @@ async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
 async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: ChatTurn | null, reader: AnswerReader | undefined): Promise<Done> {
   const { step, name, frame } = work
   const { ctx, services, scope, start } = run
-  const takes = run.checked.pkg.agents[step.agent]!.input
+  const { input: takes, chat } = run.checked.pkg.agents[step.agent]!
+  const history = historyOf(chat)
   const input = turn ? { value: {}, rests: [] } : run.input(work, takes)
   const begun = await run.first(work, input, async (): Promise<{ retries: number; waitsForRepair: ToRepair[]; before: ChatBefore | null }> => {
-    if (turn) return { retries: ctx.retries, waitsForRepair: [], before: await chatsOf(run).before(scope, turn) }
+    if (turn) return { retries: ctx.retries, waitsForRepair: [], before: await chatsOf(run).before(scope, turn, history) }
     await mustFit(run, input, takes, `the agent "${step.agent}"`)
     const problem = memoryProblem(run.checked.pkg, step.agent, (input as Extract<typeof input, { value: unknown }>).value)
     if (problem) throw new StepProblem('input', problem)
@@ -264,7 +265,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
   if (turn && held.length > 0) return { kind: 'done', ...(await run.durable(`${name.key}@area`, async () => run.writeDone(work, await answerOfArea(run, turn, held, 0), []))) }
   const { value } = input as Extract<typeof input, { value: unknown }>
   const rests = before?.observationIds ?? (input as Extract<typeof input, { value: unknown }>).rests
-  const words = turn && before ? await readAgain(services.clock, () => chatsOf(run).words(scope, turn, before)) : undefined
+  const words = turn && before ? await readAgain(services.clock, () => chatsOf(run).words(scope, turn, before, { history, key: `${name.key}/older` })) : undefined
   if (words === null) return run.fails(`${name.key}@words`, new StepProblem('data_deleted', 'What was said in this conversation is deleted.'))
   const budgets = sharedBudgets(budgetsOver(start, run.checked.pkg, ctx.retries), run.checked.pkg, services.agents)
   // the person hears that there is no answer, and says when to try again
@@ -312,7 +313,8 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
 /** The answer that the area has written, for whoever sent a text that can hurt somebody or got one (SAF-4). No model has seen the message then. */
 async function answerOfArea(run: WorkflowRun, turn: ChatTurn, harms: readonly HarmFinding[], tokens: number): Promise<Json> {
   const { services: { harm = harmDesk() }, scope } = run
-  const said = await chatsOf(run).words(scope, turn, { turns: [], isCut: false, observationIds: [] })
+  // nothing of what was said before
+  const said = await chatsOf(run).words(scope, turn, { turns: [], isCut: false, observationIds: [] }, { history: historyOf(undefined), key: `${turn.turn}/area` })
   if (said === null) throw new StepProblem('data_deleted', 'What was said in this conversation is deleted.')
   return chatsOf(run).answer(scope, turn, { answer: { text: harm.answer(scope.areaId, harms, said.message.text), sources: [], by: 'area' }, tokens })
 }

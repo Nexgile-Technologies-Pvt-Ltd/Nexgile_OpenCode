@@ -81,6 +81,7 @@ export function checkNames(known: Known, add: Add): void {
   for (const [id, agent] of Object.entries(pkg.agents)) {
     const from = filePath('agents', id)
     inside(from, ['model'], 'models', agent.model)
+    if (agent.chat?.history?.model !== undefined) inside(from, ['chat', 'history', 'model'], 'models', agent.chat.history.model)
     for (const list of ['tools', 'knows'] as const) {
       agent[list]?.forEach((ref, index) => {
         const { kind, id: name } = toolOf(ref) as { kind: keyof typeof OF_TOOL; id: string }

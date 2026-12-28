@@ -4,6 +4,8 @@ An agent forgets everything when its step ends. With `memory` it keeps something
 
 A memory helps an agent to understand. **It allows nothing**: rules, limits and approvals decide as before, whatever stands in it.
 
+This page is about what an agent keeps from one case to the next. What it knows of the earlier messages of one conversation is on the page [Conversations](conversations.md#a-long-conversation): that comes by itself, needs no `memory`, and ends with the conversation.
+
 ## Give an agent a memory
 
 ```yaml
