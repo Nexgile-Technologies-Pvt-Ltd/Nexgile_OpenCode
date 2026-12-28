@@ -154,16 +154,16 @@ export type StudioReleaseProgress = z.infer<typeof StudioReleaseProgress>
 const PROJECT = '/api/v1/orgs/:orgId/studio/projects/:projectId'
 const ofProject = z.strictObject({ orgId: Id, projectId: Id })
 /** A `.tar.gz`, a `.tar` or a `.zip`, as `tar -czf` and `zip -r` make them. */
-const FORM = { file: 'package', contentType: 'application/gzip' } as const
+const FORM = { form: { file: 'package', contentType: 'application/gzip' }, maxBodyBytes: STUDIO_PROJECT_LIMITS.requestBytes } as const
 /** The wait, and what the last look takes. */
 const WAITS = { answerSeconds: L.waitSeconds + 10 } as const
 
 export const STUDIO_PIPELINE_ROUTES = {
   'studio.pipeline.send': defineRoute({
-    ...studioWrite, id: 'studio.pipeline.send', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${PROJECT}/package`, params: ofProject, form: FORM, body: StudioSend, response: StudioSent, status: 201, idempotency: 'supported',
+    ...studioWrite, id: 'studio.pipeline.send', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${PROJECT}/package`, params: ofProject, ...FORM, body: StudioSend, response: StudioSent, status: 201, idempotency: 'supported',
   }),
   'studio.pipeline.check': defineRoute({
-    ...studioWrite, id: 'studio.pipeline.check', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${PROJECT}/package/check`, params: ofProject, form: FORM, body: z.strictObject({}), response: StudioPackageChecked,
+    ...studioWrite, id: 'studio.pipeline.check', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${PROJECT}/package/check`, params: ofProject, ...FORM, body: z.strictObject({}), response: StudioPackageChecked,
   }),
   'studio.pipeline.tests': defineRoute({
     ...studioRead, id: 'studio.pipeline.tests', ...WAITS, method: 'GET', path: `${PROJECT}/test-runs/:testRunId`, params: z.strictObject({ orgId: Id, projectId: Id, testRunId: Id }), query: StudioTestRunQuery, response: StudioTestRunWithReport,

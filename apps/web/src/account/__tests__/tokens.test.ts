@@ -16,6 +16,7 @@ import {
   expiresSoon,
   expiryDateBounds,
   initialTokenForm,
+  isTokenForm,
   loadMyTokens,
   offeredScopes,
   scopeAllowed,
@@ -71,6 +72,13 @@ describe('the chosen place', () => {
 })
 
 describe('the form', () => {
+  test('a kept one is known again, and anything else is not', () => {
+    for (const expiry of [{ kind: 'days', days: 30 }, { kind: 'date', date: '' }] as const) expect(isTokenForm(JSON.parse(JSON.stringify({ name: 'CI', scopes: ['studio:read'], expiry })))).toBe(true)
+    for (const other of [null, undefined, 'CI', [], {}, { name: 'CI' }, { name: 'CI', scopes: 'studio:read', expiry: { kind: 'days', days: 30 } }, { name: 'CI', scopes: [1], expiry: { kind: 'days', days: 30 } }, { name: 'CI', scopes: [], expiry: { kind: 'days' } }, { name: 1, scopes: [], expiry: { kind: 'days', days: 30 } }, { name: 'CI', scopes: [] }]) {
+      expect(isTokenForm(other)).toBe(false)
+    }
+  })
+
   test('starts empty with 90 days; offers 7, 30, 90, 180 and 366 days', () => {
     expect(initialTokenForm()).toEqual({ name: '', scopes: [], expiry: { kind: 'days', days: 90 } })
     expect([...EXPIRY_DAY_CHOICES]).toEqual([7, 30, 90, 180, 366])

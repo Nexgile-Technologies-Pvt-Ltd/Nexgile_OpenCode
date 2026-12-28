@@ -96,6 +96,28 @@ describe('a package that a build server sends', () => {
     expect(await p.version(id)).toBe(2)
   })
 
+  test('of almost 20 MB is taken, also as a .tar that nothing makes smaller, and a larger one hears why not', async () => {
+    const id = await empty()
+    // texts that hardly get smaller: 22 documents of 880 KB
+    const documents = (count: number) => Array.from({ length: count }, (_, n) => {
+      const words = crypto.getRandomValues(new Uint8Array(60_000)).toBase64()
+      return { path: `documents/part-${n}.md`, content: `---\nid: part-${n}\ntitle: Part ${n}\n---\n\n${`${words.replace(/.{100}/g, '$&\n')}\n`.repeat(12).slice(0, 880_000)}\n` }
+    })
+    const files = [...REFUND, ...documents(22)]
+    const tar = await new Bun.Archive(asRecord(files)).bytes()
+    expect(tar.byteLength).toBeGreaterThan(19_000_000)
+    const from = performance.now()
+    const { status, body } = await p.call(p.build, 'POST', `/projects/${id}/package`, packageForm(tar, { tests: 'no' }))
+    expect([status, body.version, body.error]).toEqual([201, 2, undefined])
+    expect(performance.now() - from).toBeLessThan(30_000)
+    expect((await p.files(id))['documents/part-21.md']).toBe(files.at(-1)!.content)
+    const { mistakes } = await p.mistakes(p.sending(id, await new Bun.Archive(asRecord([...REFUND, ...documents(24)])).bytes()))
+    expect(mistakes[0]).toMatchObject({ code: 'too_large', message: expect.stringContaining('20 MB') })
+    const huge = await p.sending(id, new Uint8Array(33 * 1024 * 1024))
+    expect([huge.status, huge.body.error.code]).toEqual([413, 'payload_too_large'])
+    expect(await p.version(id)).toBe(2)
+  })
+
   test('with names and texts of every script stays as it is', async () => {
     const id = await empty()
     const words = 'Rückgabe 📦 استرداد 退款 <b>bold</b> ' + 'x'.repeat(200)

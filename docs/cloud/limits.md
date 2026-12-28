@@ -1975,6 +1975,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.map.compare` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.map.decide` | request | 2 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.map.drafts` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |
+| A request body of `studio.pipeline.check` | request | 32 MiB | — | 413 `payload_too_large` | OPN-1 |
+| A request body of `studio.pipeline.send` | request | 32 MiB | — | 413 `payload_too_large` | OPN-1 |
 | A request body of `studio.projects.create` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |
 | A request body of `studio.registry.note` | request | 512 KiB | — | 413 `payload_too_large` | LIB-1 |
 | A request body of `studio.registry.readCard` | request | 512 KiB | — | 413 `payload_too_large` | LIB-1 |

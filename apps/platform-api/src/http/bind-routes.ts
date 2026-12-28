@@ -339,6 +339,8 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
     if (route.method !== 'POST') throw new RouteBindingError(id, 'a route with a form is a POST')
     if (route.rawBody || route.keepRawBody || !route.body) throw new RouteBindingError(id, 'a route with a form has a body schema for its other fields, and no raw body')
     if (route.auth !== 'session' && route.auth !== 'session_or_token') throw new RouteBindingError(id, 'only people and their tokens send a form')
+    // the limit for JSON is far too small for most files, and nobody sees it before a customer sends one
+    if (route.maxBodyBytes === undefined) throw new RouteBindingError(id, 'a route with a form says how large its file can be (maxBodyBytes)')
   }
   if (route.answerSeconds !== undefined && (!Number.isInteger(route.answerSeconds) || route.answerSeconds < 1 || route.answerSeconds > 110)) {
     throw new RouteBindingError(id, 'answerSeconds must be a whole number from 1 to 110')

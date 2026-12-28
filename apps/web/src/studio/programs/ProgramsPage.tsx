@@ -3,7 +3,8 @@
  * and how a build server sends a package. **Make a token** opens the dialog of the account page with the rights that are ticked here; the token
  * belongs to the person, and never does more than they may do themselves.
  *
- * The ticked rights and the open example stand in the address, so that they are still there after a sign-in again and in a second tab.
+ * The ticked rights and the open example stand in the address, so that they are still there after a sign-in again and in a second tab. What was
+ * typed for a token waits in the tab (`../unsent`): making one needs a recent sign-in, and the dialog is open with it again afterwards.
  */
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -11,7 +12,7 @@ import { ArrowLeft, Copy, Download, FileJson2, KeyRound, LockKeyhole } from 'luc
 import type { StudioScope } from '@nexgile/platform-client'
 import { CreateTokenDialog } from '../../account/tokens/CreateTokenDialog'
 import { TokenRevealDialog } from '../../account/tokens/TokenRevealDialog'
-import { addressWithPlace, scopeAllowed, type CreatedToken } from '../../account/tokens/token-form'
+import { addressWithPlace, isTokenForm, scopeAllowed, type CreatedToken } from '../../account/tokens/token-form'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -21,6 +22,7 @@ import { useShellTitle } from '../../shell/titles'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
 import { studioPath } from '../paths'
 import { saveAs } from '../save-as'
+import { keepUnsent, unsentOf } from '../unsent'
 import { ANSWER, EXAMPLES, FILES, isExample, OPENAPI_PATH, requestWith, SCRIPT_PATH, studioAddress, VALUES, type Example } from './examples'
 import { chosenRights, OPENS, PEOPLE_ONLY, RIGHTS, rightsInAddress } from './rights'
 
@@ -215,9 +217,16 @@ export default function ProgramsPage() {
     const named = new URLSearchParams(window.location.search).get('example')
     return isExample(named) ? named : EXAMPLES[0]
   })
-  const [isMaking, setIsMaking] = useState(false)
+  const unsent = `programs-token.${org.orgId}`
+  const [typed, setTyped] = useState(() => unsentOf(unsent, isTokenForm))
+  const [isMaking, setIsMaking] = useState(typed !== null)
   const [made, setMade] = useState<CreatedToken | null>(null)
   const makeButton = useRef<HTMLButtonElement>(null)
+  const closeForm = () => {
+    keepUnsent(unsent, null)
+    setTyped(null)
+    setIsMaking(false)
+  }
   const chosen = rights.filter((scope) => chosenRights(`?rights=${rightsInAddress(rights)}`, org).includes(scope))
   return (
     <div className={STUDIO_PAGE} data-studio-programs="" data-ready="">
@@ -248,9 +257,9 @@ export default function ProgramsPage() {
       />
       {isMaking && (
         <CreateTokenDialog
-          orgId={org.orgId} role={org} scopes={RIGHTS} chosen={chosen} onClose={() => setIsMaking(false)}
+          orgId={org.orgId} role={org} scopes={RIGHTS} chosen={chosen} typed={typed} onTyped={(values) => keepUnsent(unsent, values)} onClose={closeForm}
           onCreated={(answer) => {
-            setIsMaking(false)
+            closeForm()
             setMade(answer)
           }}
         />

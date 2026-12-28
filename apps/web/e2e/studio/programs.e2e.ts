@@ -7,7 +7,7 @@
  *   a real Runtime, people approve the map and the release, and the Runtime works with what the build has sent. The model behind it follows a script.
  * - The rights that are ticked: what the role does not allow, what the dialog offers, and that they outlive a sign-in again, a reload and a
  *   second tab. The way with the keyboard alone, with axe in both themes, at every width.
- * - A copy that the browser refuses, an answer that is lost, and the page with the switch off.
+ * - A copy that the browser refuses, an answer that is lost, late or an error, how fast the page is there, and the page with the switch off.
  *
  * What a token may do is tested in apps/platform-api/src/studio/programs/__tests__.
  */
@@ -15,11 +15,12 @@ import { spawn } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { freshOwner } from '../support/notifications.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { budgetCounts, percentile } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { browserStorageText, en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -55,6 +56,13 @@ const revealed = (page: Page) => page.locator('[data-token-reveal-value]')
 const textOf = (page: Page) => page.locator('[data-programs-text] code').textContent().then((text) => text!)
 const tab = (page: Page, name: 'request' | 'script' | 'github' | 'gitlab' | 'azure') => page.getByRole('tab', { name: en(`studio.programs.build.${name}`), exact: true })
 const ticked = (page: Page) => view(page).getByRole('checkbox').evaluateAll((boxes) => boxes.filter((box) => (box as HTMLInputElement).checked).length)
+
+/** What is too small for a thumb: under 24 by 24 px, with the label that can be pressed too. */
+const tooSmall = (within: Locator) =>
+  within.locator('a:visible, button:visible, input:visible, select:visible').evaluateAll((all) => all.flatMap((one) => {
+    const { width, height } = (one.closest('label') ?? one).getBoundingClientRect()
+    return width < 24 || height < 24 ? [`${one.textContent} ${Math.round(width)}x${Math.round(height)}`] : []
+  }))
 
 async function openPrograms(page: Page, org: StudioOrg, query = ''): Promise<void> {
   await page.goto(`${programsPath(org)}${query}`)
@@ -295,6 +303,8 @@ test('the ticked rights and the open example are still there after a sign-in aga
   const second = await context.newPage()
   for (const one of [page, second]) {
     await one.goto(back)
+    // where the token was being made, its form is open again with what was typed, and the other tab knows nothing of it
+    await expect(dialog(one)).toHaveCount(one === page ? 1 : 0)
     await expect(view(one)).toBeVisible()
     await expect(right(one, 'studio:read')).toBeChecked()
     await expect(right(one, 'studio:write')).not.toBeChecked()
@@ -302,13 +312,77 @@ test('the ticked rights and the open example are still there after a sign-in aga
     await expect(tab(one, 'gitlab')).toHaveAttribute('aria-selected', 'true')
   }
   await second.close()
+  const name = dialog(page).getByLabel(en('web.apiTokens.create.name'), { exact: true })
+  const days = dialog(page).locator('[data-create-token-expiry]')
+  await expect(name).toHaveValue('Late')
+  await days.selectOption('30')
   await page.reload()
-  await makeButton(page).click()
+  await expect(name).toHaveValue('Late')
+  await expect(days).toHaveValue('30')
   expect(await dialog(page).locator('input[type="checkbox"]:checked').count()).toBe(2)
+  await dialog(page).locator('[data-create-token-submit]').click()
+  await expect(revealed(page)).toHaveValue(TOKEN)
+  // made, so nothing waits any more, and the token itself is kept nowhere
+  await page.reload()
+  await expect(view(page)).toBeVisible()
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
+  // whoever cancels takes back what they typed
+  await makeButton(page).click()
+  await expect(name).toHaveValue('')
+  await name.fill('Never mind')
+  await page.keyboard.press('Escape')
+  await expect(makeButton(page)).toBeFocused()
+  await makeButton(page).click()
+  await expect(name).toHaveValue('')
+  await page.keyboard.press('Escape')
   // an address that says something else is no reason to fail
   await openPrograms(page, org, '?rights=everything,,approve&example=%3Cb%3E')
   expect(await ticked(page)).toBe(0)
   await expect(tab(page, 'request')).toHaveAttribute('aria-selected', 'true')
+})
+
+test('answers that take five seconds, one that fails, and pressing again meanwhile: one token, and what was typed stays', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 500/)
+  await openPrograms(page, org)
+  let asked = 0
+  await page.route(/\/me\/api-tokens$/, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    asked += 1
+    const isFirst = asked === 1
+    await new Promise((done) => setTimeout(done, 5_000))
+    if (!isFirst) return route.fallback()
+    await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'Something went wrong.', requestId: 'req_e2e_500' } }) })
+  })
+  await makeButton(page).click()
+  const name = dialog(page).getByLabel(en('web.apiTokens.create.name'), { exact: true })
+  const make = dialog(page).locator('[data-create-token-submit]')
+  await name.fill('Slow')
+  for (const time of [1, 2]) {
+    await name.press('Enter')
+    await expect(make).toHaveText(en('web.apiTokens.create.creating'))
+    await expect(make).toBeDisabled()
+    // Enter once more, and Escape: neither asks twice, nor hides an answer that is still to come
+    await name.press('Enter')
+    await page.keyboard.press('Escape')
+    await expect(dialog(page)).toBeVisible()
+    if (time === 1) {
+      await expect(dialog(page).locator('[data-create-token-problem]')).toContainText('req_e2e_500', { timeout: 10_000 })
+      await expect(name).toHaveValue('Slow')
+    }
+  }
+  await expect(revealed(page)).toHaveValue(TOKEN, { timeout: 10_000 })
+  expect(asked).toBe(2)
+
+  // the page itself, when each answer takes that long: it says that it is working, not that it is turned off, and then it is there
+  await page.route(/\/api\/v1\//, async (route) => {
+    await new Promise((done) => setTimeout(done, 5_000))
+    await route.fallback()
+  })
+  await page.goto(programsPath(org))
+  await expect(page.getByText(en('studio.programs.loading'))).toBeVisible({ timeout: 20_000 })
+  await shot(page, 'programs-slow')
+  await expect(view(page)).toBeVisible({ timeout: 40_000 })
+  await page.unroute(/\/api\/v1\//)
 })
 
 test('a viewer may tick only what the role allows', async ({ page, org, addMember, signInAs }) => {
@@ -359,8 +433,24 @@ test('with the keyboard alone, in both themes and at every width', async ({ page
       await page.setViewportSize({ width, height })
       await expect(() => expectNoSidewaysScroll(page, `${example} at ${width} px`)).toPass({ timeout: 5_000 })
       await shot(page, `programs-${example}-${width}`)
+      if (width >= 400) continue
+      expect(await tooSmall(page.locator('main')), `${example} at ${width} px`).toEqual([])
+      await makeButton(page).click()
+      await expect(dialog(page)).toBeVisible()
+      await expectNoSidewaysScroll(page, `the dialog at ${width} px`)
+      expect(await tooSmall(dialog(page)), `the dialog at ${width} px`).toEqual([])
+      await shot(page, `programs-dialog-${width}`)
+      await page.keyboard.press('Escape')
     }
   }
+  // whoever wants less movement gets none
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await makeButton(page).click()
+  await expect(dialog(page)).toBeVisible()
+  // the platform's style ends each movement at once, instead of taking it away
+  const moves = await page.evaluate(() => document.getAnimations().map((one) => ({ of: (one.effect as KeyframeEffect).target?.className.toString().slice(0, 80), lasts: Number(one.effect!.getComputedTiming().endTime) })))
+  expect(moves.filter(({ lasts }) => lasts > 10)).toEqual([])
+  await page.keyboard.press('Escape')
   await expectNoSeriousViolations(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.emulateMedia({ colorScheme: 'dark' })
@@ -386,6 +476,25 @@ test('a copy that the browser refuses, and a token whose answer is lost', async 
   await dialog(page).locator('[data-create-token-submit]').click()
   await expect(revealed(page)).toHaveValue(TOKEN)
   await expect(page.locator('dialog[open] h2')).toContainText('Über <b>名前 🤖')
+})
+
+test('@speed from the press to the page', async ({ page, org }, testInfo) => {
+  const took: number[] = []
+  for (let time = 0; time < 20; time++) {
+    await page.goto(studioPaths.home(org.slug))
+    const link = page.locator('[data-studio-programs-link]')
+    await link.waitFor()
+    took.push(await link.evaluate((element: HTMLElement) => new Promise<number>((done) => {
+      const start = performance.now()
+      const look = () => (document.querySelector('[data-studio-programs][data-ready] [data-programs-text]') ? done(performance.now() - start) : requestAnimationFrame(look))
+      element.click()
+      look()
+    })))
+  }
+  const p95 = percentile(took, 0.95)
+  console.log(`Studio for programs: from the press to the page p95 ${p95} ms, half of them ${percentile(took, 0.5)} ms`)
+  testInfo.annotations.push({ type: 'measured', description: `open p95 ${p95} ms` })
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
 })
 
 test('with the switch off neither the link nor the page shows', async ({ page, org, consoleGuard }) => {
