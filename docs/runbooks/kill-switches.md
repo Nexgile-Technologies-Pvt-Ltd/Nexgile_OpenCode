@@ -2934,7 +2934,8 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   token alone, revoke it instead (Settings, **API tokens**). **Keeps working**: people in their browser, every other route that takes a token, and the
   tokens themselves, which reach Studio again when it is back on.
 - **`studio.gaps.lib`** (epic LIB, #1976) gates every route whose id begins with `studio.registry.`
-  ([the list of all agents](../agents/agents-list.md)), the rule that a release needs somebody who answers for each agent, the
+  ([the list of all agents](../agents/agents-list.md)) or `studio.tours.` ([the short tours](../agents/tours.md): the card and its entry
+  under Help are gone, and what each person has seen stays stored), the rule that a release needs somebody who answers for each agent, the
   notice that somebody who answered for agents has left, and the hourly question to agents of other platforms. Take it away when
   the list is slow or wrong, or when an address that a customer wrote down is asked too often. The page Agents is then as it was
   before, without folders, tags, people who answer and agents of other platforms, and no release is refused because nobody

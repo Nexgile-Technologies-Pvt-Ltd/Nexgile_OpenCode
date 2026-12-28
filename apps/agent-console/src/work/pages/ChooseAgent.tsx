@@ -24,13 +24,13 @@ export function ChooseAgent({ area, look, agents }: { area: AreaOfMe; look: Look
   return (
     <Page title={t(agents.length === 0 ? 'work.none' : 'work.choose')}>
       {agents.length === 0 ? (
-        <Notice>{look?.contact ? t('work.none.ask', { contact: visible(look.contact) }) : t('work.none.askSomebody', { area: visible(area.name) })}</Notice>
+        <Notice data-tour-at="no-agents">{look?.contact ? t('work.none.ask', { contact: visible(look.contact) }) : t('work.none.askSomebody', { area: visible(area.name) })}</Notice>
       ) : (
         <div className="space-y-6">
           <AboutData area={area} look={look} keepMs={kept.size === 1 ? (first ?? null) : null} />
           {field}
           {found.length === 0 && <Notice>{t('work.agents.notFound')}</Notice>}
-          <ul aria-label={t('work.agents')} className="grid max-w-5xl gap-4 sm:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]">
+          <ul aria-label={t('work.agents')} data-tour-at="agents" className="grid max-w-5xl gap-4 sm:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]">
             {found.map((agent) => (
               <li key={`${agent.package} ${agent.agent}`} className="flex min-w-0 flex-col gap-3 rounded-xl border border-subtle p-4">
                 <div className="flex min-w-0 gap-3">

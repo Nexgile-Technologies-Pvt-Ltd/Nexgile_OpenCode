@@ -85,7 +85,7 @@ export function DropPlace({ desk, isFirst }: { desk: BaseDesk; isFirst: boolean 
   }
   useHeard(() => note ?? '', { when: note })
   return (
-    <div data-drop className={`mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-dashed px-4 ${isFirst ? 'justify-center py-10 text-center' : 'py-3'} ${isOver ? 'border-accent bg-fill-selected' : 'border-control bg-sunken'}`}>
+    <div data-drop data-tour-at="add-files" className={`mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-dashed px-4 ${isFirst ? 'justify-center py-10 text-center' : 'py-3'} ${isOver ? 'border-accent bg-fill-selected' : 'border-control bg-sunken'}`}>
       {!isFirst && <Icon name="into" className="size-5 text-accent" />}
       <div className={isFirst ? 'basis-full' : 'min-w-48 flex-1'}>
         {isFirst && <Icon name="into" className="mx-auto mb-2 size-8 text-accent" />}

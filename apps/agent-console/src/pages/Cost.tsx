@@ -66,7 +66,11 @@ function DaysOfCost({ area, me, rest: [part] }: ConsolePageProps) {
       actions={
         <div className="flex flex-wrap gap-2 empty:hidden">
           {area.features?.includes('budgets') && <LinkButton to={`${areaPath(area.id, 'cost', 'budgets')}${asked.size > 0 ? `?${asked.toString()}` : ''}`} onClick={() => document.getElementById(BUDGETS_ID)?.focus()}>{t('problems.to.cost')}</LinkButton>}
-          {maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: null }]} stops={stops} onStopped={() => void stops.refresh()} />}
+          {maySetStops(area.roles) && (
+            <span data-tour-at="stop" className="inline-flex">
+              <StopButton area={area.id} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: null }]} stops={stops} onStopped={() => void stops.refresh()} />
+            </span>
+          )}
         </div>
       }
     >
@@ -218,7 +222,7 @@ function OfPeriod({ area, period, today }: { area: AreaOfMe; period: Period; tod
 function Total({ from, to, total }: { from: string; to: string; total: Sum }) {
   const { t, language } = useTexts()
   return (
-    <section aria-label={t('agents.cost.total')}>
+    <section aria-label={t('agents.cost.total')} data-tour-at="spent">
       <p className="text-label text-secondary">{from === to ? dayIn(language, from) : `${dayIn(language, from)} – ${dayIn(language, to)}`}</p>
       {total.calls === 0 ? (
         <Notice>{t('agents.cost.none')}</Notice>

@@ -102,7 +102,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
             </div>
           )}
           {about.state === 'ended' ? (
-            <div className="flex flex-wrap items-start justify-end gap-2">
+            <div data-tour-at="ended" className="flex flex-wrap items-start justify-end gap-2">
               <p className="min-w-0 flex-1 basis-32 text-label text-secondary">{t('chat.ended')}</p>
               {stop}
             </div>

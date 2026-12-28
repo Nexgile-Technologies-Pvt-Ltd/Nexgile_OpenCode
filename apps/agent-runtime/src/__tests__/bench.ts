@@ -197,6 +197,9 @@ const BUDGET_AREAS: Record<string, { parts?: string[]; settings?: string }> = {
 // with the reports of what agents cost (OBS-3): with budgets and settings, and alone
 for (const id of ['florin', 'guinea', 'shilling', 'crown']) BUDGET_AREAS[id] = { parts: ['budgets', 'settings', 'usage'], settings: '    usage: { costCentres: [{ id: "4711", title: Service }, { id: "4712", title: Accounts }] }\n' }
 BUDGET_AREAS.farthing = { parts: ['usage'] }
+// and those of the short tours (LIB-5): with a help desk and every part that has a tour. Two have a budget, and the last ones begin with nothing. No other area has the tours, so that no card lies on the pages of other tests
+const TOUR_AREAS = ['compass', 'sextant', 'astrolabe', 'quadrant', 'gnomon']
+for (const [i, id] of TOUR_AREAS.entries()) BUDGET_AREAS[id] = { parts: ['budgets', 'knowledge', 'memory', 'quality', 'settings', 'tours', 'usage'], ...(i < 2 && { settings: '    budgets: { all: { for: area, per: day, money: "20.00", atEnd: wait } }\n' }) }
 BOOKING_AREAS.push(...Object.keys(BUDGET_AREAS))
 /** Says no to a refund above 500 and asks a person above 100. */
 const exportControl = await companyServer(({ tool, value }) => {
@@ -432,7 +435,7 @@ const everyKindIn = (area: string): string => {
 // and those of the conversations (#1985), with a help desk whose model does what the message says
 const desk = new TalkDesk()
 BOOKING_AREAS.push(...TALK_AREAS, ...WORK_AREAS)
-const WITH_DESK = [...TALK_AREAS, ...WORK_AREAS]
+const WITH_DESK = [...TALK_AREAS, ...WORK_AREAS, ...TOUR_AREAS]
 // and those where the agent is asked about tables (#2007)
 const figures = await FiguresDesk.open()
 BOOKING_AREAS.push(...FIGURE_AREAS)

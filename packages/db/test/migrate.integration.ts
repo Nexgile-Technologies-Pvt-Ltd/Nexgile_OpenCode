@@ -600,6 +600,7 @@ describe('bun run db:migrate', () => {
       'user_git_link_attempts',
       'user_identities',
       'user_sessions',
+      'user_tours',
       'users',
       'vendor_files',
       'vendor_inventories',

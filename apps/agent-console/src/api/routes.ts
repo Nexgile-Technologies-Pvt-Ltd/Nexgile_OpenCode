@@ -79,7 +79,7 @@ export interface ApiRoutes {
           runs: boolean
           bases?: boolean
         }
-        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "usage">
+        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage">
       }>
       version: string
       development: boolean
@@ -459,7 +459,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "usage">
+      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -10654,6 +10654,36 @@ export interface ApiRoutes {
       textsFor: Array<"builder" | "approver" | "operator" | "auditor" | "administrator">
     }
   }
+  /** The short tours of the Console that were offered to you in any area, and the step at which you left each one. */
+  'my_tours.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      tours: Array<{
+        tour: string
+        step: string | null
+        address: string | null
+      }>
+      quiet: boolean
+    }
+  }
+  /** Keeps that you were offered a tour, and where you are in it. It is not offered again. With `quiet`, no tour comes by itself from now on. */
+  'my_tours.keep': {
+    params: {
+      area: string
+      tour: "budgets" | "chat" | "knowledge" | "quality"
+    }
+    query: undefined
+    body: {
+      step: string | null
+      address: string | null
+      quiet?: boolean
+    }
+    answer: null
+  }
   /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. `own=cases` gives the cases of the caller alone. */
   'runs.list': {
     params: {
@@ -14274,6 +14304,8 @@ conversations.all GET ~/all-conversations operator,auditor
 conversations.read GET ~/all-conversations/{conversation}/messages *
 conversations.read_summary GET ~/all-conversations/{conversation}/summary *
 work.get GET ~/work *
+my_tours.list GET ~/my-tours *
+my_tours.keep PUT ~/my-tours/{tour} *
 runs.list GET ~/runs *
 runs.get GET ~/runs/{run} *
 runs.events GET ~/runs/{run}/events *

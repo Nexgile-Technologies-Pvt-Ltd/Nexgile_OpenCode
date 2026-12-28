@@ -129,6 +129,26 @@ export async function findPeople(tx: AdminTx, email: string): Promise<PersonRow[
   )
 }
 
+export interface PersonTour {
+  tour: string
+  /** Where they left it. Null: they were offered it, or it is over. */
+  step: string | null
+  /** The page of the Console on which that step stood. */
+  address: string | null
+}
+
+/** The tours of the Console that a person was offered, and whether they want none to come by itself any more. */
+export async function toursOf(tx: AdminTx, personId: string): Promise<{ tours: PersonTour[]; quiet: boolean }> {
+  const rows = all(await sqlOf(tx)<PersonTour & { quiet: boolean }>`select tour, step, address, quiet from person_tours where person_id = ${personId} order by tour`)
+  return { tours: rows.map(({ quiet: _, ...tour }) => tour), quiet: rows.some(({ quiet }) => quiet) }
+}
+
+export async function keepTour(tx: AdminTx, { personId, tour, step, address, quiet, at }: PersonTour & { personId: string; quiet: boolean; at: Date }): Promise<void> {
+  await sqlOf(tx)`
+    insert into person_tours (person_id, tour, step, address, quiet, changed_at) values (${personId}, ${tour}, ${step}, ${address}, ${quiet}, ${at})
+    on conflict (person_id, tour) do update set step = excluded.step, address = excluded.address, quiet = person_tours.quiet or excluded.quiet, changed_at = excluded.changed_at`
+}
+
 /** What a person may do in every area: one of the five roles, or one that packages name. */
 export async function rolesInAreas(tx: AdminTx, personId: string): Promise<Array<{ area: string; areaName: string; role: string }>> {
   return all(await sqlOf(tx)<{ area: string; areaName: string; role: string }>`

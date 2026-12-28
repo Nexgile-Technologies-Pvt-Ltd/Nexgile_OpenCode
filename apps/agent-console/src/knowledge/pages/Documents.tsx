@@ -103,7 +103,7 @@ function DocumentList(of: OfBase) {
   const [chosen, setChosen] = useState<{ of: string; names: ReadonlySet<string> | 'every' }>({ of: lookKey, names: new Set() })
   const nothing = t(isLooking ? 'bases.documents.found' : 'bases.documents.empty', { count: 0 })
   return (
-    <section aria-label={t('bases.tab.documents')}>
+    <section aria-label={t('bases.tab.documents')} data-tour-at="documents">
       {isLong && (
         <ListForm key="look" values={{ ...looked }} from={after} found={data ? { count: data.documents.length, hasMore: data.next !== null, nothing } : null} send={t('bases.documents.go')} onSend={(values) => go({ ...(values as unknown as Looked), after: '' })}>
           <ListField label={t('bases.documents.search')} className="min-w-0 flex-1 basis-56 sm:max-w-90">

@@ -468,6 +468,7 @@
                                 "sealed_box",
                                 "settings",
                                 "signs",
+                                "tours",
                                 "usage"
                               ]
                             }
@@ -3667,6 +3668,7 @@
                           "sealed_box",
                           "settings",
                           "signs",
+                          "tours",
                           "usage"
                         ]
                       }
@@ -85768,6 +85770,326 @@
           "*"
         ],
         "x-feature": "chat"
+      }
+    },
+    "/api/v1/areas/{area}/my-tours": {
+      "get": {
+        "operationId": "my_tours.list",
+        "summary": "The short tours of the Console that were offered to you in any area, and the step at which you left each one.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has \"tours\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "tours": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tour": {
+                            "type": "string"
+                          },
+                          "step": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^[a-z_]{1,40}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "address": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 500,
+                                "pattern": "^[a-z][\\w.~%-]*(\\/[\\w.~%-]+)*$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "tour",
+                          "step",
+                          "address"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "quiet": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "tours",
+                    "quiet"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "tours": [
+                    {
+                      "tour": "chat",
+                      "step": "files",
+                      "address": "work/finance/chat"
+                    }
+                  ],
+                  "quiet": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "tours"
+      }
+    },
+    "/api/v1/areas/{area}/my-tours/{tour}": {
+      "put": {
+        "operationId": "my_tours.keep",
+        "summary": "Keeps that you were offered a tour, and where you are in it. It is not offered again. With `quiet`, no tour comes by itself from now on.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has \"tours\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tour",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "budgets",
+                "chat",
+                "knowledge",
+                "quality"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "step": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-z_]{1,40}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "address": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500,
+                        "pattern": "^[a-z][\\w.~%-]*(\\/[\\w.~%-]+)*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "quiet": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "step",
+                  "address"
+                ]
+              },
+              "example": {
+                "step": "files",
+                "address": "work/finance/chat"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "tours"
       }
     },
     "/api/v1/areas/{area}/runs": {

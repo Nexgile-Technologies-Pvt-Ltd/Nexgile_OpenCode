@@ -18,10 +18,13 @@
 @source "../../../packages/ui/src/components/ui/StyledDropdown.tsx";
 /* WEB-18's usage chart (settings/pages/UsageChart.tsx) */
 @source "../../../packages/ui/src/components/charts/ArtifactChart.tsx";
+/* The short tours of Studio (studio/tours) */
+@source "../../../packages/ui/src/components/tour/*.tsx";
 
 @import "../../../packages/ui/src/styles/tokens.css";
 @import "../../../packages/ui/src/styles/base.css";
 @import "./shell/select.css";
+@import "../../../packages/ui/src/styles/tour.css";
 /* Last of the shared styles: what a contrast theme of the system leaves out */
 @import "../../../packages/ui/src/styles/forced-colors.css";
 /* A page on paper */

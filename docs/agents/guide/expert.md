@@ -21,6 +21,8 @@ Then a draft lies beside the conversation, as a picture and in words. Read it. *
 
 Press **App store** on Studio's first page. It has whole projects for customer service, sales, people, finance, IT, operations and law, and what others in your organisation have put in. Look at the flow, the rules and the tests of one, then press **Use it**. It is your own copy: change the limits, the texts and the names, and go on with step 2.
 
+Is this your first project? A card offers to go this way with you, in six short steps: **Show me**. You find it again under **Help**. More: [Short tours](../tours.md).
+
 Is your project one that others could begin with? Open it and choose **Project**, **Put into the app store**. An owner or admin looks at it before the others see it. More: [The app store](../app-store.md).
 
 ## 2. Read and approve the business map

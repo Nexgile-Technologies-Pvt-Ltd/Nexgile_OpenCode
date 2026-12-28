@@ -2014,6 +2014,8 @@ The base tables:
   `studio_class_cases`: cases of a step that decides between classes, with the class that a person called right, their texts encrypted with the
   organisation's key; and `studio_class_measurements`: which class and which score a model gave them in a connected Runtime, with the reasons
   encrypted. Both go with their project. `studio_runtime_orders` takes the kind `classify`. Expand only.
+- `0519_user_tours.sql` (LIB-5, [../agents/tours.md](../agents/tours.md)) adds `user_tours`, a person's table: which short tours of Studio they were
+  offered, and where they left one. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

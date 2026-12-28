@@ -117,7 +117,7 @@ function Around({ area, me, isWanted, children, end, beside, known, settings }: 
     >
       {children}
       <section aria-labelledby={BUDGETS_ID}>
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+        <div data-tour-at="budgets-line" className="mb-2 flex flex-wrap items-center justify-between gap-3">
           <h2 id={BUDGETS_ID} ref={heading} tabIndex={-1} className="text-label-lg font-semibold">
             {t('budgets.title')}
           </h2>
@@ -134,7 +134,7 @@ function Around({ area, me, isWanted, children, end, beside, known, settings }: 
                 </p>
               )}
               {budgets.length === 0 ? (
-                <Notice title={t('budgets.none')}>
+                <Notice title={t('budgets.none')} data-tour-at="no-budgets">
                   <p>{t(settings && !data.locked ? 'budgets.none.you' : 'budgets.none.other')}</p>
                 </Notice>
               ) : (

@@ -68,11 +68,11 @@ function Entries({ area, known, settings }: ConsolePageProps & { known: Scores; 
             </p>
           )}
           {judged.length === 0 ? (
-            <Notice title={t('quality.none')}>
+            <Notice title={t('quality.none')} data-tour-at={mayChange ? 'first-judged' : 'none-judged'}>
               <p>{t(mayChange ? 'quality.judged.none.you' : 'quality.judged.none.other')}</p>
             </Notice>
           ) : (
-            <ul className="space-y-4">
+            <ul data-tour-at="judged" className="space-y-4">
               {judged.map((one) => (
                 <Entry key={one.id} area={area.id} one={one} name={agentName(texts, one, all)} settings={settings} choices={choices} />
               ))}

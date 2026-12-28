@@ -688,6 +688,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.growth': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-growth') },
   'memory.unused': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-unused') },
   'memory.delete_unused': { who: ['operator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-unused/delete', body: { before: '2020-01-01T00:00:00Z', reason: 'Nobody needs it.' } }) },
+  'my_tours.list': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/my-tours') },
+  'my_tours.keep': { who: 'any_role', keys: false, status: 204, request: at('/api/v1/areas/finance/my-tours/chat', { step: 'files', address: 'work/finance/chat' }) },
   'my_memory.areas': { who: 'signed_in', keys: false, status: 200, request: at('/api/v1/my-memory') },
   'my_memory.list': { who: 'own', status: 200, request: ownMemory('') },
   'my_memory.export': { who: 'own', status: 200, request: ownMemory('/export') },

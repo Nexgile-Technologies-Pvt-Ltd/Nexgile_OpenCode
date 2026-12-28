@@ -43,6 +43,8 @@ const OVER_ALL_AREAS: Record<string, string> = {
   getPerson: 'as putPerson',
   deactivatePerson: 'who left has no role anywhere',
   closeAccount: 'as deactivatePerson',
+  toursOf: 'a tour that somebody has seen in one area is not offered in the next one',
+  keepTour: 'as toursOf',
   findPersonOfToken: 'as putPerson: the sign-in service names in a token who a program speaks for',
   findPeople: 'an administrator gives a role to somebody who has none yet, by their address',
   rolesInAreas: 'the first page after the sign-in asks which areas there are',

@@ -39,7 +39,7 @@ export function BaseList({ area, me }: { area: AreaOfMe; me: string }) {
     <Page title={t('bases.title')} known={known} actions={mayMake && <NewBase area={area} bases={bases} at={known.at} refresh={() => void known.refresh()} />}>
       <p className="-mt-3 mb-4 max-w-prose text-secondary sm:-mt-5">{t('bases.about')}</p>
       {bases.length === 0 ? (
-        <div className="max-w-prose rounded-lg border bg-paper px-4 py-6">
+        <div data-tour-at={mayMake ? 'first-base' : 'no-base'} className="max-w-prose rounded-lg border bg-paper px-4 py-6">
           <p className="font-semibold">{t('bases.none')}</p>
           <p className="mt-1 text-secondary">{t(mayMake ? 'bases.none.make' : 'bases.none.others')}</p>
         </div>
