@@ -16,6 +16,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { asReader, type OrgTx } from '@nexgile/db'
 import {
   FeatureRuleList,
+  OLD_SYSTEM_FILE_LIMITS,
   OLD_SYSTEM_FORMS,
   OldSystemChangedRules,
   OldSystemFilesView,
@@ -901,4 +902,45 @@ test('10,000 rules in 100 areas: all four forms in less than a minute, none abov
   for (const f of p.files) expect(f.bytes).toBeLessThan(20 * 1024 * 1024)
   for (const name of ['now', 'asked']) expect(took[name]).toBeLessThan(5_000)
   expect(took.list).toBeLessThan(1_000)
+})
+
+test('more than 30,000 rules: a sentence says so at once, and some of the areas can be published', async () => {
+  const s = await scene({ feature: '# Nothing\n', product: '# Nothing\n' })
+  const [connection] = (await w.t.admin`select id from spec_project_repositories where project_id = ${s.projectId}`) as Array<{ id: string }>
+  const at = new Date(w.clock.now)
+  const areas = OLD_SYSTEM_FILE_LIMITS.rules / 100 + 1
+  await w.t.admin.begin(async (tx) => {
+    await tx`set local session_replication_role = replica`
+    await tx`
+      insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes, revision, rules_revision)
+      select gen_random_uuid(), ${A}, ${s.projectId}, 'feature', 'huge-' || d, 'Huge ' || d, '', ${'0'.repeat(64)}, 0, 1, 1 from generate_series(1, ${areas}::int) as d`
+    await tx`
+      insert into feature_rules (id, org_id, project_id, document_id, ref, section, text, position, text_key)
+      select gen_random_uuid(), org_id, project_id, id, 'REQ-' || upper(name) || '-' || n, 'requirements', title || ', rule ' || n, n, encode(sha256(convert_to(title || ', rule ' || n, 'UTF8')), 'hex')
+        from spec_documents, generate_series(1, 100) as n where project_id = ${s.projectId} and name like 'huge-%'`
+    await tx`
+      insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, wording_key, source, created_at, activated_at)
+      select gen_random_uuid(), org_id, project_id, document_id, ref, text, 'code', text_key, 'agent', ${at}, ${at} from feature_rules where project_id = ${s.projectId} and ref like 'REQ-HUGE-%'`
+    await tx`
+      insert into requirement_source_code (source_id, org_id, project_id, repository_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at)
+      select id, org_id, project_id, ${connection!.id}, ${SHOP}, 'src/' || document_id || '.cbl', 1, 2, ${'a'.repeat(40)}, 'MOVE A TO B', 'checked', ${at} from requirement_sources where project_id = ${s.projectId} and anchor like 'REQ-HUGE-%'`
+  })
+  await w.t.admin`analyze feature_rules, requirement_sources, requirement_source_code, spec_documents`
+  const made = await called(P.editor, 'POST', `${org()}/spec-projects/${s.projectId}/old-system`, { name: 'A huge one', repositoryIds: [connection!.id] }, OldSystemView, 201)
+  const huge: System = { ...s, system: made.system!.id, plan: '', file: '', connectionId: connection!.id }
+  const tooMany = [422, 'limit_reached', { limit: 'old_system_file_rules', max: OLD_SYSTEM_FILE_LIMITS.rules }]
+  for (const rules of ['all', 'confirmed'] as const) {
+    const t0 = performance.now()
+    const refused = [await app.call(P.editor, 'POST', `${base(huge)}/now`, { rules }), await ask(huge, { rules, forms: ['json'] })]
+    expect(refused.map((r) => [r.status, r.body.error?.code, r.body.error?.details])).toEqual([tooMany, tooMany])
+    expect(performance.now() - t0).toBeLessThan(5_000)
+  }
+  const there = await view(huge)
+  const full = there.areas.filter((a) => a.rules === 100)
+  expect([there.publications, full.length]).toEqual([[], areas])
+  const some = full.slice(0, 2).map((a) => a.id)
+  expect(await now(huge, { areas: some })).toMatchObject({ rules: 200, all: areas * 100, areas: 2 })
+  const p = await published(huge, { areas: some, forms: ['json'] })
+  expect(p.holds).toMatchObject({ rules: 200, all: areas * 100 })
+  expect((await dataOf(p.id)).counts).toMatchObject({ rules: 200, all: areas * 100 })
 })

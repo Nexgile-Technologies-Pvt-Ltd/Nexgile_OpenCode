@@ -2341,7 +2341,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Decisions of a meeting that are suggested at once | request | 100 | — | 400 `validation_failed` | KNW-4 |
 | Words changed at once; what a person says about how rules are written | request | 20; 2,000 characters | — | 400 `validation_failed` | OLD-6 |
 | Changes of words under way; changes of a project that are kept | project | 1; 50 | — | 409 `conflict` (`details.reason`: `other_change`); the oldest that are over go | OLD-6 |
-| Rules in one publishing of an old system; areas that it names | request | 100,000; 5,000 | — | 422 `limit_reached` (`details.limit`: `old_system_file_rules`); 400 `validation_failed` | OLD-7 |
+| Rules in one publishing of an old system; areas that it names | request | 30,000; 5,000 | — | 422 `limit_reached` (`details.limit`: `old_system_file_rules`); 400 `validation_failed` | OLD-7 |
 | Publishings of an old system that are kept; their files | system | 100; 30 days | — | the oldest goes; the files are deleted (`specs.old_system_files.sweep`) | OLD-7 |
 | Making the files of an old system | publishing | 5 min and 1,536 MB of memory, and for each 4,000 rules of its PDF as for any PDF, in processes of their own, one publishing at a time | — | it fails with `too_large` | OLD-7 |
 | The trial of a change of words, before anybody names an amount | change | 10 texts, US$1 | — | the change makes a break (`budget`) | OLD-6 |

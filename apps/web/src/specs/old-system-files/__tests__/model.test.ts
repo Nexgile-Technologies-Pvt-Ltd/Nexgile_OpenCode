@@ -74,7 +74,7 @@ test('what the platform refuses is said in words', () => {
     return [en(key, values), stale === true]
   }
   expect(said('conflict', 409, { reason: 'no_rules' })).toEqual(['There is no rule of this choice any more.', true])
-  expect(said('limit_reached', 409)).toEqual(['At most 100,000 rules can be published at once. Choose areas.', false])
+  expect(said('limit_reached', 409)).toEqual(['At most 30,000 rules can be published at once. Choose areas.', false])
   expect(said('validation_failed', 400)).toEqual(['One of the areas is gone. Choose again.', true])
   expect(said('feature_disabled', 403)).toEqual(['Publishing was switched off meanwhile.', true])
   expect(said('not_found', 404)[1]).toBe(true)

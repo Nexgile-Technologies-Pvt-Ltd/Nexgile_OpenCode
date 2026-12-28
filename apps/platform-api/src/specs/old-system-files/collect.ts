@@ -7,7 +7,8 @@
  * What the person may not open is left out and counted: the words of a handbook file, never the difference itself.
  */
 import { wholeProject, type OrgTx } from '@nexgile/db'
-import { testCaseKey, type OldSystemFileRules, type OldSystemHolds } from '@nexgile/platform-client'
+import { OLD_SYSTEM_FILE_LIMITS as L, testCaseKey, type OldSystemFileRules, type OldSystemHolds } from '@nexgile/platform-client'
+import { ApiError } from '../../http/errors.ts'
 import { ACCEPTED_LINKS } from '../../testing/rule-rows.ts'
 import { syncProjectRules } from '../feature-rules.ts'
 import { addressesOf, NOWHERE } from '../old-specs/addresses.ts'
@@ -137,7 +138,9 @@ export interface CollectWords {
 /** What a choice is of: its areas, its rules in the order of the files, and the differences with their numbers. */
 interface Chosen {
   chosen: Area[]
-  read: Awaited<ReturnType<typeof checkedRules>>
+  /** How many rules the system has, in all its areas. */
+  total: number
+  /** The rules of the chosen areas, with what stands behind each. */
   all: Map<string, CheckableRule>
   mine: Awaited<ReturnType<typeof checkedRules>>
   numbered: Difference[]
@@ -148,13 +151,25 @@ interface Chosen {
   nth: Map<string, number>
 }
 
+/** How many live rules each area has; one without rules is not named. */
+export const rulesByArea = async (tx: OrgTx, areas: ReadonlyArray<Pick<Area, 'id'>>): Promise<Map<string, number>> =>
+  new Map(
+    (await tx.named('specs.old_system_files.rules_by_area')<{ id: string; rules: number }>`
+      select document_id as id, count(*)::int as rules from feature_rules where org_id = ${tx.orgId} and document_id = any(${uuidArray(areas.map((a) => a.id))}::uuid[]) and gone_at is null group by document_id`).map((r) => [r.id, r.rules]),
+  )
+
 async function choose(tx: OrgTx, system: SystemRow, choice: Choice, parts: Pick<Parts, 'handbook'>, at: Date): Promise<Chosen | null> {
   await syncProjectRules(tx, system.projectId, at)
   const everything = await areasOf(tx, system)
   const chosen = choice.areas === null ? everything : everything.filter((a) => choice.areas!.includes(a.id))
   if (chosen.length === 0 && choice.areas !== null) return null
-  const read = await checkedRules(tx, system.projectId, everything.map((a) => a.id))
-  const all = new Map<string, CheckableRule>((await checkableRules(tx, system.projectId, everything.map((a) => a.id))).map((r) => [r.id, r]))
+  const counts = await rulesByArea(tx, everything)
+  const sum = (areas: readonly Area[]) => areas.reduce((n, a) => n + (counts.get(a.id) ?? 0), 0)
+  // before they are read with their code: that takes seconds for so many, and nobody would hear the reason
+  if (sum(chosen) > L.rules) throw new ApiError('limit_reached', `At most ${L.rules} rules can be published at once. Choose areas.`, { details: { limit: 'old_system_file_rules', max: L.rules } })
+  const ids = chosen.map((a) => a.id)
+  const read = await checkedRules(tx, system.projectId, ids)
+  const all = new Map<string, CheckableRule>((await checkableRules(tx, system.projectId, ids)).map((r) => [r.id, r]))
   const place = new Map(chosen.map((a, i) => [a.id, i]))
 
   // the handbook: each difference, and where it says the same
@@ -172,7 +187,7 @@ async function choose(tx: OrgTx, system: SystemRow, choice: Choice, parts: Pick<
     .filter(isIn)
     // not by the amount of money: its place would say something of a file that the reader may not open
     .toSorted((a, b) => order(nth.get(a.ruleId ?? '') ?? mine.length, nth.get(b.ruleId ?? '') ?? mine.length) || order(place.get(a.documentId ?? '') ?? chosen.length, place.get(b.documentId ?? '') ?? chosen.length) || order(a.id, b.id))
-  return { chosen, read, all, mine, numbered, same, sameOf: (rule) => sameOf.get(`${rule.id} ${rule.textKey}`), place, nth }
+  return { chosen, total: sum(everything), all, mine, numbered, same, sameOf: (rule) => sameOf.get(`${rule.id} ${rule.textKey}`), place, nth }
 }
 
 /** Says of a choice what {@link holdsOf} says of its files, without making them. */
@@ -185,7 +200,7 @@ export async function holdsNow(tx: OrgTx, system: SystemRow, choice: Choice, par
   const inUse = new Set([...c.mine.map(({ rule }) => rule.documentId), ...c.numbered.flatMap((d) => (d.documentId !== null && c.place.has(d.documentId) ? d.documentId : []))])
   return {
     rules: c.mine.length,
-    all: c.read.length,
+    all: c.total,
     confirmed: c.mine.filter(({ rule }) => c.all.get(rule.id)!.state === 'confirmed').length,
     areas: inUse.size,
     differences: c.numbered.length,
@@ -203,7 +218,7 @@ export async function holdsNow(tx: OrgTx, system: SystemRow, choice: Choice, par
 export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, choice: Choice, parts: Parts, words: CollectWords, at: Date): Promise<Collected | null> {
   const c = await choose(tx, system, choice, parts, at)
   if (!c) return null
-  const { chosen, read, all, mine, numbered, same, place, nth } = c
+  const { chosen, total, all, mine, numbered, same, place, nth } = c
   const people = new People()
   const numbersOf = Map.groupBy(numbered.map((d, i) => ({ ruleId: d.ruleId, number: i + 1 })), (d) => d.ruleId)
 
@@ -281,7 +296,7 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
     people: parts.names ? 'named' : 'numbered',
     counts: {
       rules: rules.length,
-      all: read.length,
+      all: total,
       states: { confirmed: count('confirmed'), read: count('read'), concluded: count('concluded'), observed: count('observed'), without_evidence: count('without_evidence') },
       differences: decided.length,
       leftOut: rules.filter((r) => r.handbookLeftOut).length + decided.filter((d) => d.leftOut).length,

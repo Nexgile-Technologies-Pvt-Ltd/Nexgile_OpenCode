@@ -6,7 +6,8 @@ import { ORG_ID, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { CheckResult } from '../CheckFile'
 import { ChangedRules, PublicationItem, Publications } from '../Publications'
-import { Holds, PublishForm } from '../PublishForm'
+import { publishProblem } from '../model'
+import { Holds, Now, PublishForm } from '../PublishForm'
 import { AT, CLAIMS, file, holds, OLIVIA, PREMIUMS, publication, SYSTEM, uid, view } from './world'
 
 const nothing = () => {}
@@ -54,6 +55,14 @@ describe('what the files will hold', () => {
     expect(says({ rules: 1, areas: 1, confirmed: 0, differences: 1, hidden: 1, figure: null })).toBe('1 rule in 1 area 0 of 1 are confirmed. 1 difference from the handbook. 1 passage of the handbook is left out, because you may not open its file.')
     expect(says({ differences: 0, hidden: 0, figure: null })).toBe('8,420 rules in 610 areas 148 of 8,420 are confirmed.')
     expect(says({ rules: 0, confirmed: 0 })).toBe('There is no rule of this choice yet.')
+  })
+  test('that nobody could count: with too many rules, trying again would not help', () => {
+    const now = (code: string, status: number) => {
+      const problem = publishProblem({ status, code, message: '' })
+      return render(<Now id="now" idle={false} counted={{ holds: null, isOld: false, problem, again: nothing }} />)
+    }
+    expect(textOf(now('limit_reached', 422))).toBe('What the files will hold At most 30,000 rules can be published at once. Choose areas.')
+    expect(textOf(now('unavailable', 503))).toEndWith(' Retry')
   })
   test('of a choice before are dimmed', () => {
     expect(render(<Holds holds={holds()} isOld />)).toMatch(/opacity-60[^>]*aria-busy="true"/)
