@@ -10975,6 +10975,7 @@
   "specs.automations.tool.proposeStructure": "Propose the structure of the specification",
   "specs.automations.tool.proposeTerms": "Propose terms",
   "specs.automations.tool.proposeTestCases": "Propose test cases",
+  "specs.automations.tool.proposeTestData": "Propose test data",
   "specs.automations.tool.proposeTestLinks": "Propose which rules the test cases check",
   "specs.automations.tool.proposeWireframe": "Propose wireframes",
   "specs.automations.tool.proposeWorkItemChanges": "Propose changes to work items",

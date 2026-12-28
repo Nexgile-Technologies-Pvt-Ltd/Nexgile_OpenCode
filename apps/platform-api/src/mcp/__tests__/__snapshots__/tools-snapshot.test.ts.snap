@@ -26540,6 +26540,159 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "idempotentHint": false,
       "openWorldHint": false,
       "readOnlyHint": false,
+      "title": "Propose test data",
+    },
+    "description": "Make up rows that test rules, as a draft for the person to keep. You write a plan (tables, columns, rules) and the service makes the rows, also those beside each limit. Call it without a plan first: it answers how one is written.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "properties": {
+        "name": {
+          "description": "For a new set: Rule 4117",
+          "maxLength": 100,
+          "type": "string",
+        },
+        "plan": {
+          "additionalProperties": {},
+          "description": "Leave out to read its form",
+          "propertyNames": {
+            "type": "string",
+          },
+          "type": "object",
+        },
+        "requestId": {
+          "type": "string",
+        },
+        "set": {
+          "description": "A draft that gets this plan instead",
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "propose_test_data",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "rows": {
+                    "minimum": 0,
+                    "type": "integer",
+                  },
+                  "rule": {
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "rule",
+                  "rows",
+                ],
+                "type": "object",
+              },
+              "maxItems": 50,
+              "type": "array",
+            },
+            "set": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "format": "uuid",
+                      "type": "string",
+                    },
+                    "name": {
+                      "maxLength": 100,
+                      "type": "string",
+                    },
+                    "seed": {
+                      "maxLength": 40,
+                      "type": "string",
+                    },
+                    "url": {
+                      "maxLength": 2048,
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "seed",
+                    "url",
+                  ],
+                  "type": "object",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+            "tables": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                  },
+                  "rows": {
+                    "minimum": 0,
+                    "type": "integer",
+                  },
+                },
+                "required": [
+                  "name",
+                  "rows",
+                ],
+                "type": "object",
+              },
+              "maxItems": 12,
+              "type": "array",
+            },
+          },
+          "required": [
+            "set",
+            "tables",
+            "rules",
+          ],
+          "type": "object",
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string",
+            },
+            "details": {
+              "type": "object",
+            },
+            "message": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "code",
+            "message",
+          ],
+          "type": "object",
+        },
+      ],
+      "type": "object",
+    },
+    "title": "Propose test data",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
       "title": "Suggest quality targets",
     },
     "description": "Suggest the person's answers to list_quality_questions as acceptance criteria of a spec's requirements document, or of the project's constraints document: each answer becomes the question's sentence with its numbers, under the requirement Quality targets, and what does not matter is listed there with its reason. Send only numbers the person gave or agreed to, never a guess or a usual value, and every answer in one call. A person accepts the suggestion in the document.",

@@ -155,6 +155,7 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   propose_delete: propose('a deletion'),
   propose_test_cases: propose('test cases'),
   propose_test_links: propose('links between tests and rules'),
+  propose_test_data: propose('test data'),
   propose_contract: propose('an API contract'),
   propose_wireframe: tool('write', 'Drawing a wireframe for', 'Drew a wireframe for', 'a document'),
   propose_open_point: propose('an open point'),

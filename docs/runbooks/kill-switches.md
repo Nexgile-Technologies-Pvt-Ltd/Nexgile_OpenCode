@@ -2367,6 +2367,18 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
 - **Command and back on**: `kill specs.test_case_rules`, then `set specs.test_case_rules --enabled true`. Guide:
   [../specs/tests.md](../specs/tests.md#cases-and-rules).
 
+### specs.test_data
+
+- **When**: test data (OLD-8) misbehaves: sets are made in great numbers, personal data comes through where it was made harmless, or the
+  reading of uploaded files loads the service.
+- **What stops**: no set is made, changed, kept or used by a test case (every such route answers 403 `feature_disabled`). An upload that
+  waits for its check fails, and its files are deleted. The agent's tool `propose_test_data` is not listed.
+- **What people see**: the page **Test data** says that it is turned off. What is there can still be read, downloaded and deleted.
+- **What stays**: every kept set and the link to its test case. What is over is still deleted: real data on its last day, drafts after
+  7 days, uploads after one day.
+- **Command and back on**: `kill specs.test_data`, then `set specs.test_data --enabled true`. Guide:
+  [../specs/test-data.md](../specs/test-data.md).
+
 ### specs.published_edits
 
 - **When**: bringing back what people change in published pages of Confluence (SRC-18) misbehaves: it suggests what nobody changed, floods

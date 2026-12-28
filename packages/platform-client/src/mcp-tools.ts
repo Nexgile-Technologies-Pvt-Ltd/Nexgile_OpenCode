@@ -123,6 +123,7 @@ import {
 import { AI_TEST_LIMITS } from './schemas/specs-ai-tests.ts'
 import { RULE_TEST_LIMITS, TEST_LIMIT_SIDES } from './schemas/specs-rule-tests.ts'
 import { TEST_RULE_LIMITS, TEST_RULE_LINK_STATUSES } from './schemas/specs-test-rules.ts'
+import { TEST_DATA_LIMITS, TEST_DATA_PLAN_LIMITS } from './schemas/specs-test-data.ts'
 import {
   WORK_ITEM_CONTEXT_KINDS,
   WORK_ITEM_LIMITS,
@@ -5520,6 +5521,22 @@ const ProposeTestLinksOutput = z.strictObject({
   url: Url,
 })
 
+/** The form of a plan is long, so a call without one answers it (OLD-8). */
+const ProposeTestDataInput = z.strictObject({
+  name: z.string().trim().min(1).max(TEST_DATA_LIMITS.nameChars).refine(oneLine, { message: 'must be one line without control characters' }).optional().describe('For a new set: Rule 4117'),
+  plan: z.record(z.string(), z.unknown()).optional().describe('Leave out to read its form'),
+  set: Id.optional().describe('A draft that gets this plan instead'),
+  requestId: RequestId.optional(),
+})
+
+const ProposeTestDataOutput = z.strictObject({
+  /** Null when only the form was asked for. */
+  set: z.strictObject({ id: Id, name: z.string().max(TEST_DATA_LIMITS.nameChars), seed: z.string().max(TEST_DATA_LIMITS.seedChars), url: Url }).nullable(),
+  tables: z.array(z.strictObject({ name: z.string(), rows: z.number().int().min(0) })).max(TEST_DATA_PLAN_LIMITS.tables),
+  /** For each rule, how many rows are there for it. */
+  rules: z.array(z.strictObject({ rule: z.string(), rows: z.number().int().min(0) })).max(TEST_DATA_PLAN_LIMITS.rules),
+})
+
 const ListTestCasesOutput = z.strictObject({
   project: z.strictObject({ id: Id, key: z.string().max(6), name: Name }),
   cases: z
@@ -6587,6 +6604,15 @@ export const SPECS_MCP_TOOLS = {
       'Name the rule of a feature document that a test case checks, for cases of list_test_cases with noRule. Read the case (get_test_case) and the rule first; leave a case out when none fits. A person accepts each.',
     input: ProposeTestLinksInput,
     output: ProposeTestLinksOutput,
+  }),
+  propose_test_data: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Propose test data',
+    description:
+      'Make up rows that test rules, as a draft for the person to keep. You write a plan (tables, columns, rules) and the service makes the rows, also those beside each limit. Call it without a plan first: it answers how one is written.',
+    input: ProposeTestDataInput,
+    output: ProposeTestDataOutput,
   }),
   suggest_quality_targets: tool({
     access: 'write',

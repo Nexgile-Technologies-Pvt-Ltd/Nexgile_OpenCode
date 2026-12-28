@@ -11,6 +11,7 @@ import {
   type AgentChatPastProposal,
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
   AGENT_CHAT_DIFFERENCES_TOOL_LINE,
+  AGENT_CHAT_TEST_DATA_TOOL_LINE,
   AGENT_CHAT_TEST_LINKS_TOOL_LINE,
   AGENT_CHAT_PARITY_READ_LINE,
   AGENT_CHAT_CUTOVER_TOOL_LINE,
@@ -995,6 +996,20 @@ describe('buildAgentChatInstructions', () => {
       buildAgentChatInstructions(input({ writesAvailable: true, testLinksAvailable: true, toolsAvailable: false })),
     ]) {
       expect(q).not.toContain('propose_test_links');
+    }
+  });
+
+  it('OLD-8: propose_test_data is offered with the writes while test data is on, makes a draft for a person and takes no row of a real one; never otherwise', () => {
+    const p = buildAgentChatInstructions(input({ writesAvailable: true, testDataAvailable: true }));
+    expect(p).toContain(AGENT_CHAT_TEST_DATA_TOOL_LINE);
+    expect(AGENT_CHAT_TEST_DATA_TOOL_LINE).toContain('Never copy a row or a value out of a file with the data of real people');
+    expect(p.indexOf('propose_test_data')).toBeLessThan(p.indexOf('These act as the person who asked'));
+    for (const q of [
+      buildAgentChatInstructions(input({ writesAvailable: true })),
+      buildAgentChatInstructions(input({ testDataAvailable: true })),
+      buildAgentChatInstructions(input({ writesAvailable: true, testDataAvailable: true, toolsAvailable: false })),
+    ]) {
+      expect(q).not.toContain('propose_test_data');
     }
   });
 
