@@ -24,6 +24,7 @@ describe('the same in another unit', () => {
       ['EUR 10k', 'EUR 10.000'],
       ['2.5 Mio. EUR', '2,500,000 EUR'],
       ['1.5 million EUR', 'EUR 1500000'],
+      ['1,250.500 thousand EUR', '1,250,500 EUR'],
       ['ten thousand EUR', '10,000 EUR'],
       ['zehn Tausend Euro', '10.000 Euro'],
       ['100k rows', '100,000 rows'],
@@ -49,6 +50,7 @@ describe('the same in another unit', () => {
       // no quantity at all
       ['the policy ends', 'the policy goes on'],
       ['a customer', 'the customer'],
+      ['within a month', 'within a year'],
       ['', ''],
     ] as const) {
       expect([one, other, sameInOtherUnits(one, other)]).toEqual([one, other, false]);
@@ -74,6 +76,7 @@ describe('the amount that puts a difference first', () => {
     expect(largestMoney(['USD 3', 'GBP 7'])).toBe(7);
   });
   test('days, percentages and plain numbers are none', () => {
+    expect(largestMoney(['covers of class A2 million EUR'])).toBeNull();
     expect(largestMoney(['10 days', '35 %', 'up to 10,000 rows', null])).toBeNull();
     expect(largestMoney([])).toBeNull();
   });

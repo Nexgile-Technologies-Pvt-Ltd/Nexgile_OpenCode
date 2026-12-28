@@ -54,19 +54,11 @@ function fullAmounts(text: string): string {
     .replace(/[ \u00a0\u202f]+/g, ' ');
 }
 
-const DAYS = /^(\d+) s$/;
 const MONTHS = /^(\d+) months$/;
 const DAY = 86_400;
 
-/** The keys that a length of time stands for: a month counts as 30 days here, a year as 360 or 365. */
+/** The keys that a length of time stands for; of months also the days: 30 count as one here, and 360 or 365 as a year. */
 function alike(key: string): string[] {
-  const [, seconds] = DAYS.exec(key) ?? [];
-  if (seconds !== undefined) {
-    const days = Number(seconds) / DAY;
-    if (days >= 30 && days % 30 === 0) return [key, `${days / 30} months`];
-    if (days >= 365 && days % 365 === 0) return [key, `${(days / 365) * 12} months`];
-    return [key];
-  }
   const [, months] = MONTHS.exec(key) ?? [];
   if (months === undefined) return [key];
   const n = Number(months);
@@ -81,7 +73,7 @@ export function sameInOtherUnits(one: string, other: string): boolean {
   const written = numbersThatDiffer(one, [other]);
   const [a, b] = [ruleNumbers(fullAmounts(one)), ruleNumbers(fullAmounts(other))];
   const covers = (list: typeof a, by: typeof b) => list.every((n) => n.article || by.some((m) => alike(n.key).includes(m.key) || alike(m.key).includes(n.key)));
-  if (!covers(a, b) || !covers(b, a) || (a.every((n) => n.article) && b.every((n) => n.article))) return false;
+  if (!covers(a, b) || !covers(b, a)) return false;
   // the same key, and another unit or another way to write it ("2 years", "24 months")
   const unitOf = (n: string) => n.replace(/[\d.,\s\u00a0\u202f]+/g, '').toLowerCase();
   const units = (list: typeof a) => list.filter((n) => !n.article).map((n) => unitOf(n.written)).toSorted().join(' ');

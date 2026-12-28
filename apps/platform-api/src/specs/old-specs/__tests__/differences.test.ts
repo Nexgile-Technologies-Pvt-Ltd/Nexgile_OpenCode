@@ -27,6 +27,8 @@ describe('the same difference', () => {
   })
   test('a rule that no file has is known by its words', () => {
     expect(isSameDifference(said([], ['x']), said([], ['x']))).toBe(true)
+    // of a sentence that nobody found nothing is known
+    expect(isSameDifference(said(['a'], []), said(['a'], ['x']))).toBe(false)
     expect(isSameDifference(said([], ['x']), said([], ['y']))).toBe(false)
   })
   test('of many, those that share a sentence, in their order, and none that could be missed', () => {

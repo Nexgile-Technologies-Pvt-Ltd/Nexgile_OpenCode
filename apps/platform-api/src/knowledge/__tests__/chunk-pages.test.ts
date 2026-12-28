@@ -35,6 +35,18 @@ describe('withChunkPages', () => {
     expect(withChunkPages(chunkMarkdown(text, { maxChars: 60 }), own).map((c) => c.page)).toEqual([1, 2, 2, 3].slice(0, chunkMarkdown(text, { maxChars: 60 }).length))
   })
 
+  test('five pages that say the same are five pages', () => {
+    const pages = Array.from({ length: 5 }, () => 'The clerk signs the form and puts it into the green folder.\n\n')
+    const chunks = chunkMarkdown(pages.join(''), { maxChars: 70, overlap: 0 })
+    expect(withChunkPages(chunks, pages).map((c) => c.page)).toEqual([1, 2, 3, 4, 5])
+  })
+
+  test('of a chunk whose words stand on no page nobody knows where the next pages begin in it', () => {
+    const chunk = (text: string): Chunk => ({ ...chunkMarkdown(text)[0]! })
+    const chunks = withChunkPages([chunk('Page one says this.'), chunk('A picture of a harbour.'), chunk('Page two says that.')], ['Page one says this.', 'Page two says that.'])
+    expect(chunks.map((c) => [c.page, c.pageStarts])).toEqual([[1, []], [1, null], [2, []]])
+  })
+
   test('a file without pages has none', () => {
     expect(withChunkPages(chunkMarkdown('# A\n\nSome words.'), []).map((c) => c.page)).toEqual([undefined])
   })

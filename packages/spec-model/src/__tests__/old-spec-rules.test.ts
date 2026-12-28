@@ -110,6 +110,11 @@ describe('the passages that are shown', () => {
     const found = piecesFor(['A loan is at most 80 % of the surrender value.', 'The first reminder is sent after 14 days.'], [...filler, reminder, loan], 120);
     expect(found).toEqual([reminder, loan]);
   });
+  test('one rare word counts more than two that stand in nearly every passage', () => {
+    const rare = piece('Zillmer adjusts it.');
+    const common = Array.from({ length: 40 }, (_, i) => piece(`Premium and contract ${i}.`));
+    expect(piecesFor(['The premium of a contract is adjusted by Zillmer.'], [...common, rare], 30)).toEqual([rare]);
+  });
   test('each rule gets its best one before any rule gets its second', () => {
     const more = Array.from({ length: 20 }, (_, i) => piece(`The first reminder for branch ${i}.`, 'Reminders'));
     const room = [reminder, loan].reduce((n, p) => n + p.text.length + p.headingPath.join(' ').length, 0);
