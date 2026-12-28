@@ -94,6 +94,9 @@ describe('a file comes in', () => {
     expect([back.status, sha256(new Uint8Array(await back.arrayBuffer()))]).toEqual([200, sha256(bytes)])
     // the last bytes once more, because the answer to them did not arrive
     expect((await goOn(shop, begun.id, 30_000, bytes.subarray(30_000))).status).toBe(200)
+    // or only the question whether that was all
+    expect((await goOn(shop, begun.id, bytes.length, new Uint8Array())).body).toMatchObject({ id: begun.id, state: 'ready', received: bytes.length })
+    expect(reasonOf(await goOn(shop, begun.id, bytes.length + 1, new Uint8Array()))).toEqual([409, 'other_place'])
     // and more than was said at the beginning
     const { body: short } = await handIn(shop, new Uint8Array(), 'short.txt', { size: 10 })
     expect(reasonOf(await goOn(shop, short.id, 0, new Uint8Array(11).fill(65)))).toEqual([400, 'more_than_said'])
@@ -116,6 +119,9 @@ describe('a file comes in', () => {
     const [ben, anna, sue] = [await addPerson(program, 'Bea', { finance: ['approver'] }), await addPerson(program, 'Anna', { finance: ['auditor'] }), await addPerson(program, 'Sue', { sales: ['operator'] })]
     for (const caller of [ben, anna, await addKey(program, 'finance', 'auditor')]) expect((await handIn(caller, pdf())).status).toBe(403)
     expect([(await handIn(sue, pdf())).status, (await handIn(NOBODY, pdf())).status]).toEqual([404, 401])
+    // a role of a package that no start is open to: the answer does not say that others may
+    const { status, body } = await handIn(await addPerson(program, 'Rita', { finance: ['cleaner'] }), pdf())
+    expect([status, body.error]).toMatchObject([404, { code: 'not_found', message: 'There is no start and no agent here that is open to you.' }])
     // another site makes the browser of Olga send one
     expect((await handIn({ ...olga, headers: { ...olga.headers, origin: 'https://evil.example.com' } }, pdf())).status).toBe(403)
 
