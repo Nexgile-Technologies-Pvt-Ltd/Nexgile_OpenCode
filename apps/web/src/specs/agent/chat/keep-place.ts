@@ -11,6 +11,7 @@
  *   agent-drawer.css), it stays by itself: the text is kept, and what stands behind the box does not show.
  * - The chat scrolls in the drawer, or with the whole page (the Agent page): the nearest ancestor that scrolls.
  * - After a press on something in the chat (a fold that opens) the pressed thing stays, for a second: what opens may come late.
+ * - What gets the focus does not stay behind that box: the panel knows how high it is (`keepDockSpace`, `--chat-dock-space`).
  * - The browser's own way (`overflow-anchor`) is off there: it would do it a second time, and not every browser has it.
  */
 import { useEffect, useState } from 'react'
@@ -161,6 +162,29 @@ export function keepPlace(list: HTMLElement): () => void {
     chat.removeEventListener('focusin', note)
     scroller.style.overflowAnchor = before
   }
+}
+
+/** Tells what scrolls around the question box how much of its lower end the box covers, until the returned function is called. */
+export function keepDockSpace(dock: HTMLElement): () => void {
+  if (typeof ResizeObserver === 'undefined') return () => undefined
+  const scroller = scrollerOf(dock)
+  const sizes = new ResizeObserver(() => {
+    const covers = getComputedStyle(dock).position === 'sticky' ? dock.offsetHeight : 0
+    scroller.style.setProperty('--chat-dock-space', `${covers}px`)
+  })
+  sizes.observe(dock)
+  sizes.observe(scroller)
+  return () => {
+    sizes.disconnect()
+    scroller.style.removeProperty('--chat-dock-space')
+  }
+}
+
+/** The ref of the question box: what it covers is kept free while `on`. */
+export function useDockSpace(on: boolean): (dock: HTMLElement | null) => void {
+  const [dock, setDock] = useState<HTMLElement | null>(null)
+  useEffect(() => (dock && on ? keepDockSpace(dock) : undefined), [dock, on])
+  return setDock
 }
 
 /** The ref of the chat's list of messages: its place is kept while `on`. */

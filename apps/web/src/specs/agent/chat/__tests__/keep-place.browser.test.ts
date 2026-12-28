@@ -293,6 +293,33 @@ describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it'
       })
     }, 60_000)
 
+    test('the box grows, and a list of chats stands above: what gets the focus there is not behind it either', async () => {
+      await fixture.open(async (page) => {
+        await inDrawer(page)
+        await put(page, answer({ status: 'done', finishedAt: at(5), text: paragraphs('New', 30) }))
+        // beside a document; a list as long as the panel, so that some of its buttons begin behind the box
+        await page.evaluate(() => {
+          document.getElementById('box')!.parentElement!.classList.add('agent-drawer-seated')
+          const list = document.createElement('nav')
+          for (let i = 1; i <= 20; i++) list.append(Object.assign(document.createElement('button'), { textContent: `Chat ${i}`, style: 'display: block; height: 24px' }))
+          document.querySelector('[data-agent-chat]')!.prepend(list)
+        })
+        for (const height of [90, 200]) {
+          await page.evaluate((px) => (document.querySelector('textarea')!.style.height = `${px}px`), height)
+          await drawn(page)
+          for (const chat of await page.locator('nav button').filter({ hasText: /^Chat/ }).all()) {
+            await scroll(page, 0)
+            await chat.focus()
+            expect(await chat.evaluate((el) => el.getBoundingClientRect().bottom - document.querySelector('[data-chat-dock]')!.getBoundingClientRect().top), `${height}`).toBeLessThanOrEqual(0)
+          }
+          // the question itself takes the focus without moving what is read
+          await scroll(page, 200)
+          await page.locator('textarea').focus()
+          expect(await page.evaluate(() => document.getElementById('box')!.scrollTop)).toBe(200)
+        }
+      })
+    }, 60_000)
+
     test('in a low window it follows the text, as it would leave no room for it', async () => {
       await fixture.open(async (page) => {
         await inDrawer(page, 500)
@@ -304,6 +331,8 @@ describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it'
         await scroll(page, 'end')
         await drawn(page)
         expect((await placeOf(page)).end).toBeGreaterThanOrEqual(0)
+        // and covers nothing
+        expect(await page.evaluate(() => document.getElementById('box')!.style.getPropertyValue('--chat-dock-space'))).toBe('0px')
       })
     }, 60_000)
   })
