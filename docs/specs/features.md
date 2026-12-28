@@ -408,8 +408,8 @@ The panel on the feature's page lists, before the day and after it:
   **stops**, with a note. A work item without an answer of its own follows its spec. This records the decision and closes nothing.
 - **What it leaves behind**: code, switches, data, documentation, tests and API contracts. Tick what the feature has, and **Make work
   items** makes one for each, under the plan's spec.
-- **Test cases that check only this feature**. Once it is retired they no longer count as missing a rule, and **Set to Deprecated**
-  takes the proposal for all that are listed. A test case that also checks a rule of another live feature is not among them.
+- **Test cases that check only this feature**. Once it is retired they no longer count as missing a rule, and **Set 3 test
+  cases to Deprecated** takes the proposal for all that are listed. A test case that also checks a rule of another live feature is not among them.
 - **Leftover code**: the places that the feature's text links to or that its rules were read in
   ([rule-evidence.md](rule-evidence.md)), as long as they are there. Each push to the default branch is looked at after the day too, and a
   place that is gone leaves the list. Code that nobody linked or named is not known here.

@@ -1399,7 +1399,7 @@ offers to begin with the vision. An answer that runs it has the higher limits of
 ### Questions for each role
 
 `questions-for-roles` (category Requirements, SCP-6, issue #1055) writes the questions that other people can answer
-([questions for people](question-sets.md)). **Let the agent propose** on the project's page Questions for people chooses it.
+([questions for people](question-sets.md)). **Let the agent propose** on the project's page Question sets chooses it.
 The agent:
 
 1. reads what is known (`propose_question_sets` without sets): what people were asked and what they said, without their

@@ -122,7 +122,7 @@ A person sees the names and states of the projects they can open. The others cou
 
 **Regulations and policies** on the Specs home page shows the lists with the projects that use each. A list opens as in a project; its
 matrix has the state for the whole organisation and a column for each project. In a project, **Use a list of the organisation**
-on the page **Demands** takes one.
+on the page **Demand lists** takes one.
 
 When a project stops using a list, its answers, requirements and proofs for the list are deleted for good; the documents and
 tests stay. When the organisation deletes a list, that happens in every project that uses it.

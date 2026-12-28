@@ -369,7 +369,7 @@ files can be for one country, customer or edition.
 
 ## In the web app
 
-**On a spec's page**, the **Repository** line shows each connected repository with where the spec stands:
+**On a spec's page**, in the tab **History** of the panel, the **Repository** line shows each connected repository with where the spec stands:
 
 | Status | Meaning |
 |---|---|
@@ -383,8 +383,8 @@ files can be for one country, customer or edition.
 | "Removed from GitHub", "Removed from the GitLab connection" | The repository is no longer reachable through the organisation's installation or connection |
 
 Beside it, **Export** (Editors, Admins and Owners) and **Import** (Admins and Owners) open the dialogs for this spec,
-and **Download spec** saves the zip. A document's menu has **Download**. A viewer sees the status and the
-downloads only. **On the project's page**, **Export to repository**, **Import from repository** and **Download
+and **Download spec** saves the zip. A document's menu has **Download as Markdown**. A viewer sees the status and the
+downloads only. **On the page Requirements**, **Export to repository**, **Import from repository** and **Download
 project** do the same for the whole project, and **Download as one file** (under the filters, and on the Product
 and Design pages) saves the page's documents as one Markdown file.
 
