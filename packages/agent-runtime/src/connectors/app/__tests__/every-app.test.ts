@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { appIds, readApp, readExamples } from '@nexgile/agent-connectors/files'
 import { exampleSettings } from '@nexgile/agent-connectors/settings'
-import { appTests } from '../../../testing/app-tests.ts'
+import { appTests } from './app-tests.ts'
 import { appSettingsProblem } from '../index.ts'
 
 for (const id of appIds()) {

@@ -123,8 +123,6 @@ connections:
   prices: { kind: worker }
   # a system of the catalogue: ready-connections.md
   to-do: { kind: app, settings: { app: todoist, sign_in: key }, secret: { env: TODOIST_KEY } }
-# parts that are new and off by themselves: new-parts.md
-features: [connections]
 models:
   connections:
     mine: { kind: anthropic, key: { env: ANTHROPIC_API_KEY } }

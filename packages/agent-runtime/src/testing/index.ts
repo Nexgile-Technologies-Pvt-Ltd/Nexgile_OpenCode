@@ -2,7 +2,6 @@
  * Doubles of the parts of the Runtime, and the tests that a double and the real part both have to pass. For tests only: no file that ships
  * may import this folder.
  */
-export * from './app-tests.ts'
 export * from './cases.ts'
 export * from './company-network.ts'
 export * from './connector-tests.ts'

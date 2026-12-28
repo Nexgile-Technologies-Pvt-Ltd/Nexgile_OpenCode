@@ -86,7 +86,7 @@ let count = 0
 const ask = (id: string, given: JsonObject, more: Partial<ActionRequest> = {}): ActionRequest => ({ scope, requestKey: `work/${++count}`, tool: { kind: id in w.package.reads ? 'read' : 'action', id }, input: given, agentId: 'refund-agent', forPerson: null, observationIds: [], ...more })
 const act = (id: string, given: JsonObject, more: Partial<ActionRequest> = {}): Promise<ActionResult> => w.gateway.act(ask(id, given, more))
 const named = (title: string) => (apps.state('todoist').tasks as Array<{ id: string; content: string; description: string }>).filter(({ content }) => content === title)
-const typesOf = async () => (await w.events(scope.runId)).map(({ type }) => type)
+const typesOf = async () => (await w.events(scope.runId)).map(({ type }): string => type)
 const done = (result: ActionResult) => {
   if (result.kind !== 'done') throw new Error(`It should be done: ${JSON.stringify(result)}`)
   return result

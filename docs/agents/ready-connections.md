@@ -91,7 +91,7 @@ When each person uses their own account, the secret in this file is an access to
 | `packages/agent-connectors/src/calls/` | How a request is made from a description, and an answer is read. Pure functions: nothing here calls anybody |
 | `packages/agent-connectors/src/run/` | Functions for the few actions that HTTP alone cannot say |
 | `packages/agent-runtime/src/connectors/app/` | The way to the system: it sends what the description says, with the sign-in of the area or of the person |
-| `packages/agent-runtime/src/testing/app-tests.ts` | The list of tests that every system passes, from its description and its examples |
+| `packages/agent-runtime/src/connectors/app/__tests__/app-tests.ts` | The list of tests that every system passes, from its description and its examples |
 
 ## Add a system
 
