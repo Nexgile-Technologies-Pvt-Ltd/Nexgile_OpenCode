@@ -39499,6 +39499,7 @@
   "studio.runtimes.trouble.map.unclear": "Entries of the business map may be wrong",
   "studio.runtimes.trouble.model.away": "A model has not answered for a while",
   "studio.runtimes.trouble.model.model_gone": "A model does not exist any more",
+  "studio.runtimes.trouble.model.no_pictures": "A model does not take pictures",
   "studio.runtimes.trouble.model.no_price": "A model has no price",
   "studio.runtimes.trouble.model.not_allowed": "The key of a model connection is refused",
   "studio.runtimes.trouble.model.not_for_agent": "A model lacks a label that an agent asks for",

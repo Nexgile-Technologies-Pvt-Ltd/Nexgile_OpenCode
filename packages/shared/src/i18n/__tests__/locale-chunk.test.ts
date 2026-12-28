@@ -6,7 +6,7 @@
  * `locale-en-<hash>.js` chunk, with a hash that only the locale moves.
  */
 import { afterAll, describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -93,16 +93,15 @@ describe("a Vite build with localeChunk()", () => {
 
     const gzipKb = gzipSync(Buffer.from(locale!.code), { level: 6 }).length / 1024;
     console.log(`locale chunk ${locale!.fileName}: ${Math.round(locale!.code.length / 1024)} KB, ${Math.round(gzipKb)} KB gzipped`);
-    // The whole of en.json is in the chunk (over 100 KB), and nothing much larger than the locale is (under 800 KB).
-    // The upper bound is not the strings' budget. People pay for them where an app loads them at start, and those
-    // budgets are checked after each app's build: the web's start-up strings (`localeChunkGzipKb`, 160 KB, WEB-12
-    // splits en.json) and the desktop renderer's start-up code (`rendererInitialJsGzipKb`), in
-    // apps/{web,electron}/quality/budgets.json. The whole file was 230 KB on 18 Dec 2026 and 274 KB on 19 Dec,
-    // 35% of it `specs.*`, when this bound was raised from 250 KB (#796), and 500 KB on 23 Dec with the enterprise plan's
-    // pages (#850), when it was raised from 500 KB: those strings load with the Specs area, not at start. On 25 Dec it was
-    // 650 KB with the pages of Studio (#1351), which load with the Studio area, and the bound was raised from 650 KB.
-    expect(gzipKb).toBeGreaterThan(100);
-    expect(gzipKb).toBeLessThan(800);
+    // The whole of en.json is in the chunk, and nothing else: it is as large as the file is without its line breaks.
+    // That is not the strings' budget. People pay for them where an app loads them at start, and those budgets are
+    // checked after each app's build: the web's start-up strings (`localeChunkGzipKb`, 160 KB, WEB-12 splits en.json)
+    // and the desktop renderer's start-up code (`rendererInitialJsGzipKb`), in apps/{web,electron}/quality/budgets.json.
+    // Until 28 Dec 2026 a fixed number stood here, which had to be raised each time the pages of a plan brought their
+    // strings: 250, 500, 650 and 800 KB.
+    const fileKb = gzipSync(Buffer.from(JSON.stringify(JSON.parse(readFileSync(EN_JSON, "utf8")))), { level: 6 }).length / 1024;
+    expect(gzipKb / fileKb).toBeGreaterThan(0.95);
+    expect(gzipKb / fileKb).toBeLessThan(1.05);
   }, 60_000);
 
   it("keeps the locale chunk's name when only code changes, so browsers keep their cached copy", async () => {

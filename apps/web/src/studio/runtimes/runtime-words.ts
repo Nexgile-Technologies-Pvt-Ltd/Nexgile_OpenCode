@@ -50,6 +50,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'map.unclear': 'studio.runtimes.trouble.map.unclear',
   'model.away': 'studio.runtimes.trouble.model.away',
   'model.model_gone': 'studio.runtimes.trouble.model.model_gone',
+  'model.no_pictures': 'studio.runtimes.trouble.model.no_pictures',
   'model.no_price': 'studio.runtimes.trouble.model.no_price',
   'model.not_allowed': 'studio.runtimes.trouble.model.not_allowed',
   'model.not_for_agent': 'studio.runtimes.trouble.model.not_for_agent',
