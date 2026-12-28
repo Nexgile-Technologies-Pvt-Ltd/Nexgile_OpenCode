@@ -859,14 +859,14 @@ export const ReportStepSchema = z.object({
 
 // CWK-4: a thread of a cloud run has its change tried out in the running application.
 export const TryItOutSchema = z.object({
-  start: z.string().max(2000).optional().describe('The command that starts the application here and keeps running, as the README says it. Leave it out when the repository has .nexgile/start.json or it was given before'),
+  start: z.string().max(2000).optional().describe('The command that starts the application here and keeps running, as the README says it. It sets no password of a test account in .nexgile/browser.json: the app makes one up for each try and gives it to the application as its variable. Leave it out when the repository has .nexgile/start.json or it was given before'),
   setup: z.string().max(2000).optional().describe('A command that runs once before it in the same shell: made-up data, a database'),
   kind: z.enum(['web', 'api', 'command']).optional().describe('"web": it has pages (the default). "api": it answers requests and has no pages. "command": a library, a command line or a job; it needs no start'),
   port: z.number().int().min(1).max(65535).optional().describe('The port it listens on, when it does not take the one in PORT'),
   path: z.string().max(500).optional().describe('Where a user begins, such as "/shop"'),
   ready: z.string().max(500).optional().describe('A path that answers once it is ready, when that is not where a user begins'),
   wait_seconds: z.number().int().min(5).max(900).optional().describe('How long it may take until it answers, when that is more than 180 seconds'),
-  look_at: z.string().max(1000).optional().describe('Where in the application to look and what to prepare, for somebody who does not know what you changed: pages, buttons and made-up data by their names on the screen. No files, no code, nothing about how you built it'),
+  look_at: z.string().max(1000).optional().describe('Where in the application to look and what to prepare, for somebody who does not know what you changed: pages, buttons and made-up data by their names on the screen. No passwords (the tester has those of the test accounts), no files, no code, nothing about how you built it'),
 });
 
 // CWK-4: the agent that tries it out says what holds.

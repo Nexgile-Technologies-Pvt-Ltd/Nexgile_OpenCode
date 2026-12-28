@@ -567,6 +567,23 @@ describe('how it starts', () => {
     expect(thread().runSteps!.tryOut!.lines[0]!.sentence).toBe('Signed in with [LOCAL_LEA_PASSWORD].')
   })
 
+  it('a start command that sets the password of a test account itself does not keep the tester out, and is written down without it', async () => {
+    repository({ '.nexgile/browser.json': { environments: { local: { kind: 'local', url: 'http://localhost:3000', accounts: { lea: { email: 'lea@shop.test', password: 'seed' } } } } } })
+    await start()
+    await builder.build()
+    let password = ''
+    chats.tester = tester(async hands => {
+      password = tryOutBrowsingOf(`try-${children}`)!.made.get('LOCAL_LEA_PASSWORD')!
+      await hands.all()
+    })
+    const answer = await builder.tryIt({ start: 'LOCAL_LEA_PASSWORD=seed exec node shop.js', path: '/env/LOCAL_LEA_PASSWORD' })
+    expect(browser.pages).toEqual([password])
+    expect(answer).toContain('The app makes one up for each try and gives it to the application as LOCAL_LEA_PASSWORD, so it was left out.')
+    expect(JSON.parse(readFileSync(join(thread().worktree ?? folder, '.nexgile', 'start.json'), 'utf8'))).toEqual({ start: 'exec node shop.js', path: '/env/LOCAL_LEA_PASSWORD' })
+    // nothing is said where nothing was left out
+    expect(await builder.tryIt()).not.toContain('so it was left out')
+  })
+
   it('may reach outside only what the branch had that the work started from, and never production', async () => {
     repository({
       '.nexgile/start.json': { ...START, sites: ['fonts.example.test'] },

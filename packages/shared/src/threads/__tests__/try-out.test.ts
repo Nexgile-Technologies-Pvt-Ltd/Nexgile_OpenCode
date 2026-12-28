@@ -4,6 +4,7 @@ import {
   countTry, findStart, inWords, judgeTryOut, lastLine, notStartedWhy, plainForMarkdown, readStartFile, saidStartFile, startFileText, startHints, tryFindingsMessage, tryOutLines, trySummary, TryTally,
   tryOutSchema, withTryOutLines, TRY_LINES_BEGIN, TRY_LINES_END, TRY_OUT_LIMITS,
   type TryLine, type TryOut,
+  withMadePasswords, withoutValuesOf,
 } from '../try-out.ts'
 import { lookAtText, tryOutMessage } from '../try-out-prompt.ts'
 
@@ -338,5 +339,43 @@ describe('the first message', () => {
     const command = tryOutMessage({ ...input, kind: 'command', address: undefined })
     expect(command).toContain('try_command')
     expect(command).not.toContain('is being recorded')
+  })
+})
+
+describe('a start command and the passwords that the app makes up', () => {
+  const NAMES = ['LOCAL_LEA_PASSWORD', 'LOCAL_ROOT_PASSWORD']
+  const itself = 'LOCAL_LEA_PASSWORD="$LOCAL_LEA_PASSWORD"'
+  it('has no value of its own for them, wherever a shell takes one', () => {
+    const cases: Array<[string, string]> = [
+      ['LOCAL_LEA_PASSWORD=seed node shop.mjs', 'node shop.mjs'],
+      ['LOCAL_LEA_PASSWORD=seed LOCAL_ROOT_PASSWORD="a b" bun run dev', 'bun run dev'],
+      ["PORT=4000 LOCAL_LEA_PASSWORD='it is' npm start", `PORT=4000 ${itself} npm start`],
+      ['export LOCAL_LEA_PASSWORD=seed && node shop.mjs', `export ${itself} && node shop.mjs`],
+      ['cd shop && LOCAL_LEA_PASSWORD=a\\ b ./run', `cd shop && ${itself} ./run`],
+      ['{ LOCAL_LEA_PASSWORD=seed node seed.mjs\n} && LOCAL_LEA_PASSWORD=seed node shop.mjs', `{ ${itself} node seed.mjs\n} && ${itself} node shop.mjs`],
+      ['docker run -e LOCAL_LEA_PASSWORD=seed shop', `docker run -e ${itself} shop`],
+      ['LOCAL_LEA_PASSWORD= node shop.mjs', 'node shop.mjs'],
+    ]
+    for (const [command, without] of cases) expect(withoutValuesOf(command, NAMES)).toBe(without)
+  })
+  it('stays as it is where it takes theirs, works one out, or names another variable', () => {
+    for (const command of [
+      'npm run dev', 'LOCAL_LEA_PASSWORD=$LOCAL_LEA_PASSWORD node x', 'LOCAL_LEA_PASSWORD=${LOCAL_LEA_PASSWORD:-seed} node x', 'LOCAL_LEA_PASSWORD=$(cat key) node x',
+      'node shop.mjs --password=$LOCAL_LEA_PASSWORD', 'docker run -e LOCAL_LEA_PASSWORD shop', 'MY_LOCAL_LEA_PASSWORD=seed node x', 'LOCAL_LEA_PASSWORD_2=seed node x', "LOCAL_LEA_PASSWORD='open node x",
+    ]) expect(withoutValuesOf(command, NAMES)).toBe(command)
+  })
+  it('is said and written down without them, whoever gave it; one without any is the same as before', () => {
+    const said = findStart({ said: { setup: 'LOCAL_LEA_PASSWORD=seed node seed.mjs', start: 'LOCAL_LEA_PASSWORD=seed node shop.mjs', path: '/shop' } })
+    expect(withMadePasswords(said, NAMES)).toMatchObject({ ok: true, changed: true, start: { command: `{ ${itself} node seed.mjs\n} && ${itself} node shop.mjs`, path: '/shop' }, file: { setup: 'node seed.mjs', start: 'node shop.mjs', path: '/shop' } })
+    expect(withMadePasswords(findStart({ file: file({ kind: 'command', setup: 'LOCAL_ROOT_PASSWORD=x make' }) }), NAMES)).toMatchObject({ changed: true, start: { setup: 'make' } })
+    const plain = findStart({ file: file({ start: 'npm start' }) })
+    expect(withMadePasswords(plain, NAMES)).toBe(plain)
+    expect(withMadePasswords(said, [])).toBe(said)
+    const none = findStart({})
+    expect(withMadePasswords(none, NAMES)).toBe(none)
+  })
+  it('the tester is told that no other password fits', () => {
+    expect(tryOutMessage({ title: 'a', lines: ['b'], kind: 'web', accounts: ['LOCAL_LEA_PASSWORD'], sites: [] })).toContain('A password for them that you read anywhere else no longer fits.')
+    expect(tryOutMessage({ title: 'a', lines: ['b'], kind: 'web', accounts: [], sites: [] })).not.toContain('no longer fits')
   })
 })
