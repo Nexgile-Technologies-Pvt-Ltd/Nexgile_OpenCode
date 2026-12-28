@@ -128,7 +128,7 @@ function Changeable({ area, me, name }: Shared & { name: string }) {
           ) : (
             <Shown area={area} data={data} />
           )}
-          <More area={area} name={name} />
+          <More area={area} name={name} timeZone={data.timeZone} />
         </div>
       )}
     </Page>
@@ -143,7 +143,7 @@ function Readable({ area, name }: { area: AreaOfMe; name: string }) {
       {known.data && (
         <div className="space-y-4">
           <Shown area={area} data={known.data} />
-          <More area={area} name={name} />
+          <More area={area} name={name} timeZone={known.data.timeZone} />
         </div>
       )}
     </Page>
@@ -172,7 +172,7 @@ function Shown({ area, data }: { area: AreaOfMe; data: ConnectionFormProps['held
 }
 
 /** Who works with it, and who has changed what. */
-function More({ area, name }: { area: AreaOfMe; name: string }) {
+function More({ area, name, timeZone }: { area: AreaOfMe; name: string; timeZone: string }) {
   const { t } = useTexts()
   const maySeeChanges = maySee({ needs: 'settings.changes' }, area.roles) && (area.features?.includes('settings') ?? false)
   return (
@@ -190,7 +190,7 @@ function More({ area, name }: { area: AreaOfMe; name: string }) {
             </Link>
           )}
         </div>
-        <History area={area.id} connection={name} />
+        <History area={area.id} connection={name} timeZone={timeZone} />
       </section>
     </div>
   )
