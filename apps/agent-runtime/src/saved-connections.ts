@@ -3,13 +3,15 @@
  * in the same step. The secret is held to the settings before anything is saved, so nobody finds out from an agent's failure that a key does not
  * fit. docs/agents/connections.md is the page.
  */
-import type { SettingAnswer, SettingsDesk } from '@nexgile/agent-runtime/area-settings'
+import type { SettingAnswer, SettingProblem, SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import { certificateIn, lookAtSecret, mayGoOn, partsOf, secretText, showsCertificate, type ShownCertificate } from '@nexgile/agent-runtime/connectors'
 import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
-import { type AreaSecrets, type KeptSecrets, SecretUnreadable, usableAsSecret } from '@nexgile/agent-runtime/secrets'
+import { type AreaSecrets, EVENT_SECRET, type KeptSecrets, lookAtEventSecret, referenceOf, SecretUnreadable, usableAsSecret } from '@nexgile/agent-runtime/secrets'
 import type { AreaTx, Store } from '@nexgile/agent-runtime/store'
 import type { SecretPart } from '@nexgile/agent-connectors/secrets'
-import type { ConnectionSettings, ConnectionsNow } from './connectors-part.ts'
+import { needsEventSecret } from '@nexgile/agent-connectors/all'
+import { asOfPage, type BringSecrets, insteadOfFile, isInsteadOfFile, leadsElsewhere, writeConnection } from './area-settings/connections.ts'
+import { type ConnectionSettings, type ConnectionsNow, secretNames } from './connectors-part.ts'
 
 export interface ConnectionToSave {
   name: string
@@ -63,13 +65,21 @@ export interface ShownConnectionSettings {
   oldUntil: Date | null
   /** Whether the secret of before may go on beside a new one for a while. */
   mayGoOn: boolean
+  /** Of a ready connection: the secret with which its system signs events. Null: none of its own is needed. */
+  eventSecret: { state: 'kept' | 'missing' | 'elsewhere'; endsAt: Date | null; oldUntil: Date | null } | null
+  /** Of a page: the settings file names it too, and what stands there does not count. */
+  isInFile: boolean
+  /** Of the file: whether a page can take it over, or why not. */
+  takeOver: { problem: string | null } | null
 }
 
 export interface SavedConnectionsOptions {
   now: ConnectionsNow
   store: Pick<Store, 'inArea'>
-  desk: Pick<SettingsDesk, 'one' | 'change' | 'wouldBe'>
-  secrets: Pick<AreaSecrets, 'read'>
+  desk: Pick<SettingsDesk, 'one' | 'change' | 'wouldBe' | 'problemOf'>
+  secrets: Pick<AreaSecrets, 'read' | 'lookAtPlace'>
+  /** Of the settings file: places of secrets are named from there. */
+  folder: string
   kept: Pick<KeptSecrets, 'list' | 'putWith' | 'problemOfTimes'>
   clock: Pick<Clock, 'now'>
 }
@@ -85,9 +95,11 @@ export class SavedConnections {
     const connection = now.of(areaId).all.find((one) => one.name === name)
     if (!connection) return null
     const { kind, settings, test } = connection
+    const from = now.savedBy(areaId, name) === null ? 'file' : 'page'
     return {
-      kind, settings, test: test !== undefined, parts: partsOf(connection), mayGoOn: mayGoOn(connection),
-      from: now.savedBy(areaId, name) === null ? 'file' : 'page',
+      kind, settings, from, test: test !== undefined, parts: partsOf(connection), mayGoOn: mayGoOn(connection),
+      isInFile: now.ofFile(areaId, name) !== null,
+      takeOver: from === 'page' ? null : { problem: sayProblem(desk.problemOf(areaId, `connections.${name}`, asTakenOver(connection))) },
       change: desk.one(areaId, `connections.${name}`).change?.row.number ?? null,
       ...(await this.stateOfSecret(areaId, name)),
       ...(await this.certificateOf(areaId, connection)),
@@ -100,8 +112,10 @@ export class SavedConnections {
     const connection = this.options.now.of(areaId).all.find((one) => one.name === name)
     if (!connection) return null
     if (connection.kind !== 'worker') {
-      const made = secretText(connection, given)
-      return 'part' in made ? made : { value: made.text }
+      const { own, ofEvents } = apart(connection, given)
+      const made = own && secretText(connection, own)
+      if (made && 'part' in made) return made
+      return ofEvents === null ? { value: made!.text } : { value: { ...(made && { '': made.text }), [EVENT_SECRET]: ofEvents } }
     }
     const own = ofWorker(connection, given)
     return 'part' in own ? own : { value: own.values }
@@ -119,7 +133,9 @@ export class SavedConnections {
     const parts = partsOf(connection)
     const needsSecret = parts.length > 0
     const secrets: JsonObject = kind === 'worker' ? { secrets: Object.fromEntries(parts.map((part) => [part.name, 'stored'])) } : { secret: 'stored' }
-    const value: Json = { kind, settings, ...(needsSecret && secrets), ...(test && { test: true }) }
+    const connected: JsonObject = { kind, settings, ...(needsSecret && secrets), ...(test && { test: true }) }
+    // what a page has taken over stays with the page
+    const value: Json = isInsteadOfFile(last?.row.value) ? insteadOfFile(connected) : connected
     const change = { name: setting, value, replaces, reason, by }
 
     let values: SecretToKeep[] = []
@@ -130,14 +146,14 @@ export class SavedConnections {
       if (tried.kind === 'refused') return tried
       const toKeep = await this.toKeep(connection, secret, clock.now())
       if ('kind' in toKeep) return toKeep
-      values = toKeep.values.map((one) => ({ ...one, endsAt: one.endsAt && secretEndsAt && secretEndsAt > one.endsAt ? one.endsAt : (secretEndsAt ?? one.endsAt) }))
+      values = toKeep.values.map((one) => ({ ...one, endsAt: kind === 'app' && one.part !== null ? null : one.endsAt && secretEndsAt && secretEndsAt > one.endsAt ? one.endsAt : (secretEndsAt ?? one.endsAt) }))
     }
 
     // both hold from the same moment, or neither does: whoever sees the change knows that its secret is there
     let isKept = false
     const keep = async (tx: AreaTx): Promise<void> => {
       if (values.length === 0) return
-      await kept.putWith(tx, areaId, name, values, { kind: 'person', id: by })
+      await kept.putWith(tx, areaId, { ...connection, secret: needsSecret && kind !== 'worker' ? name : null }, values, { kind: 'person', id: by })
       isKept = true
     }
     const answer = await desk.change(areaId, change, keep)
@@ -161,19 +177,73 @@ export class SavedConnections {
       const bad = values.flatMap(({ part, usable }) => ('problem' in usable ? [wrong(`secret.${part}`, usable.problem)] : []))[0]
       return bad ?? { values: values.flatMap(({ part, usable }) => ('problem' in usable ? [] : [{ part, value: usable.value, endsAt: null }])) }
     }
-    const given = secretText(connection, secret)
+    const { own, ofEvents } = apart(connection, secret)
+    const events: SecretToKeep[] = []
+    if (ofEvents !== null) {
+      const usable = usableAsSecret(ofEvents)
+      const problem = 'problem' in usable ? usable.problem : lookAtEventSecret(usable.value).problem
+      if ('problem' in usable || problem !== null) return wrong(`secret.${EVENT_SECRET}`, problem!)
+      events.push({ part: EVENT_SECRET, value: usable.value, endsAt: null })
+    }
+    if (!own) return { values: events }
+    const given = secretText(connection, own)
     if ('part' in given) return wrong(`secret.${given.part}`, given.message)
     const usable = usableAsSecret(given.text)
     if ('problem' in usable) return wrong('secret', usable.problem)
     const look = await lookAtSecret(connection, usable.value, at)
-    return look.ok ? { values: [{ part: null, value: usable.value, endsAt: look.certificate?.until ?? null }] } : wrong('secret', look.message)
+    return look.ok ? { values: [{ part: null, value: usable.value, endsAt: look.certificate?.until ?? null }, ...events] } : wrong('secret', look.message)
   }
 
-  private async stateOfSecret(areaId: string, name: string): Promise<Pick<ShownConnectionSettings, 'secret' | 'missing' | 'endsAt' | 'oldUntil'>> {
+  /**
+   * A page takes over a connection of the settings file: from then on the page says where it leads and how it signs in, and the Runtime keeps its
+   * secrets. Nothing else changes, so whatever works with it goes on.
+   */
+  async takeOver(areaId: string, name: string, change: Pick<ConnectionToSave, 'replaces' | 'reason' | 'by'> & { replaces: number | null }): Promise<ConnectionAnswer | null> {
+    const { now, desk } = this.options
+    await now.look()
+    const connection = now.ofFile(areaId, name)
+    if (!connection) return null
+    const answer = await desk.change(areaId, { ...change, name: `connections.${name}`, value: asTakenOver(connection) })
+    if (answer.kind === 'refused') return answer
+    if (answer.kind === 'waits') return { kind: 'saved', saved: { number: null, proposal: answer.proposal, secret: secretNames(connection).length === 0 ? 'none' : 'missing' } }
+    const { secret } = await this.stateOfSecret(areaId, name)
+    return { kind: 'saved', saved: { number: answer.number, proposal: null, secret: secret === 'elsewhere' ? 'missing' : secret } }
+  }
+
+  /**
+   * Reads what the file names as the secrets of this connection, for the page that takes it over. One that nobody has put there is no reason to
+   * refuse it: an administrator gives it then. `after` leads elsewhere: a secret never goes along to another server.
+   */
+  async bring(areaId: string, name: string, after: ConnectionSettings): ReturnType<BringSecrets> {
+    const { now, secrets, kept, folder, clock } = this.options
+    const file = now.ofFile(areaId, name)
+    const values: SecretToKeep[] = []
+    const problems: SettingProblem[] = []
+    const places = file === null || leadsElsewhere(file, after) ? [] : [{ row: name, part: null, place: file.secret }, ...(file.moreSecrets ?? []).map(({ name: row, field, place }) => ({ row, part: field, place }))]
+    for (const { row, part, place } of places) {
+      if (place === null || place === 'stored') continue
+      try {
+        const { value } = await secrets.lookAtPlace(areaId, row, referenceOf(place, folder))
+        const look = part === null ? await lookAtSecret(after, value, clock.now()) : null
+        values.push({ part, value, endsAt: look?.ok ? (look.certificate?.until ?? null) : null })
+      } catch (error) {
+        if (!(error instanceof SecretUnreadable)) throw error
+        if (error.code === 'away') problems.push({ path: part === null ? ['secret'] : ['secrets', part], message: 'cannot be read at the moment, so it cannot be copied. Try it again when the place where it lies answers' })
+      }
+    }
+    if (problems.length > 0) return { problems }
+    return { write: (tx, by) => kept.putWith(tx, areaId, { ...after, secret: after.secret && name }, values, { kind: 'person', id: by }) }
+  }
+
+  private async stateOfSecret(areaId: string, name: string): Promise<Pick<ShownConnectionSettings, 'secret' | 'missing' | 'endsAt' | 'oldUntil' | 'eventSecret'>> {
     const row = (await this.options.kept.list(areaId)).connections.find((one) => one.name === name)
     const own = [...(row?.secret ? [{ ...row.secret, name: null }] : []), ...(row?.functionSecrets ?? [])]
     const ends = own.flatMap(({ kept }) => kept?.endsAt ?? [])
-    const times = { endsAt: ends.length === 0 ? null : new Date(Math.min(...ends.map(Number))), oldUntil: row?.secret?.kept?.oldUntil ?? null }
+    const events = row?.eventSecret ?? null
+    const times = {
+      endsAt: ends.length === 0 ? null : new Date(Math.min(...ends.map(Number))), oldUntil: row?.secret?.kept?.oldUntil ?? null,
+      eventSecret: events && { state: events.source !== 'stored' ? ('elsewhere' as const) : events.kept === null ? ('missing' as const) : ('kept' as const), endsAt: events.kept?.endsAt ?? null, oldUntil: events.kept?.oldUntil ?? null },
+    }
     if (own.length === 0) return { secret: 'none', missing: [], ...times }
     if (own.every(({ source }) => source !== 'stored')) return { secret: 'elsewhere', missing: [], ...times }
     const missing = own.filter(({ source, kept }) => source === 'stored' && kept === null)
@@ -192,6 +262,19 @@ export class SavedConnections {
       throw error
     }
   }
+}
+
+const asTakenOver = (connection: ConnectionSettings): Json => insteadOfFile(writeConnection(asOfPage(connection)))
+
+/** Why a page cannot take it over, in one text. */
+const sayProblem = (refused: (SettingAnswer & { kind: 'refused' }) | null): string | null =>
+  refused && (refused.problems?.map(({ path, message }) => (path.length === 0 ? `It ${message}.` : `"${path.join('.')}" ${message}.`)).join(' ') || refused.message)
+
+/** The secret with which it signs in, and the one with which the system of a ready connection signs its events. Each can be given alone. */
+function apart({ kind, settings }: Pick<ConnectionSettings, 'kind' | 'settings'>, given: Readonly<Record<string, string>>): { own: Record<string, string> | null; ofEvents: string | null } {
+  if (kind !== 'app' || !needsEventSecret(settings) || !given[EVENT_SECRET]?.trim()) return { own: given, ofEvents: null }
+  const { [EVENT_SECRET]: ofEvents, ...own } = given
+  return { own: Object.values(own).every((value) => value.trim() === '') ? null : own, ofEvents }
 }
 
 /** Of a worker each secret stands for itself, so somebody can give one of them alone. */

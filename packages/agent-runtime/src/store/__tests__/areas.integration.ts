@@ -584,6 +584,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   takeConnectionWaits: { call: (tx) => store.takeConnectionWaits(tx, WANTED, { at, tellAgain: new Date('2029-01-01'), limit: 10 }), answer: [] },
   endConnectionWaits: { call: (tx) => store.endConnectionWaits(tx, ['connection-there']), answer: undefined },
   countConnectionWaits: { call: (tx) => store.countConnectionWaits(tx), answer: new Map() },
+  listConnectionWaits: { call: (tx) => store.listConnectionWaits(tx, WANTED.connection, 10), answer: [] },
   forgetConnectionWaits: { call: (tx, ids) => store.forgetConnectionWaits(tx, [ids.runId]), answer: undefined },
   listPersonAccess: { call: (tx) => store.listPersonAccess(tx, PERSON), answer: [] },
   deleteAccessOfGone: { call: (tx) => store.deleteAccessOfGone(tx), answer: [] },
@@ -869,7 +870,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listTroubles: { call: (tx) => store.listTroubles(tx, { withNoted: true }), answer: [] },
   noteTrouble: { call: (tx, ids) => store.noteTrouble(tx, ids.troubleId, { by: 'p', at, times: 1 }), answer: false },
   settleTroubles: { call: (tx) => store.settleTroubles(tx, TROUBLE.code, [], at), answer: undefined },
-  deleteTrouble: { call: (tx) => store.deleteTrouble(tx, { code: TROUBLE.code, about: TROUBLE.about }), answer: undefined },
   deleteOldTroubles: { call: (tx) => store.deleteOldTroubles(tx, new Date('2030-01-01')), answer: 0 },
   // organization-rules.ts: the other area has written change 3 into its record, and this one nothing
   takeRulesForRecord: { call: (tx) => store.takeRulesForRecord(tx, 1), answer: 0 },

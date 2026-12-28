@@ -27,6 +27,7 @@ import { compareArchives, type Comparison } from './compare.ts'
 import { asksOf, basesOf, codeOf, connectionsOf, featuresOf, labelsMissing, modelsOf } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { tellReleaseKeyEnds } from './key-ends.ts'
+import { type ConnectionNeed, needsOfConnection } from './needed.ts'
 import { readArchive } from './read-archive.ts'
 import { isTestedRole, passedWith, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
 import type { ActivateResult, BaseNeed, By, InstallRefusal, InstallResult, Missing, Refused, ReleasesOptions, RemoveResult, RetireResult } from './types.ts'
@@ -527,6 +528,15 @@ export class StoredReleases implements Releases {
     const releases = await this.options.store.inArea(areaId, (tx) => listReleasesInUse(tx), 'releases.in_use')
     const all = await Promise.all(releases.filter(({ isActive }) => isActive || !active).map(async ({ digest, isActive }) => ({ isActive, pkg: await this.load(areaId, digest) })))
     return all.flatMap(({ pkg, isActive }) => (pkg ? [{ pkg, isActive }] : []))
+  }
+
+  /**
+   * Says inside of a transaction who needs a connection. After `lockReleases` in the same transaction it stays true until its end. The packages are
+   * opened before, so that the transaction waits for none, but one that was activated in the meantime.
+   */
+  async connectionNeeds(areaId: string): Promise<(tx: AreaTx, connection: string) => Promise<ConnectionNeed[]>> {
+    await this.inUse(areaId)
+    return (tx, connection) => needsOfConnection(tx, connection, (digest) => this.load(areaId, digest))
   }
 
   /** What new runs take now, with the digest of each release. One that cannot be read is left out. */

@@ -31,7 +31,7 @@ export interface AppEventDoorOptions {
 
 const WORDS: Record<NotProvenEvent, (connection: string) => string> = {
   no_events: () => 'Its system sends no events that this area allows. What happens there is asked for now and then.',
-  no_secret: (connection) => `Nothing says with which secret they are signed. Write its place into "areas.<area>.connections.${connection}.events.secret".`,
+  no_secret: (connection) => `Nobody has given the secret with which they are signed. An administrator gives it on the page of the connection "${connection}", or the settings file names its place under "events.secret" of the connection.`,
   short_secret: () => 'Its secret for events has fewer than 24 bytes, and could be guessed. Take a longer one, here and at the system.',
   wrong_signature: () => 'The signature is wrong. Perhaps the system has another secret, something on the way changed the body, or somebody tries.',
   old_time: () => 'The signature is right, and its time is more than five minutes away from the time of this machine. Perhaps a clock is wrong, the event waited on its way, or somebody sent a copy.',

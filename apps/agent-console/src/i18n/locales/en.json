@@ -1870,6 +1870,7 @@
   "changes.refuse.title": "Refuse this change of “{{name}}”?",
   "changes.refused.behind": "Somebody else has changed it in the meantime.",
   "changes.refused.gone": "This is not there any more. Look at the list again.",
+  "changes.refused.inUse": "Something still works with this, so it stays as it is.",
   "changes.refused.locked": "Only the settings file says this. No page can change it.",
   "changes.refused.looser": "This allows more than the settings file. Here it can only be stricter.",
   "changes.refused.notUsable": "The Runtime cannot use this value.",

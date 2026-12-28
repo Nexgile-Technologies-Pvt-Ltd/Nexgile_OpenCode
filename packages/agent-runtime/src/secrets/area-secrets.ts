@@ -86,9 +86,26 @@ export class AreaSecrets {
     return { value, old }
   }
 
+  /** One that an administrator gives, with the one before as long as that one may be used. Null: nobody has given it yet, which is no news. */
+  async given(areaId: string, name: string, effect: string): Promise<string[] | null> {
+    if (!(await this.deps.store.inArea(areaId, (tx) => getSecret(tx, name), 'secrets.given'))) return null
+    let old: OldSecret | null = null
+    const value = await this.orTell(areaId, name, effect, async () => {
+      const { secret, before } = await this.lookAtBoth(areaId, name)
+      old = before
+      return secret
+    })
+    return [value, ...(old ? [(old as OldSecret).value] : [])]
+  }
+
   /** The same for a secret that is no row of the area, because the settings themselves say where it lies. `effect`: what does not work without it. */
   readPlace(areaId: string, name: string, { source, reference }: { source: OuterSource; reference: string }, effect: string): Promise<string> {
     return this.orTell(areaId, name, effect, async () => clean(await this.outside(areaId, name, source, reference, 1)))
+  }
+
+  /** The same for somebody who waits for the answer: nobody else is told. */
+  async lookAtPlace(areaId: string, name: string, { source, reference }: { source: OuterSource; reference: string }): Promise<ReadSecret> {
+    return clean(await this.outside(areaId, name, source, reference, 1))
   }
 
   private async orTell(areaId: string, name: string, effect: string, read: () => Promise<ReadSecret>): Promise<string> {

@@ -210,7 +210,7 @@ describe('the other kinds', () => {
   test('a worker with the secrets of its functions, each kept in the Runtime', () => {
     const worker = (more: { [name: string]: Json } = {}): Json => ({ kind: 'worker', settings: { functions: { 'send-tax': { secrets: ['tax-key'] } } }, secrets: { 'tax-key': 'stored' }, ...more })
     same(worker())
-    expect(read(worker()).functionSecrets).toEqual([{ name: 'one-tax-key', field: 'tax-key', place: 'stored' }])
+    expect(read(worker()).moreSecrets).toEqual([{ name: 'one-tax-key', field: 'tax-key', place: 'stored' }])
     expect(said(worker({ secrets: { 'tax-key': { env: 'HOME' } } }), '', ON)).toEqual([expect.stringMatching(/^secrets\.tax-key: is "stored"/)])
     expect(said(worker({ secrets: {} }), '', ON)).toEqual([expect.stringMatching(/names "tax-key", which is missing in "secrets"/)])
     // neither its place nor the names of the secrets are mistaken for a secret
@@ -250,7 +250,7 @@ test('a name that a secret of a worker has is taken, and an area has a most', ()
   const own = connectionsKind(settings, systemClock)
   const one = taken(mcp({}))
   const now = () => ({})
-  const payer: ConnectionSettings = { name: 'payer', kind: 'worker', settings: {}, forTests: false, secret: null, functionSecrets: [{ name: 'payer-key', field: 'key', place: { env: 'X' } }] }
+  const payer: ConnectionSettings = { name: 'payer', kind: 'worker', settings: {}, forTests: false, secret: null, moreSecrets: [{ name: 'payer-key', field: 'key', place: { env: 'X' } }] }
   const named = (name: string): ConnectionSettings => ({ ...one, name })
   expect(own.needs!('finance', { payer, 'payer-key': named('payer-key') }, now, 'payer-key')).toHaveLength(1)
   expect(own.needs!('finance', { payer, other: named('other') }, now, 'other')).toEqual([])

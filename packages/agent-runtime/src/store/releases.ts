@@ -179,13 +179,14 @@ export async function listReleases(tx: AreaTx, filter: { package?: string; /** O
   return rows.map((row) => ({ ...toRelease(row), openRuns: row.open_runs }))
 }
 
-export type ReleaseInUse = Pick<ReleaseRow, 'id' | 'package' | 'version' | 'digest'> & { isActive: boolean }
+export type ReleaseInUse = Pick<ReleaseRow, 'id' | 'package' | 'version' | 'digest' | 'needsConnections'> & { isActive: boolean }
 /** The releases that runs use now: the active ones first, then those of runs that are still open. Without the drafts that somebody tries. */
 export async function listReleasesInUse(tx: AreaTx): Promise<ReleaseInUse[]> {
-  return all(await sqlOf(tx)<ReleaseInUse>`
-    select r.id, r.package, r.version, r.digest, a.release_id is not null as "isActive" from releases r left join active_releases a on a.area_id = r.area_id and a.release_id = r.id
+  const rows = await sqlOf(tx)<Omit<ReleaseInUse, 'needsConnections'> & { needs: string }>`
+    select r.id, r.package, r.version, r.digest, to_jsonb(r.needs_connections)::text as needs, a.release_id is not null as "isActive" from releases r left join active_releases a on a.area_id = r.area_id and a.release_id = r.id
     where r.area_id = ${tx.area} and not r.is_draft and (a.release_id is not null or exists (select 1 from runs x where x.area_id = r.area_id and x.release_id = r.id and x.ended_at is null))
-    order by a.release_id is null, r.package, r.installed_at desc, r.id`)
+    order by a.release_id is null, r.package, r.installed_at desc, r.id`
+  return all(rows).map(({ needs, ...row }) => ({ ...row, needsConnections: JSON.parse(needs) as string[] }))
 }
 
 /**

@@ -100,6 +100,7 @@ A refusal has a word for programs in `reason`:
 | `waits_already` | 409 | Another change of it waits for a second administrator |
 | `unchanged` | 409 | It holds already |
 | `other_value` | 409 | The proposal is not the one that was looked at |
+| `in_use` | 409 | Something works with it and could not go on, such as a release that needs a connection. `message` names it |
 
 ## A new setting
 

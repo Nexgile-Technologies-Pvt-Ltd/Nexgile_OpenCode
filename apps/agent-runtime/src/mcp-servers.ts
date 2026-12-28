@@ -16,7 +16,7 @@ import type { Fetch } from '@nexgile/agent-runtime/http'
 import { type AreaSecrets, type KeptSecrets, SecretUnreadable, type ShownConnection, usableAsSecret } from '@nexgile/agent-runtime/secrets'
 import { type PromptAsk, toolEffect, type ToolEffect } from '@nexgile/agent-spec/mcp'
 import { wellKnownAt, type WellKnownServer } from '@nexgile/agent-connectors/servers'
-import { notOffered, type ServerRules, serversFor } from './area-settings/connections.ts'
+import { insteadOfFile, isInsteadOfFile, notOffered, type ServerRules, serversFor } from './area-settings/connections.ts'
 import { type ConnectionSettings, type ConnectionsNow, clientAddress, CONNECT_PATH } from './connectors-part.ts'
 import { hasFeature } from './features.ts'
 import type { Log } from './log.ts'
@@ -253,7 +253,9 @@ export class McpServers {
       const { url: _url, sign_in: _way, pass_on: _headers, allow: _allow, ...rest } = before?.settings.url === address ? before.settings : ({} as JsonObject)
       const settings = { ...rest, url: address, sign_in: sign_in!, ...(server.passOn.length > 0 && { pass_on: [...server.passOn] }), allow: server.allow } as JsonObject
       const needsSecret = !needsNoSecret(settings as Parameters<typeof needsNoSecret>[0])
-      return { value: { kind: 'mcp', settings, ...(needsSecret && { secret: 'stored' }), ...(server.test && { test: true }) }, needsSecret }
+      const value: JsonObject = { kind: 'mcp', settings, ...(needsSecret && { secret: 'stored' }), ...(server.test && { test: true }) }
+      // what a page has taken over from the settings file stays with the page
+      return { value: isInsteadOfFile(now.change?.row.value) ? insteadOfFile(value) : value, needsSecret }
     }
     const change = { name: setting, replaces, reason, by }
     let next: { value: Json; needsSecret: boolean }
