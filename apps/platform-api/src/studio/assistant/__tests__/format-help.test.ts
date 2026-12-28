@@ -26,7 +26,7 @@ test('the examples in it are whole, with their references', () => {
 test('no section of the format is left out, but those that are not for a model', () => {
   const all = FORMAT_PARTS.map(formatHelp).join('\n')
   const page = readFileSync(join(root, 'docs/agents/package-format.md'), 'utf8')
-  const headings = page.replaceAll(/```[\s\S]*?```/g, '').match(/^###? .+$/gm)!
+  const headings = page.replaceAll(/^```[\s\S]*?^```/gm, '').match(/^###? .+$/gm)!
   expect(headings.filter((heading) => !all.includes(`${heading}\n`))).toEqual(['## Your first package', '## Notes', '## From a package to a release', '## Editors', '## For the developers of this repository: changing the format'])
 })
 
