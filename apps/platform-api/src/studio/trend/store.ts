@@ -56,7 +56,7 @@ export async function listNumbers(tx: OrgTx, projectId: string, only: string | n
   const rows = await tx.named('studio.test_numbers.list')<TrendRow>`
     with released as (
       select distinct on (project_version) project_version, version, state = 'taken_back' as taken_back from studio_releases
-      where org_id = ${tx.orgId} and project_id = ${projectId} and state in ('published', 'taken_back') order by project_version, state = 'published' desc, id desc
+      where org_id = ${tx.orgId} and project_id = ${projectId} and state in ('published', 'taken_back') order by project_version, id desc
     ), newest as (
       select distinct on (project_version) id from studio_test_numbers where org_id = ${tx.orgId} and project_id = ${projectId} order by project_version, id desc
     )

@@ -151,6 +151,20 @@ describe('the numbers', () => {
     expect((await r.call(A.admin, 'POST', id, `/releases/${release}/take-back`, { words: 'It books twice.' })).status).toBe(200)
     expect((await trend(id))[0]!.release).toEqual({ version, takenBack: true })
   })
+
+  test('of one version, the release for real work is shown, and not the one for tests that came before it', async () => {
+    const id = await r.approved()
+    await r.number(id, '7.1.0')
+    await r.addReport(id)
+    await r.haveKey()
+    await r.sign(id, (await r.ask(id, { forTests: true }, A.owner)).id)
+    const { id: release, version } = await r.ask(id)
+    await r.approve(id, release)
+    await r.sign(id, release)
+    expect((await trend(id)).map((one) => one.release)).toEqual([{ version, takenBack: false }])
+    expect((await r.call(A.admin, 'POST', id, `/releases/${release}/take-back`, { words: 'It books twice.' })).status).toBe(200)
+    expect((await trend(id)).map((one) => one.release)).toEqual([{ version, takenBack: true }])
+  })
 })
 
 describe('what Studio keeps', () => {
