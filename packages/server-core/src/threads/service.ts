@@ -1748,10 +1748,10 @@ export class ThreadsService {
     const running = this.runChanges.get(key)
     if (running) return running
     const run = (async () => {
-      const { began, takeBack } = await this.runner.runSteps.begin(thread.id, round, words)
+      const { began, takeBack } = await this.runner.runSteps.begin(thread.id, round, words, request.check === true)
       try {
         await this.runner.sendFromPerson(workspaceId, config.id, thread.id, words, {
-          turnNote: runRoundNote({ round, askedBy, opensPullRequest: !thread.noPullRequest, hasPullRequest: !!thread.pr, checks: !!runStepOf(thread.runSteps!, 'check'), triesOut: !!runStepOf(thread.runSteps!, 'try') }),
+          turnNote: runRoundNote({ round, askedBy, opensPullRequest: !thread.noPullRequest, hasPullRequest: !!thread.pr, checks: request.check === true, triesOut: !!runStepOf(thread.runSteps!, 'try') }),
         })
       } catch (error) {
         if (began) takeBack()

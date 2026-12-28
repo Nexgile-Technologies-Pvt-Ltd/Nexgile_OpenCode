@@ -2627,6 +2627,17 @@ export const FLAGS = [
     enforcedIn: 'handoff/ (createCloudRun, which makes the steps of a new run, changes.ts, and the answers of the cloud run routes)',
   },
   {
+    key: 'specs.run_check',
+    description:
+      'A second agent checks the change of a cloud run that builds a work item, without seeing how it was built (CWK-3): what stops the change goes back to the builder, three checks at most, and what is left stands in the pull request. Off: new runs and changes that people ask for have no such step, and work as before it; runs that work go on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: {},
+    enforcedIn: 'handoff/steps.ts (makeSteps, for each round of a run); the workspace is told with the start request',
+  },
+  {
     key: 'specs.new_screens',
     description:
       'The new screens of Specs (UIK-1, plan #1848): one menu with eight places, one page bar of a single line and the pages built with them. Off by default until all of them are there (SHL-6, #1883); it is turned on for one organisation at a time to look at them. It changes only what the web app draws: no route, right or stored text depends on it. Off: the screens of before, with the same data.',

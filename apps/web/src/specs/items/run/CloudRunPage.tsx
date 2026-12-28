@@ -177,7 +177,7 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, isStoppin
             <h2 id="run-did" className="text-body font-semibold">{t(isActiveCloudRunStatus(run.status) ? 'specs.cloudRun.page.doing' : 'specs.cloudRun.page.did')}</h2>
             {effort && <span className="text-label-sm text-foreground/70" data-run-effort="">{effort}</span>}
           </header>
-          {stage === 'works' && run.status === 'running' && <p className="text-label-sm font-medium" data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale) })}</p>}
+          {stage === 'works' && run.status === 'running' && <p className="text-label-sm font-medium" data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale, steps) })}</p>}
           {stage === 'starting' && <p className="text-label-sm" data-run-starting="">{t('specs.cloudRun.now.starting')}</p>}
           {awaitsPullRequest(run, now) && <p className="text-label-sm" data-run-pr-pending="">{t('specs.cloudRun.steps.reason.awaitsPullRequest')}</p>}
           <RunNotes orgSlug={org.slug} projectKey={project.key} run={run} now={now} />

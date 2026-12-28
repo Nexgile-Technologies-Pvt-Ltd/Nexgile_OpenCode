@@ -86,9 +86,9 @@ export const CloudRunBox = forwardRef<HTMLHeadingElement, CloudRunBoxProps>(func
       <p aria-live="polite" aria-atomic="true" className="sr-only" data-run-aloud="">{t(STAGE_TITLES[stage])}{atWork ? `. ${barWords(steps, steps.indexOf(atWork), t)}` : ''}</p>
       {awaitsPullRequest(run, now) && <p className="text-label-sm" data-run-pr-pending="">{t('specs.cloudRun.steps.reason.awaitsPullRequest')}</p>}
       <RunNotes orgSlug={orgSlug} projectKey={projectKey} run={run} now={now} />
-      {failed.map((step) => <p key={step.step} className="text-label-sm" data-run-failed={step.step}>{t('specs.cloudRun.box.stepFailed', { step: t(STEP_NAMES[step.step]), why: reasonWords(step, t, locale) ?? t(STEP_STATES.failed) })}</p>)}
+      {failed.map((step) => <p key={step.step} className="text-label-sm" data-run-failed={step.step}>{t('specs.cloudRun.box.stepFailed', { step: t(STEP_NAMES[step.step]), why: reasonWords({ ...step, summary: null }, t, locale) ?? t(STEP_STATES.failed) })}</p>)}
       <div className="run-box-foot">
-        {stage === 'works' && run.status === 'running' && <p data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale) })}</p>}
+        {stage === 'works' && run.status === 'running' && <p data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale, steps) })}</p>}
         {stage === 'starting' && <p data-run-starting="">{t('specs.cloudRun.now.starting')}</p>}
         <ShellLink href={cloudRunPath(orgSlug, projectKey, itemKey, run.id)} className={isOver && !asksInThread(orgSlug, run) ? `${PRIMARY_BUTTON_CLASS} h-8 px-3 text-label-sm` : RUN_LINK} data-run-watch="">
           {t(isOver ? 'specs.cloudRun.box.look' : 'specs.cloudRun.box.watch')}

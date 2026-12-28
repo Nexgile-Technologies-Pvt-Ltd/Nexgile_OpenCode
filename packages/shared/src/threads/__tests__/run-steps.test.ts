@@ -23,9 +23,12 @@ describe('a round', () => {
   test('with a second agent has its step after the build, in later rounds too, and what the checks cost goes on', () => {
     expect(states(first({ checks: true }))).toEqual({ plan: 'running', build: 'waits', check: 'waits', tests: 'waits', pull_request: 'waits' })
     const before = Object.assign(first({ checks: true }), { checkSpentUsd: 0.4, check: { rounds: 1, findings: [], found: [] } })
-    const second = beginRunRound({ round: 2, at: at(0), opensPullRequest: true, before })
+    const second = beginRunRound({ round: 2, at: at(0), opensPullRequest: true, checks: true, before })
     expect(states(second)).toEqual({ build: 'running', check: 'waits', tests: 'waits', pull_request: 'waits' })
     expect([second.checkSpentUsd, second.check]).toEqual([0.4, undefined])
+    // the platform says it for each round: turned off between two, it is gone, and what was spent is still known
+    const without = beginRunRound({ round: 3, at: at(0), opensPullRequest: true, before })
+    expect([states(without).check, without.checkSpentUsd]).toEqual([undefined, 0.4])
     expect(states(first({ checks: true, triesOut: true }))).toEqual({ plan: 'running', build: 'waits', check: 'waits', tests: 'waits', try: 'waits', pull_request: 'waits' })
   })
 

@@ -2727,6 +2727,17 @@ The six steps of a cloud run that builds a work item, and **Ask for a change** (
 - **Command and back on**: `kill specs.run_steps` (or `set specs.run_steps --deny-org <slug>` for one organisation), then
   `set specs.run_steps --enabled true --percent 100`. Runbook of the runs: [handoff-cloud-runs.md](handoff-cloud-runs.md).
 
+### specs.run_check
+
+The second agent that checks the change of a cloud run (CWK-3, [run-in-cloud.md](../specs/run-in-cloud.md#the-second-agent-checks)).
+
+- **When**: the checks cost too much or take too long, or they send good work back again and again. When all steps are the trouble, turn
+  `specs.run_steps` off instead.
+- **What people see**: a new run, and a change that somebody asks for, has five steps: "Second agent checks" is not among them, and
+  nothing is sent back to the builder before the tests. Runs that work go on with it, and what was checked stays on their pages.
+- **Command and back on**: `kill specs.run_check` (or `set specs.run_check --deny-org <slug>` for one organisation), then
+  `set specs.run_check --enabled true --percent 100`.
+
 ### specs.new_screens
 
 Not a kill switch: the rollout of the new screens of Specs (UIK-1, plan #1848), off by default until all of them are there

@@ -5,7 +5,7 @@ import { en, i18n } from '../../../__tests__/fixtures'
 import { workItem } from '../../__tests__/fixtures'
 import {
   barOf, barWords, dollars, effortWords, factWords, hasSteps, isNearLimit, nowWords, pullRequestNumber, pullRequestStateOf, reasonWords, secondsOf, secondsOfRun,
-  STAGE_CHIPS, STAGE_TITLES, stageOf, startedWords, STEP_NAMES, STEP_STATES, stepNow, stepsOf, stepTime, stepTitle, timeWords,
+  STAGE_CHIPS, STAGE_TITLES, stageOf, startedWords, STEP_NAMES, STEP_STATES, stepNow, stepsOf, stateWords, stepTime, stepTitle, timeWords,
 } from '../run-model'
 import { AT_TESTS, before, cloudRun, FINISHED, finishedRun, notSetUp, NOW, PR_URL, step } from './fixtures'
 
@@ -133,6 +133,24 @@ describe('what a step did', () => {
     expect(reasonWords(step('try', 'not_possible', { reason: 'not_started' }), t, 'en')).toBe('The application could not be started, so only the tests ran.')
     expect(reasonWords(step('try', 'not_possible', { reason: 'try_outdated', summary: 'Signed in.' }), t, 'en')).toBe('The code was changed after it was tried out.')
   })
+  test('checked: what goes back while it is put right, and how much was read; what the step says itself is not said twice', () => {
+    const summary = 'Found that a failed merge emptied the basket. The builder fixed it, then nothing was found.'
+    const again = step('check', 'waits', { seconds: 90, numbers: { rounds: 1, findings: 1, left: 1, files: 6, filesRead: 6 } })
+    expect([facts(again), stepTime(again, NOW, t, 'en'), stateWords(again, t)]).toEqual(['1 thing found, it goes back to the builder', '1 min', 'to be done again'])
+    expect(facts(step('check', 'waits', { numbers: { rounds: 2, findings: 3, left: 2, files: 6, filesRead: 6 } }))).toBe('2 things found, they go back to the builder')
+    expect(facts(step('check', 'done', { summary, numbers: { rounds: 2, findings: 1, left: 0, files: 6, filesRead: 6 } }))).toBe('')
+    expect(facts(step('check', 'done', { summary, numbers: { rounds: 1, findings: 0, left: 0, files: 52, filesRead: 40 } }))).toBe('40 of 52 files read')
+    expect(facts(step('check', 'running', { numbers: { rounds: 1, findings: 2, left: 2 } }))).toBe('2 things found')
+    expect(facts(step('check', 'done', { numbers: { rounds: 1, findings: 0, left: 0 } }))).toBe('')
+    expect(reasonWords(step('check', 'failed', { reason: 'findings_left', summary }), t, 'en')).toBeNull()
+    expect(reasonWords(step('check', 'failed', { reason: 'findings_left' }), t, 'en')).toBe('Something that the second agent found is left for you.')
+    expect(reasonWords(step('check', 'not_possible', { reason: 'check_budget' }), t, 'en')).toBe('No second agent checked it: the budget was used up.')
+    expect(reasonWords(step('check', 'not_possible', { reason: 'check_outdated', summary }), t, 'en')).toBe('The code was changed after the second agent read it.')
+  })
+  test('a step that waits and was never done has not begun', () => {
+    for (const name of CLOUD_RUN_STEPS) expect([stateWords(step(name, 'waits'), t), stepTime(step(name, 'waits'), NOW, t, 'en')]).toEqual(['not begun', ''])
+    expect(barWords([step('try', 'waits', { seconds: 60 })], 0, t)).toBe('Step 1 of 1, Tries it out, to be done again')
+  })
   test('a plan that was not made is not called two agents that read', () => {
     expect(stepTitle(step('plan', 'not_possible', { reason: 'no_plan' }), t, 'en')).toBe('Plan')
     expect(stepTitle(step('plan', 'running'), t, 'en')).toBe('2 agents read first')
@@ -144,6 +162,12 @@ describe('what a step did', () => {
     for (const name of CLOUD_RUN_STEPS) expect(nowWords(step(name, 'running'), t, 'en')).not.toContain('specs.')
     expect(nowWords(step('pull_request', 'running', { reason: 'awaits_pull_request' }), t, 'en')).toBe('The pull request is being looked up.')
     expect(nowWords(null, t, 'en')).toBe('it is at work')
+    // what a build puts right, the last that found something first
+    const build = step('build', 'running', { numbers: { files: 3 } })
+    const found = step('check', 'waits', { numbers: { rounds: 1, findings: 1, left: 1 } })
+    expect(nowWords(build, t, 'en', [build, found, step('try', 'waits')])).toBe('the builder puts right what the second agent found')
+    expect(nowWords(build, t, 'en', [build, found, step('try', 'waits', { numbers: { lines: 3, held: 1, findings: 2 } })])).toBe('the builder puts right what does not hold in the running application')
+    expect(nowWords(build, t, 'en', [build, step('check', 'waits', { numbers: { rounds: 1, findings: 1, left: 0 } }), step('try', 'waits')])).toBe('3 files changed so far')
   })
 })
 

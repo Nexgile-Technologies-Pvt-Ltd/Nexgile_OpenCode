@@ -105,7 +105,7 @@ export async function askForChange(env: HandoffEnv, tx: OrgTx, input: AskForChan
   }
   await tx.named('handoff.changes.insert')`
     insert into work_item_run_changes (org_id, run_id, round, text, asked_by, created_at) values (${tx.orgId}, ${run.id}, ${round}, ${text}, ${input.userId}, ${at})`
-  await makeSteps(tx, { id: run.id, openPullRequest: run.openPullRequest }, round, at)
+  await makeSteps(env, tx, { id: run.id, openPullRequest: run.openPullRequest }, round, input.userId, at)
   if (room) await enqueueWaitingCheck(tx, run.id, 1, nowMs, round)
   else await enqueueRunJobs(env, tx, run.id, nowMs, round)
   const row = (await readRun(tx, run.id)) as RunRow

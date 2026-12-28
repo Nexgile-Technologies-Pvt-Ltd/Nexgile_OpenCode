@@ -198,7 +198,7 @@ describe('its words', () => {
     expect(checkSummary(rounds(silent('no_answer'), silent('no_answer')))).toBe('Not checked: the checker gave no answer.')
     expect(checkSummary(rounds(silent('budget')))).toBe('Not checked: the budget was used up before.')
     expect(checkSummary(rounds(silent('unreadable')))).toBe('Not checked: the change holds nothing that can be read as text.')
-    expect(checkSummary(rounds(answered([], { files: 52, filesRead: 40, notRead: ['a.ts'] })))).toBe('Nothing was found that stops the change. Read 40 of 52 files.')
+    expect(checkSummary(rounds(answered([], { files: 52, filesRead: 40, notRead: ['a.ts'] })))).toBe('Nothing was found that stops the change, in the part of it that was read.')
     expect(checkSummary(afterRunCheck(undefined, answered([]), { noCriteria: true }))).toBe('Nothing was found that stops the change. The item has no "Done when" lines, so the requirement was checked.')
   })
 

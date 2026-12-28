@@ -124,8 +124,8 @@ const usd4 = (n: number): number => Math.round(Math.max(0, n) * 10_000) / 10_000
 export function beginRunRound(input: { round: number; at: string; opensPullRequest: boolean; checks?: boolean; spentUsd?: number; fromTree?: string; triesOut?: boolean; lines?: readonly string[]; askedFor?: string; before?: ThreadRunSteps }): ThreadRunSteps {
   const { before } = input
   const lines = (input.lines ?? before?.lines ?? []).map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, TRY_OUT_LIMITS.lines).map(line => line.slice(0, TRY_OUT_LIMITS.lineChars))
-  const had = (step: RunStepName) => before?.steps.some(row => row.step === step) ?? false
-  const left = { plan: input.round !== 1, check: !(input.checks ?? had('check')), try: !(input.triesOut ?? had('try')) } as Partial<Record<RunStepName, boolean>>
+  const triesOut = input.triesOut ?? before?.steps.some(row => row.step === 'try') ?? false
+  const left: Partial<Record<RunStepName, boolean>> = { plan: input.round !== 1, check: !input.checks, try: !triesOut }
   const steps = RUN_STEPS_HERE.filter(step => !left[step]).map((step): RunStep => (
     step === 'pull_request' && !input.opensPullRequest ? { step, state: 'not_possible', reason: 'not_wanted', ms: 0, costUsd: 0 } : { step, state: 'waits', ms: 0, costUsd: 0 }
   ))

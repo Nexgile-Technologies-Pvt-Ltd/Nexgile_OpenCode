@@ -370,7 +370,9 @@ export function checkSummary(check: RunCheck): string {
   const lines: string[] = []
   const found = [...new Set(check.found)]
   if (check.rounds > 0) {
-    if (found.length === 0) lines.push('Nothing was found that stops the change.')
+    // How much was read stands beside it, in the step's numbers
+    const isPart = check.files !== undefined && check.filesRead !== undefined && check.filesRead < check.files
+    if (found.length === 0) lines.push(`Nothing was found that stops the change${isPart ? ', in the part of it that was read' : ''}.`)
     else {
       const said = found.slice(0, 2).map((text, i) => `${i ? ', and ' : ''}that ${text}`).join('')
       lines.push(`Found ${said}${found.length > 2 ? `, and ${found.length - 2} more` : ''}.`)
@@ -378,7 +380,6 @@ export function checkSummary(check: RunCheck): string {
       else lines.push(`After ${check.rounds} ${check.rounds === 1 ? 'check' : 'checks'} ${left === 1 ? 'one finding is' : `${left} findings are`} left for you.`)
     }
     if (check.noCriteria) lines.push('The item has no "Done when" lines, so the requirement was checked.')
-    if (check.files !== undefined && check.filesRead !== undefined && check.filesRead < check.files) lines.push(`Read ${check.filesRead} of ${check.files} files.`)
   }
   if (check.notChecked === 'budget') lines.push(check.rounds ? 'What was changed after that was not checked: a quarter of the budget was used up.' : 'Not checked: the budget was used up before.')
   if (check.notChecked === 'no_answer') lines.push(check.rounds ? 'What was changed after that was not checked: the checker gave no answer.' : 'Not checked: the checker gave no answer.')

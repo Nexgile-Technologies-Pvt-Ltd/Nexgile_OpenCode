@@ -832,10 +832,10 @@ export class RunStepsKeeper {
   }
 
   /**
-   * A change that somebody asked for (`askedFor`, their words) begins `round`. The same round again changes nothing (a retry after a lost
+   * A change that somebody asked for (`askedFor`, their words) begins `round`, which a second agent checks (`checks`) or not. The same round again changes nothing (a retry after a lost
    * answer). `takeBack` undoes it when the words did not reach the chat.
    */
-  async begin(threadId: string, round: number, askedFor = ''): Promise<{ began: boolean; takeBack(): void }> {
+  async begin(threadId: string, round: number, askedFor = '', checks = false): Promise<{ began: boolean; takeBack(): void }> {
     let before: ThreadRunSteps | undefined
     let began = false
     await this.queue(threadId, async () => {
@@ -848,7 +848,7 @@ export class RunStepsKeeper {
       const words = cutText(redactSecretsInText(askedFor.trim()), RUN_STEP_LIMITS.changeChars)
       this.host.change(threadId, record => {
         before = structuredClone(record)
-        const next = beginRunRound({ round, at, opensPullRequest: !thread.noPullRequest, spentUsd: record.spentUsd, before: record, ...(fromTree ? { fromTree } : {}), ...(words ? { askedFor: words } : {}) })
+        const next = beginRunRound({ round, at, opensPullRequest: !thread.noPullRequest, checks, spentUsd: record.spentUsd, before: record, ...(fromTree ? { fromTree } : {}), ...(words ? { askedFor: words } : {}) })
         for (const key of Object.keys(record)) delete (record as Record<string, unknown>)[key]
         Object.assign(record, next)
         began = true

@@ -74,7 +74,7 @@ import {
   type FinishInput,
   type HandoffEnv,
 } from './service.ts'
-import { dropSteps, type RunStepsInput } from './steps.ts'
+import { asksForCheck, dropSteps, type RunStepsInput } from './steps.ts'
 import { isFinal, isUuid, itemIdsOf, itemKeyOf, readRun, readTaskPrompt, roundAskedAt, runActor, type RunRow } from './store.ts'
 import { applyRunTry, applyStepsReport, triedJob, TRIED_JOB, type RunTryInput } from './tries.ts'
 import { roomJob, waitingJob } from './stories.ts'
@@ -173,6 +173,7 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
   return {
     ...common,
     ...(run.steps.length > 0 ? { steps: true } : {}),
+    ...(asksForCheck(run) ? { check: true } : {}),
     ...(change ? { change: { round: change.round, text: change.text, askedBy: change.askedByName?.trim() || 'A person' } } : {}),
     input: {
       item: { id: item.id, key, url, runId: run.id },
