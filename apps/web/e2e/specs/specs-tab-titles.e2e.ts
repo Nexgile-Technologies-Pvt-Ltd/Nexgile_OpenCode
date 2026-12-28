@@ -3,7 +3,7 @@
  * history can be told apart. The organisation and the product follow (`shell/titles.ts`).
  */
 import { en } from '../support/session-checks.ts'
-import { clientOf, createProject, expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
 
 test('a list, a work item and a page outside of a project each name themselves in the tab', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
@@ -25,4 +25,19 @@ test('a list, a work item and a page outside of a project each name themselves i
   await titled(en('specs.views.myWork.title'))
   await page.goto(specsPaths.home(team.orgSlug))
   await titled(en('web.titles.specs'))
+})
+
+test('on the new screens each page names itself as the side menu does', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Fahrgastrechte 車', key: 'FGR' })
+  await setNewScreens(team, true)
+  const { page } = team.owner
+  const list = specsPaths.project(team.orgSlug, project.key)
+  for (const [path, name] of [
+    ['', 'specs.menu.place.home'], ['/requirements', 'specs.menu.place.requirements'], ['/design', 'specs.menu.place.designs'], ['/items', 'specs.menu.place.work'], ['/tests', 'specs.project.tabs.tests'],
+    ['/tools', 'specs.menu.place.tools'], ['/demands', 'specs.menu.tool.demands'], ['/history', 'specs.menu.tool.history'], ['/settings/general', 'specs.project.tabs.settings'],
+  ] as const) {
+    await page.goto(`${list}${path}`)
+    await expect(page, path).toHaveTitle([en(name), project.name, team.org.name, en('web.shell.productName')].join(' · '))
+  }
 })

@@ -17,6 +17,7 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { designPath, recoveryPath } from '../paths'
@@ -46,6 +47,7 @@ export function Runs({ runs, hrefOf }: { runs: RecoveryRunList['items']; hrefOf(
 
 function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
+  const newScreens = useNewScreens()
   const { session } = useSession()
   const search = useShellSearch()
   const query = useMemo(() => readRecoveryQuery(search), [search])
@@ -88,7 +90,7 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const others = runs.filter((r) => r.id !== shown)
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="design" title={t('specs.recovery.title')}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="design" title={t(newScreens ? 'specs.menu.tool.recovery' : 'specs.recovery.title')}>
       <nav aria-label={t('specs.parity.backLabel')}>
         <ShellLink href={designPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent">{t('specs.recovery.back')}</ShellLink>
       </nav>

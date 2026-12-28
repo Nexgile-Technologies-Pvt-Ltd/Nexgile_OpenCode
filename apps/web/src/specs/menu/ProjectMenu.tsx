@@ -147,6 +147,8 @@ function MenuBody({ org, project, current, places, counts, userId, onShowKeys, i
   const has = useCallback((id: PlaceId) => places.some(place => place.id === id), [places])
   const pins = usePins({ userId, orgId: org.orgId, projectId: project.id }, has)
   const seesFew = seesLess(project)
+  const list = useRef<HTMLDivElement>(null)
+  useShown(list, current)
   const byId = (id: PlaceId) => places.find(place => place.id === id)
   const tools = groupsOf(TOOL_GROUPS, places).reduce((sum, group) => sum + group.places.length, 0)
   const row = (place: Place | undefined, count?: ReactNode) => place && (
@@ -159,7 +161,7 @@ function MenuBody({ org, project, current, places, counts, userId, onShowKeys, i
   return (
     <>
       <ProjectSwitcher org={org} project={project} isFolded={isFolded} onShowKeys={onShowKeys} onFollow={onFollow} />
-      <div className="project-menu-places">
+      <div ref={list} className="project-menu-places">
         <ul>
           {row(byId('home'))}
           {row(byId('programme'))}
@@ -183,6 +185,19 @@ function MenuBody({ org, project, current, places, counts, userId, onShowKeys, i
       </ul>
     </>
   )
+}
+
+/** In a low window the places scroll: the one that is open is in sight. Only the list moves, not the page. */
+function useShown(list: RefObject<HTMLElement | null>, current: PlaceId | null): void {
+  useEffect(() => {
+    const places = list.current
+    const row = places?.querySelector('[aria-current]')
+    if (!places || !row) return
+    const box = places.getBoundingClientRect()
+    const { top, bottom } = row.getBoundingClientRect()
+    if (top < box.top) places.scrollTop -= box.top - top
+    else if (bottom > box.bottom) places.scrollTop += bottom - box.bottom
+  }, [list, current])
 }
 
 function Counter({ of, counts }: { of: PlaceCounter; counts: ProjectMenuCounts | null }) {

@@ -32,6 +32,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { FileCode2, FileSearch, FileText, Palette, Plus, Table2 } from 'lucide-react'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { DatabasePanel } from '../database/DatabaseComparison'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { codeUsesPath, configTablesPath, designComponentPath, designDocPath, unusedCodePath } from '../paths'
@@ -306,13 +307,15 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   useEffect(() => {
     void load(false)
   }, [load])
+  // the new screens name the page as their menu does
+  const newScreens = useNewScreens()
   const driftSource = useMemo(() => (documentsOnly ? null : { client, orgId: org.orgId, projectId: project.id }), [client, documentsOnly, org.orgId, project.id])
   const drift = useDriftOffer(driftSource)
   useEffect(() => () => drift.store?.leave('page'), [drift.store])
   useProjectEventsOf(org.orgId, project.id, () => true, () => void load(true))
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="design" title={t('specs.designDocs.page.title')}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="design" {...(newScreens ? {} : { title: t('specs.designDocs.page.title') })}>
       {hasDocuments && drift.store && <DriftOfferLine state={drift.state} store={drift.store} orgSlug={org.slug} projectKey={project.key} />}
       <section aria-labelledby="design-documents-title" className={`${SPECS_PANEL} min-w-0`}>
         <header className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 sm:items-center sm:px-5 sm:py-4">

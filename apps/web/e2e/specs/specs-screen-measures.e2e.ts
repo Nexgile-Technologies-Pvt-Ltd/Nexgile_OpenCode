@@ -32,7 +32,7 @@ import { join } from 'node:path'
 import type { Browser } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { loadUntilShown } from '../support/load.ts'
-import { controlsAbove, firstTextLine, openStill, overflow, pressesTo, rowsShown } from './support/measure.ts'
+import { controlsAbove, firstTextLine, openStill, overflow, pressesToEach, rowsShown } from './support/measure.ts'
 import { expect, specsPaths, test } from './support/specs-fixtures.ts'
 import type { BigProject } from './support/big-project.ts'
 import { isNew, pagesOfRun, problemsOf, SIZES, TARGET, type Measured, type Row, type Size } from './support/screen-rows.ts'
@@ -44,7 +44,7 @@ const spec = (tab: string) => (shop: BigProject) => `/s/${shop.specs[0]!.slug}/$
 
 const PAGES: Record<string, Row> = {
   // The 22 places of a project
-  'specs': { path: '', content: '[data-spec-list-section]', today: { wide: [546, 24], laptop: [546, 24], phone: [940, 17] }, presses: { today: 0, target: 1 } },
+  'specs': { path: '', content: '[data-spec-list-section]', today: { wide: [546, 24], laptop: [546, 24], phone: [940, 17] }, presses: { today: 0, target: 1, to: '/requirements' } },
   'work items': { path: '/items', content: '[data-table-region]', today: { wide: [409, 36], laptop: [449, 36], phone: [847, 29] }, presses: { today: 1, target: 1 }, list: { row: '[data-work-item-row]', today: { rows: 11, shown: 140 }, target: { shown: 29 } } },
   'knowledge': { path: '/knowledge', content: '[data-knowledge-browser]', today: { wide: [737, 26], laptop: [737, 26], phone: [1099, 19] }, presses: { today: 1, target: 1 }, list: { row: '[data-knowledge-file]', today: { rows: 0, shown: 31 }, target: { rows: 20, shown: 34 } } },
   'tests': { path: '/tests', content: '[data-tests-table]', today: { wide: [478, 34], laptop: [478, 34], phone: [995, 27] }, presses: { today: 1, target: 1 } },
@@ -88,9 +88,6 @@ const PAGES: Record<string, Row> = {
   'automation': { path: shop => `/automations/${shop.automationId}`, content: '[data-automation-form]', today: { wide: [593, 26], laptop: [611, 25], phone: [788, 16] } },
   'run of an automation': { path: shop => `/automations/runs/${shop.automationRunId}`, content: '[data-automation-run-page] dl', today: { wide: [287, 22], laptop: [317, 21], phone: [502, 12] } },
 }
-
-/** The new menu is there (SHL-1): the presses are held to their target, with the new screens on. */
-const MENU_REACHED = false
 
 /** So many pages at a time, and one that counts presses: a person may have five live connections to a project. */
 const LANES = 4
@@ -172,15 +169,17 @@ test('every page of a project keeps to its numbers', async ({ browser, page, bro
   await page.setViewportSize(SIZES.wide)
   const presses: Record<string, number | null> = {}
   const readPresses = async () => {
-    for (const name of names) if (PAGES[name]!.presses) presses[name] = await pressesTo(page, pathOf(PAGES.specs!, shop), pathOf(PAGES[name]!, shop))
+    const asked = names.filter(name => PAGES[name]!.presses)
+    const home = specsPaths.project(shop.team.orgSlug, shop.project.key)
+    const addressOf = (name: string) => (PAGES[name]!.presses!.to ? home + PAGES[name]!.presses!.to : pathOf(PAGES[name]!, shop))
+    const counts = await pressesToEach(page, home, asked.map(addressOf))
+    for (const name of asked) presses[name] = counts.get(addressOf(name))!
   }
-  const [measured] = await Promise.all([measureAll(browser, shop, names.filter(name => !isNew(PAGES[name]!))), MENU_REACHED ? undefined : readPresses()])
-  const rebuilt = names.filter(name => isNew(PAGES[name]!))
-  if (MENU_REACHED || rebuilt.length > 0) {
-    await setFlag('specs.new_screens', '--enabled', 'true', '--allow-org', shop.team.orgSlug)
-    const [more] = await Promise.all([measureAll(browser, shop, rebuilt), MENU_REACHED ? readPresses() : undefined])
-    measured.push(...more)
-  }
+  const measured = await measureAll(browser, shop, names.filter(name => !isNew(PAGES[name]!)))
+  await setFlag('specs.new_screens', '--enabled', 'true', '--allow-org', shop.team.orgSlug)
+  // The presses are counted in the side menu of the new screens (SHL-1)
+  const [rebuilt] = await Promise.all([measureAll(browser, shop, names.filter(name => isNew(PAGES[name]!))), readPresses()])
+  measured.push(...rebuilt)
 
   const sizes = Object.keys(SIZES) as Size[]
   measured.sort((a, b) => names.indexOf(a.page) - names.indexOf(b.page) || sizes.indexOf(a.size) - sizes.indexOf(b.size))
@@ -194,7 +193,7 @@ test('every page of a project keeps to its numbers', async ({ browser, page, bro
 
   const problems = measured.flatMap(each => problemsOf(PAGES[each.page]!, each))
   for (const [name, count] of Object.entries(presses)) {
-    const most = MENU_REACHED ? PAGES[name]!.presses!.target : PAGES[name]!.presses!.today
+    const most = PAGES[name]!.presses!.target
     if (count === null || count > most) problems.push(`${name}: ${count ?? 'more than 2'} presses from the project's home, at most ${most}`)
   }
   expect(problems, `${problems.length} number(s) are worse than allowed. Take something off the page; the numbers belong to the task that rebuilds it`).toEqual([])

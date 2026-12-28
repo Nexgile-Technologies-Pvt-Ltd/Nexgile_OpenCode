@@ -31,7 +31,7 @@ export interface Row {
   /** Arrives by the live connection, after the page: waited for. */
   live?: string
   /** One of the 22 places: how many presses lead there from the project's home, and how many may when the new menu is there. */
-  presses?: { today: number; target: number }
+  presses?: { today: number; target: number; /** Its address on the new screens, where that is another than `path`. */ to?: string }
   /** A list, at 1440×900: how many rows stand whole in the window, and how many controls. */
   list?: { row: string; today: { rows: number; shown: number }; target: { rows?: number; shown?: number } }
 }

@@ -432,7 +432,7 @@ Screens fill up one small button at a time, and nobody notices. So one test open
 | Where the content starts, from the top of the window: the first line of a document, of a list, of a form | 160 px |
 | Buttons, links and fields above that line, the app's header included, the project's side menu not | 15 (20 with the agent's panel open, which has five of its own) |
 | Parts wider than the window | none |
-| Presses from the project's home to one of its 22 places, at 1440×900 | 1 to the daily ones and Settings, 2 to every other |
+| Presses from the project's home to one of its 22 places, at 1440×900; reached since 28 December 2026 with the side menu (SHL-1) | 1 to the daily ones and Settings, 2 to every other |
 | In a list, at 1440×900: rows that stand whole in the window, and controls in it | knowledge 20 rows and 34 controls, skills 18 rows, work items 29 controls |
 
 A page is held to its target once it is rebuilt with the new screens (plan #1848). Until then the test holds it to the numbers

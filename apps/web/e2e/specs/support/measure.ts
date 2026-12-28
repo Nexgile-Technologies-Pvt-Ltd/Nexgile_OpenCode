@@ -13,7 +13,7 @@
  *   page. The project's side menu (`SIDE_MENU`) is not counted, as it is the same on every page. With the height of the window
  *   as `y` it is what they see without scrolling.
  * - `overflow(page)`: what is wider than the window (`../../support/sideways.ts`, which `responsive.e2e.ts` uses too).
- * - `pressesTo(page, from, to)`: how many presses lead from one address to another.
+ * - `pressesTo(page, from, to)`: how many presses lead from one address to another; `pressesToEach` for many addresses.
  * - `rowsShown(page, rows)`: how many rows of a list stand whole in the window.
  *
  * "Sees" means drawn: a control that is hidden, folded away, scrolled out of its own list or there for screen readers only does
@@ -206,6 +206,11 @@ export const MOST_PRESSES = 2
  * menu leads to. More than that is null.
  */
 export async function pressesTo(page: Page, from: string, to: string): Promise<number | null> {
+  return (await pressesToEach(page, from, [to])).get(to)!
+}
+
+/** `pressesTo` for many addresses at once: every menu and every page is opened and read a single time. */
+export async function pressesToEach(page: Page, from: string, addresses: readonly string[]): Promise<Map<string, number | null>> {
   const pathOf = (address: string) => new URL(address, page.url()).pathname
   const open = async (address: string) => {
     if (pathOf(page.url()) !== pathOf(address)) await openStill(page, address)
@@ -214,14 +219,18 @@ export async function pressesTo(page: Page, from: string, to: string): Promise<n
   const links = async () => new Set(await page.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>('a[href]')]
     .filter(link => link.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && link.getBoundingClientRect().width > 1)
     .map(link => link.pathname)))
-  const target = pathOf(to)
-  if (pathOf(from) === target) return 0
+  const presses = new Map<string, number | null>(addresses.map(to => [to, pathOf(from) === pathOf(to) ? 0 : null]))
+  const left = () => [...presses].filter(([, count]) => count === null).map(([to]) => to)
+  const found = (paths: ReadonlySet<string>, count: number) => {
+    for (const to of left()) if (paths.has(pathOf(to))) presses.set(to, count)
+  }
+  if (left().length === 0) return presses
   await open(from)
-  if ((await steady(links, STILL_MS, { what: 'the links of the page' })).has(target)) return 1
+  found(await steady(links, STILL_MS, { what: 'the links of the page' }), 1)
   const opened = page.locator('[role="menu"]:visible, [role="dialog"]:visible, [role="listbox"]:visible')
   // The menus that are closed: each opened, read, and closed again
   const closed = page.locator('button[aria-haspopup="menu"]:visible, button[aria-haspopup="dialog"]:visible, button[aria-haspopup="true"]:visible')
-  for (let at = 0; at < (await closed.count()); at++) {
+  for (let at = 0; left().length > 0 && at < (await closed.count()); at++) {
     const button = closed.nth(at)
     if (!(await button.isEnabled())) continue
     const before = await links()
@@ -229,15 +238,16 @@ export async function pressesTo(page: Page, from: string, to: string): Promise<n
     // On a busy machine a menu comes late. One that never comes leads nowhere, which is no error
     const isOpen = async () => (await opened.count()) > 0 || [...(await links())].some(path => !before.has(path))
     await expect.poll(isOpen, { timeout: MENU_MS, intervals: [50] }).toBe(true).catch(() => undefined)
-    const found = (await steady(links, 150, { what: 'the links of the menu' })).has(target)
+    found(await steady(links, 150, { what: 'the links of the menu' }), 2)
     await page.keyboard.press('Escape')
-    if (found) return 2
   }
+  if (left().length === 0) return presses
   // The pages of the project's side menu, such as All tools
   const places = await page.locator(`${SIDE_MENU} a[href]:visible`).evaluateAll(all => all.map(link => (link as HTMLAnchorElement).pathname))
   for (const place of places) {
+    if (left().length === 0) break
     await open(place)
-    if ((await steady(links, STILL_MS, { what: 'the links of the page' })).has(target)) return 2
+    found(await steady(links, STILL_MS, { what: 'the links of the page' }), 2)
   }
-  return null
+  return presses
 }

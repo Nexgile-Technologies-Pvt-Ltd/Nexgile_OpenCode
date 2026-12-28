@@ -5,7 +5,7 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { REPO_ROOT } from '../support/people.ts'
-import { controlsAbove, firstTextLine, openStill, overflow, pressesTo, rowsShown, SIDE_MENU } from './support/measure.ts'
+import { controlsAbove, firstTextLine, openStill, overflow, pressesTo, pressesToEach, rowsShown, SIDE_MENU } from './support/measure.ts'
 import { expect, test } from './support/specs-fixtures.ts'
 import { problemsOf, type Row } from './support/screen-rows.ts'
 
@@ -195,4 +195,12 @@ test('pressesTo counts a link, a menu, a page of the side menu, and says when no
   await expect(page.locator('#more')).toBeHidden()
   expect(await presses('/measured/drift')).toBe(2)
   expect(await presses('/measured/nowhere')).toBeNull()
+
+  // All at once, with every page opened a single time
+  await page.goto('/measured/home')
+  const opened: string[] = []
+  page.on('framenavigated', frame => opened.push(new URL(frame.url()).pathname))
+  const all = await pressesToEach(page, '/measured/home', ['/measured/home', '/measured/work', '/measured/history', '/measured/drift', '/measured/nowhere'])
+  expect(Object.fromEntries(all)).toEqual({ '/measured/home': 0, '/measured/work': 1, '/measured/history': 2, '/measured/drift': 2, '/measured/nowhere': null })
+  expect(opened).toEqual(['/measured/tools'])
 })

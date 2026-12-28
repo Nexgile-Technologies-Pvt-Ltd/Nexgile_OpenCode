@@ -61,7 +61,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openInbox, openShown, openSpec, reloadShown, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openInbox, openShown, openSpec, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const hex = () => randomBytes(3).toString('hex')
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -854,41 +854,45 @@ test('names and descriptions that are HTML show as text, and no dialog opens', a
   expect(dialogs).toEqual([])
 })
 
-test('project navigation stays visible during a slow page change and between work item views', async ({ page, browser, specsTeam }) => {
-  const team = await specsTeam(browser, [])
-  const project = await createProject(team, { name: 'Navigation', key: 'NV' })
-  await page.goto(specsPaths.project(team.orgSlug, project.key))
-  const items = page.locator('[data-project-tab="items"]')
-  await expect(items).toBeVisible()
-  await markPage(page)
+for (const [screens, isNew] of [['the screens of before', false], ['the new screens', true]] as const) {
+  test(`${screens}: project navigation stays visible during a slow page change and between work item views`, async ({ page, browser, specsTeam }) => {
+    const team = await specsTeam(browser, [])
+    await setNewScreens(team, isNew)
+    const project = await createProject(team, { name: 'Navigation', key: 'NV' })
+    await page.goto(specsPaths.project(team.orgSlug, project.key))
+    const items = page.locator(isNew ? '[data-place="items"]' : '[data-project-tab="items"]')
+    await expect(items).toBeVisible()
+    await markPage(page)
 
-  // Hold the project lookup so the loading state is observable even on fast machines.
-  let release!: () => void
-  const pending = new Promise<void>(resolve => { release = resolve })
-  const lookup = '**/spec-projects/by-key/NV'
-  await page.route(lookup, async route => {
-    await pending
-    await route.continue()
+    // Hold the project lookup so the loading state is observable even on fast machines.
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    const lookup = '**/spec-projects/by-key/NV'
+    await page.route(lookup, async route => {
+      await pending
+      await route.continue()
+    })
+    try {
+      await Promise.all([page.waitForRequest(lookup), items.click()])
+      await expect(page.locator('[data-project-page="NV"] [data-specs-skeleton]').first()).toBeVisible()
+      if (isNew) await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('specs.menu.place.work'))
+      await expect(items).toHaveAttribute('aria-current', 'page')
+      await expect(page.locator(isNew ? '[data-project-switcher]' : '[data-project-name]')).toContainText(project.name)
+    } finally {
+      release()
+    }
+    await expect(page.locator('[data-view-kind="table"]')).toBeVisible()
+    await page.unroute(lookup)
+    const tabs = await page.locator(isNew ? 'nav[data-project-menu]' : '[data-project-tabs]').elementHandle()
+    for (const kind of ['board', 'roadmap', 'table']) {
+      const link = page.locator(`[data-view-kind="${kind}"]`)
+      await link.click()
+      await expect(link).toHaveAttribute('aria-current', 'page')
+      expect(await tabs.evaluate(node => node.isConnected)).toBe(true)
+    }
+    await expectSamePage(page)
   })
-  try {
-    await Promise.all([page.waitForRequest(lookup), items.click()])
-    await expect(page.locator('[data-project-page="NV"] [data-specs-skeleton]').first()).toBeVisible()
-    await expect(items).toHaveAttribute('aria-current', 'page')
-    await expect(page.locator('[data-project-name]')).toHaveText(project.name)
-  } finally {
-    release()
-  }
-  await expect(page.locator('[data-view-kind="table"]')).toBeVisible()
-  await page.unroute(lookup)
-  const tabs = await page.locator('[data-project-tabs]').elementHandle()
-  for (const kind of ['board', 'roadmap', 'table']) {
-    const link = page.locator(`[data-view-kind="${kind}"]`)
-    await link.click()
-    await expect(link).toHaveAttribute('aria-current', 'page')
-    expect(await tabs.evaluate(node => node.isConnected)).toBe(true)
-  }
-  await expectSamePage(page)
-})
+}
 
 test('the empty states: no projects with and without the right to create, no specs, read only', async ({ page, browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: 'viewer@acme.test', orgRole: 'viewer' }])

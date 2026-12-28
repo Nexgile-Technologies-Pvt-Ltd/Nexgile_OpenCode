@@ -19,6 +19,7 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { cutoverPath, featuresPath } from '../paths'
@@ -43,6 +44,7 @@ export function NoPlans({ enabled, mayCreate, onStart }: { enabled: boolean; may
 
 function Parity({ org, project, client, exportClient }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; exportClient: ExportClient }) {
   const { t } = useTranslation()
+  const newScreens = useNewScreens()
   const search = useShellSearch()
   const query = useMemo(() => readParityQuery(search), [search])
   const [data, setData] = useState<ParityPlanList | null>(null)
@@ -87,7 +89,7 @@ function Parity({ org, project, client, exportClient }: { org: CurrentOrg; proje
   }
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.parity.title')}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t(newScreens ? 'specs.menu.tool.parity' : 'specs.parity.title')}>
       <nav aria-label={t('specs.parity.backLabel')}>
         <ShellLink href={featuresPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent">{t('specs.parity.back')}</ShellLink>
       </nav>
