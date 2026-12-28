@@ -1,0 +1,132 @@
+/**
+ * RVW-2: the open findings in the text of the editor. A criterion, a paragraph, a heading or the text of a cell with a
+ * finding has the quiet background of its worst kind, and a chip with the word for each finding at the end of its first line; the exact
+ * words are underlined with dots, when they are not all of it. In a block of code only the lines that the finding is on are marked, with the chip behind
+ * them, because one block can hold a whole contract.
+ *
+ * A chip is a button that opens the finding. It stands first in its line for who listens, so a screen reader says "Contradicts,
+ * 1 of 2" before the text. Marks are decorations: the document, its text and its Markdown stay as they are, and a copied passage does not
+ * hold them.
+ */
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Decoration } from '@tiptap/pm/view'
+import type { FindingKind } from '@nexgile/platform-client'
+import { KIND_LOOK } from '../components/KindChip'
+import { kindIcon } from '../components/kind-icons'
+import { heaviestFirst, inOrder, type Finding } from './kinds'
+import type { Translate } from './model'
+
+export interface PlacedFinding {
+  finding: Finding
+  from: number
+  to: number
+  /** Which one of its kind it is in the document, and how many of the kind there are. */
+  n: number
+  of: number
+}
+
+/** What a chip says to a screen reader: the word that it shows first. */
+export const chipLabel = (kind: FindingKind, n: number, of: number, t: Translate): string => t('specs.comments.kinds.mark', { kind: t(KIND_LOOK[kind].word), n, of })
+
+/** A piece of the text that is marked as one: a block of text, or some lines of a block of code. */
+interface Piece {
+  /** The node to colour; null for lines of code. */
+  node: { from: number; to: number } | null
+  /** Where the text of the piece starts and ends. */
+  from: number
+  to: number
+  /** Where its chips stand: before the text of a block, behind the first line of code. */
+  chips: number
+}
+
+function piecesOf(doc: ProseMirrorNode, from: number, to: number): Piece[] {
+  const pieces: Piece[] = []
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.isTextblock) return !node.isAtom
+    const start = pos + 1
+    if (!node.type.spec.code) pieces.push({ node: { from: pos, to: pos + node.nodeSize }, from: start, to: start + node.content.size, chips: start })
+    else {
+      // an offset in the text of a block of code is one in its content: it holds nothing but text
+      const text = node.textContent
+      const endOfLine = (at: number) => (text.includes('\n', at) ? text.indexOf('\n', at) : text.length)
+      const first = Math.max(from - start, 0)
+      const last = Math.min(to - start, text.length)
+      const line = first === 0 ? 0 : text.lastIndexOf('\n', first - 1) + 1
+      pieces.push({ node: null, from: start + line, to: start + endOfLine(Math.max(first, last - 1)), chips: start + endOfLine(first) })
+    }
+    return false
+  })
+  return pieces
+}
+
+/** The marks of `findings`; `active` is the open one. */
+export function findingDecorations(doc: ProseMirrorNode, findings: readonly PlacedFinding[], active: string | null, t: Translate, onOpen: (id: string) => void): Decoration[] {
+  const decorations: Decoration[] = []
+  const pieces = new Map<string, { piece: Piece; kinds: FindingKind[]; chips: PlacedFinding[] }>()
+  for (const placed of findings) {
+    const { finding, from, to } = placed
+    const touched = piecesOf(doc, from, to)
+    touched.forEach((piece, i) => {
+      const key = `${piece.from}-${piece.to}`
+      const at = pieces.get(key) ?? { piece, kinds: [], chips: [] }
+      at.kinds.push(finding.kind)
+      // the chip stands once, where the finding begins
+      if (i === 0) at.chips.push(placed)
+      pieces.set(key, at)
+    })
+    const isAll = touched.every((piece) => from <= piece.from && to >= piece.to)
+    decorations.push(
+      Decoration.inline(from, to, {
+        class: `spec-finding-words${isAll ? '' : ' spec-finding-part'}${finding.id === active ? ' spec-finding-active' : ''}`,
+        'data-finding-kind': finding.kind,
+        'data-comment-thread': finding.id,
+      }),
+    )
+  }
+  const positions = new Map(findings.map((f) => [f.finding.id, f.from]))
+  for (const { piece, kinds, chips } of pieces.values()) {
+    const attributes = { class: piece.node ? 'spec-finding-block' : 'spec-finding-lines', 'data-finding-worst': heaviestFirst(kinds)[0]! }
+    if (piece.node) decorations.push(Decoration.node(piece.node.from, piece.node.to, attributes))
+    else if (piece.from < piece.to) decorations.push(Decoration.inline(piece.from, piece.to, attributes))
+    if (chips.length === 0) continue
+    const byId = new Map(chips.map((chip) => [chip.finding.id, chip]))
+    const shown = inOrder(chips.map((chip) => chip.finding), positions, 'weight').map((finding) => byId.get(finding.id)!)
+    decorations.push(
+      Decoration.widget(piece.chips, () => chipsElement(shown, active, t, onOpen), {
+        side: piece.node ? -1 : 1,
+        key: `finding-chips:${shown.map((chip) => `${chip.finding.id}/${chip.finding.kind}/${chip.n}/${chip.of}/${chip.finding.id === active}`).join(',')}`,
+        ignoreSelection: true,
+        stopEvent: () => true,
+      }),
+    )
+  }
+  return decorations
+}
+
+function chipsElement(chips: readonly PlacedFinding[], active: string | null, t: Translate, onOpen: (id: string) => void): HTMLElement {
+  const group = document.createElement('span')
+  group.className = 'spec-finding-chips'
+  group.contentEditable = 'false'
+  for (const { finding, n, of } of chips) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'spec-finding-chip'
+    button.dataset.findingChip = finding.id
+    button.dataset.findingKind = finding.kind
+    const label = chipLabel(finding.kind, n, of, t)
+    button.setAttribute('aria-label', label)
+    button.setAttribute('aria-pressed', finding.id === active ? 'true' : 'false')
+    button.title = label
+    const word = document.createElement('span')
+    word.textContent = t(KIND_LOOK[finding.kind].word)
+    button.append(kindIcon(finding.kind), word)
+    // a press keeps the caret where it was
+    button.addEventListener('mousedown', (event) => event.preventDefault())
+    button.addEventListener('click', (event) => {
+      event.preventDefault()
+      onOpen(finding.id)
+    })
+    group.append(button)
+  }
+  return group
+}

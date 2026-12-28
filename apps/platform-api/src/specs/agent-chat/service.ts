@@ -79,6 +79,7 @@ import { forgetReader, readsOf } from '../../knowledge/outline/reads.ts'
 import { outlinesOn } from '../../knowledge/outline/switch.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { documentAccess, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
+import { noteReview } from '../document-review.ts'
 import type { CommentsEnv } from '../comments.ts'
 import { FOLDERS_FLAG } from '../folders/service.ts'
 import { askAboutCard } from '../restricted/cards.ts'
@@ -1040,6 +1041,8 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
     where id = ${message.id} and org_id = ${tx.orgId} returning seq`
   if (finished) await notifyAnswer(tx, chat.id, message.id, finished.seq)
   await tx.named('specs.agent_chat.touch_finished')`update spec_agent_chats set updated_at = ${at} where id = ${chat.id} and org_id = ${tx.orgId}`
+  // RVW-2: a review that went to its end
+  if (input.status === 'done' && !recovery) await noteReview(tx, { audit: env.audit }, { chatId: chat.id, messageId: message.id, projectId: chat.projectId, userId: chat.userId, byAutomation: chat.automationRunId !== null, at })
   // AUTO-1: an automation's turn ended: its run ends with it now, not at the run's next 30-second look
   if (chat.automationRunId && chat.automationMessageId === message.id) await enqueueRunEndCheck(tx, chat.automationRunId, message.id)
   // RPO-7.2: the long run this answer worked on goes on now

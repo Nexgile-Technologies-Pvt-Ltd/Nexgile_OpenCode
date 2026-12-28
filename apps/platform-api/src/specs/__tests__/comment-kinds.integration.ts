@@ -2,21 +2,21 @@
  * RVW-1 on PostgreSQL, through the API and SPC-02's live documents: the kind of a comment thread, the change it offers and
  * the place it contradicts; the list by kind and the counts of a project; no second finding of a kind on a passage, also when
  * the passage was moved or slightly changed; who may set a kind; what a reader without rights on the other place is told; the
- * job that reads the kinds of old threads from their labels; the migration on a database with threads; and the counts of
- * 1,000 documents with 20,000 threads. Run by `bun run test:platform` with TEST_DATABASE_URL.
+ * job that reads the kinds of old threads from their labels; the migration on a database with threads; the counts of
+ * 1,000 documents with 20,000 threads; and a finding that somebody calls not a problem (RVW-2). Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createDb, type Db } from '@nexgile/db'
-import { FINDING_KINDS, ProjectFindingCounts, SpecCommentThread, SpecCommentThreadList, type CreateCommentThreadBody, type FindingKind } from '@nexgile/platform-client'
+import { FINDING_KINDS, ProjectFindingCounts, SpecCommentThread, SpecCommentThreadList, type CommentAnchor, type CreateCommentThreadBody, type FindingKind } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { addKnowledgeFile, readByOnly } from '../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { WebSocketRouteRegistry } from '../../server.ts'
-import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
-import { allFindings, kindsFromLabels, openFindingCounts } from '../comment-kinds.ts'
+import { applyServerChange, readLiveDocument, startCollab, type CollabService } from '../collab/index.ts'
+import { allFindings, kindsFromLabels, openFindingCounts, wordsAround } from '../comment-kinds.ts'
 import { commentsEnv, createThread, reconcileOrphans, type CommentActor, type CommentsEnv } from '../comments.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 
@@ -557,6 +557,103 @@ describe('who may set a kind', () => {
     await w.t.admin`insert into spec_project_area_features (org_id, project_id, user_id, document_id) values (${A}, ${projectId}, ${supplier.userId}, ${feature!.id})`
     await w.t.admin`insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, status, kind) values (gen_random_uuid(), ${A}, ${projectId}, ${feature!.id}, '{"type":"document"}'::jsonb, 'open', 'unclear')`
     expect(await counts(supplier)).toEqual({ total: { contradicts: 0, missing: 0, unclear: 1, twice: 0, differs: 0 }, documents: [{ documentId: feature!.id, counts: { contradicts: 0, missing: 0, unclear: 1, twice: 0, differs: 0 } }] })
+  })
+})
+
+const LIMITS = ['A refund is paid within 30 days.', 'The price of a used item is halved.', '```\nif (days > 30) refuse()\npay(order)\n```'].join('\n\n')
+const noProblem = (who: Person | null, threadId: string, reason: unknown, extra: object = {}) => w.call(who, 'POST', `${threadPath(threadId)}/resolve`, { notAProblem: reason, ...extra })
+const reopen = async (who: Person, threadId: string) => SpecCommentThread.parse((await w.call(who, 'POST', `${threadPath(threadId)}/reopen`)).body)
+const stored = async (threadId: string) =>
+  ((await w.t.admin`select status, not_a_problem as why, not_a_problem_of as of from spec_comment_threads where id = ${threadId}`) as Array<{ status: string; why: string | null; of: string | null }>)[0]!
+const verbsOf = async (threadId: string) =>
+  ((await w.t.admin`select verb from spec_activity where object_id = ${threadId} or data ->> 'thread_id' = ${threadId} order by id`) as Array<{ verb: string }>).map((r) => r.verb.replace('specs.comment.', ''))
+
+describe('not a problem', () => {
+  test('resolves a finding with the reason as its last comment; it is counted no more, and rated not useful when it was an agent’s; opened again, the reason holds no longer', async () => {
+    const doc = await newDoc(LIMITS)
+    const found = await byAgent(doc, 'within 30 days', 'Nobody says when the days begin.', { kind: 'unclear' })
+    expect(await countsOf(doc)).toMatchObject({ unclear: 1 })
+    const res = await noProblem(P.editor, found.id, '  They begin with the delivery, as in every shop.  ')
+    expect(res.status).toBe(200)
+    const thread = SpecCommentThread.parse(res.body)
+    expect(thread).toMatchObject({ status: 'resolved', resolvedBy: P.editor.userId, agentRating: 'down', ratedBy: P.editor.userId, kind: 'unclear' })
+    expect(thread.comments.map((c) => [c.body, c.source, c.authorUserId])).toEqual([
+      ['Nobody says when the days begin.', 'agent', P.editor.userId],
+      ['They begin with the delivery, as in every shop.', 'person', P.editor.userId],
+    ])
+    expect(thread.notAProblem).toBe(thread.comments[1]!.id)
+    expect(await countsOf(doc)).toBeNull()
+    expect((await list(P.viewer, doc, '?status=resolved')).map((t) => t.notAProblem)).toEqual([thread.notAProblem])
+    expect(await verbsOf(found.id)).toEqual(['thread_created', 'replied', 'resolved'])
+    const again = await reopen(P.editor, found.id)
+    expect([again.status, again.notAProblem, again.agentRating, again.comments.length]).toEqual(['open', null, 'down', 2])
+    expect(await stored(found.id)).toEqual({ status: 'open', why: null, of: null })
+    expect(await countsOf(doc)).toMatchObject({ unclear: 1 })
+    // resolved without a word, it is no more than resolved
+    const plain = SpecCommentThread.parse((await w.call(P.editor, 'POST', `${threadPath(found.id)}/resolve`)).body)
+    expect([plain.status, plain.notAProblem]).toEqual(['resolved', null])
+  })
+
+  test('a finding of a person has no rating; a rating that is given with the reason stays', async () => {
+    const doc = await newDoc(LIMITS)
+    const own = await made(P.ana, doc, 'within 30 days', { kind: 'missing' })
+    expect(SpecCommentThread.parse((await noProblem(P.ana, own.id, 'It stands in the contract.')).body)).toMatchObject({ status: 'resolved', agentRating: null })
+    const found = await byAgent(doc, 'is halved', 'Who says when it was used?', { kind: 'unclear' })
+    expect(SpecCommentThread.parse((await noProblem(P.editor, found.id, 'Good question, but the law says it.', { rating: 'up' })).body)).toMatchObject({ status: 'resolved', agentRating: 'up' })
+  })
+
+  test('pressed twice, or by two people at once: one reason; on a thread that somebody had just resolved it is still written', async () => {
+    const doc = await newDoc(LIMITS)
+    const one = await made(P.ana, doc, 'within 30 days', { kind: 'missing' })
+    const both = await Promise.all([noProblem(P.ana, one.id, 'It stands in the contract.'), noProblem(P.editor, one.id, 'We never pay later.')])
+    expect(both.map((r) => r.status)).toEqual([200, 200])
+    const third = SpecCommentThread.parse((await noProblem(P.ana, one.id, 'And once more.')).body)
+    expect([third.comments.length, third.notAProblem]).toEqual([2, third.comments[1]!.id])
+    const two = await made(P.ana, doc, 'is halved', { kind: 'unclear' })
+    expect((await w.call(P.editor, 'POST', `${threadPath(two.id)}/resolve`)).status).toBe(200)
+    const after = SpecCommentThread.parse((await noProblem(P.ana, two.id, 'Half is half.')).body)
+    expect([after.comments.length, after.notAProblem, after.resolvedBy]).toEqual([2, after.comments[1]!.id, P.editor.userId])
+  })
+
+  test('only its author or a moderator; an empty reason, two lines, too many characters, a credential, or a full thread: refused, and it stays open', async () => {
+    const doc = await newDoc(LIMITS)
+    const found = await byAgent(doc, 'within 30 days', 'Nobody says when the days begin.', { kind: 'unclear' })
+    expect(refused(await noProblem(P.ana, found.id, 'I think so.'))).toEqual([403, 'forbidden'])
+    expect(refused(await noProblem(P.viewer, found.id, 'I think so.'))).toEqual([403, 'forbidden'])
+    expect(refused(await noProblem(P.stranger, found.id, 'I think so.'))).toEqual([404, 'not_found'])
+    for (const reason of ['', '   ', 'One line.\nAnother.', 'x'.repeat(201), 5, null]) expect([reason, ...refused(await noProblem(P.editor, found.id, reason))]).toEqual([reason, 400, 'validation_failed'])
+    const secret = await noProblem(P.editor, found.id, `The key is AKIA${'Q7XK2M4N8P5R1S3T'}.`)
+    expect(refused(secret)).toEqual([422, 'secret_in_comment'])
+    expect(refused(await noProblem(P.editor, found.id, `Ask @[Somebody](user:${P.stranger.userId}).`))).toEqual([422, 'mention_not_member'])
+    await w.t.admin`insert into spec_comments (id, org_id, thread_id, source, body) select gen_random_uuid(), ${A}, ${found.id}, 'agent', 'More.' from generate_series(1, 199)`
+    expect(refused(await noProblem(P.editor, found.id, 'It is full.'))[1]).toBe('limit_reached')
+    expect(await stored(found.id)).toEqual({ status: 'open', why: null, of: null })
+  })
+
+  test('the mark of its paragraph is the same while its words are, wherever they go, and another when they changed', async () => {
+    const doc = await newDoc(LIMITS)
+    const marks = async (ids: string[]) => {
+      const rows = (await w.t.admin`select id, anchor from spec_comment_threads where id = any(${`{${ids.join(',')}}`}::uuid[])`) as Array<{ id: string; anchor: CommentAnchor }>
+      return wordsAround(readLiveDocument, A, doc.id, ids.map((id) => rows.find((r) => r.id === id)!.anchor))
+    }
+    const text = await made(P.ana, doc, 'within 30 days', { kind: 'missing' })
+    const code = await made(P.ana, doc, 'days > 30', { kind: 'unclear' })
+    const whole = await made(P.ana, doc, null, { kind: 'missing' })
+    for (const t of [text, code, whole]) expect((await noProblem(P.ana, t.id, 'It is agreed.')).status).toBe(200)
+    const kept = [await stored(text.id), await stored(code.id), await stored(whole.id)].map((r) => r.of)
+    expect(kept[0]).toMatch(/^[0-9a-f]{64}$/)
+    expect(kept[1]).toMatch(/^[0-9a-f]{64}$/)
+    expect([kept[2], kept[0] === kept[1]]).toEqual([null, false])
+    const all = [text.id, code.id, whole.id]
+    expect(await marks(all)).toEqual(kept)
+    // another paragraph and another line of the code
+    await rewrite(doc, (m) => m.replace('halved', 'cut to a third').replace('pay(order)', 'payBack(order)'))
+    expect(await marks(all)).toEqual(kept)
+    await rewrite(doc, (m) => m.replace('A refund is paid within 30 days.', 'A refund is paid within 30 days, to the card.').replace('days > 30)', 'days > 30 && !used)'))
+    const now = await marks(all)
+    expect([now[0] === kept[0], now[1] === kept[1], now[0] === null, now[1] === null]).toEqual([false, false, false, false])
+    await rewrite(doc, (m) => m.replace('A refund is paid within 30 days, to the card.', 'Nothing of it is left.'))
+    expect((await marks(all))[0] === kept[0]).toBe(false)
   })
 })
 

@@ -2474,6 +2474,13 @@ export const AUDIT_ACTIONS = {
     description: "A document's Markdown copy has a new revision (live editing or a server change; never its text).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', revision: 7, size_bytes: 2048, previous_size_bytes: 1990 },
   },
+  // RVW-2: an agent went through a document for what stands in the way of building it.
+  'specs.document.reviewed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, open_findings: Count }),
+    description: 'An agent finished the review of a document that a person or an automation asked for; with the number of findings that are open now.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', open_findings: 7 },
+  },
   // EDT-7: one document shared with a member of the organisation outside its project role (the target is that person).
   'specs.document.shared': {
     targetType: 'user',

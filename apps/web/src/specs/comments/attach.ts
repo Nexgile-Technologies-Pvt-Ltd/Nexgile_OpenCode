@@ -64,6 +64,8 @@ export interface AttachCommentsOptions {
   allowed: readonly string[]
   t: Translate
   mac: boolean
+  /** RVW-2: the findings are told apart by their kind, and the address says how the person looks at them. */
+  kinds?: boolean
   /** The address's search, for `?thread=` (the page's, by default). */
   search?: string
 }
@@ -71,17 +73,20 @@ export interface AttachCommentsOptions {
 export function attachComments(editor: Editor, options: AttachCommentsOptions): () => void {
   const store = commentStoreFor(options.client, options.orgId, options.documentId)
   const canComment = options.allowed.includes('document.comment')
+  const search = options.search ?? (typeof window === 'undefined' ? '' : window.location.search)
+  if (options.kinds) store.readView(search)
   const off = installCommentHighlights(editor, {
     store,
     kind: options.kind,
     t: options.t,
     mac: options.mac,
+    ...(options.kinds ? { kinds: true } : {}),
     onOpen: (id) => openThread(store, id),
     ...(canComment ? { onNewComment: (draft: NewThreadDraft | 'tooLong') => startComment(store, draft) } : {}),
   })
   const stopWatching = store.watch(options.projectId)
   // `?thread=`: once the threads are read, open it and go to its text (once per page)
-  const linked = threadOfSearch(options.search ?? (typeof window === 'undefined' ? '' : window.location.search))
+  const linked = threadOfSearch(search)
   let pending = linked
   let opened = false
   const openLinked = () => {

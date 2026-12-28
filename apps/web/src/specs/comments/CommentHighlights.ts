@@ -4,6 +4,10 @@
  * is a button: Tab reaches it, Enter (or a click) opens its thread in the Comments panel. The open thread's text is
  * drawn stronger. Resolved threads, and threads whose text is gone, show no highlight.
  *
+ * RVW-2 (`kinds`, behind `useNewScreens()`): a thread with a kind has the marks of a finding instead (`finding-marks.ts`), and the
+ * view of the findings (`store.view()`) says which marks are shown: with one kind chosen only those of that kind, and
+ * none while they are hidden for reading. The open thread is always marked.
+ *
  * Where a thread's text is comes from its stored anchor (CRDT relative positions, then its quote: SPC-15's
  * `resolveAnchors` on the shared document behind the editor), so it follows what others type. The places are read
  * again 200 ms after the document stops changing (meanwhile the highlights move with the edits) and when the threads
@@ -19,6 +23,9 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { CommentAnchor, SpecCommentThread } from '@nexgile/platform-client'
 import { SPEC_COLLAB_FIELD, yjsAdapter, type CollabDoc, type SpecAnchor, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { findingDecorations, type PlacedFinding } from './finding-marks'
+import { viewFor, type FindingsView } from './findings-view'
+import { countKinds, isOpenFinding, numberKinds } from './kinds'
 import { commentAuthor, type Translate } from './model'
 import type { CommentStore, NewThreadDraft } from './store'
 
@@ -43,6 +50,25 @@ export function placeThreads(threads: readonly SpecCommentThread[], doc: ProseMi
 export function markerLabel(thread: SpecCommentThread | undefined, t: Translate): string {
   const first = thread?.comments[0]
   return first ? t('specs.comments.highlight.label', { name: commentAuthor(first, t), count: thread.comments.length, more: thread.comments.length - 1 }) : t('specs.comments.highlight.labelNoName')
+}
+
+/** The positions of the placed threads, as the order of the text needs them. */
+export const startsOf = (placed: Placement): Map<string, number> => new Map([...placed].map(([id, range]) => [id, range.from]))
+
+/** RVW-2: the marks of a document whose findings are told apart by their kind, as the person looks at them. */
+export function kindDecorations(doc: ProseMirrorNode, placed: Placement, threads: ReadonlyMap<string, SpecCommentThread>, view: FindingsView, active: string | null, t: Translate, onOpen: (id: string) => void): DecorationSet {
+  const all = [...threads.values()]
+  const numbers = numberKinds(all, startsOf(placed))
+  const { kind, hidden } = viewFor(view, countKinds(all))
+  const findings: PlacedFinding[] = []
+  const others = new Map<string, { from: number; to: number }>()
+  for (const [id, range] of placed) {
+    const thread = threads.get(id)
+    if (!thread || (id !== active && (hidden || (kind !== null && thread.kind !== kind)))) continue
+    if (isOpenFinding(thread)) findings.push({ finding: thread, ...range, ...numbers.get(id)! })
+    else others.set(id, range)
+  }
+  return commentDecorations(doc, others, threads, active, t, onOpen).add(doc, findingDecorations(doc, findings, active, t, onOpen))
 }
 
 /** The highlight and marker of each placed thread; `active` is the open one. */
@@ -142,6 +168,8 @@ export interface CommentHighlightOptions {
   store: CommentStore
   kind: SpecDocumentKind
   t: Translate
+  /** RVW-2: the findings are told apart by their kind. */
+  kinds?: boolean
   /** Opens a thread in the Comments panel. */
   onOpen(id: string): void
   /** Starts a new comment on the selection (Ctrl/Cmd+Alt+M); absent for people who may not comment. */
@@ -161,7 +189,9 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
   const build = (state: EditorState): HighlightState => {
     const threads = store.list()
     const placed = placeThreads(threads, state.doc, resolveIn(state))
-    return { placed, decorations: commentDecorations(state.doc, placed, new Map(threads.map((x) => [x.id, x])), store.selected(), t, onOpen), stale: false }
+    const byId = new Map(threads.map((x) => [x.id, x]))
+    const decorations = options.kinds ? kindDecorations(state.doc, placed, byId, store.view(), store.selected(), t, onOpen) : commentDecorations(state.doc, placed, byId, store.selected(), t, onOpen)
+    return { placed, decorations, stale: false }
   }
   const plugin = new Plugin<HighlightState>({
     key: commentHighlightsKey,

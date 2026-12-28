@@ -580,6 +580,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.spec.restored` | `spec` | `project_id` |  | A deleted spec was restored. |
 | `specs.spec.purged` | `spec` | `project_id`, `documents` |  | A spec deleted more than 30 days ago was purged with its documents, versions and activity. |
 | `specs.document.changed` | `spec_document` | `project_id`, `revision`, `size_bytes`, `previous_size_bytes` |  | A document's Markdown copy has a new revision (live editing or a server change; never its text). |
+| `specs.document.reviewed` | `spec_document` | `project_id`, `open_findings` |  | An agent finished the review of a document that a person or an automation asked for; with the number of findings that are open now. |
 | `specs.document.shared` | `user` | `project_id`, `document_id`, `role` |  | A document was shared with a member of the organisation, as Viewer or Commenter on that document only. |
 | `specs.document.share_changed` | `user` | `project_id`, `document_id`, `from`, `to` |  | The role of a person's share of a document changed. |
 | `specs.document.unshared` | `user` | `project_id`, `document_id`, `role` |  | A person's share of a document was taken back (their role when it was); their open session of it closes. |

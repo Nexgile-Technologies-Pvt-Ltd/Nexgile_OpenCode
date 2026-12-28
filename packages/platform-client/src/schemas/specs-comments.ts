@@ -74,6 +74,8 @@ export const COMMENT_LIMITS = {
   /** RVW-1: characters of the words quoted of the other place, and of the ID of a criterion, requirement or heading there. */
   otherQuoteChars: 1000,
   otherAnchorChars: 200,
+  /** RVW-2: characters of the reason why a finding is not a problem. */
+  reasonChars: 200,
   /** RVW-1: documents with open findings one answer counts. */
   countedDocuments: 10_000,
 } as const
@@ -242,6 +244,8 @@ export const SpecCommentThread = z.strictObject({
   offer: CommentOffer.nullable(),
   /** RVW-1: the place it contradicts or repeats. */
   other: CommentPlace.nullable(),
+  /** RVW-2: somebody resolved it as not a problem: the one of its comments that says why. */
+  notAProblem: Id.nullable(),
   /** In the order they arrived. */
   comments: z.array(SpecComment).max(COMMENT_LIMITS.commentsPerThread),
 })
@@ -250,6 +254,8 @@ export type SpecCommentThread = z.infer<typeof SpecCommentThread>
 export const SpecCommentThreadList = z.strictObject({
   items: z.array(SpecCommentThread).max(COMMENT_LIMITS.pageMax),
   nextCursor: z.string().min(1).max(512).nullable(),
+  /** RVW-2: when an agent last reviewed the document to the end; null when none did. */
+  reviewedAt: Timestamp.nullable(),
 })
 export type SpecCommentThreadList = z.infer<typeof SpecCommentThreadList>
 
@@ -284,7 +290,20 @@ export type ReplyCommentBody = z.input<typeof ReplyCommentBody>
  * EDT-8: resolving a thread an agent started may rate it (400 `validation_failed` with `details.reason`
  * `not_agent_thread` on any other); without a rating the thread keeps the one it had.
  */
-export const ResolveCommentThreadBody = z.strictObject({ rating: z.enum(COMMENT_AGENT_RATINGS).optional() })
+export const ResolveCommentThreadBody = z.strictObject({
+  rating: z.enum(COMMENT_AGENT_RATINGS).optional(),
+  /**
+   * RVW-2: it is not a problem, with the reason in one line, which becomes a comment of the thread. An agent does not report it again
+   * while the words of the passage are the same. On a thread an agent started it counts as not useful, unless a rating says otherwise.
+   */
+  notAProblem: z
+    .string()
+    .trim()
+    .min(1)
+    .max(COMMENT_LIMITS.reasonChars)
+    .regex(/^[^\r\n]*$/, 'one line')
+    .optional(),
+})
 export type ResolveCommentThreadBody = z.input<typeof ResolveCommentThreadBody>
 
 /** Who reads a thread. A thread a guest wrote in stays theirs to read (409 `conflict`, `details.reason` `guest_in_thread`). */

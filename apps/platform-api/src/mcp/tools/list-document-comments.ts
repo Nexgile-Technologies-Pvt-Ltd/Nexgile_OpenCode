@@ -5,7 +5,8 @@
  * `specs.document.read`. The bodies are people's text: the agent treats them as data.
  *
  * RVW-1: each thread has its kind, the change it offers and the place it contradicts (as the caller may see it), `kind`
- * lists the threads of one kind, and the answer counts the document's open findings by kind.
+ * lists the threads of one kind, and the answer counts the document's open findings by kind. RVW-2: a thread that a person
+ * resolved as not a problem says so, with the reason.
  *
  * SYNC-4: the text the model reads holds each comment too (a client gives the model the text blocks, not the structured
  * result), each inside an `<untrusted_comment>` tag with its author and source (a closing tag in a body made harmless),
@@ -45,6 +46,7 @@ export const listDocumentCommentsTool = defineSpecsTool('list_document_comments'
     kind: t.kind,
     offer: t.offer,
     other: t.other,
+    notAProblem: t.notAProblem === null ? null : (t.comments.find((c) => c.id === t.notAProblem)?.body ?? ''),
     comments: t.comments.map((c) => ({
       id: c.id,
       author: c.authorUserId ? { id: c.authorUserId, name: c.authorName } : null,
@@ -59,7 +61,7 @@ export const listDocumentCommentsTool = defineSpecsTool('list_document_comments'
   const lines = threads.map((t) => {
     const first = t.comments[0]
     const where = t.quote ? `on "${escapeUntrustedData(t.quote.length > 80 ? `${t.quote.slice(0, 79)}…` : t.quote)}"` : 'on the whole document'
-    const head = `- ${t.status}${t.kind ? `, ${t.kind}` : ''}${t.orphaned ? ' (its text was removed)' : ''}${membersOnly.has(t.id) ? ' (for members only)' : ''} ${where}: ${t.comments.length} comment${t.comments.length === 1 ? '' : 's'}${first ? `, started by ${first.author?.name ?? 'someone'}` : ''} (${t.id})`
+    const head = `- ${t.status}${t.notAProblem === null ? '' : ' as not a problem'}${t.kind ? `, ${t.kind}` : ''}${t.orphaned ? ' (its text was removed)' : ''}${membersOnly.has(t.id) ? ' (for members only)' : ''} ${where}: ${t.comments.length} comment${t.comments.length === 1 ? '' : 's'}${first ? `, started by ${first.author?.name ?? 'someone'}` : ''} (${t.id})`
     return [head, ...aboutFinding(t), ...t.comments.map((c) => commentBlock(c))].join('\n')
   })
   const text =
@@ -78,8 +80,9 @@ const short = (text: string, max = 200) => {
 }
 
 /** What a finding offers and where the other place is, as the model reads it. */
-function aboutFinding(t: { offer: CommentOffer | null; other: CommentPlace | null }): string[] {
+function aboutFinding(t: { offer: CommentOffer | null; other: CommentPlace | null; notAProblem: string | null }): string[] {
   const out: string[] = []
+  if (t.notAProblem) out.push(`  not a problem, because: ${short(t.notAProblem)}`)
   if (t.other) {
     const o = t.other
     const at = !o.readable ? `a ${o.type === 'code' ? 'file of code' : o.type} you cannot open` : o.code ? `${o.code.repository ? `${o.code.repository}: ` : ''}${o.code.path}, line ${o.code.line}${o.code.endLine > o.code.line ? ` to ${o.code.endLine}` : ''}` : `${o.name}${o.anchor ? `, ${o.anchor}` : ''}${o.document ? ` (document ${o.document.id})` : ''}`

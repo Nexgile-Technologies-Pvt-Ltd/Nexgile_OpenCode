@@ -17,6 +17,7 @@
  *   that agents wrote before there were kinds the kind their label says. It writes no text and no activity, leaves a thread
  *   whose kind a person set or took away, and can stop anywhere and run again.
  */
+import { createHash } from 'node:crypto'
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   FINDING_KINDS,
@@ -285,6 +286,39 @@ export async function threadThatSays(tx: OrgTx, open: readonly OpenThread[], anc
     return t.kind === once.kind && (quote !== null || folded(bodies[0] ?? '') === folded(body))
   })
   return same?.id ?? null
+}
+
+// ── not a problem ───────────────────────────────────────────────────────────
+
+/** The words of a text as a mark that says later whether they changed: the text itself is not kept a second time. */
+export const markOfWords = (text: string): string => createHash('sha256').update(text.replace(/\s+/g, ' ').trim()).digest('hex')
+
+/** For each passage the mark of the words it stands in now: its whole paragraph, criterion or heading, or the lines of code it touches. Null where its text is gone. */
+export async function wordsAround(read: ReadLive, orgId: string, documentId: string, anchors: readonly CommentAnchor[]): Promise<Array<string | null>> {
+  const none = anchors.map(() => null)
+  if (!anchors.some((a) => a.type === 'range')) return none
+  const marks = await read(orgId, documentId, ({ doc, adapter, kind }) => {
+    const pm = adapter.read(doc, kind)
+    const ranges = anchors.map((a) => (a.type === 'range' ? (adapter.resolveAnchors(doc, kind, [a as SpecAnchor])[0] ?? null) : null))
+    return ranges.map((at) => {
+      if (!at || at.from >= at.to) return null
+      const parts: string[] = []
+      pm.nodesBetween(at.from, at.to, (node, pos) => {
+        if (!node.isTextblock) return true
+        parts.push(node.type.spec.code ? linesOf(node.textContent, at.from - pos - 1, at.to - pos - 1) : node.textContent)
+        return false
+      })
+      return markOfWords(parts.join('\n'))
+    })
+  })
+  return marks ?? none
+}
+
+/** The whole lines of `text` that the characters from `from` to `to` touch. */
+function linesOf(text: string, from: number, to: number): string {
+  const start = text.lastIndexOf('\n', Math.max(0, from) - 1) + 1
+  const end = text.indexOf('\n', Math.min(text.length, to))
+  return text.slice(start, end === -1 ? text.length : end)
 }
 
 // ── counts ──────────────────────────────────────────────────────────────────

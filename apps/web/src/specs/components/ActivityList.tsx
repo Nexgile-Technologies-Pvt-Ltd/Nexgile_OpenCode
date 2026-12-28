@@ -287,6 +287,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.past_version.taken_over': 'specs.project.activity.pastVersionTakenOver',
   'specs.past_version.removed': 'specs.project.activity.pastVersionRemoved',
   // EDT-7: one document shared with someone outside the project
+  'specs.document.reviewed': 'specs.project.activity.documentReviewed',
   'specs.document.shared': 'specs.project.activity.documentShared',
   'specs.document.share_changed': 'specs.project.activity.documentShareChanged',
   'specs.document.unshared': 'specs.project.activity.documentUnshared',

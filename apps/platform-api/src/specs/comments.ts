@@ -94,7 +94,7 @@ import { attachmentsOfComments } from './attachments.ts'
 import { allowedSpecsActions, documentAccess, findLiveDocumentProject, specsResolver } from './authz.ts'
 import { readLiveDocument } from './collab/index.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
-import { checkedPlace, checkOfferPlace, openFindingCounts, openThreadsOn, placeOfInput, placesOf, textsOfOffer, threadThatSays, type OnlyOnce, type OpenThread, type StoredPlace } from './comment-kinds.ts'
+import { checkedPlace, checkOfferPlace, openFindingCounts, openThreadsOn, placeOfInput, placesOf, textsOfOffer, threadThatSays, wordsAround, type OnlyOnce, type OpenThread, type StoredPlace } from './comment-kinds.ts'
 import { documentLink } from './document-link.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
 import { questionsOfThreads } from './source-questions/store.ts'
@@ -190,6 +190,8 @@ export interface ThreadRow {
   kind: FindingKind | null
   offer: CommentOffer | null
   other: StoredPlace | null
+  /** RVW-2: the comment that says why it is not a problem, on a thread that was resolved with it. */
+  notAProblem: string | null
 }
 
 export interface CommentRow {
@@ -214,7 +216,7 @@ const THREAD_COLUMNS = (tx: OrgTx) => tx.fragment`
   t.created_by as "createdBy", uc.display_name as "createdByName", t.created_at as "createdAt", t.updated_at as "updatedAt",
   t.agent_rating as "agentRating", t.rated_by as "ratedBy", urt.display_name as "ratedByName", t.rated_at as "ratedAt",
   t.members_only as "membersOnly",
-  t.kind, t.offer, t.other`
+  t.kind, t.offer, t.other, case when t.status = 'resolved' then t.not_a_problem end as "notAProblem"`
 
 const COMMENT_COLUMNS = (tx: OrgTx) => tx.fragment`
   c.id, c.thread_id as "threadId", c.author_user_id as "authorUserId", u.display_name as "authorName", c.source,
@@ -320,6 +322,7 @@ export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread
     kind: t.kind,
     offer: t.offer,
     other: t.other ? (place ?? { readable: false as const, type: t.other.type }) : null,
+    notAProblem: t.notAProblem,
     comments: comments.map(commentJson),
   }
 }
@@ -700,20 +703,32 @@ async function checkAuthorOrModerator(tx: OrgTx, actor: CommentActor, authorId: 
   if (!allowed.includes('comment.moderate')) throw new ApiError('forbidden')
 }
 
-async function setStatus(env: Pick<CommentsEnv, 'events' | 'now'>, tx: OrgTx, actor: CommentActor, t: ThreadRow & { specId: string | null }, to: CommentThreadStatus, rating?: CommentAgentRating): Promise<boolean> {
+async function setStatus(
+  env: Pick<CommentsEnv, 'events' | 'now'>,
+  tx: OrgTx,
+  actor: CommentActor,
+  t: ThreadRow & { specId: string | null },
+  to: CommentThreadStatus,
+  { rating, why = null }: { rating?: CommentAgentRating | undefined; why?: { commentId: string; of: string | null } | null } = {},
+): Promise<boolean> {
   const rated = rating !== undefined && to === 'resolved' && (await rate(env, tx, actor, t, rating))
   if (t.status === to) {
-    // resolved already (another tab, a double click): a rating given now is still the thread's
+    // resolved already (another tab, a double click): a reason and a rating given now are still the thread's
+    if (why)
+      await tx.named('specs.comments.not_a_problem')`
+        update spec_comment_threads set not_a_problem = ${why.commentId}::uuid, not_a_problem_of = ${why.of} where id = ${t.id} and org_id = ${tx.orgId}`
     if (rated) await recordSpecsEvent(tx, env.events, { ...commentEvent('specs.comment.resolved', { thread: t, specId: t.specId, rating }), ...eventActor(actor), meta: actor.meta })
     return rated
   }
   const now = new Date(env.now())
   if (to === 'resolved') {
     await tx.named('specs.comments.resolve')`
-      update spec_comment_threads set status = 'resolved', resolved_by = ${actor.userId}, resolved_at = ${now}, updated_at = ${now} where id = ${t.id} and org_id = ${tx.orgId}`
+      update spec_comment_threads set status = 'resolved', resolved_by = ${actor.userId}, resolved_at = ${now}, updated_at = ${now},
+        not_a_problem = ${why?.commentId ?? null}::uuid, not_a_problem_of = ${why?.of ?? null}
+      where id = ${t.id} and org_id = ${tx.orgId}`
   } else {
     await tx.named('specs.comments.reopen')`
-      update spec_comment_threads set status = 'open', resolved_by = null, resolved_at = null, updated_at = ${now} where id = ${t.id} and org_id = ${tx.orgId}`
+      update spec_comment_threads set status = 'open', resolved_by = null, resolved_at = null, updated_at = ${now}, not_a_problem = null, not_a_problem_of = null where id = ${t.id} and org_id = ${tx.orgId}`
   }
   await recordSpecsEvent(tx, env.events, {
     ...commentEvent(to === 'resolved' ? 'specs.comment.resolved' : 'specs.comment.reopened', { thread: t, specId: t.specId, ...(rated ? { rating } : {}) }),
@@ -723,18 +738,23 @@ async function setStatus(env: Pick<CommentsEnv, 'events' | 'now'>, tx: OrgTx, ac
   return true
 }
 
+async function firstComment(tx: OrgTx, threadId: string): Promise<Pick<CommentRow, 'source' | 'sourceRef'> | undefined> {
+  const rows = await tx.named('specs.comments.first_comment')<Pick<CommentRow, 'source' | 'sourceRef'>>`
+    select source, source_ref as "sourceRef" from spec_comments where org_id = ${tx.orgId} and thread_id = ${threadId} order by seq limit 1`
+  return rows[0]
+}
+
 /**
  * EDT-8: stores a rating on a thread an agent started (400 on any other), with the skills of the chat answer that
  * wrote its first comment. False when the thread already holds this rating from this person.
  */
 async function rate(env: Pick<CommentsEnv, 'now'>, tx: OrgTx, actor: CommentActor, t: ThreadRow, rating: CommentAgentRating): Promise<boolean> {
-  const first = await tx.named('specs.comments.first_comment')<Pick<CommentRow, 'source' | 'sourceRef'>>`
-    select source, source_ref as "sourceRef" from spec_comments where org_id = ${tx.orgId} and thread_id = ${t.id} order by seq limit 1`
-  if (!writtenByAgent(first[0])) {
+  const first = await firstComment(tx, t.id)
+  if (!writtenByAgent(first)) {
     throw new ApiError('validation_failed', 'Only a thread an agent started takes a rating.', { details: { field: 'rating', reason: 'not_agent_thread' } })
   }
   if (t.agentRating === rating && t.ratedBy === actor.userId) return false
-  const messageId = first[0]?.sourceRef?.agentChatMessageId
+  const messageId = first?.sourceRef?.agentChatMessageId
   const skills = UUID.test(messageId ?? '')
     ? await tx.named('specs.comments.rated_skills')<{ ids: string[] }>`
         select skill_ids::text[] as ids from spec_agent_chat_messages where org_id = ${tx.orgId} and id = ${messageId!}::uuid`
@@ -753,34 +773,40 @@ async function rate(env: Pick<CommentsEnv, 'now'>, tx: OrgTx, actor: CommentActo
  * notifications.
  */
 export async function insertReply(env: CommentsEnv, tx: OrgTx, actor: CommentActor, threadId: string, input: { body: string; mentions: readonly string[]; reopen?: boolean | undefined }): Promise<ThreadView> {
-  const ids = { thread_id: threadId }
-  const { mentions } = input
   const t = await lockThread(tx, threadId)
-  const body = await enforceText(tx, input.body, COMMENT_LIMITS.bodyChars)
   if (input.reopen && t.status === 'resolved') await checkAuthorOrModerator(tx, actor, t.createdBy, t.projectId)
-  const count = await tx.named('specs.comments.comment_count')<{ n: number }>`select count(*)::int as n from spec_comments where org_id = ${tx.orgId} and thread_id = ${threadId}`
+  const before = await participants(tx, threadId)
+  await writeReply(env, tx, actor, t, input)
+  if (input.reopen) await setStatus(env, tx, actor, t, 'open')
+  await notify(env, tx, actor, t, [
+    { type: 'specs.comment.mentioned', to: input.mentions },
+    { type: 'specs.comment.replied', to: before },
+  ])
+  return threadView(tx, actor.userId, threadId)
+}
+
+/** The comment of a reply on a locked thread, with its checks and its event; nobody is told. */
+async function writeReply(env: CommentsEnv, tx: OrgTx, actor: CommentActor, t: ThreadRow & { specId: string | null }, input: { body: string; mentions: readonly string[] }): Promise<string> {
+  const ids = { thread_id: t.id }
+  const { mentions } = input
+  const body = await enforceText(tx, input.body, COMMENT_LIMITS.bodyChars)
+  const count = await tx.named('specs.comments.comment_count')<{ n: number }>`select count(*)::int as n from spec_comments where org_id = ${tx.orgId} and thread_id = ${t.id}`
   if ((count[0]?.n ?? 0) >= COMMENT_LIMITS.commentsPerThread) {
     throw refuse(env, 'limit', ids, new ApiError('limit_reached', 'This thread has as many comments as it may.', { details: { limit: 'comments_per_thread', max: COMMENT_LIMITS.commentsPerThread } }))
   }
   await checkMentions(env, tx, t, mentions, ids)
-  const before = await participants(tx, threadId)
   const now = new Date(env.now())
   const commentId = Bun.randomUUIDv7()
   await tx.named('specs.comments.insert')`
     insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at)
-    values (${commentId}, ${tx.orgId}, ${threadId}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray(mentions)}::uuid[], ${now})`
-  await tx.named('specs.comments.touch')`update spec_comment_threads set updated_at = ${now} where id = ${threadId} and org_id = ${tx.orgId}`
+    values (${commentId}, ${tx.orgId}, ${t.id}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray(mentions)}::uuid[], ${now})`
+  await tx.named('specs.comments.touch')`update spec_comment_threads set updated_at = ${now} where id = ${t.id} and org_id = ${tx.orgId}`
   await recordSpecsEvent(tx, env.events, {
     ...commentEvent('specs.comment.replied', { thread: t, specId: t.specId, comment: { id: commentId, source: actor.source, body, mentions } }),
     ...eventActor(actor),
     meta: actor.meta,
   })
-  if (input.reopen) await setStatus(env, tx, actor, t, 'open')
-  await notify(env, tx, actor, t, [
-    { type: 'specs.comment.mentioned', to: mentions },
-    { type: 'specs.comment.replied', to: before },
-  ])
-  return threadView(tx, actor.userId, threadId)
+  return commentId
 }
 
 /** A reply, in the order it arrived; it reopens a resolved thread only with `reopen: true`. */
@@ -858,23 +884,60 @@ export async function deleteComment(env: CommentsEnv, actor: CommentActor, orgId
   )
 }
 
+/** RVW-2: whether a resolved thread was said to be no problem. */
+const isNoProblem = (t: Pick<ThreadRow, 'status' | 'notAProblem'>) => t.status === 'resolved' && t.notAProblem !== null
+
 /**
  * Resolves or reopens a thread: its author, or a moderator. The same status again changes nothing (but a rating given
  * with a resolve of a resolved thread is stored: EDT-8).
+ *
+ * RVW-2: `notAProblem` says why the finding is none. It becomes a comment of the thread, checked as every comment is, and the
+ * thread keeps which one it is and a mark of the paragraph's words. An agent's finding is rated not useful with it, unless a
+ * rating says otherwise. A thread that has such a reason keeps it: the second of two people, and a second press, write nothing.
  */
-export async function setThreadStatus(env: CommentsEnv, actor: CommentActor, orgId: string, threadId: string, to: CommentThreadStatus, rating?: CommentAgentRating): Promise<ThreadView> {
-  return env.db.withOrg(
+export async function setThreadStatus(
+  env: CommentsEnv,
+  actor: CommentActor,
+  orgId: string,
+  threadId: string,
+  to: CommentThreadStatus,
+  given: { rating?: CommentAgentRating | undefined; notAProblem?: string | undefined } = {},
+): Promise<ThreadView> {
+  const why = to === 'resolved' && given.notAProblem !== undefined ? { body: given.notAProblem, mentions: checkBody(env, given.notAProblem, { thread_id: threadId }) } : null
+  if (why) await checkCommentRate(env, actor)
+  const of = why ? await wordsNow(env, actor, orgId, threadId) : null
+  let written = false
+  const view = await env.db.withOrg(
     orgId,
     async (tx) => {
       const t = await lockThread(tx, threadId)
       await checkAuthorOrModerator(tx, actor, t.createdBy, t.projectId)
-      const wasOpen = t.status === 'open'
-      const changed = (await setStatus(env, tx, actor, t, to, rating)) && wasOpen === (to === 'resolved')
-      if (changed && to === 'resolved' && t.createdBy) await notify(env, tx, actor, t, [{ type: 'specs.comment.resolved', to: [t.createdBy] }])
-      return threadView(tx, actor.userId, threadId)
+      if (!why) return resolveOrReopen(env, tx, actor, t, to, given.rating)
+      if (isNoProblem(t)) return threadView(tx, actor.userId, threadId)
+      const first = await firstComment(tx, threadId)
+      const commentId = await writeReply(env, tx, actor, t, why)
+      written = true
+      const rating = given.rating ?? (writtenByAgent(first) && t.agentRating === null ? 'down' : undefined)
+      return resolveOrReopen(env, tx, actor, t, to, rating, { commentId, of })
     },
     { userId: actor.userId, name: to === 'resolved' ? 'specs.comments.resolve' : 'specs.comments.reopen' },
   )
+  if (written) env.metrics.created.inc({ source: actor.source })
+  return view
+}
+
+async function resolveOrReopen(env: CommentsEnv, tx: OrgTx, actor: CommentActor, t: ThreadRow & { specId: string | null }, to: CommentThreadStatus, rating?: CommentAgentRating, why?: { commentId: string; of: string | null }): Promise<ThreadView> {
+  const wasOpen = t.status === 'open'
+  const changed = (await setStatus(env, tx, actor, t, to, { rating, why })) && wasOpen === (to === 'resolved')
+  if (changed && to === 'resolved' && t.createdBy) await notify(env, tx, actor, t, [{ type: 'specs.comment.resolved', to: [t.createdBy] }])
+  return threadView(tx, actor.userId, t.id)
+}
+
+/** The mark of the words that a thread's passage stands in now (`markOfWords`), read before the thread is locked. Null for one on the whole document, or whose text is gone. */
+async function wordsNow(env: CommentsEnv, actor: CommentActor, orgId: string, threadId: string): Promise<string | null> {
+  const thread = await env.db.withOrg(orgId, (tx) => readThread(tx, threadId), { userId: actor.userId, name: 'specs.comments.thread_place' })
+  if (!thread || thread.anchor.type !== 'range') return null
+  return (await wordsAround(env.readLiveDocument ?? readLiveDocument, orgId, thread.documentId, [thread.anchor]))[0] ?? null
 }
 
 /**
@@ -1025,7 +1088,7 @@ export function decodeThreadCursor(cursor: string | undefined): { at: Date; id: 
 }
 
 /** A document's threads of a status with their comments, oldest first (the panel sorts them by where they point). */
-export async function listThreads(tx: OrgTx, userId: string, documentId: string, query: ListThreadsQuery): Promise<{ items: ThreadView[]; nextCursor: string | null }> {
+export async function listThreads(tx: OrgTx, userId: string, documentId: string, query: ListThreadsQuery): Promise<{ items: ThreadView[]; nextCursor: string | null; reviewedAt: string | null }> {
   const after = decodeThreadCursor(query.cursor)
   const statuses = query.status === 'all' ? '{open,resolved}' : `{${query.status}}`
   const rows = await tx.named('specs.comments.list')<ThreadRow>`
@@ -1044,7 +1107,8 @@ export async function listThreads(tx: OrgTx, userId: string, documentId: string,
   const questions = await questionsOfThreads(tx, userId, threadIds)
   const places = await placesOf(tx, userId, page)
   const last = page[page.length - 1]
-  return { items: page.map((t) => threadJson(t, comments.get(t.id) ?? [], unread.has(t.id), questions.get(t.id), places.get(t.id))), nextCursor: more && last ? encodeThreadCursor(last) : null }
+  const reviewed = await tx.named('specs.comments.reviewed_at')<{ at: Date | null }>`select reviewed_at as at from spec_documents where org_id = ${tx.orgId} and id = ${documentId}`
+  return { items: page.map((t) => threadJson(t, comments.get(t.id) ?? [], unread.has(t.id), questions.get(t.id), places.get(t.id))), nextCursor: more && last ? encodeThreadCursor(last) : null, reviewedAt: iso(reviewed[0]?.at ?? null) }
 }
 
 // ── orphans ─────────────────────────────────────────────────────────────────
@@ -1193,7 +1257,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        const view = await setThreadStatus(env(), commentActorOf(ctx), params.orgId, params.threadId, 'resolved', body?.rating)
+        const view = await setThreadStatus(env(), commentActorOf(ctx), params.orgId, params.threadId, 'resolved', body ?? {})
         traceProject(ctx, view.projectId)
         return view
       },

@@ -16,6 +16,7 @@ import {
 } from '@nexgile/platform-client'
 import { ResourceGrantRegistry } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
+import { markOfWords } from '../comment-kinds.ts'
 import { checkBody, commentJson, decodeThreadCursor, encodeThreadCursor, registerCommentResolvers, threadJson, type CommentRow, type CommentsEnv, type ThreadRow } from '../comments.ts'
 
 // Credential-shaped test values, built from parts so the repository holds none.
@@ -158,6 +159,7 @@ describe('the answer', () => {
     kind: null,
     offer: null,
     other: null,
+    notAProblem: null,
   }
   const comment: CommentRow = {
     id: id(6),
@@ -179,6 +181,12 @@ describe('the answer', () => {
     expect(json.comments[1]).toMatchObject({ authorUserId: null, authorName: null, sourceRef: {}, body: '', deletedAt: at.toISOString() })
     expect(SpecComment.parse(commentJson(comment))).toEqual(commentJson(comment))
   })
+})
+
+test('RVW-2: the mark of a passage’s words changes with a word, not with the spaces between them', () => {
+  expect(markOfWords(' The numbers  are\nadded. ')).toBe(markOfWords('The numbers are added.'))
+  expect(markOfWords('The numbers are added!')).not.toBe(markOfWords('The numbers are added.'))
+  expect(markOfWords('The numbers are added.')).toMatch(/^[0-9a-f]{64}$/)
 })
 
 describe('resolvers', () => {

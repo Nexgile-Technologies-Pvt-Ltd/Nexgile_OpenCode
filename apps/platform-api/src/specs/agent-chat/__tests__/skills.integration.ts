@@ -11,6 +11,7 @@
  * - The send path: a question chooses a skill (a viewer too) and both messages name it; a skill of another project or
  *   organisation, a document that is not a skill, a deleted one and a made-up id answer 404 `skill_not_found` and store
  *   nothing; a skill with answers is refused; the API names a skill deleted since as deleted.
+ * - RVW-2: a review that went to its end is noted on its document, and the list of its comments says when it was.
  * - The kill switch `specs.agent_chat_skills`: the tools answer `feature_disabled`, a question that chooses a skill 403,
  *   one without still goes.
  * - The person's export names the skills of their chats' messages (ids, never a skill's text).
@@ -423,6 +424,55 @@ describe('a question that chooses a skill, and a turn that reads skills', () => 
     expect(await messageCount(chatId)).toBe(0)
     // another person's chat stays theirs, skill or not
     expect((await send(P.admin, chatId, 'Mine?', { skillId: reviewId })).status).toBe(404)
+  })
+})
+
+// ── the last review of a document ───────────────────────────────────────────
+
+describe('RVW-2: when an agent last reviewed a document', () => {
+  const reviewedAt = async (id = requirementsDocId) => ((await w.t.admin`select reviewed_at as at from spec_documents where id = ${id}`) as Array<{ at: Date | null }>)[0]!.at
+  const activity = async () =>
+    (await w.t.admin`select actor_user_id as who, source, event_type as type, data from spec_activity where verb = 'specs.document.reviewed' and object_id = ${requirementsDocId} order by id`) as Array<Record<string, unknown>>
+  const builtin = async (source: string) => ((await w.t.admin`select id from spec_documents where project_id = ${projectId} and skill_source = ${source} and deleted_at is null`) as Array<{ id: string }>)[0]!.id
+  const onDocument = { context: { kind: 'document', documentId: '' } }
+  const ask = async (extra: Record<string, unknown>, chatId?: string) => {
+    w.clock.now += 1000
+    const chat = chatId ?? (await newChat(P.editor))
+    const sent = await send(P.editor, chat, 'Review this page', extra)
+    if (sent.status !== 202) throw new Error(sent.text)
+    return { chatId: chat, messageId: sent.body.messageId as string }
+  }
+
+  test('a review that went to its end is noted, whether the person chose the skill or the agent read it; another skill, another place, a stopped answer and one that asks are none', async () => {
+    onDocument.context.documentId = requirementsDocId
+    const review = await builtin('builtin/review-requirements')
+    // no review: another skill; no document; a stopped answer; one that failed
+    await answer((await ask({ ...onDocument, skillId: reviewId })).messageId)
+    await answer((await ask({ skillId: review })).messageId)
+    for (const status of ['canceled', 'failed'] as const) expect(await finishTurn(env, { orgId: A, messageId: (await ask({ ...onDocument, skillId: review })).messageId, status })).not.toBeNull()
+    const asks = await ask({ ...onDocument, skillId: review })
+    await w.t.admin`update spec_agent_chat_messages set questions = ${JSON.stringify([{ id: 'q1', kind: 'text', text: 'Which page?' }])}::text::jsonb where id = ${asks.messageId}`
+    await answer(asks.messageId)
+    expect([await reviewedAt(), await activity()]).toEqual([null, []])
+
+    // the person chose it
+    const chosen = await ask({ ...onDocument, skillId: review })
+    await answer(chosen.messageId)
+    const first = await reviewedAt()
+    expect(first?.getTime()).toBe(w.clock.now)
+    expect(await activity()).toEqual([{ who: P.editor.userId, source: 'agent', type: 'comment.changed', data: { project_id: projectId, open_findings: 0 } }])
+    // what is said after it is none
+    await answer((await ask({ ...onDocument }, chosen.chatId)).messageId)
+    expect(await reviewedAt()).toEqual(first)
+
+    // the agent read it by itself; and the list of comments says when
+    const read = await ask({ ...onDocument })
+    expect(await recordInTx(read, await builtin('builtin/review-design'))).toBeTruthy()
+    await answer(read.messageId)
+    expect((await reviewedAt())?.getTime()).toBe(w.clock.now)
+    const list = await api.call(P.viewer, 'GET', `${org()}/documents/${requirementsDocId}/comment-threads`)
+    expect([list.status, list.body.items, list.body.reviewedAt]).toEqual([200, [], new Date(w.clock.now).toISOString()])
+    expect((await api.call(P.viewer, 'GET', `${org()}/documents/${productDocId}/comment-threads`)).body.reviewedAt).toBeNull()
   })
 })
 

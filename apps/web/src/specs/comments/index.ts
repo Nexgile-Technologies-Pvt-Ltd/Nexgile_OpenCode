@@ -1,15 +1,16 @@
 /**
  * SPC-05 on the spec page: the Comments tab of the side panel (`registerSpecSidePanel`), shown to everyone who can read
  * the document (writing needs `document.comment`), and **Comment** in the selection menu (`registerSpecDocumentAction`,
- * placement `selection`) for people with `document.comment`. The highlights, Ctrl+Alt+M and `?thread=` links are the
+ * placement `selection`) for people with `document.comment`. RVW-2: the bar with the numbers of the open findings. The highlights, Ctrl+Alt+M and `?thread=` links are the
  * editor's (`attachComments`, called by `SpecDocumentEditor`). Imported once by the spec page; in the browser only,
  * and a hot reload removes the registrations before the module runs again.
  */
 import { createElement } from 'react'
 import { platform } from '../../shell/platform'
-import { registerSpecDocumentAction, registerSpecSidePanel } from '../editor/registries'
+import { registerSpecDocumentAction, registerSpecDocumentBar, registerSpecSidePanel } from '../editor/registries'
 import { COMMENTS_PANEL_ID, commentOnSelection } from './attach'
 import { CommentsPanel } from './CommentsPanel'
+import { FindingsBar } from './FindingsBar'
 import { commentStoreFor } from './store'
 
 if (typeof window !== 'undefined') {
@@ -18,6 +19,15 @@ if (typeof window !== 'undefined') {
     id: COMMENTS_PANEL_ID,
     titleKey: 'specs.comments.panel.title',
     component: ({ ctx }) => createElement(CommentsPanel, { ctx, deps }),
+    part: true,
+    visible: () => true,
+    shared: true,
+    guest: true,
+  })
+  // RVW-2: the numbers of the findings above the text
+  const removeBar = registerSpecDocumentBar({
+    id: 'comments.findings',
+    component: ({ ctx }) => createElement(FindingsBar, { ctx }),
     part: true,
     visible: () => true,
     shared: true,
@@ -36,6 +46,7 @@ if (typeof window !== 'undefined') {
   if (import.meta.hot)
     import.meta.hot.dispose(() => {
       removeAction()
+      removeBar()
       removePanel()
     })
 }

@@ -30,7 +30,8 @@ import type { Browser, Locator, Page } from '@playwright/test'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
-import { expect, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { comment, type NewFinding } from './support/findings.ts'
+import { expect, setNewScreens, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, documentText, editorContent, editorSpec, openDocument, p95, remoteCarets, seedDocument, selectText, storedMarkdown, type EditorSpec } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -94,6 +95,35 @@ async function typeAmongTwentyCarets(page: Page, browser: Browser, browserName: 
   }
 }
 
+/**
+ * RVW-2: the same typing in a 200 KB document with 200 open findings, once as comments looked before (without the new
+ * screens) and once with the colour of the kinds, the chips and the bar. Returns the input-to-paint of each key (ms).
+ */
+async function typeAmongTwoHundredFindings(page: Page, browser: Browser, browserName: string, specsTeam: SpecsTeamBuilder): Promise<{ before: number[]; after: number[] }> {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor' })
+  const documentId = target.documents.requirements!
+  await seedDocument(team, documentId, requirementsOfSize(200 * 1024))
+  const kinds = ['contradicts', 'missing', 'unclear', 'twice', 'differs']
+  for (let from = 1; from <= 200; from += 20) {
+    await Promise.all(Array.from({ length: 20 }, (_, i) => comment(team, documentId, { exact: `WHEN item ${from + i} is saved`, kind: kinds[(from + i) % 5] as NewFinding['kind'], body: `Finding ${from + i}` })))
+  }
+  const typed = async (isNew: boolean) => {
+    await setNewScreens(team, isNew)
+    await openDocument(page, team, target, 'requirements', '?perf=1')
+    await expect(editorContent(page).locator(isNew ? '[data-finding-chip]' : '[data-comment-marker]')).toHaveCount(200, { timeout: 30_000 })
+    await caretAtEndOf(page, INTRODUCTION)
+    await page.evaluate(() => (window as unknown as { __specEditorPerf: Perf }).__specEditorPerf.reset())
+    for (let i = 0; i < 12; i++) await page.keyboard.type(' typing words', { delay: 40 })
+    const samples = (await perfOf(page))!.inputToPaint
+    expect(samples.length).toBeGreaterThanOrEqual(150)
+    const sorted = [...samples].sort((x, y) => x - y)
+    console.log(`[rvw-2] ${browserName} input-to-paint over ${samples.length} keys, 200 KB, 200 findings, kinds ${isNew ? 'shown' : 'not shown'}: p50 ${sorted[samples.length >> 1]!.toFixed(1)} ms, p95 ${p95(samples).toFixed(1)} ms, max ${sorted.at(-1)!.toFixed(1)} ms`)
+    return samples
+  }
+  return { before: await typed(false), after: await typed(true) }
+}
+
 /** AC16's document: a requirements document of 512 KB of Markdown (SPC-01's limit: as close to it as whole requirements go). */
 async function largeDocument(browser: Browser, specsTeam: SpecsTeamBuilder): Promise<{ team: SpecsTeam; target: EditorSpec; documentId: string; markdown: string }> {
   const team = await specsTeam(browser, [])
@@ -132,6 +162,19 @@ test('@perf AC8: input-to-paint p95 under 50 ms typing in a 200 KB document with
   test.setTimeout(240_000)
   const samples = await typeAmongTwentyCarets(page, browser, browserName, specsTeam)
   expect(p95(samples), 'input-to-paint p95 (ms)').toBeLessThan(50)
+})
+
+test('RVW-2: typing in a 200 KB document with 200 findings, without and with their kinds shown (input-to-paint logged; its target is checked on the built app)', async ({ page, browser, browserName, specsTeam }) => {
+  test.setTimeout(240_000)
+  await typeAmongTwoHundredFindings(page, browser, browserName, specsTeam)
+})
+
+test('@perf RVW-2: input-to-paint p95 under 50 ms typing in a 200 KB document with 200 findings and their kinds shown (Chromium, built app)', async ({ page, browser, browserName, specsTeam }) => {
+  test.skip(browserName !== 'chromium', 'the target is for Chromium')
+  test.skip(await onDevelopmentServer(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.setTimeout(240_000)
+  const { after } = await typeAmongTwoHundredFindings(page, browser, browserName, specsTeam)
+  expect(p95(after), 'input-to-paint p95 (ms)').toBeLessThan(50)
 })
 
 test('AC16: a 512 KB document opens synced and drawn (times logged; its target is checked on the built app); a 300 KB paste and one past 512 KB are refused', async ({ page, browser, browserName, specsTeam }) => {

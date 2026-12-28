@@ -8,6 +8,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { AlertCard, type AlertCardProps, type AlertKind } from '../AlertCard'
 import { CountChip } from '../CountChip'
 import { EmptyWays } from '../EmptyWays'
+import { KIND_SHAPES } from '../kind-icons'
 import { FINDING_KINDS, KIND_LOOK, KindChip } from '../KindChip'
 import type { PieceAction } from '../piece-actions'
 import { cutAt, SENTENCE_LIMIT, TITLE_LIMIT } from '../piece-text'
@@ -88,6 +89,17 @@ describe('AlertCard', () => {
 })
 
 describe('KindChip', () => {
+  test('a chip in the text of the editor, which React does not draw, has the same symbols (RVW-2)', () => {
+    // the lines of a symbol may stand in one path or in several
+    const partsOf = (shapes: ReadonlyArray<readonly [string, Readonly<Record<string, string>>]>) => ({ lines: shapes.map(([, { d }]) => d ?? '').join(''), others: shapes.filter(([tag]) => tag !== 'path') })
+    for (const kind of FINDING_KINDS) {
+      const { icon: Icon } = KIND_LOOK[kind]
+      const drawn = [...render(<Icon />).matchAll(/<(path|circle|rect|line)((?: [\w-]+="[^"]*")*)/g)].map(([, tag, attributes]) => [tag!, Object.fromEntries([...attributes!.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, name, value]) => [name!, value!]))] as const)
+      expect(drawn.length).toBeGreaterThan(0)
+      expect(partsOf(KIND_SHAPES[kind])).toEqual(partsOf(drawn))
+    }
+  })
+
   test('each kind has its own word, its own symbol and its own colour', () => {
     const html = FINDING_KINDS.map(kind => render(<KindChip kind={kind} />))
     expect(html.map(textOf)).toEqual(['Contradicts', 'Missing', 'Unclear', 'Written twice', 'Differs'])

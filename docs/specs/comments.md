@@ -127,9 +127,43 @@ A comment can say what is wrong with its text. A comment without a kind is a nor
   after the update, and only for what an agent, an automation or a coding agent wrote; a kind that a person set or took away stays so.
 - Word and PDF files with comments write the kind in front of them. The exports carry it too.
 
+### On the page
+
+With the new screens of the plan [#1848](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1848) (`specs.new_screens`) an
+open comment with a kind is a **finding**, and can be seen as one. Without them it looks like any other comment.
+
+- **In the text** the whole criterion, paragraph, heading or cell has the quiet colour of its worst kind, and a chip with a symbol and the word
+  for each finding at the end of its first line. The exact words are underlined with dots. In a block of code only the lines are
+  marked, with the chip behind them. A press on the chip opens the finding. A screen reader says "Contradicts, 1 of 2" before the text.
+- **Above the text** stand the numbers: "2 contradict", "3 missing", "2 unclear". A press shows only that kind, in the text and in the
+  list, and goes to the first passage of it; one more press shows all. **Hide** takes all marks out of the text, for reading.
+- **In the Comments tab** each finding is a card: its kind, the criterion it is on, the place that it contradicts, what it says, **Reply** and
+  **Not a problem**. They are sorted by weight (Contradicts, Missing, Unclear, Written twice, Differs) or as in the text. A finding whose text was
+  deleted stands at the end, under "The text is gone". The comments without a kind are listed below the findings.
+- **The other place** opens beside the text: the words of both places at the top, and below them the whole other document with its passage marked.
+- When no finding is open and an agent has reviewed the document, the tab says "Nothing that stands in the way of building" with the day.
+- What a person filters, hides and sorts is theirs alone. It stands in the address (`?findings=missing&marks=off&order=text`), so a reload and a
+  copied address show the same.
+- Whoever writes a comment can choose a kind; it starts without one. In an open thread its author and project Editors, Admins and Owners change it.
+
+### Not a problem
+
+Whoever may resolve a finding can also say that it is **not a problem**, with the reason in one line of at most 200 characters.
+
+- The reason is written as the last comment of the thread, by the person who gave it, and the thread is resolved. Whoever started the
+  thread is told that it is resolved.
+- The reason and the words that it was given for go to the next review, so that the same finding does not come back while the text
+  is the same. When the paragraph or criterion was changed since, it can be found again.
+- For a finding of an agent it counts as **Not useful**, unless the person rates it themselves. The counts of each skill hold it.
+- Opening the thread again takes the "not a problem" away; the comment with the reason stays.
+
+A document also says **when an agent last reviewed it**: the time at which a review of the document (Review requirements, Review design,
+Review API contract, Review product document) ended in Ask the agent or in an automation. A review that failed or was stopped does not count.
+
 The [API](../cloud/rest-api.md): `kind`, `offer` and `other` of `specs.comments.createThread`, `specs.comments.setKind`, the filter `kind` of
 `specs.comments.listThreads` (kinds, or `none`), and `specs.comments.counts`, the open comments of each kind in a project and in each
-of its documents, of those that the caller may read.
+of its documents, of those that the caller may read. `notAProblem` of `specs.comments.resolveThread` takes the reason, a thread names the
+comment with it, and the list of threads answers `reviewedAt`.
 
 ## Only for members
 

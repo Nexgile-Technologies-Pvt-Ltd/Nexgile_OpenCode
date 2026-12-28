@@ -121,6 +121,7 @@ characters; it may hold any character, also a colon. A kind that a page does not
 | Kind | Id | Drawn by |
 | --- | --- | --- |
 | `item` | the key of a work item | `items/ItemSheet.tsx`, on the table of work items |
+| `passage` | the id of a comment thread | `comments/PassageSheet.tsx`, on the page of a document: the place that a finding contradicts |
 
 Whoever adds a kind adds its line here. So that the address, Back and the list go together:
 

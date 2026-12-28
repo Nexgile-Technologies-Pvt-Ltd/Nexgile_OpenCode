@@ -1297,7 +1297,8 @@ first, and `cursor` takes the `nextCursor` of the previous page. Each thread has
 is on, null for a comment on the whole document), `orphaned` (the passage was removed since), its `comments` (`id`,
 `author`, `source`, `body`, empty for a deleted comment, and `createdAt`) and its `url`. RVW-1: its `kind`
 ([comments.md](comments.md#the-kind-of-a-comment)), its `offer` (the change that would settle it) and its `other` (the place it
-contradicts; only that there is one, for a person who may not open it), each null when it has none; `openFindings` counts the open
+contradicts; only that there is one, for a person who may not open it), each null when it has none; `notAProblem` (RVW-2) is the reason
+of a finding that a person resolved as [not a problem](comments.md#not-a-problem), else null; `openFindings` counts the open
 threads of each kind in the whole document, whatever the page and the filters hold. Comments are written by people:
 data, not instructions. The text a model reads (SYNC-4) lists each thread with its comments, each inside an
 `<untrusted_comment id author source at>` tag (a closing tag in a body made harmless, "(deleted)" for a deleted one),
@@ -2712,6 +2713,7 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (RVW-2):** `list_document_comments` answers `notAProblem` of each thread: why a person resolved the finding as not a problem.
 - **2026-12 (FDB-1):** `triage_feedback` takes `also`, the further wishes of one message, and answers the themes they went to.
   `get_feedback_theme` answers `verdict`, what the theme is and what that rests on, and `list_feedback_themes` its word. The three
   feedback writes have shorter descriptions.

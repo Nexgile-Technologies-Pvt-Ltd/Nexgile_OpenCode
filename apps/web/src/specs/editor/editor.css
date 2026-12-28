@@ -340,6 +340,50 @@
 .spec-editor :is(td, th) .spec-comment-marker { inset-inline-start: -0.2rem; }
 .spec-editor :is(td, th) .spec-comment-marker::before { inset-inline: 0.25rem 0.8rem; }
 
+/**
+ * RVW-2 (`comments/finding-marks.ts`): what a finding is on has the quiet background of its worst kind, and a chip for each
+ * finding at the end of its first line: a button with a symbol and a word, so that the kinds differ without the colour. The clear border
+ * is the chip's edge in a contrast theme, which draws no background.
+ */
+.spec-editor :is([data-finding-worst="contradicts"], [data-finding-kind="contradicts"]) { --finding: var(--destructive-text); --finding-tint: var(--destructive-tint); }
+.spec-editor :is([data-finding-worst="missing"], [data-finding-kind="missing"]) { --finding: var(--info-text); --finding-tint: var(--info-tint); }
+.spec-editor :is([data-finding-worst="unclear"], [data-finding-kind="unclear"]) { --finding: var(--kind-unclear); --finding-tint: var(--kind-unclear-tint); }
+.spec-editor :is([data-finding-worst="twice"], [data-finding-kind="twice"]) { --finding: var(--text-secondary); --finding-tint: color-mix(in srgb, var(--foreground) 8%, transparent); }
+.spec-editor :is([data-finding-worst="differs"], [data-finding-kind="differs"]) { --finding: var(--kind-differs); --finding-tint: var(--kind-differs-tint); }
+.spec-editor :is(.spec-finding-block, .spec-finding-lines) { --finding-line: color-mix(in srgb, var(--finding-tint) 60%, transparent); background: var(--finding-line); }
+.spec-editor .spec-finding-block {
+  display: flow-root;
+  box-shadow: 0.375rem 0 0 var(--finding-line), -0.375rem 0 0 var(--finding-line);
+}
+/* The number of a criterion stands on the colour too */
+.spec-editor .spec-editor-content ol:not([data-type]) > li > .spec-finding-block:first-child { box-shadow: 0.375rem 0 0 var(--finding-line), -1.625rem 0 0 var(--finding-line); }
+.spec-editor .spec-finding-part { border-bottom: 2px dotted color-mix(in srgb, var(--finding) 75%, transparent); }
+.spec-editor .spec-finding-active { background: color-mix(in srgb, var(--finding) 18%, transparent); }
+.spec-editor .spec-finding-chips { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.25rem; max-width: 100%; margin-inline-start: 0.75rem; user-select: none; }
+.spec-editor .spec-finding-block .spec-finding-chips { float: inline-end; }
+.spec-editor .spec-finding-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 1.5rem;
+  padding: 0 0.375rem;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  background: var(--finding-tint);
+  color: var(--finding);
+  font: 500 0.75rem/1.25 var(--font-sans, sans-serif);
+  letter-spacing: normal;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.spec-editor .spec-finding-chip svg { width: 0.875rem; height: 0.875rem; flex: none; }
+.spec-editor .spec-finding-chip:hover { border-color: color-mix(in srgb, var(--finding) 45%, transparent); }
+.spec-editor .spec-finding-chip[aria-pressed="true"] { border-color: var(--finding); }
+.spec-editor .spec-finding-chip:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+/* A line of code keeps its height, and the numbers beside it their lines */
+.spec-editor .spec-finding-lines + .spec-finding-chips, .spec-editor pre .spec-finding-chips { vertical-align: top; }
+.spec-editor pre .spec-finding-chip { min-height: 0; height: 1.45em; }
+
 /*
  * DSI-1: the text of an API contract with its line gutter (nodes/SourceBlockView.ts). Lines do not wrap: the block
  * scrolls both ways in its own box, so its scrollbar is in sight, and the gutter stays beside the text.

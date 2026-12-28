@@ -70,6 +70,7 @@ export function SidePanel({ ctx, onReveal }: { ctx: SpecDocumentContext; onRevea
     seen.current = request.seq
     setChosen(request.id)
     onReveal?.()
+    if (request.isQuiet) return
     const frame = requestAnimationFrame(() => revealIfOutOfSight(aside.current))
     return () => cancelAnimationFrame(frame)
   }, [request, onReveal])

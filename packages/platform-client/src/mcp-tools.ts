@@ -4690,6 +4690,8 @@ const ListDocumentCommentsOutput = z.strictObject({
         offer: CommentOffer.nullable(),
         /** The place it contradicts or repeats, as the caller may see it. */
         other: CommentPlace.nullable(),
+        /** RVW-2: a person resolved it as not a problem: why, or empty when the comment with the reason was deleted. */
+        notAProblem: z.string().max(COMMENT_LIMITS.bodyChars).nullable(),
         comments: z
           .array(
             z.strictObject({

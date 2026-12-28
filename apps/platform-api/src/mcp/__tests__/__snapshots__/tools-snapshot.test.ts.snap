@@ -17212,6 +17212,17 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       },
                     ],
                   },
+                  "notAProblem": {
+                    "anyOf": [
+                      {
+                        "maxLength": 4000,
+                        "type": "string",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
                   "offer": {
                     "anyOf": [
                       {
@@ -17509,6 +17520,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "kind",
                   "offer",
                   "other",
+                  "notAProblem",
                   "comments",
                   "url",
                 ],

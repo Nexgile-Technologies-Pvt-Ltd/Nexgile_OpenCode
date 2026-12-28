@@ -9,15 +9,22 @@
  *
  * Where guests read the document (`guestsRead`), a new comment and an open thread say so, and a comment can be for members
  * only (docs/specs/comments.md#only-for-members). A guest is told none of it: no thread of members reaches them.
+ *
+ * RVW-2, behind `useNewScreens()`: the open findings (threads with a kind) stand above as cards (`FindingCards.tsx`), and Open below lists
+ * the comments without a kind. Resolved, Mine and Mentions me hold both.
  */
 import { serverNow } from '../../server-clock'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isMac } from '@/lib/platform'
-import type { PlatformClient, SpecComment, SpecCommentThread } from '@nexgile/platform-client'
+import type { FindingKind, PlatformClient, SpecComment, SpecCommentThread } from '@nexgile/platform-client'
+import { FINDING_KINDS } from '@nexgile/platform-client'
 import { useNameFirst } from '../../guest/GuestName'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { KindChip, KIND_LOOK } from '../components/KindChip'
+import { useNewScreens } from '../hooks/useNewScreens'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import { ReturnedFileDialog } from '../doc-files/ReturnedFileDialog'
@@ -32,13 +39,17 @@ import { sourcesStoreFor } from '../sources/store'
 import { showSourcesOf } from '../sources/useRequirementSources'
 import { showThreadText } from './attach'
 import { attachFilesToComment, ownLastComment, withAttachments } from './attach-files'
+import { FindingCards, type FindingCardsProps } from './FindingCards'
+import { showKind } from './FindingsBar'
+import { isOpenFinding, numberKinds } from './kinds'
 import { parseCommentInline } from './markdown'
-import { audienceKey, COMMENT_FILTERS, commentAuthor, commentErrorKey, FILTER_KEYS, inDocumentOrder, inFilter, membersOf, sessionDrafts, threadLink, withAuthors, type CommentFilter, type DraftStore } from './model'
+import { audienceKey, COMMENT_FILTERS, commentAuthor, commentErrorKey, existingThreadOf, FILTER_KEYS, inDocumentOrder, inFilter, kindKey, membersOf, sessionDrafts, threadLink, withAuthors, type CommentFilter, type DraftStore } from './model'
 import { NewCommentPopover } from './NewCommentPopover'
 import { useCommentPeople } from './people'
 import { commentStoreFor, type CommentStore, type NewThreadDraft } from './store'
 import { MembersOnlyBadge, ThreadView, type ThreadViewProps } from './ThreadView'
 import { commentRead } from './read-event'
+import { useFindings, usePlaceAt } from './useFindings'
 
 /** A body as one line of plain text (mentions as names, no Markdown), for the list. */
 export function plainSnippet(body: string, max = 140): string {
@@ -68,12 +79,14 @@ export interface CommentsPanelViewProps {
   onFilter(filter: CommentFilter): void
   onOpen(id: string): void
   onRetry(): void
+  /** RVW-2: the open findings, which then are not among the open comments of the list. Absent where the kinds are not shown. */
+  findings?: FindingCardsProps | undefined
   /** SGN-3.3: opens the dialog that brings comments back from a Word file; absent where that is not offered. */
   onFromWord?: (() => void) | undefined
 }
 
 /** One thread of the list. Its button is named by all that it shows: who wrote, that it is unread, the words it is about and the comment. */
-function ThreadItem({ thread, placed, onOpen }: { thread: SpecCommentThread; placed: boolean; onOpen(id: string): void }) {
+function ThreadItem({ thread, placed, hasKind, onOpen }: { thread: SpecCommentThread; placed: boolean; hasKind: boolean; onOpen(id: string): void }) {
   const { t } = useTranslation()
   const first = thread.comments[0]
   const author = first ? commentAuthor(first, t) : t('specs.comments.someone')
@@ -96,6 +109,8 @@ function ThreadItem({ thread, placed, onOpen }: { thread: SpecCommentThread; pla
           <span className="min-w-0 break-words font-medium" data-comment-thread-author="">
             {author}
           </span>
+          {hasKind && thread.kind && <KindChip kind={thread.kind} />}
+          {hasKind && thread.notAProblem && <span className="shrink-0 text-foreground/70">{t('specs.comments.kinds.notAProblem')}</span>}
           {thread.membersOnly && <MembersOnlyBadge />}
           {replies > 0 && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.replies', { count: replies })}</span>}
           {removed && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.textRemoved')}</span>}
@@ -111,8 +126,23 @@ function ThreadItem({ thread, placed, onOpen }: { thread: SpecCommentThread; pla
 
 export function CommentsPanelView(props: CommentsPanelViewProps) {
   const { t } = useTranslation()
+  const { findings } = props
+  // what the person is on now: a new comment, or the open thread
+  const now = (
+    <>
+      {props.notice && (
+        <div data-comments-notice={props.notice}>
+          <Notice tone="info">{t(props.notice)}</Notice>
+        </div>
+      )}
+      {props.newComment && <NewCommentPopover {...props.newComment} />}
+      {props.thread && <ThreadView {...props.thread} />}
+    </>
+  )
   return (
     <section className="flex flex-col gap-2" aria-labelledby="spec-comments-heading" aria-busy={props.status === 'loading'} data-comments-panel="">
+      {findings && now}
+      {findings && props.status === 'ready' && <FindingCards {...findings} />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="spec-comments-heading" className="text-label-lg font-semibold">
           {t('specs.comments.panel.heading', { count: props.counts.open })}
@@ -123,13 +153,7 @@ export function CommentsPanelView(props: CommentsPanelViewProps) {
           </SecondaryButton>
         )}
       </div>
-      {props.notice && (
-        <div data-comments-notice={props.notice}>
-          <Notice tone="info">{t(props.notice)}</Notice>
-        </div>
-      )}
-      {props.newComment && <NewCommentPopover {...props.newComment} />}
-      {props.thread && <ThreadView {...props.thread} />}
+      {!findings && now}
       <div role="group" aria-label={t('specs.comments.panel.filters')} className="flex flex-wrap gap-1" data-comments-filters="">
         {COMMENT_FILTERS.map((f) => (
           <button
@@ -165,7 +189,7 @@ export function CommentsPanelView(props: CommentsPanelViewProps) {
       {props.shown.length > 0 && (
         <ol className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t('specs.comments.panel.list')} data-comments-list="">
           {props.shown.map((thread) => (
-            <ThreadItem key={thread.id} thread={thread} placed={props.placed.has(thread.id)} onOpen={props.onOpen} />
+            <ThreadItem key={thread.id} thread={thread} placed={props.placed.has(thread.id)} hasKind={findings !== undefined} onOpen={props.onOpen} />
           ))}
         </ol>
       )}
@@ -179,10 +203,11 @@ export interface CommentsPanelDeps {
   drafts?: DraftStore
 }
 
-type Run = <T>(action: () => Promise<T>, problemOf?: (error: unknown) => { key: string; values?: Record<string, string | number> }, retry?: () => void) => Promise<T | null>
+type Run = <T>(action: () => Promise<T>, problemOf?: (error: unknown) => { key: string; values?: Record<string, string | number>; existing?: string | null }, retry?: () => void) => Promise<T | null>
 
 export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: CommentsPanelDeps }) {
   const { client } = deps
+  const { t } = useTranslation()
   const { session } = useSession()
   const userId = session?.user.id ?? ''
   const store = useMemo(() => deps.store ?? commentStoreFor(client, ctx.orgId, ctx.documentId), [client, ctx.documentId, ctx.orgId, deps.store])
@@ -201,7 +226,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   }
   const [filter, setFilter] = useState<CommentFilter>('open')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<{ key: string; values?: Record<string, string | number>; files?: { name: string; key: string }[]; retryable?: boolean; retry: () => void } | null>(null)
+  const [error, setError] = useState<{ key: string; values?: Record<string, string | number>; files?: { name: string; key: string }[]; retryable?: boolean; existing?: string | null; retry: () => void } | null>(null)
   const [copied, setCopied] = useState(false)
   const [now, setNow] = useState(serverNow)
   const [fromWord, setFromWord] = useState(false)
@@ -229,8 +254,13 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const placedMap = store.placed()
   const positions = useMemo(() => new Map([...placedMap].map(([id, r]) => [id, r.from])), [placedMap])
   const placed = useMemo(() => new Set(placedMap.keys()), [placedMap])
-  const counts = useMemo(() => Object.fromEntries(COMMENT_FILTERS.map((f) => [f, threads.filter((x) => inFilter(x, f, userId)).length])) as Record<CommentFilter, number>, [threads, userId])
-  const shown = useMemo(() => inDocumentOrder(threads.filter((x) => inFilter(x, filter, userId)), positions), [filter, positions, threads, userId])
+  const hasKinds = useNewScreens()
+  const found = useFindings(store)
+  const placeAt = usePlaceAt(ctx, hasKinds && found.all > 0)
+  // the open findings have their cards above
+  const isListed = useCallback((x: SpecCommentThread, f: CommentFilter) => inFilter(x, f, userId) && !(hasKinds && f === 'open' && isOpenFinding(x)), [hasKinds, userId])
+  const counts = useMemo(() => Object.fromEntries(COMMENT_FILTERS.map((f) => [f, threads.filter((x) => isListed(x, f)).length])) as Record<CommentFilter, number>, [threads, isListed])
+  const shown = useMemo(() => inDocumentOrder(threads.filter((x) => isListed(x, filter)), positions), [filter, positions, threads, isListed])
   const selected = store.selected() ? (store.get(store.selected()!) ?? null) : null
   const draft = store.newThread()
   const params = { orgId: ctx.orgId }
@@ -264,7 +294,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   // Retry of words that did not go through is the box's own sending: it sends what stands in it now, and empties it after,
   // so that the same words are not posted twice
   const sendAgain = useRef<(() => void) | null>(null)
-  const write = <T,>(action: () => Promise<T>, forMembers = false) => run(action, (err) => ({ key: commentErrorKey(err, forMembers) }), () => (sendAgain.current ? sendAgain.current() : setError(null)))
+  const write = <T,>(action: () => Promise<T>, forMembers = false) => run(action, (err) => ({ key: commentErrorKey(err, forMembers), existing: existingThreadOf(err) }), () => (sendAgain.current ? sendAgain.current() : setError(null)))
   // the same words to the same place have the same key until they went through: a post whose answer was lost is not made again
   const lastPost = useRef<{ of: string; key: string } | null>(null)
   const postKey = (...of: unknown[]) => {
@@ -306,6 +336,21 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     if (thread?.question) store.upsert({ ...thread, question: { ...thread.question, taken: [...thread.question.taken, commentId] } })
   }
 
+  const mayDecide = (thread: SpecCommentThread) => ctx.allowed.includes('document.comment') && (thread.createdBy === userId || ctx.allowed.includes('comment.moderate'))
+  /** RVW-2: resolves a finding with the reason why it is none; its own form waits and says what failed. */
+  const dismiss = async (threadId: string, reason: string): Promise<string | null> => {
+    try {
+      store.upsert(await client.call('specs.comments.resolve', { params: { ...params, threadId }, body: { notAProblem: reason } }))
+      return null
+    } catch (err) {
+      return commentErrorKey(err)
+    }
+  }
+  const numberOf = (thread: SpecCommentThread): string | null => {
+    const number = numberKinds(threads, positions).get(thread.id)
+    return number && thread.kind ? t('specs.comments.kinds.mark', { kind: t(KIND_LOOK[thread.kind].word), ...number }) : null
+  }
+
   const threadProps: ThreadViewProps | null = selected
     ? {
         thread: selected,
@@ -327,7 +372,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         error: error?.key ?? null,
         errorValues: error?.values,
         errorFiles: error?.files,
-        errorRetry: error?.retryable,
+        errorRetry: error?.existing ? false : error?.retryable,
         copied,
         mac: isMac,
         onReply: async (body, reopen, files) => {
@@ -371,21 +416,46 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         },
         onRetry: () => error?.retry(),
         sendAgain,
+        ...(hasKinds
+          ? {
+              finding: {
+                name: numberOf(selected),
+                onKind: (kind: FindingKind | null) => void write(async () => store.upsert(await client.call('specs.comments.setKind', { params: { ...params, threadId: selected.id }, body: { kind } }))),
+                onNotAProblem: (reason: string) => dismiss(selected.id, reason),
+              },
+            }
+          : {}),
       }
     : null
 
+  // kept with the words of the new comment, as who reads it is
+  const newKind = hasKinds ? (FINDING_KINDS.find((one) => one === drafts.get(kindKey(ctx.documentId))) ?? null) : null
+  const keepKind = (kind: FindingKind | null) => {
+    drafts.set(kindKey(ctx.documentId), kind ?? '')
+    tickChanged()
+  }
+
   const post = async (d: NewThreadDraft, body: string) => {
     if (!(await named())) return false
-    const made = await write(() => client.call('specs.comments.createThread', { params: { ...params, documentId: ctx.documentId }, body: { anchor: d.anchor, body, ...(membersOnly ? { membersOnly } : {}) } }, postKey(ctx.documentId, d.anchor, body, membersOnly)), membersOnly)
+    const made = await write(() => client.call('specs.comments.createThread', { params: { ...params, documentId: ctx.documentId }, body: { anchor: d.anchor, body, ...(membersOnly ? { membersOnly } : {}), ...(newKind ? { kind: newKind } : {}) } }, postKey(ctx.documentId, d.anchor, body, membersOnly, newKind)), membersOnly)
     if (!made) return false
     lastPost.current = null
     keepNew(false)
+    keepKind(null)
     store.upsert(made)
     store.startNewThread(null)
     store.select(made.id)
     return true
   }
 
+  const open = (id: string) => {
+    setError(null)
+    store.setNotice(null)
+    store.startNewThread(null)
+    store.select(id)
+    void showThreadText(ctx.editor, store, id)
+  }
+  const existing = error?.existing
   const view = (
     <CommentsPanelView
       status={store.loaded() ? 'ready' : store.failed() ? 'error' : 'loading'}
@@ -416,17 +486,45 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
               },
               onRetry: () => error?.retry(),
               sendAgain,
+              ...(hasKinds ? { kind: { value: newKind, onKind: keepKind } } : {}),
+              ...(existing
+                ? {
+                    onExisting: () => {
+                      open(existing)
+                      void store.refresh()
+                    },
+                  }
+                : {}),
             }
           : null
       }
       onFilter={setFilter}
-      onOpen={(id) => {
-        setError(null)
-        store.setNotice(null)
-        store.startNewThread(null)
-        store.select(id)
-        void showThreadText(ctx.editor, store, id)
-      }}
+      onOpen={open}
+      findings={
+        hasKinds
+          ? {
+              threads,
+              counts: found.counts,
+              view: found.view,
+              positions,
+              reviewedAt: store.reviewedAt(),
+              active: store.selected(),
+              placeAt,
+              mayReply: ctx.allowed.includes('document.comment'),
+              mayDecide,
+              ...(ctx.guest ? { mayFollow: (href: string) => guestMayFollow(href, ctx.orgId, window.location.origin) } : {}),
+              // a document that is shared with the person has no page of a project around it, which the sheet stands in
+              hasSheet: !ctx.shared && !ctx.guest,
+              onView: (change) => ('kind' in change ? showKind(ctx, store, change.kind ?? null, positions) : store.setView(change)),
+              onOpen: open,
+              onReply: (id) => {
+                open(id)
+                focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] textarea`))
+              },
+              onNotAProblem: dismiss,
+            }
+          : undefined
+      }
       onRetry={() => void store.refresh()}
       onFromWord={offersWord ? () => setFromWord(true) : undefined}
     />

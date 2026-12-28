@@ -8,7 +8,7 @@
 import { writtenSince } from '@nexgile/ui/after-sending'
 import { isFromPage } from '@nexgile/shared/specs/comment-author'
 import { COMMENT_LIMITS, COMMENT_MENTION, commentMention, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
-import { codeOf, reasonOf, statusOf } from '../../shell/errors'
+import { codeOf, detailString, reasonOf, statusOf } from '../../shell/errors'
 import { documentAddress, threadHref } from '../paths'
 import { personalDataErrorKey } from '../personal-data/model'
 
@@ -237,10 +237,16 @@ export const COMMENT_ERROR_KEYS: Readonly<Record<string, string>> = {
   not_found: 'specs.comments.errors.gone',
 }
 
+/** RVW-1: the open thread that says the same, when a comment with a kind was refused for it. */
+export function existingThreadOf(error: unknown): string | null {
+  return codeOf(error) === 'conflict' && reasonOf(error) === 'finding_exists' ? (detailString(error, 'threadId') ?? null) : null
+}
+
 /** The sentence of a failed comment call; anything not listed (a 5xx, no answer) is `notSent`, with Retry. `membersOnly`: the comment is for members only, where a guest cannot be mentioned. */
 export function commentErrorKey(error: unknown, membersOnly = false): string {
   const code = codeOf(error)
   if (code === 'conflict' && reasonOf(error) === 'guest_in_thread') return 'specs.comments.errors.guestInThread'
+  if (existingThreadOf(error)) return 'specs.comments.errors.findingExists'
   if (code === 'mention_not_member' && membersOnly) return 'specs.comments.errors.guestMentioned'
   if (code && Object.hasOwn(COMMENT_ERROR_KEYS, code)) return COMMENT_ERROR_KEYS[code]!
   if (statusOf(error) === 429) return COMMENT_ERROR_KEYS.rate_limited!
@@ -250,6 +256,9 @@ export function commentErrorKey(error: unknown, membersOnly = false): string {
 }
 
 export const DRAFT_PREFIX = 'nexgile.specs.comment.draft.'
+
+/** RVW-2: the kind that a new comment is written with, kept beside its words. */
+export const kindKey = (documentId: string) => `${DRAFT_PREFIX}${documentId}.new.kind`
 
 /** Where a draft is kept: per document, and per thread (`new` for a new thread). */
 export const draftKey = (documentId: string, threadId: string | null) => `${DRAFT_PREFIX}${documentId}.${threadId ?? 'new'}`

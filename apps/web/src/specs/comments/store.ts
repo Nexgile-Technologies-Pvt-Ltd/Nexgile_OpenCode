@@ -3,12 +3,14 @@
  * Comments panel: every thread (open and resolved) with its comments, read with `specs.comments.listThreads` (500 a
  * page), read again when the project event stream says a comment of this document changed (`comment.changed`) and
  * after this person's own changes. It also holds what the two share: where each thread's text is in the document (the
- * highlights place them), the thread that is open, and the anchor of a new thread waiting for its first comment.
+ * highlights place them), the thread that is open, how the person looks at the findings (RVW-2, `findings-view.ts`), and the
+ * anchor of a new thread waiting for its first comment.
  *
  * One store per organisation and document for the page's life (`commentStoreFor`).
  */
 import type { CommentAnchorInput, PlatformClient, SpecCommentThread } from '@nexgile/platform-client'
 import { subscribeProjectEvents, type ProjectEvent } from '@nexgile/spec-editor/collab/events'
+import { ALL_FINDINGS, sameView, viewOfSearch, writeViewToAddress, type FindingsView } from './findings-view'
 
 /** A new thread's anchor, with the quoted text the form shows. */
 export interface NewThreadDraft {
@@ -32,6 +34,14 @@ export interface CommentStore {
   setPlaced(placed: ReadonlyMap<string, { from: number; to: number }>): void
   selected(): string | null
   select(id: string | null): void
+  /** RVW-2: how the person looks at the findings: the marks in the text, the bar and the list show it alike. */
+  view(): FindingsView
+  /** Changes it, and the address with it. */
+  setView(change: Partial<FindingsView>): void
+  /** Takes it from the address, when the document opens and when a link leads to another one. */
+  readView(search: string): void
+  /** RVW-2: when an agent last reviewed the document; null when none did, or while nothing was read. */
+  reviewedAt(): string | null
   newThread(): NewThreadDraft | null
   startNewThread(draft: NewThreadDraft | null): void
   /** A sentence (an i18n key) the panel shows once, such as why a selection cannot be commented on. */
@@ -46,7 +56,7 @@ export interface CommentStore {
   subscribe(listener: () => void): () => void
   /** Changes on every change of the store. */
   version(): number
-  /** Changes when the threads or the open thread change (not when only the places do). */
+  /** Changes when the threads, the open one or the view of the findings change (not when only the places do). */
   revision(): number
 }
 
@@ -73,6 +83,8 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
   let failure: unknown = null
   let placedMap: ReadonlyMap<string, { from: number; to: number }> = new Map()
   let selectedId: string | null = null
+  let shownView = ALL_FINDINGS
+  let reviewed: string | null = null
   let draft: NewThreadDraft | null = null
   let noticeKey: string | null = null
   let v = 0
@@ -89,15 +101,18 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
   const read = async () => {
     const mine = ++round
     const next = new Map<string, SpecCommentThread>()
+    let lastReview: string | null = null
     let cursor: string | undefined
     try {
       do {
         const page = await client.call('specs.comments.listThreads', { params: { orgId, documentId }, query: { status: 'all', limit: PAGE, ...(cursor ? { cursor } : {}) } })
         for (const t of page.items) next.set(t.id, t)
+        lastReview = page.reviewedAt ?? null
         cursor = page.nextCursor ?? undefined
       } while (cursor)
       if (mine !== round) return
       threads = next
+      reviewed = lastReview
       isLoaded = true
       failure = null
       rev++
@@ -123,6 +138,13 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
       running = null
     })
     return running
+  }
+
+  const look = (next: FindingsView) => {
+    if (sameView(next, shownView)) return
+    shownView = next
+    rev++
+    emit()
   }
 
   let watchers = 0
@@ -155,6 +177,13 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
       rev++
       emit()
     },
+    view: () => shownView,
+    setView(change) {
+      look({ ...shownView, ...change })
+      writeViewToAddress(shownView)
+    },
+    readView: (search) => look(viewOfSearch(search)),
+    reviewedAt: () => reviewed,
     newThread: () => draft,
     startNewThread(next) {
       draft = next

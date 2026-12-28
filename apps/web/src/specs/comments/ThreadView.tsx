@@ -19,17 +19,20 @@
 import { LockKeyhole } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { COMMENT_LIMITS, type CommentAgentRating, type CommentThreadStatus, type SpecComment, type SpecCommentThread, type ThreadQuestion } from '@nexgile/platform-client'
+import { COMMENT_LIMITS, type CommentAgentRating, type CommentThreadStatus, type FindingKind, type SpecComment, type SpecCommentThread, type ThreadQuestion } from '@nexgile/platform-client'
 import { hasGoneOn } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDate } from '../../format'
 import { DangerButton, LOCKED, Notice, SecondaryButton } from '../../pages/page-parts'
 import { shownText } from '../editor/shown-text'
 import { askedWords, reasonWords } from '../source-questions/model'
+import { KindChip } from '../components/KindChip'
 import { AttachPicker, CommentAttachmentList } from './CommentAttachments'
+import { KindField } from './KindField'
 import { CommentMarkdown } from './markdown'
 import { CommentComposer, type SendAgain } from './MentionPicker'
 import { commentAuthor, commentBadge, draftKey, type DraftStore, type MentionCandidate } from './model'
+import { NotAProblemButton, NotAProblemForm } from './NotAProblem'
 
 export interface ThreadViewProps {
   thread: SpecCommentThread
@@ -77,6 +80,17 @@ export interface ThreadViewProps {
   onClose(): void
   onRetry(): void
   sendAgain?: SendAgain
+  /** RVW-2: the thread says what kind of finding it is; absent where the kinds are not shown. */
+  finding?: ThreadFinding
+}
+
+export interface ThreadFinding {
+  /** "Missing, 2 of 3", of an open one. */
+  name: string | null
+  /** Sets the kind or takes it away. */
+  onKind(kind: FindingKind | null): void
+  /** Resolves it as not a problem, with the reason; answers the key of a sentence when that failed. */
+  onNotAProblem(reason: string): Promise<string | null>
 }
 
 function When({ at, now }: { at: string; now: number }) {
@@ -359,6 +373,9 @@ export function ThreadView(props: ThreadViewProps) {
   const [editing, setEditing] = useState<string | null>(null)
   const [reopen, setReopen] = useState(false)
   const [files, setFiles] = useState<File[]>([])
+  const [dismissing, setDismissing] = useState<string | null>(null)
+  const isDismissing = dismissing === thread.id
+  const setIsDismissing = (isOpen: boolean) => setDismissing(isOpen ? thread.id : null)
   const resolved = thread.status === 'resolved'
   const canStatus = props.canComment && (thread.createdBy === props.userId || props.canModerate)
   const quote = thread.anchor.type === 'range' ? shownText(thread.anchor.quote.exact, t) : null
@@ -392,6 +409,7 @@ export function ThreadView(props: ThreadViewProps) {
           <h3 id={headingId} className="text-label-sm font-semibold">
             {resolved ? t('specs.comments.thread.resolvedHeading') : t('specs.comments.thread.heading')}
           </h3>
+          {props.finding && thread.kind && <KindChip kind={thread.kind} />}
           {thread.membersOnly && <MembersOnlyBadge />}
         </div>
         <SecondaryButton className="h-6 px-1.5 text-label-sm" onClick={props.onClose} data-comment-close="">
@@ -414,7 +432,7 @@ export function ThreadView(props: ThreadViewProps) {
       {thread.question && <QuestionLine question={thread.question} me={props.userId} onShowSource={props.onShowSource} />}
       {resolved && (
         <p className="text-label-sm text-foreground/80" data-comment-resolved-by="">
-          {t('specs.comments.thread.resolvedBy', { name: thread.resolvedByName ?? t('specs.comments.deletedUser') })} {thread.resolvedAt && <When at={thread.resolvedAt} now={props.now} />}
+          {t(props.finding && thread.notAProblem ? 'specs.comments.kinds.dismissedBy' : 'specs.comments.thread.resolvedBy', { name: thread.resolvedByName ?? t('specs.comments.deletedUser') })} {thread.resolvedAt && <When at={thread.resolvedAt} now={props.now} />}
         </p>
       )}
       {thread.agentRating && (
@@ -478,6 +496,15 @@ export function ThreadView(props: ThreadViewProps) {
               {t('specs.comments.thread.reopenWithReply')}
             </label>
           )}
+        </div>
+      )}
+      {props.finding && canStatus && !resolved && <KindField kind={thread.kind} disabled={props.busy} onKind={props.finding.onKind} />}
+      {props.finding?.name && canStatus && !resolved && (
+        <div className="flex flex-col gap-1.5" data-finding-actions="">
+          <div>
+            <NotAProblemButton name={props.finding.name} isOpen={isDismissing} onOpen={setIsDismissing} />
+          </div>
+          {isDismissing && <NotAProblemForm name={props.finding.name} onOpen={setIsDismissing} onReason={props.finding.onNotAProblem} />}
         </div>
       )}
       <div ref={statusRow} className="flex flex-wrap gap-1.5">

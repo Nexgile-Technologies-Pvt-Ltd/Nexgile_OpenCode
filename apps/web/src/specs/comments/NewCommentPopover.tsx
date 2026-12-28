@@ -2,12 +2,15 @@
  * A new comment (SPC-05 step 5), opened from the selection menu's **Comment** or with Ctrl+Alt+M (Cmd+Option+M on
  * macOS): the selected text it will be on (or "On the whole document" without a selection) and the text box, at the
  * top of the Comments panel. Posting makes the thread and opens it; a failure keeps the draft with the reason and
- * Retry. Where guests read the document it says so, and the comment can be for members only.
+ * Retry. Where guests read the document it says so, and the comment can be for members only. RVW-2: it can say what is wrong with
+ * the words (its kind), and starts without.
  */
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { FindingKind } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { shownText } from '../editor/shown-text'
+import { KindField } from './KindField'
 import { CommentComposer, type SendAgain } from './MentionPicker'
 import { draftKey, type DraftStore, type MentionCandidate } from './model'
 import type { NewThreadDraft } from './store'
@@ -28,6 +31,10 @@ export interface NewCommentPopoverProps {
   onCancel(): void
   onRetry(): void
   sendAgain?: SendAgain
+  /** RVW-2: what is wrong with the words, chosen by the person; absent where the kinds are not shown. */
+  kind?: { value: FindingKind | null; onKind(kind: FindingKind | null): void } | undefined
+  /** Opens the open thread that says the same already, when the comment was refused for it. */
+  onExisting?: (() => void) | undefined
 }
 
 export function NewCommentPopover(props: NewCommentPopoverProps) {
@@ -50,9 +57,15 @@ export function NewCommentPopover(props: NewCommentPopoverProps) {
           <Notice>
             <span className="flex flex-col items-start gap-1.5">
               <span>{t(props.error)}</span>
-              <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onRetry} disabled={props.busy} data-comment-retry="">
-                {t('specs.comments.panel.retry')}
-              </SecondaryButton>
+              {props.onExisting ? (
+                <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onExisting} data-comment-existing="">
+                  {t('specs.comments.kinds.openExisting')}
+                </SecondaryButton>
+              ) : (
+                <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onRetry} disabled={props.busy} data-comment-retry="">
+                  {t('specs.comments.panel.retry')}
+                </SecondaryButton>
+              )}
             </span>
           </Notice>
         </div>
@@ -68,6 +81,7 @@ export function NewCommentPopover(props: NewCommentPopoverProps) {
           </p>
         </div>
       )}
+      {props.kind && <KindField kind={props.kind.value} disabled={props.busy} onKind={props.kind.onKind} />}
       <CommentComposer
         label={t('specs.comments.new.label')}
         sendLabel={t('specs.comments.new.post')}

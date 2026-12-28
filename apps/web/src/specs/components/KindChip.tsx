@@ -1,10 +1,9 @@
 /** UIK-3: what kind of problem a finding is. Each kind has its own word, symbol and colour, so that it is told apart without the colour. */
 import { CircleQuestionMark, Copy, EqualNot, OctagonX, SquareDashed, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { FINDING_KINDS, type FindingKind } from '@nexgile/platform-client'
 
-/** The heaviest first, as a list of findings is sorted. */
-export const FINDING_KINDS = ['contradicts', 'missing', 'unclear', 'twice', 'differs'] as const
-export type FindingKind = (typeof FINDING_KINDS)[number]
+export { FINDING_KINDS, type FindingKind }
 
 /** The colours of a kind: `box` for a chip or a card, `line` for a whole line of a text. */
 export const KIND_LOOK: Record<FindingKind, { icon: LucideIcon; box: string; line: string; word: string; count: string }> = {

@@ -43,6 +43,7 @@ import { SteeringPromptNotice } from '../product-docs/SteeringPromptNotice'
 import { useFlag } from '../../shell/flags'
 import { ConnectionStatus } from './ConnectionStatus'
 import { DocumentToolbar, SelectionMenu, type MenuPlace } from './DocumentActions'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { DocumentBars } from './DocumentBars'
 import { TableMenu } from './tables/TableMenu'
 import { DocumentOpenFailed, EditorBoundary } from './EditorBoundary'
@@ -705,10 +706,11 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
   // Comment highlights and markers, Ctrl+Alt+M and a `?thread=` link, in every mode (SPC-05)
   const allowedKey = ctx.allowed.join(',')
   const eventsProject = eventsProjectOf(ctx)
+  const kinds = useNewScreens()
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
-    return attachComments(editor, { client: platform, orgId: ctx.orgId, projectId: eventsProject, documentId: ctx.documentId, kind, allowed: allowedKey.split(','), t, mac: isMac })
-  }, [allowedKey, ctx.documentId, ctx.orgId, eventsProject, editor, kind, t])
+    return attachComments(editor, { client: platform, orgId: ctx.orgId, projectId: eventsProject, documentId: ctx.documentId, kind, allowed: allowedKey.split(','), t, mac: isMac, kinds })
+  }, [allowedKey, ctx.documentId, ctx.orgId, eventsProject, editor, kind, kinds, t])
 
   // `#<heading>` of an Ask the agent citation: the document opens at that heading once its text arrives (SAG-09)
   useEffect(() => {

@@ -1686,6 +1686,9 @@ The base tables:
   `spec_documents`: `is_written`, `criterion_ids` and `facts_revision`, the revision they were worked out from. So the
   numbers of a project's home are counted without reading a text. `0423_document_facts_indexes.sql` indexes the
   documents whose facts are behind their text, and the feedback of a project by its date. Expand only.
+- `0424_comment_kinds.sql` (RVW-1, [comments.md](../specs/comments.md#kinds)) adds to `spec_comment_threads` what is wrong with the
+  passage (`kind`), the change that would settle it (`offer`), the place it contradicts or repeats (`other`) and `kind_set_at`,
+  when a person set the kind. `0425_comment_kinds_index.sql` indexes the open threads with a kind by document. Expand only.
 - `0426_theme_verdicts.sql` (FDB-1, [feedback.md](../specs/feedback.md#what-a-theme-is)) adds `feedback_theme_verdicts`: what a
   feedback theme is, the newest row of a theme counting and the older ones being its history, with the ids of what it rests on
   (`rests_on`) and digests of what was known then (`facts`, `links`, `rests`). Rows go with their theme and project; the
@@ -1713,6 +1716,9 @@ The base tables:
   its connection; people are set to null. Expand only.
 - `0433_ai_policy_bypass.sql` ([organisation-ai.md](organisation-ai.md#policies)) adds `org_ai_policies.allow_bypass_permissions`,
   true until an admin turns it off: whether anything in the organisation's workspaces may run with Bypass permissions. Expand only.
+- `0434_comment_not_a_problem.sql` (RVW-2, [comments.md](../specs/comments.md#not-a-problem)) adds to `spec_comment_threads` the
+  comment that says why a finding is not a problem (`not_a_problem`) and a digest of the passage's paragraph as it was then
+  (`not_a_problem_of`), and to `spec_documents` when an agent last reviewed it (`reviewed_at`). Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

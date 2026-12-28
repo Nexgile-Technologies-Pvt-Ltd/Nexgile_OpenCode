@@ -150,7 +150,11 @@ describe('opening a tab from an action (SAG-01)', () => {
     expect(first.id).toBe('agent')
     showSpecSidePanel('suggestions')
     render(createElement(Probe))
-    expect(seen!).toEqual({ id: 'suggestions', seq: first.seq + 1 })
+    expect(seen!).toEqual({ id: 'suggestions', seq: first.seq + 1, isQuiet: false })
+    // RVW-2: the tab opens, and the page stays at the place of the text that is shown
+    showSpecSidePanel('comments', { isQuiet: true })
+    render(createElement(Probe))
+    expect(seen!).toEqual({ id: 'comments', seq: first.seq + 2, isQuiet: true })
   })
 })
 

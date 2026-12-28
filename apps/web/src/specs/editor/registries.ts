@@ -116,6 +116,8 @@ export interface SpecDocumentBar {
   visible(ctx: SpecDocumentContext): boolean
   /** EDT-7: also shown on a document shared with the person (`ctx.shared`): it reads only the document's own routes. */
   shared?: boolean
+  /** SGN-2.2: also shown to a guest of the document (`ctx.guest`). */
+  guest?: boolean
   /** SGN-7: also shown to somebody with a role on a part of the project (`ctx.part`): it reads only routes that are filtered for them. */
   part?: boolean
 }
@@ -224,14 +226,16 @@ export function suggestModeController(): SuggestModeController | null {
 export interface SidePanelRequest {
   id: string
   seq: number
+  /** The page stays where it is, also when the panel is out of sight: the person is shown a place of the text. */
+  isQuiet: boolean
 }
 
 let panelRequest: SidePanelRequest | null = null
 const panelRequestListeners = new Set<() => void>()
 
 /** Opens the side panel's tab `id` on the page (an action shows its result there). An id not shown is ignored. */
-export function showSpecSidePanel(id: string): void {
-  panelRequest = { id, seq: (panelRequest?.seq ?? 0) + 1 }
+export function showSpecSidePanel(id: string, { isQuiet = false }: { isQuiet?: boolean } = {}): void {
+  panelRequest = { id, seq: (panelRequest?.seq ?? 0) + 1, isQuiet }
   for (const listener of [...panelRequestListeners]) listener()
 }
 
