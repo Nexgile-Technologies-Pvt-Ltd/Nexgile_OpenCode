@@ -135,8 +135,6 @@ const REFUSED_TO_HIM: Record<string, number> = {
   // no Runtime for tests stands ready
   'studio.tries.start': 404,
   'studio.judges.measure': 404,
-  // there is no such try
-  'studio.tryPins.add': 404,
   // the request names a project and a Runtime that are not there
   'studio.contentRules.tryInRuntime': 404,
   // no repository is connected
