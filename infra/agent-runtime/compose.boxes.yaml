@@ -1,0 +1,59 @@
+# The trial of compose.yaml with sealed boxes, in which programs of steps and agents run (docs/agents/sealed-box.md):
+#
+#   docker compose -f infra/agent-runtime/compose.yaml -f infra/agent-runtime/compose.boxes.yaml up
+#
+# Then sign in as ida@acme.test, open "Sealed box" and allow code in the area. "down -v" with the same two files takes everything away.
+#
+# The boxes are containers without rights, for code of your own people. With gVisor on this machine (infra/agent-runtime/box/install-gvisor.sh)
+# they take code that an agent has written, too: put NEXGILE_TRY_BOXES=gvisor in front of the command.
+name: nexgile-agents-try
+
+services:
+  prepare:
+    environment:
+      NEXGILE_TRY_BOXES: ${NEXGILE_TRY_BOXES:-container}
+      NEXGILE_BOX_IMAGE: ${NEXGILE_BOX_IMAGE:-nexgile/agent-box:dev}
+    volumes:
+      - keys-boxes:/keys/boxes
+
+  # Only builds the image of the boxes, the first time. The service makes them of it
+  box:
+    image: ${NEXGILE_BOX_IMAGE:-nexgile/agent-box:dev}
+    build: { context: ../.., dockerfile: infra/agent-runtime/box/Dockerfile }
+    attach: false
+    network_mode: none
+    entrypoint: [/usr/local/bin/python3, -c, "pass"]
+
+  # Whoever reaches Docker is an administrator of this machine, so it is a program of its own, and the Runtime is not that
+  boxes:
+    image: ${NEXGILE_AGENTS_IMAGE:-nexgile/agent-runtime:dev}
+    attach: false
+    command: [boxes, serve, --settings, /keys/boxes/boxes.yaml]
+    # the socket belongs to root
+    user: root
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    stop_grace_period: 40s
+    healthcheck:
+      test: [CMD, bun, -e, "fetch('http://127.0.0.1:4160/health/live').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      retries: 30
+    volumes:
+      - keys-boxes:/keys/boxes:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+      box: { condition: service_completed_successfully }
+
+  migrate:
+    environment: { NEXGILE_AGENTS_SETTINGS: /keys/runtime.yaml }
+
+  runtime:
+    environment: { NEXGILE_AGENTS_SETTINGS: /keys/runtime.yaml }
+    depends_on:
+      boxes: { condition: service_healthy }
+
+volumes:
+  keys-boxes:

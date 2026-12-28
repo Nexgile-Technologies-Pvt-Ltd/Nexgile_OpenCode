@@ -1,0 +1,194 @@
+{{- if .Values.boxes.enabled }}
+{{- $name := printf "%s-boxes" (include "agents.name" .) }}
+{{- $namespace := include "agents.boxNamespace" . }}
+{{- $boxes := .Values.boxes }}
+{{- if not (regexMatch "(?m)^boxes:" (include "agents.settings" .)) }}
+{{- fail (printf "boxes.enabled is true, and the settings of the Runtime do not name the service, so nobody would use it. Write into them: boxes: { address: \"http://%s:4160\", requireTls: false, key: … }" $name) }}
+{{- end }}
+{{- $kubernetes := dict "namespace" $namespace "runtimeClass" $boxes.runtimeClass "nodeSelector" $boxes.nodeSelector "tolerations" $boxes.tolerations "pullSecrets" .Values.image.pullSecrets }}
+{{- $settings := merge (dict "listen" "0.0.0.0:4160" "name" $name "image" (include "agents.boxImage" .) "key" (dict "file" "/run/secrets/boxes/key") "kubernetes" $kubernetes) $boxes.settings | toYaml }}
+{{- if $boxes.namespace.create }}
+# Nothing but boxes is in here. No pod with a right of the system can be made, whoever asks for it
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $namespace }}
+  labels:
+    {{- include "agents.labels" . | nindent 4 }}
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+{{- end }}
+# A box has no network at all, in no direction. The trial of the service at its start sees whether the network of the cluster keeps this rule
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# What the service may do in the cluster: make boxes, look at them, speak to them and take them away, in their name space alone
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+rules:
+  - { apiGroups: [""], resources: [pods], verbs: [create, get, list, delete] }
+  # a line that is opened over a WebSocket asks for "get" in older clusters, and for "create" in newer ones
+  - { apiGroups: [""], resources: [pods/attach], verbs: [create, get] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $name }} }
+subjects:
+  - { kind: ServiceAccount, name: {{ $name }}, namespace: {{ .Release.Namespace }} }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+data:
+  boxes.yaml: |
+    {{- $settings | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+spec:
+  # one, which knows how many boxes there are. While it is away, a run waits for it
+  replicas: 1
+  # a new one takes away what the old one left behind, so the old one has to be gone
+  strategy: { type: Recreate }
+  selector:
+    matchLabels:
+      {{- include "agents.selector" . | nindent 6 }}
+      app.kubernetes.io/component: boxes
+  template:
+    metadata:
+      labels:
+        {{- include "agents.selector" . | nindent 8 }}
+        app.kubernetes.io/component: boxes
+      annotations:
+        # other settings, other pods
+        checksum/settings: {{ $settings | sha256sum }}
+    spec:
+      {{- /* the only pod of the chart that has a right in the cluster */ -}}
+      {{- include "agents.pod" . | replace "automountServiceAccountToken: false" "automountServiceAccountToken: true" | nindent 6 }}
+      serviceAccountName: {{ $name }}
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: boxes
+          image: {{ include "agents.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          terminationMessagePolicy: FallbackToLogsOnError
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          args: [boxes, serve]
+          {{- with include "agents.authorities" . }}
+          env: {{- . | nindent 12 }}
+          {{- end }}
+          ports: [{ name: boxes, containerPort: 4160 }]
+          startupProbe:
+            httpGet: { path: /health/live, port: boxes }
+            periodSeconds: 1
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /health/live, port: boxes }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources: {{- toYaml $boxes.resources | nindent 12 }}
+          volumeMounts:
+            - { name: temporary, mountPath: /tmp }
+            - { name: settings, mountPath: /etc/nexgile-agents, readOnly: true }
+            - { name: key, mountPath: /run/secrets/boxes, readOnly: true }
+            {{- if .Values.extraAuthorities.configMap }}
+            - { name: authorities, mountPath: /etc/nexgile-agents-authorities, readOnly: true }
+            {{- end }}
+      volumes:
+        - { name: temporary, emptyDir: { sizeLimit: 64Mi } }
+        - name: settings
+          configMap: { name: {{ $name }} }
+        - name: key
+          secret:
+            secretName: {{ required "boxes.keySecret.name is missing: the Secret with the key that the Runtime sends to the service of the boxes." $boxes.keySecret.name }}
+            defaultMode: 0440
+            items: [{ key: {{ $boxes.keySecret.key }}, path: key }]
+        {{- with .Values.extraAuthorities.configMap }}
+        - name: authorities
+          configMap: { name: {{ . }} }
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "agents.selector" . | nindent 4 }}
+    app.kubernetes.io/component: boxes
+  ports: [{ name: boxes, port: 4160, targetPort: boxes }]
+{{- if .Values.network.enabled }}
+---
+# Only the Runtime asks the service, and the service reaches the control plane of the cluster and the sites that you name
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "agents.selector" . | nindent 6 }}
+      app.kubernetes.io/component: boxes
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ protocol: TCP, port: boxes }]
+      from:
+        - podSelector:
+            matchLabels:
+              {{- include "agents.selector" . | nindent 14 }}
+              app.kubernetes.io/component: runtime
+  egress:
+    - to: {{- toYaml .Values.network.dns | nindent 8 }}
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    # the control plane of the cluster
+    - ports:
+        {{- range $boxes.controlPlane.ports }}
+        - { protocol: TCP, port: {{ . }} }
+        {{- end }}
+      {{- with $boxes.controlPlane.to }}
+      to: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- range $boxes.targets }}
+    # {{ .name }}
+    - to: {{- toYaml .to | nindent 8 }}
+      ports:
+        {{- range .ports }}
+        - { protocol: TCP, port: {{ . }} }
+        {{- end }}
+    {{- end }}
+{{- end }}
+{{- end }}

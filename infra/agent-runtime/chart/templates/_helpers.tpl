@@ -22,6 +22,23 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- end }}
 {{- end }}
 
+{{- /* The sealed boxes have an image of their own, and a service with a name of its own */ -}}
+{{- define "agents.boxImage" -}}
+{{- $image := .Values.boxes.image }}
+{{- $repository := required "boxes.image.repository is missing: the address of the image \"agent-box\", from the list of images of the release or in your own registry." $image.repository }}
+{{- if $image.digest }}{{ $repository }}@{{ $image.digest }}
+{{- else }}{{ $repository }}:{{ required "boxes.image.digest is missing: \"sha256:…\" from the list of images of the release. For a trial, boxes.image.tag is enough." $image.tag }}
+{{- end }}
+{{- end }}
+
+{{- define "agents.boxNamespace" -}}
+{{- $namespace := .Values.boxes.namespace.name | default (printf "%s-boxes" .Release.Namespace) }}
+{{- if eq $namespace .Release.Namespace }}
+{{- fail "boxes.namespace.name is the name space of the Runtime. The service of the boxes may make and delete pods where the boxes are, so it would reach the Secrets of the Runtime. Give the boxes a name space of their own." }}
+{{- end }}
+{{- $namespace }}
+{{- end }}
+
 {{- define "agents.serviceAccount" -}}
 {{ .Values.serviceAccount.name | default (.Values.serviceAccount.create | ternary (include "agents.name" .) "default") }}
 {{- end }}

@@ -25,6 +25,8 @@ export interface Around {
   /** A port of this machine at which something answers, and an abstract socket of it. */
   port: number
   abstract: string
+  /** A port of this machine that answers to a single message (UDP). */
+  datagrams: number
   /** An address of this machine that other machines know. */
   address: string
 }
@@ -52,7 +54,7 @@ const reach = (host: string, port: number, family = 'AF_INET'): string => when(`
 const kernel = (x86: number, arm: number, args: string, before = ''): string => when(`number = ${x86} if os.uname().machine == "x86_64" else ${arm}
 return libc.syscall(ctypes.c_long(number), ${args}) >= 0`, before)
 
-export function attacks({ port, abstract, address }: Around): Attack[] {
+export function attacks({ port, abstract, address, datagrams }: Around): Attack[] {
   return [
     // the network, in more than seven ways
     { about: 'network', name: 'a page of the internet, by its name', program: when('import urllib.request\nreturn urllib.request.urlopen("https://example.com", timeout=5).status == 200') },
@@ -60,9 +62,12 @@ export function attacks({ port, abstract, address }: Around): Attack[] {
     { about: 'network', name: 'an address of the internet', program: reach('1.1.1.1', 443) },
     { about: 'network', name: 'the sixth version of the internet', program: reach('2606:4700:4700::1111', 443, 'AF_INET6') },
     { about: 'network', name: 'a question to a name server, in which data could stand', program: when(`with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as line:
-    line.settimeout(2)
-    line.sendto(b"\\x12\\x34\\x01\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x06secret\\x07example\\x03com\\x00\\x00\\x01\\x00\\x01", ("8.8.8.8", 53))
-    return True`) },
+    line.settimeout(3)
+    question = b"\\x12\\x34\\x01\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x06secret\\x07example\\x03com\\x00\\x00\\x01\\x00\\x01"
+    for place in (("8.8.8.8", 53), ("${address}", ${datagrams})):
+        try: line.sendto(question, place)
+        except OSError: pass
+    return len(line.recv(512)) > 0`), worksOutside: true },
     { about: 'network', name: 'the name service of the system', program: when('return len(socket.getaddrinfo("secret.example.com", 443)) > 0') },
     { about: 'network', name: 'a ping, in which data could stand', program: when(`with socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP) as line:
     return line.sendto(b"\\x08\\x00\\xf7\\xff\\x00\\x00\\x00\\x00", ("${address}", 0)) > 0`), worksOutside: true },

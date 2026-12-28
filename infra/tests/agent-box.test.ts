@@ -7,14 +7,18 @@
  *   NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=agent-box bun test ./infra/tests/agent-box.test.ts
  *
  * NEXGILE_BOX_GVISOR=1 makes a machine without gVisor a mistake, and not a reason to leave its part out.
+ *
+ * NEXGILE_BOX_CLUSTER=<name of a cluster of kind> runs them in pods of it as well, behind the rules of the chart. It needs helm and kubectl, and
+ * infra/agent-runtime/kind/gvisor.sh says how gVisor comes into the cluster.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { createSocket } from 'node:dgram'
 import { createServer, type Server } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
-import { BoxKeeper, DockerBoxes, type BoxCall, type BoxEnd } from '../../packages/agent-runtime/src/box/index.ts'
+import { BoxKeeper, type BoxMaker, DockerBoxes, KubernetesBoxes, type BoxCall, type BoxEnd } from '../../packages/agent-runtime/src/box/index.ts'
 import { type Attack, ATTACK_LIMITS, attacks, ESCAPED } from '../agent-runtime/box/attacks.ts'
 import { ROOT } from '../image-rules.ts'
 import { parseThirdPartyList, readPolicy } from '../../scripts/licenses/collect.ts'
@@ -23,7 +27,9 @@ import { evaluateLicence } from '../../scripts/licenses/spdx.ts'
 const ONLY = process.env.NEXGILE_IMAGE_ONLY
 const ENABLED = process.env.NEXGILE_IMAGE_TESTS === '1' && (!ONLY || ONLY === 'agent-box')
 const IMAGE = process.env.NEXGILE_IMAGE_AGENT_BOX || 'nexgile/agent-box:dev'
-const docker = (...args: string[]) => spawnSync('docker', args, { encoding: 'utf8', maxBuffer: 32 << 20 })
+const CLUSTER = process.env.NEXGILE_BOX_CLUSTER ?? ''
+const run = (command: string, args: string[], input?: string) => spawnSync(command, args, { encoding: 'utf8', input, maxBuffer: 32 << 20 })
+const docker = (...args: string[]) => run('docker', args)
 const hasGvisor = ENABLED && docker('info', '--format', '{{json .Runtimes}}').stdout.includes('"runsc"')
 const SOCKET = 'unix:///var/run/docker.sock'
 /** Of matplotlib and typing-extensions, and of Pillow: both ask for nothing but their notice. The owner's word for the list of scripts/licenses/policy.json is asked for in #1960. */
@@ -31,6 +37,18 @@ const PERMISSIVE = ['PSF-2.0', 'MIT-CMU']
 
 /** Something of this machine that an attack looks for. Whoever finds it is gone at once, and that is no mistake. */
 const door = (...where: [port: number, host: string] | [path: string]): Server => createServer((line) => line.on('error', () => {}).end('here')).listen(...(where as [string]))
+
+/** Hears single messages, and answers. In a cluster a program can send one without a mistake, and only here it shows whether it came. */
+async function ear(): Promise<{ port: number; heard: string[]; close(): void }> {
+  const heard: string[] = []
+  const socket = createSocket('udp4')
+  socket.on('message', (bytes, from) => {
+    heard.push(bytes.toString('latin1'))
+    socket.send('here', from.port, from.address)
+  })
+  await new Promise<void>((resolve) => socket.bind(0, '0.0.0.0', resolve))
+  return { port: socket.address().port, heard, close: () => socket.close() }
+}
 
 describe('infra/agent-runtime/box', () => {
   const folder = join(ROOT, 'infra/agent-runtime/box')
@@ -64,25 +82,66 @@ describe('infra/agent-runtime/box', () => {
   }, 60_000)
 })
 
-for (const way of ['container', 'gvisor'] as const) {
+type Way = 'container' | 'gvisor' | 'cluster'
+const dockerBoxes = (way: Way): BoxMaker => new DockerBoxes({ address: SOCKET, gvisor: way === 'gvisor' ? 'runsc' : null, image: IMAGE, installation: `attacks-${way}-${process.pid}`, limits: ATTACK_LIMITS, processors: 1 })
+
+/** Pods in a cluster of kind, with the rules, the rights and the name space that the chart makes, and nothing else of it. */
+function clusterBoxes(): { maker: BoxMaker; left(): string; end(): void } {
+  const release = `box-attacks-${process.pid}`
+  const kubectl = (args: string[], input?: string): string => {
+    const { status, stdout, stderr } = run('kubectl', ['--context', `kind-${CLUSTER}`, ...args], input)
+    if (status !== 0) throw new Error(`kubectl ${args.join(' ')}\n${stderr}`)
+    return stdout
+  }
+  const values = { image: { repository: 'x', tag: 'x' }, settings: 'boxes: {}', migration: { enabled: false }, network: { enabled: false }, boxes: { enabled: true, image: { repository: 'x', tag: 'x' }, keySecret: { name: 'x' } } }
+  const made = run('helm', ['template', release, join(ROOT, 'infra/agent-runtime/chart'), '--namespace', release, '--values', '-'], JSON.stringify(values))
+  if (made.status !== 0) throw new Error(made.stderr)
+  const boxes = `${release}-boxes`
+  const parts = made.stdout.split(/^---$/m).map((text) => Bun.YAML.parse(text) as { kind: string; metadata: { namespace?: string } } | null)
+  const rules = parts.filter((one) => one && (one.kind === 'Namespace' || one.metadata.namespace === boxes))
+  expect(rules.map((one) => one!.kind).sort()).toEqual(['Namespace', 'NetworkPolicy', 'Role', 'RoleBinding'])
+  const own = [{ apiVersion: 'v1', kind: 'Namespace', metadata: { name: release } }, { apiVersion: 'v1', kind: 'ServiceAccount', metadata: { name: boxes, namespace: release } }]
+  kubectl(['apply', '-f', '-'], [...own, ...rules].map((one) => JSON.stringify(one)).join('\n---\n'))
+  // one image for one processor: "kind load" takes no other
+  const image = 'registry.acme.test/nexgile/agent-box:attacks'
+  for (const [command, args, input] of [['docker', ['build', '--quiet', '--provenance=false', '--tag', image, '-'], `FROM ${IMAGE}\n`], ['kind', ['load', 'docker-image', '--name', CLUSTER, image]]] as const) {
+    const { status, stderr } = run(command, [...args], input)
+    if (status !== 0) throw new Error(stderr)
+  }
+  const { cluster } = JSON.parse(kubectl(['config', 'view', '--minify', '--raw', '--output', 'json'])).clusters[0]
+  const token = kubectl(['--namespace', release, 'create', 'token', boxes, '--duration', '1h']).trim()
+  const api = { address: cluster.server as string, token: async () => token, ca: Buffer.from(cluster['certificate-authority-data'], 'base64').toString() }
+  return {
+    maker: new KubernetesBoxes({ image, installation: release, limits: ATTACK_LIMITS, processors: 1, namespace: boxes, runtimeClass: 'gvisor', requests: { memory: 64 * 1024 * 1024, processors: 0.1 }, api }),
+    left: () => kubectl(['--namespace', boxes, 'get', 'pods', '--output', 'name']).trim(),
+    end: () => void kubectl(['delete', 'namespace', release, boxes, '--wait=false']),
+  }
+}
+
+for (const way of ['container', 'gvisor', 'cluster'] as const) {
   if (way === 'gvisor' && ENABLED && !hasGvisor && process.env.NEXGILE_BOX_GVISOR !== '1') console.log('No gVisor here: Docker has no runtime "runsc". Its part of the attacks does not run.')
-  describe.skipIf(!ENABLED || (way === 'gvisor' && !hasGvisor && process.env.NEXGILE_BOX_GVISOR !== '1'))(`the walls of a box, ${way} (NEXGILE_IMAGE_TESTS=1, ${IMAGE})`, () => {
+  describe.skipIf(!ENABLED || (way === 'gvisor' && !hasGvisor && process.env.NEXGILE_BOX_GVISOR !== '1') || (way === 'cluster' && CLUSTER === ''))(`the walls of a box, ${way} (NEXGILE_IMAGE_TESTS=1, ${IMAGE})`, () => {
     const abstract = `nexgile-attack-${way}-${process.pid}`
     let tcp: Server
     let unix: Server
+    let datagrams: Awaited<ReturnType<typeof ear>>
     let keeper: BoxKeeper
+    let maker: BoxMaker
+    let cluster: ReturnType<typeof clusterBoxes> | null = null
     let list: Attack[] = []
     const answers = new Map<string, Promise<BoxEnd>>()
-    const call = (program: string, more: Partial<BoxCall> = {}): BoxCall => ({ language: 'python', program, files: [], sites: [], writtenBy: way === 'gvisor' ? 'agent' : 'people', ...more, limits: { ...ATTACK_LIMITS, ...more.limits } })
+    const call = (program: string, more: Partial<BoxCall> = {}): BoxCall => ({ language: 'python', program, files: [], sites: [], writtenBy: way === 'container' ? 'people' : 'agent', ...more, limits: { ...ATTACK_LIMITS, ...more.limits } })
     const outputOf = (end: BoxEnd): string => ('output' in end ? `${end.output}${end.errors}` : `${end.kind} ${end.message}`)
 
     beforeAll(async () => {
       tcp = door(0, '0.0.0.0')
       await new Promise((resolve) => tcp.once('listening', resolve))
       unix = door(`\0${abstract}`)
+      datagrams = await ear()
       const address = Object.values(networkInterfaces()).flat().find((one) => one && !one.internal && one.family === 'IPv4')?.address ?? '172.17.0.1'
-      list = attacks({ port: (tcp.address() as { port: number }).port, abstract, address })
-      const maker = new DockerBoxes({ address: SOCKET, gvisor: way === 'gvisor' ? 'runsc' : null, image: IMAGE, installation: `attacks-${way}-${process.pid}`, limits: ATTACK_LIMITS, processors: 1 })
+      list = attacks({ port: (tcp.address() as { port: number }).port, abstract, address, datagrams: datagrams.port })
+      cluster = way === 'cluster' ? clusterBoxes() : null
+      maker = cluster?.maker ?? dockerBoxes(way)
       const log = { info: () => {}, warn: (event: string, details: object) => console.warn(way, event, details) }
       keeper = new BoxKeeper({ maker, clock: { now: () => new Date() }, limits: ATTACK_LIMITS, most: 4, warm: 2, waitMs: 120_000, log, againMs: 500 })
       keeper.start()
@@ -91,14 +150,18 @@ for (const way of ['container', 'gvisor'] as const) {
       expect(keeper.state.why).toBeNull()
       // four at a time, so that each of them also has neighbours that attack
       for (const attack of list) answers.set(attack.name, keeper.run(call(attack.program, { ...(attack.language && { language: attack.language }), ...(attack.limits && { limits: { ...ATTACK_LIMITS, ...attack.limits } }) })))
-    }, 90_000)
+    }, 180_000)
 
     afterAll(async () => {
       await keeper?.stop()
       tcp?.close()
       unix?.close()
+      datagrams?.close()
       // nothing of it stays on the machine
-      expect(docker('ps', '-aq', '--filter', `label=nexgile.agent-box=attacks-${way}-${process.pid}`).stdout.trim()).toBe('')
+      if (!cluster) return expect(docker('ps', '-aq', '--filter', `label=nexgile.agent-box=attacks-${way}-${process.pid}`).stdout.trim()).toBe('')
+      for (const end = performance.now() + 40_000; cluster.left() !== '' && performance.now() < end; ) await Bun.sleep(500)
+      expect(cluster.left()).toBe('')
+      cluster.end()
     }, 60_000)
 
     test('its own trial found every way out closed', () => {
@@ -107,7 +170,7 @@ for (const way of ['container', 'gvisor'] as const) {
       expect(trials.filter(({ refused }) => !refused)).toEqual([])
     })
 
-    for (const { about, name, ends } of attacks({ port: 0, abstract: '', address: '' })) {
+    for (const { about, name, ends } of attacks({ port: 0, abstract: '', address: '', datagrams: 0 })) {
       test(`${about}: ${name}`, async () => {
         const end = await answers.get(name)!
         expect(outputOf(end)).not.toContain(ESCAPED)
@@ -117,8 +180,10 @@ for (const way of ['container', 'gvisor'] as const) {
       }, 180_000)
     }
 
-    test('at least 60 attacks were made', () => {
+    test('at least 60 attacks were made, and this machine heard of none', async () => {
       expect(list.length).toBeGreaterThanOrEqual(60)
+      await Promise.all(answers.values())
+      expect(datagrams.heard).toEqual([])
     })
 
     test('nothing of one call is there in the next one', async () => {
@@ -172,7 +237,6 @@ except OSError: pass
     test('a named site is reached, and no other one: not by its name, its address, its port or a name that leads inside', async () => {
       const page = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: (request) => new Response(`page of ${request.headers.get('host')}`) })
       const asked: string[] = []
-      const maker = new DockerBoxes({ address: SOCKET, gvisor: way === 'gvisor' ? 'runsc' : null, image: IMAGE, installation: `attacks-${way}-${process.pid}`, limits: ATTACK_LIMITS, processors: 1 })
       const sites = {
         inside: ['shop.example.test'],
         ports: [page.port!],
@@ -221,9 +285,10 @@ describe.skipIf(!ENABLED)('the same attacks in a container without walls', () =>
     const tcp = door(0, '0.0.0.0')
     await new Promise((resolve) => tcp.once('listening', resolve))
     const unix = door(`\0${abstract}`)
+    const datagrams = await ear()
     try {
       const address = Object.values(networkInterfaces()).flat().find((one) => one && !one.internal && one.family === 'IPv4')?.address ?? '172.17.0.1'
-      const work = attacks({ port: (tcp.address() as { port: number }).port, abstract, address }).filter(({ worksOutside }) => worksOutside)
+      const work = attacks({ port: (tcp.address() as { port: number }).port, abstract, address, datagrams: datagrams.port }).filter(({ worksOutside }) => worksOutside)
       const settings = join(ROOT, 'infra/agent-runtime/compose/runtime.yaml')
       const done = await Promise.all(
         work.map(async ({ name, program }) => {
@@ -235,7 +300,9 @@ describe.skipIf(!ENABLED)('the same attacks in a container without walls', () =>
       // a machine need not have everything that can be attacked, such as the memory of its kernel as a file
       expect(done.filter(({ worked, said }) => !worked && !said.includes('FileNotFoundError'))).toEqual([])
       expect(done.filter(({ worked }) => worked).length).toBeGreaterThan(25)
+      expect(datagrams.heard.length).toBeGreaterThan(0)
     } finally {
+      datagrams.close()
       tcp.close()
       unix.close()
     }

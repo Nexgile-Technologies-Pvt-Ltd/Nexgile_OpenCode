@@ -53,7 +53,9 @@ function makerOf({ maker, image, name, limits, processors }: BoxesSettings, env:
   if (maker.kind === 'docker') return new DockerBoxes({ ...common, address: maker.address, gvisor: maker.gvisor })
   const { NEXGILE_AGENTS_POD_NAME: pod, NEXGILE_AGENTS_POD_UID: uid } = env
   const { namespace, runtimeClass, nodeSelector, tolerations, pullSecrets, requests } = maker
-  return new KubernetesBoxes({ ...common, namespace, runtimeClass, nodeSelector, tolerations, pullSecrets, ...(requests && { requests }), owner: pod && uid ? { name: pod, uid } : null })
+  // a pod belongs to another one of its own name space only: the cluster would take away at once what belongs to one that it cannot find there
+  const owner = namespace === null && pod && uid ? { name: pod, uid } : null
+  return new KubernetesBoxes({ ...common, namespace, runtimeClass, nodeSelector, tolerations, pullSecrets, ...(requests && { requests }), owner })
 }
 
 /** Opens the port of the service and begins to try the boxes out. For tests and for `boxes serve`. */

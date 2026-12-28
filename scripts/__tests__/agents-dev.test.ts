@@ -11,6 +11,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { parseBoxesSettings } from '../../apps/agent-runtime/src/boxes-settings.ts'
 import { parseSettings } from '../../apps/agent-runtime/src/settings.ts'
 import { DEV_SLACK_APP } from '../../infra/dev/fake-apps.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, FAULT_KINDS, SERVICELY_RIGHTS, SERVICELY_TABLES } from '../../infra/dev/fake-business.ts'
@@ -21,6 +22,10 @@ import {
   AGENTS_PORTS,
   agentsPorts,
   type AgentsPorts,
+  BOX_IMAGE,
+  BOXES_KEY_FILE,
+  boxesSettings,
+  dockerForBoxes,
   parseAgentsDevArgs,
   partEnv,
   PG_DIR_VARIABLE,
@@ -141,6 +146,8 @@ describe('the arguments', () => {
     expect(() => parseAgentsDevArgs(['status', '--detach'])).toThrow('--detach goes with a start')
     expect(() => parseAgentsDevArgs(['stop', '--telemetry'])).toThrow('--telemetry goes with a start')
     expect(() => parseAgentsDevArgs(['stop', '--features=files'])).toThrow('--features goes with a start')
+    expect(parseAgentsDevArgs(['--boxes', '--detach'])).toEqual({ command: 'start', detach: true, yes: false, telemetry: false, boxes: true })
+    expect(() => parseAgentsDevArgs(['stop', '--boxes'])).toThrow('--boxes goes with a start')
     for (const wrong of ['--features', '--features=', '--features=files,', '--features=a]']) expect(() => parseAgentsDevArgs([wrong])).toThrow('--features needs names')
     expect(() => parseAgentsDevArgs(['--yes'])).toThrow('--yes goes with reset')
     expect(() => parseAgentsDevArgs(['stop', '--yes'])).toThrow('--yes goes with reset')
@@ -173,7 +180,7 @@ describe('the arguments', () => {
 })
 
 describe('the ports', () => {
-  const usual: AgentsPorts = { runtime: 4150, business: 4151, model: 4152, signIn: 4153, apps: 4154, console: 5182, postgres: 5443 }
+  const usual: AgentsPorts = { runtime: 4150, business: 4151, model: 4152, signIn: 4153, apps: 4154, boxes: 4155, console: 5182, postgres: 5443 }
 
   test('the usual ones are those of the plan and of scripts/cloud-dev/ports.ts', () => {
     expect(agentsPorts({})).toEqual(usual)
@@ -216,11 +223,11 @@ describe('the ports', () => {
   test('a taken port: one sentence that names the port, the part and the settings for a second clone', () => {
     const said = portTaken('business', usual)
     expect(said).toBe(
-      'port 4151 (the made-up business systems) is in use on 127.0.0.1. Stop what listens there. If another clone of this repository runs agents:dev, give this one other ports: NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev',
+      'port 4151 (the made-up business systems) is in use on 127.0.0.1. Stop what listens there. If another clone of this repository runs agents:dev, give this one other ports: NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev',
     )
     // The ports it offers are ports again, and the offer is one that the command takes
     const offered = Object.fromEntries([...said.matchAll(/(NEXGILE_DEV_[A-Z_]+)=(\d+)/g)].map(m => [m[1] as string, m[2] as string]))
-    expect(agentsPorts(offered)).toEqual({ runtime: 4250, business: 4251, model: 4252, signIn: 4253, apps: 4254, console: 5282, postgres: 5543 })
+    expect(agentsPorts(offered)).toEqual({ runtime: 4250, business: 4251, model: 4252, signIn: 4253, apps: 4254, boxes: 4255, console: 5282, postgres: 5543 })
     expect(portTaken('postgres', usual, ': another PostgreSQL answers there, with its data in /somewhere')).toContain('port 5443 (the PostgreSQL of agents:dev) is in use on 127.0.0.1: another PostgreSQL answers there, with its data in /somewhere. Stop')
   })
 
@@ -716,7 +723,7 @@ describe('the lock file of a cluster that was not stopped in order', () => {
 const A_PUBLIC_KEY = 'MCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE='
 
 describe('the settings that the Runtime gets', () => {
-  const ports: AgentsPorts = { runtime: 4150, business: 4151, model: 4152, signIn: 4153, apps: 4154, console: 5182, postgres: 5443 }
+  const ports: AgentsPorts = { runtime: 4150, business: 4151, model: 4152, signIn: 4153, apps: 4154, boxes: 4155, console: 5182, postgres: 5443 }
   const key = Buffer.alloc(32, 7).toString('base64')
   const folder = temp()
   writeFileSync(join(folder, RUNTIME_KEY_FILE), `${key}\n`)
@@ -790,6 +797,28 @@ describe('the settings that the Runtime gets', () => {
     expect(featuresIn()).toEqual([[], []])
     expect(featuresIn(['sealed_box', 'files'])).toEqual([['files', 'sealed_box'], []])
     expect(() => featuresIn(['made_up'])).toThrow('areas.finance.features.0')
+  })
+
+  test('with --boxes the Runtime asks the service of the sealed boxes, which has settings of its own, and without it there is none', () => {
+    writeFileSync(join(folder, BOXES_KEY_FILE), `${'k'.repeat(64)}\n`)
+    expect(read(runtimeSettings(ports, 'a-client'))).toMatchObject({ boxes: null })
+    const settings = read(runtimeSettings(ports, 'a-client', null, ['files', 'sealed_box'], true))
+    expect(settings.boxes).toMatchObject({ address: 'http://127.0.0.1:4155', key: 'k'.repeat(64) })
+    expect(settings.areas.map((area) => area.features)).toEqual([['files', 'sealed_box'], []])
+    const service = (hasGvisor: boolean) => parseBoxesSettings(boxesSettings(ports, { address: 'unix:///var/run/docker.sock', hasGvisor }), { folder, env: {}, file: 'boxes.yaml' })
+    expect(service(true)).toMatchObject({ listen: { host: '127.0.0.1', port: 4155 }, key: 'k'.repeat(64), image: BOX_IMAGE, maker: { kind: 'docker', gvisor: 'runsc' }, unreachable: [{ what: 'the Runtime', port: 4150 }, { what: 'the database', port: 5443 }] })
+    expect(service(false).maker).toMatchObject({ gvisor: null })
+  })
+
+  test('--boxes says what this machine lacks, with the next step', () => {
+    const docker = (answers: Array<{ ok: boolean; says: string }>, env = {}, platform: NodeJS.Platform = 'linux') => dockerForBoxes(env, () => answers.shift()!, platform)
+    const works = { ok: true, says: '{"runc":{},"runsc":{}}' }
+    expect(docker([works, { ok: true, says: 'sha256:1' }])).toEqual({ address: 'unix:///var/run/docker.sock', hasGvisor: true })
+    expect(docker([{ ok: true, says: '{"runc":{}}' }, { ok: true, says: 'sha256:1' }], { DOCKER_HOST: 'unix:///run/user/1000/docker.sock' })).toEqual({ address: 'unix:///run/user/1000/docker.sock', hasGvisor: false })
+    expect(docker([{ ok: false, says: 'Cannot connect to the Docker daemon' }])).toEqual({ problem: expect.stringMatching(/Start Docker.*Cannot connect/) })
+    expect(docker([works, { ok: false, says: 'No such image' }])).toEqual({ problem: expect.stringContaining('docker build -f infra/agent-runtime/box/Dockerfile') })
+    expect(docker([], {}, 'win32')).toEqual({ problem: expect.stringContaining('WSL') })
+    expect(docker([], { DOCKER_HOST: 'tcp://docker.example.test:2376' })).toEqual({ problem: expect.stringContaining('on this machine') })
   })
 
   test('with --telemetry the Runtime sends to the collector of this machine, and without it nothing goes out', () => {

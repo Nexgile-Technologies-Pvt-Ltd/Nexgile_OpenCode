@@ -343,10 +343,30 @@ jobs:
       - name: Install dependencies (release rules)
         run: bun install --frozen-lockfile --ignore-scripts
 
-      # SBX-1: the release rules try 60 ways out of a box, once in a container without rights and once in gVisor
+      # SBX-1: the release rules try the ways out of a box, in a container without rights, in gVisor and in a pod of a cluster with gVisor. The
+      # Runtime then lets programs run in that cluster and in Docker Compose
       - name: gVisor for the sealed box
-        if: ${{ matrix.image == 'agent-box' }}
+        if: ${{ matrix.image == 'agent-box' || matrix.image == 'agent-runtime' }}
         run: sudo sh infra/agent-runtime/box/install-gvisor.sh
+
+      - name: A cluster with gVisor for the sealed box
+        if: ${{ matrix.image == 'agent-box' }}
+        run: |
+          kind create cluster --name agents --config infra/agent-runtime/kind/cluster.yaml --wait 180s
+          sh infra/agent-runtime/kind/gvisor.sh agents
+
+      - name: The sealed box, for the Runtime
+        if: ${{ matrix.image == 'agent-runtime' }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: infra/agent-runtime/box/Dockerfile
+          platforms: linux/amd64
+          tags: nexgile/agent-box:ci
+          load: true
+          push: false
+          cache-from: type=gha,scope=cloud-ci-agent-box
+          provenance: false
 
       # Not root, a HEALTHCHECK, the OCI source, revision and licenses labels, the size budget (infra/images.json).
       - name: Release rules
@@ -362,6 +382,7 @@ jobs:
           NEXGILE_IMAGE_AGENT_BOX: nexgile/agent-box:ci
           # without it, the job would leave the attacks on gVisor out
           NEXGILE_BOX_GVISOR: ${{ matrix.image == 'agent-box' && '1' || '' }}
+          NEXGILE_BOX_CLUSTER: ${{ matrix.image == 'agent-box' && 'agents' || '' }}
         run: bun test ./infra/tests/
 
       # SHP-1: the chart in a cluster of three machines, which are containers here, with load and a replica that is killed. kind, kubectl
@@ -371,8 +392,10 @@ jobs:
         env:
           NEXGILE_KIND_TESTS: agents
           NEXGILE_IMAGE_AGENT_RUNTIME: ${{ matrix.tag }}
+          NEXGILE_IMAGE_AGENT_BOX: nexgile/agent-box:ci
         run: |
           kind create cluster --name agents --config infra/agent-runtime/kind/cluster.yaml --wait 180s
+          sh infra/agent-runtime/kind/gvisor.sh agents
           bun test ./infra/tests/agent-runtime-chart.test.ts
 
       # SHP-2: 100 cases are open while the version changes, from each version of packages/agent-runtime/upgrades.json, and a database that

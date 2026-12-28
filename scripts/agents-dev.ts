@@ -10,9 +10,11 @@
  *   sign-in           the development sign-in on 4153: a page that lists the test people, no password
  *   outside services  infra/dev/fake-apps.ts on 4154: made-up chat platforms, sign-ins for apps, mail, calendars, files and an agent of another company
  *   the console       apps/agent-console on 5182
+ *   sealed boxes      with --boxes only, on 4155: the service that runs programs in boxes. It alone needs Docker
  *
  *   bun run agents:dev [--detach]   start everything; wait for Ctrl+C, or with --detach exit once it answers
- *   bun run agents:dev status       what answers now
+ *   bun run agents:dev --boxes      the same, and programs of steps and agents run in sealed boxes in the area finance. It needs Docker (docs/agents/sealed-box.md)
+  bun run agents:dev status       what answers now
  *   bun run agents:dev stop         stop what a start left running, and nothing else
  *   bun run agents:dev reset --yes  stop it, and delete its database and its logs
  *
@@ -55,6 +57,8 @@ export interface AgentsDevArgs {
   telemetry: boolean
   /** The new parts that are on in the area `finance` (docs/agents/runtime.md, "New parts of an area"). The Runtime says which names there are. */
   features?: string[]
+  /** Programs run in sealed boxes, which Docker makes. */
+  boxes?: true
 }
 
 export function parseAgentsDevArgs(argv: readonly string[]): AgentsDevArgs {
@@ -63,12 +67,14 @@ export function parseAgentsDevArgs(argv: readonly string[]): AgentsDevArgs {
   let yes = false
   let telemetry = false
   let features: string[] | undefined
+  let boxes = false
   for (const arg of argv) {
     if (arg === '--detach') detach = true
     else if (/^--features=[a-z0-9_]+(,[a-z0-9_]+)*$/.test(arg)) features = arg.slice('--features='.length).split(',')
     else if (/^--features(=|$)/.test(arg)) throw new Error('--features needs names, such as --features=files,sealed_box')
     else if (arg === '--yes') yes = true
     else if (arg === '--telemetry') telemetry = true
+    else if (arg === '--boxes') boxes = true
     else if (arg === '--help' || arg === '-h') command = 'help'
     else if ((COMMANDS as readonly string[]).includes(arg) && command === null) command = arg as AgentsDevCommand
     else throw new Error(`unknown argument "${arg.slice(0, 40)}"`)
@@ -77,8 +83,9 @@ export function parseAgentsDevArgs(argv: readonly string[]): AgentsDevArgs {
   if (detach && command !== 'start') throw new Error('--detach goes with a start')
   if (telemetry && command !== 'start') throw new Error('--telemetry goes with a start')
   if (features && command !== 'start') throw new Error('--features goes with a start')
+  if (boxes && command !== 'start') throw new Error('--boxes goes with a start')
   if (yes && command !== 'reset') throw new Error('--yes goes with reset')
-  return { command, detach, yes, telemetry, ...(features && { features }) }
+  return { command, detach, yes, telemetry, ...(features && { features }), ...(boxes && { boxes }) }
 }
 
 /** The address of Stockly for a program that reads it, in the cluster of this command. */
@@ -91,13 +98,14 @@ export const AGENTS_PORTS = {
   model: 'NEXGILE_DEV_AGENTS_LLM_PORT',
   signIn: 'NEXGILE_DEV_AGENTS_SIGN_IN_PORT',
   apps: 'NEXGILE_DEV_APPS_PORT',
+  boxes: 'NEXGILE_DEV_AGENTS_BOXES_PORT',
   console: 'NEXGILE_DEV_AGENT_CONSOLE_PORT',
   postgres: 'NEXGILE_DEV_AGENTS_PG_PORT',
 } as const
 export type PortName = keyof typeof AGENTS_PORTS
 export type AgentsPorts = Record<PortName, number>
 
-const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', model: 'the scripted model', signIn: 'the development sign-in', apps: 'the made-up outside services', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
+const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', model: 'the scripted model', signIn: 'the development sign-in', apps: 'the made-up outside services', boxes: 'the service of the sealed boxes', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
 
 /** Names another folder for the cluster, for a machine where the user `postgres` cannot reach the repository. */
 export const PG_DIR_VARIABLE = 'NEXGILE_DEV_AGENTS_PG_DIR'
@@ -198,6 +206,11 @@ export const RUNTIME_SETTINGS_FILE = 'agents-runtime.yaml'
 export const RELEASE_KEY_FILE = 'agents-releases.pem'
 /** A release that is copied into the folder of an area here, `agents-releases/finance`, is installed by itself. */
 export const RELEASES_FOLDER = 'agents-releases'
+/** The settings of the service that makes sealed boxes, and the key that the Runtime sends it. */
+export const BOXES_SETTINGS_FILE = 'agents-boxes.yaml'
+export const BOXES_KEY_FILE = 'agents-boxes.key'
+/** What docs/agents/sealed-box.md builds. */
+export const BOX_IMAGE = 'nexgile/agent-box:dev'
 export const DEV_AREAS = ['finance', 'support'] as const
 
 /** The variable with which the Runtime proves itself to the sign-in service. The name is the one of docs/agents/runtime.md. */
@@ -227,9 +240,11 @@ export const SCRIPTED_MODEL = 'scripted'
  * Two areas, with the people of infra/dev/seed/users.json: `finance` for the people of acme.test, `support` for the
  * people of globex.test, so that the wall between areas can be tried.
  *
- * With `otlpPort` the Runtime sends traces, numbers and its log to the collector there.
+ * With `otlpPort` the Runtime sends traces, numbers and its log to the collector there. With `boxes` it asks the service that
+ * makes sealed boxes, and the part is on in the area `finance`.
  */
-export function runtimeSettings(ports: AgentsPorts, signInClientId: string, otlpPort: number | null = null, features: readonly string[] = []): string {
+export function runtimeSettings(ports: AgentsPorts, signInClientId: string, otlpPort: number | null = null, given: readonly string[] = [], boxes = false): string {
+  const features = [...new Set([...given, ...(boxes ? ['sealed_box'] : [])])]
   return `# Written by \`bun run agents:dev\` at each start: change scripts/agents-dev.ts, not this file.
 # The settings of the Runtime on this machine. docs/agents/runtime.md explains each field.
 # People open the console, which passes on what it does not have itself, so sign-ins and links in emails lead there
@@ -255,7 +270,11 @@ network:
 ${otlpPort === null ? '' : `telemetry:
   # The collector of this machine, which has no certificate
   openTelemetry: { url: http://127.0.0.1:${otlpPort}, requireTls: false }
-`}models:
+`}${boxes ? `boxes:
+  # The service that agents:dev starts beside it, which runs programs in sealed boxes
+  address: http://127.0.0.1:${ports.boxes}
+  key: { file: ./${BOXES_KEY_FILE} }
+` : ''}models:
   # What one euro is worth in US dollars: the examples have their budgets in euros
   exchangeRates: { EUR: "1.10" }
   # The scripted model that agents:dev starts. It needs no key and costs nothing. It plays the agents of the examples "returned-goods"
@@ -315,6 +334,40 @@ areas:
       approver: { people: [owner@globex.test] }
       auditor: { people: [viewer@globex.test] }
 `
+}
+
+/** The settings of the service that makes sealed boxes on this machine. `hasGvisor`: Docker knows its runtime, so code that an agent has written runs, too. */
+export function boxesSettings(ports: AgentsPorts, docker: { address: string; hasGvisor: boolean }): string {
+  return `# Written by \`bun run agents:dev --boxes\` at each start: change scripts/agents-dev.ts, not this file. docs/agents/sealed-box.md explains each field.
+listen: 127.0.0.1:${ports.boxes}
+key: { file: ./${BOXES_KEY_FILE} }
+image: ${BOX_IMAGE}
+docker: { address: '${docker.address}', gvisor: ${docker.hasGvisor ? 'runsc' : 'false'} }
+# two clones on one machine take away their own boxes only
+name: agents-dev-${ports.boxes}
+unreachable:
+  - { name: the Runtime, host: 127.0.0.1, port: ${ports.runtime} }
+  - { name: the database, host: 127.0.0.1, port: ${ports.postgres} }
+`
+}
+
+/** What Docker on this machine has for boxes, or why there can be none, with the next step. */
+export function dockerForBoxes(env: Env, run: (args: string[]) => { ok: boolean; says: string } = askDocker, platform: NodeJS.Platform = process.platform): { address: string; hasGvisor: boolean } | { problem: string } {
+  const address = env.DOCKER_HOST || 'unix:///var/run/docker.sock'
+  if (platform === 'win32' || !address.startsWith('unix:///')) return { problem: '--boxes needs a Docker Engine with a socket on this machine, as on Linux and macOS. On Windows, run the command in WSL.' }
+  const { ok, says } = run(['info', '--format', '{{json .Runtimes}}'])
+  if (!ok) return { problem: `--boxes needs Docker, and it does not answer. Start Docker, or start without --boxes. Docker says: ${says.trim().split('\n').at(-1)!.slice(0, 300)}` }
+  if (!run(['image', 'inspect', '--format', '{{.Id}}', BOX_IMAGE]).ok) return { problem: `The image of the sealed boxes is not on this machine. Build it once: docker build -f infra/agent-runtime/box/Dockerfile -t ${BOX_IMAGE} .` }
+  return { address, hasGvisor: says.includes('"runsc"') }
+}
+
+function askDocker(args: string[]): { ok: boolean; says: string } {
+  try {
+    const { exitCode, stdout, stderr } = Bun.spawnSync(['docker', ...args], { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', timeout: 20_000 })
+    return { ok: exitCode === 0, says: `${stdout}${stderr}` }
+  } catch {
+    return { ok: false, says: 'there is no program "docker" on this machine' }
+  }
 }
 
 /**
@@ -377,7 +430,7 @@ async function answers(url: string, holds: (body: string) => boolean = () => tru
 }
 
 interface Part {
-  name: 'runtime' | 'business' | 'apps' | 'model' | 'signin' | 'console'
+  name: 'runtime' | 'business' | 'apps' | 'model' | 'signin' | 'boxes' | 'console'
   label: string
   port: PortName
   /** Shown beside the part once it is up. */
@@ -392,7 +445,7 @@ interface Part {
   stopMs?: number
 }
 
-function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: RuntimeDatabase | null): Part[] {
+function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: RuntimeDatabase | null, withBoxes: boolean): Part[] {
   return [
     {
       name: 'business',
@@ -438,6 +491,18 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       cwd: repoRoot,
       env: {},
     },
+    ...(withBoxes ? [{
+      name: 'boxes' as const,
+      label: 'sealed boxes',
+      port: 'boxes' as const,
+      where: `${local(ports.boxes)}   (runs programs in boxes that Docker makes; the page Sealed box of the area Finance says how they are)`,
+      health: local(ports.boxes, '/health/live'),
+      cmd: [BUN, '--no-env-file', 'apps/agent-runtime/src/main.ts', 'boxes', 'serve', '--settings', join(dataDir, BOXES_SETTINGS_FILE)],
+      cwd: repoRoot,
+      env: {},
+      // it takes its boxes away
+      stopMs: 20_000,
+    }] : []),
     {
       name: 'runtime',
       label: 'Runtime',
@@ -574,7 +639,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
 
   if (args.command === 'reset') {
     // What the Runtime keeps beside its database: large values, emails as files, its settings, and the key that only opens this database
-    const beside = ['agents-objects', 'agents-mail', RELEASES_FOLDER, RELEASE_KEY_FILE, `${RELEASE_KEY_FILE}.pub`, RUNTIME_SETTINGS_FILE, RUNTIME_KEY_FILE].map(name => join(dataDir, name))
+    const beside = ['agents-objects', 'agents-mail', RELEASES_FOLDER, RELEASE_KEY_FILE, `${RELEASE_KEY_FILE}.pub`, RUNTIME_SETTINGS_FILE, RUNTIME_KEY_FILE, BOXES_SETTINGS_FILE, BOXES_KEY_FILE].map(name => join(dataDir, name))
     if (!args.yes) {
       io.err(`agents:dev: reset stops the agent stack and deletes its database and its logs:\n${[clusterDir, ...beside, logOf('*')].map(d => `  ${d}`).join('\n')}\nThey hold made-up data only. To do it, run: bun run agents:dev reset --yes`)
       return 1
@@ -606,7 +671,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
     const stocklyUp = pgUp && (await isStockly(stocklyReader(at.postgres)))
     allUp &&= stocklyUp
     io.out(row(stocklyUp ? 'up' : 'down', 'Stockly', `${stocklyReader(at.postgres)}   (a made-up database of a company's stock)`))
-    for (const part of parts(repoRoot, dataDir, at, null)) {
+    for (const part of parts(repoRoot, dataDir, at, null, recorded?.children.some(({ name }) => name === 'boxes') ?? false)) {
       const up = await answers(part.health, part.isOurs)
       allUp &&= up
       io.out(row(up ? 'up' : 'down', part.label, part.where))
@@ -635,6 +700,9 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
     io.out(`The start of ${recorded.startedAt} did not end in order (was the machine switched off?). Nothing of it runs any more: starting again.`)
     rmSync(stateFile, { force: true })
   }
+
+  const docker = args.boxes ? dockerForBoxes(env) : null
+  if (docker && 'problem' in docker) return fail(docker.problem)
 
   let cluster: Cluster
   try {
@@ -720,6 +788,11 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   // The key of the Runtime is made once: what the database keeps encrypted opens only with it
   const keyFile = join(dataDir, RUNTIME_KEY_FILE)
   if (!existsSync(keyFile)) writeFileSync(keyFile, `${randomBytes(32).toString('base64')}\n`, { mode: 0o600 })
+  if (docker) {
+    const boxesKey = join(dataDir, BOXES_KEY_FILE)
+    if (!existsSync(boxesKey)) writeFileSync(boxesKey, `${randomBytes(32).toString('hex')}\n`, { mode: 0o600 })
+    writeFileSync(join(dataDir, BOXES_SETTINGS_FILE), boxesSettings(ports, docker))
+  }
   const releaseKey = join(dataDir, RELEASE_KEY_FILE)
   if (!existsSync(releaseKey) || !existsSync(`${releaseKey}.pub`)) {
     const { privateKey, publicKey } = generateKeyPairSync('ed25519', { privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } })
@@ -731,7 +804,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   // The parts, one after the other
   const childEnv = { ...partEnv(env), ...(noProxy === null ? {} : { NO_PROXY: noProxy, no_proxy: noProxy }) }
   const lines: string[] = []
-  for (const part of parts(repoRoot, dataDir, ports, database)) {
+  for (const part of parts(repoRoot, dataDir, ports, database, docker !== null)) {
     if (!(await portFree(ports[part.port]))) return giveUp(portTaken(part.port, ports))
     const more: Record<string, string> = {}
     if (part.name === 'runtime') {
@@ -739,7 +812,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
       let client = signInClient(readFileSync(logOf('signin'), 'utf8'))
       for (const until = Date.now() + 10_000; client === null && Date.now() < until; client = signInClient(readFileSync(logOf('signin'), 'utf8'))) await Bun.sleep(50)
       if (client === null) return giveUp(`the development sign-in did not say which client it takes (see ${logOf('signin')})`)
-      writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), runtimeSettings(ports, client.id, telemetry?.otlp, args.features))
+      writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), runtimeSettings(ports, client.id, telemetry?.otlp, args.features, docker !== null))
       more[SIGN_IN_SECRET_VARIABLE] = client.secret
     }
     const logFile = logOf(part.name)
@@ -769,6 +842,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   io.out(`${'Stockly'.padEnd(18)}${stocklyReader(ports.postgres)}   (a made-up database of a company's stock, set back at each start; this login only reads)`)
   io.out(`${'Settings'.padEnd(18)}${join(dataDir, RUNTIME_SETTINGS_FILE)}   (the Runtime's, written at each start)`)
   io.out(`${'Logs'.padEnd(18)}${logOf('*')}`)
+  if (docker && !docker.hasGvisor) io.out(`${'Weaker walls'.padEnd(18)}Docker has no gVisor here, so only programs of people run, and none that an agent has written: sudo sh infra/agent-runtime/box/install-gvisor.sh`)
   if (telemetry) io.out(`${'Telemetry'.padEnd(18)}http://127.0.0.1:${telemetry.otlp}   (to look at it in http://127.0.0.1:${telemetry.grafana}, start Grafana: docker compose -f infra/compose.yaml --profile otel up -d otel)`)
   io.out('')
   if (args.detach) {

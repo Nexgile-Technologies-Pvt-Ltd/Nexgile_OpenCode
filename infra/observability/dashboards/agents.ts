@@ -83,6 +83,14 @@ export const AGENTS_DASHBOARD: DashboardDef = {
       ],
     },
     {
+      title: 'Programs in sealed boxes in the last hour',
+      panels: [
+        { title: 'Programs by result', description: 'With the limit that one came to, or why it was refused. "unavailable" means that no box could be made: the service that makes them is away, or its walls have a hole (docs/agents/sealed-box.md).', targets: [{ expr: inHour('nexgile_code_calls_total', 'nexgile_result, error_type'), legend: '{{nexgile_result}} {{error_type}}' }], unit: 'short', min: 0 },
+        { title: 'Start of a program, p95', description: 'From the call to its first line, with the wait for a free box. More than 0.7 seconds means that too few boxes are kept warm, or too few may work at once.', targets: [{ expr: agentP95('nexgile_code_start_duration_seconds', 'nexgile_code_language'), legend: '{{nexgile_code_language}}' }], unit: 's', min: 0, threshold: 0.7 },
+        { title: 'Duration of a program, p95', targets: [{ expr: agentP95('nexgile_code_duration_seconds', 'nexgile_code_language'), legend: '{{nexgile_code_language}}' }], unit: 's', min: 0 },
+      ],
+    },
+    {
       title: 'Your own systems',
       panels: [
         { title: 'Events that wait for a receiver', targets: [{ expr: 'max by (nexgile_receiver) (nexgile_telemetry_waiting{job="nexgile-agent-runtime"})', legend: '{{nexgile_receiver}}' }], unit: 'short', min: 0 },

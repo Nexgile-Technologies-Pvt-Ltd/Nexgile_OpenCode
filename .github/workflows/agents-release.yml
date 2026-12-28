@@ -1,11 +1,12 @@
 name: Agent Runtime release
 
-# SHP-1 (#1437): the image of the agent Runtime with its Console and the Helm chart, for customers who run them in their own cloud.
+# SHP-1 (#1437): the image of the agent Runtime with its Console, the image of the sealed box in which programs run (SBX-1, #2072), and the
+# Helm chart, for customers who run them in their own cloud.
 # Started by hand on main (docs/agents/runtime.md, "A new version for customers"): nothing is published by a push.
 #
-# - image: for each processor on a machine of its own kind. Built, tested and scanned as in cloud-ci.yml, and only then pushed.
+# - image: each image for each processor, on a machine of its own kind. Built, tested and scanned as in cloud-ci.yml, and only then pushed.
 # - release: one name for both processors, signed with cosign (keyless: this workflow on main is the identity that a customer checks),
-#   with the list of parts (CycloneDX SBOM) of each. Then the chart, in which the image stands by its digest, signed too.
+#   with the list of parts (CycloneDX SBOM) of each. Then the chart, in which the images stand by their digests, signed too.
 #
 # Like cloud-deploy.yml: no third-party action gets the job's token, and cosign is built from its Go module.
 
@@ -48,13 +49,15 @@ jobs:
             exit 1
           fi
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          if docker buildx imagetools inspect "$REGISTRY/agent-runtime:$VERSION" > /dev/null 2>&1; then
-            echo "$VERSION is published already. A version never changes: take the next one" >&2
-            exit 1
-          fi
+          for image in agent-runtime agent-box; do
+            if docker buildx imagetools inspect "$REGISTRY/$image:$VERSION" > /dev/null 2>&1; then
+              echo "$image $VERSION is published already. A version never changes: take the next one" >&2
+              exit 1
+            fi
+          done
 
   image:
-    name: image (${{ matrix.arch }})
+    name: ${{ matrix.image }} (${{ matrix.arch }})
     needs: check
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
@@ -65,10 +68,12 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - { arch: amd64, runner: ubuntu-24.04 }
-          - { arch: arm64, runner: ubuntu-24.04-arm }
+          - { image: agent-runtime, dockerfile: infra/Dockerfile.agent-runtime, arch: amd64, runner: ubuntu-24.04 }
+          - { image: agent-runtime, dockerfile: infra/Dockerfile.agent-runtime, arch: arm64, runner: ubuntu-24.04-arm }
+          - { image: agent-box, dockerfile: infra/agent-runtime/box/Dockerfile, arch: amd64, runner: ubuntu-24.04 }
+          - { image: agent-box, dockerfile: infra/agent-runtime/box/Dockerfile, arch: arm64, runner: ubuntu-24.04-arm }
     env:
-      TAG: ghcr.io/nexgile-technologies-pvt-ltd/agent-runtime:${{ inputs.version }}-${{ matrix.arch }}
+      TAG: ghcr.io/nexgile-technologies-pvt-ltd/${{ matrix.image }}:${{ inputs.version }}-${{ matrix.arch }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,7 +90,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: infra/Dockerfile.agent-runtime
+          file: ${{ matrix.dockerfile }}
           platforms: linux/${{ matrix.arch }}
           tags: ${{ env.TAG }}
           load: true
@@ -98,12 +103,21 @@ jobs:
       - name: Install dependencies (release rules)
         run: bun install --frozen-lockfile --ignore-scripts
 
+      # SBX-1: the release rules try the ways out of a box, once in a container without rights and once in gVisor
+      - name: gVisor for the sealed box
+        if: ${{ matrix.image == 'agent-box' }}
+        run: sudo sh infra/agent-runtime/box/install-gvisor.sh
+
       - name: Release rules
         env:
           NEXGILE_IMAGE_TESTS: "1"
-          NEXGILE_IMAGE_ONLY: agent-runtime
+          NEXGILE_IMAGE_ONLY: ${{ matrix.image }}
           NEXGILE_IMAGE_REVISION: ${{ github.sha }}
+          # the tests of one image never look at the other one
           NEXGILE_IMAGE_AGENT_RUNTIME: ${{ env.TAG }}
+          NEXGILE_IMAGE_AGENT_BOX: ${{ env.TAG }}
+          # without it, the job would leave the attacks on gVisor out
+          NEXGILE_BOX_GVISOR: ${{ matrix.image == 'agent-box' && '1' || '' }}
         run: bun test ./infra/tests/
 
       # The same gate as cloud-ci.yml and cloud-deploy.yml: a CRITICAL finding that has a fix stops the release before it is pushed
@@ -117,7 +131,7 @@ jobs:
         run: |
           mkdir -p release
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/release:/out" "$SYFT_IMAGE" \
-            "docker:$TAG" -o "cyclonedx-json=/out/sbom-${{ matrix.arch }}.cdx.json"
+            "docker:$TAG" -o "cyclonedx-json=/out/sbom-${{ matrix.image }}-${{ matrix.arch }}.cdx.json"
 
       - name: Push by digest
         env:
@@ -125,13 +139,13 @@ jobs:
         run: |
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker push "$TAG"
-          docker inspect --format '{{index .RepoDigests 0}}' "$TAG" | sed 's/.*@//' > release/digest-${{ matrix.arch }}
-          grep -Eq '^sha256:[0-9a-f]{64}$' release/digest-${{ matrix.arch }}
+          docker inspect --format '{{index .RepoDigests 0}}' "$TAG" | sed 's/.*@//' > release/digest-${{ matrix.image }}-${{ matrix.arch }}
+          grep -Eq '^sha256:[0-9a-f]{64}$' release/digest-${{ matrix.image }}-${{ matrix.arch }}
 
       - name: Keep the digest and the SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: image-${{ matrix.arch }}
+          name: image-${{ matrix.image }}-${{ matrix.arch }}
           path: release/
           retention-days: 90
 
@@ -170,29 +184,31 @@ jobs:
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           printf '%s' "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
 
-      - name: One image for both processors
-        id: image
+      - name: Each image for both processors
         run: |
-          image="$REGISTRY/agent-runtime"
-          docker buildx imagetools create --tag "$image:$VERSION" "$image@$(cat release/digest-amd64)" "$image@$(cat release/digest-arm64)"
-          digest="$(docker buildx imagetools inspect "$image:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)"
-          printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'
-          echo "ref=$image@$digest" >> "$GITHUB_OUTPUT"
-
-      - name: Sign the image and attest its SBOMs (keyless)
-        env:
-          REF: ${{ steps.image.outputs.ref }}
-        run: |
-          cosign sign --yes --recursive "$REF"
-          for arch in amd64 arm64; do
-            cosign attest --yes --type cyclonedx --predicate "release/sbom-$arch.cdx.json" "$REGISTRY/agent-runtime@$(cat "release/digest-$arch")"
+          for name in agent-runtime agent-box; do
+            image="$REGISTRY/$name"
+            docker buildx imagetools create --tag "$image:$VERSION" "$image@$(cat "release/digest-$name-amd64")" "$image@$(cat "release/digest-$name-arm64")"
+            digest="$(docker buildx imagetools inspect "$image:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)"
+            printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'
+            printf '%s' "$image@$digest" > "release/ref-$name"
           done
 
-      - name: The chart, with the image by its digest
-        env:
-          REF: ${{ steps.image.outputs.ref }}
+      - name: Sign the images and attest their SBOMs (keyless)
         run: |
-          bun infra/agent-runtime/release.ts --version "$VERSION" --image "$REF" --part "linux/amd64=$(cat release/digest-amd64)" --part "linux/arm64=$(cat release/digest-arm64)" --out release/chart
+          for name in agent-runtime agent-box; do
+            cosign sign --yes --recursive "$(cat "release/ref-$name")"
+            for arch in amd64 arm64; do
+              cosign attest --yes --type cyclonedx --predicate "release/sbom-$name-$arch.cdx.json" "$REGISTRY/$name@$(cat "release/digest-$name-$arch")"
+            done
+          done
+
+      - name: The chart, with the images by their digests
+        run: |
+          part() { printf 'linux/%s=%s' "$2" "$(cat "release/digest-$1-$2")"; }
+          bun infra/agent-runtime/release.ts --version "$VERSION" --out release/chart \
+            --image "$(cat release/ref-agent-runtime)" --part "$(part agent-runtime amd64)" --part "$(part agent-runtime arm64)" \
+            --box-image "$(cat release/ref-agent-box)" --box-part "$(part agent-box amd64)" --box-part "$(part agent-box arm64)"
           cp release/chart/nexgile-agents/images.txt release/
           helm package release/chart/nexgile-agents --destination release
           helm push "release/nexgile-agents-$VERSION.tgz" "oci://$REGISTRY/charts" 2>&1 | tee release/push.log

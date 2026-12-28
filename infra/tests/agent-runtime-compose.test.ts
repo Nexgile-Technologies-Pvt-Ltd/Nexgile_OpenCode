@@ -3,6 +3,8 @@
  *
  *   docker build -f infra/Dockerfile.agent-runtime -t nexgile/agent-runtime:dev .
  *   NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=agent-runtime bun test ./infra/tests/agent-runtime-compose.test.ts
+ *
+ * With the image nexgile/agent-box:dev, too, it tries the sealed boxes of compose.boxes.yaml (SBX-1, #2072).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
@@ -24,10 +26,13 @@ interface Service {
 }
 
 const FILE = 'infra/agent-runtime/compose.yaml'
+const BOXES = 'infra/agent-runtime/compose.boxes.yaml'
+const BOX_IMAGE = process.env.NEXGILE_IMAGE_AGENT_BOX || 'nexgile/agent-box:dev'
 const { services } = Bun.YAML.parse(readFileSync(join(ROOT, FILE), 'utf8')) as { services: Record<string, Service> }
 const mounts = (name: string) => (services[name]!.volumes ?? []).map((line) => line.split(':') as [from: string, to: string, how?: string])
 const ONLY = process.env.NEXGILE_IMAGE_ONLY
 const ENABLED = process.env.NEXGILE_IMAGE_TESTS === '1' && (!ONLY || ONLY === 'agent-runtime')
+const hasBoxImage = ENABLED && spawnSync('docker', ['image', 'inspect', BOX_IMAGE]).status === 0
 
 describe(FILE, () => {
   test('nothing but the image of the Runtime and a PostgreSQL that is named by its digest', () => {
@@ -68,6 +73,19 @@ describe(FILE, () => {
   })
 })
 
+describe(BOXES, () => {
+  const added = (Bun.YAML.parse(readFileSync(join(ROOT, BOXES), 'utf8')) as { name: string; services: Record<string, Service> }).services
+  test('the service that reaches Docker is a program of its own, without another right, a port or a key of the Runtime', () => {
+    expect(added.boxes).toMatchObject({ read_only: true, cap_drop: ['ALL'], security_opt: ['no-new-privileges'], volumes: ['keys-boxes:/keys/boxes:ro', '/var/run/docker.sock:/var/run/docker.sock'] })
+    for (const [name, service] of Object.entries(added)) {
+      expect([name, service.ports, service.privileged]).toEqual([name, undefined, undefined])
+      if (name !== 'boxes') expect(JSON.stringify(service)).not.toContain('docker.sock')
+    }
+    // nothing of it is in the trial without it
+    expect(readFileSync(join(ROOT, FILE), 'utf8')).not.toContain('docker.sock')
+  })
+})
+
 describe('the made-up model', () => {
   const invoices = [{ id: 'inv-1', total: '480.00', description: 'Office chairs, 4 pieces' }, { id: 'inv-10', total: '90.00', description: 'Display units' }]
   test('takes the invoice that the letter names, or else the one that fits, and never guesses', () => {
@@ -88,7 +106,8 @@ describe('the made-up model', () => {
 
 describe.skipIf(!ENABLED)('docker compose up (NEXGILE_IMAGE_TESTS=1)', () => {
   // a name of its own, so that it takes nothing away from somebody who tries the Runtime out on this machine
-  const env = { ...process.env, NEXGILE_AGENTS_IMAGE: process.env.NEXGILE_IMAGE_AGENT_RUNTIME || 'nexgile/agent-runtime:dev' }
+  const env = { ...process.env, NEXGILE_AGENTS_IMAGE: process.env.NEXGILE_IMAGE_AGENT_RUNTIME || 'nexgile/agent-runtime:dev', NEXGILE_BOX_IMAGE: BOX_IMAGE }
+  const withBoxes = (...args: string[]) => compose('-f', join(ROOT, BOXES), ...args)
   const compose = (...args: string[]) => spawnSync('docker', ['compose', '-p', 'nexgile-agents-test', '-f', join(ROOT, FILE), ...args], { encoding: 'utf8', env, maxBuffer: 32 << 20 })
   const down = () => compose('down', '-v', '--timeout', '5')
   const letters = () => {
@@ -111,5 +130,23 @@ describe.skipIf(!ENABLED)('docker compose up (NEXGILE_IMAGE_TESTS=1)', () => {
     expect({ status, text }).toEqual({ status: 0, text: expect.stringContaining('is active from an earlier start') })
     expect(text).toContain('letter-1: booked.')
     expect(text).toContain('started again since then')
+  }, 180_000)
+  test.skipIf(!hasBoxImage)('with the second file, a program runs in a sealed box and does not reach the database, and nothing of it is left behind', async () => {
+    down()
+    try {
+      const up = withBoxes('up', '--detach', '--no-build')
+      expect({ status: up.status, stderr: up.status === 0 ? '' : `${up.stderr}${withBoxes('logs').stdout}` }).toEqual({ status: 0, stderr: '' })
+      const inside = (command: string) => withBoxes('exec', '-T', 'runtime', 'sh', '-c', command)
+      const state = () => inside('nexgile-agent-runtime boxes state')
+      for (const end = Date.now() + 30_000; state().status !== 0 && Date.now() < end; ) await Bun.sleep(500)
+      expect(state().stdout).toMatch(/Their walls: a container without rights\.[^]*: (\d+) of \1 ways out are closed\./)
+      const program = `import socket\ntry: socket.create_connection(("database", 5432), timeout=2); print("reached")\nexcept OSError: print("closed")\nprint(sum(map(float, open("sums.txt"))))`
+      expect(inside(`printf '1.5\\n2\\n' > /tmp/sums.txt; printf '%s' '${program}' > /tmp/sum.py; nexgile-agent-runtime boxes try /tmp/sum.py --file /tmp/sums.txt`)).toMatchObject({ status: 0, stdout: 'closed\n3.5\n' })
+      // the page of the area is there, and code is off until somebody allows it
+      expect(inside('nexgile-agent-runtime check').stdout).toContain('every setting can be read')
+    } finally {
+      expect(withBoxes('down', '-v', '--timeout', '30').status).toBe(0)
+    }
+    expect(spawnSync('docker', ['ps', '-aq', '--filter', 'label=nexgile.agent-box=nexgile-agents-try'], { encoding: 'utf8' }).stdout).toBe('')
   }, 180_000)
 })

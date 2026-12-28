@@ -7,6 +7,8 @@
  *   kind create cluster --name agents --config infra/agent-runtime/kind/cluster.yaml
  *   NEXGILE_KIND_TESTS=agents bun test ./infra/tests/agent-runtime-chart.test.ts     # the name of the cluster
  *
+ * With gVisor in the cluster (sh infra/agent-runtime/kind/gvisor.sh agents) and the image nexgile/agent-box:dev, programs run there in sealed boxes, too.
+ *
  * The network of kind enforces no rules where the kernel has no NFT_QUEUE, and one test fails then. infra/agent-runtime/kind/cluster.yaml
  * says how to run it with another network.
  */
@@ -17,6 +19,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { FORM_LIMITS } from '../../packages/agent-runtime/src/people/form.ts'
+import { parseBoxesSettings } from '../../apps/agent-runtime/src/boxes-settings.ts'
 import { generateKeys } from '../../packages/agent-spec/src/release/index.ts'
 import { DEV_LEDGERLY } from '../dev/fake-business.ts'
 import { ROOT } from '../image-rules.ts'
@@ -28,6 +31,9 @@ const HERE = join(ROOT, 'infra/agent-runtime')
 const CHART = join(HERE, 'chart')
 const CLUSTER = process.env.NEXGILE_KIND_TESTS ?? ''
 const IMAGE = process.env.NEXGILE_IMAGE_AGENT_RUNTIME || 'nexgile/agent-runtime:dev'
+
+const BOX_IMAGE = process.env.NEXGILE_IMAGE_AGENT_BOX || 'nexgile/agent-box:dev'
+const hasGvisor = CLUSTER !== '' && spawnSync('kubectl', ['--context', `kind-${CLUSTER}`, 'get', 'runtimeclass', 'gvisor']).status === 0
 
 interface Result { status: number | null; stdout: string; stderr: string }
 const run = (command: string, args: string[], input?: string): Result => spawnSync(command, args, { encoding: 'utf8', input, maxBuffer: 64 << 20 })
@@ -47,6 +53,7 @@ interface Resource {
 
 const folder = mkdtempSync(join(tmpdir(), 'agent-runtime-chart-'))
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
+writeFileSync(join(folder, 'boxes-key'), randomBytes(32).toString('hex'))
 const SETTINGS = join(HERE, 'kind/runtime.yaml')
 /** The least that an installation has to say. */
 const LEAST = { image: { repository: 'registry.acme.test/nexgile/agent-runtime', digest: `sha256:${'0'.repeat(64)}` }, migration: { ownerSecret: { name: 'agents-owner' } }, network: { targets: [{ name: 'database', to: [{ ipBlock: { cidr: '10.20.0.0/24' } }], ports: [5432] }] } }
@@ -62,6 +69,10 @@ function render(more: object, args = ['--set-file', `settings=${SETTINGS}`]): { 
   if (status !== 0) return { resources: [], problem: stderr }
   return { resources: stdout.split(/^---$/m).map((text) => Bun.YAML.parse(text) as Resource | null).filter((one) => one !== null), problem: '' }
 }
+/** What an installation adds for sealed boxes, and its settings with the line that names their service. */
+const BOXES = { enabled: true, image: { repository: 'registry.acme.test/nexgile/agent-box', digest: `sha256:${'1'.repeat(64)}` }, keySecret: { name: 'agents-files' } }
+const WITH_BOXES = join(folder, 'with-boxes.yaml')
+writeFileSync(WITH_BOXES, `${readFileSync(SETTINGS, 'utf8')}boxes: { address: "http://agents-boxes:4160", requireTls: false, key: { file: /run/secrets/agents/boxes-key } }\n`)
 const find = (resources: Resource[], kind: string, name = 'agents'): Resource => {
   const found = resources.find((one) => one.kind === kind && one.metadata.name === name)
   if (!found) throw new Error(`There is no ${kind} ${name}.`)
@@ -188,6 +199,52 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
     expect(find(resources, 'Ingress').metadata.annotations).toEqual({ 'nginx.ingress.kubernetes.io/proxy-body-size': `${FORM_LIMITS.fileBytes / 1024 / 1024}m`, 'nginx.ingress.kubernetes.io/proxy-read-timeout': '100' })
   }, 30_000)
 
+  test('sealed boxes are off, and then nothing of them is there', () => {
+    expect(render(LEAST).resources.map((one) => JSON.stringify(one)).filter((text) => /box/.test(text))).toEqual([])
+    // the settings may name a service that somebody else looks after
+    expect(render(LEAST, ['--set-file', `settings=${WITH_BOXES}`]).resources.map(({ kind }) => kind)).not.toContain('Role')
+  })
+
+  test('with sealed boxes: a service that may make pods in a name space of theirs and nowhere else, and boxes without any network', () => {
+    const settings = { most: 20, limits: { seconds: 30 }, unreachable: [{ name: 'the database', host: 'db.example.com', port: 5432 }] }
+    const { resources, problem } = render({ ...LEAST, image: { ...LEAST.image, pullSecrets: ['registry'] }, boxes: { ...BOXES, settings, nodeSelector: { boxes: 'yes' }, tolerations: [{ key: 'boxes', operator: 'Exists' }], targets: [{ name: 'the sites', to: [{ ipBlock: { cidr: '0.0.0.0/0' } }], ports: [443] }] } }, ['--set-file', `settings=${WITH_BOXES}`])
+    expect(problem).toBe('')
+    expect(find(resources, 'Namespace', 'agents-boxes').metadata).toMatchObject({ labels: { 'pod-security.kubernetes.io/enforce': 'restricted' } })
+    expect((find(resources, 'Role', 'agents-boxes') as unknown as { rules: unknown }).rules).toEqual([{ apiGroups: [''], resources: ['pods'], verbs: ['create', 'get', 'list', 'delete'] }, { apiGroups: [''], resources: ['pods/attach'], verbs: ['create', 'get'] }])
+    for (const kind of ['Role', 'RoleBinding']) expect((find(resources, kind, 'agents-boxes').metadata as { namespace?: string }).namespace).toBe('agents-boxes')
+    expect(resources.filter(({ kind }) => kind.startsWith('ClusterRole'))).toEqual([])
+    const [ofBoxes, ofService] = resources.filter(({ kind, metadata }) => kind === 'NetworkPolicy' && metadata.name === 'agents-boxes').sort((one) => ((one.metadata as { namespace?: string }).namespace ? -1 : 1))
+    expect(ofBoxes!.spec).toEqual({ podSelector: {}, policyTypes: ['Ingress', 'Egress'] })
+    expect(ofService!.spec.ingress).toEqual([{ ports: [{ protocol: 'TCP', port: 'boxes' }], from: [{ podSelector: { matchLabels: { 'app.kubernetes.io/name': 'nexgile-agents', 'app.kubernetes.io/instance': 'agents', 'app.kubernetes.io/component': 'runtime' } } }] }])
+    expect(ofService!.spec.egress.slice(1)).toEqual([{ ports: [{ protocol: 'TCP', port: 443 }, { protocol: 'TCP', port: 6443 }] }, { to: [{ ipBlock: { cidr: '0.0.0.0/0' } }], ports: [{ protocol: 'TCP', port: 443 }] }])
+    expect(find(resources, 'NetworkPolicy').spec.egress.at(-1)).toEqual({ to: [{ podSelector: { matchLabels: { 'app.kubernetes.io/name': 'nexgile-agents', 'app.kubernetes.io/instance': 'agents', 'app.kubernetes.io/component': 'boxes' } } }], ports: [{ protocol: 'TCP', port: 4160 }] })
+
+    // it alone gets a right in the cluster, and none of the Secrets but its key
+    const service = find(resources, 'Deployment', 'agents-boxes').spec
+    expect(service).toMatchObject({ replicas: 1, strategy: { type: 'Recreate' } })
+    expect(service.template.spec).toMatchObject({ automountServiceAccountToken: true, serviceAccountName: 'agents-boxes', securityContext: { runAsNonRoot: true } })
+    expect(service.template.spec.containers[0]).toMatchObject({ args: ['boxes', 'serve'], securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ['ALL'] } } })
+    expect(service.template.spec.containers[0].envFrom).toBeUndefined()
+    expect(service.template.spec.volumes.filter((one: { secret?: unknown }) => one.secret)).toEqual([{ name: 'key', secret: { secretName: 'agents-files', defaultMode: expect.any(Number), items: [{ key: 'boxes-key', path: 'key' }] } }])
+    expect(find(resources, 'Deployment').spec.template.spec.automountServiceAccountToken).toBe(false)
+
+    // the program reads the settings that the chart writes for it
+    const read = parseBoxesSettings(find(resources, 'ConfigMap', 'agents-boxes').data!['boxes.yaml']!.replace('/run/secrets/boxes/key', join(folder, 'boxes-key')), { file: 'boxes.yaml', folder, env: {} })
+    expect(read).toMatchObject({ image: `${BOXES.image.repository}@${BOXES.image.digest}`, name: 'agents-boxes', most: 20, warm: 2, limits: { seconds: 30 }, unreachable: [{ what: 'the database' }], maker: { kind: 'kubernetes', namespace: 'agents-boxes', runtimeClass: 'gvisor', nodeSelector: { boxes: 'yes' }, tolerations: [{ key: 'boxes' }], pullSecrets: ['registry'] } })
+  })
+
+  test('sealed boxes: what is missing, and what would not be safe', () => {
+    const problem = (boxes: object, settings = WITH_BOXES) => render({ ...LEAST, boxes: { ...BOXES, ...boxes } }, ['--set-file', `settings=${settings}`]).problem
+    expect(problem({})).toBe('')
+    expect(problem({ image: {} })).toContain('boxes.image.repository is missing')
+    expect(problem({ image: { repository: 'r' } })).toContain('boxes.image.digest is missing')
+    expect(problem({ keySecret: {} })).toContain('boxes.keySecret.name is missing')
+    expect(problem({ namespace: { name: 'agents' } })).toContain('a name space of their own')
+    expect(problem({}, SETTINGS)).toContain('the settings of the Runtime do not name the service')
+    expect(problem({ settings: { key: 'x' } })).toContain('key')
+    expect(render({ ...LEAST, boxes: { ...BOXES, namespace: { name: 'elsewhere', create: false } } }, ['--set-file', `settings=${WITH_BOXES}`]).resources.map(({ kind }) => kind)).not.toContain('Namespace')
+  })
+
   test('says what is missing, and does not take a word that it does not know', () => {
     expect(render({ ...LEAST, image: {} }).problem).toContain('image.repository is missing')
     expect(render({ ...LEAST, image: { repository: 'r' } }).problem).toContain('image.digest is missing')
@@ -243,7 +300,7 @@ describe.skipIf(CLUSTER === '')(`in the cluster "${CLUSTER}" of kind (NEXGILE_KI
     const build = (name: string, from: string, input?: string) => must('docker', ['build', '--quiet', '--provenance=false', '--tag', `registry.acme.test/${name}:test`, from], input)
     build('company', context)
     const image = (file: string, what: RegExp) => what.exec(readFileSync(join(ROOT, file), 'utf8'))![0]
-    const others = { postgres: image('infra/agent-runtime/compose.yaml', /postgres:16@sha256:[0-9a-f]{64}/), seaweedfs: image('infra/compose.yaml', /chrislusf\/seaweedfs:\S+@sha256:[0-9a-f]{64}/), 'nexgile/agent-runtime': IMAGE }
+    const others = { postgres: image('infra/agent-runtime/compose.yaml', /postgres:16@sha256:[0-9a-f]{64}/), seaweedfs: image('infra/compose.yaml', /chrislusf\/seaweedfs:\S+@sha256:[0-9a-f]{64}/), 'nexgile/agent-runtime': IMAGE, ...(hasGvisor && { 'nexgile/agent-box': BOX_IMAGE }) }
     for (const [name, from] of Object.entries(others)) build(name, '-', `FROM ${from}\n`)
     must('kind', ['load', 'docker-image', '--name', CLUSTER, ...['company', ...Object.keys(others)].map((one) => `registry.acme.test/${one}:test`)])
 
@@ -266,7 +323,7 @@ describe.skipIf(CLUSTER === '')(`in the cluster "${CLUSTER}" of kind (NEXGILE_KI
     secret('acme', 'company', { 'sign-in-secret': secrets.signIn, 'release.key': release.private_key })
     secret('agents', 'agents-owner', { url: url('owner') })
     secret('agents', 'agents-env', { DATABASE_URL: url('program'), ENCRYPTION_KEY: secrets.key, SIGN_IN_SECRET: secrets.signIn, S3_ACCESS_KEY_ID: 'agents', S3_SECRET_ACCESS_KEY: secrets.s3 })
-    secret('agents', 'agents-files', { 'release.pub': release.public_key, 'ledgerly-key': DEV_LEDGERLY.apiKeys.clerk })
+    secret('agents', 'agents-files', { 'release.pub': release.public_key, 'ledgerly-key': DEV_LEDGERLY.apiKeys.clerk, 'boxes-key': randomBytes(32).toString('hex') })
     mustKubectl(['-n', 'agents', 'create', 'configmap', 'authorities', `--from-file=ca.pem=${at('ca.pem')}`])
     writeFileSync(at('closed.sh'), `printf 'local all all trust\\nhostssl all all all scram-sha-256\\n' > "$PGDATA/pg_hba.conf"\n`)
     mustKubectl(['-n', 'acme', 'create', 'configmap', 'database', `--from-file=1.sh=${join(HERE, 'compose/logins.sh')}`, `--from-file=2.sh=${at('closed.sh')}`])
@@ -321,6 +378,35 @@ describe.skipIf(CLUSTER === '')(`in the cluster "${CLUSTER}" of kind (NEXGILE_KI
     for (const address of [model, sameMachine, controlPlane]) expect([address, reach('acme', 'company', address)]).toEqual([address, 'answer'])
     for (const [address, what] of [[model, 'answer'], [sameMachine, 'closed'], [controlPlane, 'closed']]) expect([address, reach('agents', 'agents', address!)]).toEqual([address, what])
   }, 60_000)
+
+  test.skipIf(!hasGvisor)('programs run in sealed boxes: a pod in gVisor for each, whose service reaches nothing else, and takes away what it left behind', async () => {
+    const boxes = { enabled: true, image: { repository: 'registry.acme.test/nexgile/agent-box', tag: 'test' }, keySecret: { name: 'agents-files' }, settings: { most: 3, warm: 1, unreachable: [{ name: 'the database', host: 'database.acme.svc.cluster.local', port: 5432 }] } }
+    expect(install({ boxes }, WITH_BOXES).stderr).toBe('')
+    const agents = (...words: string[]) => kubectl('-n', 'agents', 'exec', 'deployment/agents', '--', 'sh', '-c', words.join(' '))
+    const untilItWorks = async () => {
+      for (const end = Date.now() + 60_000; agents('nexgile-agent-runtime boxes state').status !== 0; await Bun.sleep(1000)) if (Date.now() > end) throw new Error(`${agents('nexgile-agent-runtime boxes state').stdout}${kubectl('-n', 'agents-boxes', 'get', 'events').stdout}`)
+      return agents('nexgile-agent-runtime boxes state').stdout
+    }
+    expect(await untilItWorks()).toMatch(/Their walls: gVisor, a kernel of its own\.[^]*: 20 of 20 ways out are closed\./)
+    const program = `import os, socket\ntry: socket.create_connection(("database.acme.svc.cluster.local", 5432), timeout=2); print("reached")\nexcept OSError: print("closed")\nprint(sum(float(line.split(",")[1]) for line in open("sums.csv")))\nopen("sum.txt", "w").write("done")`
+    const tried = agents(`printf 'a,1.5\\nb,2\\n' > /tmp/sums.csv; printf '%s' '${program}' > /tmp/sum.py; nexgile-agent-runtime boxes try /tmp/sum.py --file /tmp/sums.csv --out /tmp/out && cat /tmp/out/sum.txt`)
+    expect(tried).toMatchObject({ status: 0, stdout: 'closed\n3.5\ndone' })
+
+    // its rights end at its own name space, and nobody but the Runtime reaches it
+    const may = (namespace: string, ...what: string[]) => kubectl('--namespace', namespace, 'auth', 'can-i', ...what, '--as', 'system:serviceaccount:agents:agents-boxes').stdout.trim()
+    expect([may('agents-boxes', 'create', 'pods'), may('agents', 'create', 'pods'), may('agents', 'delete', 'pods'), may('agents', 'get', 'secrets'), may('agents-boxes', 'get', 'secrets'), may('agents', 'create', 'pods/attach')]).toEqual(['yes', 'no', 'no', 'no', 'no', 'no'])
+    const reach = `fetch("http://agents-boxes.agents.svc.cluster.local:4160/health/live", { signal: AbortSignal.timeout(3000) }).then((r) => console.log(r.status), () => console.log("closed"))`
+    expect(['agents', 'acme'].map((namespace) => kubectl('-n', namespace, 'exec', `deployment/${namespace === 'acme' ? 'company' : 'agents'}`, '--', 'bun', '--no-env-file', '--config=/app/program.toml', '-e', reach).stdout.trim())).toEqual(['200', 'closed'])
+
+    // as a crash does it: nobody takes its boxes away, and the next one does
+    const names = () => mustKubectl(['-n', 'agents-boxes', 'get', 'pods', '--output', 'name']).trim().split('\n')
+    const before = names()
+    mustKubectl(['-n', 'agents', 'delete', 'pod', '-l', 'app.kubernetes.io/component=boxes', '--force', '--grace-period=0'])
+    mustKubectl(['-n', 'agents', 'rollout', 'status', 'deployment/agents-boxes', '--timeout=60s'])
+    await untilItWorks()
+    for (const end = Date.now() + 40_000; names().some((name) => before.includes(name)) && Date.now() < end; ) await Bun.sleep(500)
+    expect(names().filter((name) => before.includes(name))).toEqual([])
+  }, 300_000)
 
   test('a replica that is killed under load: no run is lost, no refund is booked twice, and nobody waits longer than 10 seconds', async () => {
     const [killed] = runtimes()

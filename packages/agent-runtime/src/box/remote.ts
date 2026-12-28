@@ -80,7 +80,7 @@ export class RemoteBoxes implements Boxes {
   private ask(path: string, init: RequestInit): Promise<Response> {
     const { address, key, fetch: way = fetch } = this.options
     // in the closed network of the company, without its proxy. A program may say nothing for longer than Bun waits by itself: the signals end it
-    return way(`${address}${path}`, { ...init, headers: { ...init.headers, authorization: `Bearer ${key}` }, proxy: '', timeout: false } as RequestInit)
+    return way(`${address}${path}`, { ...init, headers: { ...init.headers, authorization: `Bearer ${key}` }, proxy: false, timeout: false } as RequestInit)
   }
 }
 

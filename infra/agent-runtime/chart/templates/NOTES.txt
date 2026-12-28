@@ -14,6 +14,12 @@ The Runtime is installed as "{{ include "agents.name" . }}" with {{ .Values.repl
 
 2. {{ if .Values.ingress.enabled }}Open http{{ if .Values.ingress.tlsSecret }}s{{ end }}://{{ .Values.ingress.host }}{{ .Values.ingress.path }} and sign in.{{ else }}Lead the "address" of your settings to the Service "{{ include "agents.name" . }}", open it, and sign in.{{ end }}
 
+{{- if .Values.boxes.enabled }}
+3. Look whether programs can run in sealed boxes, and what a program tried there and was refused:
+
+     kubectl -n {{ .Release.Namespace }} exec deployment/{{ include "agents.name" . }} -- nexgile-agent-runtime boxes state
+
+{{ end }}
 When a pod does not start, its last words say why:
 
      kubectl -n {{ .Release.Namespace }} describe pod -l app.kubernetes.io/instance={{ .Release.Name }}

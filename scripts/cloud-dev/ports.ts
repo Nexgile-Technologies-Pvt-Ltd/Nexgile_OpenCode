@@ -46,6 +46,7 @@ export const STACK_PORTS: StackPort[] = [
   { env: 'NEXGILE_DEV_AGENTS_LLM_PORT', default: 4152, label: 'scripted model of the agent stack (AFD-5)', profile: 'agents' },
   { env: 'NEXGILE_DEV_AGENTS_SIGN_IN_PORT', default: 4153, label: 'development sign-in of the agent stack (AFD-5)', profile: 'agents' },
   { env: 'NEXGILE_DEV_APPS_PORT', default: 4154, label: 'made-up outside services of the agent stack (BAS-3)', profile: 'agents' },
+  { env: 'NEXGILE_DEV_AGENTS_BOXES_PORT', default: 4155, label: 'service of the sealed boxes of the agent stack (SBX-1)', profile: 'agents' },
   { env: 'NEXGILE_DEV_AGENT_CONSOLE_PORT', default: 5182, label: 'agent console (AFD-5)', profile: 'agents' },
   { env: 'NEXGILE_DEV_AGENTS_PG_PORT', default: 5443, label: 'PostgreSQL of the agent stack (AFD-5)', profile: 'agents' },
 ]

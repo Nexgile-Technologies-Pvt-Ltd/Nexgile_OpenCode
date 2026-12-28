@@ -46,7 +46,17 @@ spec:
               {{- include "agents.selector" $ | nindent 14 }}
               app.kubernetes.io/component: test
       {{- end }}
-  egress: {{- include "agents.egress" . | nindent 4 }}
+  egress:
+    {{- include "agents.egress" . | nindent 4 }}
+    {{- if .Values.boxes.enabled }}
+    # the service of the sealed boxes
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "agents.selector" . | nindent 14 }}
+              app.kubernetes.io/component: boxes
+      ports: [{ protocol: TCP, port: 4160 }]
+    {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

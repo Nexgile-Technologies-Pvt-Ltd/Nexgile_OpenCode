@@ -103,7 +103,8 @@ export class KubernetesBoxes implements BoxMaker {
         ...(nodeSelector ? { nodeSelector } : {}),
         ...(tolerations ? { tolerations } : {}),
         ...(pullSecrets ? { imagePullSecrets: pullSecrets.map((name) => ({ name })) } : {}),
-        volumes: [folder('work', limits.disk), folder('tmp', TEMPORARY), folder('run', 2 * 1024 * 1024)],
+        // the last one takes the place of the memory that programs share: every pod gets one that can be written, 64 MB beside its limits
+        volumes: [folder('work', limits.disk), folder('tmp', TEMPORARY), folder('run', 2 * 1024 * 1024), folder('shared', 4096)],
         containers: [
           {
             name: 'box',
@@ -114,7 +115,7 @@ export class KubernetesBoxes implements BoxMaker {
               limits: { memory: String(memory), cpu: String(processors) },
               requests: { memory: String(requests?.memory ?? memory), cpu: String(requests?.processors ?? processors) },
             },
-            volumeMounts: [{ name: 'work', mountPath: '/work' }, { name: 'tmp', mountPath: '/tmp' }, { name: 'run', mountPath: '/run/box' }],
+            volumeMounts: [{ name: 'work', mountPath: '/work' }, { name: 'tmp', mountPath: '/tmp' }, { name: 'run', mountPath: '/run/box' }, { name: 'shared', mountPath: '/dev/shm', readOnly: true }],
           },
         ],
       },
@@ -175,7 +176,7 @@ export class KubernetesBoxes implements BoxMaker {
         headers: { authorization: `Bearer ${await token()}`, ...(body ? { 'content-type': 'application/json' } : {}) },
         ...(body ? { body: JSON.stringify(body) } : {}),
         // the cluster is reached without the proxy of the company
-        proxy: '',
+        proxy: false,
         ...(ca ? { tls: { ca } } : {}),
       } as RequestInit)
       text = await response.text()

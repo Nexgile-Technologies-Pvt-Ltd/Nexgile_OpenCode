@@ -10,7 +10,7 @@ bun run agents:dev stop         # stops what the start left running, and nothing
 bun run agents:dev reset --yes  # stops it, and deletes its database, its key and its logs
 ```
 
-With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafana on this machine ([telemetry.md](telemetry.md#charts-and-alerts)). With `--features=files,sealed_box` these [new parts](runtime.md#new-parts-of-an-area) are on in the area `finance`. Without `--detach` the command stays in the foreground until Ctrl+C. A second start says that it runs already and starts nothing.
+With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafana on this machine ([telemetry.md](telemetry.md#charts-and-alerts)). With `--features=files,sealed_box` these [new parts](runtime.md#new-parts-of-an-area) are on in the area `finance`. With `--boxes` programs of steps and agents run in [sealed boxes](sealed-box.md) there: this alone needs Docker, and its image, which you build once with `docker build -f infra/agent-runtime/box/Dockerfile -t nexgile/agent-box:dev .`. Without `--detach` the command stays in the foreground until Ctrl+C. A second start says that it runs already and starts nothing.
 
 | Part | Address | What it is |
 | --- | --- | --- |
@@ -20,6 +20,7 @@ With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafa
 | Sign-in | http://127.0.0.1:4153 | The development sign-in of the cloud stack (`apps/platform-api/scripts/dev-oidc.ts`): a page that lists the test people, without a password |
 | Made-up outside services | http://127.0.0.1:4154 | `infra/dev/fake-apps.ts`: chat platforms, sign-ins for apps, mail, calendars, files and an agent of another company, all made up ([made-up-apps.md](made-up-apps.md)). `/_dev` is a page |
 | Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode: sign in here ([console.md](console.md)). It passes `/api`, `/sign-in` and `/sign-out` on to the Runtime |
+| Sealed boxes | http://127.0.0.1:4155 | With `--boxes` only: `apps/agent-runtime/src/main.ts boxes serve`, which has Docker make a box for each program. An administrator of the area allows code on the page **Sealed box** |
 | PostgreSQL | 127.0.0.1:5443 | A cluster of its own in `infra/.data/agents-pg`, with the Runtime's database `agent_runtime` and the made-up database `stockly` ([below](#stockly-a-made-up-database)) |
 
 Everything listens on `127.0.0.1` only and holds made-up data only.
@@ -292,13 +293,14 @@ const reader = stocklyUrl('postgres://postgres@127.0.0.1:5433/my_stockly', 'read
 | 4152 | `NEXGILE_DEV_AGENTS_LLM_PORT` |
 | 4153 | `NEXGILE_DEV_AGENTS_SIGN_IN_PORT` |
 | 4154 | `NEXGILE_DEV_APPS_PORT` |
+| 4155 | `NEXGILE_DEV_AGENTS_BOXES_PORT` |
 | 5182 | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | `NEXGILE_DEV_AGENTS_PG_PORT` |
 
 The shell comes first, then `infra/.env.local`, then the port of the table. When a port is taken, the command says which one and prints the settings for a second clone, ready to copy:
 
 ```sh
-NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
+NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
 ```
 
 `stop` and `status` know the ports of the start that they belong to: they need the variables only for a new start. Each clone stops only what it started itself.

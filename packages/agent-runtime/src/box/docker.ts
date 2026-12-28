@@ -129,8 +129,9 @@ export class DockerBoxes implements BoxMaker {
       response = await fetch('path' in this.place ? `http://docker${API}${path}` : `http://${this.place.host}:${this.place.port}${API}${path}`, {
         method,
         signal: signal ? AbortSignal.any([signal, time]) : time,
-        // the engine is on this machine, whatever proxy the company has
-        ...('path' in this.place ? { unix: this.place.path } : { proxy: '' }),
+        // the engine is on this machine, whatever proxy the company has: `false` is the one word with which Bun asks none
+        ...('path' in this.place && { unix: this.place.path }),
+        proxy: false,
         ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
       } as RequestInit)
       text = await response.text()

@@ -97,6 +97,49 @@ resources:
 folder:
   existingClaim: ""
 
+# Programs of steps and agents run in sealed boxes: a pod for each program, in gVisor, without a network (docs/agents/sealed-box.md). A
+# service of its own makes them. The settings of the Runtime name it: boxes: { address: "http://<release>-boxes:4160", requireTls: false, key: … }
+boxes:
+  enabled: false
+  image:
+    # The image "agent-box" of the release, or your copy of it
+    repository: ""
+    digest: ""
+    # Only used without a digest
+    tag: ""
+  # The Secret with the key that the Runtime sends: "openssl rand -hex 32". It is the same as boxes.key in the settings of the Runtime
+  keySecret:
+    name: ""
+    key: boxes-key
+  # Where the boxes are. The service may make and delete pods there, and nowhere else, so nothing else belongs there
+  namespace:
+    # Without a name, that of the Runtime with "-boxes" behind it
+    name: ""
+    # false: you make it yourself. It has to refuse pods with rights: pod-security.kubernetes.io/enforce: restricted
+    create: true
+  # The RuntimeClass whose handler is gVisor. Your cluster needs one: https://gvisor.dev/docs/user_guide/quick_start/kubernetes/
+  runtimeClass: gvisor
+  # A group of nodes for the boxes alone, which has gVisor
+  nodeSelector: {}
+  #  sandbox.gke.io/runtime: gvisor
+  tolerations: []
+  #  - { key: boxes, operator: Exists, effect: NoSchedule }
+  # The other settings of the service, as docs/agents/sealed-box.md explains them: most, warm, waitSeconds, processors, limits, sitesInside, unreachable
+  settings: {}
+  #  most: 20
+  #  unreachable: [{ name: the database, host: db.example.com, port: 5432 }]
+  # The service talks to the cluster itself, at an address of its control plane. Any address at these ports when "to" is empty
+  controlPlane:
+    to: []
+    #  - ipBlock: { cidr: 10.0.0.1/32 }
+    ports: [443, 6443]
+  # What programs may reach through the service when a step names a site. Nothing when it is empty. As in network.targets
+  targets: []
+  # Of the service. The boxes have those of "limits"
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+
 podAnnotations: {}
 # Such as azure.workload.identity/use: "true"
 podLabels: {}

@@ -5,9 +5,10 @@
  * - `/keys/database`: the logins of PostgreSQL. The Runtime does not get them, because its own login may not make tables.
  * - `/keys/runtime`: what the settings of the Runtime (runtime.yaml) name.
  * - `/keys/company`: the key with which the company signs its releases. The Runtime has the public half only.
+ * - `/keys/boxes`, with ../compose.boxes.yaml only: the settings of the service that makes sealed boxes, and the key that the Runtime sends it.
  */
 import { randomBytes } from 'node:crypto'
-import { chownSync, existsSync, writeFileSync } from 'node:fs'
+import { chownSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { generateKeys } from '@nexgile/agent-spec/release'
 import { DEV_LEDGERLY } from '../../dev/fake-business.ts'
 
@@ -15,9 +16,9 @@ import { DEV_LEDGERLY } from '../../dev/fake-business.ts'
 const USER = 10001
 const word = () => randomBytes(24).toString('hex')
 
-function put(file: string, text: string): void {
+function put(file: string, text: string, user = USER): void {
   writeFileSync(file, text, { mode: file.startsWith('/keys/database/') ? 0o444 : 0o400 })
-  chownSync(file, USER, USER)
+  chownSync(file, user, user)
 }
 
 // the last file: when somebody stopped the first start in its middle, the next one begins again
@@ -41,4 +42,22 @@ if (existsSync(DONE)) {
   put('/keys/runtime/release.pub', release.public_key)
   put(DONE, '')
   console.log('Made the keys and passwords of this trial.')
+}
+
+// "container" or "gvisor": the kind of walls. Without it, this trial has no sealed boxes
+const walls = process.env.NEXGILE_TRY_BOXES
+if (walls !== undefined) {
+  if (walls !== 'container' && walls !== 'gvisor') throw new Error('NEXGILE_TRY_BOXES is "container" or "gvisor".')
+  const KEY = '/keys/boxes/key'
+  // the service reaches Docker as root, and has no right to read what belongs to somebody else
+  const ROOT = 0
+  if (!existsSync(KEY)) put(KEY, word(), ROOT)
+  put('/keys/runtime/boxes-key', readFileSync(KEY, 'utf8'))
+  put('/keys/boxes/boxes.yaml', `listen: 0.0.0.0:4160\nkey: { file: ${KEY} }\nimage: ${process.env.NEXGILE_BOX_IMAGE}\ndocker: { gvisor: ${walls === 'gvisor' ? 'runsc' : 'false'} }\nname: nexgile-agents-try\nunreachable: [{ name: the database, host: database, port: 5432 }]\n`, ROOT)
+  // the settings of the trial, the service, and the part that is on in its one area
+  const settings = readFileSync('/app/infra/agent-runtime/compose/runtime.yaml', 'utf8')
+  const area = '    name: Finance\n'
+  if (settings.split(area).length !== 2) throw new Error('runtime.yaml has another area.')
+  put('/keys/runtime/runtime.yaml', `${settings.replace(area, `${area}    features: [sealed_box]\n`)}boxes: { address: "http://boxes:4160", requireTls: false, key: { file: /keys/boxes-key } }\n`)
+  console.log('Made the settings of the sealed boxes.')
 }
