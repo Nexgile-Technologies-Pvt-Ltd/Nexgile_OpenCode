@@ -58,6 +58,8 @@ export interface ListViewProps {
   onMove?: ((item: WorkItemListItem, group: ListGroup, seen: number) => Promise<boolean>) | undefined
   /** **Move to phase** of a row's menu. */
   onMoveToPhase?: ((item: WorkItemListItem) => void) | undefined
+  /** What the heading of a group says of the item that is next in it (CWK-8); null: nothing. */
+  nextOf?: ((group: ListGroup) => ((stop: ReturnType<StopOf>) => ReactNode) | null) | undefined
   /** The phases can be changed here. */
   onPhases?: (() => void) | undefined
   /** What was written for a section and is on its way, or was refused. */
@@ -93,11 +95,11 @@ export function ListView(props: ListViewProps) {
     return lines.map((line, at): NavLine => {
       if (line.kind === 'group') heading = at
       if (line.kind === 'finished') return { cols: 1, isOpen: line.isOpen, heading: null }
-      if (line.kind === 'group') return { cols: menuOf(line.group).length > 0 ? 2 : 1, isOpen: !line.isFolded, heading: null }
+      if (line.kind === 'group') return { cols: 1 + (props.nextOf?.(line.group) ? 1 : 0) + (menuOf(line.group).length > 0 ? 1 : 0), isOpen: !line.isFolded, heading: null }
       return { cols: line.kind === 'item' ? box + 2 + fields.length : 1, heading }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the menu of a heading is there for a person, or it is not
-  }, [lines, box, fields.length, selection === null, props.onPhases === undefined])
+  }, [lines, box, fields.length, selection === null, props.onPhases === undefined, props.nextOf])
   const [active, setActive] = useState<{ id: string | null } & ListPos>({ id: null, row: 0, col: 0 })
   const found = active.id === null ? -1 : lines.findIndex((l) => l.id === active.id)
   // The line is gone: the one that took its place has the Tab stop
@@ -380,7 +382,7 @@ export function ListView(props: ListViewProps) {
       case 'finished':
         return <FinishedLine line={line} rowIndex={rowIndex} stop={stop} onFold={() => fold(line)} />
       case 'group':
-        return <GroupLine line={line} rowIndex={rowIndex} name={nameOf(line.group)} stop={stop} today={props.today} level={line.group.isFinished && hasFinishedLine ? 3 : 2} isOver={isOver} isLast={isLast} menu={menuOf(line.group)} onFold={() => fold(line)} />
+        return <GroupLine line={line} rowIndex={rowIndex} name={nameOf(line.group)} stop={stop} today={props.today} level={line.group.isFinished && hasFinishedLine ? 3 : 2} isOver={isOver} isLast={isLast} next={props.nextOf?.(line.group) ?? null} menu={menuOf(line.group)} onFold={() => fold(line)} />
       case 'item':
         return (
           <ItemRow

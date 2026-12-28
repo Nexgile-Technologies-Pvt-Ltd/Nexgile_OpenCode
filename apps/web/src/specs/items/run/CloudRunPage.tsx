@@ -3,9 +3,11 @@
  * each step did with its time and its numbers, what the second agent's checks left (`RunLeft`), and what a person does now: **Ask for a change**, **Read pull request 219**. Each round has steps of
  * its own; the one that a person asked for last stands open, with their words.
  *
+ * A run that is over names the item that would be next, and asks whether to start it (CWK-8, `NextAfterRun`).
+ *
  * It stays as new as the run (`run-live.ts`). A run without steps, made before they existed, is the panel as it always was.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Shield } from 'lucide-react'
 import { isActiveCloudRunStatus, type CloudRun, type SpecProjectDetail, type WorkItemDetail } from '@nexgile/platform-client'
@@ -29,6 +31,7 @@ import { WithProject } from '../../pages/ProjectHomePage'
 import { cloudRunPath, workItemPath } from '../../paths'
 import { awaitsPullRequest, canStop } from '../cloud-run-model'
 import { CloudRunPanelView } from '../CloudRunPanel'
+import { NextAfterRun } from '../next/NextAfterRun'
 import { AskForChange } from './AskForChange'
 import { filmPlaceOf, withFilmPlace } from './film-model'
 import { useCloudRun } from './run-live'
@@ -80,6 +83,7 @@ function RunPage({ org, project, itemKey, runId, client }: { org: CurrentOrg; pr
   const now = serverNow()
   const allowed = project.allowed
   const me = session?.user.id ?? ''
+  const next = run && <NextAfterRun client={client} org={org} project={project} run={run} seen={`${run.status} ${run.round} ${item?.status ?? ''} ${item?.version ?? ''}`} />
   return (
     <ProjectFrame
       orgSlug={org.slug}
@@ -91,7 +95,7 @@ function RunPage({ org, project, itemKey, runId, client }: { org: CurrentOrg; pr
       <div className="run-page">
         {state.is === 'loading' && <SkeletonRows rows={6} label={t('specs.cloudRun.page.loading')} />}
         {run && (hasSteps(run)
-          ? <RunOnPage org={org} project={project} itemKey={itemKey} item={item} run={run} me={me} now={now} client={client} isStopping={state.isStopping} onStop={() => void state.stop()} onAsk={state.askForChange} onReload={() => void reload()} />
+          ? <RunOnPage org={org} project={project} itemKey={itemKey} item={item} run={run} me={me} now={now} client={client} isStopping={state.isStopping} onStop={() => void state.stop()} onAsk={state.askForChange} onReload={() => void reload()} next={next} />
           : (
             <>
               <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3">
@@ -99,6 +103,7 @@ function RunPage({ org, project, itemKey, runId, client }: { org: CurrentOrg; pr
                 <ReadPullRequest run={run} />
               </div>
               <CloudRunPanelView orgSlug={org.slug} projectKey={project.key} runs={[run]} me={me} allowed={allowed} now={now} stopping={state.isStopping} onStop={() => void state.stop()} />
+              {next}
             </>
           ))}
         {state.problem && <SpecsProblemNotice problem={state.problem} onRetry={state.problem.retryable ? () => void reload() : undefined} />}
@@ -151,7 +156,7 @@ function ReadPullRequest({ run }: { run: CloudRun }) {
 }
 
 /** The page as data (unit tests render it with `react-dom/server`). */
-export function RunOnPage({ org, project, itemKey, item, run, me, now, client, isStopping, onStop, onAsk, onReload }: OfRun & { me: string; client: SpecsClient; isStopping: boolean; onStop(): void; onAsk(text: string, key: string): Promise<void>; onReload(): void }) {
+export function RunOnPage({ org, project, itemKey, item, run, me, now, client, isStopping, onStop, onAsk, onReload, next }: OfRun & { me: string; client: SpecsClient; /** Which item would be next, once the run is over. */ next?: ReactNode; isStopping: boolean; onStop(): void; onAsk(text: string, key: string): Promise<void>; onReload(): void }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const [isAsking, setIsAsking] = useState(false)
@@ -191,6 +196,7 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, client, i
           <RunNotes orgSlug={org.slug} projectKey={project.key} run={run} now={now} />
           <Rounds run={run} now={now} path={path} triedRound={shownTry(run, place.round)?.tried.round ?? null} />
           {stage === 'ready' && <p className="text-label-sm font-medium" data-run-left="">{t(run.mayAskForChange ? 'specs.cloudRun.page.leftOrChange' : 'specs.cloudRun.page.left')}</p>}
+          {next}
           <p className="run-only-people"><Shield aria-hidden="true" className="size-3.5 shrink-0" /><span>{t('specs.cloudRun.page.onlyPeople')}</span></p>
         </section>
         <div className="run-side">

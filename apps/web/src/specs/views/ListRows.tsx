@@ -60,7 +60,7 @@ export function GroupAbout({ group, today }: { group: ListGroup; today: string }
   return <span className="work-about" data-group-about="">{parts.map((part, n) => <span key={n}>{n > 0 && ', '}{part}</span>)}</span>
 }
 
-export function GroupLine({ line, rowIndex, name, stop, today, level, isOver, isLast, menu, onFold }: {
+export function GroupLine({ line, rowIndex, name, stop, today, level, isOver, isLast, next, menu, onFold }: {
   line: Extract<ListLine, { kind: 'group' }>
   rowIndex: number
   name: string
@@ -69,6 +69,8 @@ export function GroupLine({ line, rowIndex, name, stop, today, level, isOver, is
   level: 2 | 3
   isOver: boolean
   isLast: boolean
+  /** What it says of its next item (CWK-8), with the Tab stop beside the heading. */
+  next: ((stop: ReturnType<StopOf>) => ReactNode) | null
   menu: readonly RowAction[]
   onFold(): void
 }) {
@@ -76,6 +78,7 @@ export function GroupLine({ line, rowIndex, name, stop, today, level, isOver, is
   const { menu: opener, beside, onContextMenu } = useRowMenu(menu.length === 0)
   const Heading = level === 2 ? 'h2' : 'h3'
   const isQuiet = group.isFinished
+  const menuStop = stop(next ? 2 : 1)
   return (
     <div
       role="row"
@@ -98,9 +101,10 @@ export function GroupLine({ line, rowIndex, name, stop, today, level, isOver, is
           </button>
         </Heading>
       </div>
+      {next && <div role="gridcell" className="work-next">{next(stop(1))}</div>}
       {menu.length > 0 && (
-        <div role="gridcell" className="work-menu pe-1" data-list-part={stop(1)['data-list-stop']}>
-          <RowMenu row={{ id: line.id, name, actions: menu }} isBusy={false} tabIndex={stop(1).tabIndex} menu={opener} beside={beside} onRun={(action) => void action.run?.()} />
+        <div role="gridcell" className="work-menu pe-1" data-list-part={menuStop['data-list-stop']}>
+          <RowMenu row={{ id: line.id, name, actions: menu }} isBusy={false} tabIndex={menuStop.tabIndex} menu={opener} beside={beside} onRun={(action) => void action.run?.()} />
         </div>
       )}
     </div>
