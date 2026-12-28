@@ -656,12 +656,15 @@ describe('what is asked for', () => {
     // who may read less gets their own
     await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: s.file, people: [P.editor.userId] })
     expect((await asked(s, {}, clerk)).number).toBe(4)
+    expect((await asked(s, { forms: ['excel'] }, clerk)).number).toBe(5)
     await w.t.admin`update knowledge_files set readers_id = null, access_state = 'open' where id = ${s.file}`
+    // and who may read all of it does not get the one that has less
+    expect((await asked(s, { forms: ['excel'] })).number).toBe(6)
     // one after the other in one process: those that find no place queue themselves again
-    for (let i = 0; i < 10 && (await make()).length > 0; i++);
-    expect((await view(s)).publications.map((p) => [p.number, p.state])).toEqual([[4, 'ready'], [3, 'ready'], [2, 'ready'], [1, 'ready']])
+    for (let i = 0; i < 15 && (await make()).length > 0; i++);
+    expect((await view(s)).publications.map((p) => [p.number, p.state])).toEqual([6, 5, 4, 3, 2, 1].map((n) => [n, 'ready']))
     // a new one once it is made
-    expect((await asked(s)).number).toBe(5)
+    expect((await asked(s)).number).toBe(7)
   })
 
   test('one that never ended is told as failed after an hour, and asked for again', async () => {
