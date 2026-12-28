@@ -1,6 +1,6 @@
 /** The form for a connection to a ready system, such as Todoist: what this system wants to know, how the area signs in, and what of it the area allows. */
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
-import { loadApp } from '@nexgile/agent-connectors/catalogue'
+import { loadApp } from '@nexgile/agent-connectors/late'
 import type { SignInWay } from '@nexgile/agent-connectors/settings'
 import { type ComponentType, useId, useMemo, useState } from 'react'
 import { type Draft, linesOf } from '../../http-services/form.ts'

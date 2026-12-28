@@ -1,6 +1,6 @@
 /** The actions and starts of a system as a list, and the chosen one in full: its fields, its limits, what a second request does, and an example. */
 import { CatalogueSearch } from '@nexgile/agent-connectors/search'
-import { type ShownExample, type ShownExamples, loadExamples, SUMMARIES } from '@nexgile/agent-connectors/catalogue'
+import { type ShownExample, type ShownExamples, loadExamples, summaryOf } from '@nexgile/agent-connectors/late'
 import { type ActionDescription, type AppDescription, isList, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { type ComponentType, type ReactNode, useMemo, useRef, useState } from 'react'
@@ -40,7 +40,7 @@ function Listed({ area, app, chosen: connection, uses }: OfSystemProps & { uses:
   const { t, language } = useTexts()
   const { address } = useConsole()
   const [text, setText] = useState('')
-  const search = useMemo(() => new CatalogueSearch(SUMMARIES.filter(({ id }) => id === app.id)), [app.id])
+  const search = useMemo(() => new CatalogueSearch([summaryOf(app)]), [app])
   const found = text.trim() === '' ? null : new Set(search.find(text, { most: Infinity }).map(({ kind, id }) => `${kind}/${id}`))
   const [actions, starts] = [Object.entries(app.actions), Object.entries(app.starts ?? {})]
   const isShown = (kind: string, id: string): boolean => found === null || found.has(`${kind}/${id}`)

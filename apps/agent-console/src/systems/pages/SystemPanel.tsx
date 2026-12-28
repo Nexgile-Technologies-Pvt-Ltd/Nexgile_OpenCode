@@ -1,5 +1,5 @@
 /** One system below the catalogue: its connections in this area, whose account each has, and what they may do. */
-import type { AppSummary } from '@nexgile/agent-connectors/catalogue'
+import type { AppSummary } from '@nexgile/agent-connectors/late'
 import type { ReactNode, RefObject } from 'react'
 import { addPath } from '../../connections/address.ts'
 import { mayConnect } from '../../http-services/address.ts'

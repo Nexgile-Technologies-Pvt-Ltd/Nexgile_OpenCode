@@ -6,6 +6,8 @@
  *   (docs/agents/other-agents.md).
  * - The MCP servers, in `connections?list=mcp`, `connections/new-mcp`: add one, and `connections/<name>`: one of them (docs/agents/mcp.md).
  */
+import { loadSummaries } from '@nexgile/agent-connectors/late'
+import type { ComponentProps } from 'react'
 import { connectionsPath } from '../connections/address.ts'
 import { withLateTexts } from '../i18n/index.ts'
 import { serversPath } from '../mcp/address.ts'
@@ -19,7 +21,13 @@ import { type ConsolePageProps, isHere } from './index.ts'
 /** Loaded when somebody opens them: each of these pages is large, and nobody waits for the code of the others. */
 const ALL = { path: 'connections/all', load: async () => (await withLateTexts(import('../connections/pages/AllConnections.tsx'), 'a2a', 'changes', 'connect', 'connections', 'database', 'keys', 'mcp', 'setting')).AllConnections }
 const ADD = { path: 'connections/new', load: async () => (await withLateTexts(import('../connections/pages/AddConnection.tsx'), 'a2a', 'changes', 'connect', 'connections', 'database', 'keys', 'mcp', 'setting')).AddConnection }
-const CATALOGUE = { path: 'connections/catalogue', load: async () => (await import('../systems/pages/CataloguePage.tsx')).CataloguePage }
+const CATALOGUE = {
+  path: 'connections/catalogue',
+  load: async () => {
+    const [{ CataloguePage }, apps] = await Promise.all([import('../systems/pages/CataloguePage.tsx'), loadSummaries()])
+    return (props: Pick<ComponentProps<typeof CataloguePage>, 'area' | 'above'>) => <CataloguePage {...props} apps={apps} />
+  },
+}
 const SYSTEM = { path: 'connections/system', load: async () => (await import('../systems/pages/SystemPage.tsx')).SystemPage }
 const AGENTS = { path: 'connections/a2a', load: async () => (await import('../other-agents/pages/OtherAgents.tsx')).OtherAgents }
 const SERVERS = { path: 'connections/mcp', load: async () => (await import('../mcp/pages/Servers.tsx')).Servers }

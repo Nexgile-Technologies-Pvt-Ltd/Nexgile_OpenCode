@@ -187,7 +187,7 @@ When an account is connected on a page (`area` or `person`), the secret in this 
 | `packages/agent-connectors/apps/<system>/examples.yaml` | What the system gets for each action and what it answers, and sentences with which people look for the actions |
 | `packages/agent-connectors/apps/versions.json` | A checksum of each version of each action. A version that was changed is found by it |
 | `packages/agent-connectors/apps/app.schema.json` | The form of a description, for the editor: it completes names and marks mistakes |
-| `packages/agent-connectors/src/catalogue/files/` | The descriptions and their examples as modules, one for each system, so a page loads only what it shows (`loadApp`, `loadExamples`). `bun run catalogue` writes them |
+| `packages/agent-connectors/src/catalogue/files/` | The descriptions and their examples as modules, one for each system, so a page loads only what it shows (`loadSummaries`, `loadApp` and `loadExamples` of `src/late`). `bun run catalogue` writes them |
 | `packages/agent-connectors/src/schema/` | The form, with the words for each mistake. `parts.ts` has what a page needs of it, without the library of the checks |
 | `packages/agent-connectors/src/calls/` | How a request is made from a description, and an answer is read. Pure functions: nothing here calls anybody |
 | `packages/agent-connectors/src/run/` | Functions for the few actions that HTTP alone cannot say |

@@ -1,5 +1,5 @@
 /** All systems with which agents can work without anybody having to write something: found by their name, or by the task, "send a mail". */
-import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
+import type { AppSummary } from '@nexgile/agent-connectors/late'
 import { type Group, GROUPS } from '@nexgile/agent-connectors/schema'
 import { memo, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -18,7 +18,6 @@ import { SystemPanel } from './SystemPanel.tsx'
 
 /** A person who writes does not want a new address with each letter, and a browser takes only a hundred of them in half a minute. */
 const WRITTEN_MS = 400
-const catalogue = new Catalogue(SUMMARIES)
 const NONE: readonly Connected[] = []
 
 interface Asked {
@@ -31,11 +30,12 @@ function askedIn(query: URLSearchParams): Asked {
   return { find: query.get('find') ?? '', group: GROUPS.find((one) => one === group) ?? null, system: query.get('system') }
 }
 
-/** `above`: the way to the other lists of this page. */
-export function CataloguePage({ area, above }: { area: AreaOfMe; above?: ReactNode }) {
+/** `apps`: the systems of the catalogue, which are loaded beside the code of this page. `above`: the way to the other lists of this page. */
+export function CataloguePage({ apps, area, above }: { apps: readonly AppSummary[]; area: AreaOfMe; above?: ReactNode }) {
   const { t, language } = useTexts()
   const { address } = useConsole()
   const place = usePlace()
+  const catalogue = useMemo(() => new Catalogue(apps), [apps])
   const known = useAnswer('connections.list', { params: { area: area.id } })
   const [asked, setAsked] = useState<Asked>(() => askedIn(address.query()))
   // the button "back", or the link to this page in the navigation
@@ -49,7 +49,7 @@ export function CataloguePage({ area, above }: { area: AreaOfMe; above?: ReactNo
   const bySystem = useMemo(() => Map.groupBy(connectedIn(known.data?.connections ?? []), ({ ready }) => ready.app), [known.data])
   const used = [...bySystem.keys()].sort().join(' ')
   const [text, group] = [useDeferredValue(asked.find), useDeferredValue(asked.group)]
-  const cards = useMemo(() => catalogue.find({ text, group, inUse: new Set(used.split(' ')) }), [text, group, used])
+  const cards = useMemo(() => catalogue.find({ text, group, inUse: new Set(used.split(' ')) }), [catalogue, text, group, used])
   const all = catalogue.apps.length
   const count = cards.length === all ? t('connections.count', { count: all }) : t('connections.count.of', { found: cards.length, all })
   useHeard(() => (cards.length === 0 ? t('connections.find.none') : count), { when: `${text.trim()} ${group}` })
@@ -100,7 +100,7 @@ export function CataloguePage({ area, above }: { area: AreaOfMe; above?: ReactNo
       ) : (
         <ul aria-label={t('connections.ready')} className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3">
           {cards.map((card) => (
-            <SystemCard key={card.app.id} area={area.id} card={card} language={language} connections={bySystem.get(card.app.id) ?? NONE} isChosen={card.app.id === asked.system} choose={choose} />
+            <SystemCard key={card.app.id} area={area.id} catalogue={catalogue} card={card} language={language} connections={bySystem.get(card.app.id) ?? NONE} isChosen={card.app.id === asked.system} choose={choose} />
           ))}
         </ul>
       )}
@@ -111,6 +111,7 @@ export function CataloguePage({ area, above }: { area: AreaOfMe; above?: ReactNo
 
 interface SystemCardProps {
   area: string
+  catalogue: Catalogue
   card: Card
   language: 'en' | 'de'
   connections: readonly Connected[]
@@ -118,7 +119,7 @@ interface SystemCardProps {
   choose(system: string): void
 }
 /** There may be a thousand, and none of them changes while somebody writes into the search. */
-const SystemCard = memo(function SystemCard({ area, card: { app, found }, language, connections, isChosen, choose }: SystemCardProps) {
+const SystemCard = memo(function SystemCard({ area, catalogue, card: { app, found }, language, connections, isChosen, choose }: SystemCardProps) {
   const { t } = useTexts()
   return (
     <li className={`flex flex-col rounded-xl border bg-paper [content-visibility:auto] [contain-intrinsic-size:auto_7rem] ${isChosen ? 'border-accent' : 'border-subtle'}`}>

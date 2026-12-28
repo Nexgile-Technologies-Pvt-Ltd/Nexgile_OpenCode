@@ -1,6 +1,6 @@
 /** `connections/ready/<system>`: what one system of the catalogue can do, and how the connections of the area to it stand. */
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
-import { loadApp, SUMMARIES } from '@nexgile/agent-connectors/catalogue'
+import { hasApp, loadApp } from '@nexgile/agent-connectors/late'
 import { type ComponentType, useMemo, useState } from 'react'
 import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -45,7 +45,7 @@ export function SystemPage({ area, app, tab }: { area: AreaOfMe; app: string; ta
     const description = await loadApp(app)
     return (props) => (description ? <Known app={description} {...props} /> : null)
   } }), [app])
-  if (!SUMMARIES.some(({ id }) => id === app) || !isTab(tab))
+  if (!hasApp(app) || !isTab(tab))
     return (
       <Page title={t('connections.none.here')} above={<Back area={area.id} />}>
         <p>{t('connections.none.here.more')}</p>
