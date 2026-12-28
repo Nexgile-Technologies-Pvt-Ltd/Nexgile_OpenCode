@@ -1,6 +1,6 @@
 /** The files with which runs begin (FIL-1): the service that takes them in, the one that reads the pictures among them (FIL-2), and the part that deletes those that no run has begun with. */
 import { pause } from '@nexgile/agent-runtime/clock'
-import { createDocumentReader, type DocumentReader, RemoteOffice } from '@nexgile/agent-runtime/documents'
+import { createDocumentReader, createPrinter, type DocumentReader, PrintedFiles, type Printer, RemoteOffice } from '@nexgile/agent-runtime/documents'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import { type ContentChecksOptions, holdsBackFromSystems, keepsFromModels } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentOf, ContentPlace, RunScope } from '@nexgile/agent-runtime/contracts'
@@ -36,7 +36,10 @@ export type FileDesk = Files & {
   office: RemoteOffice | null
   /** The photos, scans and PDFs in a file, also in an archive and on an email. */
   papers: PapersOfFiles
-  documents: Pick<DocumentReader, 'begin'>
+  documents: Pick<DocumentReader, 'begin' | 'lines'>
+  /** Makes PDFs of files of Office programs: for whoever writes one, and for the pages of one that somebody looks at. */
+  printer: Printer
+  printed: PrintedFiles
   shownToModels(of: ContentOf): Promise<ShownToModels>
   /** The rules of the area, of the package or of the company look at what goes to a system. */
   looksBeforeSystems(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>): Promise<boolean>
@@ -50,6 +53,7 @@ export function createFiles({ settings, store, record, clock, log, policyOf, com
   const rulesIn = (areaId: string): FileRules => rules.get(areaId) ?? USUAL_FILE_RULES
   const office = settings.office && new RemoteOffice({ ...settings.office, fetch })
   const documents = createDocumentReader({ office })
+  const printer = createPrinter(office)
   const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, rulesOf: rulesIn, onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
     isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
     lookOf: (areaId: string): Look => settings.areas.find(({ id }) => id === areaId)?.files.look ?? {},
@@ -62,6 +66,8 @@ export function createFiles({ settings, store, record, clock, log, policyOf, com
     looksBeforeSystems: async ({ areaId, caseId, runId }: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>) => companyLooks(areaId, 'to_system') || holdsBackFromSystems(await policyOf(areaId, { areaId, caseId, about: { run: runId } })),
     papers: new PapersOfFiles(documents),
     documents,
+    printer,
+    printed: new PrintedFiles({ printer, hasOffice: office !== null, clock }),
     shownToModels: async (of: ContentOf): Promise<ShownToModels> => {
       const { areaId } = of
       const { toModels } = picturesIn(areaId)

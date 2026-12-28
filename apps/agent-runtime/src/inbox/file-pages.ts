@@ -2,10 +2,12 @@
  * What was read from the scans and photos among the files of a case (FIL-2), for whoever may open the file (`given-file.ts`): the words of a page with
  * their places, and the page as a picture that is drawn anew. Somebody who works on the case says what a word is when it was read wrongly.
  */
+import { NotNow } from '@nexgile/agent-runtime/contracts'
+import { type Paper, paperOf, type PrintedForLook } from '@nexgile/agent-runtime/documents'
 import { FileLost } from '@nexgile/agent-runtime/files'
-import { type Paper, paperOf } from '@nexgile/agent-runtime/documents'
 import { type Corrected, formOfFile, type KeptWord, type PageOfFile } from '@nexgile/agent-runtime/recognition'
-import { loadFile, namesOfIds } from '@nexgile/agent-runtime/store'
+import { keepPages, listPrintsOf, loadFile, namesOfIds } from '@nexgile/agent-runtime/store'
+import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
@@ -13,7 +15,7 @@ import { Time } from '../http/fields.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
 import { askedAboutFile, type Found } from './given-file.ts'
-import { PageState, stateOf } from './recognised.ts'
+import { isPrinted, PageState, stateOf } from './recognised.ts'
 
 const Word = z.object({
   /** Its place in the order in which a person reads the page. The first one is 1. */
@@ -61,12 +63,36 @@ export async function pagesOf(runtime: Runtime, area: string, found: Found): Pro
 export const summaryOf = (page: PageOfFile): z.input<typeof FilePageSummary> => ({ page: page.page, state: stateOf(page), words: page.words, unsure: page.unsure })
 
 /** The photos, scans and PDFs in the file, or the file itself. None: no page of it can be shown. */
-const papersIn = (runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<readonly Paper[]> => runtime.files.papers.of(area, found.file, () => bytesOf(runtime, area, found), signal)
+const papersIn = async (runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<readonly Paper[]> =>
+  isPrinted(runtime.files, found.file) ? [{ name: '', inside: null, form: 'pdf', first: 1, count: Infinity, scans: [] }] : runtime.files.papers.of(area, found.file, () => bytesOf(runtime, area, found), signal)
+
+/**
+ * The bytes of which the pages of a file are drawn: its own, or those of the PDF that is printed of a file of Word or PowerPoint. Where the Runtime has
+ * made a PDF of it, that one is shown, because it is the one that goes out.
+ */
+async function drawnFrom(runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<{ ok: true; bytes: Uint8Array } | Extract<PrintedForLook, { ok: false }> | { ok: false; why: 'away' }> {
+  const { file } = found
+  if (!isPrinted(runtime.files, file)) {
+    const bytes = await bytesOf(runtime, area, found)
+    return bytes === null ? { ok: false, why: 'lost' } : { ok: true, bytes }
+  }
+  const [made] = await runtime.store.inArea(area, (tx) => listPrintsOf(tx, file.id), 'files.printed')
+  const bytes = made?.told === null ? await bytesOf(runtime, area, { kind: 'start', file: made }) : null
+  if (bytes !== null) return { ok: true, bytes }
+  const { printed } = runtime.files
+  try {
+    const answer = await printed.of(`${area}/${file.id}`, printed.typeOf(file)!, () => bytesOf(runtime, area, found), signal)
+    return answer.ok ? { ok: true, bytes: answer.pdf } : answer
+  } catch (error) {
+    if (error instanceof NotNow) return { ok: false, why: 'away' }
+    throw error
+  }
+}
 const isThere = ({ kind, file }: Found): boolean => kind === 'answer' || file.state === 'ready'
 
 /** Those in an archive or on an email. None for a file that is a paper itself. */
 export async function papersOf(runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<Array<z.input<typeof PaperInFile>>> {
-  const papers = isThere(found) && formOfFile(found.file) === null ? await papersIn(runtime, area, found, signal) : []
+  const papers = isThere(found) && formOfFile(found.file) === null && !isPrinted(runtime.files, found.file) ? await papersIn(runtime, area, found, signal) : []
   return papers.map(({ name, first, count }) => ({ name, first, count }))
 }
 
@@ -74,21 +100,23 @@ export async function papersOf(runtime: Runtime, area: string, found: Found, sig
 const counts = new WeakMap<Runtime, Map<string, number>>()
 const MOST_COUNTS = 5000
 
-/** How many pages a file has that is a paper itself. Null: it is no picture and no PDF, or nobody can open it. */
-export async function countOfPages(runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<number | null> {
+/** How many pages a file has that is a paper itself. Null: it is no picture and no PDF, or nobody can open it. `isAway`: the program that prints it gives no answer now. */
+export async function countOfPages(runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<{ count: number | null; isAway: boolean }> {
   const known = counts.get(runtime) ?? new Map<string, number>()
   counts.set(runtime, known)
   const key = `${area}/${found.file.id}`
   const before = known.get(key)
-  if (before !== undefined) return before
-  const form = formOfFile(found.file)
-  const bytes = form && isThere(found) ? await bytesOf(runtime, area, found) : null
-  if (form === null || bytes === null) return null
-  const count = await runtime.files.shower.count(bytes, form, signal)
-  if (count === null) return null
+  if (before !== undefined) return { count: before, isAway: false }
+  const form = isPrinted(runtime.files, found.file) ? 'pdf' : formOfFile(found.file)
+  const drawn = form && isThere(found) ? await drawnFrom(runtime, area, found, signal) : null
+  if (form === null || !drawn?.ok) return { count: null, isAway: drawn?.ok === false && drawn.why === 'away' }
+  const count = await runtime.files.shower.count(drawn.bytes, form, signal)
+  if (count === null) return { count, isAway: false }
+  // a list says from now on how many there are
+  if (found.kind === 'start' && found.file.version !== null && found.file.type === TYPES.docx) await runtime.store.inArea(area, (tx) => keepPages(tx, { id: found.file.id, pages: count }), 'files.counted')
   if (known.size >= MOST_COUNTS) known.delete(known.keys().next().value!)
   known.set(key, count)
-  return count
+  return { count, isAway: false }
 }
 
 export async function viewOfPage(runtime: Runtime, area: string, page: PageOfFile, mayCorrect: boolean): Promise<FilePage> {
@@ -112,16 +140,24 @@ export const correctWord = async (runtime: Runtime, area: string, by: string, fo
 }
 
 export async function pictureOfPage(runtime: Runtime, area: string, found: Found, page: number, mostSide: number, signal: AbortSignal): Promise<Response> {
-  const bytes = await bytesOf(runtime, area, found)
-  if (bytes === null) throw new HttpError('not_found', 'This file is not there any more as it was given.', { reason: 'file_lost' })
+  const drawn = await drawnFrom(runtime, area, found, signal)
+  if (!drawn.ok && drawn.why === 'away') throw new HttpError('unavailable', 'The program that shows the pages of such a file gives no answer now. Try again in a moment.', { reason: 'no_printer', headers: { 'retry-after': '15' } })
+  if (!drawn.ok) throw drawn.why === 'lost' ? fileLost() : new HttpError('not_found', WHY_NO_PAGES[drawn.why], { reason: 'no_picture' })
   const papers = await papersIn(runtime, area, found, signal)
   if (papers.length === 0) throw new HttpError('not_found', 'No page of this file can be shown as a picture.', { reason: 'no_picture' })
   const at = paperOf(papers, page)
-  const shown = at ? await runtime.files.shower.show(bytes, { form: at.paper.form, inside: at.paper.inside, page: at.page, mostSide }, signal) : { ok: false as const, why: 'broken' as const }
+  const shown = at ? await runtime.files.shower.show(drawn.bytes, { form: at.paper.form, inside: at.paper.inside, page: at.page, mostSide }, signal) : { ok: false as const, why: 'broken' as const }
   if (shown.ok) return new Response(shown.bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': 'image/webp' } })
   if (shown.why === 'no_room') throw new HttpError('unavailable', 'This machine has no memory left to show a picture. Try again in a moment.', { headers: { 'retry-after': '5' } })
   throw new HttpError('not_found', shown.why === 'broken' ? 'There is no such page, or it is damaged.' : 'This page is too large to be shown. Save the file, and open it with a program of your own.', { reason: shown.why === 'broken' ? 'page_damaged' : 'page_too_large' })
 }
+
+const WHY_NO_PAGES: Readonly<Record<'not_here' | 'too_much' | 'broken', string>> = {
+  not_here: 'No program that shows the pages of such a file is set up here.',
+  too_much: 'The pages of this file took more time or memory than one file may. Save it, and open it with a program of your own.',
+  broken: 'The program that shows the pages could not read this file. Save it, and open it with a program of your own.',
+}
+export const fileLost = (): HttpError => new HttpError('not_found', 'This file is not there any more as it was given.', { reason: 'file_lost' })
 
 /** Null: they are lost. */
 export async function bytesOf({ store, files }: Runtime, area: string, { kind, file }: Found): Promise<Uint8Array | null> {

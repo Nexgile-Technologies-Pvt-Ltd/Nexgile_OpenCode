@@ -1,7 +1,7 @@
 /** What an agent got of a file: whether it has the text, how much is in it, and what of it is missing (FIL-3). The text itself is not here: whoever may open the file opens it. */
 import { useTexts } from '../state/console.tsx'
 import type { FileOfCase } from './recognised.ts'
-import { holdsText, noticedTexts, whyText } from './words.ts'
+import { holdsText, noticedTexts, whyText } from './holds.ts'
 
 export function Reading({ read }: { read: NonNullable<FileOfCase['read']> }) {
   const texts = useTexts()

@@ -383,6 +383,8 @@ A read or an action can hand a file of the case to its system, and get files bac
 
 ## Files that agents and workflows make
 
+How somebody looks at such a file before it leaves the company, and compares two versions of it, is on the page [Files that a workflow or an agent writes](written-files.md#looking-at-a-file-before-it-leaves).
+
 An agent that [calculates with code](calculate.md#charts-and-tables) can draw a chart and write a table. Such a file belongs to the case like one that somebody gave to it, after the same look into it. Where the pages name who gave a file, they say "made by a program of the agent". Its first rows, when it is a table, come from `GET /api/v1/areas/<area>/files/<file>/table`.
 
 A workflow [writes files from its data](written-files.md) with a step: a letter from a template of the package, a table, a note. The pages say "written by the workflow from the template".

@@ -3,7 +3,8 @@
  * of the case stand beside it (`facts`), so that a person without the right to them reads the same sentences.
  */
 import type { ContentFinding, HarmFinding, Json, LeftOut, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { holdsText, kindName, noticedTexts, whyText } from '../files/words.ts'
+import { holdsText, noticedTexts, whyText } from '../files/holds.ts'
+import { kindName } from '../files/words.ts'
 import { keyNamed, type TextKey } from '../i18n/index.ts'
 import { sizeOf } from '../ui/FormField.tsx'
 import { replacedText } from './replaced.ts'

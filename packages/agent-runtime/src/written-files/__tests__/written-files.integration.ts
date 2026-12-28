@@ -148,7 +148,7 @@ describe('a step', () => {
 })
 
 /** The service alone, for what one run does not do. */
-const service = (change: Partial<WrittenFilesOptions> = {}) => new StoredWrittenFiles({ store: w.t.store, keys: KEYS, clock: w.clock, files: w.files, isOn: () => true, office: null, writer: { write: async ({ data }) => ({ ok: true, bytes: Buffer.from(String(data)) }) }, ...change })
+const service = (change: Partial<WrittenFilesOptions> = {}) => new StoredWrittenFiles({ store: w.t.store, keys: KEYS, clock: w.clock, files: w.files, isOn: () => true, office: null, writer: { write: async ({ data }) => ({ ok: true, bytes: Buffer.from(String(data)), holds: [] }) }, ...change })
 const file = (data: string, name = 'List'): FileToWrite => ({ name, as: 'txt', template: null, order: { source: { way: 'content', as: 'txt', text: '' }, data, type: { kind: 'unknown' }, timeZone: 'UTC' } })
 const EMPTY = flow('- { id: end, title: End, kind: end, result: over }')
 async function newCase(): Promise<WrittenBy> {
@@ -200,13 +200,13 @@ describe('the versions of a name', () => {
   })
 
   test('a file has at most 50 MB', async () => {
-    const large = service({ writer: { write: async () => ({ ok: true, bytes: new Uint8Array(MOST_OF_A_FILE + 1) }) } })
+    const large = service({ writer: { write: async () => ({ ok: true, bytes: new Uint8Array(MOST_OF_A_FILE + 1), holds: [] }) } })
     expect(await large.write(await newCase(), file(''))).toMatchObject({ kind: 'refused', code: 'file_not_written', message: expect.stringContaining('larger than 50 MB') })
   })
 
   test('a text without a template has the look of its area, and nothing else has', async () => {
     const orders: FileOrder[] = []
-    const withLook = service({ lookOf: (id) => (id === area ? { docx: 'the letter head' } : {}), writer: { write: async (order) => (orders.push(order), { ok: true, bytes: Buffer.from(String(orders.length)) }) } })
+    const withLook = service({ lookOf: (id) => (id === area ? { docx: 'the letter head' } : {}), writer: { write: async (order) => (orders.push(order), { ok: true, bytes: Buffer.from(String(orders.length)), holds: [] }) } })
     const by = await newCase()
     const source = (one: FileOrder['source'], as: FileToWrite['as'], at = by) => withLook.write(at, { ...file('x'), as, order: { ...file('x').order, source: one } })
     await source({ way: 'content', as: 'docx', text: 'a' }, 'docx')
@@ -221,7 +221,7 @@ describe('the versions of a name', () => {
     const by = await newCase()
     const stop = new AbortController()
     const before = stored()
-    const slow = service({ writer: { write: async (order) => (stop.abort(new Error('The run was stopped.')), { ok: true, bytes: Buffer.from(String(order.data)) }) } })
+    const slow = service({ writer: { write: async (order) => (stop.abort(new Error('The run was stopped.')), { ok: true, bytes: Buffer.from(String(order.data)), holds: [] }) } })
     expect(slow.write(by, file('late'), stop.signal)).rejects.toThrow('The run was stopped.')
     expect([stored(), await versions(by.scope.caseId, 'List.txt')]).toEqual([before, []])
   })

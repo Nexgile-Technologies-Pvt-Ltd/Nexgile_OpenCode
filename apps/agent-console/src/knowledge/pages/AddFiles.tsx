@@ -3,7 +3,7 @@
  * is not taken. It goes on while its person is on another page of the Console (`knowledge/adding.ts`).
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { problemOfFile } from '../../files/words.ts'
+import { problemOfFile } from '../../files/sending-words.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { sizeOf } from '../../ui/FormField.tsx'
@@ -133,7 +133,7 @@ export function AddingCard({ desk, adding, needsApproval }: { desk: BaseDesk; ad
   const title = isOver ? (count.added > 0 ? t('bases.adding.over', { count: count.added }) : t('bases.adding.overNone')) : open > 0 ? t('bases.adding.sends', { done: count.there + given, count: all }) : t('bases.adding.reads', { count: toRead || count.reads })
   const wrong = isWrong > 0 ? t('bases.adding.wrong', { count: isWrong }) : ''
   // the numbers count up in the sight of the person, and are not read out one by one
-  useHeard(() => (isOver ? [title, wrong].filter(Boolean).join(' ') : count.broken > 0 ? t('files.broken') : t('bases.adding.begun', { count: all })), { when: isOver ? 'over' : count.broken > 0 ? 'broken' : `goes ${files.length}`, isAnswer: true })
+  useHeard(() => (isOver ? [title, wrong].filter(Boolean).join(' ') : count.broken > 0 ? t('sending.broken') : t('bases.adding.begun', { count: all })), { when: isOver ? 'over' : count.broken > 0 ? 'broken' : `goes ${files.length}`, isAnswer: true })
   const sorted = files.toSorted((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state))
   // when all is done, only what is left to do is worth a line
   const rows = isOver ? sorted.filter(({ state }) => state === 'refused' || state === 'unreadable') : sorted
@@ -160,7 +160,7 @@ export function AddingCard({ desk, adding, needsApproval }: { desk: BaseDesk; ad
           <div className="h-full bg-accent-solid motion-safe:transition-[width]" style={{ width: `${Math.round(part * 100)}%` }} />
         </div>
       )}
-      {count.broken > 0 && <GoOn desk={desk} text={t('files.broken')} />}
+      {count.broken > 0 && <GoOn desk={desk} text={t('sending.broken')} />}
       {error && (
         <div role="alert" className="mt-3 space-y-2">
           <Refused failure={{ error, isHeard: true }} />
@@ -188,7 +188,7 @@ function GoOn({ desk, text }: { desk: BaseDesk; text: string }) {
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 text-label">
       <p className="min-w-40 flex-1">{text}</p>
-      <Button onClick={() => desk.goOn()}>{t('files.again')}</Button>
+      <Button onClick={() => desk.goOn()}>{t('sending.again')}</Button>
     </div>
   )
 }

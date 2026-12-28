@@ -175,6 +175,28 @@ clerk = agent(
 
 A Runtime from before this field refuses a package that has it, and names it.
 
+## Looking at a file before it leaves
+
+In the Console, the tab **Files** of a run has what came in on the left, and below it what the agents and the steps wrote. Each file has a line that says what is in it, such as `2 pages, from the template “claim” · version 2` or `1 sheet, 14 rows`, and a button that saves it. A press on its name shows it, without a download:
+
+- **A document of Word, slides and a PDF are there page by page,** as pictures. The [service that makes PDFs](#pdf) prints them when somebody looks for the first time. They stay in the memory of the Runtime for a while, and are stored nowhere. Where no such service is set up, the text of the file stands there.
+- **A table is there as rows,** at most 1,000, and a text as text.
+- **The text of the file** can be opened below its pages, for whoever reads with a screen reader or searches for a word.
+- **An older version is there too.** Choose it above the page. A line says that there is a newer one.
+- **Compare with 1** shows what is different: which lines went, which came, and which words in them. It compares what a reader sees, so a new letter head or another picture is no difference. Two versions with nothing in common are said to be different as a whole.
+- **Who still has to say yes** stands below: `Nothing leaves the company before the finance lead has said yes.`
+
+The same view is on the page of an approval, for each file that the action would send away, and it is open there. When there is a newer version than the one that the approval is about, the page says so, because the yes counts for the one that the approval names. In a chat, a written file stands below the answer with the button **Look at the pages**.
+
+| Route | What it gives |
+| --- | --- |
+| `GET …/files/{file}/versions` | The versions, the newest first, at most 100, and the approvals that name this one and are still open |
+| `GET …/files/{file}/lines` | The beginning of its text, line by line: at most 2,000 lines. `isWhole` says whether that is all |
+| `GET …/files/{file}/compare?with={other}` | What is different between two versions, from the first 20,000 lines of each. It does not matter which of the two is asked for first |
+| `GET …/files/{file}/pages` and `…/pages/{page}/picture` | [The pages](files.md#a-person-says-what-a-word-is), as those of a scan. `isAway` says that the service that prints gives no answer at the moment. The picture answers 503 `no_printer` then |
+
+Each of them is for [whoever can open the file](#who-can-open-it). Everybody else gets 404, as for a file that is not there. A version that somebody may not open is not in the list.
+
 ## A template
 
 A template is a file of Word (`.docx`), Excel (`.xlsx`) or PowerPoint (`.pptx`) that somebody makes in the program they know. Where a value belongs, its name stands between two braces.

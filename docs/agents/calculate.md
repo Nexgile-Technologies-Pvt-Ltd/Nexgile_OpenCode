@@ -42,7 +42,7 @@ What the area hides stands in the folder as the sign that the model reads. The f
 A picture (PNG, JPEG, GIF, WebP), a table (CSV, Excel), a PDF and a Word file become files of the case, at most 20 of a step. Each gets the same look as a file that a person hands in: what it is by its content, how large it is, and whether a virus is in it. Everything else, and what lies in the folder `tmp/`, is only for the next programs of the step.
 
 - In a **conversation**, a picture and the first rows of a table stand below the answer.
-- In the **run**, they stand on the page Files under "What the agents made", and in the story of the run with a link.
+- In the **run**, they stand on the page Files under "What the run made", and in the story of the run with a link.
 - At an **approval**, they stand with the other files of the case.
 
 Whoever may see the values of a case may open them, and the person in whose conversation they were made. They are deleted with the case. A file that the same step writes again under the same name takes the place of the one before. The agent hears the number of each, so an action whose input has a field of the `format: file` can [send it to a system](files.md#files-that-go-to-a-system-and-that-come-from-one).

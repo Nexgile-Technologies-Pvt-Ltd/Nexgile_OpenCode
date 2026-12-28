@@ -16,7 +16,7 @@ import { inviteOutside, openedBy } from './asked-outside.ts'
 import { caseOut, refundThatWas } from './cases-out.ts'
 import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
-import { fileOfRun, handedIn, handIn, photoOfRun, runWith } from './handed-in.ts'
+import { fileOfRun, handedIn, handIn, photoOfRun, runWith, writeIn } from './handed-in.ts'
 import { askApproval, askQuestion, letterGiven, unknownResult } from './inbox-things.ts'
 import { knownBase, newBase, OWNER, PATH as BASES, sameBase } from './knowledge-base.ts'
 import { helpdeskWithoutSystems, quietConversation } from './helpdesk.ts'
@@ -85,6 +85,11 @@ async function savedModels(program: Program): Promise<{ name: string; seen: numb
   return { name, seen: answer.saved.number }
 }
 
+/** A letter that a step has written, and its next version. */
+async function twoVersions(program: Program): Promise<{ first: string; second: string }> {
+  const { run } = await runWith(program, await handedIn(program))
+  return { first: (await writeIn(program, run, 'Dear Ms Example', { as: 'md' })).id, second: (await writeIn(program, run, 'Dear Mr Example', { as: 'md' })).id }
+}
 const at = (path: string) => async () => ({ path })
 const WHY = 'The ERP books it.'
 const ofHook = (deed: string, body: (hook: WebhookRow) => object) => async (program: Program) => {
@@ -790,6 +795,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'files.page_picture': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await photoOfRun(program)).file}/pages/1/picture` }) },
   // an auditor looks at the page, and hears that they do not work on the case
   'files.table': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await runWith(program, await handIn(program, 'amounts.csv', new TextEncoder().encode('a;1\n')))).file}/table` }) },
+  'files.versions': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await twoVersions(program)).second}/versions` }) },
+  'files.lines': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await twoVersions(program)).second}/lines` }) },
+  'files.compare': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => { const { first, second } = await twoVersions(program); return { path: `/api/v1/areas/finance/files/${second}/compare?with=${first}` } } },
   'files.correct_word': { who: 'any_role', keys: false, status: 200, onlyFor: ['operator'], saysNo: 'to_auditor', request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await photoOfRun(program)).file}/pages/1/words/2`, body: { was: 'l2', now: '12' } }) },
   'worker.next': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/next', body: { worker: 'w-1', connection: WORKER_CONNECTION, functions: [OFFERED], waitSeconds: 0 } }) },
   // a worker whose ticket nobody knows hears so in the answer: it goes on with its work

@@ -30,7 +30,7 @@ export interface CaseCopy extends ExportCount {
  */
 export async function exportCase({ store, keys }: { store: Store; keys: RuntimeKeys }, { areaId, caseId }: { areaId: string; caseId: string }, write: (line: string) => Promise<void> | void, saveFile?: (file: Pick<QuestionFile, 'id' | 'name'>, bytes: Uint8Array) => Promise<string>): Promise<CaseCopy | null> {
   const writeLine = (value: JsonObject): Promise<void> | void => write(`${canonicalJson(value)}\n`)
-  const found = await store.inArea(areaId, async (tx) => ({ row: await getCase(tx, caseId), hidden: await listHiddenValues(tx, caseId), files: await listFilesOfCase(tx, caseId), given: await listGivenFilesOfCase(tx, caseId) }), 'record.copy')
+  const found = await store.inArea(areaId, async (tx) => ({ row: await getCase(tx, caseId), hidden: await listHiddenValues(tx, caseId), files: await listFilesOfCase(tx, caseId), given: await listGivenFilesOfCase(tx, caseId, { all: true }) }), 'record.copy')
   if (!found.row) return null
 
   const { key, package: name, workflow, isTry, createdAt } = found.row
@@ -70,8 +70,8 @@ export async function exportCase({ store, keys }: { store: Store; keys: RuntimeK
     }
   }
   for (const file of found.given) {
-    const { id, runId, field, name: fileName, type, digest, size, givenBy, lookedBy, addedAt } = file
-    await writeLine({ kind: 'file', runId, id, field, name: fileName, type, digest, size, givenBy: { ...givenBy }, lookedBy, at: addedAt.toISOString(), ...(await save(file, () => parts.whole(areaId, file))) })
+    const { id, runId, field, name: fileName, type, digest, size, givenBy, lookedBy, addedAt, version, template, madeFrom } = file
+    await writeLine({ kind: 'file', runId, id, field, name: fileName, type, digest, size, givenBy: { ...givenBy }, lookedBy, at: addedAt.toISOString(), ...(version !== null && { version, template, madeFrom }), ...(await save(file, () => parts.whole(areaId, file))) })
     await writePages(id)
   }
   for (const { runId, ...file } of found.files) {

@@ -48,7 +48,7 @@ export async function alikeOf(runtime: Runtime, area: string, person: PersonInAr
   const shown = [first, ...alike].slice(0, most)
   const files = await store.inArea(area, async (tx) => {
     const ofRuns = new Map<string, FileBehind[]>()
-    for (const runId of new Set(shown.map(({ row }) => row.runId))) ofRuns.set(runId, await filesBehind(tx, runId))
+    for (const runId of new Set(shown.map(({ row }) => row.runId))) ofRuns.set(runId, await filesBehind(tx, runtime.files, runId))
     return ofRuns
   }, 'inbox.alike')
   // each as its own release has it: a new one can wait beside one of the release before

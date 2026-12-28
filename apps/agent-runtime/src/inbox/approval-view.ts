@@ -160,7 +160,7 @@ async function find(runtime: Runtime, area: string, personId: string, id: string
     const questions = await listQuestionsAbout(tx, id)
     const ids = [...(row.handedOverBy === null ? [] : [row.handedOverBy]), ...questions.flatMap(({ toPeople }) => toPeople ?? [])]
     return {
-      row, person, all, decisionsOf, decisions: decisionsOf.get(id) ?? [], questions, files: await filesBehind(tx, row.runId), run: await runOf(tx, run, person), release: facts.release.digest, valuesDeleted: facts.valuesDeleted,
+      row, person, all, decisionsOf, decisions: decisionsOf.get(id) ?? [], questions, files: await filesBehind(tx, runtime.files, row.runId), run: await runOf(tx, run, person), release: facts.release.digest, valuesDeleted: facts.valuesDeleted,
       names: (await namesOfIds(tx, { people: [...new Set(ids)] })).people,
     }
   }, 'inbox.approval')

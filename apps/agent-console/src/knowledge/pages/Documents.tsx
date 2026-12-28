@@ -1,6 +1,7 @@
 /** What is in a knowledge base: how documents come into it, those that nobody could read, and the list of all others, with the way to take some or all of them out. */
 import { useEffect, useId, useRef, useState } from 'react'
-import { isNotInText, kindName, noticedTexts } from '../../files/words.ts'
+import { isNotInText, noticedTexts } from '../../files/holds.ts'
+import { kindName } from '../../files/words.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost, useLostRemoval } from '../../state/lost.ts'

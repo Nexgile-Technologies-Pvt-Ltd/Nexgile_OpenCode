@@ -72,6 +72,22 @@ expect: { result: decided }
 export const COUNT_AREAS = ['reckon-one', 'reckon-two', 'reckon-three']
 TALK_AREAS.push(...COUNT_AREAS)
 
+/** Where the agent writes files (FIL-4). "Write a letter about INV-7", and once more with "in 14 days" for a second version. */
+export const LETTER_AREA = 'talk-letter'
+TALK_AREAS.push(LETTER_AREA)
+
+const withWriting = (): Parameters<typeof installedRelease>[1] => {
+  const { files, change } = withDamage()
+  return { files: files!, change: { ...change, 'agents/refunds.yaml': ['knows: [object:invoice]', 'write_files: { kinds: [docx, xlsx], language: en }\nknows: [object:invoice]'] } }
+}
+
+function writingSays(said: string, answers: readonly string[]): Says | null {
+  const [, invoiceId, days] = /letter about (INV-[\w-]*\w)(?: in (\d+) days)?/.exec(said) ?? []
+  if (!invoiceId) return null
+  if (answers.length === 0) return { tool: 'write-file', input: { name: `Letter about ${invoiceId}`, kind: 'docx', text: `# About ${invoiceId}\n\nPlease send the missing parts${days ? ` in ${days} days` : ''}.` } }
+  return answers[0]!.includes('file-') ? `The letter about ${invoiceId} is there.` : 'I could not write it.'
+}
+
 /** Where agents of other platforms may talk with the agent too (OPN-4). */
 export const TALKS_OUTSIDE = 'talk-outside'
 TALK_AREAS.push(TALKS_OUTSIDE)
@@ -103,6 +119,8 @@ export function deskSays({ asked, answers, isSummary }: Heard): Says {
   }
   const counts = countingSays(said, answers)
   if (counts !== null) return counts
+  const writes = writingSays(said, answers)
+  if (writes !== null) return writes
   const refunds = [...said.matchAll(/([\d.]+) back for (INV-[\w-]*\w)/g)].map(([, amount, invoiceId]) => ({ amount: amount!, invoiceId: invoiceId! }))
   const parcels = [...said.matchAll(/parcel of (INV-[\w-]*\w)/g)].map(([, invoiceId]) => ({ invoiceId: invoiceId! }))
   if (refunds.length > 0) {
@@ -148,6 +166,7 @@ export class TalkDesk {
       await program.runtime.code.turn(area, true, 'For the sums of the month', { kind: 'person', id: 'test' })
       return void (await helpdeskIn(program, withCalculating(), area))
     }
+    if (area === LETTER_AREA) return void (await helpdeskIn(program, withWriting(), area))
     const { files, change } = withDamage()
     await helpdeskIn(program, { files: new Map([...files!, ...(isTwo ? ([['agents/letters.yaml', new TextEncoder().encode(LETTERS)]] as const) : [])]), change: change! }, area)
     if (!withForms) return

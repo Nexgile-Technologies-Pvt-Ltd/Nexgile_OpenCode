@@ -1,6 +1,6 @@
 /** Knowledge bases in words: how one stands, what a version has changed, why a file could not be read, and who may do what. */
 import type { Answer } from '../api/client.ts'
-import { whyText } from '../files/words.ts'
+import { whyText } from '../files/holds.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import type { PillTone } from '../ui/Pill.tsx'
 import { visible } from '../ui/outside.ts'
@@ -41,7 +41,7 @@ const HELP: Readonly<Record<string, TextKey>> = {
   too_much: 'bases.help.large', archive_depth: 'bases.help.archive', archive_names: 'bases.help.archive', archive_size: 'bases.help.archive',
 }
 /** What the look at a file has found, in the words that a form has for it. They say what to do too. */
-const FOUND: Readonly<Record<string, TextKey>> = { virus: 'files.problem.virus', two_kinds: 'files.problem.twoKinds', changed: 'files.problem.changed', not_looked_at: 'files.problem.notLookedAt', not_taken: 'files.problem.notTaken', lost: 'files.problem.lost' }
+const FOUND: Readonly<Record<string, TextKey>> = { virus: 'sending.problem.virus', two_kinds: 'sending.problem.twoKinds', changed: 'sending.problem.changed', not_looked_at: 'sending.problem.notLookedAt', not_taken: 'sending.problem.notTaken', lost: 'sending.problem.lost' }
 export function whyUnreadable(texts: T, why: string): string {
   const { t, language } = texts
   if (Object.hasOwn(FOUND, why)) return t(FOUND[why]!)

@@ -4,6 +4,7 @@
  * case is the next version of it, and the earlier one stays as it was: whoever said yes to a version said it to these bytes.
  */
 import type { LookKind } from '@nexgile/agent-spec/file-templates'
+import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import type { WrittenKind } from '@nexgile/agent-spec/schema'
 import { idFrom } from '../calculations/ids.ts'
 import { type Clock, NotNow, type RunScope } from '../contracts/index.ts'
@@ -13,7 +14,7 @@ import { folderOfFile } from '../files/gone.ts'
 import { newFileKey, PART_BYTES } from '../files/parts.ts'
 import { ScannerAway } from '../files/viruses/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import { addWrittenFile, type FileFound, type FilePart, type FileRow, getFile, lastWritten, type MostWritten, sha256, type Store, type ToldFile } from '../store/index.ts'
+import { addWrittenFile, type FileFound, type FilePart, type FileRow, getFile, keepPages, lastWritten, type MostWritten, sha256, type Store, type ToldFile } from '../store/index.ts'
 import type { FileOrder, FileSource, OwnKind } from './make.ts'
 import { createFileWriter, type FileWriter } from './writer.ts'
 
@@ -86,6 +87,8 @@ export interface WrittenFilesOptions {
   isTest?: boolean
   writer?: FileWriter
   printer?: Printer
+  /** How many pages a PDF has. Null: nobody can say it. Left out: nobody counts them. */
+  countPages?(pdf: Uint8Array, signal?: AbortSignal): Promise<number | null>
   most?: MostWritten
 }
 
@@ -111,7 +114,7 @@ export class StoredWrittenFiles implements WrittenFiles {
     if (name === null) return refused('file_not_written', 'The name of the file is empty.')
     const made = await this.writer.write({ ...order, source: this.withLook(areaId, order.source) }, signal)
     if (!made.ok) return refused('file_not_written', made.message)
-    const { bytes } = made
+    const { bytes, holds } = made
     const digest = sha256(bytes)
     const id = idFrom('file', [areaId, runId, callOf(by), name, digest])
     const known = await store.inArea(areaId, async (tx) => {
@@ -120,7 +123,7 @@ export class StoredWrittenFiles implements WrittenFiles {
     }, 'files.written')
     if (known) return { ...writtenBy(by, known), bytes }
     signal?.throwIfAborted()
-    const kept = await this.keep(by, { id, name, template, digest, bytes, madeFrom: null, told: null })
+    const kept = await this.keep(by, { id, name, template, digest, bytes, madeFrom: null, told: null, holds: holds.length > 0 ? holds : null })
     return kept.kind === 'written' ? { ...kept, bytes } : kept
   }
 
@@ -135,7 +138,11 @@ export class StoredWrittenFiles implements WrittenFiles {
     if (!printed.ok && !((isTrial || isTest) && printed.why === 'not_here')) return refused('pdf_not_made', `${WHY_NO_PDF[printed.why]} “${from.name}” is there, in the same case.`, printed.why !== 'not_here')
     const bytes = printed.ok ? printed.pdf : new TextEncoder().encode(standsIn(from))
     const digest = sha256(bytes)
-    return this.keep(by, { id: idFrom('file', [areaId, runId, callOf(by), name, digest, from.id]), name, template: from.template, digest, bytes, madeFrom: from.id, told: printed.ok ? null : 'text' })
+    const pages = printed.ok ? ((await this.options.countPages?.(bytes, signal)) ?? null) : null
+    const kept = await this.keep(by, { id: idFrom('file', [areaId, runId, callOf(by), name, digest, from.id]), name, template: from.template, digest, bytes, madeFrom: from.id, told: printed.ok ? null : 'text', holds: pages === null ? null : [{ what: 'pages', count: pages }] })
+    // a workbook has rows and sheets, and on how many pages it is printed says nothing about it
+    if (kept.kind === 'written' && pages !== null && from.type === TYPES.docx) await store.inArea(areaId, (tx) => keepPages(tx, { id: from.id, pages }), 'files.written')
+    return kept
   }
 
   /** A document without a template of the package has the look of the company. */
@@ -144,7 +151,7 @@ export class StoredWrittenFiles implements WrittenFiles {
     return look === undefined ? source : { ...source, look } as FileSource
   }
 
-  private async keep(by: WrittenBy, { id, name, template, digest, bytes, madeFrom, told }: { id: string; bytes: Uint8Array; digest: string; told: ToldFile | null } & Pick<FileRow, 'name' | 'template' | 'madeFrom'>): Promise<FileWritten | NotWritten> {
+  private async keep(by: WrittenBy, { id, name, template, digest, bytes, madeFrom, told, holds }: { id: string; bytes: Uint8Array; digest: string; told: ToldFile | null } & Pick<FileRow, 'name' | 'template' | 'madeFrom' | 'holds'>): Promise<FileWritten | NotWritten> {
     const { store, keys, clock, files, most = MOST_WRITTEN } = this.options
     const { areaId, runId, caseId } = by.scope
     if (bytes.length > MOST_OF_A_FILE) return refused(madeFrom === null ? 'file_not_written' : 'pdf_not_made', `${name} would be larger than ${MOST_OF_A_FILE / 1024 / 1024} MB. Give it less data, or write several files.`)
@@ -161,7 +168,7 @@ export class StoredWrittenFiles implements WrittenFiles {
     const parts: FilePart[] = []
     for (let at = 0; at < bytes.length; at += PART_BYTES) parts.push(await this.parts.write(areaId, row, at, bytes.subarray(at, at + PART_BYTES)))
     const kept = await store.inArea(areaId, (tx) => addWrittenFile(tx, {
-      ...row, name, type: found.type, size: bytes.length, digest, hasPassword: false, parts, lookedBy: found.lookedBy, givenBy: by.by, addedAt: clock.now(), runId, caseId, step: by.step, requestKey: callOf(by), template, madeFrom, told,
+      ...row, name, type: found.type, size: bytes.length, digest, hasPassword: false, parts, lookedBy: found.lookedBy, givenBy: by.by, addedAt: clock.now(), runId, caseId, step: by.step, requestKey: callOf(by), template, madeFrom, told, holds,
     }, most), 'files.written')
     // no row names these bytes
     if (kept.kind === 'too_many' || kept.file.id !== id) await store.objects.deleteUnder(folderOfFile(areaId, id))

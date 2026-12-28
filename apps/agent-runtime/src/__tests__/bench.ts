@@ -11,7 +11,8 @@ import { join } from 'node:path'
 import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { HARMFUL } from '@nexgile/agent-runtime/company-checks'
 import { newRulesKey, rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
-import { COMPANY_SECRET, companyServer, KNOWN, MADE_UP_AWS, MADE_UP_KEY, opaServer, startContentVendors } from '@nexgile/agent-runtime/testing'
+import { createDocumentReader, serveOffice, type WholeType } from '@nexgile/agent-runtime/documents'
+import { COMPANY_SECRET, companyServer, KNOWN, MADE_UP_AWS, MADE_UP_KEY, opaServer, pdfFile, startContentVendors } from '@nexgile/agent-runtime/testing'
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { testClamd } from '@nexgile/agent-runtime/files/testing'
 import { fillBase, type GivenDocument } from '@nexgile/agent-runtime/knowledge-bases'
@@ -146,7 +147,9 @@ const repairBooks = startLedgerly()
 // and those of the pages of scans and photos (#2023). Their buttons are pressed in `darkroom`
 const PHOTO_AREAS = ['darkroom', 'album', 'easel', 'frieze', 'mosaic', 'mural', 'fresco', 'gazette', 'almanac', 'folio', 'ledger']
 // and those of the files with which runs begin (#2022): nobody looks for viruses in the last one
-const FILE_AREAS = ['silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'granary', ...PHOTO_AREAS, 'loft']
+// and those of the files that a run has written (#2025), each for a test of its own
+const WRITTEN_AREAS = ['scribe', 'quill', 'inkwell', 'blotter', 'typeset', 'galley', 'proof']
+const FILE_AREAS = ['silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'granary', ...PHOTO_AREAS, ...WRITTEN_AREAS, 'loft']
 BOOKING_AREAS.push(...FILE_AREAS)
 const scanner = await testClamd()
 /** What the settings of an area say about its files. In the last one, nobody looks for viruses. */
@@ -475,6 +478,23 @@ const collector = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Respo
 /** The systems in which the actions of a run change something. */
 const business = await startFakeBusiness({ port: 0, tlsPort: 0 })
 const yard = business.openWorld({ yardly: { deliveries: DELIVERIES } }).urls.yardly!
+/** The service that prints files of Word: a page for every so many lines, without LibreOffice. */
+const OFFICE_KEY = 'a-key-of-the-service-for-the-bench-0001'
+const LINES_ON_PAGE = 24
+const printsFor = { isAway: false, waits: 0 }
+const office = serveOffice({
+  key: OFFICE_KEY, atOnce: 2, version: '1.0.0', listen: { host: '127.0.0.1', port: 0 }, onError: () => {},
+  reader: {
+    async run(bytes, { args = [] } = {}) {
+      if (printsFor.isAway) throw new Error('The service is away, because a test says so.')
+      await Bun.sleep(printsFor.waits)
+      const read = await createDocumentReader().lines(args[1] as WholeType, bytes, { lines: 5_000, letters: 1_000_000 }, AbortSignal.timeout(20_000))
+      if (!read.ok) return { ok: true, said: JSON.stringify({ ok: false, why: 'broken' }) }
+      const pages = Array.from({ length: Math.max(1, Math.ceil(read.lines.length / LINES_ON_PAGE)) }, (_, at) => ({ lines: read.lines.slice(at * LINES_ON_PAGE, (at + 1) * LINES_ON_PAGE) }))
+      return { ok: true, said: JSON.stringify({ ok: true, pdf: Buffer.from(pdfFile(pages)).toString('base64') }) }
+    },
+  },
+})
 const installation = await createInstallation(
   (text) =>
     withBookings(withLedgerly(text, business))
@@ -482,8 +502,9 @@ const installation = await createInstallation(
       .replace('listen: 127.0.0.1:0', `listen: 127.0.0.1:${port}`)
       .replace('https://sign-in.example.com', service.issuer)
       .replace(/^( {2})issuer: .*\n/m, '$&$1programs: { audience: "https://agents.acme.test", scopes: [agents.ask] }\n')
-      .replace(/^areas:\n/m, `telemetry:\n  openTelemetry: { url: '${collector.url.origin}', metrics: false, logs: false }\n${COMPANY_CHECKS}areas:\n`),
+      .replace(/^areas:\n/m, `telemetry:\n  openTelemetry: { url: '${collector.url.origin}', metrics: false, logs: false }\n${COMPANY_CHECKS}office: { address: "${office.url}", requireTls: false, key: { file: office-key } }\nareas:\n`),
 )
+await Bun.write(join(installation.folder, 'office-key'), OFFICE_KEY)
 
 /** The Console of the next version: other names of its files, as a build with a change in it has, and none of the old ones. */
 function nextConsole(): string {
@@ -957,6 +978,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       await installation.owner`insert into files select (jsonb_populate_record(f, jsonb_build_object('id', overlay(f.id placing lpad(to_hex(i), 8, '0') from length(f.id) - 7), 'name', 'receipt ' || i || '.png', 'added_at', f.added_at + i * interval '1 millisecond'))).*
         from files f, generate_series(1, ${many}::int) i where f.id = ${made.files.at(-1)!}`
     return made
+  },
+  /** The service that prints: whether it answers from now on, and how long it takes for a file. */
+  async printer({ isAway = false, waits = 0 }: { isAway?: boolean; waits?: number }) {
+    Object.assign(printsFor, { isAway, waits })
   },
   /** What the program for viruses says from now on: `silence`, or null for what it finds. */
   async scanner({ says }) {
@@ -1606,6 +1631,7 @@ await mcp.close()
 await business.stop()
 await boxes.stop()
 await scanner.close()
+await office.stop()
 await models.close()
 await Promise.all([foundry.close(), cloud.close()])
 await desk.world.stop()

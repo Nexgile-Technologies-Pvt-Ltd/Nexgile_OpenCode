@@ -5299,6 +5299,16 @@ export interface ApiRoutes {
       lookedBy: string | null
       until: string | null
       run: string | null
+      written: {
+        version: number
+        newer: string | null
+        madeFrom: string | null
+        holds: Array<{
+          what: "pages" | "sheets" | "rows" | "slides"
+          count: number
+        }> | null
+        standsIn: boolean
+      } | null
       read: {
         why: string | null
         holds: Array<{
@@ -5354,6 +5364,16 @@ export interface ApiRoutes {
       lookedBy: string | null
       until: string | null
       run: string | null
+      written: {
+        version: number
+        newer: string | null
+        madeFrom: string | null
+        holds: Array<{
+          what: "pages" | "sheets" | "rows" | "slides"
+          count: number
+        }> | null
+        standsIn: boolean
+      } | null
       read: {
         why: string | null
         holds: Array<{
@@ -8612,6 +8632,16 @@ export interface ApiRoutes {
       lookedBy: string | null
       until: string | null
       run: string | null
+      written: {
+        version: number
+        newer: string | null
+        madeFrom: string | null
+        holds: Array<{
+          what: "pages" | "sheets" | "rows" | "slides"
+          count: number
+        }> | null
+        standsIn: boolean
+      } | null
       read: {
         why: string | null
         holds: Array<{
@@ -8666,6 +8696,16 @@ export interface ApiRoutes {
       lookedBy: string | null
       until: string | null
       run: string | null
+      written: {
+        version: number
+        newer: string | null
+        madeFrom: string | null
+        holds: Array<{
+          what: "pages" | "sheets" | "rows" | "slides"
+          count: number
+        }> | null
+        standsIn: boolean
+      } | null
       read: {
         why: string | null
         holds: Array<{
@@ -8728,6 +8768,16 @@ export interface ApiRoutes {
       lookedBy: string | null
       until: string | null
       run: string | null
+      written: {
+        version: number
+        newer: string | null
+        madeFrom: string | null
+        holds: Array<{
+          what: "pages" | "sheets" | "rows" | "slides"
+          count: number
+        }> | null
+        standsIn: boolean
+      } | null
       read: {
         why: string | null
         holds: Array<{
@@ -8791,6 +8841,16 @@ export interface ApiRoutes {
         lookedBy: string | null
         until: string | null
         run: string | null
+        written: {
+          version: number
+          newer: string | null
+          madeFrom: string | null
+          holds: Array<{
+            what: "pages" | "sheets" | "rows" | "slides"
+            count: number
+          }> | null
+          standsIn: boolean
+        } | null
         read: {
           why: string | null
           holds: Array<{
@@ -8834,6 +8894,7 @@ export interface ApiRoutes {
         first: number
         count: number
       }>
+      isAway: boolean
     }
   }
   /** What a program has read on one page of a scan or a photo: each word with its place and whether it is sure. */
@@ -8941,6 +9002,78 @@ export interface ApiRoutes {
         } | null
       }>>>
       mayCorrect: boolean
+    }
+  }
+  /** The versions of a file that a step or an agent has written, the newest first, and the approvals that somebody still has to give and that name this one. For whoever may open the file. */
+  'files.versions': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      versions: Array<{
+        id: string
+        version: number
+        size: number
+        addedAt: string
+        run: string
+      }>
+      asked: Array<{
+        approval: string
+        role: string
+      }>
+    }
+  }
+  /** The beginning of the text of a file, line by line as a person reads it. For whoever may open the file. */
+  'files.lines': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      lines: Array<string>
+      isWhole: boolean
+    }
+  }
+  /** What is different between two versions of a written file: the lines that went and those that came. For whoever may open both. */
+  'files.compare': {
+    params: {
+      area: string
+      file: string
+    }
+    query: {
+      with: string
+    }
+    body: undefined
+    answer: {
+      before: {
+        id: string
+        version: number
+      }
+      after: {
+        id: string
+        version: number
+      }
+      changes: number
+      parts: Array<{
+        kind: "same"
+        lines: Array<string>
+      } | {
+        kind: "left_out"
+        count: number
+      } | {
+        kind: "changed"
+        before: Array<string>
+        after: Array<string>
+        leftOut: number
+      }>
+      more: number
+      isOther: boolean
+      isWhole: boolean
     }
   }
   /** The agents with which the caller can talk: those whose file has "chat" and opens it to a role of theirs. */
@@ -11209,6 +11342,10 @@ export interface ApiRoutes {
         } | null
         version: number | null
         newer: string | null
+        holds: Array<{
+          what: "pages" | "sheets" | "rows" | "slides"
+          count: number
+        }> | null
         lookedBy: string | null
         read: {
           why: string | null
@@ -11494,6 +11631,10 @@ export interface ApiRoutes {
           } | null
           version: number | null
           newer: string | null
+          holds: Array<{
+            what: "pages" | "sheets" | "rows" | "slides"
+            count: number
+          }> | null
           lookedBy: string | null
           read: {
             why: string | null
@@ -11754,6 +11895,10 @@ export interface ApiRoutes {
           } | null
           version: number | null
           newer: string | null
+          holds: Array<{
+            what: "pages" | "sheets" | "rows" | "slides"
+            count: number
+          }> | null
           lookedBy: string | null
           read: {
             why: string | null
@@ -12012,6 +12157,10 @@ export interface ApiRoutes {
           } | null
           version: number | null
           newer: string | null
+          holds: Array<{
+            what: "pages" | "sheets" | "rows" | "slides"
+            count: number
+          }> | null
           lookedBy: string | null
           read: {
             why: string | null
@@ -12248,6 +12397,10 @@ export interface ApiRoutes {
           } | null
           version: number | null
           newer: string | null
+          holds: Array<{
+            what: "pages" | "sheets" | "rows" | "slides"
+            count: number
+          }> | null
           lookedBy: string | null
           read: {
             why: string | null
@@ -13834,6 +13987,9 @@ files.page GET ~/files/{file}/pages/{page} *
 files.page_picture GET ~/files/{file}/pages/{page}/picture *
 files.table GET ~/files/{file}/table *
 files.correct_word POST ~/files/{file}/pages/{page}/words/{word} *
+files.versions GET ~/files/{file}/versions *
+files.lines GET ~/files/{file}/lines *
+files.compare GET ~/files/{file}/compare *
 conversations.agents GET ~/chat-agents *
 conversations.begin POST ~/conversations *
 conversations.list GET ~/conversations -

@@ -15,7 +15,7 @@ import { Id, Time } from '../http/fields.ts'
 import { maySeeValuesOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
 import { approvalView } from './approval-view.ts'
-import { giversOf, MadeBy, makerOf } from './begun-with.ts'
+import { giversOf, Holds, MadeBy, makerOf } from './begun-with.ts'
 import { questionView } from './question-view.ts'
 import { seenInList, SeenInList } from './recognised.ts'
 import { sightOfApproval } from './sight.ts'
@@ -49,6 +49,18 @@ export const GivenFile = z.object({
   until: Time.nullable(),
   /** The run that has it. */
   run: Id.nullable(),
+  /** Of a file that the Runtime has written from data: one with the same name in the same case is its next version. */
+  written: z.object({
+    version: z.int(),
+    /** The version that has come after it. */
+    newer: Id.nullable(),
+    /** Of a PDF: the file that it was made of. */
+    madeFrom: Id.nullable(),
+    /** Null: nobody has counted it yet. */
+    holds: Holds.nullable(),
+    /** No program that makes a PDF was there in a try or a test, and a text stands in for it. */
+    standsIn: z.boolean(),
+  }).nullable(),
   ...SeenInList,
 })
 type GivenFile = z.input<typeof GivenFile>
@@ -148,17 +160,18 @@ const names = (value: unknown, id: string): boolean => JSON.stringify(value).inc
 export const viewOfFile = async (runtime: Runtime, area: string, found: Found): Promise<GivenFile> => (await viewsOfFiles(runtime, area, [found]))[0]!
 
 async function viewsOfFiles(runtime: Runtime, area: string, all: readonly Found[]): Promise<GivenFile[]> {
-  const { giver, seen } = await runtime.store.inArea(area, async (tx) => ({ giver: await giversOf(tx, all.flatMap(({ kind, file }) => (kind === 'start' ? [file] : []))), seen: await seenInList(tx, all.map(({ file }) => file)) }), 'files.view')
+  const { giver, seen } = await runtime.store.inArea(area, async (tx) => ({ giver: await giversOf(tx, all.flatMap(({ kind, file }) => (kind === 'start' ? [file] : []))), seen: await seenInList(tx, runtime.files, all.map(({ file }) => file)) }), 'files.view')
   return all.map(({ kind, file }) => {
     const { id, name, type, size, digest, addedAt, runId } = file
     const both = { id, name, type, size, addedAt, run: runId, ...seen(file) }
-    if (kind === 'answer') return { ...both, givenBy: file.givenBy, madeBy: null, question: file.questionId, state: 'ready', received: size, digest, problem: null, hasPassword: false, lookedBy: null, until: null }
-    const { state, received, why, hasPassword, lookedBy, until } = file
+    if (kind === 'answer') return { ...both, givenBy: file.givenBy, madeBy: null, question: file.questionId, state: 'ready', received: size, digest, problem: null, hasPassword: false, lookedBy: null, until: null, written: null }
+    const { state, received, why, hasPassword, lookedBy, until, version, newer, madeFrom, holds, told } = file
     return {
       ...both, received, hasPassword, lookedBy, until, question: null, state: state === 'gone' ? 'refused' : state, givenBy: giver(file), madeBy: makerOf(file),
       // until somebody has looked, it is only what the sender said
       digest: state === 'ready' ? digest : null,
       problem: why && { code: why, message: whyRefused(file) },
+      written: version === null ? null : { version, newer, madeFrom, holds, standsIn: told !== null },
     }
   })
 }

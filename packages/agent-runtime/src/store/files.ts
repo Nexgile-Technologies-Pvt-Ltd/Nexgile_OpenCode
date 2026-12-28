@@ -61,17 +61,26 @@ export interface FileRow {
   template: string | null
   /** Of a PDF: the file that it was made of. */
   madeFrom: string | null
+  /** How much is in one that the Runtime has written, by `pages`, `sheets`, `rows` and `slides`. Null: nobody has counted it. */
+  holds: FileCount[] | null
 }
 
-interface Row extends Omit<FileRow, 'parts' | 'dataKey' | 'givenBy'> {
+export interface FileCount {
+  what: 'pages' | 'sheets' | 'rows' | 'slides'
+  count: number
+}
+
+interface Row extends Omit<FileRow, 'parts' | 'dataKey' | 'givenBy' | 'holds'> {
   parts: string
+  holds: string | null
   dataKey: Uint8Array | null
   keyId: string | null
   givenAs: FileGiver['kind']
   giver: string
 }
-const fromRow = ({ parts, dataKey, keyId, givenAs, giver, ...row }: Row): FileRow => ({
+const fromRow = ({ parts, holds, dataKey, keyId, givenAs, giver, ...row }: Row): FileRow => ({
   ...row,
+  holds: holds === null ? null : (JSON.parse(holds) as FileCount[]),
   parts: (JSON.parse(parts) as Array<[string, number]>).map(([name, size]) => ({ name, size })),
   dataKey: dataKey && keyId !== null ? { ciphertext: new Uint8Array(dataKey), keyId } : null,
   givenBy: { kind: givenAs, id: giver },
@@ -79,7 +88,7 @@ const fromRow = ({ parts, dataKey, keyId, givenAs, giver, ...row }: Row): FileRo
 
 const columnsOf = (tx: AreaTx) => partOf(tx)`
   id, state, name, type, size::float8 as size, received::float8 as received, digest, has_password as "hasPassword", told, parts::text as parts, data_key as "dataKey", key_id as "keyId",
-  given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field, step, request_key as "requestKey", newer, version, template, made_from as "madeFrom"`
+  given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field, step, request_key as "requestKey", newer, version, template, made_from as "madeFrom", holds::text as holds`
 
 export interface NewFile extends Pick<FileRow, 'id' | 'name' | 'type' | 'size' | 'digest' | 'givenBy' | 'addedAt'> {
   told?: ToldFile | null
@@ -197,6 +206,7 @@ export async function addMadeFile(tx: AreaTx, f: MadeFile): Promise<void> {
 export interface WrittenFile extends MadeFile {
   template: string | null
   madeFrom: string | null
+  holds: readonly FileCount[] | null
   /** Of a PDF that stands in for a real one in a try. */
   told: ToldFile | null
 }
@@ -227,14 +237,25 @@ export async function addWrittenFile(tx: AreaTx, f: WrittenFile, most: MostWritt
     select count(*)::int as files, coalesce(sum(size), 0)::float8 as bytes from files where area_id = ${tx.area} and case_id = ${f.caseId} and version is not null and state <> 'gone'`)!
   if (held.files >= most.files || held.bytes + f.size > most.bytes) return { kind: 'too_many' }
   await addMadeFile(tx, f)
-  await sql`update files set version = ${(last?.version ?? 0) + 1}, template = ${f.template}, made_from = ${f.madeFrom}, told = ${f.told} where area_id = ${tx.area} and id = ${f.id}`
+  await sql`update files set version = ${(last?.version ?? 0) + 1}, template = ${f.template}, made_from = ${f.madeFrom}, told = ${f.told}, holds = ${f.holds && JSON.stringify(f.holds)}::text::jsonb where area_id = ${tx.area} and id = ${f.id}`
   if (last) await sql`update files set newer = ${f.id} where area_id = ${tx.area} and id = ${last.id}`
   return { kind: 'kept', file: (await getFile(tx, f.id))!, isNew: true }
+}
+
+/** How many pages a written file has, once somebody has counted them. What it holds beside them stays. */
+export async function keepPages(tx: AreaTx, { id, pages }: { id: string; pages: number }): Promise<void> {
+  const counted: FileCount[] = [{ what: 'pages', count: pages }]
+  await sqlOf(tx)`update files set holds = ${JSON.stringify(counted)}::text::jsonb || coalesce(holds, '[]') where area_id = ${tx.area} and id = ${id} and version is not null and not coalesce(holds, '[]') @> '[{"what": "pages"}]'`
 }
 
 /** All versions of a name in a case, the oldest first. */
 export async function listWritten(tx: AreaTx, { caseId, name }: { caseId: string; name: string }): Promise<FileRow[]> {
   return all(await sqlOf(tx)<Row>`select ${columnsOf(tx)} from files where area_id = ${tx.area} and case_id = ${caseId} and name = ${name} and version is not null order by version`).map(fromRow)
+}
+
+/** The PDFs that were made of this file, the newest first. */
+export async function listPrintsOf(tx: AreaTx, id: string): Promise<FileRow[]> {
+  return all(await sqlOf(tx)<Row>`select ${columnsOf(tx)} from files where area_id = ${tx.area} and made_from = ${id} and state = 'ready' order by added_at desc, id`).map(fromRow)
 }
 
 /** The file in whose place this one is now. */
@@ -298,10 +319,10 @@ export async function listFilesBehind(tx: AreaTx, runId: string): Promise<FileRo
     order by added_at, id`).map(fromRow)
 }
 
-/** The files with which the runs of a case began and those that their agents have made, the oldest first. */
-export async function listGivenFilesOfCase(tx: AreaTx, caseId: string): Promise<FileRow[]> {
+/** The files with which the runs of a case began and those that their agents and steps have made, the oldest first. `all`: with the versions that have a newer one. */
+export async function listGivenFilesOfCase(tx: AreaTx, caseId: string, { all: withAll = false }: { all?: boolean } = {}): Promise<FileRow[]> {
   return all(await sqlOf(tx)<Row>`
-    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id in (select id from runs where area_id = ${tx.area} and case_id = ${caseId}) and state <> 'gone' and newer is null order by added_at, id`).map(fromRow)
+    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id in (select id from runs where area_id = ${tx.area} and case_id = ${caseId}) and state <> 'gone' and (newer is null or ${withAll} and version is not null) order by added_at, id`).map(fromRow)
 }
 
 /** Nobody can use an unused file from now on. False: there is no such file, or a run or a knowledge base has it. */

@@ -3,7 +3,7 @@ import { isTable, WHY_UNREADABLE } from '@nexgile/agent-runtime/documents'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import type { Runtime } from '../runtime.ts'
-import { bytesOf } from './file-pages.ts'
+import { bytesOf, fileLost } from './file-pages.ts'
 import type { Found } from './given-file.ts'
 
 const LOOK = { rows: 20, columns: 20, letters: 200 }
@@ -22,7 +22,7 @@ export const TableView = z.object({
 export async function tableOf(runtime: Runtime, area: string, found: Found, sheet: number, signal: AbortSignal): Promise<z.input<typeof TableView>> {
   if (!isTable(found.file.type)) throw new HttpError('not_found', 'This file is no table.', { reason: 'no_table' })
   const bytes = await bytesOf(runtime, area, found)
-  if (bytes === null) throw new HttpError('not_found', 'This file is not there any more as it was given.', { reason: 'file_lost' })
+  if (bytes === null) throw fileLost()
   const read = await runtime.files.documents.begin(found.file.type, bytes, { sheet, ...LOOK }, signal)
   if (read.ok) return { sheets: read.sheets, sheet, rows: read.rows, count: read.count, columns: read.columns }
   if (read.why === 'no_sheet') throw new HttpError('not_found', 'The file has no such sheet.', { reason: 'no_sheet' })
