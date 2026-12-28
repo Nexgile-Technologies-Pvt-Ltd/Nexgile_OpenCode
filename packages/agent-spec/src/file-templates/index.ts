@@ -2,6 +2,7 @@
 import type { ExprType } from '../expr/index.ts'
 import type { Json } from '../schema/values.ts'
 import type { TemplateKind } from '../schema/written-files.ts'
+import { LOOK_KINDS, type LookKind, lookProblems as problemsOfLook } from './look.ts'
 import { type Level, NotWritten, type Writing } from './data.ts'
 import { fillExcel, readExcel } from './excel.ts'
 import { Room } from './fill.ts'
@@ -85,7 +86,11 @@ const readers: Record<TemplateKind, (file: OfficeFile, problems: Problems) => Re
   },
 }
 
-/** `look`: the letter head or the slides of a company. */
+/** Why a file cannot be the letter head or the slides of a company. */
+export const lookProblems = (kind: LookKind, bytes: Uint8Array): string[] => problemsOfLook(kind, bytes, readTemplate)
+export { LOOK_KINDS, type LookKind }
+
+/** `look`: the letter head or the slides of a company, without a problem of `lookProblems`. */
 export function writeText(as: 'docx' | 'pptx' | 'md' | 'txt', markdown: string, writing: Writing, look?: Uint8Array): Written {
   if (as === 'docx') return writeWordText(readTemplate, markdown, writing, look)
   if (as === 'pptx') return writeSlides(markdown, look)

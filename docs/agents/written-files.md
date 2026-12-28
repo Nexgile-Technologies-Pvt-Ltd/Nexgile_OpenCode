@@ -51,7 +51,11 @@ LibreOffice prints it, in the [service that also opens files of old Office progr
 - **While the service is away,** the step waits, and goes on by itself when the service is back.
 - **In a test of a package, and in a try where no service is set up,** a text stands in for the PDF. A real run fails with `pdf_not_made` there.
 
-The image `agent-office` has fonts of the same width as Calibri, Cambria, Arial, Times New Roman and Courier New, so lines and pages end where they end in Word, and letters for Arabic, Chinese, Hebrew, Hindi, Japanese, Korean, Thai and many other scripts. A template with another font needs that one in the image, or in the folder `/usr/local/share/fonts` of its container. Without it, LibreOffice takes the most similar one.
+The image `agent-office` has fonts of the same width as Calibri, Cambria, Arial, Times New Roman and Courier New, so lines and pages end where they end in Word, and letters for Arabic, Chinese, Hebrew, Hindi, Japanese, Korean, Thai and many other scripts. A template with another font needs that one in the image, or in the folder `/usr/local/share/fonts` of its container. Without it, LibreOffice takes the most similar one. This writes a PDF of any file with the fonts of the service, so somebody sees a template as it will be printed:
+
+```sh
+nexgile-agent-runtime office print claim.docx claim.pdf
+```
 
 ### Versions
 
@@ -149,6 +153,27 @@ Places can stand in the texts and tables of the slides and in the notes for the 
 ## Without a template
 
 A text in Markdown becomes a document of Word, slides, or a plain text, and a list becomes a sheet of Excel or a CSV file. On slides, each heading of the first two levels begins a slide, and what has no room on it goes on on the next one. In a CSV, a text that a program would calculate, such as `=1+1`, gets a `'` before it.
+
+### The look of the company
+
+What is written without a template looks plain, in Arial on a white page. An administrator of the area gives it the letter head and the slides of the company, in the settings of the Runtime:
+
+```yaml
+areas:
+  finance:
+    features: [files]
+    files:
+      look:
+        word: /etc/nexgile-agents/letter-head.docx
+        powerPoint: /etc/nexgile-agents/slides.pptx
+```
+
+- **`word`** is a document of Word with the head, the foot, the logo and the letters of the company. The text begins where `{{free text}}` stands, alone in its line. The headings of the text get the styles "Heading 1" to "Heading 6" of this document. A PDF that is made of a text has the same look.
+- **`powerPoint`** is a presentation. Its slide masters say what the slides look like: a slide with a title and one with a text are taken from its layouts. Its own slides only show an example, and none of them comes into a file.
+
+Each file has at most 10 MB. The Runtime reads them when it starts, and says there what is wrong with them: `nexgile-agent-runtime check` says it before. A new letter head counts for all files that are written after the next start. Files that are there stay as they are.
+
+A template of a package has a look of its own, and this setting changes nothing in it. For the letters of one task, take a template: it is a part of the package, so it is tested, approved and released with it.
 
 ## What a value cannot do
 

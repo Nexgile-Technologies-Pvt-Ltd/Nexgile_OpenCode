@@ -16,7 +16,7 @@ import { flow, packageWith, workflowFile } from '../../interpreter/__tests__/mad
 import { KEYS, RunsWorld } from '../../runs/__tests__/world.ts'
 import { type FileRow, listTroubles, listWritten, sha256 } from '../../store/index.ts'
 import { idFrom } from '../../calculations/ids.ts'
-import { type FileToWrite, type FileWritten, StoredWrittenFiles, type WrittenBy, type WrittenFilesOptions } from '../index.ts'
+import { type FileOrder, type FileToWrite, type FileWritten, StoredWrittenFiles, type WrittenBy, type WrittenFilesOptions } from '../index.ts'
 
 setDefaultTimeout(60_000)
 const area = 'finance'
@@ -202,6 +202,19 @@ describe('the versions of a name', () => {
   test('a file has at most 50 MB', async () => {
     const large = service({ writer: { write: async () => ({ ok: true, bytes: new Uint8Array(MOST_OF_A_FILE + 1) }) } })
     expect(await large.write(await newCase(), file(''))).toMatchObject({ kind: 'refused', code: 'file_not_written', message: expect.stringContaining('larger than 50 MB') })
+  })
+
+  test('a text without a template has the look of its area, and nothing else has', async () => {
+    const orders: FileOrder[] = []
+    const withLook = service({ lookOf: (id) => (id === area ? { docx: 'the letter head' } : {}), writer: { write: async (order) => (orders.push(order), { ok: true, bytes: Buffer.from(String(orders.length)) }) } })
+    const by = await newCase()
+    const source = (one: FileOrder['source'], as: FileToWrite['as'], at = by) => withLook.write(at, { ...file('x'), as, order: { ...file('x').order, source: one } })
+    await source({ way: 'content', as: 'docx', text: 'a' }, 'docx')
+    await source({ way: 'content', as: 'pptx', text: 'a' }, 'pptx')
+    await source({ way: 'content', as: 'md', text: 'a' }, 'md')
+    await source({ way: 'template', kind: 'docx', words: 'the template' }, 'docx')
+    await source({ way: 'rows', as: 'xlsx', name: 'a' }, 'xlsx')
+    expect(orders.map(({ source: one }) => ('look' in one ? one.look : null))).toEqual(['the letter head', null, null, null, null])
   })
 
   test('a stop while it is written leaves nothing', async () => {

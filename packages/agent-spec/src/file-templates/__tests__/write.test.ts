@@ -1,7 +1,8 @@
 /** Files without a template: a text as a document, and rows as a table. */
 import { describe, expect, test } from 'bun:test'
-import { sheetName } from '../blank.ts'
-import { writeRows, writeText, type Written } from '../index.ts'
+import { sheetName, wordFile } from '../blank.ts'
+import { lookProblems, writeRows, writeText, type Written } from '../index.ts'
+import { blankPowerPoint } from '../slides.ts'
 import type { Json } from '../../schema/values.ts'
 import { cellsOf, date, expectWhole, GERMAN, linesOf, money, partsOf, text, whole, WRITING, yes } from './office.ts'
 
@@ -20,10 +21,38 @@ describe('a text', () => {
     expect(partsOf(bytes)['word/document.xml']).toContain('w:val="Heading1"')
   })
 
+  const word = (body: string) => wordFile(body).bytes()
+  const line = (words: string) => `<w:p><w:r><w:t>${words}</w:t></w:r></w:p>`
+  const LETTER_HEAD = word(`${line('Acme Pumps, Pump Street 1')}${line('{{free text}}')}${line('Acme Pumps, all rights reserved')}`)
+
   test('stands on the letter head of the company, where its place is', () => {
-    const look = bytesOf(writeText('docx', 'Acme\n\nEND', WRITING))
-    // the letter head has no place for a text
-    expect(writeText('docx', 'x', WRITING, look)).toMatchObject({ ok: true })
+    expect(lookProblems('docx', LETTER_HEAD)).toEqual([])
+    const bytes = bytesOf(writeText('docx', '# Report\n\n{{x}}', WRITING, LETTER_HEAD))
+    expectWhole(bytes)
+    expect(linesOf(bytes)).toEqual(['Acme Pumps, Pump Street 1', 'Report', '{{x}}', 'Acme Pumps, all rights reserved'])
+  })
+
+  test('cannot stand on a file without one place for it, so nothing of it is lost', () => {
+    const says = (body: string) => lookProblems('docx', word(body))
+    expect(says(line('Acme'))).toEqual(['A letter head has one place, {{free text}}, alone in a line where the text begins, and no other one. This file has none.'])
+    for (const body of [line('{{free other}}'), line('{{text}}'), `${line('{{free text}}')}${line('{{day}}')}`, `${line('{{free text}}')}${line('{{free text}}')}`]) expect(says(body)).toEqual([expect.stringContaining('This file has others.')])
+    expect(says(line('Dear {{free text}}'))).toEqual([expect.stringMatching(/^“.+”: ./)])
+    for (const kind of ['docx', 'pptx'] as const) expect(lookProblems(kind, new TextEncoder().encode('no such file'))).toHaveLength(1)
+    // Word for PowerPoint, and the other way round
+    expect([lookProblems('pptx', LETTER_HEAD), lookProblems('docx', blankPowerPoint().bytes())]).toEqual([[expect.stringContaining('no presentation')], [expect.any(String)]])
+  })
+
+  test('stands on the slides of the company, whose own ones only show what they look like', () => {
+    const look = bytesOf(writeText('pptx', '# How our slides look\n\nAn example', WRITING))
+    expect(lookProblems('pptx', look)).toEqual([])
+    const bytes = bytesOf(writeText('pptx', '# Report', WRITING, look))
+    expectWhole(bytes)
+    expect(Object.keys(partsOf(bytes)).filter((name) => /slides\/slide\d/.test(name))).toEqual(['ppt/slides/slide1.xml'])
+    expect(partsOf(bytes)['ppt/slides/slide1.xml']).toContain('Report')
+    expect(JSON.stringify(partsOf(bytes))).not.toContain('How our slides look')
+    const outside = blankPowerPoint()
+    outside.write('ppt/_rels/presentation.xml.rels', outside.text('ppt/_rels/presentation.xml.rels').replace('</Relationships>', '<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="https://pictures.example.test/a.png" TargetMode="External"/></Relationships>'))
+    expect(lookProblems('pptx', outside.bytes())).toEqual([expect.stringContaining('loads something from another place')])
   })
 
   test('is a file of text too', () => {

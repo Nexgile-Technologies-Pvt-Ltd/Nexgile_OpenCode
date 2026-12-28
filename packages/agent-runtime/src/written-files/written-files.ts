@@ -3,6 +3,7 @@
  * out of a text or a list, and nobody but the package says what stands in it. Each file belongs to its case. One with the name of an earlier file of the
  * case is the next version of it, and the earlier one stays as it was: whoever said yes to a version said it to these bytes.
  */
+import type { LookKind } from '@nexgile/agent-spec/file-templates'
 import type { WrittenKind } from '@nexgile/agent-spec/schema'
 import { idFrom } from '../calculations/ids.ts'
 import { type Clock, NotNow, type RunScope } from '../contracts/index.ts'
@@ -13,7 +14,7 @@ import { newFileKey, PART_BYTES } from '../files/parts.ts'
 import { ScannerAway } from '../files/viruses/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import { addWrittenFile, type FileFound, type FilePart, type FileRow, getFile, lastWritten, type MostWritten, sha256, type Store, type ToldFile } from '../store/index.ts'
-import type { FileOrder, OwnKind } from './make.ts'
+import type { FileOrder, FileSource, OwnKind } from './make.ts'
 import { createFileWriter, type FileWriter } from './writer.ts'
 
 /** Of one case, with all versions. */
@@ -77,12 +78,17 @@ export interface WrittenFilesOptions {
   isOn(areaId: string): boolean
   /** The service that prints files, or null: this machine does it where it can. */
   office: OpensOldFiles | null
+  /** The letter head and the slides of an area, as words (`wordsOf`), for a text that is written without a template of the package. */
+  lookOf?(areaId: string): Look
   /** Every run here is one of a test, as `FileToPrint.isTrial` says it of one. */
   isTest?: boolean
   writer?: FileWriter
   printer?: Printer
   most?: MostWritten
 }
+
+/** A file without a mistake (`lookProblems`) for each kind that has one. */
+export type Look = Readonly<Partial<Record<LookKind, string>>>
 
 export class StoredWrittenFiles implements WrittenFiles {
   private readonly parts: FileParts
@@ -101,7 +107,7 @@ export class StoredWrittenFiles implements WrittenFiles {
     if (!isOn(areaId)) return refused('files_not_here', 'This area does not work with files. An operator can switch that on.')
     const name = nameOfFile(given, as)
     if (name === null) return refused('file_not_written', 'The name of the file is empty.')
-    const made = await this.writer.write(order, signal)
+    const made = await this.writer.write({ ...order, source: this.withLook(areaId, order.source) }, signal)
     if (!made.ok) return refused('file_not_written', made.message)
     const { bytes } = made
     const digest = sha256(bytes)
@@ -128,6 +134,12 @@ export class StoredWrittenFiles implements WrittenFiles {
     const bytes = printed.ok ? printed.pdf : new TextEncoder().encode(standsIn(from))
     const digest = sha256(bytes)
     return this.keep(by, { id: idFrom('file', [areaId, runId, by.step, name, digest, from.id]), name, template: from.template, digest, bytes, madeFrom: from.id, told: printed.ok ? null : 'text' })
+  }
+
+  /** A document without a template of the package has the look of the company. */
+  private withLook(areaId: string, source: FileSource): FileSource {
+    const look = source.way === 'content' && (source.as === 'docx' || source.as === 'pptx') ? this.options.lookOf?.(areaId)[source.as] : undefined
+    return look === undefined ? source : { ...source, look } as FileSource
   }
 
   private async keep(by: WrittenBy, { id, name, template, digest, bytes, madeFrom, told }: { id: string; bytes: Uint8Array; digest: string; told: ToldFile | null } & Pick<FileRow, 'name' | 'template' | 'madeFrom'>): Promise<FileWritten | NotWritten> {

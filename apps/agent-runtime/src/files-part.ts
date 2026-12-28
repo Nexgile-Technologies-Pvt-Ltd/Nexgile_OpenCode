@@ -9,6 +9,7 @@ import type { ShownToModels } from '@nexgile/agent-runtime/people'
 import { createPageShower, type PageShower, PapersOfFiles, ReadPages, WordCorrections } from '@nexgile/agent-runtime/recognition'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type FileGiver, listAreas, type Store } from '@nexgile/agent-runtime/store'
+import type { Look } from '@nexgile/agent-runtime/written-files'
 import { hasFeature } from './features.ts'
 import { rulesOf, USUAL_FILES } from './files-settings.ts'
 import { errorWords, type Log } from './log.ts'
@@ -22,6 +23,8 @@ const EVERY_MS = 3_600_000
 /** The service of all areas, and which of them take files. */
 export type FileDesk = Files & {
   isOn(areaId: string): boolean
+  /** The letter head and the slides of an area. */
+  lookOf(areaId: string): Look
   /** Who looks for viruses in the files of an area. Null: nobody does. */
   lookedBy(areaId: string): string | null
   broughtBy(areaId: string, by: FileGiver): BroughtFiles
@@ -49,6 +52,7 @@ export function createFiles({ settings, store, record, clock, log, policyOf, com
   const documents = createDocumentReader({ office })
   const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, rulesOf: rulesIn, onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
     isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
+    lookOf: (areaId: string): Look => settings.areas.find(({ id }) => id === areaId)?.files.look ?? {},
     lookedBy: (areaId: string) => rulesIn(areaId).scanner?.name ?? null,
     broughtBy: (areaId: string, by: FileGiver) => new BroughtFiles(files, fetchForEvent, areaId, by),
     pages: new ReadPages({ store, clock, keys: settings.encryptionKeys, languagesOf: (areaId) => picturesIn(areaId).languages }),

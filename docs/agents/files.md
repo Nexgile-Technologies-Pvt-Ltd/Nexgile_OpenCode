@@ -170,6 +170,7 @@ areas:
 | `name` | What people read as its name, such as "Virus check of IT". Without it "ClamAV" or "ICAP" |
 | `whileAway` | While the program gives no answer, files `wait` for it, or it is said at once that they are refused (`refuse`). **No file goes on without a look, whatever stands here** |
 | `keepUnusedHours` | So long a file stays that no run has begun with: 1 to 720, 24 without it |
+| `look` | The letter head and the slides for [what is written without a template](written-files.md#the-look-of-the-company) |
 | `from` | The connections below whose address [an event](#an-event-with-a-file) may name a file. Without it none is fetched |
 
 Without `viruses` nobody looks, and every page and every answer about a file says so. The program is asked once at the start of the Runtime; when it does not answer, the log says `virus_scanner_away`.
@@ -279,6 +280,7 @@ The variable `NEXGILE_AGENTS_LISTEN` tells the health check of the image which p
 | `office check` | Reads these settings and says everything that is wrong with them |
 | `office state` | Asks the service that the settings of the Runtime name: its version, how many files it opens now and how many wait |
 | `office try <file>` | Prints the text of a file as an agent gets it, and what was not read |
+| `office print <file> <pdf>` | Writes a file of Word, Excel or PowerPoint as a PDF, as a [step of a workflow](written-files.md#pdf) gets it |
 
 - **While the service is away,** no work is lost: a run that needs an old file or a PDF waits and goes on by itself, a document of a knowledge base stays "waiting", and all other files are read. Operators see it under [what they have to repair](runtime.md#what-an-operator-has-to-repair), until the service answers again.
 - **A file that brings the service down** three times in a row is given up. The agent hears that it cannot be read.
