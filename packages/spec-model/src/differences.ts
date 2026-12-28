@@ -416,6 +416,22 @@ export function passageNow(under: string, says: string): string | null {
   return best?.text ?? null;
 }
 
+/** One word as `wordsOf` takes it from a text, where it stands. */
+const WORD = /\p{N}+(?:[.,:/-]\p{N}+)*|[\p{L}\p{M}]+/gu;
+const OPENS = /[^\s\p{L}\p{N}\p{M}.,;:!?…。！？)\]}>»”’]+$/u;
+const CLOSES = /^(?:[^\s\p{L}\p{N}\p{M}([{<«“‘]*[.!?…。！？)\]}»”’"'`*_~])?/u;
+
+/** The words `says` as they are written in `under`, with their capitals, marks and line breaks; null when they do not stand there. */
+export function passageAsWritten(under: string, says: string): string | null {
+  const want = wordsOf(says);
+  if (want.length === 0) return null;
+  const words = [...under.matchAll(WORD)].flatMap((m) => wordsOf(m[0]).map((word) => ({ word, from: m.index, to: m.index + m[0].length })));
+  const at = words.findIndex((_, i) => want.every((w, n) => words[i + n]?.word === w));
+  if (at < 0) return null;
+  const [from, to] = [words[at]!.from, words[at + want.length - 1]!.to];
+  return `${OPENS.exec(under.slice(Math.max(0, from - 20), from))?.[0] ?? ''}${under.slice(from, to)}${CLOSES.exec(under.slice(to, to + 20))?.[0] ?? ''}`;
+}
+
 // ---- where a quoted sentence stands ----
 
 /** A list's or a quote's mark, and the number a criterion is written with, before the words of a line. */

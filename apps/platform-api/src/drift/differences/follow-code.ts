@@ -11,6 +11,9 @@
  *   - It is nowhere: the place says so (`gone_at`), and the difference stays for the next check of the agent.
  * A place that was kept without its extract, because the host did not answer (check-code.ts), is read whatever the push touched.
  *
+ * DFT-2: the differences of a pull request that is not merged stand at its own commits. `followPullRequest` brings them to its new
+ * head after the check of that head: what its author repaired, or took out again, is gone.
+ *
  * Two pushes at once cannot undo each other: a place is written only while it is at the commit it was read at. What the
  * host did not answer is tried again. Log: `drift.differences.followed` with counts and a short commit, never a path.
  */
@@ -217,9 +220,44 @@ export async function followCodeOfDifferences(env: DifferencesEnv, orgId: string
   return counts
 }
 
-async function write(tx: OrgTx, env: DifferencesEnv, id: string, base: string, now: ReadonlyMap<number, PlaceRow>, push: { repositoryId: string; commit: string; projectId: string; at: Date }, counts: Followed): Promise<void> {
+/** The differences of a pull request that is not merged, at its new head `commit`; those that the check of this head `found` itself are left alone. */
+export async function followPullRequest(env: DifferencesEnv, orgId: string, input: { projectId: string; repositoryId: string; number: number; commit: string; found: ReadonlySet<string> }): Promise<Followed> {
+  const counts: Followed = { looked: 0, gone: 0, opened: 0 }
+  const { projectId, repositoryId, commit } = input
+  const { repo, behind } = await env.db.withOrg(
+    orgId,
+    async (tx) => ({
+      repo: (await codeRepositories(tx, projectId)).find((r) => r.gitRepositoryId === repositoryId),
+      behind: await tx.named('drift.differences.behind_pull_request')<{ id: string }>`
+        select d.id from drift_differences d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.pr_repository_id = ${repositoryId} and d.pr_number = ${input.number} and d.before_merge and d.state <> 'gone' order by d.id`,
+    }),
+    { name: 'drift.differences.behind_pull_request' },
+  )
+  const left = behind.filter((d) => !input.found.has(d.id))
+  if (!repo || repo.silent || left.length === 0) return counts
+  const files = new Files(env.host(orgId, repo), { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }, commit, repo.codePage)
+  for (const { id } of left) {
+    const read = await env.db.withOrg(orgId, async (tx) => (await placesOf(tx, [id])).get(id) ?? [], { name: 'drift.differences.push_places' })
+    const now = new Map<number, PlaceRow>()
+    const at = new Date(env.now())
+    let base: string | null = null
+    for (const p of read) {
+      // code of an earlier head: all places of one check stand at one commit
+      if (p.repositoryId !== repositoryId || p.commit === null || p.commit === commit || (base !== null && p.commit !== base)) continue
+      base = p.commit
+      counts.looked++
+      const found = await find(files, null, p)
+      if (found !== 'unread') now.set(p.position, found ? placeNow(p, found, commit, at) : { ...p, commit, goneAt: p.goneAt ?? at })
+    }
+    if (base !== null && now.size > 0) await env.db.withOrg(orgId, (tx) => write(tx, env, id, base!, now, { repositoryId, commit, projectId, at, isPullRequest: true }, counts), { name: 'drift.differences.push_write' })
+  }
+  env.logger.info('Differences followed a pull request', { event: 'drift.differences.followed', org_id: orgId, project_id: projectId, repository_id: repositoryId, commit: commit.slice(0, 12), ...counts })
+  return counts
+}
+
+async function write(tx: OrgTx, env: DifferencesEnv, id: string, base: string, now: ReadonlyMap<number, PlaceRow>, push: { repositoryId: string; commit: string; projectId: string; at: Date; isPullRequest?: true }, counts: Followed): Promise<void> {
   const difference = (await lockRows(tx, [id])).get(id)
-  if (!difference || difference.beforeMerge) return
+  if (!difference || difference.beforeMerge !== Boolean(push.isPullRequest)) return
   const before = (await placesOf(tx, [id])).get(id) ?? []
   let isNews = false
   const after: PlaceRow[] = []
@@ -237,7 +275,9 @@ async function write(tx: OrgTx, env: DifferencesEnv, id: string, base: string, n
         by_user_id = ${next.byUserId}, by_name = ${next.byName}, changed_at = ${next.changedAt}, gone_at = ${next.goneAt}
       where org_id = ${tx.orgId} and difference_id = ${id} and position = ${p.position}`
   }
-  const became = isNews ? outcome(difference, before, after) : null
+  // a pull request that no longer has the code has nothing to decide; on the default branch it may only have another name
+  const isTakenOut = Boolean(push.isPullRequest) && after.some((p) => p.kind === 'code') && after.every((p) => p.kind !== 'code' || p.goneAt !== null)
+  const became = isTakenOut ? 'gone' : isNews ? outcome(difference, before, after) : null
   if (became === 'gone') {
     await endDifference(tx, env.events, SYSTEM, difference, { why: 'agree', repositoryId: push.repositoryId, commit: push.commit }, push.at)
     counts.gone++

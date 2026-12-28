@@ -4,21 +4,25 @@ import type { JobRegistry } from '../../jobs/registry.ts'
 import type { GitEventBus } from '../../modules/git/event-bus.ts'
 import { differencesEnv } from './env.ts'
 import { followDifferencePushes, registerDifferencePushJob } from './follow-code.ts'
+import { followPullRequestEnds, registerPullRequestEnds } from './pull-request.ts'
 import { registerDifferenceNotices } from './tell.ts'
 
 export { DIFFERENCES_FLAG, differencesEnv, type DifferencesEnv } from './env.ts'
 export { endDifferences, recordDifferences, settlePullRequest, type FoundBy, type FoundDifference } from './record.ts'
+export { recordFindingsOfCheck, type FindingsOfCheck } from './pull-request.ts'
 export { registerDifferencesExportPart } from './privacy.ts'
 export { differenceHandlers } from './routes.ts'
 
-/** The jobs that follow the code and that tell people. */
+/** The jobs that follow the code and the pull requests, and that tell people. */
 export function registerDifferences(registry: JobRegistry, deps: AppDeps): void {
   registerDifferencePushJob(registry, () => differencesEnv(deps))
+  registerPullRequestEnds(registry, () => differencesEnv(deps))
   registerDifferenceNotices(registry, () => differencesEnv(deps))
 }
 
-/** Follows the pushes of the connected repositories (worker role). */
+/** Follows the pushes and the pull requests of the connected repositories (worker role). */
 export function startDifferencePushes(deps: AppDeps, bus: GitEventBus): () => void {
   const env = differencesEnv(deps)
-  return followDifferencePushes({ bus, db: deps.db, enabled: env.enabled })
+  const stops = [followDifferencePushes({ bus, db: deps.db, enabled: env.enabled }), followPullRequestEnds(bus, env)]
+  return () => stops.forEach((stop) => stop())
 }

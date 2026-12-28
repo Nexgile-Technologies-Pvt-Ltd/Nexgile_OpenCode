@@ -136,6 +136,13 @@ describe('the words of a check', () => {
     expect(countsWords({ ...base, heldChanges: 0 })).toHaveLength(1)
   })
 
+  test('DFT-2: the differences between code and documents, with those that are counted only', () => {
+    const base = { items: 1, matches: 1, partial: 0, differs: 0, notAddressed: 0, specUpdates: 0, unexpected: 0, suggestions: 0 }
+    expect(countsWords({ ...base, differences: 1 })!.map(w => en(w.key, w.values))).toEqual(['1 of 1 item matches', '1 difference between code and documents'])
+    expect(countsWords({ ...base, differences: 20, differencesLeft: 3 })!.map(w => en(w.key, w.values)).at(-1)).toBe('23 differences between code and documents')
+    expect(countsWords({ ...base, differences: 0, differencesLeft: 0 })).toHaveLength(1)
+  })
+
   test('the commit is shortened as GitHub does; only web links are drawn', () => {
     expect(shortSha(SHA)).toBe('0123456')
     expect(safeGitHubUrl('https://github.com/a/b/pull/1')).toBe('https://github.com/a/b/pull/1')

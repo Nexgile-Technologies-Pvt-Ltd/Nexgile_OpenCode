@@ -114,6 +114,9 @@ export function countsWords(counts: DriftCounts | null, toReview?: DriftCheck['t
   if (counts.partial > 0) out.push({ key: 'specs.drift.counts.partial', values: { count: counts.partial } })
   if (counts.differs > 0) out.push({ key: 'specs.drift.counts.differs', values: { count: counts.differs } })
   if (counts.notAddressed > 0) out.push({ key: 'specs.drift.counts.notAddressed', values: { count: counts.notAddressed } })
+  // DFT-2: what the code and the documents say differently; those that the check found and did not write down are counted too
+  const differences = (counts.differences ?? 0) + (counts.differencesLeft ?? 0)
+  if (differences > 0) out.push({ key: 'specs.drift.counts.differences', values: { count: differences } })
   // those that still wait (the row links them); an answer without `toReview` knows only how many the check made
   if (toReview) out.push({ key: SUGGESTIONS_TO_REVIEW, values: { count: toReview.count } })
   else if (counts.suggestions > 0) out.push({ key: toReview === null ? 'specs.drift.counts.suggestionsDecided' : SUGGESTIONS_TO_REVIEW, values: { count: counts.suggestions } })

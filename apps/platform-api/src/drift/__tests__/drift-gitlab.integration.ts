@@ -54,6 +54,7 @@ import { CHECK_NAME, GITHUB_WRITE_JOB } from '../github-writes.ts'
 import { registerDriftJobs, startDrift } from '../index.ts'
 import { PULL_REQUEST_JOB } from '../pull-request-job.ts'
 import { COMMENT_MARKER } from '../summary.ts'
+import { BASKET_DIFFERENCES, BASKET_FILES, differenceFromCheckToMerge } from './differences-on-host.ts'
 
 setDefaultTimeout(60_000)
 
@@ -128,9 +129,9 @@ async function agentRuns(): Promise<void> {
 
 const fenced = (v: unknown) => `I read the changed files.\n\n\`\`\`json\n${JSON.stringify(v, null, 2)}\n\`\`\`\n`
 /** The agent's answer to the next checks: a verdict per key. */
-function answer(verdicts: Record<string, string>): void {
+function answer(verdicts: Record<string, string>, differences: unknown[] = []): void {
   const items = Object.entries(verdicts).map(([key, verdict]) => ({ key, verdict, evidence: `src/lock.ts:1 shows ${key}` }))
-  script = () => ({ reply: fenced({ items, specUpdates: [], unexpected: [] }) })
+  script = () => ({ reply: fenced({ items, specUpdates: [], unexpected: [], differences }) })
 }
 function agentResult(jobId: string, out: Partial<SpecAgentJobResult>, sessionId: string): SpecAgentJobResult {
   return { jobId, sessionId, ok: true, usage: { model: 'deepseek-chat', inputTokens: 900, outputTokens: 300, costUsd: 0.01 }, ...out }
@@ -483,6 +484,37 @@ describe('a GitLab merge request naming a work item', () => {
 })
 
 // ---- what makes nothing ----
+
+describe('DFT-2: what the code and the documents say differently', () => {
+  test('is written down by the check, named in the note, decided there too, and counts from the merge on', async () => {
+    // the first test's project: each has a workspace, and an organisation's are limited
+    const g = [...made.values()][0] ?? (await world())
+    const byIid = new Map<number, ReturnType<typeof openMergeRequest>>()
+    await differenceFromCheckToMerge({
+      w, app, orgId: A, registry, bus, sctx, people: P, projectId: g.projectId, gitRepositoryId: g.repositoryId, run,
+      async check() {
+        const mr = openMergeRequest(g, `${g.key}-1 Smaller basket table`, { files: BASKET_FILES })
+        byIid.set(mr.iid, mr)
+        await hook(g, opened(mr))
+        await deliver()
+        answer({ [`${g.key}-1`]: 'matches' }, BASKET_DIFFERENCES)
+        await agentRuns()
+        return mr.iid
+      },
+      comment: (iid) => {
+        expect(notesOf(g, iid)).toHaveLength(1)
+        return notesOf(g, iid)[0]!.body
+      },
+      status: (iid) => statusesOf(g, byIid.get(iid)!.head).at(-1)!.description ?? '',
+      async merge(iid) {
+        const mr = gitlab.mergeRequest(g.gitlabProject, iid)
+        Object.assign(mr, { state: 'merged', updatedAt: new Date().toISOString() })
+        await hook(g, opened(byIid.get(iid)!, 'merge', { state: 'merged' }))
+        expect((await run(GITLAB_WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+      },
+    })
+  })
+})
 
 describe('merge requests that get no check', () => {
   test('a draft makes nothing until it is marked ready; an update without commits and a reopen of a checked head add nothing', async () => {

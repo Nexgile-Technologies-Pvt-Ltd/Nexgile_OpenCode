@@ -15248,6 +15248,8 @@
   "specs.drift.couldNotRun": "The drift check could not run ({{code}}).",
   "specs.drift.counts.contractChanges_one": "{{count}} breaking difference from an API contract",
   "specs.drift.counts.contractChanges_other": "{{count}} breaking differences from an API contract",
+  "specs.drift.counts.differences_one": "{{count}} difference between code and documents",
+  "specs.drift.counts.differences_other": "{{count}} differences between code and documents",
   "specs.drift.counts.differs_one": "{{count}} differs",
   "specs.drift.counts.differs_other": "{{count}} differ",
   "specs.drift.counts.heldChanges_one": "{{count}} changed file should stay as it is",

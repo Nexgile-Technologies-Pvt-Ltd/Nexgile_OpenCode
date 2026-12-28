@@ -78,6 +78,12 @@ export const DriftCounts = z.strictObject({
    * that only writes such tests, and tests of rules the spec does not change. Absent when no such test is about it.
    */
   heldChanges: z.number().int().min(0).optional(),
+  /**
+   * DFT-2: the differences between code and documents that the check found (specs-differences.ts), and how many more than it writes
+   * down. Absent on checks made before, and while differences are switched off.
+   */
+  differences: z.number().int().min(0).optional(),
+  differencesLeft: z.number().int().min(0).optional(),
 })
 export type DriftCounts = z.infer<typeof DriftCounts>
 

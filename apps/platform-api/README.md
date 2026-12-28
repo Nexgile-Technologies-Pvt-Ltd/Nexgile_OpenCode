@@ -1494,9 +1494,15 @@ documents, say different things. People read about it, and about the states, in
 - **What people do.** `decide.ts` (answer, ask, hand over, open again), `view.ts` (what a reader may see), `store.ts` (lists and counts, less
   than 100 ms with 1,000 differences), `routes.ts`.
 - **The notice.** `drift.differences.tell`: two minutes after a find, one message for each person with the number.
+- **What a pull request brings (DFT-2).** `drift-check-kind.ts` gives the differences of the agent's answer to `recordFindingsOfCheck`
+  (`pull-request.ts`), which looks at each quote and each extract again (`check-text.ts`, `check-code.ts`; the agent's tool
+  `report_difference` uses the same two) and leaves out what a pull request changed on both sides. The end of a pull request is read from
+  its host by `drift.differences.pull_request`, queued by a delivery, by every check, and once a day by `drift.differences.pull_requests_look`.
+  `shown.ts` is all that a comment may say, `comment.ts` writes it again when the state of a difference changes.
 - **Off.** The kill switch `specs.drift_differences`.
 
 Tests: `src/drift/__tests__/differences.integration.ts` (pushes of GitHub and GitLab, documents, people at one moment, 1,000 rows),
+`differences-pull-request.integration.ts` (from the check to the merge), `differences-on-host.ts` (the same steps on each of the other hosts),
 `packages/spec-model/src/__tests__/differences.test.ts` (the same or not, 18 cases).
 
 **Programmes (SGN-4, `src/specs/programmes/`, migrations `0245_programmes.sql` and `0262_programme_releases.sql`).** Several projects that build one thing,

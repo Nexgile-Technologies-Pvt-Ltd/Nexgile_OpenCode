@@ -18,6 +18,7 @@ import { coverageEnv } from '../specs/design-docs/routes.ts'
 import { HOLD_FLAG } from '../specs/holds/service.ts'
 import { azureHost, bitbucketHost, gitlabHost } from '../specs/repo-sync/hosts.ts'
 import type { DriftAzure, DriftBitbucket, DriftGitLab } from './connected-host.ts'
+import { differencesEnv, type DifferencesEnv } from './differences/env.ts'
 
 /** Step 6: drift checks one repository may start in an hour (`DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR`). */
 export const DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR = 20
@@ -69,6 +70,8 @@ export interface DriftEnv {
    * it the names of the changed files alone do.
    */
   code?: CoverageEnv
+  /** DFT-2: where the differences that a check finds are written down; without it a check looks for none. */
+  differences?: DifferencesEnv
   /** The web app's address, for the check run's links. */
   publicUrl: string
   /** Drift checks one repository may start in an hour. */
@@ -111,6 +114,7 @@ export function driftEnv(deps: AppDeps): DriftEnv {
     bitbucket: bitbucketHost(deps),
     contracts: contractsEnv(deps),
     code: coverageEnv(deps),
+    differences: differencesEnv(deps),
     publicUrl: deps.config.publicUrl,
     perRepositoryPerHour: deps.config.drift.perRepositoryPerHour,
     metrics: { checks: m.driftChecks, seconds: m.driftCheckSeconds, githubRequests: m.driftGithubRequests },

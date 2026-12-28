@@ -10,7 +10,10 @@
  *   path, the rest counted), the API files compared with the project's API contracts (DSI-1: the file's path and how many
  *   breaking differences it has, never what they are), the files that tests of today's behaviour say should not change with
  *   the rules by their ids (IMP-2), and how many spec sections would change with the link to review them; never quoted spec
- *   text (not even a heading) and never an item's title. A public repository gets the uncovered files' count only.
+ *   text (not even a heading) and never an item's title. A public repository gets the uncovered files' count only;
+ * - DFT-2: the differences between code and documents that this pull request's checks found, each with its link, its question
+ *   (the agent's words), where the code is and what it comes to, and how it stands **when this is written**: a person's
+ *   decision is written there again (`differences/comment.ts`). What the document says is named by its kind only.
  *
  * The agent's words come from a model that read untrusted pull request text: each sits in a code span (no mention,
  * link, image, HTML or issue reference renders), with `|` escaped for the table. The caller masks the whole output
@@ -22,6 +25,7 @@ import { DRIFT_EVIDENCE_SHOWN_CHARS } from '@nexgile/spec-model'
 import type { DriftEnv } from './env.ts'
 import { OUTPUT_MAX_CHARS } from './github-writes.ts'
 import { contractDiffers, type DriftContract } from './contracts.ts'
+import { differencesOfPullRequest, type ShownDifference } from './differences/shown.ts'
 import type { DriftHeld } from './held.ts'
 import type { CheckOutput } from './output.ts'
 import { DRIFT_MAX_FILES } from './pull-request-job.ts'
@@ -67,6 +71,7 @@ export function verdictTitle(c: Pick<DriftCounts, 'items' | 'matches'> & Partial
     ...(c.specUpdates ? [plural(c.specUpdates, 'spec section would change', 'spec sections would change')] : []),
     ...(c.unexpected ? [plural(c.unexpected, 'change is covered by no linked item', 'changes are covered by no linked item')] : []),
     ...(c.contractChanges ? [plural(c.contractChanges, 'breaking difference from an API contract', 'breaking differences from an API contract')] : []),
+    ...(c.differences ? [plural(c.differences, 'difference between code and documents', 'differences between code and documents')] : []),
     ...(contractFilesGone ? [plural(contractFilesGone, 'API file of a contract is gone or cannot be read', 'API files of a contract are gone or cannot be read')] : []),
   ]
   return others.length > 0 ? `${itemsLine(c)}, but ${others.length > 2 ? `${others.slice(0, -1).join(', ')} and ${others.at(-1)}` : others.join(' and ')}` : itemsLine(c)
@@ -79,7 +84,9 @@ export function countsLine(c: DriftCounts): string {
   const uncovered = c.uncovered === undefined ? '' : `; ${plural(c.uncovered, 'changed file no document covers', 'changed files no document covers')}`
   // DSI-1: absent when no API contract of the project names a file of the repository
   const contracts = c.contractChanges === undefined ? '' : `; ${plural(c.contractChanges, 'breaking difference from an API contract', 'breaking differences from an API contract')}`
-  return `${itemsLine(c)}: ${parts.join(', ')}. ${plural(c.specUpdates, 'spec section would change', 'spec sections would change')}; ${plural(c.unexpected, 'change no linked item covers', 'changes no linked item covers')}${uncovered}${contracts}.`
+  // DFT-2: absent when the check looked for none
+  const differences = c.differences === undefined ? '' : `; ${plural(c.differences, 'difference between code and documents', 'differences between code and documents')}`
+  return `${itemsLine(c)}: ${parts.join(', ')}. ${plural(c.specUpdates, 'spec section would change', 'spec sections would change')}; ${plural(c.unexpected, 'change no linked item covers', 'changes no linked item covers')}${differences}${uncovered}${contracts}.`
 }
 
 /** The heading of DSI-1's list of API files compared with their contracts. */
@@ -133,6 +140,28 @@ function contractLine(ofFile: readonly DriftContract[]): string {
   return `- ${codeSpan(path, 200)}${named}: ${[...ofFile].sort((a, b) => b.breaking - a.breaking).map(contractFound).join('; ')}${changed ? '' : ' (not changed by this pull request, information only)'}`
 }
 
+/** The heading of DFT-2's list. */
+export const DIFFERENCES_HEADING = '**The code and the documents say different things**'
+
+const DOCUMENT_SIDES: Record<'requirement' | 'design', string> = { requirement: 'the requirements', design: 'the design' }
+
+/** How a difference stands, in the words of whoever reads the pull request; never who decided or why. */
+function standing(d: ShownDifference): string {
+  if (d.state === 'gone') return d.endedWhy === 'not_merged' ? 'Ended: the pull request was closed without a merge.' : 'Gone: both sides say the same now.'
+  if (d.state === 'code_wrong') return '**Decided:** the documents are right, so the code has to change.'
+  if (d.state === 'text_wrong') return '**Decided:** the code is right, so the documents have to change.'
+  if (d.state === 'not_a_difference') return '**Decided:** this is no difference.'
+  if (d.state === 'asked') return 'Somebody was asked which side is right.'
+  return d.beforeMerge ? 'Open: a person decides which side is right, at the latest after the merge.' : 'Open: it waits for a person who decides which side is right.'
+}
+
+/** "[Difference 12](…) `How long is a basket kept?` In `jobs/clear.ts`, line 14: `60 days`; the requirements say something else. Open: …" */
+export function differenceLine(d: ShownDifference): string {
+  const { code } = d
+  const where = code ? ` In ${codeSpan(code.path, 200)}, line ${code.line}${code.value ? `: ${codeSpan(code.value, 100)}` : ''}; ${d.sides.map((s) => DOCUMENT_SIDES[s]).join(' and ')} ${d.sides.length === 1 && d.sides[0] === 'design' ? 'says' : 'say'} something else.` : ''
+  return `- [Difference ${d.number}](${d.url}) ${codeSpan(d.question)}${where} ${standing(d)}`
+}
+
 /** The heading of SYNC-6's list of changed files no document covers. */
 export const UNCOVERED_HEADING = '**Not covered by any document**'
 
@@ -146,6 +175,8 @@ export interface VerdictSummaryInput {
   itemUrl(key: string): string
   /** The spec page showing this check's suggestions, when it made any. */
   reviewUrl: string | null
+  /** DFT-2: what the checks of this pull request found, as it stands now. */
+  differences?: readonly ShownDifference[]
 }
 
 /** The completed check run's output (and the comment's body without its marker). */
@@ -185,6 +216,21 @@ export function verdictOutput(input: VerdictSummaryInput): CheckOutput {
     }
     lines.push(row)
     used += row.length + 1
+  }
+  const differences = input.differences ?? []
+  if (differences.length > 0) {
+    lines.push('', DIFFERENCES_HEADING)
+    used += DIFFERENCES_HEADING.length + 2
+    let shown = 0
+    for (const d of differences) {
+      const line = differenceLine(d)
+      if (!fits(line)) break
+      lines.push(line)
+      used += line.length + 1
+      shown++
+    }
+    const more = differences.length - shown + (counts.differencesLeft ?? 0)
+    if (more > 0) lines.push(`- and ${more} more${counts.differencesLeft ? ' (the check found more than it writes down)' : ''}`)
   }
   if (verdict.unexpected.length > 0) {
     const head = ['', '**Changes no linked item covers**']
@@ -291,5 +337,6 @@ export async function driftVerdictOutput(env: DriftEnv, tx: OrgTx, row: DriftChe
   const verdict = found?.report.cleared ? null : (found?.report.verdict ?? null)
   const updated = verdict?.specUpdates.find((u) => u.suggestions > 0)?.document ?? null
   const links = await outputLinks(env, tx, row, found?.specId ?? null, updated)
-  return verdictOutput({ repositoryPrivate: row.repositoryPrivate, counts, verdict, detailsUrl, ...links })
+  const differences = row.repositoryPrivate && counts.differences !== undefined && env.differences?.enabled(tx.orgId) ? await differencesOfPullRequest(tx, env.publicUrl, row) : []
+  return verdictOutput({ repositoryPrivate: row.repositoryPrivate, counts, verdict, detailsUrl, ...links, differences })
 }

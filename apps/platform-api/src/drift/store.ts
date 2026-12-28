@@ -67,6 +67,14 @@ export async function readCheck(tx: OrgTx, id: string, opts: { lock?: boolean } 
   return rows[0] ?? null
 }
 
+/** The newest check of a pull request that compared something: the one whose words its comment has. */
+export async function newestVerdictOf(tx: OrgTx, repositoryId: string, prNumber: number): Promise<string | null> {
+  const [row] = await tx.named('drift.newest_verdict')<{ id: string }>`
+    select id from drift_checks where org_id = ${tx.orgId} and repository_id = ${repositoryId} and pr_number = ${prNumber} and reason is null and counts is not null and coalesce(stale_from, status) = 'completed'
+    order by completed_at desc, id desc limit 1`
+  return row?.id ?? null
+}
+
 /** The drift check an agent job belongs to, locked. */
 export async function checkOfJob(tx: OrgTx, jobId: string): Promise<DriftCheckRow | null> {
   const rows = await tx.named('drift.check_of_job')<{ id: string }>`select id from drift_checks where org_id = ${tx.orgId} and job_id = ${jobId}`

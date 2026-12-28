@@ -74,9 +74,9 @@ describe('the sections a spec update may name', () => {
   test('per document, an update whose section overlaps one kept before it is dropped', () => {
     const documents = [{ target: 'requirements' as const, documentId: 'd1', kind: 'requirements' as const, base: REQ, headings: driftHeadings(REQ, 'requirements') }]
     const u = (heading: string) => ({ document: 'requirements' as const, heading, reason: '', newSectionMarkdown: `## ${heading}\n` })
-    const kept = keptUpdates({ items: [], unexpected: [], specUpdates: [u('Requirement 1: Lockout'), u('Requirement 1: Lockout'), u('Requirement 2: Mail')] }, documents)
+    const kept = keptUpdates({ items: [], unexpected: [], differences: [], differencesLeft: 0, specUpdates: [u('Requirement 1: Lockout'), u('Requirement 1: Lockout'), u('Requirement 2: Mail')] }, documents)
     expect(kept.map((k) => k.heading)).toEqual(['Requirement 1: Lockout', 'Requirement 2: Mail'])
-    expect(keptUpdates({ items: [], unexpected: [], specUpdates: [{ ...u('Lockout'), document: 'design' }] }, documents)).toEqual([])
+    expect(keptUpdates({ items: [], unexpected: [], differences: [], differencesLeft: 0, specUpdates: [{ ...u('Lockout'), document: 'design' }] }, documents)).toEqual([])
   })
 })
 
@@ -85,6 +85,8 @@ describe('the conclusion and the counts', () => {
     items: verdicts.map((verdict, i) => ({ key: `NEX-${i + 1}`, verdict: verdict as 'matches', evidence: '' })),
     specUpdates: Array.from({ length: updates }, () => ({ document: 'requirements' as const, heading: 'h', reason: '', newSectionMarkdown: 'x' })),
     unexpected: Array.from({ length: unexpected }, () => ({ path: 'p', why: '' })),
+    differences: [],
+    differencesLeft: 0,
   })
 
   test('success only when every item matches with no update and nothing unexpected; else the setting', () => {
@@ -157,7 +159,7 @@ describe('what GitHub shows of a verdict', () => {
     // so its title gives no "but"; one in a file it changes counts, and so does a changed file that is gone
     const contract = (changed: boolean, breaking: number, state: 'compared' | 'file_missing' = 'compared') =>
       ({ documentId: '00000000-0000-7000-8000-000000000001', spec: 'orders', name: 'orders.yaml', path: 'api/orders.yaml', changed, state, breaking, notes: 0, changes: [] })
-    const matching = { items: [{ key: 'NEX-1', verdict: 'matches' as const, evidence: 'src/a.ts:1 does it' }], unexpected: [], specUpdates: [] }
+    const matching = { items: [{ key: 'NEX-1', verdict: 'matches' as const, evidence: 'src/a.ts:1 does it' }], unexpected: [], specUpdates: [], differences: [], differencesLeft: 0 }
     const of = (items: ReturnType<typeof contract>[]) => {
       const contracts = { items, total: items.length }
       const all = { items: 1, matches: 1, partial: 0, differs: 0, notAddressed: 0, specUpdates: 0, unexpected: 0, suggestions: 0, contractChanges: items.reduce((n, c) => n + c.breaking, 0) }
@@ -211,6 +213,8 @@ describe('the job', () => {
       items: [{ key: 'NEX-1', verdict: 'differs', evidence: `uses ${key}` }],
       specUpdates: [{ document: 'design', heading: 'h', reason: `r ${key}`, newSectionMarkdown: `## h\n\n${key}\n` }],
       unexpected: [{ path: `p/${key}`, why: `w ${key}` }],
+      differences: [],
+      differencesLeft: 0,
     })
     expect(JSON.stringify(out)).not.toContain(key)
     expect(out.items[0]!.key).toBe('NEX-1')

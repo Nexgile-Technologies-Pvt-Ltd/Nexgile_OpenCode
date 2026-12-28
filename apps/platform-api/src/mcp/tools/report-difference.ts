@@ -7,6 +7,8 @@
  *   extract in the file at that commit (drift/differences/check-code.ts). What is kept are the words of the document and the lines
  *   of the file, never what the model wrote. All that is wrong with a call is answered at once, nothing of it is written, and the
  *   agent goes on with its other findings.
+ * - A document whose own file was changed in the repository together with the code, and not imported yet, is no difference
+ *   (`source_refused`): the import brings its words, and nobody has to decide.
  * - When the Git host does not answer, the place is kept without its extract (`notRead`) until the file is read.
  * - The same difference is written down once, whoever finds it: the answer is the known one (`is: 'known'`), with what somebody
  *   decided since. Known ones count for nothing.
@@ -17,12 +19,10 @@
  * - The kill switch `specs.drift_differences`: while off it is not listed and a call answers `feature_disabled`.
  */
 import { DIFFERENCE_LIMITS } from '@nexgile/platform-client'
-import type { SpecsMcpErrorCode, SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
-import { resolveSourceAnchor, sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model'
-import { placeOfQuote } from '@nexgile/spec-model/differences'
-import { wordsOf } from '@nexgile/spec-model/source-anchors'
+import type { SpecsMcpErrorCode } from '@nexgile/platform-client/mcp-tools'
 import { differenceUrl } from '../../drift/differences/address.ts'
 import { checkNamedCode, type CodeProblem, type NamedCode } from '../../drift/differences/check-code.ts'
+import { agreesInRepository, changedInRepository, passageOf, type ReadDocument } from '../../drift/differences/check-text.ts'
 import { DIFFERENCES_FLAG, differencesEnv } from '../../drift/differences/env.ts'
 import { recordDifferences, type FoundBy, type FoundPassage, type RecordProblem } from '../../drift/differences/record.ts'
 import { eventActor } from '../../specs/activity.ts'
@@ -37,6 +37,8 @@ import { findVisibleRepository, type VisibleRepository } from './repositories.ts
 
 /** How long the Git hosts have to say what stands in the files: below the time a tool has, so that the difference is written down without them. */
 const HOSTS_ANSWER_WITHIN_MS = 9_000
+/** And after it to say whether the documents' own files were changed there too. */
+const FILES_ANSWER_WITHIN_MS = 2_500
 /** The longest refusal: the client's schema takes 1,000 characters. */
 const REFUSAL_CHARS = 1_000
 
@@ -44,12 +46,14 @@ const REFUSAL_CHARS = 1_000
 export const DIFFERENCES_OFF =
   'Differences between code and documents are not written down here now. Leave a comment on the document instead (comment_on_document, on the passage), if you may comment.'
 
+const IMPORT_SETTLES_IT =
+  "This is no difference, so nothing was written down: the document's own file in the repository was changed to go with the code at that commit. A person brings it into the document with an import. Go on with your other findings."
+
 /** Whether the kill switch is on for the person (in `orgId`, when known). */
 export function differencesToolOn(deps: McpToolDeps, ctx: McpToolContext, orgId?: string): boolean {
   return deps.app.flags.isEnabled(DIFFERENCES_FLAG, { ...(orgId ? { orgId } : {}), userId: ctx.principal.userId })
 }
 
-type Input = SpecsMcpToolInput<'report_difference'>
 interface Problem {
   code: SpecsMcpErrorCode
   /** Which argument: `documents.1`. */
@@ -73,29 +77,8 @@ const RECORD_PROBLEMS: Readonly<Partial<Record<RecordProblem, { code: SpecsMcpEr
   too_many_waiting: { code: 'limit_reached', says: 'Too many differences of this project wait for a person already, so this one was not written down. Report no more of them; say in your answer that people have to decide about those first.' },
   document_not_found: { code: 'not_found', says: 'A document was deleted meanwhile. Report the difference again without it, if there is one left.' },
   place_not_found: { code: 'anchor_not_found', says: 'A document was changed meanwhile and no longer has this place. Read it again.' },
+  agrees_by_now: { code: 'source_refused', says: 'A document was changed meanwhile, and all of these say the same now: there is nothing to decide. Go on with your other findings.' },
   repository_not_connected: { code: 'repository_not_connected', says: 'A repository was disconnected from this project meanwhile.' },
-}
-
-const quoted = (names: readonly string[]) => names.slice(0, 5).map((n) => `"${n.slice(0, 80)}"`).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '')
-const nameOf = (a: SourceAnchor) => (a.kind === 'heading' ? a.text : a.id)
-
-/** Where a passage of the call stands, or what is wrong with it. */
-export function passageOf(doc: { id: string; kind: string; markdown: string }, given: Input['documents'][number]): FoundPassage | Omit<Problem, 'at'> {
-  const anchors = sourceAnchorsOf(doc.markdown, doc.kind)
-  const value = given.value ?? null
-  if (given.quote === undefined) {
-    const place = resolveSourceAnchor(given.place!, anchors)
-    if (!place) return { code: 'anchor_not_found', says: `the document has no criterion, requirement or heading ${quoted([given.place!])}` }
-    return { documentId: doc.id, anchor: place.id, says: null, value: null, read: doc.markdown }
-  }
-  const at = placeOfQuote(doc.markdown, anchors, given.quote, given.place)
-  if (at.is === 'one') return { documentId: doc.id, anchor: at.anchor.id, says: given.quote, value, read: doc.markdown }
-  if (at.is === 'several') return { code: 'anchor_ambiguous', says: `the quote stands in more than one place: name one of them as place (${quoted(at.anchors.map(nameOf))})` }
-  // words that stand under nothing have no place that could be found again
-  const isThere = ` ${wordsOf(doc.markdown).join(' ')} `.includes(` ${wordsOf(given.quote).join(' ')} `)
-  return isThere
-    ? { code: 'anchor_not_found', says: 'the quote stands above the first heading: quote a sentence of a requirement, a criterion or a part with a heading' }
-    : { code: 'anchor_not_found', says: 'the quote is not in the document: read it again and copy the sentence exactly' }
 }
 
 export const reportDifferenceTool = defineSpecsTool(
@@ -108,17 +91,19 @@ export const reportDifferenceTool = defineSpecsTool(
     const problems: Problem[] = []
     const found = await inOrg(deps, ctx, org, REPORT_DIFFERENCE, async (tx) => {
       const passages: FoundPassage[] = []
+      const documents = new Map<string, ReadDocument>()
       for (const [i, given] of input.documents.entries()) {
         const doc = await findVisibleDocument(deps, tx, ctx.actor, given.document)
         const passage = doc && doc.projectId === project.id ? passageOf(doc, given) : { code: 'not_found' as const, says: 'there is no such document in this project, or you cannot open it' }
         if (doc && 'documentId' in passage) {
           await authorizeAction(deps, tx, ctx.actor, 'document.comment', { projectId: project.id, documentId: doc.id })
           passages.push(passage)
+          documents.set(doc.id, doc)
         } else if ('code' in passage) problems.push({ ...passage, at: `documents.${i}` })
       }
       const repositories: Array<VisibleRepository | null> = []
       for (const c of code) repositories.push(await findVisibleRepository(deps, tx, ctx.actor, c.repository, project.id))
-      return { passages, repositories }
+      return { passages, documents, repositories }
     })
     await checkTurnWrite(deps, ctx, { orgId: org.id, projectId: project.id })
 
@@ -148,13 +133,18 @@ export const reportDifferenceTool = defineSpecsTool(
       const says = `Nothing was written down: ${problems.map((p) => `${p.at}: ${p.says}`).join('; ')}. Put it right and report this difference again, or leave it and go on with your other findings.`
       throw new McpToolFailure(problems[0]!.code, says.slice(0, REFUSAL_CHARS), { problems: problems.map((p) => ({ at: p.at, code: p.code })) })
     }
+    const sides = { passages: found.passages, code: checked.flatMap((c) => (c.is === 'refused' ? [] : [c.code])) }
+    const first = named[0]?.code
+    if (first) {
+      const texts = await changedInRepository(env, org.id, project.id, [...found.documents.keys()], first, { withinMs: FILES_ANSWER_WITHIN_MS })
+      if (agreesInRepository(texts, found.documents, sides)) throw new McpToolFailure('source_refused', IMPORT_SETTLES_IT)
+    }
 
     const turn = agentTurnOf(ctx)
-    const first = named[0]?.code
     const source: FoundBy = turn?.automation
       ? { by: 'automation', key: turn.automation.runId, commit: first?.commit ?? null, repositoryId: first?.repositoryId ?? null }
       : { by: 'person', key: turn ? turn.messageId : ctx.requestId, userId: ctx.principal.userId }
-    const difference = { question: input.question, passages: found.passages, code: checked.flatMap((c) => (c.is === 'refused' ? [] : [c.code])), opinion: input.opinion }
+    const difference = { question: input.question, ...sides, opinion: input.opinion }
     const { result, left } = await withTurnDifference(
       deps,
       ctx,

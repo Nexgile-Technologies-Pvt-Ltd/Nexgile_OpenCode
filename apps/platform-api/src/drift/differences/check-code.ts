@@ -63,8 +63,8 @@ class TooLate extends Error {
   override name = 'TooLate'
 }
 
-/** `work`, or `TooLate` at `until` (on `performance.now()`). */
-async function before<T>(until: number, work: Promise<T>): Promise<T> {
+/** `work`, or an error at `until` (on `performance.now()`). */
+export async function before<T>(until: number, work: Promise<T>): Promise<T> {
   if (until === Infinity) return work
   let timer: ReturnType<typeof setTimeout> | undefined
   try {

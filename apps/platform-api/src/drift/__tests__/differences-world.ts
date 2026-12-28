@@ -27,6 +27,7 @@ import { MetricsRegistry } from '../../observability/metrics.ts'
 import { materializeInTx } from '../../specs/collab/materialize.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { differencesEnv, recordDifferences, registerDifferences, startDifferencePushes, type DifferencesEnv, type FoundBy, type FoundDifference } from '../differences/index.ts'
+import { DIFFERENCES_PULL_REQUEST_JOB } from '../differences/pull-request.ts'
 import { DIFFERENCES_PUSH_JOB, DIFFERENCES_TELL_JOB, TELL_AFTER_MS } from '../differences/queue.ts'
 
 export type Host = 'github' | 'gitlab'
@@ -142,7 +143,7 @@ export async function startWorld(name: string): Promise<void> {
   const installation = Bun.randomUUIDv7()
   await w.t.admin`
     insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
-    values (${installation}, ${A}, 'github', '42', 'octo-org', 'organization', 'selected', ${{ contents: 'write', metadata: 'read', pull_requests: 'write' }}::jsonb, ${P.owner.userId}, ${now}, ${now})`
+    values (${installation}, ${A}, 'github', '42', 'octo-org', 'organization', 'selected', ${{ checks: 'read', contents: 'write', metadata: 'read', pull_requests: 'write', statuses: 'read' }}::jsonb, ${P.owner.userId}, ${now}, ${now})`
   git.github = Bun.randomUUIDv7()
   await w.t.admin`
     insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
@@ -173,7 +174,7 @@ export async function nextTest(): Promise<void> {
   on.differences = true
   // the pushes of this test are not looked at for the projects of earlier ones
   await w.t.admin`update spec_projects set archived_at = now() where org_id = ${A} and archived_at is null`
-  await w.t.admin`delete from jobs where kind in (${DIFFERENCES_PUSH_JOB}, ${DIFFERENCES_TELL_JOB})`
+  await w.t.admin`delete from jobs where kind in (${DIFFERENCES_PUSH_JOB}, ${DIFFERENCES_TELL_JOB}, ${DIFFERENCES_PULL_REQUEST_JOB})`
   await toldNow()
   w.clock.now += 3_601_000
 }

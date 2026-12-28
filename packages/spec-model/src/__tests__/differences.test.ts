@@ -7,6 +7,7 @@ import {
   likeness,
   locateCode,
   numbersOf,
+  passageAsWritten,
   passageNow,
   placeOfQuote,
   placesOfQuote,
@@ -184,6 +185,18 @@ describe('the words of a passage', () => {
     expect(passageNow(at('#saved-basket', MD.replace('kept for 90 days', 'kept for 60 days')), says)).toBe('A saved basket is kept for 60 days.');
     expect(passageNow(at('#saved-basket', MD.replace('A saved basket is kept for 90 days. ', '')), says)).toBeNull();
     expect(passageNow('- WHEN a day passes THE system SHALL keep 60 baskets.', 'WHEN a day passes THE system SHALL keep 90 baskets.')).toBe('WHEN a day passes THE system SHALL keep 60 baskets.');
+  });
+
+  test('a quote gets the capitals, the marks and the line breaks of the document', () => {
+    const text = '- 2.2 The shop SHALL keep a **saved basket** for `90 days`, and no longer.\n  It says "so".\n> Straße über ﬁne';
+    for (const [quote, written] of [
+      ['the shop shall keep a saved  basket', 'The shop SHALL keep a **saved basket**'],
+      ['90 days', '`90 days`'],
+      ['and no longer it SAYS so', 'and no longer.\n  It says "so".'],
+      ['straße, über fine', 'Straße über ﬁne'],
+      ['The shop SHALL keep a **saved basket** for `90 days`, and no longer.', 'The shop SHALL keep a **saved basket** for `90 days`, and no longer.'],
+    ] as const) expect(passageAsWritten(text, quote)).toBe(written);
+    for (const quote of ['', '...', 'the shop shall keep 60', 'shop days']) expect(passageAsWritten(text, quote)).toBeNull();
   });
 });
 

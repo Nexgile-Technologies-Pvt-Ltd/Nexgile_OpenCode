@@ -51,6 +51,7 @@ import { CHECK_NAME, GITHUB_WRITE_JOB } from '../github-writes.ts'
 import { registerDriftJobs, startDrift } from '../index.ts'
 import { enqueuePullRequestJob, PULL_REQUEST_JOB, type DriftTrigger } from '../pull-request-job.ts'
 import { COMMENT_MARKER } from '../summary.ts'
+import { BASKET_DIFFERENCES, BASKET_FILES, differenceFromCheckToMerge } from './differences-on-host.ts'
 
 setDefaultTimeout(60_000)
 
@@ -121,9 +122,9 @@ async function agentRuns(): Promise<void> {
   await allRun(FINISHED_JOB)
   for (let i = 0; i < 3; i++) await allRun(GITHUB_WRITE_JOB)
 }
-function answer(verdicts: Record<string, string>): void {
+function answer(verdicts: Record<string, string>, differences: unknown[] = []): void {
   const items = Object.entries(verdicts).map(([key, verdict]) => ({ key, verdict, evidence: `src/lock.ts:1 shows ${key}` }))
-  script = () => ({ reply: `I read the changed files.\n\n\`\`\`json\n${JSON.stringify({ items, specUpdates: [], unexpected: [] }, null, 2)}\n\`\`\`\n` })
+  script = () => ({ reply: `I read the changed files.\n\n\`\`\`json\n${JSON.stringify({ items, specUpdates: [], unexpected: [], differences }, null, 2)}\n\`\`\`\n` })
 }
 
 interface OfProject {
@@ -407,6 +408,35 @@ describe('a Bitbucket pull request naming a work item', () => {
     expect(comment!.body).toContain('[Details in Nexgile]')
     for (const word of ['src/lock.ts', 'src/other.ts', `${r.key}-1`]) expect(comment!.body).not.toContain(word)
     expect(statusOf(r, head)!.slice(0, 2)).toEqual(['SUCCESSFUL', '0 of 1 work item matches the spec (information only)'])
+  })
+})
+
+describe('DFT-2: what the code and the documents say differently', () => {
+  test('is written down by the check, named in the comment, decided there too, and counts from the merge on', async () => {
+    // the first test's project: each has a workspace, and an organisation's are limited
+    const r = made[0] as Repo
+    const byId = new Map<number, { pr: FakeBitbucketPullRequest; head: string }>()
+    await differenceFromCheckToMerge({
+      w, app, orgId: A, registry, bus, sctx, people: P, projectId: r.projectId, gitRepositoryId: r.gitRepositoryId, run,
+      async check() {
+        const { pr, head } = open(r, `${r.key}-1 Smaller basket table`, { files: BASKET_FILES })
+        byId.set(pr.id, { pr, head })
+        await event(r, pr, head)
+        await deliver()
+        answer({ [`${r.key}-1`]: 'matches' }, BASKET_DIFFERENCES)
+        await agentRuns()
+        return pr.id
+      },
+      comment: (id) => {
+        expect(commentsOf(byId.get(id)!.pr)).toHaveLength(1)
+        return commentsOf(byId.get(id)!.pr)[0]!.body
+      },
+      status: (id) => String(statusOf(r, byId.get(id)!.head)![1]),
+      async merge(id) {
+        expect(r.repository.merge(id)).toBe(true)
+        await bus.publish({ provider: 'bitbucket', orgId: A, repositoryId: r.gitRepositoryId, event: 'pullrequest:fulfilled', action: null, deliveryId: `merged-${id}`, payload: { pullRequest: { number: id, state: 'merged', branch: byId.get(id)!.pr.source, headSha: null, mergeCommitSha: null } } } as never)
+      },
+    })
   })
 })
 

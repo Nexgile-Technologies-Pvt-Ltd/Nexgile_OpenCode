@@ -20,7 +20,7 @@ import { connectedDriftHost } from './connected-host.ts'
 import type { DriftEnv } from './env.ts'
 import { detailsUrlOf, enqueueGitHubWrite, forGitHub, HOST_SILENCE_MS, staleAfterFailure } from './github-writes.ts'
 import { readDriftSettings } from './settings.ts'
-import { readCheck, shownStatus, type DriftCheckRow } from './store.ts'
+import { newestVerdictOf, readCheck, shownStatus, type DriftCheckRow } from './store.ts'
 import { COMMENT_MARKER, commentBody, driftVerdictOutput } from './summary.ts'
 
 /** Pages of 100 comments read to find ours (a pull request with more gets a new comment). */
@@ -40,6 +40,9 @@ export function wantsConnectedComment(row: Pick<DriftCheckRow, 'reason' | 'count
 export function wantsHostComment(row: Pick<DriftCheckRow, 'provider' | 'repositoryPrivate' | 'reason' | 'counts' | 'status' | 'staleFrom'>, commentSetting: boolean): boolean {
   return row.provider === 'github' ? wantsComment(row, commentSetting) : wantsConnectedComment(row)
 }
+
+/** The comment has the words of the newest check: an older one is written again when somebody decides about a difference (DFT-2). */
+const isNewest = async (tx: OrgTx, row: DriftCheckRow): Promise<boolean> => (await newestVerdictOf(tx, row.repositoryId, row.prNumber)) === row.id
 
 /** After the completed state reached the host: the comment, when the check wants one. */
 export async function afterDriftCompleted(_env: DriftEnv, tx: OrgTx, row: DriftCheckRow): Promise<void> {
@@ -77,7 +80,7 @@ export async function writeDriftComment(env: DriftEnv, ctx: Pick<JobContext, 'at
         await tx.named('drift.comment_lock')`select pg_advisory_xact_lock(hashtextextended(${`drift.comment:${first.repositoryId}:${first.prNumber}`}, 0))`
         const row = await readCheck(tx, first.id)
         const settings = row ? await readDriftSettings(tx, row.projectId) : null
-        if (!row || row.status === 'stale' || !settings || !wantsComment(row, settings.comment)) return
+        if (!row || row.status === 'stale' || !settings || !wantsComment(row, settings.comment) || !(await isNewest(tx, row))) return
         const output = forGitHub(await driftVerdictOutput(env, tx, row, await detailsUrlOf(env, tx, row)))
         const body = commentBody(output)
         const [owner, name] = row.fullName.split('/') as [string, string]
@@ -124,7 +127,7 @@ async function writeToConnectedHost(env: DriftEnv, ctx: Pick<JobContext, 'attemp
         // one comment write per pull request at a time, so two checks never both create one
         await tx.named('drift.comment_lock')`select pg_advisory_xact_lock(hashtextextended(${`drift.comment:${first.repositoryId}:${first.prNumber}`}, 0))`
         const row = await readCheck(tx, first.id)
-        if (!row || row.status === 'stale' || !wantsConnectedComment(row)) return
+        if (!row || row.status === 'stale' || !wantsConnectedComment(row) || !(await isNewest(tx, row))) return
         const done = await write(row.prNumber, commentBody(forGitHub(await driftVerdictOutput(env, tx, row, await detailsUrlOf(env, tx, row)))))
         env.metrics?.githubRequests.inc({ op: done === 'updated' ? host.ops.updateComment : host.ops.createComment, status: done === 'updated' ? '200' : '201' })
       },

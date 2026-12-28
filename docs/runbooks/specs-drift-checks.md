@@ -34,6 +34,11 @@ with a summary; proposed spec changes become suggestions a person decides. The p
 
 Dead `drift.pull_request` and `drift.github_write` jobs are ticketed by OPS-04's "Dead jobs" rule.
 
+A check also writes down the [differences](../specs/drift-checks.md#what-a-pull-request-brings) that its change would bring
+(`apps/platform-api/src/drift/differences/pull-request.ts`). They wait for a person from the merge on: the job
+`drift.differences.pull_request` reads the pull request from its host after a webhook says that it ended and after every check, and
+`drift.differences.pull_requests_look` reads the open ones once a day.
+
 ## Dashboard
 
 Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http://127.0.0.1:3300`):
@@ -50,6 +55,9 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   - `drift.check_completed` (`conclusion`, `duration_ms`), `drift.github_write_failed` (`op`, `status`, `attempt`),
     `drift.pull_request_skipped` (the skip rule), `specs.agent_job.prepare_failed` (the pull request read failed on
     the last attempt);
+  - `drift.differences.checked` (what a check found, `refused` when its quote or its extract is not in the file),
+    `drift.differences.pull_request` (what the end of a pull request changed), `drift.differences.host_silent` (the pull request could
+    not be read);
   - the agent job's `specs.agent_job.finished` lines (`kind="drift_check"`, `error_code`, `error_detail`).
 
 ## First 5 minutes
@@ -106,6 +114,12 @@ To stop drift checks while doing so, turn off `specs.drift_checks` for the organ
 ([kill-switches.md](kill-switches.md#specsdrift_checks)): queued checks complete `neutral` with "Drift checks are
 turned off for now", and nothing new reaches GitHub. Turning only `specs.agent_drafting` off stops every agent job,
 not just drift checks.
+
+### Differences do not wait after a merge
+
+The webhook did not arrive, or the host refused the read (`drift.differences.host_silent`). Repair the access as above; the daily look
+settles them, or run the check of the pull request again, which reads it at once. To stop writing differences down without stopping
+the checks, turn off `specs.drift_differences` ([kill-switches.md](kill-switches.md)): the checks then compare as they did before.
 
 ### One repository floods
 

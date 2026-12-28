@@ -18,7 +18,8 @@
  * - The answer (`parseDriftCheckReply`): each item's verdict and evidence (masked), the unexpected changes, the
  *   changed files no document covers (SYNC-6, `uncovered.ts`: read from the host, information only), the project's API
  *   contracts against the repository's API files (DSI-1, `contracts.ts`), what it changes of rules that tests hold
- *   (IMP-2, `held.ts`), and each
+ *   (IMP-2, `held.ts`), what a document says differently (DFT-2, `differences/pull-request.ts`: each becomes a difference
+ *   that waits for a person once the pull request is merged), and each
  *   spec update on a heading that is once in its document as SPC-04 suggestions of the `automation` source, author the
  *   responsible person, source details `{ automationName: 'Drift check', agentRunId, driftCheckId, prRepository,
  *   prNumber, headSha }` (the web app's "Drift check on #<n>"). Nothing changes a document without a person. The row
@@ -63,6 +64,7 @@ import { settledFeatureText } from '../specs/rule-ids.ts'
 import type { SuggestionActor } from '../specs/suggestions.ts'
 import { driftConclusion, driftCounts } from './conclusion.ts'
 import { readContractDrift } from './contracts.ts'
+import { recordFindingsOfCheck, type FindingsOfCheck } from './differences/pull-request.ts'
 import type { DriftEnv } from './env.ts'
 import { enqueueGitHubWrite } from './github-writes.ts'
 import { readHeldBehavior } from './held.ts'
@@ -255,6 +257,9 @@ export function maskVerdict(v: DriftVerdict): DriftVerdict {
     items: v.items.map((i) => ({ ...i, evidence: m(i.evidence) })),
     specUpdates: v.specUpdates.map((u) => ({ ...u, reason: m(u.reason), newSectionMarkdown: m(u.newSectionMarkdown) })),
     unexpected: v.unexpected.map((u) => ({ path: m(u.path), why: m(u.why) })),
+    // DFT-2: compared with the files and the documents as they are; what is kept of those is masked (differences/words.ts)
+    differences: v.differences,
+    differencesLeft: v.differencesLeft,
   }
 }
 
@@ -358,7 +363,7 @@ export function driftCheckKind(envOf: () => DriftEnv | null): AgentJobKind {
         prepare: async () => {
           const text = await readPullRequestText(drift, job.orgId, pr)
           if (provider === 'azure_devops' || provider === 'bitbucket') checkout.ref = `refs/heads/${text.headRef}`
-          return buildDriftCheckPrompt({ pr: { number: row.prNumber, title: text.title, body: text.body }, items: driftItems, documents: prompted })
+          return buildDriftCheckPrompt({ pr: { number: row.prNumber, title: text.title, body: text.body }, items: driftItems, documents: prompted, differences: drift.differences?.enabled(job.orgId) === true })
         },
       }
     },
@@ -425,7 +430,9 @@ export function driftCheckKind(envOf: () => DriftEnv | null): AgentJobKind {
       const contracts = drift ? await readContractDrift(drift, job.orgId, { projectId: still.projectId, repositoryId: still.repositoryId, prNumber: still.prNumber, headSha: still.headSha }, Object.values(c.items)) : null
       // IMP-2: whether it changes what tests of today's behaviour hold
       const held = drift ? await readHeldBehavior(drift, job.orgId, { projectId: still.projectId, repositoryId: still.repositoryId, prNumber: still.prNumber }, Object.values(c.items)) : null
-      const counts = driftCounts(kept, made, uncovered, contracts, held)
+      // DFT-2: what the code and the documents say differently
+      const differences = drift?.differences?.enabled(job.orgId) ? await recordDifferencesOf(drift, job, c, still, kept) : null
+      const counts = driftCounts(kept, made, uncovered, contracts, held, differences)
 
       await saveReport(env, job, (r) => ({
         ...r,
@@ -445,13 +452,33 @@ export function driftCheckKind(envOf: () => DriftEnv | null): AgentJobKind {
           const row = await readCheck(tx, c.driftCheckId, { lock: true })
           if (!row || row.jobId !== job.id || !['queued', 'running'].includes(shownStatus(row))) return
           const settings = await readDriftSettings(tx, row.projectId)
-          const conclusion = driftConclusion(kept, settings?.conclusionOnDifference ?? 'neutral', contracts, held)
+          const conclusion = driftConclusion(kept, settings?.conclusionOnDifference ?? 'neutral', contracts, held, differences)
           await completeWithVerdict(tx, row, conclusion, counts, job.id)
         },
         { name: 'drift.result' },
       )
       return { suggestionCount: made, skippedCount: skipped }
     },
+  }
+}
+
+/** How often what a check found is given to the record when its host or the database does not answer. */
+const RECORD_TRIES = 3
+
+/** DFT-2: writes down the differences of an answer; null when they could not be, and the check goes on without them: the next one, or the check after the merge, finds them again. */
+async function recordDifferencesOf(env: DriftEnv, job: AgentJobRow, c: DriftJobContext, row: DriftCheckRow, verdict: DriftVerdict): Promise<FindingsOfCheck | null> {
+  const documents = new Map(c.documents.map((d) => [d.target, { id: d.documentId, kind: d.kind, markdown: d.base }]))
+  for (let n = 1; ; n++) {
+    try {
+      return await recordFindingsOfCheck(env.differences!, job.orgId, { key: `drift-check:${row.id}:${job.id}`, projectId: row.projectId, repositoryId: row.repositoryId, prNumber: row.prNumber, headSha: row.headSha }, documents, verdict.differences, verdict.differencesLeft)
+    } catch (err) {
+      if (n < RECORD_TRIES) {
+        await (env.differences!.wait ?? Bun.sleep)(n * 1_000)
+        continue
+      }
+      env.logger.warn('The differences of a drift check could not be written down', { event: 'drift.differences_not_recorded', org_id: job.orgId, drift_check_id: row.id, error: err instanceof Error ? err.name : 'unknown' })
+      return null
+    }
   }
 }
 

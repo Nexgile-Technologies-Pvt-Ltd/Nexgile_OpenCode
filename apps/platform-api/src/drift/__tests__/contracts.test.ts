@@ -10,7 +10,7 @@ import { CONTRACTS_HEADING, countsLine, verdictOutput } from '../summary.ts'
 
 const contract = (over: Partial<DriftContract> = {}): DriftContract => ({ documentId: '01a2273d-97a2-7000-9e62-0000000000d1', spec: 'orders', name: 'orders.yaml', path: 'api/orders.yaml', changed: true, state: 'compared', breaking: 0, notes: 0, changes: [], ...over })
 const of = (...items: DriftContract[]): DriftContracts => ({ items, total: items.length })
-const verdict = { items: [{ key: 'NEX-1', verdict: 'matches' as const, evidence: 'ok' }], unexpected: [], specUpdates: [] }
+const verdict = { items: [{ key: 'NEX-1', verdict: 'matches' as const, evidence: 'ok' }], unexpected: [], specUpdates: [], differences: [], differencesLeft: 0 }
 
 describe('the count and the conclusion', () => {
   test('the breaking differences of every contract; none when nothing was compared', () => {

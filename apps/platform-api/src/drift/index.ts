@@ -11,6 +11,7 @@
  */
 import type { GitEventBus } from '../modules/git/event-bus.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
+import { keepCommentsCurrent } from './differences/comment.ts'
 import type { DriftEnv } from './env.ts'
 import { registerCommandJob } from './command.ts'
 import { afterDriftCompleted, writeDriftComment } from './comment.ts'
@@ -45,7 +46,8 @@ export function registerDriftJobs(registry: JobRegistry, envOf: () => DriftEnv |
 
 /**
  * Starts drift checks in this process (API and worker roles): the `drift_check` agent job kind with its
- * `specs.agent_job.finished` subscriber, the hooks of the pull request job and the GitHub writes, and with `bus`
+ * `specs.agent_job.finished` subscriber, the hooks of the pull request job and the GitHub writes, the subscriber that writes
+ * a comment again when somebody decides a difference (DFT-2), and with `bus`
  * (worker role, where the `github.webhook` job runs) the Git event subscriber. Returns the function that stops it.
  */
 export function startDrift(envOf: () => DriftEnv, bus: GitEventBus | null): () => void {
@@ -55,9 +57,11 @@ export function startDrift(envOf: () => DriftEnv, bus: GitEventBus | null): () =
   setAfterCompleted(afterDriftCompleted)
   setCommentWriter(writeDriftComment)
   const offAgent = startDriftAgent(envOf)
+  const offDifferences = keepCommentsCurrent(envOf)
   const offBus = bus ? subscribeDriftDeliveries(bus, envOf) : () => {}
   return () => {
     offBus()
+    offDifferences()
     offAgent()
   }
 }

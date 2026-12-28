@@ -6,6 +6,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { SpecsEventContext } from '../../specs/activity.ts'
 import { codeCheckEnv } from '../../specs/rule-evidence/env.ts'
 import type { CodeCheckEnv } from '../../specs/rule-evidence/check.ts'
+import { readPullRequest, urgentFixHost, type HostPullRequest, type HostRefusal, type HostRepository } from '../../specs/urgent-fixes/host.ts'
 
 /** The kill switch. While it is off nothing is recorded, followed or told, and the routes answer 403 `feature_disabled`; nothing is deleted. */
 export const DIFFERENCES_FLAG = 'specs.drift_differences'
@@ -22,12 +23,15 @@ export interface DifferencesEnv {
   host: CodeCheckEnv['host']
   /** What a repository's `.nexgileignore` keeps from the agent; nothing when not given (tests). */
   hidden?: CodeCheckEnv['hidden']
+  /** DFT-2: a pull request as its host has it now; without it no pull request is read (the co-editing service). */
+  pullRequest?: (orgId: string, repo: HostRepository, number: number) => Promise<HostPullRequest | HostRefusal>
   /** Waits before a host is asked again; `Bun.sleep` when not given. */
   wait?: (ms: number) => Promise<void>
 }
 
 export function differencesEnv(deps: AppDeps): DifferencesEnv {
   const code = codeCheckEnv(deps)
+  const host = urgentFixHost(deps)
   return {
     db: deps.db,
     now: deps.now,
@@ -37,5 +41,6 @@ export function differencesEnv(deps: AppDeps): DifferencesEnv {
     enabled: (orgId) => deps.flags.isEnabled(DIFFERENCES_FLAG, { orgId }),
     host: code.host,
     hidden: code.hidden,
+    pullRequest: (orgId, repo, number) => readPullRequest(host, orgId, repo, number),
   }
 }

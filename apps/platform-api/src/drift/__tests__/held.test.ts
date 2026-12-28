@@ -121,7 +121,7 @@ describe('the pull request of a change', () => {
 })
 
 describe('the conclusion, the count and what the host shows', () => {
-  const verdict = { items: [{ key: 'NEX-1', verdict: 'matches' as const, evidence: 'ok' }], unexpected: [], specUpdates: [] }
+  const verdict = { items: [{ key: 'NEX-1', verdict: 'matches' as const, evidence: 'ok' }], unexpected: [], specUpdates: [], differences: [], differencesLeft: 0 }
   const held = (over: Partial<DriftHeld> = {}): DriftHeld => ({ product: null, kept: { files: [], total: 0 }, rules: [], total: 0, ...over })
   const product = (files: string[], others: string[] = [], total = files.length) => ({ files, total, others })
   const outputOf = (h: DriftHeld, over = {}) => verdictOutput({ counts: driftCounts(verdict, 0, null, null, h), verdict: { ...verdict, heldBehavior: h }, repositoryPrivate: true, detailsUrl: 'https://app.test/d', itemUrl: (k: string) => `https://app.test/i/${k}`, reviewUrl: null, ...over })

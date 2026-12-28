@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import { extractIn, pathInRepository } from '../differences/check-code.ts'
-import { passageOf } from '../../mcp/tools/report-difference.ts'
+import { passageOf } from '../differences/check-text.ts'
 
 const DOC = '01900000-0000-7000-8000-000000000001'
 const REQUIREMENTS = `# Requirements

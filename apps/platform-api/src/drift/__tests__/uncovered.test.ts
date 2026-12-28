@@ -70,7 +70,7 @@ describe('the changed files no document covers', () => {
 })
 
 describe('the counts and the conclusion', () => {
-  const verdict = { items: [{ key: 'NEX-1', verdict: 'matches' as const, evidence: 'ok' }], unexpected: [], specUpdates: [] }
+  const verdict = { items: [{ key: 'NEX-1', verdict: 'matches' as const, evidence: 'ok' }], unexpected: [], specUpdates: [], differences: [], differencesLeft: 0 }
 
   test('the count when the files were read; none when they were not (older checks too)', () => {
     expect(driftCounts(verdict, 0, { total: 4 }).uncovered).toBe(4)

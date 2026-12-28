@@ -183,10 +183,15 @@ Nexgile compares the changed files with that, under **Tests of today's behaviour
 pull request that is for such tests only, and a changed test whose rules all have to stay as they are. The check names the
 ids of the rules, never their words.
 
+The check also looks for **differences**: a value or a rule that the changed code and a document state differently, such as
+"60 days" in the code and "90 days" in the requirement. Each is written down as a [difference](#differences), which waits for a
+person from the merge on, and stands in the check with its link: see [What a pull request
+brings](#what-a-pull-request-brings).
+
 | Result | Conclusion on GitHub |
 |---|---|
-| every linked item matches, no spec update proposed, nothing unexpected, no API contract broken, no file changed that should stay as it is | **Success** |
-| anything else (an item differs, partly matches or is not addressed; a spec update; an unexpected change) | **Neutral** by default; **Failure** when the project chose it |
+| every linked item matches, no spec update proposed, nothing unexpected, no difference between code and documents, no API contract broken, no file changed that should stay as it is | **Success** |
+| anything else (an item differs, partly matches or is not addressed; a spec update; an unexpected change; a difference that nobody settled for the code) | **Neutral** by default; **Failure** when the project chose it |
 | the check could not run (the agent failed, a limit was reached, agent drafting or drift checks are turned off) | always **Neutral**, with the reason |
 | the pull request is an [urgent fix](urgent-fixes.md): nothing is compared, "Urgent, spec owed by 12 March 2027" | always **Neutral** |
 | it has the label for urgent fixes, and the project already owes too many specs | **Neutral** by default; **Failure** when the project chose it |
@@ -202,11 +207,11 @@ What GitHub shows depends on who can read the repository:
 
 - **Private repository**: a table of the linked items (key with a link to the item in Nexgile, verdict, evidence of at
   most 300 characters), the changed files no linked item covers, the changed files no document covers, how many spec
-  sections would change in which document, and a link to review the suggestions. Never quoted spec text, never an
-  item's title.
+  sections would change in which document, a link to review the suggestions, and one line for each
+  [difference](#what-a-pull-request-brings). Never quoted spec text, never an item's title.
 - **Public repository**: only the title (for example "1 of 2 work items match the spec"), the counts (with how many
-  changed files no document covers) and the link to Nexgile. No evidence, no path, no item title, no spec text, and no
-  comment whatever the setting says.
+  changed files no document covers, and how many differences) and the link to Nexgile. No evidence, no path, no item title, no spec
+  text, no difference, and no comment whatever the setting says.
 
 Every text is checked for secrets before it is sent (a key the diff contains is masked), and the agent's words are
 shown as code, so a mention, a link or HTML in them does not render.
@@ -250,6 +255,7 @@ and no agent runs, until a project Admin or Owner changes a setting (and so beco
 - The organisation's agent job limits apply ([Agent jobs](agent-jobs.md)): its daily cost limit and daily job limit.
   A check refused at one completes **Neutral** naming it.
 - 50 linked work items and 300 changed files per check; evidence of at most 300 characters on GitHub.
+- 20 differences per check, with up to five places each; more are counted.
 - See also [docs/cloud/limits.md](../cloud/limits.md).
 
 ## The "Drift checks" list
@@ -362,7 +368,7 @@ a typical month, the same figures as **Add** shows.
 |---|---|---|
 | When | A pull request that names a work item is opened, reopened or gets a commit | A push to the default branch that changes a linked file; once when added (the first run) |
 | Compared with | The named work items and their spec | The documents whose code links point at the changed files; on the first run every design document with code links |
-| Result | The GitHub check **Nexgile drift check**, a row under **Drift checks**, suggested spec updates | Comments on the passages that no longer match; nothing on GitHub, no suggestion |
+| Result | The GitHub check **Nexgile drift check**, a row under **Drift checks**, suggested spec updates, [differences](#what-a-pull-request-brings) that wait from the merge on | Comments on the passages that no longer match; nothing on GitHub, no suggestion |
 | Turned on by | The project setting **Check linked pull requests** (on by default) | Adding the automation and turning it on |
 | Runs as | The project's responsible person | The automation's run-as person (who added it, until changed) |
 | Operators' switch | `specs.drift_checks` | `specs.code_drift` |
@@ -378,7 +384,8 @@ A difference is a place where the code and the documents, or two documents, say 
 saved basket for 90 days, the job deletes it after 60. Each one is kept once, with a number in its project (`#12`), a question that
 a person can answer ("How long is a basket kept?"), its places, a state and a person who looks after it. This part describes how
 they are kept. The project's agent reports one with its tool [`report_difference`](mcp.md#report_difference), in a chat or in a run of an
-automation; the check of a pull request does not write them yet, and no page shows them.
+automation, and the check of a pull request [writes down what it finds](#what-a-pull-request-brings). No page shows them yet: the
+link of a difference leads to its project.
 
 **Places.** A difference has one to five: a requirement, a design, code. A passage of a document is known by its criterion or its
 heading, and code by its repository, commit, file and lines, each with what it says and the few words it comes to (`90 days`), since
@@ -410,10 +417,34 @@ into a renamed file is the same place.
 - **What is no longer there does not wait.** When the document or the passage was deleted, or the repository was disconnected, a
   difference with fewer than two sides left asks nobody any more. When the code cannot be found in its file it still waits, and says
   that the lines are not there now.
-- **Before a merge** nobody is asked. A difference that a pull request would bring counts from its merge on; when the pull request is
-  closed without a merge it is gone. When it turns out to be one that is known, that one gets the finding.
+- **Before a merge** nobody is asked: see [What a pull request brings](#what-a-pull-request-brings).
 
 Every change of a state is in the project's activity and in the organisation's [audit log](../cloud/audit-log.md).
+
+### What a pull request brings
+
+The [check of a pull request](#what-the-check-says) writes down the differences that the change would bring. This is the same on
+GitHub, GitLab, Azure DevOps and Bitbucket.
+
+- **What it writes down.** A difference names at least one passage of a document that the check compared, and one place in the code.
+  Nexgile looks at both again before it writes: the passage has to stand in the document, and the extract in the file at the
+  pull request's newest commit. What does not is left out, and the rest goes on. When the Git host does not answer, the difference is
+  kept without its extract. A file that `.nexgileignore` leaves out is never one of the places.
+- **At most 20 in one check.** When it found more, the check says how many: "and 3 more (the check found more than it writes down)".
+- **Code and document changed together** are no difference, when the pull request changes the document's own file in the repository
+  and that file says what the code says.
+- **In the comment** (and on GitHub in the check itself) each difference has one line: its number with the link, its question, where the
+  code is and what it says, which kind of document says something else, and how it stands. It never says what a document says, who
+  decided, or why. The line is written again when a person decides ("**Decided:** the documents are right, so the code has to change"),
+  when the difference ends, and when it is opened again. The conclusion of the check stays as it was until the check runs again.
+  A public repository gets the number of differences only.
+- **What the author repairs** in a later commit is gone with the next check.
+- **After the merge** into the default branch the differences wait for the person who looks after them. They are the same
+  records, and when one turns out to be known already, that one gets the finding. After a merge into another branch they end.
+- **Closed without a merge**: they are gone, and come back when the pull request is opened again. A person may decide before the merge
+  already; the decision stays.
+- Nexgile hears of a merge from the Git host's webhook. It reads every pull request with open differences once a day too, for what no
+  webhook told it. Without access to the repository it changes nothing and asks again the next day.
 
 ### Who is asked
 
