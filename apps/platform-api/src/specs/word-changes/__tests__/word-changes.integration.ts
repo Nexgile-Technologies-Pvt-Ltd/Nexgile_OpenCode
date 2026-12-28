@@ -837,6 +837,44 @@ describe('the budget and the agents', () => {
     }
   })
 
+  test('the connection is taken away after the press: no agent is started for nothing, and the page says why', async () => {
+    const s = await scene()
+    await feature(s, some(2))
+    const { id } = ok(await create(s, exchange(PREMIUM, { grammar: true })), WordChange, 201)
+    await setDefaultAiConnection(app, P.owner, A, null)
+    try {
+      await settle()
+      expect(await get(s, id)).toMatchObject({ state: 'trial', pause: 'agent_unavailable', error: 'agent_not_ready', spentUsd: 0 })
+      expect([...(await w.t.admin`select id from agent_jobs where project_id = ${s.projectId}`)]).toEqual([])
+    } finally {
+      await setDefaultAiConnection(app, P.owner, A, connection)
+    }
+  })
+
+  test('a runner that went away with the work: its limit counts as its cost; the news of an end that comes twice counts once', async () => {
+    const s = await scene()
+    await feature(s, some(2))
+    limit.jobMaxCostUsd = 0.4
+    script = () => {
+      runner.end()
+      return { jobId: 'nobody' }
+    }
+    const { id } = ok(await create(s, exchange(PREMIUM, { grammar: true })), WordChange, 201)
+    await settle()
+    expect([...(await w.t.admin`select status, error_code as error, cost_usd as cost from agent_jobs where project_id = ${s.projectId}`)]).toEqual([{ status: 'failed', error: 'lost', cost: null }])
+    expect(await get(s, id)).toMatchObject({ state: 'trial', spentUsd: 0.4, rules: { waiting: 2 } })
+    script = () => undefined
+    await settleLater(2)
+    const done = await get(s, id)
+    expect([done.state, done.spentUsd, done.rules]).toEqual(['trial', 0.65, count({ all: 2, made: 2 })])
+    failed.length = 0
+    await w.t.admin`update jobs set status = 'queued', attempts = 0, run_at = now(), finished_at = null where id in (select id from jobs where kind = ${FINISHED} order by created_at desc limit 2)`
+    expect(await run(FINISHED)).toBe(2)
+    await settle()
+    expect(failed).toEqual([])
+    expect(await get(s, id)).toEqual(done)
+  })
+
   test('somebody stops it while an agent works: its answer counts, nothing more starts, and it goes on later', async () => {
     const s = await scene()
     await feature(s, some(60))
@@ -895,6 +933,42 @@ describe('rules that are written again', () => {
     expect((await rulesOf(s, f.id)).map((r) => r.text)).toEqual(['The customer is 18 or older.', 'The late fee is 5.00 euros.', 'The customer signs each page.', 'The policyholder is asked twice.'])
     await back(s, id)
     expect(await markdownOf(f.id)).toBe(f.markdown)
+  })
+
+  test('what is written is read beside the code before the next is written, and few that wait are read together with those still at work', async () => {
+    const s = await scene()
+    await withCode(s)
+    const f = await feature(s, Array.from({ length: 57 }, (_, i) => `The policy number ${i + 1} ends.`))
+    // the first fifty rest on code, and two of the last seven
+    const now = new Date(w.clock.now)
+    await evidence(f.id, f.ref(1), 5, 7)
+    const isProven = (i: number) => i < 50 || i > 54
+    for (const [i, rule] of (await rulesOf(s, f.id)).entries()) {
+      if (i === 0 || !isProven(i)) continue
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, wording_key, source, created_at, activated_at) values (${id}, ${A}, ${s.projectId}, ${f.id}, ${rule.ref}, ${rule.text}, 'code', ${rule.key}, 'person', ${now}, ${now})`
+      await w.t.admin`insert into requirement_source_code (source_id, org_id, project_id, repository_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at) select ${id}, org_id, project_id, repository_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at from requirement_source_code where project_id = ${s.projectId} limit 1`
+    }
+    writes = ({ text }) => text.replace('policy', 'contract')
+    const { id } = ok(await create(s, rewrite()), WordChange, 201)
+    await settle()
+    requests.length = 0
+    // the last writer is slow: meanwhile everything else is looked at again
+    let whileSlow: unknown = null
+    script = async (_, asked) => {
+      if (asked[0]!.step !== 'write' || !asked.some((a) => a.text.includes('number 57 '))) return undefined
+      await until(async () => ((await w.t.admin`select count(*)::int as n from agent_jobs where project_id = ${s.projectId} and status in ('queued', 'dispatched', 'running')`) as Array<{ n: number }>)[0]!.n === 1)
+      await run(FINISHED)
+      await run(WORD_CHANGES_WORK_JOB)
+      whileSlow = [...(await w.t.admin`select step from word_change_jobs where change_id = ${id} and ended_at is null order by created_at`)].map((j) => (j as { step: string }).step)
+      return undefined
+    }
+    ok(await act(s, id, 'make', { budgetUsd: 20 }), WordChange)
+    await settle()
+    expect((await get(s, id)).rules).toEqual(count({ all: 57, made: 52, person: 5 }))
+    // the first two that write, and then those that read what they wrote, before the last ones are written
+    expect([steps().slice(0, 3), steps().indexOf('check') < steps().lastIndexOf('write')]).toEqual([['write', 'write', 'check'], true])
+    expect(whileSlow).toEqual(['write'])
   })
 
   test('a name in braces that went is no answer; a rule that nobody can read is left to a person', async () => {
