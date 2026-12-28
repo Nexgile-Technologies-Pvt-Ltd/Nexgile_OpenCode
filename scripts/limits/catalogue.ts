@@ -187,6 +187,7 @@ import {
   STUDIO_GIT_LIMITS,
   STUDIO_MAP_LIMITS,
   STUDIO_TESTS_LIMITS,
+  STUDIO_TRY_FILE_LIMITS,
   STUDIO_TRY_LIMITS,
   STUDIO_PROJECT_LIMITS,
   STUDIO_RELEASE_LIMITS,
@@ -541,6 +542,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.registry.*', 'LIB-1'],
   ['studio.tests.*', 'EVL-4'],
   ['studio.tries.*', 'STU-10'],
+  ['studio.tryFiles.*', 'FIL-1'],
   ['studio.releases.*', 'STU-8'],
   ['studio.signing.*', 'STU-8'],
   ['studio.projects.*', 'STU-2'],
@@ -1856,11 +1858,17 @@ function runtimeRows(): Limit[] {
 function tryRows(): Limit[] {
   const l = STUDIO_TRY_LIMITS
   const o = STUDIO_TEST_RUNTIME_LIMITS
+  const f = STUDIO_TRY_FILE_LIMITS
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-10' })
+  const ofFiles = (what: string, key: string, limit: string, over: string): Limit => ({ ...row(what, key, limit, over), owner: 'FIL-1' })
   return [
     row('Models that work on the same input side by side', 'request', num(l.models), '400 `validation_failed`'),
     row('Tries in the list', 'project', num(l.list), 'the newest ones are there, and the page says that there are more'),
     row('What people say to a try while it runs, and one answer', 'try', `${num(TRY_LIMITS.said)} and ${bytes(l.sayBytes)}`, '422 `limit_reached` (`details.limit`: `studio_try_answers` or `studio_try_answer_bytes`)'),
+    ofFiles('Files to try a draft with, and their size together', 'project', `${num(f.files)} and ${bytes(f.bytes)}`, '422 `limit_reached` (`details.limit`: `studio_try_files` or `studio_try_file_bytes`)'),
+    ofFiles('How long a file to try a draft with is kept', 'file', duration(f.days * 86_400), 'it is deleted; a try that needs it is refused (409 `conflict`, `details.reason`: `file_gone`)'),
+    ofFiles('Files in the input of a try or in an answer to it', 'request', num(f.perInput), '400 `validation_failed`'),
+    ofFiles('The text of a file that a test takes', 'file', `${num(f.textChars)} characters`, '422 `limit_reached` (`details.limit`: `studio_try_file_chars`)'),
     row('Steps that are kept, and their size together', 'try', `${num(l.steps)} and ${bytes(l.storedBytes)}`, 'the run goes on; later steps are not kept, or without their input and output, and the page says so'),
     row('Steps in one answer', 'answer', bytes(l.lookBytes), 'the page asks for the rest at once'),
     row('Tries in the test Runtime of ours that did not end', 'organisation', num(o.open), '422 `limit_reached` (`details.limit`: `studio_test_runtime_open`)'),

@@ -75,6 +75,8 @@ export const StudioRuntimeArea = z.strictObject({
   active: z.array(z.strictObject({ package: Ref, version: z.string().max(300), digest: z.string().regex(/^[0-9a-f]{64}$/) })).max(1_000),
   /** The models that a draft can be tried with there. Empty for an area with real work, and for an older Runtime. */
   models: z.array(z.strictObject({ role: Ref, model: z.string().max(2_048) })).max(100),
+  /** Whether a try there can have files. False for an area with real work, and for an older Runtime. */
+  files: z.boolean(),
 })
 export type StudioRuntimeArea = z.infer<typeof StudioRuntimeArea>
 
@@ -113,7 +115,7 @@ export type StudioRuntime = z.infer<typeof StudioRuntime>
 /** The test Runtime of ours, with made-up business systems: every organisation may try its drafts there (`STUDIO_TEST_RUNTIME_LIMITS`). What it does for others is in no answer. */
 export const StudioTestRuntime = z.strictObject({
   ...StudioRuntime.pick({ id: true, name: true, state: true, takes: true }).shape,
-  areas: z.array(StudioRuntimeArea.pick({ id: true, isTest: true, models: true })).max(200),
+  areas: z.array(StudioRuntimeArea.pick({ id: true, isTest: true, models: true, files: true })).max(200),
 })
 export type StudioTestRuntime = z.infer<typeof StudioTestRuntime>
 

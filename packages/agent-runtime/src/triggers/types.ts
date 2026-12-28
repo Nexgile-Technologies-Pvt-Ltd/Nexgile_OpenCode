@@ -89,6 +89,8 @@ export interface StartRequest {
   seesOnlyOwn?: boolean
   /** Somebody tries the workflow, again and again: a case that has a run begins anew, and every kind of start will do. Only where all runs are tests. */
   isTrial?: boolean
+  /** For a test of a package: words in the field of a file that are the number of none stay words, and an agent that reads them hears that there is no such file. */
+  takesWordsForFiles?: boolean
 }
 
 /** An event that its sender has proven. */

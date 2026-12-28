@@ -4046,6 +4046,21 @@ function studioTryFixture(request: { ofProject?: true; body?: unknown } = {}): I
   }
 }
 
+/** FIL-1: a fixture of a route about a file that somebody of A handed in to try a draft with. */
+function studioTryFileFixture(request: { ofProject?: true } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const name = `a-secret-file-${++n}.txt`
+      const { id } = await ctx.world.deps.objects.putFromServer({
+        orgId: ctx.orgA.id, class: 'studio_try_file', fileName: name, contentType: 'application/octet-stream', body: new TextEncoder().encode('what a secret file of A says'), createdBy: ctx.members.A.editor.userId, ownerRef: `studio_project:${p.projectId}`,
+      })
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, ...(!request.ofProject && { fileId: id }) } })
+      return { input: make(A(ctx)), ids: [...p.ids, id, name, 'what a secret file of A says'], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** STU-11: a fixture of a route about the repository of a project of A. The two are not in step, so that there is something to decide. */
 function studioGitFixture(request: { connect?: true; body?: (commit: string) => unknown } = {}): IsolationFixture {
   return {
@@ -4401,6 +4416,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'studioLink.package': {
     exempt: "signed with the key of one Runtime; the draft of another Runtime's order is a 404 (src/studio/runtimes/__tests__/runtimes.integration.ts)",
+  },
+  'studioLink.file': {
+    exempt: "signed with the key of one Runtime; a file that its order does not name is a 404, also one of the same organisation (src/studio/tries/__tests__/try-files.integration.ts)",
   },
   'studioLink.progress': {
     exempt: "signed with the key of one Runtime; what it tells of another Runtime's order is not kept (src/studio/tries/__tests__/tries.integration.ts)",
@@ -6633,6 +6651,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.tries.input': studioTryFixture(),
   'studio.tries.say': studioTryFixture({ body: { what: { do: 'go_on', step: 'by-b' } } }),
   'studio.tries.stop': studioTryFixture(),
+  'studio.tryFiles.list': studioTryFileFixture({ ofProject: true }),
+  'studio.tryFiles.add': studioProjectFixture({ query: { name: 'by-b.txt' } }),
+  'studio.tryFiles.delete': studioTryFileFixture(),
+  'studio.tryFiles.text': studioTryFileFixture(),
   'studio.runtimes.list': {
     setup: async (ctx) => {
       const { ids } = await studioRuntimeFixture().setup!(ctx)

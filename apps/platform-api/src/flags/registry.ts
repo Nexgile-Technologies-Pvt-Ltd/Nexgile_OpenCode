@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS, STUDIO_REGISTRY_ROUTES, type FlagKey, type StudioGapsGroup } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS, STUDIO_REGISTRY_ROUTES, STUDIO_TRY_FILE_ROUTES, type FlagKey, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -68,7 +68,11 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   kbs: { about: 'Knowledge bases: collections of documents that agents search, and the pages that show what a search finds.', routes: [] },
   dat: { about: 'Ask databases: questions to the databases of a company in plain words, and what is set up for them.', routes: [] },
   cnx: { about: 'Connect systems: the catalogue of systems, their pages, MCP and OpenAPI. A service is taken into the business map on a page, from a file, an address or a pasted command.', routes: ['studio.map.serviceFile', 'studio.map.source', 'studio.map.compare'] },
-  fil: { about: 'Files in and out: files that agents read and write.', routes: [] },
+  fil: {
+    about: 'Files in and out: files that agents read and write. While it is off, no try of a draft begins with a file, and none answers a question of it.',
+    routes: Object.keys(STUDIO_TRY_FILE_ROUTES),
+    enforcedIn: 'studio/tries/routes.ts (the files of a try)',
+  },
   mdl: { about: 'More models: more makers of models, and what an agent does when one fails.', routes: [] },
   saf: { about: 'Safe content: rules for texts that hold for everybody.', routes: [] },
   qua: { about: 'Quality: judges, marks and samples, before and after a release.', routes: [] },

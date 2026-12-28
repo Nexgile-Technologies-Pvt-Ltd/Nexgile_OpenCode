@@ -203,6 +203,7 @@ run `studio leave` in the copy.
 | `POST /api/v1/studio-link/agents` | the numbers of the agents of the last days, and of each area the whole list of its agents: when each worked last, and whether it answers. A list takes the place of the one before. It is told when it changed, and every 6 hours. A Studio that does not know the request answers 404, and is asked again after an hour |
 | `GET /api/v1/studio-link/releases/:digest` | the file of a release |
 | `GET /api/v1/studio-link/orders/:orderId/package` | the draft of an order |
+| `GET /api/v1/studio-link/orders/:orderId/files/:fileId` | a file that somebody handed in for a try, for the Runtime whose order names it |
 | `POST /api/v1/studio-link/orders/:orderId/progress` | how far a try is |
 | `POST /api/v1/studio-link/orders/:orderId/answer` | what came of an order |
 

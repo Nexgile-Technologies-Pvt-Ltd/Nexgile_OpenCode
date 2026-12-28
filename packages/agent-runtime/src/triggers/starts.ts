@@ -55,6 +55,8 @@ interface Asked {
   brought?: BroughtFiles
   /** `StartRequest.isTrial` */
   isTrial?: true
+  /** `StartRequest.takesWordsForFiles` */
+  takesWordsForFiles?: true
   /** `StartRequest.openTo` */
   openTo?: readonly string[]
   name: Name | null
@@ -98,14 +100,14 @@ export class Starts {
 
   /** For a person who presses a button and for a program that calls the API. */
   async start(request: StartRequest): Promise<StartResult> {
-    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, isTrial = false, openTo, seesOnlyOwn = false, filesBeside } = request
+    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, isTrial = false, openTo, seesOnlyOwn = false, filesBeside, takesWordsForFiles = false } = request
     // It undoes what protects a company from doing the same thing twice
     if (isTrial && !this.options.isTest) return refused('not_started_this_way', 'A trial is only possible in development, where every run is a test.')
     const asked: Asked = {
       areaId, find: { workflow, ...(name !== undefined && { package: name }), ...(trigger !== undefined && { trigger }) }, by, input, ...NOBODY,
       ...(by.kind === 'person' ? { kind: 'manual', forPerson: inTheirName ? by.id : null } : { kind: 'api', accessKey: by.id }),
       // Two callers may use the same names, and do not mean the same
-      ...(isTrial && { isTrial }), ...(openTo && { openTo }), ...(filesBeside && { filesBeside }),
+      ...(isTrial && { isTrial }), ...(openTo && { openTo }), ...(filesBeside && { filesBeside }), ...(takesWordsForFiles && { takesWordsForFiles }),
       name: idempotencyKey === undefined ? null : this.nameOf(`${by.id} ${idempotencyKey}`, idempotencyKey, true),
     }
     const result = await this.untilDone(asked)
@@ -236,7 +238,7 @@ export class Starts {
     const { files } = this.options
     const places = files?.isOn(areaId) ? filePlaces(start.workflow.input, input as JsonObject) : []
     const found = places.length === 0 ? new Map<string, FileRow>() : await files!.whenAllLookedAt(areaId, places.map(({ id }) => String(id)), giverOf(asked), LOOK_MS)
-    return this.begin(asked, opened, { input: input as JsonObject, run, at, files: { places, found } })
+    return this.begin(asked, opened, { input: input as JsonObject, run, at, files: { places: asked.takesWordsForFiles ? places.filter(({ id }) => found.has(String(id))) : places, found } })
   }
 
   /** The case, its key, the checks, and the rows. */

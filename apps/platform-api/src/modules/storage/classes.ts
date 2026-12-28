@@ -1,7 +1,7 @@
 /**
  * Object classes (PLT-17 step 4): what each consumer stores, in which bucket, with which limits and lifetime, and who
  * may read it. One registry; each consumer adds its class in its own change with the values its issue gives (SAG-02
- * `knowledge`, DRD-14 `knowledge_recording`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, DBR-1.2 `code_import_upload`, RPO-17 `code_upload` and `code_import_pack`, DSI-5 `figma_picture`, WEB-14
+ * `knowledge`, DRD-14 `knowledge_recording`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, DBR-1.2 `code_import_upload`, RPO-17 `code_upload` and `code_import_pack`, DSI-5 `figma_picture`, FIL-1 `studio_try_file`, WEB-14
  * `workspace_upload` and `workspace_download`): a name in `OBJECT_CLASS_NAMES`, an entry in `OBJECT_CLASSES`. classes.test.ts checks every
  * entry (a `canRead`, the size limit of browser uploads, the bucket, the content types).
  *
@@ -29,6 +29,7 @@ import { CODE_IMPORT_PACK_OBJECT_CLASS, CODE_IMPORT_UPLOAD_OBJECT_CLASS, CODE_UP
 import { FIGMA_PICTURE_OBJECT_CLASS } from '../../specs/frames/object-class.ts'
 import { SPEC_DOCUMENT_FILE_OBJECT_CLASS, WORD_TEMPLATE_OBJECT_CLASS } from '../../specs/doc-files/object-classes.ts'
 import { RELAY_FILE_OBJECT_CLASS } from '../../relay/object-class.ts'
+import { STUDIO_TRY_FILE_OBJECT_CLASS } from '../../studio/tries/object-class.ts'
 
 export const MiB = 1024 * 1024
 export const GiB = 1024 * MiB
@@ -64,6 +65,7 @@ export const OBJECT_CLASS_NAMES = [
   'code_import_pack',
   'figma_picture',
   'relay_file',
+  'studio_try_file',
 ] as const
 export type ObjectClass = (typeof OBJECT_CLASS_NAMES)[number]
 
@@ -277,6 +279,8 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   figma_picture: FIGMA_PICTURE_OBJECT_CLASS,
   // SRC-10: originals on their way from a relay; deleted once they were read
   relay_file: RELAY_FILE_OBJECT_CLASS,
+  // FIL-1: a file to try a draft with; a Runtime fetches it for a try, and it goes after 30 days
+  studio_try_file: STUDIO_TRY_FILE_OBJECT_CLASS,
 }
 
 export type ObjectClassRegistry = Readonly<Record<string, ObjectClassSpec>>

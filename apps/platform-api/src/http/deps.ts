@@ -368,6 +368,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       enabled: (orgId) => flags.isEnabled(STUDIO_FLAG, { orgId }),
       releases: RELEASES,
       places: packagePlaces,
+      objects: () => objects,
       keepers: { tests: reportKeeper({ audit: auditSink, now, queue: createJobQueue(ownDb) }) },
       metrics: createStudioLinkMetrics(metrics.registry),
     })

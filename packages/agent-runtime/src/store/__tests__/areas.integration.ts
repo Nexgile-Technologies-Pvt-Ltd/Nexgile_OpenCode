@@ -242,6 +242,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   },
   getCase: { call: (tx, ids) => store.getCase(tx, ids.caseId), answer: null },
   // the same key as one of the other area: it is another case
+  hasGoneOnFrom: { call: (tx) => store.hasGoneOnFrom(tx, 'try-of-sales', 'try-before-of-sales'), answer: false },
   addTryCase: { call: (tx, ids) => store.addTryCase(tx, { package: 'refunds', workflow: 'refund', key: `case of ${ids.runId}`, caseId: 'mine', runId: 'mine', until: at, at }), answer: true },
   isTryCase: { call: (tx) => store.isTryCase(tx, 'try-of-sales'), answer: false },
   keepTries: { call: (tx, ids) => store.keepTries(tx, [ids.runId], at), answer: undefined },
@@ -890,7 +891,7 @@ beforeAll(async () => {
     await store.takeSearchWork(tx, 'm', 'their program', at, at)
     await store.addShelfModel(tx, SHELF, { model: 'old', uses: {} }, at)
     await store.addTryWorld(tx, { caseId: theirCase, place: 'shop', id: 'world-of-sales', urls: {}, at })
-    await store.addTryCase(tx, { package: 'refunds', workflow: 'refund', key: 'try', caseId: 'try-of-sales', runId, until: new Date(0), at })
+    await store.addTryCase(tx, { package: 'refunds', workflow: 'refund', key: 'try', caseId: 'try-of-sales', runId, until: new Date(0), at, fromTry: 'try-before-of-sales' })
     await store.putRight(tx, theirCase, 'invoice', { runId, step: 'read', agentId: 'reader', givenTo: 'clerk', givenStep: 'read/clerk/1' }, at)
     await store.holdBudget(tx, { runId, key: 'case' }, at)
     await store.takeFromBudget(tx, { runId, key: 'case' }, { id: 'call', usd: 5, tokens: 5, until: new Date('2030-01-01') })
@@ -1129,6 +1130,7 @@ describe('no function reaches a row of another area', () => {
       const ofChannels = [store.listChannels(tx), store.listLinksOfGone(tx), store.listWhoIsWho(tx, { kinds: ['teams'], personId: GONE }), store.takeChannelTexts(tx, { ...OLD_KEY, after: { what: 'channel_message', id: '' } })]
       expect((await Promise.all(ofChannels)).map((list) => list.length)).toEqual([1, 1, 1, 1])
       expect([(await store.getChannelOffer(tx, { tokenHash: 'offer of sales' }, at))?.id, (await store.getChannelTalk(tx, THERE))?.conversation, (await store.findHeldEvent(tx, THERE))?.id]).toEqual(['offer', 'talk', 'held-event'])
+      expect(await store.hasGoneOnFrom(tx, 'try-of-sales', 'try-before-of-sales')).toBe(true)
       expect(await store.listNamedObjects(tx, { after: '', limit: 10 })).toHaveLength(4 + 3)
       expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 2 }, { keyId: 'k1', use: 'channel_text', count: 3 }, { keyId: 'k1', use: 'file', count: 4 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'secret', count: 1 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 2, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })

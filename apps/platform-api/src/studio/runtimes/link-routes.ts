@@ -91,6 +91,14 @@ export function studioLinkHandlers(deps: AppDeps): Handlers<typeof STUDIO_LINK_R
         return { body: streamOf(await link.package(me, params.orderId)), contentType: FILE }
       },
     },
+    'studioLink.file': {
+      ...signed,
+      async handle(ctx, { params }) {
+        const me = await signedIn(ctx, 'GET', `/orders/${params.orderId}/files/${params.fileId}`)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { body: await link.file(me, params.orderId, params.fileId), contentType: FILE }
+      },
+    },
     'studioLink.progress': {
       ...signed,
       async handle(ctx, { params, bodyStream }) {

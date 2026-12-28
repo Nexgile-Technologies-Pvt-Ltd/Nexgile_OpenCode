@@ -82,7 +82,7 @@ export class ProgramRoom implements Room {
       const told = await runtime.files.tell(areaId, { kind: 'person', id: starter }, file, id)
       if (told.kind === 'refused') throw new Error(`The run did not start: the file "${file.name}" cannot be taken. ${told.message}`)
     }
-    const started = await runtime.starts.start({ areaId, workflow, input, by: { kind: 'person', id: starter }, inTheirName: isForStarter })
+    const started = await runtime.starts.start({ areaId, workflow, input, by: { kind: 'person', id: starter }, inTheirName: isForStarter, takesWordsForFiles: true })
     if (started.kind === 'refused') throw new Error(`The run did not start: ${started.message}${(started.fields ?? []).map(({ field, message }) => ` ${field}: ${message}`).join('')}`)
     return (this.runId = started.runId)
   }

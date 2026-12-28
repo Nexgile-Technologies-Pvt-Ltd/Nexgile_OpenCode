@@ -110,6 +110,9 @@ export class MadeUpRuntime {
   package(orderId: string): Promise<Sent> {
     return this.send('GET', `/orders/${orderId}/package`)
   }
+  file(orderId: string, fileId: string, wrong: Wrong = {}): Promise<Sent> {
+    return this.send('GET', `/orders/${orderId}/files/${fileId}`, '', wrong)
+  }
 }
 
 export const madeUpStep = ({ key, ...over }: Partial<TryStep> & { key: string }): TryStep => ({

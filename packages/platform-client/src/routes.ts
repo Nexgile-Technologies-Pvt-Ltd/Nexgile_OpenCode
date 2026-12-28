@@ -63,6 +63,7 @@ import { STUDIO_RUNTIME_ROUTES } from './schemas/studio-runtimes.ts'
 import { STUDIO_RELEASE_ROUTES } from './schemas/studio-releases.ts'
 import { STUDIO_TESTS_ROUTES } from './schemas/studio-tests.ts'
 import { STUDIO_TRIES_ROUTES } from './schemas/studio-tries.ts'
+import { STUDIO_TRY_FILE_ROUTES } from './schemas/studio-try-files.ts'
 import { SPECS_ROUTES } from './schemas/specs.ts'
 import { SETUP_HANDOVER_ROUTES } from './schemas/setup-handovers.ts'
 import { SPECS_HOME_ROUTES } from './schemas/specs-home.ts'
@@ -380,6 +381,7 @@ export const ROUTES = {
   ...STUDIO_RELEASE_ROUTES,
   ...STUDIO_TESTS_ROUTES,
   ...STUDIO_TRIES_ROUTES,
+  ...STUDIO_TRY_FILE_ROUTES,
 } as const
 
 export type Routes = typeof ROUTES

@@ -1,6 +1,6 @@
 /** The files of a value on their way between Studio and a Runtime (FIL-1). */
 import { describe, expect, test } from 'bun:test'
-import type { ObjectData } from '../../schema/index.ts'
+import type { Json, ObjectData } from '../../schema/index.ts'
 import { putFilesIn, takeFilesOut } from '../files.ts'
 
 const FILE = { type: 'string', format: 'file' } as const
@@ -15,7 +15,7 @@ const SHAPE: ObjectData = {
   },
 }
 const letter = (name: string) => ({ name, text: 'A letter.' })
-const WHOLE = {
+const WHOLE: Record<string, Json> = {
   note: 'n', invoice: letter('a.pdf'), photos: [letter('b.jpg'), letter('c.jpg')], sender: { name: 'Mia', passport: letter('d.pdf') }, papers: [{ title: 'one', paper: letter('e.pdf') }, { title: 'two' }, { title: 'three', paper: letter('f.pdf') }],
 }
 

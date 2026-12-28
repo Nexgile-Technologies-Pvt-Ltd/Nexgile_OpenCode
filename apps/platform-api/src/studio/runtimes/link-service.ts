@@ -26,6 +26,7 @@ import { STUDIO_RUNTIME_LIMITS, STUDIO_TRY_LIMITS } from '@nexgile/platform-clie
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
+import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { hashOfCode } from '../../signed-link/pairing.ts'
@@ -34,6 +35,8 @@ import { LinkSignals } from '../../signed-link/signals.ts'
 import { readFiles } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import type { PackagePlaces } from '../reading/places.ts'
+import { isKept } from '../tries/files.ts'
+import { isFileOfTry } from '../tries/service.ts'
 import { endTry, saidTo, storeProgress } from '../tries/told.ts'
 import { storeAgentDays, storeAgents } from './agents.ts'
 import { failLent, homeOf, keepLent, lentOrders, takeLent, type LentOrder } from './ours.ts'
@@ -70,6 +73,8 @@ export interface StudioLinkDeps {
   now(): number
   enabled(orgId: string): boolean
   places: PackagePlaces
+  /** Where the files lie that people handed in for a try. */
+  objects(): Pick<ObjectsService, 'read'>
   releases?: ReleaseList
   /** What becomes of the answers to each kind of order. Those of a kind that is left out are stored as they came. */
   keepers: OrderKeepers
@@ -406,6 +411,16 @@ export class StudioLinkService {
     })
     if (!files) throw new ApiError('not_found', 'Nobody waits for this order any more.')
     return packageReading().pack(files)
+  }
+
+  /** A file with which somebody tries a draft in this Runtime. 404 when nobody waits for the try any more, when it does not name the file, and when that is deleted. */
+  async file(me: SignedIn, orderId: string, fileId: string): Promise<ReadableStream<Uint8Array>> {
+    const orgId = await this.withOrderOf(me, orderId, 'studio.link.file', async (tx, runtimeId) => {
+      const [order] = await tx.named('studio.link.file')<{ id: string }>`select id from studio_runtime_orders where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and id = ${orderId} and kind = 'try' and state = 'taken'`
+      return order && (await isFileOfTry(this.deps, tx, orderId, fileId)) && (await isKept(tx, fileId)) ? tx.orgId : null
+    })
+    if (!orgId) throw new ApiError('not_found', 'This order has no such file, or nobody waits for it any more.')
+    return this.deps.objects().read(orgId, fileId)
   }
 
   /** The file of a release that stands in the list of the organisation. */

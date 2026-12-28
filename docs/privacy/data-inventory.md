@@ -1197,7 +1197,7 @@ Retention not named in a row is "as long as the organisation, person or workspac
 
 | Store and data | Category | Basis | Retention | Deleted | Exported |
 |---|---|---|---|---|---|
-| Bucket `objects`: knowledge files, attachments, skill bundles (classes as they land) | customer-content | instructions | until deleted; earlier versions 30 days (bucket versioning, OPS-06) | org, workspace, person (deletion step `objects`, PLT-17's deletion hooks; earlier versions too) | org export |
+| Bucket `objects`: knowledge files, attachments, skill bundles, files to try a draft of Studio with (30 days) (classes as they land) | customer-content | instructions | until deleted; earlier versions 30 days (bucket versioning, OPS-06) | org, workspace, person (deletion step `objects`, PLT-17's deletion hooks; earlier versions too) | org export |
 | Bucket `exports`, class `export`: organisation exports | customer-content, personal | contract | 7 days (`storage.sweep`), 8-day lifecycle rule as a backstop | job, org | the export itself |
 | Bucket `exports`, class `personal_export`: a person's export | personal | contract | 7 days, as above | job, person | the export itself |
 | Bucket `exports`, classes `workspace_upload` and `workspace_download`: large-file transfers (WEB-14) | customer-content | instructions | 1 day | job, workspace, org | no |

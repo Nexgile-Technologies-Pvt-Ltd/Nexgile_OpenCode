@@ -1642,6 +1642,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.tries.say` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tries/:tryId/say) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |
 | `studio.tries.start` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tries) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |
 | `studio.tries.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tries/:tryId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |
+| `studio.tryFiles.add` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/try-files) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FIL-1 |
+| `studio.tryFiles.delete` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/try-files/:fileId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | FIL-1 |
+| `studio.tryFiles.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/try-files) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | FIL-1 |
+| `studio.tryFiles.text` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/try-files/:fileId/text) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FIL-1 |
 | `studio.versions.compare` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.file` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/file) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.files` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/files) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
@@ -1654,6 +1658,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studioLink.agents` (POST /api/v1/studio-link/agents) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.answer` (POST /api/v1/studio-link/orders/:orderId/answer) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.ask` (POST /api/v1/studio-link/ask) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.file` (GET /api/v1/studio-link/orders/:orderId/files/:fileId) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.numbers` (POST /api/v1/studio-link/numbers) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.package` (GET /api/v1/studio-link/orders/:orderId/package) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.pair` (POST /api/v1/studio-link/pair) | IP address | 10 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
@@ -1909,6 +1914,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.tests.lookPast` | request | 15 MiB | — | 413 `payload_too_large` | EVL-4 |
 | A request body of `studio.tries.say` | request | 1 MiB | — | 413 `payload_too_large` | STU-10 |
 | A request body of `studio.tries.start` | request | 9 MiB | — | 413 `payload_too_large` | STU-10 |
+| A request body of `studio.tryFiles.add` | request | 20 MiB | — | 413 `payload_too_large` | FIL-1 |
 | A request body of `studio.versions.save` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |
 | A request body of `studioLink.agents` | request | 2 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.answer` | request | 16 MiB | — | 413 `payload_too_large` | STU-12 |
@@ -2034,6 +2040,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `code_import_pack` | object | 116 MiB, kept until deleted | — | 413 `payload_too_large` | RPO-17 |
 | One object of class `figma_picture` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | DSI-5 |
 | One object of class `relay_file` | object | 480 MiB, kept 1 day | — | 413 `payload_too_large` | SRC-10 |
+| One object of class `studio_try_file` | object | 20 MiB, kept 30 days | — | 413 `payload_too_large` | FIL-1 |
 
 ## Notifications and email
 
@@ -2834,6 +2841,10 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Models that work on the same input side by side | request | 4 | — | 400 `validation_failed` | STU-10 |
 | Tries in the list | project | 50 | — | the newest ones are there, and the page says that there are more | STU-10 |
 | What people say to a try while it runs, and one answer | try | 100 and 1 MiB | — | 422 `limit_reached` (`details.limit`: `studio_try_answers` or `studio_try_answer_bytes`) | STU-10 |
+| Files to try a draft with, and their size together | project | 100 and 200 MiB | — | 422 `limit_reached` (`details.limit`: `studio_try_files` or `studio_try_file_bytes`) | FIL-1 |
+| How long a file to try a draft with is kept | file | 30 days | — | it is deleted; a try that needs it is refused (409 `conflict`, `details.reason`: `file_gone`) | FIL-1 |
+| Files in the input of a try or in an answer to it | request | 50 | — | 400 `validation_failed` | FIL-1 |
+| The text of a file that a test takes | file | 100,000 characters | — | 422 `limit_reached` (`details.limit`: `studio_try_file_chars`) | FIL-1 |
 | Steps that are kept, and their size together | try | 2,000 and 64 MiB | — | the run goes on; later steps are not kept, or without their input and output, and the page says so | STU-10 |
 | Steps in one answer | answer | 4 MiB | — | the page asks for the rest at once | STU-10 |
 | Tries in the test Runtime of ours that did not end | organisation | 4 | — | 422 `limit_reached` (`details.limit`: `studio_test_runtime_open`) | STU-10 |

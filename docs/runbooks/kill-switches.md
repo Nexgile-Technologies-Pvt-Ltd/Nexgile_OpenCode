@@ -2738,6 +2738,10 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   Studio asks hosts at addresses that people type and that harms somebody, or when the page takes in what it should not. An
   open page of it then says "This feature is turned off for now." **Keeps working**: every entry that was taken in, its
   review and its approval, and the commands `draft-map` and `nexgile-adk map draft` with "A file for the map".
+- **`studio.gaps.fil`** (epic FIL, #1967) gates every route whose id begins with `studio.tryFiles.`
+  ([files to try a draft with](../agents/try-a-draft.md#files)), and a try or an answer to one that has a file. Take it away when the files
+  that people hand in fill the storage or harm somebody. The page then has a field for text in the place of a file, as before. **Keeps working**: a
+  try that runs already still gets its files, and those that are here are deleted 30 days after they came.
 - **`studio.gaps.lib`** (epic LIB, #1976) gates every route whose id begins with `studio.registry.`
   ([the list of all agents](../agents/agents-list.md)), the rule that a release needs somebody who answers for each agent, the
   notice that somebody who answered for agents has left, and the hourly question to agents of other platforms. Take it away when

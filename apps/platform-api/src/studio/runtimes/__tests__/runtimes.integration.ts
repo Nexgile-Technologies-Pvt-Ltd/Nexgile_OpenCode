@@ -677,7 +677,7 @@ describe('the list of releases', () => {
   beforeAll(() => {
     const log = createCapturingLogger({ env: 'test', version: 'test' })
     link = new StudioLinkService({
-      db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, logger: log.logger, now: () => w.clock.now, keepers: {}, enabled: () => true, releases: list,
+      db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: log.logger, now: () => w.clock.now, keepers: {}, enabled: () => true, releases: list,
       encryptForOrg: (tx, ctx, plain) => w.deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => w.deps.keys.decryptForOrg(tx, ctx, value),
     })
     app = w.app({ deps: { studioLink: link } })
@@ -776,7 +776,7 @@ describe('organisations', () => {
     const flags = new FlagService({ env: 'test', source: switches, logger: log.logger })
     await flags.start()
     const link = new StudioLinkService({
-      db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, logger: log.logger, now: () => w.clock.now, keepers: {}, enabled: (orgId) => flags.isEnabled('studio.enabled', { orgId }),
+      db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: log.logger, now: () => w.clock.now, keepers: {}, enabled: (orgId) => flags.isEnabled('studio.enabled', { orgId }),
       encryptForOrg: (tx, ctx, plain) => w.deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => w.deps.keys.decryptForOrg(tx, ctx, value),
     })
     try {
@@ -820,7 +820,7 @@ test('a Runtime that nobody brought up to date: what the first programs sent is 
 test('a question with nothing new stays open, and ends when the process stops', async () => {
   const log = createCapturingLogger({ env: 'test', version: 'test' })
   const link = new StudioLinkService({
-    db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, logger: log.logger, now: () => w.clock.now, keepers: {}, enabled: () => true,
+    db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: log.logger, now: () => w.clock.now, keepers: {}, enabled: () => true,
     encryptForOrg: (tx, ctx, plain) => w.deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => w.deps.keys.decryptForOrg(tx, ctx, value),
   })
   const program = (await connected()).at(w.app({ deps: { studioLink: link } }))
@@ -852,5 +852,5 @@ test('the routes are those of the messages, with their sizes', () => {
   expect(STUDIO_LINK_ROUTES['studioLink.answer'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.resultBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.progress'].maxBodyBytes).toBeGreaterThan(TRY_LIMITS.progressBytes)
   // nobody can approve, stop, activate or read anything in a Runtime: this is all there is
-  expect(Object.keys(ROUTES).filter((id) => id.startsWith('studioLink.')).sort()).toEqual(['studioLink.agents', 'studioLink.answer', 'studioLink.ask', 'studioLink.numbers', 'studioLink.package', 'studioLink.pair', 'studioLink.progress', 'studioLink.release'])
+  expect(Object.keys(ROUTES).filter((id) => id.startsWith('studioLink.')).sort()).toEqual(['studioLink.agents', 'studioLink.answer', 'studioLink.ask', 'studioLink.file', 'studioLink.numbers', 'studioLink.package', 'studioLink.pair', 'studioLink.progress', 'studioLink.release'])
 })
