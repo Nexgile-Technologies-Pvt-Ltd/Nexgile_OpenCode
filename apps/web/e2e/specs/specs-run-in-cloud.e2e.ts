@@ -238,10 +238,13 @@ test('Run in cloud from the item page to In review, the merge to Done, and Stop 
     const doneWhen = afterHeading.slice(0, Math.max(0, afterHeading.findIndex(l => !l.startsWith('- '))))
     expect(doneWhen).toEqual(Array.from({ length: 10 }, (_, i) => `- Criterion ${i + 1} holds`))
 
-    // Open thread: the workspace page on the run's project, with the thread's card, titled with the key
+    // Open thread: the workspace page on the run's project with the thread itself open, and its card, titled with the key
     await page.locator('[data-run-open-thread]').click()
     await expect(page).toHaveURL(new RegExp(`/agents/w/${workspace.id}.*${encodeURIComponent(route)}`))
     await expect(threadCard(page, `${KEY}-1: Add a health check`)).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByTestId('thread-pane')).toContainText(`${KEY}-1: Add a health check`)
+    // opened once: the address goes on without the thread
+    await expect(page).not.toHaveURL(/[?&]thread=/)
 
     // the workspace is stopped: the second item's run wakes it (RUN-08) and starts (away from the workspace's page,
     // which would start it again at once)
