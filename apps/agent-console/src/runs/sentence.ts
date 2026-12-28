@@ -28,9 +28,14 @@ export interface Asked {
   wasUnknown(requestKey: string): boolean
   /** Whether another model answers from this call on, or the first one again. */
   isOtherModel(event: RunEvent): boolean
+  /** The first event of a run that repeats another one. */
+  repeats?: RunEvent | null
 }
 
 type Said = ReadonlyArray<Fact | null | Fact[]>
+
+/** So many steps that a run has taken over have their names in its story. The picture and the steps have all of them. */
+const MOST_TAKEN = 8
 
 /** The name of the row that holds when none of the others fits. */
 const OTHERWISE = 'otherwise'
@@ -137,6 +142,17 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       return say('plain', sentence('runs.story.helperAsked', { agent: words.agent('id' in actor ? actor.id : ''), helper: words.agent(event.helper) }), fact('runs.fact.input', event.input), event.handsOver.length > 0 ? fact('runs.fact.handsOver', event.handsOver) : null)
     case 'step.retried':
       return say('plain', sentence('runs.story.stepRetried', { who: words.person(event.person), step: words.step(event.step) }), fact('runs.fact.reason', event.reason))
+    case 'run.repeated': {
+      const values = { who: words.person(event.person), step: words.step(event.from[0] ?? '') }
+      const changed = event.changed.length > 0 ? words.list(event.changed.map((name) => words.quoted(name))) : null
+      return say('plain', sentence(asked.repeats === event ? 'runs.story.repeats' : 'runs.story.repeated', values), fact('runs.fact.reason', event.reason), fact('runs.fact.changed', changed), fact('runs.fact.input', event.input))
+    }
+    case 'steps.taken': {
+      const names = [...new Set(event.steps.map(({ step }) => words.step(step)))]
+      const more = names.length - MOST_TAKEN
+      const steps = more > 1 ? words.list([...names.slice(0, MOST_TAKEN), words.t('runs.story.taken.more', { count: more })]) : words.list(names)
+      return say('plain', sentence('runs.story.taken', { count: names.length, steps }))
+    }
     case 'rule.decided': {
       const rule = words.rule(event.rule)
       const values = [fact('runs.fact.input', event.input), fact('runs.fact.output', event.output), words.version()]

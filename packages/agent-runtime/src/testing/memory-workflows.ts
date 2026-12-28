@@ -4,7 +4,8 @@ import type { RemoteBoxes } from '../box/index.ts'
 import { CodeDesk } from '../code/index.ts'
 import type { ActionGateway, ContentChecks, Json, JsonObject, ModelClient, Stops } from '../contracts/index.ts'
 import {
-  cancelRun, CannotRun, type EventWaits, eventSignal, type Functions, type HashKeys, type InnerRuns, type InterpreterServices, lookAtEvent, PROGRAM, registerInterpreter, type RunResult, type RunStart,
+  cancelRun, CannotRun, checkedWorkflow, type EventWaits, eventSignal, type Functions, type HashKeys, type InnerRuns, type InterpreterServices, lookAtEvent, placeOfKey, PROGRAM, registerInterpreter, type RepeatSupport, type RunResult, type RunStart,
+  startedBefore, takenOver,
 } from '../interpreter/index.ts'
 import { spelled } from '../ledger/key.ts'
 import type { Store } from '../store/index.ts'
@@ -60,13 +61,15 @@ export class MemoryWorkflows {
   readonly budgets = new MemoryBudgets(this.clock)
   readonly sources = new MemorySourceAnswers()
   readonly memory = new MadeUpAgentMemory()
-  readonly kept = new MadeUpKeptValues()
+  readonly kept = new MadeUpKeptValues((runId) => this.repeated(runId))
   readonly files: MemoryCaseFiles
   readonly questions = new MemoryQuestions(() => this.engine)
   readonly gateway: ActionGateway
   readonly waits: Array<Parameters<EventWaits['expect']>[0]> = []
   engine: MemoryEngine
   private readonly services: InterpreterServices
+  /** What a person wrote for the step with which a repeat begins, by the run. */
+  private readonly asked = new Map<string, JsonObject>()
 
   constructor(
     readonly pkg: AgentPackage,
@@ -103,6 +106,7 @@ export class MemoryWorkflows {
       record: this.record,
       journal: this.journal,
       runs: this.innerRuns(),
+      repeats: this.repeats(),
       events: {
         expect: async wait => {
           if (!this.waits.some(one => one.scope.runId === wait.scope.runId && one.step === wait.step)) this.waits.push(wait)
@@ -140,6 +144,25 @@ export class MemoryWorkflows {
   /** Runs a workflow to its end, and gives how the engine and the record saw it. */
   async run(workflow: string, input: JsonObject = {}, react?: (workflows: this) => Promise<boolean>): Promise<RunResult & { engine: RunEnd }> {
     return this.play(await this.start(workflow, input), react)
+  }
+
+  /** Repeats a run that is over, from this step on, as `Repeats` does it. `input`: what the step gets in place of what it got. */
+  async repeat(before: string, from: readonly string[], { runId = `${before}~`, input, workflow, ...more }: { runId?: string; input?: JsonObject } & Partial<RunStart> = {}): Promise<string> {
+    const { start } = this.journal.runs.get(before)!
+    if (input) this.asked.set(runId, input)
+    await this.start(workflow ?? start.workflow, start.input, {
+      ...start, scope: { ...start.scope, runId }, startedAt: start.startedAt, begunAt: this.clock.now().toISOString(), repeats: { runId: before, origin: start.repeats?.origin ?? before, askedIn: runId, from }, ...more,
+    })
+    return runId
+  }
+
+  /** This run, those that it repeats, and then the others that repeat one of them, the newest first: what `listSameWork` of the store gives. */
+  private repeated(runId: string): string[] {
+    const { runs } = this.journal
+    const chain = [runId]
+    for (let before = runs.get(runId)?.start.repeats?.runId; before !== undefined; before = runs.get(before)?.start.repeats?.runId) chain.push(before)
+    const origin = runs.get(runId)?.start.repeats?.origin ?? runId
+    return [...chain, ...[...runs].flatMap(([id, { start }]) => (start.repeats?.origin === origin && !chain.includes(id) ? [id] : [])).toReversed()]
   }
 
   resultOf(runId: string): RunResult {
@@ -191,11 +214,37 @@ export class MemoryWorkflows {
     return { ...this.resultOf(runId), engine: end }
   }
 
+  private repeats(): RepeatSupport {
+    return {
+      takenBy: async ({ workflow, repeats }) => {
+        const { runId, from, askedIn } = repeats!
+        const rows = [...this.journal.steps.values()].filter((row) => row.runId === runId).map(({ id, retries, ...row }) => ({ ...row, step: id, attempt: retries + 1 }))
+        const rests = new Map<string, string[]>()
+        for (const event of this.record.of(runId)) {
+          if (event.type === 'step.finished') rests.set(event.step, event.observationIds)
+          if (event.type === 'steps.taken') for (const { step, observationIds } of event.steps) rests.set(step, observationIds)
+        }
+        const { steps } = takenOver(checkedWorkflow(this.pkg, workflow), placeOfKey(from![0]!)!, rows)
+        return {
+          steps: [...steps].map(([key, { step, kind, state, output, key: old }]) => ({ key, id: step, kind, result: state as 'done', output, problem: state === 'failed' ? { code: 'failed_before', message: 'It has failed.' } : null, observationIds: rests.get(old) ?? [] })),
+          input: this.asked.get(askedIn) ?? null,
+        }
+      },
+      keptBefore: async ({ repeats }) => {
+        const [found] = this.record.of(repeats!.runId, 'kept.found')
+        return found ? { names: found.names, found: found.found, values: found.values } : null
+      },
+    }
+  }
+
   private innerRuns(): InnerRuns {
     return {
-      start: async ({ parent, key, workflow, input, rests }) => {
+      start: async ({ parent: { repeats, begunAt: _, ...parent }, key, workflow, input, rests }) => {
         const runId = `${parent.scope.runId}>${key}`
-        const start: RunStart = { ...parent, scope: { ...parent.scope, runId }, workflow, input, rests, content: null, startedBy: { kind: 'workflow', id: parent.workflow }, startedAt: this.clock.now().toISOString(), level: parent.level + 1, parentRunId: parent.scope.runId }
+        const startsOf = (id: string) => [...this.journal.steps.values()].filter((row) => row.runId === id && row.kind === 'workflow' && row.state !== 'skipped').map((row) => row.key)
+        const there = repeats && startedBefore(repeats, key, this.repeated(parent.scope.runId).slice(1).map((id) => ({ runId: id, keys: startsOf(id) })))
+        const before = there && this.journal.runs.get(`${there.runId}>${there.key}`)
+        const start: RunStart = { ...parent, scope: { ...parent.scope, runId }, workflow, input, rests, content: null, startedBy: { kind: 'workflow', id: parent.workflow }, startedAt: before?.start.startedAt ?? this.clock.now().toISOString(), level: parent.level + 1, parentRunId: parent.scope.runId, ...(there && before && { begunAt: this.clock.now().toISOString(), repeats: { runId: before.start.scope.runId, origin: before.start.repeats?.origin ?? before.start.scope.runId, askedIn: repeats.askedIn, ...(there.from && { from: there.from }) } }) }
         await this.engine.start({ runId, program: PROGRAM, input: start as unknown as Json })
         return runId
       },

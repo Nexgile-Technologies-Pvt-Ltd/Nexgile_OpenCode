@@ -24,6 +24,8 @@ export interface RunTime extends StepTime {
   failures: Array<{ number: number; problem: Problem }>
   /** How often a person let it go again. */
   retries: number
+  /** This run has the result from the one before, so it says nothing about its time, its tries and its models. */
+  isTaken: boolean
   /** Of its agent and the helpers of that. */
   calls: number
   tokens: { input: number; output: number }
@@ -109,8 +111,11 @@ export function runSoFar(events: readonly RunEventView[], names: RunNames): RunS
     }
   }
   const isOver = index.finished !== null
+  // the last word of a run that somebody repeats is not its end
+  const end = events.findLast(({ event }) => event.type === 'run.finished')
   const stateOf = (step: StepState, waitsFor: string | null): TimeState => {
     if (step.result === 'canceled' && step.isPast) return 'back'
+    if (step.isTaken && step.result === 'done') return 'taken'
     if (step.result !== null) return step.result
     return isOver ? 'canceled' : step.kind === 'wait' || waitsFor !== null ? 'waiting' : 'open'
   }
@@ -119,12 +124,12 @@ export function runSoFar(events: readonly RunEventView[], names: RunNames): RunS
     if (callerKey !== null) return []
     const { models, units, waitsFor, ...rest } = of(step.key)
     return [{
-      key: step.key, step: id, rounds: places, state: stateOf(step, waitsFor), startedAt: Date.parse(step.startedAt), endedAt: step.endedAt === null ? null : Date.parse(step.endedAt),
-      kind: step.kind, first: step.first, last: step.last, retries: step.retries, ...rest, models: [...models], costUsd: decimalOf(units), waitsFor: step.result === null && !isOver ? waitsFor : null,
+      key: step.key, step: id, rounds: places, state: stateOf(step, waitsFor), startedAt: Date.parse(step.startedAt), endedAt: step.endedAt === null || step.isTaken ? null : Date.parse(step.endedAt),
+      kind: step.kind, first: step.first, last: step.last, retries: step.retries, isTaken: step.isTaken, ...rest, models: [...models], costUsd: decimalOf(units), waitsFor: step.result === null && !isOver ? waitsFor : null,
     }]
   })
-  const [first, last] = [events[0], events.at(-1)]
-  return { times, index, hasGap, input: first?.event.type === 'run.started' && first.values === 'shown' ? first.event.input : null, startedAt: Date.parse(first?.at ?? ''), overAt: isOver && last ? Date.parse(last.at) : null }
+  const first = events.find(({ event }) => event.type === 'run.started')
+  return { times, index, hasGap, input: first?.event.type === 'run.started' && first.values === 'shown' ? first.event.input : null, startedAt: Date.parse(events[0]?.at ?? ''), overAt: isOver && end ? Date.parse(end.at) : null }
 }
 
 const WAITS: ReadonlySet<string> = new Set(['ask', 'wait'])

@@ -20,6 +20,8 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'step.finished', v: 1, step: 'check-order', result: 'failed', output: 'Ada Example has asked twice', problem, observationIds: ['observation-1'] },
   { type: 'step.finished', v: 2, step: 'check-order', result: 'failed', output: 'Ada Example has asked twice', problem: said, observationIds: ['observation-1'] },
   { type: 'step.retried', v: 1, step: 'check-order', person: 'person-4', reason: 'The order of Ada Example was repaired.' },
+  { type: 'run.repeated', v: 1, run: 'run-1', as: 'run-2', from: ['check-order'], person: 'person-4', reason: 'Ada Example sent another letter.', changed: ['customer'], input: { customer: 'Ada Example' } },
+  { type: 'steps.taken', v: 1, run: 'run-1', steps: [{ step: 'list-orders', kind: 'read', result: 'done', observationIds: ['observation-1'] }, { step: 'ask-again', kind: 'ask', result: 'skipped', observationIds: [] }] },
   { type: 'helper.asked', v: 1, step: 'check-order/clerk/1', helper: 'clerk', input: { customer: 'Ada Example', note: 'Has asked twice.' }, handsOver: ['customer'] },
   { type: 'rule.decided', v: 1, step: 'decide', rule: 'refund-allowed', by: 'table', row: 'over-250', person: null, input: { customer: 'Ada Example', amount: '300.00' }, output: { allowed: true, letter: 'Dear Ada Example' } },
   { type: 'memory.used', v: 1, step: 'decide', does: 'recall', memory: 'memory-1', entries: ['3.1'], refused: null, input: { words: 'the parcels of Ada Example' }, output: { texts: ['Ada Example wants no parcels on Mondays.'] } },

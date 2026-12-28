@@ -1,0 +1,403 @@
+/**
+ * Repeats a run from one of its steps (FLW-10): a run of its own, in the same case, with the results of the steps before. docs/agents/repeat.md
+ * is the page.
+ *
+ * - It is the same work as before. An action whose key was used is not done a second time, whoever repeats it and however often: the ledger gives
+ *   what was done then.
+ * - It is a new run in everything else: it stands in the line of its start and in the budgets, it asks for each approval, and it stops where a
+ *   person has stopped something. Whoever started one of the runs before cannot approve what it does, and neither can whoever repeats it.
+ * - Of the runs that do the same work, one is open at a time.
+ */
+import { checkData, type DataProblem, type ObjectData, withFilesAs } from '@nexgile/agent-spec/schema'
+import { type BudgetStopTold, OverBudget, toldOf } from '../budgets/index.ts'
+import { heldHarms, wordsForHarms } from '../content-checks/harm/held.ts'
+import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
+import type { Json, JsonObject, RunScope } from '../contracts/index.ts'
+import { fileIdsIn, filePlaces } from '../files/index.ts'
+import { type CheckedWorkflow, differsBefore, inputOf, keyOfPlace, placeOfKey } from '../interpreter/index.ts'
+import type { StoredRunRecord } from '../record/index.ts'
+import { innerRunId } from '../runs/inner-runs.ts'
+import {
+  addRun, addStart, type AreaTx, FINAL_RUN_STATES, findActiveDigest, findReleaseByDigest, getRelease, getRun, giveCaseTo, holdRelease, holdRun, isRunDeleted, type Kept, listRuns, listSameWork, listTriggers, releaseForNewRun, type ReleaseRow,
+  type RepeatOf, type RunRow, type RunState, startOfRun,
+} from '../store/index.ts'
+import { hasLimit } from '../triggers/rows.ts'
+import { runStart } from '../triggers/starts.ts'
+import type { StartsOptions } from '../triggers/types.ts'
+import { beginningOf, eventOf, wayDown, workflowOf } from './before.ts'
+import { type DoneAgain, type LevelBefore, lookAhead, readLevel, type TakenBefore } from './look.ts'
+
+/** The words are part of the API, so they never change. */
+export type RepeatRefusal =
+  | 'no_such_run'
+  /** The run has no such step, or did not come to its end. */
+  | 'no_such_step'
+  /** It is still at work. */
+  | 'run_open'
+  /** Another run does the same work, because somebody repeats it already. */
+  | 'repeat_open'
+  /** The try of a draft, a conversation, or a run of an outside agent. */
+  | 'not_repeatable'
+  /** Of a run that a step has started: that step was done again since, and has started another one. */
+  | 'done_anew'
+  /** The step was done because another one failed, and nobody knows any more which one that was. */
+  | 'begins_unknown'
+  | 'data_deleted'
+  /** Retired, not trusted any more, or it cannot be read any more. */
+  | 'release_retired'
+  | 'release_revoked'
+  | 'release_unusable'
+  /** The other release does something else before this step, so what the run before has found says nothing about it. */
+  | 'steps_differ'
+  /** The input of the run before does not fit the other release. */
+  | 'input_differs'
+  /** The run works in the name of a person, who has asked for exactly this. */
+  | 'in_their_name'
+  /** Another release is active than when somebody looked. */
+  | 'release_changed'
+  /** The step takes no values that a person could change. */
+  | 'no_values'
+  | 'input_wrong'
+  | 'content_refused'
+  | 'other_input'
+  | 'budget_over'
+
+export interface RepeatRefused {
+  kind: 'refused'
+  reason: RepeatRefusal
+  message: string
+  /** The run that is at work, or that came after. */
+  runId?: string
+  /** The step that is another one in the other release. */
+  step?: string
+  fields?: Array<{ field: string; message: string }>
+  stop?: BudgetStopTold
+}
+
+export interface RepeatRelease {
+  digest: string
+  version: string
+  /** The release of the run before. Else it is the one that new runs take. */
+  isSame: boolean
+  /** Null: the new run can begin with it. */
+  whyNot: Pick<RepeatRefused, 'reason' | 'message' | 'step'> | null
+}
+
+/** What a person reads before they say that a run is repeated. */
+export interface RepeatLook {
+  kind: 'look'
+  /** The run that is repeated as a whole, and its workflow. Another one than the one that was asked about, when a step of it has started that one. */
+  run: Pick<RunRow, 'id' | 'package' | 'workflow' | 'caseKey' | 'subject'>
+  /** From the step in that run down to the one with which the new run begins, by their keys. */
+  from: string[]
+  begins: { step: string; title: string; kind: string }
+  /** It begins earlier than asked: the step was done only because this one failed. */
+  isEarlier: boolean
+  whyNot: RepeatRefused | null
+  releases: RepeatRelease[]
+  taken: TakenBefore[]
+  /** How many of them there are. */
+  takenCount: number
+  again: DoneAgain[]
+  /** What the step with which it begins got before. `whyNot`: nobody can change it. `form`: null when it takes none. */
+  values: { form: ObjectData | null; input: JsonObject | null; whyNot: 'in_their_name' | 'no_values' | null }
+}
+
+export interface RepeatRequest {
+  areaId: string
+  runId: string
+  /** The key of the step in this run. */
+  step: string
+  /** The digest of one of `RepeatLook.releases`. Left out: that of the run before. */
+  release?: string
+  reason: string
+  /** What the step gets in place of what it got before. */
+  input?: JsonObject
+  /** The person who wants it. */
+  by: string
+  idempotencyKey?: string
+}
+
+export type RepeatResult =
+  | { kind: 'started'; runId: string; isNew: boolean; waitsFor?: BudgetStopTold }
+  | RepeatRefused
+
+export interface RepeatsOptions extends Pick<StartsOptions, 'store' | 'releases' | 'content' | 'clock' | 'budgets' | 'onReady' | 'onWaits' | 'isTest'> {
+  record: Pick<StoredRunRecord, 'read' | 'appendIn'>
+}
+
+const isOver = (state: RunState): boolean => (FINAL_RUN_STATES as readonly RunState[]).includes(state)
+/** What is larger is not shown in a form, and stays as it was. */
+const LARGEST_FORM = 256 * 1024
+
+/** What a look has found, for the start that comes after it. */
+interface Found {
+  outer: RunRow
+  release: ReleaseRow
+  start: { triggerId: string; forPerson: string | null }
+  levels: LevelBefore[]
+  look: RepeatLook
+}
+
+export class Repeats {
+  constructor(private readonly options: RepeatsOptions) {}
+
+  /** What would happen. Nothing is changed. */
+  async look(asked: Pick<RepeatRequest, 'areaId' | 'runId' | 'step'>): Promise<RepeatLook | RepeatRefused> {
+    const found = await this.find(asked)
+    return 'kind' in found ? found : found.look
+  }
+
+  /** A person has read what would happen, and wants it. */
+  async start(asked: RepeatRequest): Promise<RepeatResult> {
+    const { store, clock, content, budgets, record } = this.options
+    const { areaId, by, reason } = asked
+    const found = await this.find(asked)
+    if ('kind' in found) return found
+    const { outer, start, look } = found
+    const runId = asked.idempotencyKey === undefined ? Bun.randomUUIDv7() : innerRunId(outer.id, `repeated by ${by}: ${asked.idempotencyKey}`)
+    const again = await this.sameAgain(areaId, runId, asked, look)
+    if (again) return again
+    if (look.whyNot) return look.whyNot
+    const wanted = look.releases.find(({ digest, isSame }) => (asked.release === undefined ? isSame : digest === asked.release))
+    if (!wanted) return refused('release_changed', 'Another release is active now than when you looked. Look again.')
+    if (wanted.whyNot) return { kind: 'refused', ...wanted.whyNot }
+
+    const pkg = (await this.options.releases.load(areaId, wanted.digest))!
+    const checked = (await this.workflow(areaId, wanted.digest, outer.workflow))!
+    const before = (await store.load(areaId, outer.input)) as JsonObject
+    // the rules of the area may be others by now
+    const { value: input, ...note } = await this.check(areaId, outer, checked.workflow.input, before)
+    if (note.verdict === 'refuse') return refused('content_refused', 'The rules of the area do not let the input of this run in any more.')
+    const change = asked.input === undefined ? null : await this.changed(areaId, found, asked.input)
+    if (change && 'kind' in change) return change
+
+    const at = clock.now()
+    const deadlineAt = new Date(at.getTime() + checked.deadlineMs)
+    const kept = await store.keep(areaId, `runs/${runId}`, input)
+    const repeats: RepeatOf = { runId: outer.id, from: look.from, origin: outer.repeats?.origin ?? { runId: outer.id, at: outer.createdAt } }
+    const forget = async (): Promise<void> => {
+      if (!('inline' in kept)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
+    }
+    const budgetsNow = await budgets?.ready(areaId)
+    let waits = false
+    const result = await store.inArea(areaId, async (tx): Promise<RepeatResult | null> => {
+      const held = await holdRun(tx, outer.id)
+      // twice at the same moment, from two tabs or through two programs: the other one has it
+      if (asked.idempotencyKey !== undefined && (await getRun(tx, runId))) return null
+      const why = !held || !isOver(held.state) ? refused('run_open', RUN_OPEN) : (await isRunDeleted(tx, outer.id)) ? refused('data_deleted', DATA_DELETED) : await openSameWork(tx, outer)
+      if (why) return why
+      const release = await this.hold(tx, outer, wanted)
+      if (!release) return refused('release_changed', 'The releases of this package have changed since you looked. Look again.')
+      const trigger = (await listTriggers(tx, outer.package)).find(({ id }) => id === start.triggerId)
+      const isInLine = trigger !== undefined && hasLimit(trigger)
+      waits = isInLine
+      await addRun(tx, {
+        id: runId, caseId: outer.caseId, releaseId: release.id, package: outer.package, workflow: outer.workflow, state: 'queued', startedBy: { kind: 'person', id: by }, isTest: outer.isTest, input: kept,
+        ...(outer.passOn && { passOn: outer.passOn }), at, deadlineAt, repeats,
+      })
+      await addStart(tx, { runId, triggerId: start.triggerId, forPerson: start.forPerson, accessKey: null, content: (saysSomething(note) ? note : null) as unknown as Json, at, waits: isInLine || (budgets?.stops(areaId) ?? false) })
+      await giveCaseTo(tx, outer.caseId, { from: await listSameWork(tx, outer.id), to: runId })
+      const scope: RunScope = { areaId, runId, caseId: outer.caseId, releaseDigest: release.digest }
+      const actor = { kind: 'person', id: by } as const
+      const event = { type: 'run.repeated', v: 1, run: outer.id, as: runId, from: look.from, person: by, reason, changed: change?.changed ?? [], input: null } as const
+      await record.appendIn(tx, { scope: { ...scope, runId: outer.id, releaseDigest: held!.releaseDigest }, eventKey: `run.repeated:${runId}`, actor, event })
+      await record.appendIn(tx, { scope, eventKey: `run.repeated:${runId}`, actor, event: { ...event, input: change?.input ?? null } })
+      if (change && saysSomething(change.note)) await record.appendIn(tx, { scope, actor: { kind: 'workflow', id: outer.workflow }, ...noteEvent(look.from.at(-1)!, 'input', change.note) })
+      // the last thing, as for every start: all starts of the area come through here one after the other
+      if (budgetsNow) {
+        const may = await budgets!.enter(tx, { runId, pkg, workflow: outer.workflow, personId: start.forPerson ?? by, accessKey: null, at, until: deadlineAt }, { isInLine })
+        if (may.kind === 'refused') throw new OverBudget(may.stop)
+        waits = may.kind === 'waits'
+        if (may.kind === 'waits' && may.stop) return { kind: 'started', runId, isNew: true, waitsFor: toldOf(may.stop, { timeZone: budgetsNow.timeZone, does: 'waits', isTheirs: true }) }
+      }
+      return { kind: 'started', runId, isNew: true }
+    }, 'repeats.start').catch((error: unknown) => {
+      if (error instanceof OverBudget) return error
+      throw error
+    })
+
+    if (result === null) return (await this.sameAgain(areaId, runId, asked, look))!
+    if (result instanceof OverBudget) {
+      await forget()
+      await budgets!.noteRefused(areaId, result.stop)
+      const told = toldOf(result.stop, { timeZone: budgetsNow!.timeZone, does: 'refused', isTheirs: true })
+      return { ...refused('budget_over', told.message), stop: told }
+    }
+    if (result.kind === 'refused') {
+      await forget()
+      return result
+    }
+    if (waits) this.options.onWaits()
+    else {
+      this.options.onReady(runStart({
+        areaId, runId, caseId: outer.caseId, workflow: outer.workflow, releaseDigest: wanted.digest, startedBy: { kind: 'person', id: by }, forPerson: start.forPerson, input, content: saysSomething(note) ? note : null, createdAt: at,
+        passOn: outer.passOn, repeats,
+      }))
+    }
+    return result
+  }
+
+  // --- The look ---------------------------------------------------------------------------------------------------------------------------
+
+  private async find({ areaId, runId, step }: Pick<RepeatRequest, 'areaId' | 'runId' | 'step'>): Promise<Found | RepeatRefused> {
+    const { store } = this.options
+    const place = placeOfKey(step)
+    const there = await store.inArea(areaId, async (tx) => {
+      const run = await getRun(tx, runId)
+      if (!run) return refused('no_such_run', 'There is no such run in this area.')
+      const levels = place && (await wayDown(tx, run, keyOfPlace(place)))
+      if (!place) return refused('no_such_step', NO_SUCH_STEP)
+      if (!levels) return refused('done_anew', 'The step that has started this run was done again since, and has started another run. Repeat from that one, or from the run above.')
+      const outer = levels[0]!.run
+      return { levels, outer, start: await startOfRun(tx, outer.id), release: (await getRelease(tx, outer.releaseId))!, isDeleted: await isRunDeleted(tx, outer.id), open: await openSameWork(tx, outer) }
+    }, 'repeats.find')
+    if ('kind' in there) return there
+    const { outer, start, release, isDeleted, open } = there
+    if (outer.isTry || start === null || start.triggerId === null) return refused('not_repeatable', 'Only a run of a workflow can be repeated, and no try of a draft.')
+    if (isDeleted) return refused('data_deleted', DATA_DELETED)
+
+    const levels: LevelBefore[] = []
+    let isEarlier = false
+    for (const level of there.levels) {
+      const checked = await this.workflow(areaId, release.digest, level.run.workflow)
+      if (!checked) return refused('release_unusable', 'The release of this run cannot be read any more, so nobody can say what comes before this step.')
+      const one = await store.inArea(areaId, (tx) => readLevel(tx, level, checked), 'repeats.steps')
+      const row = one.last.get(level.key)
+      if (level.run === there.levels.at(-1)!.run && (!row || row.endedAt === null)) return refused('no_such_step', NO_SUCH_STEP)
+      const begins = beginningOf(checked, level.run, one.last, level.key)
+      if (begins === null) return refused('begins_unknown', 'This was done because another step failed, and nobody can say any more which one that was. Repeat from an earlier step.')
+      levels.push({ ...one, key: begins })
+      if (begins === level.key) continue
+      isEarlier = true
+      break
+    }
+
+    const last = levels.at(-1)!
+    const first = last.checked.stepOf(placeOfKey(last.key)!.id)!
+    const { taken, takenCount, again } = await store.inArea(areaId, (tx) => lookAhead(tx, levels), 'repeats.look')
+    const look: RepeatLook = {
+      kind: 'look', run: outer, from: levels.map(({ key }) => key), begins: { step: first.id, title: first.title, kind: first.kind }, isEarlier,
+      whyNot: isOver(outer.state) ? open : refused('run_open', RUN_OPEN, { runId: outer.id }),
+      releases: await this.releasesFor(areaId, outer, release, start.forPerson !== null, levels), taken, takenCount, again,
+      values: await this.valuesOf(areaId, last, first.id, start.forPerson !== null),
+    }
+    return { outer, release, start: { triggerId: start.triggerId, forPerson: start.forPerson }, levels, look }
+  }
+
+  private async releasesFor(areaId: string, outer: RunRow, same: ReleaseRow, isForPerson: boolean, levels: readonly LevelBefore[]): Promise<RepeatRelease[]> {
+    const { store } = this.options
+    const active = await store.inArea(areaId, async (tx) => {
+      const digest = await findActiveDigest(tx, outer.package)
+      return digest === null || digest === same.digest ? null : findReleaseByDigest(tx, digest)
+    }, 'repeats.active')
+    const found: RepeatRelease[] = [{ digest: same.digest, version: same.version, isSame: true, whyNot: whyNoRelease(same) }]
+    if (!active) return found
+    const whyNot = async (): Promise<RepeatRelease['whyNot']> => {
+      const state = whyNoRelease(active)
+      if (state) return state
+      if (isForPerson) return why('in_their_name', 'The run works in the name of a person, who has asked for what this release does.')
+      for (const { run, key, checked } of levels) {
+        const now = await this.workflow(areaId, active.digest, run.workflow)
+        if (!now) return why('steps_differ', `The active release has no workflow "${run.workflow}" that can be run.`)
+        const other = differsBefore(checked, now, placeOfKey(key)!)
+        if (!other) continue
+        return 'field' in other
+          ? why('steps_differ', 'The active release has another time zone, so its days are other ones.')
+          : { ...why('steps_differ', `The active release does something else at the step "${other.step}", so what this run has found before does not hold for it.`), step: other.step }
+      }
+      const { workflow } = (await this.workflow(areaId, active.digest, outer.workflow))!
+      const input = (await store.load(areaId, outer.input)) as JsonObject
+      return checkData(workflow.input, input).length === 0 ? null : why('input_differs', 'The active release wants another input than this run had.')
+    }
+    return [...found, { digest: active.digest, version: active.version, isSame: false, whyNot: await whyNot() }]
+  }
+
+  private async valuesOf(areaId: string, { checked, last, key }: LevelBefore, step: string, isForPerson: boolean): Promise<RepeatLook['values']> {
+    const form = inputOf(checked.pkg, checked.stepOf(step)!)
+    if (!form || Object.keys(form.properties).length === 0) return { form: null, input: null, whyNot: 'no_values' }
+    // what somebody reads with their own access is theirs
+    if (isForPerson) return { form, input: null, whyNot: 'in_their_name' }
+    const kept: Kept | undefined = last.get(key)?.input
+    if (kept && 'size' in kept && kept.size > LARGEST_FORM) return { form, input: null, whyNot: 'no_values' }
+    return { form, input: kept ? ((await this.options.store.load(areaId, kept)) as JsonObject | null) : null, whyNot: null }
+  }
+
+  // --- Small parts ------------------------------------------------------------------------------------------------------------------------
+
+  private workflow(areaId: string, digest: string, workflow: string): Promise<CheckedWorkflow | null> {
+    return workflowOf(this.options.releases, areaId, digest, workflow)
+  }
+
+  /** What a person wrote in place of what the step got before. Null: it is the same. */
+  private async changed(areaId: string, { outer, look: { values: { form, input: before, whyNot } } }: Found, input: JsonObject): Promise<{ input: JsonObject; changed: string[]; note: ContentNote } | RepeatRefused | null> {
+    if (whyNot === 'in_their_name') return refused('in_their_name', 'This run works in the name of a person, so nobody else changes what it asks for.')
+    if (!form || whyNot) return refused('no_values', 'This step has no values that can be changed.')
+    const changed = Object.keys({ ...before, ...input }).filter((name) => !Bun.deepEquals(before?.[name], input[name], true)).toSorted()
+    if (changed.length === 0) return null
+    const wrong = checkData(form, input)
+    if (wrong.length > 0) return { ...refused('input_wrong', 'These values do not fit the step.'), fields: fieldsOf(wrong) }
+    const known = new Set(fileIdsIn(before))
+    if (fileIdsIn(input).some((id) => !known.has(id))) return refused('input_wrong', 'A step can only get files that it had before.')
+    const { value, ...note } = await this.check(areaId, outer, form, input)
+    const harms = heldHarms(note)
+    if (note.verdict === 'refuse' || harms.length > 0) return refused('content_refused', `The rules of the area do not let these values in${harms.length > 0 ? `, because they have ${wordsForHarms(harms)}` : ''}.`)
+    const left = checkData(form, value)
+    if (left.length > 0) return { ...refused('input_wrong', 'The area hides some of these values, and what is left does not fit the step any more.'), fields: fieldsOf(left) }
+    return { input: value, changed, note }
+  }
+
+  /** As every input that comes in. The number of a file says nothing about anybody. */
+  private async check(areaId: string, { caseId, workflow }: RunRow, form: ObjectData, input: JsonObject): Promise<ContentNote & { value: JsonObject }> {
+    const ids = new Map(filePlaces(form, input).map(({ path, id }) => [JSON.stringify(path), id]))
+    const { value, ...note } = await this.options.content.check({ areaId, caseId, place: 'input', value: ids.size === 0 ? input : withFilesAs(form, input, () => 'file'), about: { workflow } })
+    return { ...note, value: (ids.size === 0 ? value : withFilesAs(form, value, (word, path) => ids.get(JSON.stringify(path)) ?? word)) as JsonObject }
+  }
+
+  /** The same request came before. Null: it did not. */
+  private async sameAgain(areaId: string, runId: string, asked: RepeatRequest, look: RepeatLook): Promise<RepeatResult | null> {
+    if (asked.idempotencyKey === undefined) return null
+    const { store, record } = this.options
+    const run = await store.inArea(areaId, (tx) => getRun(tx, runId), 'repeats.again')
+    if (!run) return null
+    const kept = await eventOf({ store, record }, areaId, runId, `run.repeated:${runId}`)
+    const event = kept?.event.type === 'run.repeated' ? kept.event : null
+    const isSame = event !== null && event.reason === asked.reason && Bun.deepEquals(event.from, look.from) && (asked.release === undefined || (await this.isOf(areaId, run, asked.release)))
+    return isSame ? { kind: 'started', runId, isNew: false } : refused('other_input', 'This Idempotency-Key came with another request before. A new request needs a new one.')
+  }
+
+  private async isOf(areaId: string, run: RunRow, digest: string): Promise<boolean> {
+    return (await this.options.store.inArea(areaId, (tx) => getRelease(tx, run.releaseId), 'repeats.release'))?.digest === digest
+  }
+
+  /** The release stays as it is until the transaction ends. Null: it is not the one any more that somebody has looked at. */
+  private async hold(tx: AreaTx, outer: RunRow, wanted: RepeatRelease): Promise<ReleaseRow | null> {
+    if (!wanted.isSame) {
+      const release = await releaseForNewRun(tx, outer.package)
+      return release.kind === 'ready' && release.release.digest === wanted.digest ? release.release : null
+    }
+    const release = await holdRelease(tx, outer.releaseId)
+    return release?.state === 'installed' ? release : null
+  }
+}
+
+/** Of them, one is open at a time. More than so many repeats of one run are not looked at. */
+const MOST_REPEATS = 200
+const RUN_OPEN = 'This run is not over yet. Wait for its end, or cancel it first.'
+const DATA_DELETED = 'The data of this run was deleted, so nobody knows any more what it has found. Start a new run.'
+const NO_SUCH_STEP = 'The run has not done this step.'
+
+const refused = (reason: RepeatRefusal, message: string, more: Partial<RepeatRefused> = {}): RepeatRefused => ({ kind: 'refused', reason, message, ...more })
+const why = (reason: RepeatRefusal, message: string): { reason: RepeatRefusal; message: string } => ({ reason, message })
+const fieldsOf = (problems: readonly DataProblem[]): Array<{ field: string; message: string }> => problems.map(({ path, message }) => ({ field: path.join('.') || 'input', message }))
+
+function whyNoRelease({ state }: ReleaseRow): RepeatRelease['whyNot'] {
+  if (state === 'retired') return why('release_retired', 'This release was retired, so no new run begins with it.')
+  return state === 'revoked' ? why('release_revoked', 'Nobody trusts the key any more that signed this release.') : null
+}
+
+/** Another run does the same work just now, because somebody repeats this one or has let the first one go on. */
+async function openSameWork(tx: AreaTx, run: RunRow): Promise<RepeatRefused | null> {
+  const open = (await listRuns(tx, { ids: (await listSameWork(tx, run.id)).slice(1), limit: MOST_REPEATS })).find(({ state }) => !isOver(state))
+  return open ? refused('repeat_open', 'Somebody repeats this run already, and that one is not over yet.', { runId: open.id }) : null
+}

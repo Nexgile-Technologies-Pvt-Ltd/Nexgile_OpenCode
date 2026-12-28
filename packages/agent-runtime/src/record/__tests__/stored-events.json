@@ -1473,6 +1473,68 @@
       },
       "private": "AAG5eFmCUpygUJIdc075QnQYB0mErHGBTnUB8azhbhXFr2SVLHdcXVPWCViPwDcSJZKijJ/Xn1V0wHhtyy3P7ohKKiOpZ5VfcmmCsmltjzf/uVzIvkg8go7SIUbtEbjLwbnxWnemZ4UhluST6f5/CY3fslBGXNx0",
       "digest": "f4078f856f9d677bdc806fd3d11d4bbd30c0044dfbef09cacbfa1aebae5b9070"
+    },
+    {
+      "number": 58,
+      "key": "example-58",
+      "at": "2026-12-04T10:00:58.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "run.repeated",
+      "v": 1,
+      "previousDigest": "f4078f856f9d677bdc806fd3d11d4bbd30c0044dfbef09cacbfa1aebae5b9070",
+      "details": {
+        "type": "run.repeated",
+        "v": 1,
+        "run": "run-1",
+        "as": "run-2",
+        "from": [
+          "check-order"
+        ],
+        "person": "person-4",
+        "changed": [
+          "customer"
+        ]
+      },
+      "private": "AAE7+zITWE3KxrjsNZrYofWSFgBcPfRsv+MmKXhFOtmni8o5eEpK1sojRaunCtsakdgPt2nKVrr23eZsmzKSbHod0ty69yiR302AZAN2iCROtB06XwzZrRWEgqttYSlbbhCdVpXZUi0a5q0e2+U=",
+      "digest": "8e268931a552faced374d54ca109354b7cc72d1e989e70d9a30301a90a881b4b"
+    },
+    {
+      "number": 59,
+      "key": "example-59",
+      "at": "2026-12-04T10:00:59.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "steps.taken",
+      "v": 1,
+      "previousDigest": "8e268931a552faced374d54ca109354b7cc72d1e989e70d9a30301a90a881b4b",
+      "details": {
+        "type": "steps.taken",
+        "v": 1,
+        "run": "run-1",
+        "steps": [
+          {
+            "step": "list-orders",
+            "kind": "read",
+            "result": "done",
+            "observationIds": [
+              "observation-1"
+            ]
+          },
+          {
+            "step": "ask-again",
+            "kind": "ask",
+            "result": "skipped",
+            "observationIds": []
+          }
+        ]
+      },
+      "private": null,
+      "digest": "13731687685c1ce6a85ba5ee78337266d3798f2ae24ec92e03571e1f2a05e19b"
     }
   ]
 }

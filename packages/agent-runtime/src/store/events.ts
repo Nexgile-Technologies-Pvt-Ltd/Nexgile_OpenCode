@@ -124,6 +124,25 @@ export async function getRunEvent(tx: AreaTx, runId: string, key: string): Promi
   return row && toEvent(runId, row)
 }
 
+/**
+ * What each step of a run rests on, by the last event that says so. `tooLarge`: the numbers of the events whose details lie in the object store, because
+ * there is so much in them. Whoever wants to know reads those with the record.
+ */
+export async function listRestsOfSteps(tx: AreaTx, runId: string): Promise<{ rests: Map<string, string[]>; tooLarge: number[] }> {
+  const rows = await sqlOf(tx)<{ number: number; step: string | null; ids: string | null }>`
+    select number, details->>'step' as step, (details->'observationIds')::text as ids from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'step.finished'
+    union all
+    select e.number, one->>'step', (one->'observationIds')::text from run_events e left join lateral jsonb_array_elements(e.details->'steps') one on true
+    where e.area_id = ${tx.area} and e.run_id = ${runId} and e.type = 'steps.taken'
+    order by number`
+  const [rests, tooLarge] = [new Map<string, string[]>(), new Set<number>()]
+  for (const { number, step, ids } of rows) {
+    if (step === null || ids === null) tooLarge.add(number)
+    else rests.set(step, JSON.parse(ids) as string[])
+  }
+  return { rests, tooLarge: [...tooLarge] }
+}
+
 /** Where in the record of a run the result with this receipt stands, and the request that it answers. */
 export interface ReceiptPlace {
   receipt: string
@@ -255,6 +274,7 @@ export async function restingOn(tx: AreaTx, runId: string, { own, reads, person 
       (select min(e.number) from run_events e where e.area_id = ${tx.area} and e.run_id = ${runId} and (
         e.type in ('approval.said', 'approval.decided', 'action.looked_for')
         or (e.type = 'memory.used' and (e.details->>'does' = 'recall' or e.details->>'refused' = 'changed') and e.details->'entries' <> '[]'::jsonb)
+        or e.type = 'steps.taken'
         or (e.type = 'kept.found' and e.details->'found' <> '[]'::jsonb)
         or (e.type = 'question.answered' and e.details->>'person' is distinct from ${person}::text)
         or (e.type = 'action.done' and not coalesce(jsonb_exists((select ${namesOf(reads)}::text::jsonb), e.details->>'receipt'), false))
@@ -454,8 +474,13 @@ export async function followAreaEvents(tx: AreaTx, page: { after: number; limit?
 export async function isRunMarked(tx: AreaTx, runId: string): Promise<boolean> {
   // details that are too large for a row lie in the object store. They are not read here: the careful answer is yes
   const rows = await sqlOf(tx)`
+    with recursive back as (
+      -- a run that repeats another one has what that one has found
+      select id, repeats_run_id from runs where area_id = ${tx.area} and id = ${runId}
+      union all select r.id, r.repeats_run_id from runs r join back b on r.id = b.repeats_run_id where r.area_id = ${tx.area}
+    )
     select 1 from run_events where area_id = ${tx.area} and run_id = any(array(
-      select ${runId}::text union select r.id from runs one join runs r on r.area_id = one.area_id and r.case_id = one.case_id where one.area_id = ${tx.area} and one.id = ${runId} and one.workflow like 'chat:%'
+      select ${runId}::text union select id from back union select r.id from runs one join runs r on r.area_id = one.area_id and r.case_id = one.case_id where one.area_id = ${tx.area} and one.id = ${runId} and one.workflow like 'chat:%'
     )) and type = 'content.checked' and (details is null or details -> 'raisesApproval' = 'true'::jsonb) limit 1`
   return rows.length > 0
 }

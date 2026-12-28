@@ -59,6 +59,8 @@ export interface AgentRequestInput {
   about?: JsonObject
   /** When the run was started. Its day decides which entries of the business map hold. */
   startedAt: Time
+  /** `run.id` for a rule, when the run repeats another one. */
+  origin?: string
   /** The role of a model in place of the one in the file, for this agent and its helpers: somebody tries another one. */
   model?: string
   /** For a helper: the labels that the models of the agent that asks it need. What it reads goes to its helper too. */
@@ -80,11 +82,11 @@ export function agentRequests({ dollarsFor }: AgentRequestOptions): { requestFor
 }
 
 function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['dollarsFor']): AgentStepRequest {
-  const { pkg, agentId, workflowId, startedAt } = input
+  const { pkg, agentId, workflowId, startedAt, origin } = input
   const problem = agentProblem(pkg, agentId)
   if (problem) throw new Error(problem)
   const agent = pkg.agents[agentId]!
-  const time: RunTime = { startedAt, timeZone: pkg.workflows[workflowId]!.time_zone }
+  const time: RunTime = { startedAt, timeZone: pkg.workflows[workflowId]!.time_zone, ...(origin !== undefined && { id: origin }) }
   const about = input.about ?? input.input
   const day = dayOf(new Date(startedAt), time.timeZone)
   const helpers = (agent.team?.helpers ?? []).map((helper) => ({ ...helper, ref: `agent:${helper.agent}` }))

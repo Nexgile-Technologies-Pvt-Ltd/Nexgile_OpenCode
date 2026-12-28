@@ -43,6 +43,9 @@ const allSteps = (steps: readonly Step[]): Step[] => steps.flatMap(step => [step
 export const stepsOf = ({ workflow }: MadeUp): Step[] => [...allSteps(workflow.steps), ...allSteps(workflow.on_failure?.steps ?? [])]
 
 export class MadeUpPlay {
+  /** By the run: its name among the made-up workflows, and what is outside of it. */
+  private readonly names = new Map<string, { name: string; outside: ReturnType<typeof outsideOf> }>()
+
   constructor(
     private readonly w: RunsWorld,
     private readonly finance: MadeUpFinance | null = null,
@@ -50,8 +53,7 @@ export class MadeUpPlay {
 
   /** Plays those that fail at first, or all with the real gateway: there a run that goes well has something to say too. */
   async play(seeds: readonly number[], meanwhile: () => Promise<void> = async () => {}): Promise<Playing[]> {
-    const { w, finance } = this
-    const names = new Map<string, { name: string; outside: ReturnType<typeof outsideOf> }>()
+    const { w, finance, names } = this
     if (!finance) w.outside.gateway = { act: (call, signal) => names.get(call.scope.runId)!.outside.gateway.act(call, signal) }
     w.outside.functions = (call, signal) => names.get(call.scope.runId)!.outside.functions(call, signal)
     await w.services.code!.turn('finance', true, 'For the tests.', { kind: 'person', id: 'hugo' })
@@ -65,18 +67,8 @@ export class MadeUpPlay {
       const run = { made, runId, repaired: new Set<string>(), known: new Set<string>(), retries: [], isAtWork: true } as unknown as Playing
       const outside = outsideOf(made, id => names.get(id)!.name, name => fatesOf(run)(name))
       run.gateway = outside.gateway
-      const know = (id: string, name: string) => {
-        names.set(id, { name, outside })
-        finance?.runs.set(id, { name, playing: run })
-      }
-      know(runId, RUN)
-      for (const step of stepsOf(made)) {
-        if (step.kind !== 'workflow') continue
-        for (const loops of ['', ...[1, 2, 3].flatMap(a => [`/${a}`, ...[1, 2, 3].flatMap(b => [`/${a}/${b}`, ...[1, 2, 3].map(c => `/${a}/${b}/${c}`)])])]) {
-          for (const time of ['', ...Array.from({ length: MOST_RETRIES }, (_, at) => `/back-${at + 1}`)]) know(innerRunId(runId, step.id + loops + time), `${RUN}>${step.id}${loops}`)
-        }
-      }
-      await w.start(made.pkg, INPUT as unknown as JsonObject, { runId })
+      this.know(run, runId, outside)
+      await w.start(made.pkg, INPUT as unknown as JsonObject, { runId, isStart: true })
       runs.push(run)
     }
     for (let open = runs; open.length > 0; ) {
@@ -92,8 +84,28 @@ export class MadeUpPlay {
     return runs
   }
 
+  /** Another run does the same work, as somebody has repeated it. */
+  again(run: Playing, runId: string): Playing {
+    this.know(run, runId, this.names.get(run.runId)!.outside)
+    return { ...run, runId, isAtWork: true }
+  }
+
+  private know(run: Playing, runId: string, outside: ReturnType<typeof outsideOf>): void {
+    const know = (id: string, name: string) => {
+      this.names.set(id, { name, outside })
+      this.finance?.runs.set(id, { name, playing: run })
+    }
+    know(runId, RUN)
+    for (const step of stepsOf(run.made)) {
+      if (step.kind !== 'workflow') continue
+      for (const loops of ['', ...[1, 2, 3].flatMap(a => [`/${a}`, ...[1, 2, 3].flatMap(b => [`/${a}/${b}`, ...[1, 2, 3].map(c => `/${a}/${b}/${c}`)])])]) {
+        for (const time of ['', ...Array.from({ length: MOST_RETRIES }, (_, at) => `/back-${at + 1}`)]) know(innerRunId(runId, step.id + loops + time), `${RUN}>${step.id}${loops}`)
+      }
+    }
+  }
+
   /** Does what people and other systems do, until every run is over. */
-  private async accompany(runs: readonly Playing[], meanwhile: () => Promise<void>): Promise<void> {
+  async accompany(runs: readonly Playing[], meanwhile: () => Promise<void>): Promise<void> {
     const { w } = this
     const byId = new Map(runs.map(run => [run.runId, run]))
     let before = ''

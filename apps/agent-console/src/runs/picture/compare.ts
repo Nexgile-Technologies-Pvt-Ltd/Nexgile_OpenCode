@@ -56,11 +56,14 @@ export const sameJson = (one: Json, other: Json): boolean => {
 }
 
 const wasReached = (time: RunTime | undefined): boolean => time !== undefined && time.state !== 'skipped'
+/** A run that repeats another one has done well what it took over, and says nothing more about it. */
+const endOf = ({ state }: RunTime): RunTime['state'] => (state === 'taken' ? 'done' : state)
 
 /** What is different between two times of the same step. Nobody can compare values that are not shown. */
 function differencesOf(one: RunTime | undefined, other: RunTime | undefined): Difference[] {
   if (wasReached(one) !== wasReached(other)) return ['way']
   if (!one || !other) return []
+  if (one.isTaken || other.isTaken) return endOf(one) === endOf(other) ? [] : ['state']
   const areShown = one.outputValues === 'shown' && other.outputValues === 'shown'
   return [
     ...(one.asksPerson !== other.asksPerson ? ['asked' as const] : []),
@@ -93,6 +96,8 @@ export function compareRuns(one: ComparedRun, other: ComparedRun): Comparison {
     const standings = pair.map((step, side) => step && runs[side]!.standing(step)) as [Standing<RunTime> | null, Standing<RunTime> | null]
     const about = { id: known.id, title: known.title, steps: pair, standings }
     if (!pair[0] || !pair[1]) return { ...about, differences: [pair[0] ? 'only_here' : 'only_there'], rounds: [], times: [standings[0]?.times[0] ?? null, standings[1]?.times[0] ?? null] }
+    // nothing is known of the rounds in a loop that one of them has taken over: the loop itself says how it ended
+    if (standings.some((standing) => standing!.state === 'taken' && standing!.times.length === 0)) return { ...about, differences: [], rounds: [], times: [null, null] }
     const rounds = new Map<string, [RunTime | undefined, RunTime | undefined]>()
     for (const side of [0, 1] as const) for (const time of standings[side]!.times) {
       const key = time.rounds.join('/')
@@ -113,7 +118,8 @@ export function compareRuns(one: ComparedRun, other: ComparedRun): Comparison {
   const isAround = ({ steps: pair }: ComparedStep): boolean => pair.some((step) => step !== null && step.lanes.length > 0)
   const first = firstOf(differing, isAround)
   const parts = firstOf(differing.filter(({ differences }) => differences.some((one) => PARTS.has(one))), isAround)
-  const longest = steps.filter((step) => !isAround(step)).map((step) => ({ step, ms: atWork(step, 0) - atWork(step, 1) })).sort((a, b) => Math.abs(b.ms) - Math.abs(a.ms))[0]
+  const isTaken = ({ standings }: ComparedStep): boolean => standings.some((standing) => standing !== null && (standing.state === 'taken' || standing.times.some((time) => time.isTaken)))
+  const longest = steps.filter((step) => !isAround(step) && !isTaken(step)).map((step) => ({ step, ms: atWork(step, 0) - atWork(step, 1) })).sort((a, b) => Math.abs(b.ms) - Math.abs(a.ms))[0]
   const calls = (run: RunSoFar) => run.times.reduce((sum, time) => sum + time.calls, 0)
   return { steps, start: fieldsThatDiffer(one.run.input, other.run.input), first, parts, time: longest && longest.ms !== 0 ? longest : null, calls: calls(one.run) - calls(other.run) }
 }

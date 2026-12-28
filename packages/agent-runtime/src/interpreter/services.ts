@@ -37,6 +37,10 @@ export interface RunStart {
   content: ContentNote | null
   /** When the case was taken. The deadline of the workflow counts from here, and `today()` is this day. */
   startedAt: Time
+  /** Of a run that repeats another one: when it began itself. Its deadline counts from here, and `startedAt` is still the time of the first run. */
+  begunAt?: Time
+  /** The run that this one repeats (`../repeats`). Left out: it repeats none. */
+  repeats?: Repeats
   /** 1; one more for a run that a step of another run started. */
   level: number
   /** The run whose step started this one, or null. It hears how this one ended, by the signal `runSignal(runId)`. */
@@ -54,6 +58,44 @@ export interface RunStart {
    * watches (a test, a try), a step with an `on_failure` started the run, or it began before this was there.
    */
   waitsForModels?: true
+}
+
+/** What a run repeats, and from where. */
+export interface Repeats {
+  /** The run before. For one that a step has started: what the same step had started before. */
+  runId: string
+  /** The first run of them all. `run.id` is this one, so an action whose key names the run counts as the same work. */
+  origin: string
+  /** The run whose record says who wanted it, and with which values: this one, or the one above all others. */
+  askedIn: string
+  /**
+   * The keys of the step with which it begins, and of that in the run which this step has started: `["pay/2", "check"]`. What was done before it
+   * is taken over. Left out: it begins at the beginning.
+   */
+  from?: readonly string[]
+}
+
+/** A step that the run before has done, as the record of this one says it too. */
+export interface TakenStep {
+  key: string
+  id: string
+  kind: string
+  result: 'done' | 'failed' | 'skipped'
+  output: Json
+  problem: Problem | null
+  /** What it rests on, all of it seen by the run before or by one that belongs to it. */
+  observationIds: string[]
+}
+
+/** What only a run needs that repeats another one. */
+export interface RepeatSupport {
+  /**
+   * What the run before has done and this one takes over, with the values that the step `from` gets in place of what its file says. Rejects with
+   * `StepProblem` when it is gone, or when the release says something else about it.
+   */
+  takenBy(start: RunStart): Promise<{ steps: TakenStep[]; input: JsonObject | null }>
+  /** What the run before has found of the values that a workflow keeps, when it began. Null: it has taken none. */
+  keptBefore(start: RunStart): Promise<{ names: string[]; found: string[]; values: JsonObject } | null>
 }
 
 /** What whoever tries a draft wants to be otherwise. The runs that it starts have it too, without `from`. */
@@ -239,6 +281,8 @@ export interface Journal {
   stepWaits(scope: RunScope, step: StepName, until?: Date): Promise<void>
   /** Gives what is kept: when the step was done before a stop and once more after it, the first end counts. */
   stepEnds(scope: RunScope, ending: StepEnding): Promise<Pick<StepEnding, 'output' | 'observationIds'>>
+  /** The run has these from the one that it repeats (`from`): their rows, all with their end, and one event for all of them. */
+  takesOver(scope: RunScope, from: string, steps: readonly TakenStep[]): Promise<void>
 }
 
 export interface InterpreterServices {
@@ -276,6 +320,8 @@ export interface InterpreterServices {
   journal: Journal
   runs: InnerRuns
   events: EventWaits
+  /** Left out: no run repeats another one here. */
+  repeats?: RepeatSupport
   /** Left out: nobody can try a draft here. */
   tries?: TrySupport
   /** Left out: nobody can talk with an agent here. */

@@ -22,13 +22,15 @@ const base = packageWith(workflowFile('inner', '- { id: look, title: Look, kind:
 /** What the world outside does. It follows from the name of the step alone, so a step that is done again meets the same. */
 export type Fate = 'done' | 'refused' | 'not_sent'
 /** The fate of the step with this name. A test can give another one, for a world that somebody has repaired meanwhile. */
-export type FateOf = (name: string) => Fate
+export type FateOf = (name: string, key?: string) => Fate
 export function fateOf(seed: number, key: string): Fate {
   const luck = randomFrom(seed ^ Bun.hash.crc32(key)).below(20)
   return luck < 17 ? 'done' : luck < 19 ? 'refused' : 'not_sent'
 }
 /** `ask/2` for `ask/2/again-2` and `ask/2/back-1`: what a step meets outside does not depend on how often it is done. */
 export const placeOf = (key: string): string => key.replace(/\/(?:again|back)-\d+/g, '')
+/** `run-flow>s5` for `run-flow~~>s5`: a run that repeats another one meets outside what that one has met. */
+export const nameOfRun = (runId: string): string => placeOf(runId).replaceAll('~', '')
 /** Whether the invoice is paid that the step with this place reads: this ends a `repeat`. */
 export type PaidOf = (seed: number, place: string) => boolean
 export const isPaid: PaidOf = (seed, key) => randomFrom(seed ^ Bun.hash.crc32(`paid ${key}`)).below(2) === 0
@@ -153,7 +155,7 @@ function tried(seed: number, { most = 25, deadline = '30d', doesMore }: MakeOpti
 }
 
 /** The systems outside for this workflow. `nameOf` gives a run the name by which its fate is known: `run-flow`, and `run-flow>s5` for one that its step s5 started. */
-export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = placeOf, of: FateOf = name => fateOf(seed, name)): { gateway: MemoryGateway; functions: Functions['call']; boxes: MadeUpBoxes } {
+export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = nameOfRun, of: FateOf = name => fateOf(seed, name), onBooked: (invoice: string) => void = () => {}): { gateway: MemoryGateway; functions: Functions['call']; boxes: MadeUpBoxes } {
   const act = (runId: string, key: string) => {
     const fate = of(nameOf(runId) + key)
     if (fate !== 'done') throw new SystemSays(fate, fate)
@@ -161,7 +163,7 @@ export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = 
   return {
     gateway: new MemoryGateway({
       reads: { 'get-invoice': { run: (_input, { scope, requestKey }) => (act(scope.runId, placeOf(requestKey)), { invoiceId: 'R-1', amount: '40.00', status: isPaid(seed, placeOf(requestKey)) ? 'paid' : 'open' }) } },
-      actions: { 'book-refund': { key: ['invoiceId'], run: ({ invoiceId }, { scope }) => (act(scope.runId, String(invoiceId)), { refundId: 'G-1' }) } },
+      actions: { 'book-refund': { key: ['invoiceId'], run: ({ invoiceId }, { scope }) => (act(scope.runId, String(invoiceId)), onBooked(String(invoiceId)), { refundId: 'G-1' }) } },
     }),
     functions: async ({ scope, requestKey }) => (of(nameOf(scope.runId) + placeOf(requestKey)) === 'done' ? { kind: 'done', output: 1 } : { kind: 'failed', code: 'refused', message: 'No.', again: false }),
     boxes: new MadeUpBoxes(({ id, run }) => (of(nameOf(run as string) + (id as string)) === 'done' ? { result: 1 } : { kind: 'broke_off', limit: 'time', output: '', errors: '', times: { waitedMs: 0, startMs: 0, tookMs: 0 } })),
@@ -172,14 +174,14 @@ export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = 
 export const worldOf = (made: MadeUp): MemoryWorkflows => new MemoryWorkflows(made.pkg, outsideOf(made))
 
 /** What people and other systems do, whenever nothing is at work. */
-export const reactOf = ({ seed }: MadeUp) => async (workflows: MemoryWorkflows): Promise<boolean> => {
+export const reactOf = ({ seed }: MadeUp, of: FateOf = name => fateOf(seed, name)) => async (workflows: MemoryWorkflows): Promise<boolean> => {
   const [question] = workflows.questions.open
   if (question) {
-    if (fateOf(seed, RUN + placeOf(question.request.requestKey)) !== 'done') await workflows.questions.giveUp(question.questionId)
+    if (of(RUN + placeOf(question.request.requestKey)) !== 'done') await workflows.questions.giveUp(question.questionId)
     else await workflows.questions.answer({ areaId: 'finance', questionId: question.questionId, person: 'lea', answer: { why: 'So.' } })
     return true
   }
-  const wait = workflows.waits.find(({ scope, step }) => fateOf(seed, scope.runId + placeOf(step)) === 'done')
+  const wait = workflows.waits.find(({ scope, step }) => of(nameOfRun(scope.runId) + placeOf(step)) === 'done')
   if (!wait) return false
   // It is heard once: until the step has gone on, another one of these waits may be told
   workflows.waits.splice(workflows.waits.indexOf(wait), 1)
@@ -249,7 +251,7 @@ export function expected({ seed, workflow }: MadeUp, of: FateOf = name => fateOf
   }
 
   const kind = (step: Step, key: string, loops: readonly number[]): End => {
-    const outside = (name = RUN + key): End => (of(name) === 'done' ? 'finished' : 'failed')
+    const outside = (name = RUN + key): End => (of(name, key) === 'done' ? 'finished' : 'failed')
     switch (step.kind) {
       case 'read': case 'code': case 'ask': return outside()
       case 'action': case 'script': return outside(RUN + step.id)

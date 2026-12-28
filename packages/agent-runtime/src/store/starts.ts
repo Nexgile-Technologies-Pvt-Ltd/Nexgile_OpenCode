@@ -5,7 +5,7 @@
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Json } from '../contracts/json.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
-import type { StarterKind } from './runs.ts'
+import { type RepeatOf, type StarterKind, toRepeat } from './runs.ts'
 import { fromColumns, type Kept, readPassedOn } from './values.ts'
 
 export interface NewStart {
@@ -27,6 +27,11 @@ export async function addStart(tx: AreaTx, start: NewStart): Promise<void> {
   await sqlOf(tx)`
     insert into starts (area_id, run_id, trigger_id, for_person, access_key, content, asked_at, begun_at)
     values (${tx.area}, ${start.runId}, ${start.triggerId}, ${start.forPerson}, ${start.accessKey}, ${start.content === null ? null : JSON.stringify(start.content)}::text::jsonb, ${start.at}, ${start.waits ? null : start.at})`
+}
+
+/** How a run was started that no step has started. Null: nobody has started it so, such as the try of a draft. */
+export async function startOfRun(tx: AreaTx, runId: string): Promise<{ triggerId: string | null; forPerson: string | null } | null> {
+  return one(await sqlOf(tx)<{ triggerId: string | null; forPerson: string | null }>`select trigger_id as "triggerId", for_person as "forPerson" from starts where area_id = ${tx.area} and run_id = ${runId}`)
 }
 
 /** The run that holds the key of a case, or the case that was there before and is free by now. Null: the key is new. */
@@ -145,11 +150,12 @@ export interface StartToGive {
   content: Json | null
   createdAt: Date
   passOn: Record<string, string> | null
+  repeats: RepeatOf | null
 }
 
 /** Runs that nobody has given to the engine: those of `runIds`, or those that were let in before `before`, the oldest first. */
 export async function listStartsToGive(tx: AreaTx, which: { runIds: readonly string[] } | { before: Date; limit: number }): Promise<StartToGive[]> {
-  interface Raw extends Omit<StartToGive, 'input' | 'content' | 'startedBy' | 'passOn'> {
+  interface Raw extends Omit<StartToGive, 'input' | 'content' | 'startedBy' | 'passOn' | 'repeats'> {
     kind: StarterKind
     starter: string
     content: string | null
@@ -157,17 +163,21 @@ export async function listStartsToGive(tx: AreaTx, which: { runIds: readonly str
     input_digest: string | null
     input_size: string | null
     passed_on: string | null
+    repeats_run_id: string | null
+    repeats_from: string | null
+    origin_run_id: string | null
+    origin_at: Date | null
   }
   const runIds = 'runIds' in which ? JSON.stringify(which.runIds) : null
   const { before, limit } = 'before' in which ? which : { before: null, limit: null }
   const rows = await sqlOf(tx)<Raw>`
     select s.run_id as "runId", r.case_id as "caseId", r.workflow, l.digest as "releaseDigest", r.started_by_kind as kind, r.started_by as starter, s.for_person as "forPerson", s.content::text as content,
-      r.created_at as "createdAt", r.input::text as input, r.input_digest, r.input_size, r.passed_on::text as passed_on
+      r.created_at as "createdAt", r.input::text as input, r.input_digest, r.input_size, r.passed_on::text as passed_on, r.repeats_run_id, r.repeats_from::text as repeats_from, r.origin_run_id, r.origin_at
     from starts s join runs r on r.area_id = s.area_id and r.id = s.run_id join releases l on l.area_id = r.area_id and l.id = r.release_id
     where s.area_id = ${tx.area} and s.begun_at is not null and s.given_at is null and (${before}::timestamptz is null or s.begun_at <= ${before}) and (${runIds}::text is null or s.run_id = any(array(select jsonb_array_elements_text(${runIds ?? '[]'}::text::jsonb))))
     order by s.begun_at, s.run_id limit ${limit}`
-  return rows.map(({ kind, starter, content, input, input_digest: digest, input_size: size, passed_on: passOn, ...row }) => ({
-    ...row, startedBy: { kind, id: starter }, content: content === null ? null : (JSON.parse(content) as Json), input: fromColumns(`runs/${row.runId}`, input, digest, size)!, passOn: readPassedOn(passOn),
+  return rows.map(({ kind, starter, content, input, input_digest: digest, input_size: size, passed_on: passOn, repeats_run_id, repeats_from, origin_run_id, origin_at, ...row }) => ({
+    ...row, repeats: toRepeat({ repeats_run_id, repeats_from, origin_run_id, origin_at }), startedBy: { kind, id: starter }, content: content === null ? null : (JSON.parse(content) as Json), input: fromColumns(`runs/${row.runId}`, input, digest, size)!, passOn: readPassedOn(passOn),
   }))
 }
 

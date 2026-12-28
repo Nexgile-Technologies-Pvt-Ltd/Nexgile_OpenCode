@@ -1,20 +1,75 @@
-import { partOf, type AreaTx } from './internal.ts'
+import { all, type AreaTx, partOf, sqlOf } from './internal.ts'
+import type { StarterKind } from './runs.ts'
 
 /**
  * For a query that begins with `with recursive`: `family` has the ids of the runs that belong together with this one, and its own. A run belongs
- * together with those that it has started and with the one that has started it, and a turn of a conversation with all the others of it: what one
- * has read or changed counts for the next one.
+ * together with those that it has started and with the one that has started it, with the one that it repeats, and a turn of a conversation with all
+ * the others of it: what one has read or changed counts for the next one.
  */
 export function runFamily(tx: AreaTx, runId: string) {
   return partOf(tx)`
     up as (
-      select id, parent_run_id, case_id, workflow from runs where area_id = ${tx.area} and id = ${runId}
-      union all select r.id, r.parent_run_id, r.case_id, r.workflow from runs r join up on r.id = up.parent_run_id where r.area_id = ${tx.area}
+      select id, parent_run_id, repeats_run_id, case_id, workflow from runs where area_id = ${tx.area} and id = ${runId}
+      -- a run that a step of a repeat has started belongs to that repeat first, and with it to everything before
+      union all select r.id, r.parent_run_id, r.repeats_run_id, r.case_id, r.workflow from runs r join up on r.id = coalesce(up.parent_run_id, up.repeats_run_id) where r.area_id = ${tx.area}
     ), first as (
-      select id from up where parent_run_id is null
+      select id from up where parent_run_id is null and repeats_run_id is null
       union select r.id from up join runs r on r.area_id = ${tx.area} and r.case_id = up.case_id where up.parent_run_id is null and up.workflow like 'chat:%' and r.parent_run_id is null
     ), family as (
       select id from first
-      union all select r.id from runs r join family f on r.parent_run_id = f.id where r.area_id = ${tx.area}
+      union all select r.id from family f cross join lateral (
+        select id from runs where area_id = ${tx.area} and parent_run_id = f.id
+        union all select id from runs where area_id = ${tx.area} and repeats_run_id = f.id and parent_run_id is null) r
     )`
+}
+
+/**
+ * The runs that do the same work, because one repeats the other (FLW-10): this one, the one that it repeats, the one which that one has repeated and
+ * so on, and then those that somebody has begun from one of them beside it, the newest first. Only this one, when nobody has repeated it.
+ */
+export async function listSameWork(tx: AreaTx, runId: string): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`
+    with recursive back as (
+      select id, repeats_run_id, case_id, coalesce(origin_run_id, id) as origin, 1 as level from runs where area_id = ${tx.area} and id = ${runId}
+      union all select r.id, r.repeats_run_id, b.case_id, b.origin, b.level + 1 from runs r join back b on r.id = b.repeats_run_id where r.area_id = ${tx.area}
+    ), beside as (
+      select r.id, r.created_at from back b join runs r on r.area_id = ${tx.area} and r.case_id = b.case_id and (r.id = b.origin or r.origin_run_id = b.origin) where b.level = 1 and r.id not in (select id from back)
+    ) select id from (select id, level, null::timestamptz as at from back union all select id, null, created_at from beside) every order by level nulls last, at desc, id desc`
+  return all(rows).map(({ id }) => id)
+}
+
+/** Who started this run, those above it, and those that they repeat: the nearest first. */
+export async function listStarters(tx: AreaTx, runId: string): Promise<Array<{ runId: string; kind: StarterKind; id: string }>> {
+  return all(await sqlOf(tx)<{ runId: string; kind: StarterKind; id: string }>`
+    with recursive up as (
+      select id, parent_run_id, repeats_run_id, started_by_kind, started_by, 1 as level from runs where area_id = ${tx.area} and id = ${runId}
+      union all select r.id, r.parent_run_id, r.repeats_run_id, r.started_by_kind, r.started_by, up.level + 1 from runs r join up on r.id = coalesce(up.parent_run_id, up.repeats_run_id) where r.area_id = ${tx.area}
+    ) select id as "runId", started_by_kind as kind, started_by as id from up order by level`)
+}
+
+/** These runs, the runs that their steps have started, and all that they repeat: whatever was done for these pieces of work. */
+export async function listBelow(tx: AreaTx, runIds: readonly string[]): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`
+    with recursive below as (
+      select id, repeats_run_id from runs where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))
+      union select r.id, r.repeats_run_id from below b cross join lateral (
+        select id, repeats_run_id from runs where area_id = ${tx.area} and parent_run_id = b.id
+        union all select id, repeats_run_id from runs where area_id = ${tx.area} and id = b.repeats_run_id) r
+    ) select id from below`
+  return all(rows).map(({ id }) => id)
+}
+
+/** The runs that repeat this one, the newest first. Not those that repeat one of them. */
+export async function listRepeatsOf(tx: AreaTx, runId: string): Promise<string[]> {
+  return all(await sqlOf(tx)<{ id: string }>`select id from runs where area_id = ${tx.area} and repeats_run_id = ${runId} order by created_at desc, id desc limit 100`).map(({ id }) => id)
+}
+
+/** Which of these runs somebody has repeated, or a run above them, and with which run last. */
+export async function repeatsOfRuns(tx: AreaTx, runIds: readonly string[]): Promise<Map<string, string>> {
+  const rows = await sqlOf(tx)<{ of: string; id: string }>`
+    with recursive up as (
+      select id as of, id, parent_run_id from runs where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))
+      union all select up.of, r.id, r.parent_run_id from runs r join up on r.id = up.parent_run_id where r.area_id = ${tx.area}
+    ) select distinct on (up.of) up.of, r.id from up join runs r on r.area_id = ${tx.area} and r.repeats_run_id = up.id order by up.of, r.created_at desc, r.id desc`
+  return new Map(all(rows).map(({ of, id }) => [of, id]))
 }

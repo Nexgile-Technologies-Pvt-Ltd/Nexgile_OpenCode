@@ -56,6 +56,11 @@ describe('a step', () => {
     expect(run.standing(stepOf('book'), chosen({ lines: 2 })).times.map(({ key }) => key)).toEqual(['book/1/2', 'book/2/2'])
     expect(run.standing(stepOf('book'), chosen({ orders: 3 })).state).toBe('not_reached')
   })
+  test('in a loop that was taken over from another run was taken over with it, and what is done when the loop fails was not', () => {
+    const repeat = new RunOnPicture(picture, [time('look', 'taken', 0, null), time('orders', 'taken', 0, null)], null)
+    expect(Object.fromEntries(picture.steps.map((step) => [step.id, repeat.standing(step).state]))).toEqual({ look: 'taken', orders: 'taken', open: 'taken', fit: 'taken', lines: 'taken', book: 'taken', tell: 'not_reached', after: 'not_reached' })
+    expect(repeat.standing(stepOf('book'))).toMatchObject({ times: [], tookMs: null })
+  })
   test('that the picture does not have is told apart', () => {
     expect(run.elsewhere.map(({ key }) => key)).toEqual(['gone'])
   })

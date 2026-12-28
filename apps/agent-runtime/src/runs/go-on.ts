@@ -1,6 +1,6 @@
 /** From where a run that failed can go on, when an operator lets its step run again (`runs.retry_step`), what has to be done before that, and the doing. */
 import { innerRunId } from '@nexgile/agent-runtime/runs'
-import { type AreaTx, getRun, isRunDeleted, type RunRow, stepsThatFailed } from '@nexgile/agent-runtime/store'
+import { type AreaTx, getRun, isRunDeleted, repeatsOfRuns, type RunRow, stepsThatFailed } from '@nexgile/agent-runtime/store'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
 
@@ -26,7 +26,7 @@ export async function runInside({ store }: Pick<Runtime, 'store'>, area: string,
 const notDone = (inside: GoesOnFrom['after']): GoesOnFrom['after'] => (inside === null || inside.state === 'done' ? null : { id: inside.id, workflow: inside.workflow, state: inside.state })
 
 export interface GoingOn {
-  /** Null: the run did not fail, it did not fail at a step, its time is over, its data was deleted, or the engine has forgotten it. */
+  /** Null: the run did not fail, it did not fail at a step, its time is over, its data was deleted, somebody has repeated it, or the engine has forgotten it. */
   goesOnFrom: GoesOnFrom | null
   /** False for a moment after a run has failed, and after somebody has let its step run again: the run and the engine do not say the same yet. */
   isSettled: boolean
@@ -39,7 +39,7 @@ export async function goingOn({ store, engine, clock, log }: Pick<Runtime, 'stor
     const status = await engine.status(run.id)
     if (status === 'running' || status === 'waiting') return { goesOnFrom: null, isSettled: false }
     const ended = status === 'failed' ? await engine.result(run.id) : null
-    if (ended?.status !== 'failed' || ended.step === null || isOverdue(run, clock.now()) || (await store.inArea(area, (tx) => isRunDeleted(tx, run.id), 'runs.deleted'))) return cannot
+    if (ended?.status !== 'failed' || ended.step === null || isOverdue(run, clock.now()) || (await store.inArea(area, async (tx) => (await isRunDeleted(tx, run.id)) || (await repeatsOfRuns(tx, [run.id])).size > 0, 'runs.deleted'))) return cannot
     const step = stepOf(ended.step)
     return { goesOnFrom: { step, after: await runInside({ store }, area, run.id, step) }, isSettled: true }
   } catch (err) {
@@ -77,6 +77,8 @@ export type Going =
   /** `not_failed`: it is open again, over, or it failed at another step. `one_by_one`, `result_unknown`: only when it goes together with others (`FailedAt`). */
   | { kind: 'no_such_run' | 'not_failed' | 'data_deleted' | 'overdue' | 'one_by_one' | 'result_unknown' }
   | { kind: 'run_inside'; inside: NonNullable<GoesOnFrom['after']> }
+  /** Somebody has repeated it, or a run above it: this run does its work now. Two of them would count what they keep twice. */
+  | { kind: 'repeated'; as: string }
 
 /** Lets a run that failed go on. `step`: only when it failed there. Without it, it goes on together with others, and not when it is held back. */
 export async function letGoOn(runtime: Runtime, area: string, { runId, step, by, reason }: { runId: string; step?: string; by: string; reason: string }): Promise<Going> {
@@ -87,6 +89,8 @@ export async function letGoOn(runtime: Runtime, area: string, { runId, step, by,
   const ended = await engine.result(runId)
   if (ended?.status !== 'failed' || ended.step === null || (step !== undefined && ![ended.step, stepOf(ended.step)].includes(step))) return { kind: 'not_failed' }
   if (await store.inArea(area, (tx) => isRunDeleted(tx, runId), 'runs.deleted')) return { kind: 'data_deleted' }
+  const repeat = (await store.inArea(area, (tx) => repeatsOfRuns(tx, [runId]), 'runs.repeated')).get(runId)
+  if (repeat !== undefined) return { kind: 'repeated', as: repeat }
   if (isOverdue(run, clock.now())) return { kind: 'overdue' }
   if (step === undefined) {
     const failed = { id: runId, engineStep: ended.step, code: run.error?.code ?? '' }

@@ -48,7 +48,7 @@ A run has no such name, and is called as its case, when the key says nothing of 
 3. A step that stopped the list inside of `parallel`, `each`, `repeat` or `choose` fails that step too, and its `on_failure` is asked next. So a failure goes outwards until somebody handles it.
 4. When nobody does, the steps in `on_failure` of the workflow run, and the run ends as `failed`. When these steps fail too, the first failure is the one that is shown.
 
-A person with the role operator can let the failed step of a run go again ([engine.md](engine.md#for-the-operator)). The run goes on from there, what was done stays done, and a question, a refused approval or an event is asked and waited for anew.
+A person with the role operator can let the failed step of a run go again ([engine.md](engine.md#for-the-operator)). The run goes on from there, what was done stays done, and a question, a refused approval or an event is asked and waited for anew. They can also [repeat the run](repeat.md) from any step, as a new run.
 
 ## How much a run may hold
 

@@ -10,7 +10,7 @@ import type { Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { ROUTE_FIXTURES } from './route-fixtures.ts'
-import { createInstallation, type TestInstallation } from './test-program.ts'
+import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 
 setDefaultTimeout(60_000)
 
@@ -27,7 +27,8 @@ let t: TestInstallation
 let program: Program
 let people: Record<'nobody' | 'a session that is over' | 'without a role' | 'builder' | 'approver' | 'key that never was' | 'worker', TestCaller>
 beforeAll(async () => {
-  t = await createInstallation()
+  // what the requests of these routes need before they can be asked
+  t = await createInstallation(withFeatures('memory', 'flows'))
   program = await t.start({ connectionsIn: 'database' })
   people = {
     nobody: NOBODY,

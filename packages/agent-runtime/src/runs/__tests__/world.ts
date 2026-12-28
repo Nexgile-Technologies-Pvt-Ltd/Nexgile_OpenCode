@@ -18,7 +18,7 @@ import { type PackageSource, StoredFacts, StoredRulesInUse } from '../../gateway
 import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles, tellsOfHarm } from '../../people/index.ts'
 import { recordRetry, type RuntimeKeys, StoredRunRecord } from '../../record/index.ts'
 import { StopKeeper, StopSwitches, StoredStops } from '../../stops/index.ts'
-import { addRun, getRun, listSteps, type RunRow, sha256, type StepRow, takeCase } from '../../store/index.ts'
+import { addRun, addStart, getRun, listSteps, putTrigger, type RunRow, sha256, type StepRow, takeCase } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { StoredAgentMemory } from '../../agent-memory/index.ts'
 import { StoredKeptValues } from '../../kept-values/index.ts'
@@ -26,6 +26,7 @@ import { StoredSourceAnswers } from '../../knowledge/index.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { known, MemoryGateway, ScriptedModel } from '../../testing/index.ts'
 import { LiveTalks, type LiveTalksOptions, StoredChatTurns } from '../../conversations/index.ts'
+import { Repeats, StoredRepeatSupport } from '../../repeats/index.ts'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '../index.ts'
 
 export const KEYS: RuntimeKeys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
@@ -85,6 +86,8 @@ export class RunsWorld {
   waits!: StoredEventWaits
   live!: LiveTalks
   inner!: StoredInnerRuns
+  /** Of the runs that began with `isStart`. */
+  repeats!: Repeats
   approvals!: PostgresApprovals
   questions!: PostgresQuestions
   readonly stops: StoredStops
@@ -143,10 +146,15 @@ export class RunsWorld {
       },
     }
     this.inner = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals: this.approvals })
+    const load = this.packageSource.load
+    this.repeats = new Repeats({
+      store, clock, record, content, releases: { load }, isTest: false, onWaits: () => {},
+      onReady: start => void engine.start({ runId: start.scope.runId, program: PROGRAM, input: start as unknown as Json }),
+    })
     const nobody = new MadeUpBoxes(() => ({ kind: 'refused', code: 'too_large', message: 'This test has no boxes.' }))
     this.services = {
       code: new CodeDesk({ store, clock, record, content, stops: this.stops, isHere: () => true, boxes: { state: nobody.state, run: call => (this.outside.boxes ?? nobody).run(call) } }),
-      releases, record, journal, engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, events: this.waits, agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
+      releases, record, journal, repeats: new StoredRepeatSupport({ store, record, releases: { load } }), engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, events: this.waits, agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
       rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
@@ -177,11 +185,11 @@ export class RunsWorld {
     return digest
   }
 
-  /** `isLookedAt`: the content checks go over the input before it is kept, as at a trigger. `program`: another one than new runs get. */
+  /** `isLookedAt`: the content checks go over the input before it is kept, as at a trigger. `isStart`: it stands among the starts, so it can be repeated. `program`: another one than new runs get. */
   async start(
     pkg: AgentPackage,
     input: JsonObject = {},
-    { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7(), isLookedAt = false, isTry = false, program = PROGRAM }: { workflow?: string; startedAt?: Date; runId?: string; isLookedAt?: boolean; isTry?: boolean; program?: string } = {},
+    { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7(), isLookedAt = false, isStart = false, isTry = false, program = PROGRAM }: { workflow?: string; startedAt?: Date; runId?: string; isLookedAt?: boolean; isStart?: boolean; isTry?: boolean; program?: string } = {},
   ): Promise<string> {
     const { store } = this.t
     // two runs may begin with a new package at the same moment
@@ -201,6 +209,9 @@ export class RunsWorld {
         id: runId, caseId, releaseId, package: 'refunds', workflow, state: 'queued', startedBy: { kind: 'person', id: 'mia' }, input: { inline: input }, at: startedAt,
         ...(pkg.workflows[workflow] && { deadlineAt: new Date(startedAt.getTime() + checkedWorkflow(pkg, workflow).deadlineMs) }),
       })
+      const triggerId = `refunds.${workflow}.by-hand`
+      if (isStart) await putTrigger(tx, { id: triggerId, package: 'refunds', workflow, kind: 'manual', settings: {}, nextAt: null, at: startedAt })
+      if (isStart) await addStart(tx, { runId, triggerId, forPerson: null, accessKey: null, content: content as unknown as Json, at: startedAt, waits: false })
     })
     const start: RunStart = {
       scope: { areaId: 'finance', runId, caseId, releaseDigest: digest }, workflow, startedBy: { kind: 'person', id: 'mia' }, forPerson: null, input, content, startedAt: startedAt.toISOString(), level: 1, parentRunId: null,

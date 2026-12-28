@@ -8,7 +8,7 @@
 import { type BudgetStop as BudgetStopOfRun, toldOf as toldOfBudget } from '@nexgile/agent-runtime/budgets'
 import { personIn } from '@nexgile/agent-runtime/people'
 import { exportRecords, type IsLeftOut, verifyRecord } from '@nexgile/agent-runtime/record'
-import { budgetWaitOf, factsOfRuns, findRuns, getArea, getRunFacts, listDoorOfRuns, listRuns, listWaitsFor, namesOfIds, searchRuns, type AreaTx, type KnownOfRun, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
+import { budgetWaitOf, factsOfRuns, findRuns, getArea, getRunFacts, listDoorOfRuns, listRepeatsOf, listRuns, listWaitsFor, namesOfIds, searchRuns, type AreaTx, type KnownOfRun, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
 import { whoAskedWhom } from '@nexgile/agent-runtime/teams'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
@@ -248,6 +248,13 @@ export const runRoutes = [
        * `after`: the run that this step has started and that has to be done before.
        */
       goesOnFrom: z.object({ step: z.string(), after: z.object({ id: Id, workflow: z.string(), state: State }).nullable() }).nullable(),
+      /**
+       * The run that this one repeats, and from which of its steps on: the key of the step in that run, and of those in the runs inside of it. `from` null: from the
+       * beginning. A run that a step of a repeat has started names the one which that step had started before.
+       */
+      repeats: z.object({ run: Id, from: z.array(z.string()).nullable() }).nullable(),
+      /** The runs that repeat this one, the newest first. Such a run does its work now, so `goesOnFrom` is null. */
+      repeatedBy: z.array(z.object({ id: Id, state: State, createdAt: Time, by: z.string().nullable() })),
       /** False for a moment after the run has failed, and after its step was let run again: ask again soon. */
       isSettled: z.boolean(),
       /** How many were written, also when the record is deleted. */
@@ -277,10 +284,11 @@ export const runRoutes = [
         if (!facts) return null
         const known = isFound ? (await factsOfRuns(tx, [run.id])).get(run.id) : undefined
         const waits = runtime.budgets.isOn(area) && run.state === 'queued' ? await budgetWaitOf(tx, run.id) : null
-        return { run, facts, stop: waits?.budget == null ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area)))[0]! }
+        const repeatedBy = await described(tx, await listRuns(tx, { ids: await listRepeatsOf(tx, run.id), limit: 100, ...runsOf(caller, area) }), false)
+        return { run, facts, repeatedBy, stop: waits?.budget == null ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area)))[0]! }
       }, 'runs.get')
       if (!found) throw noSuchRun()
-      const { run, facts, stop } = found
+      const { run, facts, repeatedBy, stop } = found
       const pack = await packageOf(runtime, area, facts.release.digest)
       return {
         ...found.described,
@@ -290,6 +298,8 @@ export const runRoutes = [
         children: facts.children,
         error: run.error && { code: run.error.code, step: run.error.step ?? null },
         ...(await goingOn(runtime, area, run)),
+        repeats: run.repeats && { run: run.repeats.runId, from: run.repeats.from },
+        repeatedBy: repeatedBy.map(({ id, state, createdAt, startedBy }) => ({ id, state, createdAt, by: startedBy.name })),
         events: facts.events,
         lastEventAt: facts.lastEventAt,
         values: facts.valuesDeleted ? ('deleted' as const) : await valuesFor(runtime, area, run.id, caller),

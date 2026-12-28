@@ -110,7 +110,7 @@ function conversationsPart(areas: readonly string[], conversations: Conversation
 }
 
 const WENT: Record<Going['kind'], Awaited<ReturnType<ConversationsOptions['goOn']>>> = {
-  goes_on: 'goes_on', result_unknown: 'result_unknown', not_failed: 'not_failed', no_such_run: 'not_failed', data_deleted: 'not_failed', overdue: 'not_failed', one_by_one: 'not_failed', run_inside: 'not_failed',
+  goes_on: 'goes_on', result_unknown: 'result_unknown', not_failed: 'not_failed', no_such_run: 'not_failed', data_deleted: 'not_failed', overdue: 'not_failed', repeated: 'not_failed', one_by_one: 'not_failed', run_inside: 'not_failed',
 }
 
 /** The same conversations for the chat programs of people. Where an area has none, nobody finds an agent there. */

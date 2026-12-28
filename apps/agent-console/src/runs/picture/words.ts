@@ -32,7 +32,9 @@ export function lineOf(words: Words, on: RunOnPicture<RunTime>, step: PictureSte
   const { state, times, counts } = standing
   if (state === 'not_reached') return stateWord(t, state)
   if (times.length > 1) return countWords(t, 'picture.count.times', times.length, counts.failed)
-  const one = times[0]!
+  const one = times[0]
+  // it stands in a loop that this run has taken over as a whole
+  if (!one) return stateWord(t, state)
   if (one.hasGap) return t('picture.gap.short')
   const tries = triesOf(one)
   if (state === 'failed') {
@@ -41,7 +43,7 @@ export function lineOf(words: Words, on: RunOnPicture<RunTime>, step: PictureSte
   }
   if (state === 'waiting') return one.waitsFor === null ? stateWord(t, state) : t('picture.waits.for', { who: words.role(one.waitsFor) })
   if (tries > 1) return t('picture.tries', { count: tries })
-  if (state !== 'done') return stateWord(t, state)
+  if (state !== 'done' && !(state === 'taken' && step.known === 'choose')) return stateWord(t, state)
   if (isLoop(step)) return roundWords(words, on, step, new Map(on.loopsOf(step).map(({ key }, depth) => [key, one.rounds[depth]!])))
   const taken = step.known === 'choose' ? step.lanes.find((lane) => lane.steps.some((inside) => on.standing(inside).times.some(({ rounds }) => rounds.join('/') === one.rounds.join('/')))) : undefined
   if (taken) return laneWords(t, taken, false).title

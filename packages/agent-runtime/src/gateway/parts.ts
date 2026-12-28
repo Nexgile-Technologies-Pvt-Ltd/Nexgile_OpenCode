@@ -14,6 +14,8 @@ import type { ActivePackages } from './later-days.ts'
 export interface RunFacts {
   workflowId: string
   startedAt: Time
+  /** Of a run that repeats another one: the first of them all. An action whose key names the run, or its time, is the same work as there. */
+  origin?: { runId: string; startedAt: Time }
   /** Of the area. */
   timeZone: string
   /** The people who started it, through every run above it. They cannot approve what it does. */

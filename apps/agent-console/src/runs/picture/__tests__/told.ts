@@ -49,15 +49,19 @@ function eventsOf({ key, kind, ms = 10, output = null, result = 'done', problem,
 
 export interface ToldRun {
   input?: Json
+  /** It repeats another run, and has the results of these steps from it: their keys and kinds. */
+  taken?: Array<{ key: string; kind: string; result?: 'done' | 'failed' | 'skipped' }>
   steps: Told[]
   /** Null: it goes on. */
   end?: 'done' | 'failed' | null
   values?: RunEventView['values']
 }
 
-export function record({ input = {}, steps, end = 'done', values = 'shown' }: ToldRun): RunEventView[] {
+export function record({ input = {}, taken, steps, end = 'done', values = 'shown' }: ToldRun): RunEventView[] {
   const all: Array<[number, RunEvent]> = [
+    ...(taken ? [[0, { type: 'run.repeated', v: 1, run: 'run-1', as: 'run-2', from: [steps[0]?.key ?? 'read'], person: 'person-1', reason: 'The ledger answers again', changed: [], input: null }] as [number, RunEvent]] : []),
     [0, { type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'event', id: 'mailbox' }, input } as RunEvent],
+    ...(taken ? [[0, { type: 'steps.taken', v: 1, run: 'run-1', steps: taken.map(({ key, kind, result = 'done' }) => ({ step: key, kind, result, observationIds: [] })) }] as [number, RunEvent]] : []),
     ...steps.flatMap(eventsOf),
     ...(end ? [[0, { type: 'run.finished', v: 1, result: end, output: null, problem: null, costUsd: '0.003' }] as [number, RunEvent]] : []),
   ]

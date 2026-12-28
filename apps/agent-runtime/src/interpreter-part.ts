@@ -16,6 +16,7 @@ import { cancelRun, registerInterpreter, type CancelRequest, type Functions, typ
 import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
 import { type CasePicturesOptions, type PicturesOfCases, StoredCaseFiles, StoredCasePictures } from '@nexgile/agent-runtime/people'
 import type { RuntimeKeys, StoredRunRecord } from '@nexgile/agent-runtime/record'
+import { StoredRepeatSupport, type RepeatSupportOptions } from '@nexgile/agent-runtime/repeats'
 import { StoredSourceAnswers } from '@nexgile/agent-runtime/knowledge'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '@nexgile/agent-runtime/runs'
 import type { Store } from '@nexgile/agent-runtime/store'
@@ -36,7 +37,7 @@ export interface InterpreterBase {
   harm: HarmDesk
   models: ModelClient
   stops: Stops
-  releases: Releases & RulesInUseParts['releases']
+  releases: Releases & RulesInUseParts['releases'] & RepeatSupportOptions['releases']
   /** For the functions of the customer, and for the rules that decide. */
   facts: WorkerFunctionsDeps['facts'] & RulesInUseParts['facts']
   workers: WorkerFunctionsDeps['exchange']
@@ -86,6 +87,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, cancel }),
     journal, events, runs: base.around?.runs?.(runs) ?? runs,
     tries: new StoredTrySupport({ store, clock, releases, content: base.content }),
+    repeats: new StoredRepeatSupport({ store, record, releases }),
     onProblem: (what, error) => base.log.warn(what, errorWords(error)),
   }
   registerInterpreter(engine, services)

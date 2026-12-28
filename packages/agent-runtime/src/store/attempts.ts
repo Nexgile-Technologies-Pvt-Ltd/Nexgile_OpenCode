@@ -376,17 +376,23 @@ export async function noteAttempt(tx: AreaTx, id: string, by: string, at: Date):
   )
 }
 
-/** `run`: all of one run, however they ended. `open`: not over. `due`: a look is due at `at`. `never_sent`: claimed before `at`. `loud`: nobody took note of it. The oldest first. */
-export type AttemptList = { list: 'run'; runId: string } | { list: 'open' } | { list: 'unknown' } | { list: 'loud' } | { list: 'due'; at: Date } | { list: 'never_sent'; at: Date }
+/** `run`: all of one run, however they ended. `runs`: the same of several. `open`: not over. `due`: a look is due at `at`. `never_sent`: claimed before `at`. `loud`: nobody took note of it. The oldest first. */
+export type AttemptList = { list: 'run'; runId: string } | { list: 'runs'; runIds: readonly string[] } | { list: 'open' } | { list: 'unknown' } | { list: 'loud' } | { list: 'due'; at: Date } | { list: 'never_sent'; at: Date }
 
 export async function listAttempts(tx: AreaTx, which: AttemptList, limit?: number): Promise<AttemptRow[]> {
   const sql = sqlOf(tx)
-  const most = limit === undefined && (which.list === 'open' || which.list === 'run') ? null : pageSize(limit, 1000, 100)
+  const most = limit === undefined && (which.list === 'open' || which.list === 'run' || which.list === 'runs') ? null : pageSize(limit, 1000, 100)
   if (which.list === 'run') {
     const ofRun = await sql<Raw>`
       select ${columns(tx)}
       from action_attempts where area_id = ${tx.area} and run_id = ${which.runId} order by claimed_at, id limit ${most}`
     return ofRun.map(toAttempt)
+  }
+  if (which.list === 'runs') {
+    const ofRuns = await sql<Raw>`
+      select ${columns(tx)}
+      from action_attempts where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(which.runIds)}::text::jsonb))) order by claimed_at, id limit ${most}`
+    return ofRuns.map(toAttempt)
   }
   const rows =
     which.list === 'open'

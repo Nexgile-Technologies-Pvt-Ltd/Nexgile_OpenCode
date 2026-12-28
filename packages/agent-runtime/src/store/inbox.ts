@@ -211,6 +211,12 @@ export async function listApprovalsAlike(tx: AreaTx, approvalId: string, limit =
   return (await listApprovalsById(tx, [...place.keys()])).sort((a, b) => place.get(a.id)! - place.get(b.id)!)
 }
 
+/** The requests of these runs about which people were asked, however it ended. */
+export async function listAskedRequests(tx: AreaTx, runIds: readonly string[]): Promise<Array<{ runId: string; requestKey: string }>> {
+  return all(await sqlOf(tx)<{ runId: string; requestKey: string }>`
+    select distinct run_id as "runId", request_key as "requestKey" from approvals where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`)
+}
+
 /** `hold`: `no` only reads; `wait` holds the row until the transaction ends; `skip` gives null when somebody else holds it. */
 export async function getApproval(tx: AreaTx, id: string, hold: 'no' | 'wait' | 'skip' = 'no'): Promise<ApprovalRow | null> {
   const sql = sqlOf(tx)

@@ -3587,13 +3587,132 @@ export interface ApiRoutes {
     answer: {
       results: Array<{
         id: string
-        outcome: "goes_on" | "not_failed" | "run_inside" | "overdue" | "data_deleted" | "one_by_one" | "result_unknown" | "no_such_run" | "not_tried"
+        outcome: "goes_on" | "not_failed" | "run_inside" | "overdue" | "data_deleted" | "one_by_one" | "result_unknown" | "no_such_run" | "repeated" | "not_tried"
         after: {
           id: string
           workflow: string
           state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
         } | null
       }>
+    }
+  }
+  /** What would happen when this run is repeated from one of its steps: which results the new run takes over, what it does again one by one with what the run before has done there, and with which release. Nothing is changed. */
+  'runs.repeat_look': {
+    params: {
+      area: string
+      run: string
+    }
+    query: {
+      step: string
+    }
+    body: undefined
+    answer: {
+      run: {
+        id: string
+        caseKey: string
+        subject: string | null
+        package: string
+        workflow: string
+      }
+      from: Array<string>
+      begins: {
+        step: string
+        title: string
+        kind: string
+      }
+      isEarlier: boolean
+      whyNot: {
+        reason: "run_open" | "repeat_open" | "not_repeatable" | "done_anew" | "begins_unknown" | "data_deleted" | "release_retired" | "release_revoked" | "release_unusable" | "steps_differ" | "input_differs" | "in_their_name" | "release_changed" | "no_values" | "input_wrong" | "content_refused" | "other_input" | "budget_over" | "no_such_run" | "no_such_step"
+        message: string
+        runId?: string
+        step?: string
+      } | null
+      releases: Array<{
+        digest: string
+        version: string
+        isSame: boolean
+        whyNot: {
+          reason: "run_open" | "repeat_open" | "not_repeatable" | "done_anew" | "begins_unknown" | "data_deleted" | "release_retired" | "release_revoked" | "release_unusable" | "steps_differ" | "input_differs" | "in_their_name" | "release_changed" | "no_values" | "input_wrong" | "content_refused" | "other_input" | "budget_over" | "no_such_run" | "no_such_step"
+          message: string
+          runId?: string
+          step?: string
+        } | null
+      }>
+      taken: Array<{
+        inside: Array<string>
+        step: string
+        title: string
+        kind: string
+        key: string
+        result: "done" | "failed" | "skipped"
+      }>
+      takenCount: number
+      again: Array<{
+        inside: Array<string>
+        step: string
+        title: string
+        kind: string
+        before: "waiting" | "running" | "done" | "failed" | "skipped" | "canceled" | null
+        places: number
+        asks: boolean
+        actions: Array<{
+          id: string
+          action: string
+          title: string
+          state: "claimed" | "sent" | "done" | "failed" | "unknown" | "taken_back"
+          at: string
+          canLook: boolean
+        }>
+        hasMore: boolean
+      }>
+      values: {
+        form: Record<string, unknown> | null
+        input: Record<string, unknown> | null
+        whyNot: "in_their_name" | "no_values" | null
+      }
+    }
+  }
+  /** Repeats a run from one of its steps, as a new run in the same case. It takes over the results of the steps before. An action whose key was used is not done a second time, and people are asked again. The name, the reason and changed values stand in the record of both runs. With the header Idempotency-Key, the same request can be sent again. */
+  'runs.repeat': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: {
+      step: string
+      release?: string
+      reason: string
+      input?: Record<string, unknown>
+    }
+    answer: {
+      runId: string
+      isNew: boolean
+      waitsFor?: {
+        for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        package?: string
+        agent?: string
+        unit?: string | null
+        per: "day" | "week" | "month"
+        until: string
+        isHeld: boolean
+        message: string
+      }
+    }
+  }
+  /** Asks the business system how it stands with an action now: whether it shows there. What the look finds goes into the ledger, as after the looks that the Runtime does by itself. */
+  'actions.look': {
+    params: {
+      area: string
+      action: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      saw: "happened" | "not_happened" | "unclear"
+      times: number | null
+      system: string
+      at: string
     }
   }
   /** What somebody has to repair in this area beside its runs, the newest first, 100 at most. */
@@ -8439,6 +8558,16 @@ export interface ApiRoutes {
           state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
         } | null
       } | null
+      repeats: {
+        run: string
+        from: Array<string> | null
+      } | null
+      repeatedBy: Array<{
+        id: string
+        state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+        createdAt: string
+        by: string | null
+      }>
       isSettled: boolean
       events: number
       lastEventAt: string | null
@@ -8857,7 +8986,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** What a step of a run was given, the last time that it began. `step` is its key in the run, such as `book/2` for the second item. */
+  /** What a step of a run was given, the last time that it began. `step` is its key in the run, such as `book/2` for the second item. Of a step that a repeat has taken over: what the run before gave it, and what came out. */
   'runs.step_input': {
     params: {
       area: string
@@ -8870,6 +8999,10 @@ export interface ApiRoutes {
     answer: {
       input: unknown
       values: "shown" | "hidden" | "other_person" | "conversation" | "deleted"
+      taken: {
+        run: string
+        output: unknown
+      } | null
     }
   }
   /** One action by its receipt: what was sent and answered, whether it can be taken back and with which values, and who has done so already. */
@@ -11656,6 +11789,9 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'runs.retry_step': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/retry-step', roles: ['operator'] },
   'runs.failed': { method: 'GET', path: '/api/v1/areas/{area}/runs/failed', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'runs.retry_steps': { method: 'POST', path: '/api/v1/areas/{area}/runs/retry-steps', roles: ['operator'] },
+  'runs.repeat_look': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/repeat', roles: ['operator'] },
+  'runs.repeat': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/repeat', roles: ['operator'] },
+  'actions.look': { method: 'POST', path: '/api/v1/areas/{area}/actions/{action}/look', roles: ['operator'] },
   'troubles.list': { method: 'GET', path: '/api/v1/areas/{area}/troubles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'troubles.note': { method: 'POST', path: '/api/v1/areas/{area}/troubles/{trouble}/note', roles: ['operator'] },
   'stops.list': { method: 'GET', path: '/api/v1/areas/{area}/stops', roles: ['*'] },

@@ -86,6 +86,14 @@ const lookAt = (a: LedgerAttempt, tools: AttemptTools, signal: AbortSignal): Pro
     return unclear(err)
   })
 
+/** Somebody wants to know now how it stands in the business system. What the look shows goes into the ledger, as after the looks that the Runtime does by itself. */
+export async function lookForPerson(ledger: PostgresLedger, attempt: LedgerAttempt, tools: AttemptTools, signal: AbortSignal): Promise<Evidence> {
+  const seen = await lookAt(attempt, tools, signal)
+  // a look that was cut short has asked nothing
+  if (!(seen.saw === 'unclear' && signal.aborted)) await ledger.saw(attempt.scope.areaId, attempt.attemptId, seen, 'check', attempt.scope.runId)
+  return seen
+}
+
 export const openAttemptOf = (a: LedgerAttempt): OpenAttempt => ({
   keyIsSent: a.keyIsSent,
   sentAt: a.sentAt!.getTime(),

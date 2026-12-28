@@ -2,6 +2,7 @@
 import { isLoop } from '@nexgile/agent-picture'
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { type ReactNode, useId } from 'react'
+import type { Answer } from '../../api/client.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { sizeOf } from '../../ui/FormField.tsx'
@@ -39,8 +40,9 @@ export function BothSides({ area, sides, compared, step, rounds, onStep }: Omit<
   const holdsOthers = known.lanes.length > 0
   const either = <T,>(read: (time: RunTime) => T | null): Pair<T | null> => [times[0] && read(times[0]), times[1] && read(times[1])]
   const line = (name: string, values: Pair<string | null>, look = '') => <Line key={name} name={name} values={values} look={look} />
-  const tries = either((time) => triesOf(time))
+  const tries = either((time) => (time.isTaken ? null : triesOf(time)))
   const tokens = either(({ calls, tokens: { input, output } }) => (calls === 0 ? null : new Intl.NumberFormat(language === 'en' ? 'en-GB' : 'de-DE').format(input + output)))
+  const hasTaken = times.some((time) => time?.isTaken)
   return (
     <section aria-labelledby={heading} className="min-w-0 rounded-lg border bg-paper p-4" data-both-sides={step.id}>
       <h2 id={heading} className="text-lg font-semibold break-words">
@@ -75,7 +77,7 @@ export function BothSides({ area, sides, compared, step, rounds, onStep }: Omit<
         </tbody>
         {!holdsOthers && times.some((time) => time !== null && time.state !== 'skipped') && (
           <>
-            <Fields title={t('picture.out')} words={compared.words} values={either(({ output }) => output)} states={either(({ outputValues }) => outputValues)} bytes={Math.max(...either(({ outputBytes }) => outputBytes).map(Number))} />
+            {!hasTaken && <CameOut words={compared.words} times={times} />}
             <WentIn area={area} sides={sides} times={times} words={compared.words} />
           </>
         )}
@@ -132,12 +134,32 @@ function Fields({ title, words, values, states, bytes = 0 }: { title: string; wo
   )
 }
 
+/** `taken`: what came out of a step that a run has only from another one. No event of that run has it. */
+function CameOut({ words, times, taken = [null, null] }: { words: BothProps['compared']['words']; times: Pair<RunTime | null>; taken?: Pair<{ output: unknown; values: ValueState } | null> }) {
+  const { t } = useTexts()
+  const either = <T,>(read: (time: RunTime, side: 0 | 1) => T | null): Pair<T | null> => [times[0] && read(times[0], 0), times[1] && read(times[1], 1)]
+  return (
+    <Fields
+      title={t('picture.out')} words={words} values={either(({ output, isTaken }, side) => (isTaken ? ((taken[side]?.output ?? null) as Json) : output))}
+      states={either(({ outputValues, isTaken }, side) => (isTaken ? (taken[side]?.values ?? null) : outputValues))} bytes={Math.max(...either(({ outputBytes }) => outputBytes).map(Number))}
+    />
+  )
+}
+
 function WentIn({ area, sides, times, words }: { area: string; sides: BothProps['sides']; times: Pair<RunTime | null>; words: BothProps['compared']['words'] }) {
   const { t } = useTexts()
   // a step that a run did not come to was given nothing, and the Runtime says so
   const ask = (side: 0 | 1) => ({ params: { area, run: sides[side].run.id }, query: { step: times[side]?.key ?? times[side === 0 ? 1 : 0]!.key } })
   const [one, other] = [useAnswer('runs.step_input', ask(0), { every: 60_000 }), useAnswer('runs.step_input', ask(1), { every: 60_000 })]
-  if (one.data && other.data) return <Fields title={t('picture.in')} words={words} values={[one.data.input as Json, other.data.input as Json]} states={[one.data.values, other.data.values]} />
+  if (one.data && other.data) {
+    const outOf = ({ taken, values }: Answer<'runs.step_input'>) => ({ output: taken?.output ?? null, values })
+    return (
+      <>
+        {times.some((time) => time?.isTaken) && <CameOut words={words} times={times} taken={[outOf(one.data), outOf(other.data)]} />}
+        <Fields title={t('picture.in')} words={words} values={[one.data.input as Json, other.data.input as Json]} states={[one.data.values, other.data.values]} />
+      </>
+    )
+  }
   const known = firstOfBoth(one, other)
   return (
     <tbody>
