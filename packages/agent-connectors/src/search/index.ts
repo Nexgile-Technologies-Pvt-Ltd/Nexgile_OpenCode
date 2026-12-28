@@ -59,6 +59,10 @@ interface Entry extends Omit<Found, 'score'> {
   lines: Line[]
 }
 
+const NONE: ReadonlySet<string> = new Set()
+/** Less than the name of a system in the text is worth. */
+const OF_THE_COMPANY = 0.3
+
 export class CatalogueSearch {
   private readonly entries: Entry[]
   /** In how many entries a word stands: "task" says little when every action has it. */
@@ -84,8 +88,11 @@ export class CatalogueSearch {
     for (const { lines } of this.entries) for (const word of new Set(lines.flatMap(({ words }) => words))) this.common.set(word, (this.common.get(word) ?? 0) + 1)
   }
 
-  /** The best ones first. Without a text, nothing: the page shows its groups then. */
-  find(text: string, { kinds, group, most = 20 }: { kinds?: readonly Found['kind'][]; group?: Group; most?: number; language?: Language } = {}): Found[] {
+  /**
+   * The best ones first. Without a text, nothing: the page shows its groups then. `connected`: the systems that are there already. Many systems have
+   * tickets and customers, and then those of the company come first, unless the text names another one.
+   */
+  find(text: string, { kinds, group, most = 20, connected = NONE }: { kinds?: readonly Found['kind'][]; group?: Group; most?: number; language?: Language; connected?: Pick<ReadonlySet<string>, 'has'> } = {}): Found[] {
     const asked = [...new Set(wordsIn(text))]
     if (asked.length === 0) return []
     // most words stand in many entries, so each is compared once
@@ -105,6 +112,7 @@ export class CatalogueSearch {
         return { app, id, kind, score: score / whole + 0.35 * said + (isNamed ? 0.5 : 0) }
       })
       .filter(({ score }) => score > 0.25)
+      .map((found) => (connected.has(found.app) ? { ...found, score: found.score + OF_THE_COMPANY } : found))
       .sort((a, b) => b.score - a.score || (a.app < b.app ? -1 : a.app > b.app ? 1 : 0) || ((a.id ?? '') < (b.id ?? '') ? -1 : 1))
       .slice(0, most)
   }
