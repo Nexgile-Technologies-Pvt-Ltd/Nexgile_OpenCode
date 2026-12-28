@@ -46,7 +46,7 @@ import { PlaceTip } from '../help/PlaceTip'
 import { usePlaceWord } from '../help/usePlaceWord'
 import type { WordId } from '../help/words'
 import { RequirementsNav } from '../menu/RequirementsNav'
-import { FrameBar } from './FrameBar'
+import { FrameBar, type OwnInBar } from './FrameBar'
 import { useSpecsTitle, wordsOfHeading } from './page-title'
 import { KeyBadge, RoleBadge, ShellLink, SkeletonRows } from './parts'
 import type { PlaceId } from './project-places'
@@ -73,6 +73,10 @@ interface FrameProps {
   whole?: boolean
   /** UIK-1: the page's `PageBar` on the new screens, in the place of the name, the key, the role, the search and the agent's button. */
   bar?: ReactNode
+  /** What `FrameBar` says for a page without a `bar`: its sentence, its main button and its menu. The page begins with its content then. */
+  own?: OwnInBar | undefined
+  /** What stands in the line of the tabs of Requirements on the new screens: the search of a list. */
+  besideTabs?: ReactNode
   /** HLP-3: the word this page is about: the (i) beside its name explains it (new screens). For the page of all of them, not of one. A `whole` page shows `PlaceTip` itself. */
   word?: WordId | undefined
   /** LNK-2: what the page is, as the platform's `of` names it (`document:<id>`, `theme:THM-3`): the new screens have **Connections** then. */
@@ -81,7 +85,7 @@ interface FrameProps {
   agentWaits?: boolean
 }
 
-export function ProjectFrame({ orgSlug, project, current, title, children, band, specDetails = false, loading = false, whole = false, bar, connections = null, word, agentWaits = false }: FrameProps) {
+export function ProjectFrame({ orgSlug, project, current, title, children, band, specDetails = false, loading = false, whole = false, bar, own, besideTabs, connections = null, word, agentWaits = false }: FrameProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const org = useOptionalCurrentOrg()
@@ -141,7 +145,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
       <header className="specs-project-header" data-bar={newScreens ? '' : undefined}>
         {!newScreens && <ProjectTabs orgSlug={orgSlug} project={project} current={current} tabs={tabs} isPlace={title === undefined} />}
         {!loading && bar}
-        {newScreens && org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} isHome={current === 'home'} newChange={current === 'home' && seesNewChange(project)} connections={withConnections ? connections : null} state={current === 'home' && project.kind === 'programme' ? { label: t('specs.programmes.one') } : null} />}
+        {newScreens && org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} isHome={current === 'home'} newChange={current === 'home' && seesNewChange(project)} connections={withConnections ? connections : null} state={current === 'home' && project.kind === 'programme' ? { label: t('specs.programmes.one') } : null} own={loading ? null : (own ?? null)} />}
         {!newScreens && (loading || !bar) && <div className="specs-project-heading">
           <div className="flex min-w-0 flex-col gap-1.5">
             <div className="project-title-row flex min-w-0 flex-wrap items-center gap-2">
@@ -180,7 +184,12 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
         </div>}
         {newScreens && !loading && project.areas && <PartNote areas={project.areas} />}
         {newScreens && !loading && project.guest && org && <GuestNote orgId={org.orgId} projectId={project.id} />}
-        {newScreens && <RequirementsNav orgSlug={orgSlug} project={project} places={places} current={current} />}
+        {newScreens && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
+            <RequirementsNav orgSlug={orgSlug} project={project} places={places} current={current} />
+            {!loading && besideTabs}
+          </div>
+        )}
         {!loading && band}
       </header>
       {/* RPL-9: the project of a system that was switched off can only be read */}

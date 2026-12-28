@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, Layers3, Plus, SlidersHorizontal } from 'lucide-react'
+import { ChevronDown, Layers3, Plus, Scale, SlidersHorizontal } from 'lucide-react'
 import {
   checkThemeFields,
   createIdempotencyKey,
@@ -36,7 +36,10 @@ import { useAppliedFeedback } from '../agent/chat/applied'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { PRIORITY_KEYS } from '../items/model'
+import { FilterFold } from '../components/FilterFold'
+import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { compareCasesPath, themePath } from '../paths'
@@ -56,7 +59,7 @@ import {
   type FeedbackProblem,
   type ThemeFilters,
 } from './model'
-import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, TEXTAREA, ThemeStatusBadge } from './parts'
+import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, TEXTAREA, ThemeStatusBadge } from './parts'
 import { CaseStateBadge } from './theme-case'
 import { featureOptionLabel, ThemeFieldsLine, useThemeChoices, type ThemeChoices } from './theme-fields'
 
@@ -95,6 +98,7 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
   const { t } = useTranslation()
   const id = useId()
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const newScreens = useNewScreens()
   const f: ThemeFilters = { ...(filters ?? NO_THEME_FILTERS), status, sort }
   const set = (patch: Partial<ThemeFilters>) => onFilters?.({ ...f, ...patch })
   const filtered = hasThemeFilters(f)
@@ -103,9 +107,47 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
   const featureKnown = !f.feature || f.feature === 'none' || (choices?.features ?? []).some((x) => x.id === f.feature)
   const assigneeKnown = !f.assignee || f.assignee === 'none' || f.assignee === 'me' || (choices?.people ?? []).some((x) => x.userId === f.assignee)
   const labelKnown = !f.label || labels.some((l) => l.name.toLowerCase() === f.label?.toLowerCase())
+  const statusField = (
+    <LabelledSelect id={`${id}-status`} label={t('specs.feedback.field.status')} value={status ?? ''} onChange={(event) => onStatus((event.target.value || null) as ThemeStatus | null)} data-filter="theme-status">
+      <option value="">{t('specs.feedback.filters.any')}</option>
+      {THEME_STATUSES.map((s) => <option key={s} value={s}>{t(THEME_STATUS_KEYS[s])}</option>)}
+    </LabelledSelect>
+  )
+  const extra = (
+    <>
+      <LabelledSelect id={`${id}-type`} label={t('specs.feedback.themes.field.type')} value={f.type ?? ''} onChange={(event) => set({ type: (event.target.value || null) as ThemeFilters['type'] })} data-filter="theme-type">
+        <option value="">{t('specs.feedback.filters.any')}</option>
+        {THEME_TYPES.map((v) => <option key={v} value={v}>{t(THEME_TYPE_KEYS[v])}</option>)}
+        <option value="none">{t('specs.feedback.themes.field.notSet')}</option>
+      </LabelledSelect>
+      <LabelledSelect id={`${id}-priority`} label={t('specs.feedback.themes.field.priority')} value={f.priority ?? ''} onChange={(event) => set({ priority: (event.target.value || null) as ThemeFilters['priority'] })} data-filter="theme-priority">
+        <option value="">{t('specs.feedback.filters.any')}</option>
+        {WORK_ITEM_PRIORITIES.map((v) => <option key={v} value={v}>{t(PRIORITY_KEYS[v])}</option>)}
+      </LabelledSelect>
+      <LabelledSelect id={`${id}-feature`} label={t('specs.feedback.themes.field.feature')} value={f.feature ?? ''} onChange={(event) => set({ feature: event.target.value || null })} data-filter="theme-feature">
+        <option value="">{t('specs.feedback.filters.any')}</option>
+        {(choices?.features ?? []).map((x) => <option key={x.id} value={x.id}>{featureOptionLabel(x)}</option>)}
+        {!featureKnown && f.feature && <option value={f.feature}>{t('specs.feedback.themes.filter.otherFeature')}</option>}
+        <option value="none">{t('specs.feedback.themes.field.noFeature')}</option>
+      </LabelledSelect>
+      <LabelledSelect id={`${id}-assignee`} label={t('specs.feedback.themes.field.assignee')} value={f.assignee ?? ''} onChange={(event) => set({ assignee: event.target.value || null })} data-filter="theme-assignee">
+        <option value="">{t('specs.feedback.filters.any')}</option>
+        <option value="me">{t('specs.feedback.themes.filter.me')}</option>
+        {(choices?.people ?? []).map((p) => <option key={p.userId} value={p.userId}>{p.displayName || t('specs.feedback.themes.field.unnamedMember')}</option>)}
+        {!assigneeKnown && f.assignee && <option value={f.assignee}>{t('specs.feedback.themes.field.formerMember')}</option>}
+        <option value="none">{t('specs.feedback.themes.field.unassigned')}</option>
+      </LabelledSelect>
+      <LabelledSelect id={`${id}-label`} label={t('specs.feedback.themes.field.label')} value={f.label ?? ''} onChange={(event) => set({ label: event.target.value || null })} data-filter="theme-label">
+        <option value="">{t('specs.feedback.filters.any')}</option>
+        {labels.map((l) => <option key={l.id} value={l.name}>{l.name}</option>)}
+        {!labelKnown && f.label && <option value={f.label}>{f.label}</option>}
+      </LabelledSelect>
+    </>
+  )
+  const sorts = THEME_SORTS.map((s) => <option key={s} value={s}>{t(THEME_SORT_KEYS[s])}</option>)
   return (
-    <div className="spec-list-panel" data-feedback-themes="">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className={newScreens ? 'flex min-w-0 flex-col gap-3.5' : 'spec-list-panel'} data-feedback-themes="">
+      {!newScreens && <div className="flex flex-wrap items-center justify-between gap-2">
         <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current="themes" />
         <div className="flex flex-wrap items-center gap-3">
           {themes?.some((theme) => theme.caseState) && <ShellLink href={compareCasesPath(orgSlug, projectKey)} className="text-label-sm underline underline-offset-2" data-themes-compare="">{t('specs.cases.compareLink')}</ShellLink>}
@@ -116,16 +158,28 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
             </PrimaryButton>
           )}
         </div>
-      </div>
+      </div>}
       {created && <Notice tone="info">{t('specs.feedback.themes.created', { key: created.key })}</Notice>}
       {newTheme}
-      <div className="min-w-0 rounded-lg border border-border bg-sunken [&_select]:h-9 [&_select]:max-w-full">
+      {newScreens && (
+        <FilterFold
+          count={extraFilterCount + (status ? 1 : 0)}
+          onClear={() => onFilters?.({ ...NO_THEME_FILTERS, sort })}
+          fields={<>{statusField}{extra}</>}
+          after={(
+            <label className="ms-auto inline-flex min-w-0 items-center gap-2 text-label-sm">
+              <span className="shrink-0">{t('specs.feedback.themes.sortBy')}</span>
+              <select className={`${SELECT} !h-9 w-36 shrink-0`} value={sort} onChange={(event) => onSort?.(event.target.value as ThemeSort)} data-filter="theme-sort">{sorts}</select>
+            </label>
+          )}
+        >
+          <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current="themes" />
+        </FilterFold>
+      )}
+      {!newScreens && <div className="min-w-0 rounded-lg border border-border bg-sunken [&_select]:h-9 [&_select]:max-w-full">
         <div className="flex flex-wrap items-end justify-between gap-3 p-3">
           <div className="flex min-w-0 flex-wrap items-end gap-2">
-            <LabelledSelect id={`${id}-status`} label={t('specs.feedback.field.status')} value={status ?? ''} onChange={(event) => onStatus((event.target.value || null) as ThemeStatus | null)} data-filter="theme-status">
-              <option value="">{t('specs.feedback.filters.any')}</option>
-              {THEME_STATUSES.map((s) => <option key={s} value={s}>{t(THEME_STATUS_KEYS[s])}</option>)}
-            </LabelledSelect>
+            {statusField}
             {onFilters && (
               <SecondaryButton
                 className="h-9 gap-2 !px-2.5 text-label-sm aria-expanded:border-accent/40 aria-expanded:bg-accent-tint"
@@ -147,41 +201,15 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
             )}
           </div>
           <LabelledSelect id={`${id}-sort`} label={t('specs.feedback.themes.sortBy')} value={sort} onChange={(event) => onSort?.(event.target.value as ThemeSort)} data-filter="theme-sort">
-            {THEME_SORTS.map((s) => <option key={s} value={s}>{t(THEME_SORT_KEYS[s])}</option>)}
+            {sorts}
           </LabelledSelect>
         </div>
         {onFilters && (
           <div id={`${id}-filters`} hidden={!filtersOpen} className="grid grid-cols-2 gap-3 border-t border-border p-3 sm:grid-cols-3 lg:grid-cols-5 [&>div]:min-w-0" role="group" aria-label={t('specs.search.filters.label')}>
-            <LabelledSelect id={`${id}-type`} label={t('specs.feedback.themes.field.type')} value={f.type ?? ''} onChange={(event) => set({ type: (event.target.value || null) as ThemeFilters['type'] })} data-filter="theme-type">
-              <option value="">{t('specs.feedback.filters.any')}</option>
-              {THEME_TYPES.map((v) => <option key={v} value={v}>{t(THEME_TYPE_KEYS[v])}</option>)}
-              <option value="none">{t('specs.feedback.themes.field.notSet')}</option>
-            </LabelledSelect>
-            <LabelledSelect id={`${id}-priority`} label={t('specs.feedback.themes.field.priority')} value={f.priority ?? ''} onChange={(event) => set({ priority: (event.target.value || null) as ThemeFilters['priority'] })} data-filter="theme-priority">
-              <option value="">{t('specs.feedback.filters.any')}</option>
-              {WORK_ITEM_PRIORITIES.map((v) => <option key={v} value={v}>{t(PRIORITY_KEYS[v])}</option>)}
-            </LabelledSelect>
-            <LabelledSelect id={`${id}-feature`} label={t('specs.feedback.themes.field.feature')} value={f.feature ?? ''} onChange={(event) => set({ feature: event.target.value || null })} data-filter="theme-feature">
-              <option value="">{t('specs.feedback.filters.any')}</option>
-              {(choices?.features ?? []).map((x) => <option key={x.id} value={x.id}>{featureOptionLabel(x)}</option>)}
-              {!featureKnown && f.feature && <option value={f.feature}>{t('specs.feedback.themes.filter.otherFeature')}</option>}
-              <option value="none">{t('specs.feedback.themes.field.noFeature')}</option>
-            </LabelledSelect>
-            <LabelledSelect id={`${id}-assignee`} label={t('specs.feedback.themes.field.assignee')} value={f.assignee ?? ''} onChange={(event) => set({ assignee: event.target.value || null })} data-filter="theme-assignee">
-              <option value="">{t('specs.feedback.filters.any')}</option>
-              <option value="me">{t('specs.feedback.themes.filter.me')}</option>
-              {(choices?.people ?? []).map((p) => <option key={p.userId} value={p.userId}>{p.displayName || t('specs.feedback.themes.field.unnamedMember')}</option>)}
-              {!assigneeKnown && f.assignee && <option value={f.assignee}>{t('specs.feedback.themes.field.formerMember')}</option>}
-              <option value="none">{t('specs.feedback.themes.field.unassigned')}</option>
-            </LabelledSelect>
-            <LabelledSelect id={`${id}-label`} label={t('specs.feedback.themes.field.label')} value={f.label ?? ''} onChange={(event) => set({ label: event.target.value || null })} data-filter="theme-label">
-              <option value="">{t('specs.feedback.filters.any')}</option>
-              {labels.map((l) => <option key={l.id} value={l.name}>{l.name}</option>)}
-              {!labelKnown && f.label && <option value={f.label}>{f.label}</option>}
-            </LabelledSelect>
+            {extra}
           </div>
         )}
-      </div>
+      </div>}
       {themes === null ? (
         problem ? <FeedbackProblemNotice problem={problem} onRetry={onRetry} /> : <SkeletonRows rows={3} label={t('specs.feedback.themes.loading')} />
       ) : themes.length === 0 ? (
@@ -318,8 +346,18 @@ function ThemesController({ org, project, client }: { org: CurrentOrg; project: 
     }
   }
 
+  const compose = () => {
+    setCreated(null)
+    setComposing(true)
+  }
+  const own: OwnInBar = {
+    fact: t('specs.feedback.themes.fact'),
+    action: mayTriage(project) && { id: 'new', label: t('specs.feedback.themes.new'), icon: Plus, data: { 'data-new-theme-open': '' }, onSelect: compose },
+    entries: [themes?.some((theme) => theme.caseState) && { id: 'compare', label: t('specs.cases.compareLink'), icon: Scale, href: compareCasesPath(org.slug, project.key), data: { 'data-themes-compare': '' } }],
+  }
+
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="feedback">
+    <ProjectFrame orgSlug={org.slug} project={project} current="feedback" own={own}>
       <ThemesView
         orgSlug={org.slug}
         projectKey={project.key}
@@ -345,10 +383,7 @@ function ThemesController({ org, project, client }: { org: CurrentOrg; project: 
           setThemes(null)
           setFilters((current) => ({ ...current, sort: next }))
         }}
-        onNewTheme={() => {
-          setCreated(null)
-          setComposing(true)
-        }}
+        onNewTheme={compose}
         onRetry={() => void load()}
       />
     </ProjectFrame>

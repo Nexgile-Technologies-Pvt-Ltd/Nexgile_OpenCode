@@ -10,9 +10,11 @@
  * Names are plain text. The list is read again when the project's event stream says something changed.
  */
 import { serverNow } from '../../server-clock'
-import { ListSearch } from '../components/ListSearch'
+import { FilterFold } from '../components/FilterFold'
+import { LineSearch, ListSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { TEST_RUN_STATUSES, TEST_SYSTEMS, type SkippedTestCase, type SpecProjectDetail, type SpecProjectMember, type TestRun, type TestRunListQuery, type TestRunStatus, type TestsAction, type TestSystem } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -25,8 +27,10 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows } from '../components/parts'
+import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testRunPath } from '../paths'
@@ -94,15 +98,13 @@ export interface TestRunsViewProps {
   onNewRun(): void
 }
 
-function Filters({ filters, people, systems, onFilters }: Pick<TestRunsViewProps, 'filters' | 'people' | 'systems' | 'onFilters'>) {
+/** `before` and `after`: what else stands in the line of the search on the new screens. */
+function Filters({ filters, people, systems, onFilters, before, after }: Pick<TestRunsViewProps, 'filters' | 'people' | 'systems' | 'onFilters'> & { before?: ReactNode; after?: ReactNode }) {
   const { t } = useTranslation()
+  const newScreens = useNewScreens()
   const id = useId()
-  return (
-    <div className="spec-list-filters" role="search" aria-label={t('specs.tests.runs.filtersLabel')} data-runs-filters="">
-      <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
-        <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
-        <ListSearch id={`${id}-q`} value={filters.q} maxLength={200} placeholder={t('specs.tests.runs.searchHint')} onChange={(event) => onFilters({ ...filters, q: event.target.value })} data-runs-search="" />
-      </div>
+  const fields = (
+    <>
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-status`} className="text-label-sm font-medium">{t('specs.tests.field.status')}</label>
         <select id={`${id}-status`} className={SELECT} value={filters.status ?? ''} onChange={(event) => onFilters({ ...filters, status: (event.target.value || null) as TestRunStatus | null })} data-runs-filter="status">
@@ -135,6 +137,23 @@ function Filters({ filters, people, systems, onFilters }: Pick<TestRunsViewProps
           {CREATED_PERIODS.map((p) => <option key={p} value={p}>{t(CREATED_KEYS[p])}</option>)}
         </select>
       </div>
+    </>
+  )
+  if (newScreens) return (
+    <div className="min-w-0" role="search" aria-label={t('specs.tests.runs.filtersLabel')} data-runs-filters="">
+      <FilterFold count={[filters.status, filters.owner, filters.system, filters.created !== 'any'].filter(Boolean).length} onClear={() => onFilters({ ...NO_RUN_FILTERS, q: filters.q })} fields={fields} after={after}>
+        {before}
+        <LineSearch label={t('specs.tests.filters.search')} id={`${id}-q`} value={filters.q} maxLength={200} placeholder={t('specs.tests.runs.searchHint')} onChange={(event) => onFilters({ ...filters, q: event.target.value })} data-runs-search="" />
+      </FilterFold>
+    </div>
+  )
+  return (
+    <div className="spec-list-filters" role="search" aria-label={t('specs.tests.runs.filtersLabel')} data-runs-filters="">
+      <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
+        <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
+        <ListSearch id={`${id}-q`} value={filters.q} maxLength={200} placeholder={t('specs.tests.runs.searchHint')} onChange={(event) => onFilters({ ...filters, q: event.target.value })} data-runs-search="" />
+      </div>
+      {fields}
       {hasRunFilters(filters) && <SecondaryButton onClick={() => onFilters(NO_RUN_FILTERS)} data-runs-clear="">{t('specs.tests.filters.clear')}</SecondaryButton>}
     </div>
   )
@@ -143,13 +162,18 @@ function Filters({ filters, people, systems, onFilters }: Pick<TestRunsViewProps
 export function TestRunsView(props: TestRunsViewProps) {
   const { t, i18n } = useTranslation()
   const { orgSlug, projectKey, filters, list, rights } = props
+  const newScreens = useNewScreens()
+  const nav = <TestsNav orgSlug={orgSlug} projectKey={projectKey} current="runs" />
+  const total = <p className="text-label-sm text-foreground/70" data-runs-total={list.total}>{t('specs.tests.runs.total', { count: list.total })}</p>
   return (
-    <div className="spec-list-panel" data-runs-list="">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <TestsNav orgSlug={orgSlug} projectKey={projectKey} current="runs" />
-        {rights.write && <PrimaryButton onClick={props.onNewRun} data-new-run-open="">{t('specs.tests.runs.new.open')}</PrimaryButton>}
-      </div>
-      <Filters filters={filters} people={props.people} systems={props.systems} onFilters={props.onFilters} />
+    <div className={newScreens ? 'flex min-w-0 flex-col gap-3.5' : 'spec-list-panel'} data-runs-list="">
+      {!newScreens && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {nav}
+          {rights.write && <PrimaryButton onClick={props.onNewRun} data-new-run-open="">{t('specs.tests.runs.new.open')}</PrimaryButton>}
+        </div>
+      )}
+      <Filters filters={filters} people={props.people} systems={props.systems} onFilters={props.onFilters} before={nav} after={list.items.length > 0 && <div className="ms-auto">{total}</div>} />
       {list.status === 'loading' && list.items.length === 0 ? (
         <SkeletonRows rows={3} label={t('specs.tests.runs.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (
@@ -163,7 +187,7 @@ export function TestRunsView(props: TestRunsViewProps) {
         </p>
       ) : (
         <>
-          <p className="text-label-sm text-foreground/70" data-runs-total={list.total}>{t('specs.tests.runs.total', { count: list.total })}</p>
+          {!newScreens && total}
           <div className="overflow-x-auto">
             <table className="spec-list-table spec-records w-full md:min-w-[36rem] border-collapse text-left text-label-sm" data-runs-table="">
               <caption className="sr-only">{t('specs.tests.runs.caption')}</caption>
@@ -215,6 +239,7 @@ function readSearch(): string {
 }
 
 function RunsController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const { t } = useTranslation()
   const [filters, setFilters] = useState<RunFilters>(() => runFiltersOf(readSearch()))
   const [list, setList] = useState<RunsList>(EMPTY_LIST)
   const [creating, setCreating] = useState(false)
@@ -277,8 +302,12 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
     }
   }
 
+  const own: OwnInBar = {
+    fact: t('specs.tests.runs.fact'),
+    action: rights.write && { id: 'new', label: t('specs.tests.runs.new.title'), icon: Plus, data: { 'data-new-run-open': '' }, onSelect: () => setCreating(true) },
+  }
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests">
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" own={own}>
       <TestRunsView
         orgSlug={org.slug}
         projectKey={project.key}

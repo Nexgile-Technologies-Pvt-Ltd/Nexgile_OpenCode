@@ -20,6 +20,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { hasTool, pressTool, toolOrMenu } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
 const SECOND = 'member@acme.test'
@@ -72,7 +73,8 @@ for (const isNew of [false, true]) {
     editor.on('dialog', (d) => void d.dismiss().then(() => dialogs++))
     // no cases yet: nothing in the list, one empty section on the theme's page
     await openShown(editor, team, themesPath(team, project.key), editor.locator(`[data-theme-row="${dark.key}"]`))
-    await expect(editor.locator('[data-case-state], [data-themes-compare]')).toHaveCount(0)
+    await expect(editor.locator('[data-case-state]')).toHaveCount(0)
+    expect(await hasTool(editor, '[data-themes-compare]')).toBe(false)
     await open(editor, exportsTheme.key)
     await expect(section(editor)).toHaveAttribute('data-theme-case', 'none')
     await expect(section(editor).locator('[data-case-empty]')).toHaveText(en('specs.cases.empty'))
@@ -126,9 +128,9 @@ for (const isNew of [false, true]) {
     await client.call('specs.themeCases.save', { params: { orgId: team.orgId, themeId: dark.id }, body: { ...figures, state: 'to_decide', updatedAt: null } })
 
     // compare: from the list; both wait for a decision, so both show, the larger value first
-    await openShown(editor, team, themesPath(team, project.key), editor.locator('[data-themes-compare]'))
+    await openShown(editor, team, themesPath(team, project.key), toolOrMenu(editor, '[data-themes-compare]'))
     await expect(editor.locator(`[data-theme-row="${dark.key}"] [data-case-state="to_decide"]`)).toBeVisible()
-    await editor.locator('[data-themes-compare]').click()
+    await pressTool(editor, '[data-themes-compare]')
     const columns = async () => await editor.locator('[data-compare-column]').evaluateAll((els) => els.map((e) => e.getAttribute('data-compare-column')))
     await expect.poll(columns, { timeout: 15_000 }).toEqual([exportsTheme.key, dark.key])
     await expect(editor.locator('[data-compare-row="asked"] td').first()).toHaveText(en('specs.cases.compare.items_one', { count: 1 }))

@@ -177,7 +177,7 @@ A rule that looks wrong counts before an approval as a contradiction does. The k
 
 The agent finds contradictions in four places, and proposes a point for each with the words of every side:
 
-- **Find contradictions**, a button on the page and a built-in skill ([skills.md](skills.md#find-contradictions)): it
+- **Find contradictions**, a button on the page (on the new screens in its menu, **…**) and a built-in skill ([skills.md](skills.md#find-contradictions)): it
   reads the files a person names side by side, at most 10 a run, with the project's documents about the same subjects.
   Its answer names the files it did not compare.
 - **In a chat**: when two sources the agent reads cannot both hold, it proposes a point rather than choosing one, and

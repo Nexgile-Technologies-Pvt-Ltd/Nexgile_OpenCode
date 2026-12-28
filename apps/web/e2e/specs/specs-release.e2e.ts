@@ -19,6 +19,7 @@ import { en } from '../support/session-checks.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectOpenTab } from './support/project-tabs.ts'
+import { hasTool } from './support/own-bar.ts'
 
 const VIEWER = 'viewer@acme.test'
 const KEY = 'REL'
@@ -89,7 +90,8 @@ test('SCP-4: freeze, read, compare, download and delete a baseline by keyboard; 
 
   // ---- the Viewer reads it as it was ----
   await openShown(viewer, team, releasesUrl(team), row(viewer, NAME))
-  await expect(viewer.locator('[data-release-new], [data-release-delete], [data-release-policy-open]')).toHaveCount(0)
+  await expect(viewer.locator('[data-release-delete]')).toHaveCount(0)
+  expect(await hasTool(viewer, '[data-release-new], [data-release-policy-open]')).toBe(false)
   await press(viewer, '[data-release-link]')
   await expect(viewer.locator('[data-release-banner]')).toContainText(en('specs.releases.view.readOnly'))
   await expect(viewer.locator('[data-release-documents]')).toContainText('Our rules')

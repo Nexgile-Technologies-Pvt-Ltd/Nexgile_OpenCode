@@ -205,7 +205,8 @@ saved as soon as it is picked. Viewers and Commenters read them.
 The **Themes** list shows each theme's type, priority, feature, assignee and labels under its title. Filter it by
 **Type** (or none), **Priority**, **Feature** (or none), **Assignee** (a member, **Me** or **Unassigned**) and
 **Label**; filters combine, and **Clear filters** removes them all. **Sort by** also orders by **Priority** (urgent
-first), **Type**, **Feature**, **Assignee** or **Label** (by name, A first; themes without one come last). Filters and
+first), **Type**, **Feature**, **Assignee** or **Label** (by name, A first; themes without one come last). On the new
+screens all filters are behind **Filters**, which says how many are set. Filters and
 sort are kept in the page's address, so a filtered list can be shared as a link. A feature's **Connected** tab lists the
 themes set to it ("set to this feature"), next to the ones linked through its specs and work items
 ([Features](features.md#everything-connected-to-a-feature)).

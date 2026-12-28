@@ -26,6 +26,7 @@ import { designShop, JOB, JOB_CODE } from './support/design-shop.ts'
 import { openFacts } from './support/facts.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { hasTool, openFilters, pressTool, toolOrMenu } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -74,7 +75,7 @@ test('IMP-7: a strange column order is added by keyboard, kept until a day with 
     await openShown(viewer, team, `${specsPaths.project(team.orgSlug, KEY)}/open-points`, viewer.locator('[data-point-add], [data-points-empty]').first())
     await viewer.getByRole('link', { name: en('specs.oddities.title'), exact: true }).press('Enter')
     await expect(list(viewer).locator('[data-points-empty]')).toContainText(en('specs.oddities.empty'))
-    await expect(viewer.locator('[data-point-add], [data-points-find]')).toHaveCount(0)
+    expect(await hasTool(viewer, '[data-point-add], [data-points-find]')).toBe(false)
     await expectNoSeriousViolations(viewer)
   })
 
@@ -228,6 +229,7 @@ test('IMP-7: whoever changes the file is warned: on top of the impact of a spec,
   await test.step('the filters in the address, through a reload and a visit to an entry and back', async () => {
     await openShown(editor, team, listUrl(team), row(editor, 'OP-2'))
     await expect(row(editor, 'OP-1')).toHaveCount(0)
+    await openFilters(editor)
     await editor.locator('[data-point-filter-verdict]').selectOption('keep')
     await expect(row(editor, 'OP-1')).toBeVisible({ timeout: 20_000 })
     await expect(editor).toHaveURL(/verdict=keep/)
@@ -249,8 +251,8 @@ test('IMP-7: whoever changes the file is warned: on top of the impact of a spec,
     const { policy } = await owner.call('ai.policy.get', { params: { orgId } })
     const { version: expectedVersion, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections } = policy
     await owner.call('ai.policy.put', { params: { orgId }, body: { expectedVersion, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections, defaultConnectionSlug: 'none' } })
-    await openShown(editor, team, listUrl(team), editor.locator('[data-points-find]'))
-    await editor.locator('[data-points-find]').click()
+    await openShown(editor, team, listUrl(team), toolOrMenu(editor, '[data-points-find]'))
+    await pressTool(editor, '[data-points-find]')
     const drawer = editor.locator('[data-agent-drawer]')
     await expect(drawer.locator('[data-chat-question]')).toHaveValue(en('specs.oddities.findRequest'))
     await expect(drawer.locator('[data-chat-skill="find-oddities"]')).toBeVisible()
@@ -274,7 +276,7 @@ test('IMP-7: whoever changes the file is warned: on top of the impact of a spec,
       await expect(editor.getByRole('link', { name: en('specs.oddities.title'), exact: true })).toHaveCount(0)
       await openShown(editor, team, listUrl(team), list(editor).getByRole('alert'))
       await expect(list(editor)).toContainText(en('specs.oddities.errors.off'))
-      await expect(editor.locator('[data-point-add], [data-points-find]')).toHaveCount(0)
+      expect(await hasTool(editor, '[data-point-add], [data-points-find]')).toBe(false)
       await openShown(editor, team, itemUrl, editor.locator(`[data-work-item="${item.key}"]`))
       await expect(editor.locator('[data-item-oddities]')).toHaveCount(0)
       await openShown(editor, team, impact, editor.locator('[data-impact-tab]'))

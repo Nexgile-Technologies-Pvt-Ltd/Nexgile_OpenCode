@@ -7,18 +7,20 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DOCUMENT_VERSION_KINDS, type DocumentVersionSummary, type SpecProjectDetail, type SpecProjectMember } from '@nexgile/platform-client'
-import { ArrowRight, CalendarDays, History } from 'lucide-react'
+import { ArrowRight, CalendarDays, FileSpreadsheet, History } from 'lucide-react'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { currentPath, navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { FilterFold } from '../components/FilterFold'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectSpecs } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { PastVersionTableButton } from '../past-versions/TableDialog'
+import { usePastVersionTable } from '../past-versions/TableDialog'
 import { historyGroups, KIND_KEYS } from './history-model'
 import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle, VersionChats } from './parts'
 import { setVersionView, versionProblem, HISTORY_PAGE, type VersionsClient } from './store'
@@ -32,7 +34,9 @@ type Page = { status: 'loading' } | { status: 'error'; error: unknown } | { stat
 
 function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: VersionsClient }) {
   const { t } = useTranslation()
+  const newScreens = useNewScreens()
   const id = useId()
+  const table = usePastVersionTable({ client, orgId: org.orgId, project })
   const { time, day } = useVersionTimes()
   const titleOf = useVersionTitle()
   const specs = useProjectSpecs(org.orgId, project.id, client).snapshot
@@ -100,55 +104,68 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
   const set = (change: Partial<TimelineFilters>) => navigateShell(`${currentPath()}${searchOfFilters({ ...filters, ...change })}`, { replace: true })
   const field = `${SPECS_FIELD} min-w-0`
   const dateField = `${field} max-[379px]:px-1.5 max-[379px]:text-xs`
+  const fields = (
+    <>
+      <label className="flex flex-col gap-1 text-label-sm">
+        {t('specs.versions.timeline.spec')}
+        <select className={field} value={filters.specId} onChange={(e) => set({ specId: e.target.value, documentId: '' })} data-history-filter="spec">
+          <option value="">{t('specs.versions.timeline.all')}</option>
+          {specs.items.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-label-sm">
+        {t('specs.versions.timeline.document')}
+        <select className={field} value={filters.documentId} onChange={(e) => set({ documentId: e.target.value })} data-history-filter="document">
+          <option value="">{t('specs.versions.timeline.all')}</option>
+          {filters.documentId && !documents.has(filters.documentId) && <option value={filters.documentId}>{t('specs.versions.timeline.thisDocument')}</option>}
+          {documentChoices.filter((d) => !d.skill).map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+          {skillChoices.length > 0 && <optgroup label={t('specs.project.tabs.skills')}>{skillChoices.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}</optgroup>}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-label-sm">
+        {t('specs.versions.timeline.person')}
+        <select className={field} value={filters.userId} onChange={(e) => set({ userId: e.target.value })} data-history-filter="person">
+          <option value="">{t('specs.versions.timeline.everyone')}</option>
+          {members.map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? t('specs.versions.someone')}</option>)}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-label-sm">
+        {t('specs.versions.timeline.kind')}
+        <select className={field} value={filters.kind} onChange={(e) => set({ kind: e.target.value as TimelineFilters['kind'] })} data-history-filter="kind">
+          <option value="">{t('specs.versions.timeline.allKinds')}</option>
+          {DOCUMENT_VERSION_KINDS.map((k) => <option key={k} value={k}>{t(KIND_KEYS[k])}</option>)}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-label-sm">
+        {t('specs.versions.timeline.since')}
+        <input type="date" className={dateField} value={filters.since} onChange={(e) => set({ since: e.target.value })} data-history-filter="since" />
+      </label>
+      <label className="flex flex-col gap-1 text-label-sm">
+        {t('specs.versions.timeline.until')}
+        <input type="date" className={dateField} value={filters.until} onChange={(e) => set({ until: e.target.value })} data-history-filter="until" />
+      </label>
+    </>
+  )
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="history">
-      <section className="flex min-w-0 flex-col gap-5" aria-labelledby={`${id}-title`} data-project-history="">
-        <div className="specs-intro flex flex-wrap items-center justify-between gap-3">
-          <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.versions.timeline.title')}</h2>
-          <PastVersionTableButton client={client} orgId={org.orgId} project={project} />
-        </div>
-        <fieldset className="grid min-w-0 grid-cols-2 gap-3 rounded-xl border border-border bg-raised p-3 sm:grid-cols-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_repeat(4,minmax(0,1fr))] [&>label]:min-w-0" data-history-filters="">
-          <legend className="sr-only">{t('specs.versions.timeline.filters')}</legend>
-          <label className="flex flex-col gap-1 text-label-sm">
-            {t('specs.versions.timeline.spec')}
-            <select className={field} value={filters.specId} onChange={(e) => set({ specId: e.target.value, documentId: '' })} data-history-filter="spec">
-              <option value="">{t('specs.versions.timeline.all')}</option>
-              {specs.items.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-label-sm">
-            {t('specs.versions.timeline.document')}
-            <select className={field} value={filters.documentId} onChange={(e) => set({ documentId: e.target.value })} data-history-filter="document">
-              <option value="">{t('specs.versions.timeline.all')}</option>
-              {filters.documentId && !documents.has(filters.documentId) && <option value={filters.documentId}>{t('specs.versions.timeline.thisDocument')}</option>}
-              {documentChoices.filter((d) => !d.skill).map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-              {skillChoices.length > 0 && <optgroup label={t('specs.project.tabs.skills')}>{skillChoices.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}</optgroup>}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-label-sm">
-            {t('specs.versions.timeline.person')}
-            <select className={field} value={filters.userId} onChange={(e) => set({ userId: e.target.value })} data-history-filter="person">
-              <option value="">{t('specs.versions.timeline.everyone')}</option>
-              {members.map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? t('specs.versions.someone')}</option>)}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-label-sm">
-            {t('specs.versions.timeline.kind')}
-            <select className={field} value={filters.kind} onChange={(e) => set({ kind: e.target.value as TimelineFilters['kind'] })} data-history-filter="kind">
-              <option value="">{t('specs.versions.timeline.allKinds')}</option>
-              {DOCUMENT_VERSION_KINDS.map((k) => <option key={k} value={k}>{t(KIND_KEYS[k])}</option>)}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-label-sm">
-            {t('specs.versions.timeline.since')}
-            <input type="date" className={dateField} value={filters.since} onChange={(e) => set({ since: e.target.value })} data-history-filter="since" />
-          </label>
-          <label className="flex flex-col gap-1 text-label-sm">
-            {t('specs.versions.timeline.until')}
-            <input type="date" className={dateField} value={filters.until} onChange={(e) => set({ until: e.target.value })} data-history-filter="until" />
-          </label>
-        </fieldset>
+    <ProjectFrame orgSlug={org.slug} project={project} current="history" own={{ fact: t('specs.versions.timeline.fact'), entries: [table.may && { id: 'table', label: t('specs.pastVersions.table.open'), icon: FileSpreadsheet, data: { 'data-past-table-open': '' }, onSelect: table.open }] }}>
+      <section className={`flex min-w-0 flex-col ${newScreens ? 'gap-2.5' : 'gap-5'}`} aria-labelledby={`${id}-title`} data-project-history="">
+        {newScreens ? (
+          <h2 id={`${id}-title`} className="sr-only">{t('specs.versions.timeline.title')}</h2>
+        ) : (
+          <div className="specs-intro flex flex-wrap items-center justify-between gap-3">
+            <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.versions.timeline.title')}</h2>
+            {table.may && <SecondaryButton onClick={table.open} aria-haspopup="dialog" data-past-table-open="">{t('specs.pastVersions.table.open')}</SecondaryButton>}
+          </div>
+        )}
+        {newScreens ? (
+          <FilterFold count={[...new URLSearchParams(searchOfFilters(filters))].length} onClear={() => navigateShell(currentPath(), { replace: true })} fields={fields} />
+        ) : (
+          <fieldset className="grid min-w-0 grid-cols-2 gap-3 rounded-xl border border-border bg-raised p-3 sm:grid-cols-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_repeat(4,minmax(0,1fr))] [&>label]:min-w-0" data-history-filters="">
+            <legend className="sr-only">{t('specs.versions.timeline.filters')}</legend>
+            {fields}
+          </fieldset>
+        )}
         {page.status === 'loading' && <SkeletonRows rows={6} label={t('specs.versions.panel.loading')} />}
         {page.status === 'error' && <SpecsProblemNotice problem={versionProblem(page.error)} onRetry={() => setRound((r) => r + 1)} />}
         {page.status === 'ready' && groups.length === 0 && <ProjectEmpty icon={History} data-history-empty=""><p className="text-label-sm text-muted-foreground">{t('specs.versions.timeline.empty')}</p></ProjectEmpty>}
@@ -199,6 +216,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
           </SecondaryButton>
         )}
       </section>
+      {table.dialog}
     </ProjectFrame>
   )
 }

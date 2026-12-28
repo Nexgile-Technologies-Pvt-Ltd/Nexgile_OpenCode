@@ -23,9 +23,10 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { inDocumentMenu, pressStep } from './support/document-actions.ts'
-import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, HAS_NEW_SCREENS, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { openPanel } from './support/side-panel.ts'
+import { hasTool, openFilters, pressTool, toolOrMenu } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -183,7 +184,7 @@ test('decide by keyboard only; the place names the point, then the decision; a s
   })
 
   await test.step('from the list to the decision, without the pointer', async () => {
-    await page.locator('[data-point-filter-state="open"]').focus()
+    await page.locator(HAS_NEW_SCREENS ? '[data-filters-open]' : '[data-point-filter-state="open"]').focus()
     await tabTo(page, '[data-point-link]')
     await page.keyboard.press('Enter')
     await expect(view(page)).toBeVisible()
@@ -338,6 +339,7 @@ test('a Commenter adds and takes a point and decides nothing; a Viewer reads; a 
   await test.step('the filters stay through a reload and a visit to a point and back', async () => {
     await openShown(page, team, listPath(team, target), list(page))
     await expect(page.locator('[data-point-row]')).toHaveCount(2)
+    await openFilters(page)
     await page.locator('[data-point-filter-owner]').selectOption('none')
     await expect(page.locator('[data-point-row]')).toHaveCount(1)
     expect(new URL(page.url()).search).toBe('?owner=none')
@@ -348,7 +350,8 @@ test('a Commenter adds and takes a point and decides nothing; a Viewer reads; a 
     await page.goBack()
     await expect(page.locator('[data-point-filter-owner]')).toHaveValue('none')
     await expect(page.locator('[data-point-row]')).toHaveCount(1)
-    await page.locator('[data-point-filter-state="decided"]').click()
+    if (HAS_NEW_SCREENS) await page.locator('[data-point-filter-state]').selectOption('decided')
+    else await page.locator('[data-point-filter-state="decided"]').click()
     await expect(page.locator('[data-points-empty="filter"]')).toBeVisible()
     await expectNoSeriousViolations(page)
     await page.setViewportSize({ width: 320, height: 700 })
@@ -414,7 +417,7 @@ test('a decision goes to the decision log with one press; the agent is asked for
 
   await test.step('find contradictions: with the skill, which gives way to a request without one', async () => {
     await openShown(editor, team, listPath(team, target, '?state=decided'), row(editor, 'OP-1'))
-    await editor.locator('[data-points-find]').click()
+    await pressTool(editor, '[data-points-find]')
     await expect(question).toHaveValue(new RegExp(`^${en('specs.openPoints.agent.findRequest')}`))
     await expect(drawer.locator('[data-chat-skill="find-contradictions"]')).toBeVisible()
     await expect(drawer.locator('[data-chat-message]')).toHaveCount(0)
@@ -426,9 +429,10 @@ test('a decision goes to the decision log with one press; the agent is asked for
       await openShown(person, team, at, person.locator('[data-point-log]'))
       await expect(person.locator('[data-point-action="log"], [data-point-action="changes"]')).toHaveCount(0)
     }
-    await openShown(commenter, team, listPath(team, target), commenter.locator('[data-points-find]'))
+    await openShown(commenter, team, listPath(team, target), toolOrMenu(commenter, '[data-points-find]'))
+    expect(await hasTool(commenter, '[data-points-find]')).toBe(true)
     await openShown(viewer, team, listPath(team, target), list(viewer))
-    await expect(viewer.locator('[data-points-find]')).toHaveCount(0)
+    expect(await hasTool(viewer, '[data-points-find]')).toBe(false)
   })
 
   await test.step('Ask the agent off for the organisation: neither button', async () => {
@@ -444,7 +448,7 @@ test('a decision goes to the decision log with one press; the agent is asked for
         )
         .toBe(0)
       await openShown(page, team, listPath(team, target), page.locator('[data-point-add]'))
-      await expect(page.locator('[data-points-find]')).toHaveCount(0)
+      expect(await hasTool(page, '[data-points-find]')).toBe(false)
     } finally {
       await setFlag('specs.agent_chat', '--remove-deny-org', team.orgSlug)
     }

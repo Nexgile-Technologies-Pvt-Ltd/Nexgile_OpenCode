@@ -12,6 +12,7 @@
  */
 import { PageLink } from '../components/PageLink'
 import { useEffect, useRef, useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { SPEC_FEATURE_LIMITS, type FeatureTreeNode, type MoveFeatureBody, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
@@ -21,6 +22,7 @@ import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ArrowDown, ArrowUp, IndentDecrease, IndentIncrease, Pencil, Plus, Trash2, ArrowLeftRight, ChartNoAxesCombined, ClipboardCheck, Cloud, FileQuestion, Files, GitCompare, GitFork, GitMerge, History, Layers3, ListChecks, MapPin, Scale, Workflow, type LucideIcon } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
@@ -66,8 +68,6 @@ export interface FeatureListProps {
   onFilter(filter: string): void
   onSelect(feature: FeatureTreeNode | null): void
   onNew(): void
-  /** MAP-4: how the features work inside; absent on the screens of before. */
-  onDesigns?: (() => void) | undefined
   onRename(feature: FeatureTreeNode): void
   onDelete(feature: FeatureTreeNode): void
   onMoveButton(arrow: (typeof MOVE_BUTTONS)[number]['arrow']): void
@@ -79,8 +79,9 @@ export interface FeatureListProps {
 
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
 export function FeatureList(props: FeatureListProps) {
-  const { orgSlug, projectKey, state, now, view, filter, selected, mayCreate, mayEdit, mayDelete, request, onView, onFilter, onSelect, onNew, onDesigns, onRename, onDelete, onMoveButton, onMove, askMove, onRetry } = props
+  const { orgSlug, projectKey, state, now, view, filter, selected, mayCreate, mayEdit, mayDelete, request, onView, onFilter, onSelect, onNew, onRename, onDelete, onMoveButton, onMove, askMove, onRetry } = props
   const { t, i18n } = useTranslation()
+  const newScreens = useNewScreens()
   const locale = i18n.language || 'en'
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.features.page.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />
@@ -108,49 +109,44 @@ export function FeatureList(props: FeatureListProps) {
   const shown = visibleRows(nodes, { view, filter, collapsed: new Set(), locale }).some((r) => r.kind === 'feature')
   const chosen = selected && nodes.some((n) => n.id === selected.id) ? selected : null
   const moves = mayEdit && view === 'tree'
+  const toolbar = (mayEdit || mayDelete) && (
+    <div role="toolbar" aria-label={t('specs.features.page.actions')} className="flex flex-wrap items-center gap-2 text-label-sm" data-feature-actions={chosen?.name ?? ''} data-below={newScreens ? '' : undefined}>
+      <span className="min-w-0 max-w-full wrap-anywhere text-foreground/70" data-feature-selected="">
+        {chosen ? t('specs.features.page.selected', { title: chosen.title }) : t('specs.features.page.noneSelected')}
+      </span>
+      {mayEdit && (
+        <SecondaryButton disabled={!chosen} onClick={() => chosen && onRename(chosen)} aria-label={chosen ? t('specs.features.page.renameOf', { title: chosen.title }) : undefined} data-feature-rename="">
+          <Pencil aria-hidden="true" className="size-4" />
+          {t('specs.features.page.rename')}
+        </SecondaryButton>
+      )}
+      {mayDelete && (
+        <SecondaryButton disabled={!chosen} onClick={() => chosen && onDelete(chosen)} aria-label={chosen ? t('specs.features.page.deleteOf', { title: chosen.title }) : undefined} data-feature-delete="">
+          <Trash2 aria-hidden="true" className="size-4" />
+          {t('specs.features.page.delete')}
+        </SecondaryButton>
+      )}
+      {moves &&
+        MOVE_BUTTONS.map((b) => (
+          <SecondaryButton key={b.arrow} disabled={!chosen} onClick={() => onMoveButton(b.arrow)} aria-label={chosen ? t(b.label, { title: chosen.title }) : undefined} data-feature-move={b.arrow}>
+            <b.icon aria-hidden="true" className="hidden size-4 sm:block" />
+            {t(b.key)}
+          </SecondaryButton>
+        ))}
+    </div>
+  )
   return (
     <div className="flex flex-col gap-4" data-features-list={nodes.length}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 flex-1 basis-80 text-label-sm text-muted-foreground">{t('specs.features.page.intro')}</p>
-        <div className="flex flex-wrap items-center gap-2">
-          {onDesigns && (
-            <SecondaryButton className="gap-2" onClick={onDesigns} data-feature-designs-open="">
-              <Workflow aria-hidden="true" className="size-4" />
-              {t('specs.featureDesigns.dialog.title')}
-            </SecondaryButton>
-          )}
-          {newButton}
+      {!newScreens && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 flex-1 basis-80 text-label-sm text-muted-foreground">{t('specs.features.page.intro')}</p>
+          <div className="flex flex-wrap items-center gap-2">{newButton}</div>
         </div>
-      </div>
+      )}
       {full && mayCreate && <p className="text-label-sm text-foreground/70" data-features-full="">{t('specs.features.errors.tooManyFeatures', { max: formatNumber(SPEC_FEATURE_LIMITS.perProject, { locale }) })}</p>}
-      <FeatureTreeControls view={view} filter={filter} onView={onView} onFilter={onFilter} />
+      {!newScreens && <FeatureTreeControls view={view} filter={filter} onView={onView} onFilter={onFilter} />}
       <div className="min-w-0 rounded-lg border border-border">
-        {(mayEdit || mayDelete) && (
-          <div role="toolbar" aria-label={t('specs.features.page.actions')} className="flex flex-wrap items-center gap-2 text-label-sm" data-feature-actions={chosen?.name ?? ''}>
-            <span className="min-w-0 max-w-full wrap-anywhere text-foreground/70" data-feature-selected="">
-              {chosen ? t('specs.features.page.selected', { title: chosen.title }) : t('specs.features.page.noneSelected')}
-            </span>
-            {mayEdit && (
-              <SecondaryButton disabled={!chosen} onClick={() => chosen && onRename(chosen)} aria-label={chosen ? t('specs.features.page.renameOf', { title: chosen.title }) : undefined} data-feature-rename="">
-                <Pencil aria-hidden="true" className="size-4" />
-                {t('specs.features.page.rename')}
-              </SecondaryButton>
-            )}
-            {mayDelete && (
-              <SecondaryButton disabled={!chosen} onClick={() => chosen && onDelete(chosen)} aria-label={chosen ? t('specs.features.page.deleteOf', { title: chosen.title }) : undefined} data-feature-delete="">
-                <Trash2 aria-hidden="true" className="size-4" />
-                {t('specs.features.page.delete')}
-              </SecondaryButton>
-            )}
-            {moves &&
-              MOVE_BUTTONS.map((b) => (
-                <SecondaryButton key={b.arrow} disabled={!chosen} onClick={() => onMoveButton(b.arrow)} aria-label={chosen ? t(b.label, { title: chosen.title }) : undefined} data-feature-move={b.arrow}>
-                  <b.icon aria-hidden="true" className="hidden size-4 sm:block" />
-                  {t(b.key)}
-                </SecondaryButton>
-              ))}
-          </div>
-        )}
+        {!newScreens && toolbar}
         {shown ? (
           <FeatureTree
             nodes={nodes}
@@ -172,6 +168,8 @@ export function FeatureList(props: FeatureListProps) {
             {t('specs.features.tree.noMatch', { filter: filter.trim() })}
           </p>
         )}
+        {/* the tree does not move when a feature is chosen: what can be done with it stays in sight below */}
+        {newScreens && toolbar}
       </div>
       {gone}
       {state.error !== null && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />}
@@ -200,6 +198,16 @@ export function treeQueryHref(pathname: string, search: string, view: FeatureVie
 function focusAfterDelete(): void {
   const target = document.querySelector<HTMLElement>('[data-features-list] [role="tree"] [tabindex="0"]') ?? document.querySelector<HTMLElement>('[data-new-feature]')
   target?.focus()
+}
+
+/** What the bar of the new screens has. A project without a feature has the button in its empty place, and one that is full has none. */
+export function featuresInBar(t: TFunction, { count, mayCreate, onNew, onDesigns }: { count: number; mayCreate: boolean; onNew(): void; onDesigns(): void }): OwnInBar {
+  const isStarted = count > 0
+  return {
+    fact: t('specs.features.page.fact'),
+    action: isStarted && count < SPEC_FEATURE_LIMITS.perProject && mayCreate && { id: 'new', label: t('specs.features.page.newFeature'), icon: Plus, data: { 'data-new-feature': '' }, onSelect: onNew },
+    entries: [isStarted && { id: 'designs', label: t('specs.featureDesigns.dialog.title'), icon: Workflow, data: { 'data-feature-designs-open': '' }, onSelect: onDesigns }],
+  }
 }
 
 function FeaturesView({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
@@ -267,9 +275,17 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
     ...(checksOn && projectAllows(project, 'document.suggest') ? [{ id: 'rule-checks', href: ruleChecksPath(org.slug, project.key), label: t('specs.ruleChecks.title') }] : []),
     ...(checksOn && projectAllows(project, 'document.edit') ? [{ id: 'rule-check-progress', href: ruleCheckProgressPath(org.slug, project.key), label: t('specs.ruleChecks.overview.title') }] : []),
   ]
+  const isStarted = nodes !== null && nodes.length > 0
+  const own = featuresInBar(t, {
+    count: nodes?.length ?? 0,
+    mayCreate: projectAllows(project, 'spec.create'),
+    onNew: () => setDialog({ kind: 'new' }),
+    onDesigns: () => setDialog({ kind: 'designs' }),
+  })
+  const views = newScreens && isStarted && <FeatureTreeControls isLine view={query.view} filter={query.filter} onView={(view) => setQuery((q) => ({ ...q, view }))} onFilter={(filter) => setQuery((q) => ({ ...q, filter }))} />
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')}>
-      <div className="min-w-0 rounded-2xl border border-border bg-raised p-4 shadow-lift-1 sm:p-6">
+    <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')} own={own} besideTabs={views}>
+      <div className={newScreens ? 'min-w-0' : 'min-w-0 rounded-2xl border border-border bg-raised p-4 shadow-lift-1 sm:p-6'}>
         <FeatureList
           orgSlug={org.slug}
           projectKey={project.key}
@@ -286,7 +302,6 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
           onFilter={(filter) => setQuery((q) => ({ ...q, filter }))}
           onSelect={setSelected}
           onNew={() => setDialog({ kind: 'new' })}
-          onDesigns={newScreens ? () => setDialog({ kind: 'designs' }) : undefined}
           onRename={(feature) => setDialog({ kind: 'rename', feature })}
           onDelete={(feature) => setDialog({ kind: 'delete', feature })}
           onMoveButton={(arrow) => {

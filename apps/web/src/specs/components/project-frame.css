@@ -347,6 +347,19 @@
   padding: .75rem 1rem;
 }
 
+/* Below the tree (the new screens): in sight at the lower edge while a feature is chosen, so the tree does not move for it. */
+[data-feature-actions][data-below] {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  border-block: 1px solid var(--border);
+  border-block-end: 0;
+
+  &:not([data-feature-actions=""]) {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: var(--z-sticky, 1);
+  }
+}
+
 [data-feature-actions] > button {
   gap: .375rem;
   min-height: var(--control, 2rem);

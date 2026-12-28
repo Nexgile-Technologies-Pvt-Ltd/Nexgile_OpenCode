@@ -64,8 +64,17 @@ import { itemBox, itemField, itemRow } from './support/item-screen.ts'
 import { expectNoProjectTab, expectProjectTab, goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument, SPEC_NAME, type EditorSpec } from './support/spec-editor.ts'
+import { expectBackAt, hasTool, openFilters, pressTool, tool } from './support/own-bar.ts'
 import { criterionIdsOf, draftRunChecks, draftRunVerdict } from '@nexgile/spec-model/skills/draft-test-cases'
 
+const DRAFT = '[data-draft-cases-open]'
+/** What a person can do with a run, in the order of the page: its buttons, or on the new screens the entries of its menu too. */
+async function runActions(page: Page): Promise<(string | null)[]> {
+  if (HAS_NEW_SCREENS) await tool(page, '[data-run-action="export"]')
+  const actions = await page.locator('[data-run-action]').evaluateAll((all) => all.map((one) => one.getAttribute('data-run-action')))
+  if (HAS_NEW_SCREENS) await page.keyboard.press('Escape')
+  return actions
+}
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -247,7 +256,7 @@ test('create and edit: the dialog checks first and makes one case; the page edit
   await openCase(commenter, team, target.project.key, 1)
   await expect(commenter.locator('[data-case-field]')).toHaveCount(0)
   await expect(commenter.locator('[data-item-attach]')).toHaveCount(0)
-  await expect(commenter.locator('[data-case-delete]')).toHaveCount(0)
+  expect(await hasTool(commenter, '[data-case-delete]')).toBe(false)
   await commenter.locator('[data-case-comment-input]').fill('Checked on Firefox: fine')
   // a double press posts one comment
   await commenter.locator('[data-case-comment-post]').dblclick()
@@ -257,7 +266,8 @@ test('create and edit: the dialog checks first and makes one case; the page edit
   const viewer = team.people[VIEWER]!.page
   await openCase(viewer, team, target.project.key, 1)
   await expect(viewer.locator('[data-case-title]')).toHaveText('Dark theme stays on')
-  await expect(viewer.locator('[data-case-field], [data-case-edit], [data-case-comment-input], [data-item-attach], [data-case-delete], [data-case-criterion-picker]')).toHaveCount(0)
+  await expect(viewer.locator('[data-case-field], [data-case-edit], [data-case-comment-input], [data-item-attach], [data-case-criterion-picker]')).toHaveCount(0)
+  expect(await hasTool(viewer, '[data-case-delete]')).toBe(false)
   await expect(viewer.locator('[data-item-attachment-link]')).toHaveText('dark-theme.log')
   await expect(viewer.locator('[data-case-comment]')).toHaveCount(2)
   await expectNoSeriousViolations(viewer)
@@ -301,6 +311,7 @@ test('the list: filters in the address, grouping and folding, all-or-nothing bul
   await row(page, 'TC-1').getByRole('checkbox').uncheck()
 
   await expect(page.locator('[data-tests-table] thead [data-tests-tick-all]')).toBeVisible()
+  await openFilters(page)
   const filters = page.locator('[data-tests-filters]')
   const height = await filters.locator('input[type=search]').evaluate(input => input.getBoundingClientRect().height)
   expect(await filters.locator('select').evaluateAll((controls, expected) => controls.every(control => control.getBoundingClientRect().height === expected), height)).toBe(true)
@@ -317,11 +328,13 @@ test('the list: filters in the address, grouping and folding, all-or-nothing bul
   await expect(row(page, 'TC-3')).toBeVisible()
   await page.locator('[data-tests-search]').fill('nothing like this')
   await expect(page.locator('[data-tests-empty], [data-nothing-found] [role="status"]')).toHaveText(HAS_NEW_SCREENS ? en('specs.help.nothing.words').replace('{{words}}', 'nothing like this') : en('specs.tests.list.noMatch'))
-  await page.locator('[data-tests-clear]').click()
+  if (HAS_NEW_SCREENS) await page.locator('[data-tests-search]').fill('')
+  else await page.locator('[data-tests-clear]').click()
   await expect(rows(page)).toHaveCount(3)
+  await openFilters(page)
   await page.locator('[data-filter="status"]').selectOption('active')
   await expect(rows(page)).toHaveCount(1)
-  await page.locator('[data-tests-clear]').click()
+  await page.locator(HAS_NEW_SCREENS ? '[data-filters-clear]' : '[data-tests-clear]').click()
 
   // grouping, folding one group and all of them; Back from a case keeps it
   await page.locator('[data-filter="group"]').selectOption('status')
@@ -343,6 +356,7 @@ test('the list: filters in the address, grouping and folding, all-or-nothing bul
   await page.goBack()
   await expect(page.locator('[data-filter="group"]')).toHaveValue('status')
   await expect(page.locator('[data-tests-group="draft"]')).toBeVisible()
+  await openFilters(page)
   await page.locator('[data-filter="group"]').selectOption('none')
 
   // a bulk change of every case: TC-1 is active already, so two change
@@ -766,7 +780,7 @@ test('test runs: Select all skips Draft, the next-untested flow, Fail with a scr
   await viewer.goto(runUrl(team, key, runId))
   await expect(viewer.locator('[data-execution-row]')).toHaveCount(5)
   await expect(viewer.locator('[data-execution-tick], [data-run-assign], [data-new-run-open]')).toHaveCount(0)
-  expect(await viewer.locator('[data-run-action]').evaluateAll((els) => els.map((x) => x.getAttribute('data-run-action')))).toEqual(['export'])
+  expect(await runActions(viewer)).toEqual(['export'])
   await viewer.locator('[data-execution-open="TC-2"]').click()
   const seen = viewer.locator('[data-execution="TC-2"]')
   await expect(seen.locator('[data-execution-comment]')).toContainText('HYPERLINK')
@@ -788,7 +802,7 @@ test('test runs: Select all skips Draft, the next-untested flow, Fail with a scr
   const other = team.people[OTHER]!.page
   await other.goto(runUrl(team, key, runId))
   await expect(other.locator('[data-execution-row]')).toHaveCount(5)
-  expect(await other.locator('[data-run-action]').evaluateAll((els) => els.map((x) => x.getAttribute('data-run-action')))).toEqual(['edit', 'export'])
+  expect(await runActions(other)).toEqual(['edit', 'export'])
   await expect(clientOf(team, team.people[OTHER]!).call('specs.testRuns.end', { params: { orgId: team.orgId, runId } })).rejects.toMatchObject({ status: 403 })
 
   // the execution that stands open follows what others record; a form that was begun keeps what it began with, so that its
@@ -829,7 +843,7 @@ test('test runs: Select all skips Draft, the next-untested flow, Fail with a scr
   await end.getByRole('button', { name: en('specs.tests.run.endConfirm') }).click()
   await expect(editor.locator('[data-run-ended-notice]')).toBeVisible()
   await expect(editor.locator('[data-run-status="completed"]').first()).toBeVisible()
-  expect(await editor.locator('[data-run-action]').evaluateAll((els) => els.map((x) => x.getAttribute('data-run-action')))).toEqual(['export'])
+  expect(await runActions(editor)).toEqual(['export'])
   await expect(editor.locator('[data-execution-tick]')).toHaveCount(0)
   const late = await clientOf(team).call('specs.testExecutions.get', { params: { orgId: team.orgId, executionId: tc3Id } })
   await expect(clientOf(team, team.people[EDITOR]!).call('specs.testExecutions.update', { params: { orgId: team.orgId, executionId: tc3Id }, body: { version: late.execution.version, result: 'pass' } })).rejects.toMatchObject({ status: 409, code: 'run_completed' })
@@ -838,7 +852,7 @@ test('test runs: Select all skips Draft, the next-untested flow, Fail with a scr
   await editor.goto(runUrl(team, key, runId, '?result=pass'))
   await expect(editor.locator('[data-execution-row]')).toHaveCount(1)
   const download = editor.waitForEvent('download')
-  await editor.locator('[data-run-action="export"]').click()
+  await pressTool(editor, '[data-run-action="export"]')
   const file = await download
   expect(file.suggestedFilename()).toMatch(/\.csv$/)
   const csv = csvRowsOf(await readFile((await file.path())!, 'utf8'))
@@ -857,11 +871,17 @@ test('test runs: Select all skips Draft, the next-untested flow, Fail with a scr
   await editor.setViewportSize({ width: 320, height: 800 })
   await editor.goto(runUrl(team, key, runId))
   await expect(editor.locator('[data-execution-row]')).toHaveCount(5)
-  await expect(editor.locator('[data-run-actions]')).toBeHidden()
-  await editor.locator('[data-run-menu] summary').click()
-  await expect(editor.locator('[data-run-menu-action="export"]')).toBeVisible()
-  expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
-  await editor.locator('[data-run-menu] summary').click()
+  if (HAS_NEW_SCREENS) {
+    await expect(await tool(editor, '[data-run-action="export"]')).toBeVisible()
+    expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    await editor.keyboard.press('Escape')
+  } else {
+    await expect(editor.locator('[data-run-actions]')).toBeHidden()
+    await editor.locator('[data-run-menu] summary').click()
+    await expect(editor.locator('[data-run-menu-action="export"]')).toBeVisible()
+    expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    await editor.locator('[data-run-menu] summary').click()
+  }
   await editor.locator('[data-execution-open="TC-2"]').click()
   await expect(editor.locator('[data-execution="TC-2"]')).toBeVisible()
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
@@ -874,6 +894,7 @@ test('test runs: Select all skips Draft, the next-untested flow, Fail with a scr
 
   // the runs list's filters live in the address
   await editor.setViewportSize({ width: 1280, height: 900 })
+  await openFilters(editor)
   await editor.locator('[data-runs-filter="status"]').selectOption('draft')
   await expect(editor.locator('[data-run-row]')).toHaveCount(0)
   await expect(editor).toHaveURL(/[?&]status=draft/)
@@ -986,7 +1007,7 @@ test('bugs (TST-5.2): Report & file bug on a Fail, Log bug and + Bug; the run\'s
   await tc2.locator('[data-execution-close]').click()
 
   // + Bug in the run's header (found in the run, no execution)
-  await editor.locator('[data-run-new-bug]').click()
+  await pressTool(editor, '[data-run-new-bug]')
   const newDialog = editor.locator('[data-settings-dialog="new-test-bug"]')
   await newDialog.locator('[data-create-bug]').click()
   await expect(newDialog.locator('[data-case-fault="description"]')).toBeVisible()
@@ -998,6 +1019,7 @@ test('bugs (TST-5.2): Report & file bug on a Fail, Log bug and + Bug; the run\'s
   await editor.locator('[data-run-view="bugs"]').click()
   await expect(editor).toHaveURL(/[?&]view=bugs/)
   await expect(editor.locator('[data-bug-row]')).toHaveCount(3)
+  await openFilters(editor)
   await editor.locator('[data-bugs-filter="assignee"]').selectOption(otherId)
   await expect(editor.locator('[data-bug-row]')).toHaveCount(1)
   await expect(editor.locator('[data-bug-row="BUG-1"]')).toBeVisible()
@@ -1017,7 +1039,11 @@ test('bugs (TST-5.2): Report & file bug on a Fail, Log bug and + Bug; the run\'s
   await expect(editor.locator('[data-bug-row]')).toHaveCount(1)
   // markup in a description is text
   await expect(editor.locator('[data-bug-row="BUG-3"]')).toContainText('<script>x</script>')
-  await editor.locator('[data-bugs-clear]').click()
+  if (HAS_NEW_SCREENS) {
+    await editor.locator('[data-filters-clear]').click()
+    await editor.locator('[data-bugs-search]').fill('')
+    await openFilters(editor)
+  } else await editor.locator('[data-bugs-clear]').click()
   await editor.locator('[data-bugs-filter="status"]').selectOption('unresolved')
   await expect(editor.locator('[data-bug-row]')).toHaveCount(3)
   await expectNoSeriousViolations(editor)
@@ -1113,6 +1139,7 @@ test('bugs (TST-5.2): Report & file bug on a Fail, Log bug and + Bug; the run\'s
   await editor.goto(bugsUrl(team, key))
   await expect(editor.locator('[data-tests-nav-link="bugs"]')).toHaveAttribute('aria-current', 'page')
   await expect(editor.locator('[data-bug-row]')).toHaveCount(3)
+  await openFilters(editor)
   await editor.locator('[data-bugs-filter="status"]').selectOption('resolved')
   await expect(editor.locator('[data-bug-row]')).toHaveCount(1)
   await expect(editor).toHaveURL(/[?&]status=resolved/)
@@ -1134,7 +1161,7 @@ test('bugs (TST-5.2): Report & file bug on a Fail, Log bug and + Bug; the run\'s
   expect((await asEditor.call('specs.testBugs.get', { params: { orgId: team.orgId, bugId: bug2.id } })).bug.workItems).toEqual([])
   await viewer.goto(runUrl(team, key, runId))
   await expect(viewer.locator('[data-execution-row]')).toHaveCount(3)
-  await expect(viewer.locator('[data-run-new-bug]')).toHaveCount(0)
+  expect(await hasTool(viewer, '[data-run-new-bug]')).toBe(false)
   const outsiderContext = await browser.newContext()
   try {
     const outsider = await outsiderContext.newPage()
@@ -1262,11 +1289,11 @@ test('TST-2.2: Draft test cases and Draft from requirements open the agent with 
   // at 320 px: the list and its dialog do not scroll sideways
   await editor.setViewportSize({ width: 320, height: 720 })
   await editor.goto(testsUrl(team, target.project.key))
-  await editor.locator('[data-draft-cases-open]').click()
+  await pressTool(editor, DRAFT)
   await expect(dialog).toBeVisible()
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await editor.keyboard.press('Escape')
-  await expect(editor.locator('[data-draft-cases-open]')).toBeFocused()
+  await expectBackAt(editor, DRAFT)
   await editor.setViewportSize({ width: 1280, height: 800 })
 
   // a Commenter and a Viewer: neither button (the agent may draft for them, Create drafts may not)
@@ -1277,7 +1304,7 @@ test('TST-2.2: Draft test cases and Draft from requirements open the agent with 
     await expectNoDocumentAction(page, 'tests.draft')
     await page.goto(testsUrl(team, target.project.key))
     await expect(page.locator('[data-tests-list]')).toBeVisible()
-    await expect(page.locator('[data-draft-cases-open]')).toHaveCount(0)
+    expect(await hasTool(page, DRAFT)).toBe(false)
   }
 
   // drafting test cases off for the organisation: both buttons go; on again, they are back
@@ -1286,8 +1313,8 @@ test('TST-2.2: Draft test cases and Draft from requirements open the agent with 
     await expect.poll(async () => {
       await editor.goto(testsUrl(team, target.project.key))
       await expect(editor.locator('[data-tests-list]')).toBeVisible()
-      return editor.locator('[data-draft-cases-open]').count()
-    }, { timeout: 90_000, intervals: [2_000] }).toBe(0)
+      return hasTool(editor, DRAFT)
+    }, { timeout: 90_000, intervals: [2_000] }).toBe(false)
     await expect(editor.locator('[data-new-case-open]')).toBeVisible()
     await openDocument(editor, team, target, 'requirements')
     await expectDocumentAction(editor, 'agent.chat')
@@ -1309,7 +1336,7 @@ test('TST-2.2: Draft from requirements in a project with no spec to draft from s
     await expect(editor.locator('[data-draft-cases-open]')).toHaveCount(0)
     return
   }
-  await editor.locator('[data-draft-cases-open]').click()
+  await pressTool(editor, DRAFT)
   const dialog = editor.locator('[data-settings-dialog="draft-test-cases"]')
   await expect(dialog.locator('[data-draft-specs-none]')).toHaveText(en('specs.tests.draft.none'))
   await expect(dialog.locator('[data-draft-open-agent]')).toBeDisabled()
@@ -1325,7 +1352,7 @@ test('TST-2.2: a spec deleted after Draft from requirements listed it is said so
   const doomed = await createSpec(team, target.project.id, { name: 'Password reset', type: 'feature' })
   const editor = team.people[EDITOR]!.page
   await editor.goto(testsUrl(team, target.project.key))
-  await editor.locator('[data-draft-cases-open]').click()
+  await pressTool(editor, DRAFT)
   const dialog = editor.locator('[data-settings-dialog="draft-test-cases"]')
   // two specs: none is chosen for the person, so Open the agent waits
   await expect(dialog.locator('[data-draft-spec] option')).toHaveCount(3)

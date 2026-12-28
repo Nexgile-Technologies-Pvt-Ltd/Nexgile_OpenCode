@@ -30,6 +30,7 @@ import { openPanel } from './support/side-panel.ts'
 import { seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { rowOf, treeOf } from './support/tree-shop.ts'
+import { expectBackAt, pressTool, toolOrMenu } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -95,8 +96,8 @@ async function openWithFacts(page: Page, team: SpecsTeam, path: string): Promise
 const openFeature = (page: Page, team: SpecsTeam, shop: Shop, name: string) => openWithFacts(page, team, shop.url(`/features/${name}`))
 const openDesign = (page: Page, team: SpecsTeam, shop: Shop, name: string) => openWithFacts(page, team, shop.url(`/design/${name}`))
 async function openList(page: Page, team: SpecsTeam, shop: Shop): Promise<void> {
-  await openShown(page, team, shop.url('/features'), page.locator('[data-feature-designs-open]'))
-  await page.locator('[data-feature-designs-open]').click()
+  await openShown(page, team, shop.url('/features'), toolOrMenu(page, '[data-feature-designs-open]'))
+  await pressTool(page, '[data-feature-designs-open]')
   await expect(list(page).locator('[data-feature-designs]')).toBeVisible()
 }
 /** The buttons and links of this task that are too small, cut off, or outside of the window. */
@@ -332,7 +333,7 @@ test('MAP-4: how features work inside: all of them with their state; chosen alre
   await expect(list(editor).locator('[data-feature-designs-not="job_running"]')).toContainText('Part 20:')
   await editor.keyboard.press('Escape')
   await expect(list(editor)).toHaveCount(0)
-  await expect(editor.locator('[data-feature-designs-open]')).toBeFocused()
+  await expectBackAt(editor, '[data-feature-designs-open]')
 
   for (const [size, scheme, zoom] of [[{ width: 320, height: 720 }, 'light', 1], [{ width: 390, height: 844 }, 'dark', 1], [{ width: 1280, height: 800 }, 'dark', 2]] as const) {
     await editor.setViewportSize(size)

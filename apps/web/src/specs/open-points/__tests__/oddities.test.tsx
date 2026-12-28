@@ -178,7 +178,7 @@ describe('the list Oddities', () => {
       expect(query.view).toBe(view ?? (undefined as never))
       expect(ListOpenPointsQuery.safeParse(query).success).toBe(true)
     }
-    const bar = (view: 'oddities' | null) => render(<PointFiltersBar filters={NO_FILTERS} counts={null} members={[]} specs={[]} me={ME} view={view} onFilters={noop} />)
+    const bar = (view: 'oddities' | null) => render(<PointFiltersBar at={AT} filters={NO_FILTERS} counts={null} members={[]} specs={[]} me={ME} view={view} onFilters={noop} />)
     expect(bar('oddities')).toContain('data-point-filter-verdict')
     expect(textOf(bar('oddities'))).not.toContain('Assumption')
     expect(bar(null)).not.toContain('data-point-filter-verdict')

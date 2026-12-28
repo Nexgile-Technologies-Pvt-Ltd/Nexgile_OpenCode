@@ -10,6 +10,7 @@
  * The list is read again when the project's event stream says something changed.
  */
 import { useEffect, useMemo, useState } from 'react'
+import { Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail, SpecProjectMember } from '@nexgile/platform-client'
 import { PrimaryButton } from '../../pages/page-parts'
@@ -18,7 +19,9 @@ import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
+import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testBugPath } from '../paths'
@@ -35,6 +38,7 @@ function readSearch(): string {
 
 function BugsController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
+  const newScreens = useNewScreens()
   const [filters, setFilters] = useState<BugFilters>(() => bugFiltersOf(readSearch()))
   const [creating, setCreating] = useState(false)
   const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, (cursor) =>
@@ -60,18 +64,26 @@ function BugsController({ org, project, client }: { org: CurrentOrg; project: Sp
     if (!creating) reload()
   })
 
+  const nav = <TestsNav orgSlug={org.slug} projectKey={project.key} current="bugs" />
+  const own: OwnInBar = {
+    fact: t('specs.tests.bugs.fact'),
+    action: rights.write && { id: 'new', label: t('specs.tests.bugs.new.inBar'), icon: Plus, data: { 'data-new-bug-open': '' }, onSelect: () => setCreating(true) },
+  }
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests">
-      <div className="spec-list-panel" data-test-bugs="">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <TestsNav orgSlug={org.slug} projectKey={project.key} current="bugs" />
-          {rights.write && <PrimaryButton onClick={() => setCreating(true)} data-new-bug-open="">{t('specs.tests.bugs.new.open')}</PrimaryButton>}
-        </div>
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" own={own}>
+      <div className={newScreens ? undefined : 'spec-list-panel'} data-test-bugs="">
+        {!newScreens && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {nav}
+            {rights.write && <PrimaryButton onClick={() => setCreating(true)} data-new-bug-open="">{t('specs.tests.bugs.new.open')}</PrimaryButton>}
+          </div>
+        )}
         <BugsSection
           orgSlug={org.slug}
           projectKey={project.key}
           filters={filters}
           list={list}
+          before={nav}
           writers={writers}
           members={everyone}
           now={serverNow()}
