@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { constants, createHmac, createPublicKey, generateKeyPairSync, verify } from 'node:crypto'
 import { yardlyKeys } from '../../../../../../../infra/dev/fake-business.ts'
 import { CallFailure } from '../../../failure.ts'
-import { httpForm } from '../../forms.ts'
+import { connectionForms } from '../../../forms.ts'
 import { keyOf, signedBody } from '../body.ts'
 import { privateKeyIn, signatureOf } from '../../../../secrets/keys.ts'
 import type { SignedBodySettings, SignedTokenSettings } from '../settings.ts'
@@ -136,7 +136,7 @@ describe('a name and a password in a SOAP message', () => {
 })
 
 test('what a page calls "as usual" is what happens when the settings say nothing', () => {
-  const usualOf = (way: string): Record<string, unknown> => Object.fromEntries(httpForm().signIn.find((one) => one.way === way)!.fields.filter(({ usual }) => usual !== undefined).map(({ name, usual }) => [name, usual]))
+  const usualOf = (way: string): Record<string, unknown> => Object.fromEntries(connectionForms().forms.find(({ kind }) => kind === 'http')!.signIn.find((one) => one.way === way)!.fields.filter(({ usual }) => usual !== undefined).map(({ name, usual }) => [name, usual]))
   const body: SignedBodySettings = { header: 'X-Signature', over: '{time}.{body}', headers: { 'X-Time': '{time}' } }
   const signed = (settings: SignedBodySettings) => signedBody(settings, keyOf('0a0b', settings.key_is, 'x'), { method: 'POST', url: 'https://yard.example/', body: 'x' }, NOW)
   expect(usualOf('signed_body')).toEqual({ digest: 'sha256', written: 'hex', key_is: 'text', time_as: 'seconds' })

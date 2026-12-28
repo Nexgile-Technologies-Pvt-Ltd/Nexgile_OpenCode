@@ -5,15 +5,15 @@
  */
 import { describe, expect, test } from 'bun:test'
 import {
-  CERTIFICATE, claimOf, claimText, type Draft, draftOf, emptyDraft, ENTRA, fieldsOfPlace, fieldsOfWay, type Form, type FormField, inOrder, leadsElsewhere, NAME, partsIn, placeOf, problemsOf, settingsOf, SHOWS_CERTIFICATE, waysOf, YES,
+  CERTIFICATE, claimOf, claimText, type Draft, draftOf, emptyDraft, ENTRA, fieldsOfPlace, fieldsOfWay, type Form, type FormField, formOf, inOrder, leadsElsewhere, NAME, partsIn, placeOf, problemsOf, settingsOf, SHOWS_CERTIFICATE, waysOf, YES,
 } from '../../apps/agent-console/src/http-services/form.ts'
 import { choiceWords, fieldWords, partWords, wayWords } from '../../apps/agent-console/src/http-services/words.ts'
 import { LOCALES } from '../../apps/agent-console/src/i18n/all.ts'
-import { httpForm } from '../../packages/agent-runtime/src/connectors/http/forms.ts'
+import { connectionForms } from '../../packages/agent-runtime/src/connectors/forms.ts'
 import { HttpSettingsSchema } from '../../packages/agent-runtime/src/connectors/http/settings.ts'
 
 /** Over the line, as the page gets it. */
-const form = JSON.parse(JSON.stringify(httpForm())) as Form
+const form: Form = formOf(JSON.parse(JSON.stringify(connectionForms())), 'http')!
 type Settings = ReturnType<typeof settingsOf>
 
 const URL = 'https://api.yardly.example/v1/'

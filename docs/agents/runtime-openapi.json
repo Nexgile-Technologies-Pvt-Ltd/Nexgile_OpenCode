@@ -2834,6 +2834,79 @@
                               }
                             ]
                           },
+                          "functionSecrets": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "source": {
+                                  "type": "string",
+                                  "enum": [
+                                    "stored",
+                                    "file",
+                                    "environment",
+                                    "vault",
+                                    "aws",
+                                    "azure"
+                                  ]
+                                },
+                                "kept": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "changedBy": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "name"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "changedAt": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "hasOldKey": {
+                                          "type": "boolean"
+                                        }
+                                      },
+                                      "required": [
+                                        "changedBy",
+                                        "changedAt",
+                                        "hasOldKey"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "source",
+                                "kept",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
                           "ready": {
                             "type": "object",
                             "properties": {
@@ -3146,7 +3219,8 @@
                           "kind",
                           "pausedAt",
                           "isOfPeople",
-                          "secret"
+                          "secret",
+                          "functionSecrets"
                         ],
                         "additionalProperties": false
                       }
@@ -3296,285 +3370,452 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "http": {
-                      "type": "object",
-                      "properties": {
-                        "fields": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "name": {
-                                "type": "string"
-                              },
-                              "type": {
-                                "type": "string",
-                                "enum": [
-                                  "text",
-                                  "number",
-                                  "choice",
-                                  "long_text",
-                                  "yes",
-                                  "words",
-                                  "group"
-                                ]
-                              },
-                              "isRequired": {
-                                "type": "boolean"
-                              },
-                              "choices": {
-                                "type": "array",
-                                "items": {
-                                  "type": "string"
-                                }
-                              },
-                              "least": {
-                                "type": "number"
-                              },
-                              "most": {
-                                "type": "number"
-                              },
-                              "longest": {
-                                "type": "number"
-                              },
-                              "usual": {
-                                "type": [
-                                  "string",
-                                  "number"
-                                ]
-                              },
-                              "fields": {
-                                "type": "array",
-                                "items": {
-                                  "type": "object",
-                                  "properties": {
-                                    "name": {
-                                      "type": "string"
-                                    },
-                                    "type": {
-                                      "type": "string",
-                                      "enum": [
-                                        "text",
-                                        "number",
-                                        "choice",
-                                        "long_text",
-                                        "yes",
-                                        "words",
-                                        "group"
-                                      ]
-                                    },
-                                    "isRequired": {
-                                      "type": "boolean"
-                                    },
-                                    "choices": {
-                                      "type": "array",
-                                      "items": {
-                                        "type": "string"
-                                      }
-                                    },
-                                    "least": {
-                                      "type": "number"
-                                    },
-                                    "most": {
-                                      "type": "number"
-                                    },
-                                    "longest": {
-                                      "type": "number"
-                                    },
-                                    "usual": {
-                                      "type": [
-                                        "string",
-                                        "number"
-                                      ]
-                                    }
+                    "forms": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "app",
+                              "http",
+                              "mcp",
+                              "servicenow",
+                              "sharepoint",
+                              "sql",
+                              "worker"
+                            ]
+                          },
+                          "system": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
                                   },
-                                  "required": [
-                                    "name",
-                                    "type",
-                                    "isRequired"
-                                  ],
-                                  "additionalProperties": false
-                                }
-                              }
-                            },
-                            "required": [
-                              "name",
-                              "type",
-                              "isRequired"
-                            ],
-                            "additionalProperties": false
-                          }
-                        },
-                        "signIn": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "way": {
-                                "type": "string"
-                              },
-                              "isOne": {
-                                "type": "boolean"
-                              },
-                              "fields": {
-                                "type": "array",
-                                "items": {
-                                  "type": "object",
-                                  "properties": {
-                                    "name": {
-                                      "type": "string"
-                                    },
-                                    "type": {
-                                      "type": "string",
-                                      "enum": [
-                                        "text",
-                                        "number",
-                                        "choice",
-                                        "long_text",
-                                        "yes",
-                                        "words",
-                                        "group"
-                                      ]
-                                    },
-                                    "isRequired": {
-                                      "type": "boolean"
-                                    },
-                                    "choices": {
-                                      "type": "array",
-                                      "items": {
-                                        "type": "string"
-                                      }
-                                    },
-                                    "least": {
-                                      "type": "number"
-                                    },
-                                    "most": {
-                                      "type": "number"
-                                    },
-                                    "longest": {
-                                      "type": "number"
-                                    },
-                                    "usual": {
-                                      "type": [
-                                        "string",
-                                        "number"
-                                      ]
-                                    },
-                                    "fields": {
-                                      "type": "array",
-                                      "items": {
-                                        "type": "object",
-                                        "properties": {
-                                          "name": {
-                                            "type": "string"
-                                          },
-                                          "type": {
-                                            "type": "string",
-                                            "enum": [
-                                              "text",
-                                              "number",
-                                              "choice",
-                                              "long_text",
-                                              "yes",
-                                              "words",
-                                              "group"
-                                            ]
-                                          },
-                                          "isRequired": {
-                                            "type": "boolean"
-                                          },
-                                          "choices": {
-                                            "type": "array",
-                                            "items": {
-                                              "type": "string"
-                                            }
-                                          },
-                                          "least": {
-                                            "type": "number"
-                                          },
-                                          "most": {
-                                            "type": "number"
-                                          },
-                                          "longest": {
-                                            "type": "number"
-                                          },
-                                          "usual": {
-                                            "type": [
-                                              "string",
-                                              "number"
-                                            ]
-                                          }
-                                        },
-                                        "required": [
-                                          "name",
-                                          "type",
-                                          "isRequired"
-                                        ],
-                                        "additionalProperties": false
-                                      }
-                                    }
+                                  "title": {
+                                    "type": "string"
                                   },
-                                  "required": [
-                                    "name",
-                                    "type",
-                                    "isRequired"
-                                  ],
-                                  "additionalProperties": false
-                                }
+                                  "port": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "port"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
                               }
-                            },
-                            "required": [
-                              "way",
-                              "isOne",
-                              "fields"
-                            ],
-                            "additionalProperties": false
-                          }
-                        },
-                        "entra": {
-                          "type": "object",
-                          "properties": {
-                            "token_url": {
-                              "type": "string"
-                            },
-                            "signed": {
+                            ]
+                          },
+                          "fields": {
+                            "type": "array",
+                            "items": {
                               "type": "object",
                               "properties": {
-                                "as": {
+                                "name": {
                                   "type": "string"
                                 },
-                                "algorithm": {
-                                  "type": "string"
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "text",
+                                    "number",
+                                    "choice",
+                                    "long_text",
+                                    "yes",
+                                    "list",
+                                    "words",
+                                    "group",
+                                    "entries"
+                                  ]
                                 },
-                                "certificate_as": {
-                                  "type": "string"
+                                "isRequired": {
+                                  "type": "boolean"
+                                },
+                                "choices": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "least": {
+                                  "type": "number"
+                                },
+                                "most": {
+                                  "type": "number"
+                                },
+                                "longest": {
+                                  "type": "number"
+                                },
+                                "usual": {
+                                  "type": [
+                                    "string",
+                                    "number"
+                                  ]
+                                },
+                                "fields": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "text",
+                                          "number",
+                                          "choice",
+                                          "long_text",
+                                          "yes",
+                                          "list",
+                                          "words",
+                                          "group",
+                                          "entries"
+                                        ]
+                                      },
+                                      "isRequired": {
+                                        "type": "boolean"
+                                      },
+                                      "choices": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "least": {
+                                        "type": "number"
+                                      },
+                                      "most": {
+                                        "type": "number"
+                                      },
+                                      "longest": {
+                                        "type": "number"
+                                      },
+                                      "usual": {
+                                        "type": [
+                                          "string",
+                                          "number"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "type",
+                                      "isRequired"
+                                    ],
+                                    "additionalProperties": false
+                                  }
                                 }
                               },
                               "required": [
-                                "as",
-                                "algorithm",
-                                "certificate_as"
+                                "name",
+                                "type",
+                                "isRequired"
                               ],
                               "additionalProperties": false
                             }
                           },
+                          "account": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "text",
+                                    "number",
+                                    "choice",
+                                    "long_text",
+                                    "yes",
+                                    "list",
+                                    "words",
+                                    "group",
+                                    "entries"
+                                  ]
+                                },
+                                "isRequired": {
+                                  "type": "boolean"
+                                },
+                                "choices": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "least": {
+                                  "type": "number"
+                                },
+                                "most": {
+                                  "type": "number"
+                                },
+                                "longest": {
+                                  "type": "number"
+                                },
+                                "usual": {
+                                  "type": [
+                                    "string",
+                                    "number"
+                                  ]
+                                },
+                                "fields": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "text",
+                                          "number",
+                                          "choice",
+                                          "long_text",
+                                          "yes",
+                                          "list",
+                                          "words",
+                                          "group",
+                                          "entries"
+                                        ]
+                                      },
+                                      "isRequired": {
+                                        "type": "boolean"
+                                      },
+                                      "choices": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "least": {
+                                        "type": "number"
+                                      },
+                                      "most": {
+                                        "type": "number"
+                                      },
+                                      "longest": {
+                                        "type": "number"
+                                      },
+                                      "usual": {
+                                        "type": [
+                                          "string",
+                                          "number"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "type",
+                                      "isRequired"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "type",
+                                "isRequired"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "signIn": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "way": {
+                                  "type": "string"
+                                },
+                                "isOne": {
+                                  "type": "boolean"
+                                },
+                                "isUsual": {
+                                  "type": "boolean"
+                                },
+                                "fields": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "text",
+                                          "number",
+                                          "choice",
+                                          "long_text",
+                                          "yes",
+                                          "list",
+                                          "words",
+                                          "group",
+                                          "entries"
+                                        ]
+                                      },
+                                      "isRequired": {
+                                        "type": "boolean"
+                                      },
+                                      "choices": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "least": {
+                                        "type": "number"
+                                      },
+                                      "most": {
+                                        "type": "number"
+                                      },
+                                      "longest": {
+                                        "type": "number"
+                                      },
+                                      "usual": {
+                                        "type": [
+                                          "string",
+                                          "number"
+                                        ]
+                                      },
+                                      "fields": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "name": {
+                                              "type": "string"
+                                            },
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "text",
+                                                "number",
+                                                "choice",
+                                                "long_text",
+                                                "yes",
+                                                "list",
+                                                "words",
+                                                "group",
+                                                "entries"
+                                              ]
+                                            },
+                                            "isRequired": {
+                                              "type": "boolean"
+                                            },
+                                            "choices": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "least": {
+                                              "type": "number"
+                                            },
+                                            "most": {
+                                              "type": "number"
+                                            },
+                                            "longest": {
+                                              "type": "number"
+                                            },
+                                            "usual": {
+                                              "type": [
+                                                "string",
+                                                "number"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "name",
+                                            "type",
+                                            "isRequired"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "type",
+                                      "isRequired"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "way",
+                                "isOne",
+                                "isUsual",
+                                "fields"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "system",
+                          "fields",
+                          "account",
+                          "signIn"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "entra": {
+                      "type": "object",
+                      "properties": {
+                        "token_url": {
+                          "type": "string"
+                        },
+                        "signed": {
+                          "type": "object",
+                          "properties": {
+                            "as": {
+                              "type": "string"
+                            },
+                            "algorithm": {
+                              "type": "string"
+                            },
+                            "certificate_as": {
+                              "type": "string"
+                            }
+                          },
                           "required": [
-                            "token_url",
-                            "signed"
+                            "as",
+                            "algorithm",
+                            "certificate_as"
                           ],
                           "additionalProperties": false
                         }
                       },
                       "required": [
-                        "fields",
-                        "signIn",
-                        "entra"
+                        "token_url",
+                        "signed"
                       ],
                       "additionalProperties": false
                     }
                   },
                   "required": [
-                    "http"
+                    "forms",
+                    "entra"
                   ],
                   "additionalProperties": false
                 }
@@ -3707,34 +3948,27 @@
                       "type": "boolean"
                     },
                     "parts": {
-                      "anyOf": [
-                        {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "name": {
-                                "type": "string"
-                              },
-                              "isRequired": {
-                                "type": "boolean"
-                              },
-                              "isLong": {
-                                "type": "boolean"
-                              }
-                            },
-                            "required": [
-                              "name",
-                              "isRequired",
-                              "isLong"
-                            ],
-                            "additionalProperties": false
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "isRequired": {
+                            "type": "boolean"
+                          },
+                          "isLong": {
+                            "type": "boolean"
                           }
                         },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                        "required": [
+                          "name",
+                          "isRequired",
+                          "isLong"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "secret": {
                       "type": "string",
@@ -3744,6 +3978,12 @@
                         "none",
                         "elsewhere"
                       ]
+                    },
+                    "missing": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "certificate": {
                       "anyOf": [
@@ -3804,6 +4044,7 @@
                     "test",
                     "parts",
                     "secret",
+                    "missing",
                     "certificate",
                     "certificateProblem",
                     "timeZone"
@@ -3922,7 +4163,13 @@
                   "kind": {
                     "type": "string",
                     "enum": [
-                      "http"
+                      "app",
+                      "http",
+                      "mcp",
+                      "servicenow",
+                      "sharepoint",
+                      "sql",
+                      "worker"
                     ]
                   },
                   "settings": {
@@ -5141,40 +5388,24 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "value": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "value"
-                    ],
-                    "additionalProperties": false
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "string"
                   },
-                  {
+                  "parts": {
                     "type": "object",
-                    "properties": {
-                      "parts": {
-                        "type": "object",
-                        "propertyNames": {
-                          "type": "string",
-                          "maxLength": 100
-                        },
-                        "additionalProperties": {
-                          "type": "string",
-                          "maxLength": 200000
-                        }
-                      }
+                    "propertyNames": {
+                      "type": "string",
+                      "maxLength": 100
                     },
-                    "required": [
-                      "parts"
-                    ],
-                    "additionalProperties": false
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 200000
+                    }
                   }
-                ]
+                },
+                "additionalProperties": false
               }
             }
           }
@@ -5321,6 +5552,15 @@
               "minLength": 1,
               "maxLength": 200,
               "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "part",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
             }
           }
         ],

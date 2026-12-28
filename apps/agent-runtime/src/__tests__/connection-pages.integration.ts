@@ -204,14 +204,15 @@ describe('who may', () => {
   })
 
   test('the form names every way, and what it says fits the settings', async () => {
-    const { http } = await api('GET', '/connection-forms')
+    const { forms } = await api('GET', '/connection-forms')
+    const http = forms.find(({ kind }: { kind: string }) => kind === 'http')
     expect(http.signIn.map(({ way }: { way: string }) => way)).toContain('signed_token')
     expect(http.fields[0]).toEqual({ name: 'url', type: 'text', isRequired: true, longest: 2000 })
   })
 
   test('a body with a mistake: which field it is', async () => {
     const good = { kind: 'http', settings: {}, secret: null, test: false, replaces: null, reason: 'x' }
-    for (const [change, field] of [[{ kind: 'sql' }, 'kind'], [{ settings: 'x' }, 'settings'], [{ secret: 'x' }, 'secret'], [{ secret: { a: 1 } }, 'secret.a'], [{ test: 1 }, 'test'], [{ replaces: 0 }, 'replaces'], [{ reason: ' ' }, 'reason'], [{ more: 1 }, 'body']] as const) {
+    for (const [change, field] of [[{ kind: 'ftp' }, 'kind'], [{ settings: 'x' }, 'settings'], [{ secret: 'x' }, 'secret'], [{ secret: { a: 1 } }, 'secret.a'], [{ test: 1 }, 'test'], [{ replaces: 0 }, 'replaces'], [{ reason: ' ' }, 'reason'], [{ more: 1 }, 'body']] as const) {
       const { status, error } = await api('PUT', '/connections/x', { ...good, ...change })
       expect([field, status, error?.fields?.[0]?.field]).toEqual([field, 400, field])
     }

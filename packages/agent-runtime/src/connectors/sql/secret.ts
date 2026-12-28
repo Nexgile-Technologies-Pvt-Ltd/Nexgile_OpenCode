@@ -1,8 +1,7 @@
 /**
  * The secret of a connection to a database. For an account with a password it is the password, as it stands. An account that shows a
- * certificate has a key beside it, so there it is JSON with a field for each part.
+ * certificate has a key beside it, so there it is JSON with a field for each part (`partsOfKind`).
  */
-import type { SecretPart } from '@nexgile/agent-connectors/secrets'
 import { z } from 'zod'
 import { SqlFailure } from './failure.ts'
 import type { SqlSettings } from './settings.ts'
@@ -18,13 +17,6 @@ const pem = z.string().max(100_000).refine((text) => text.includes('-----BEGIN C
 const password = z.string().max(10_000)
 const WITH_CERTIFICATE = z.strictObject({ certificate: pem, certificate_password: password.optional(), password: password.optional() })
 const WITH_WALLET = z.strictObject({ wallet: pem, wallet_password: password.optional(), password: password.optional() })
-
-/** What a person has to give for each way to sign in. One part is the secret as it stands, several are JSON with these fields. */
-export function secretParts(way: string): SecretPart[] {
-  if (way === 'password') return [{ name: 'password', isRequired: true, isLong: false }]
-  const { shape } = way === 'wallet' ? WITH_WALLET : WITH_CERTIFICATE
-  return Object.entries(shape).map(([name, part]) => ({ name, isRequired: !part.isOptional(), isLong: name === way }))
-}
 
 /** Rejects with a `SqlFailure` that says which parts there have to be, and never what is there. */
 export function secretOf(settings: SqlSettings, text: string): DatabaseSecret {

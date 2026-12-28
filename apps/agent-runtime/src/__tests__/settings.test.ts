@@ -763,6 +763,11 @@ describe('the action workers of an area', () => {
     expect(made[0]!.forTests).toBeFalse()
   })
 
+  test('may keep a secret in the Runtime, where an administrator gives it', () => {
+    const [prices] = read(withThem((text) => text.replace('{ env: TAX_TABLE }', 'stored'))).areas[0]!.connections
+    expect(prices!.functionSecrets).toEqual([{ name: 'prices-table', field: 'table', place: 'stored' }, { name: 'prices-bank', field: 'bank', place: { file: './bank' } }])
+  })
+
   const field = 'areas.finance.connections'
   test.each<[string, string, string, string, string]>([
     ['tests with a word that is no answer', 'test: true', 'test: false', `${field}.prices.test`, 'is true for'],
@@ -770,7 +775,6 @@ describe('the action workers of an area', () => {
     ['a secret that is not there', '          bank: { file: ./bank }\n', '', `${field}.prices.settings.functions.book.secrets.0`, 'names "bank", which is missing in "secrets"'],
     ['a secret that no function gets', '[bank, table]', '[table]', `${field}.prices.secrets.bank`, 'goes to nobody'],
     ['the secret itself', '{ env: TAX_TABLE }', 'hidden-word', `${field}.prices.secrets.table`, 'is a secret, so it does not stand in this file: write { env: NAME }'],
-    ['a secret in the Runtime', '{ env: TAX_TABLE }', 'stored', `${field}.prices.secrets.table`, 'cannot be stored in the Runtime: write { env: NAME }'],
     ['a key service that the settings do not know', '{ env: TAX_TABLE }', '{ aws: tax }', `${field}.prices.secrets.table.aws`, 'needs "secrets.aws"'],
     ['a secret as another kind has it', '{ kind: worker }', '{ kind: worker, secret: { env: KEY } }', `${field}.calendar.secret`, 'is not a setting'],
     ['an address: the worker comes to the Runtime', '{ kind: worker }', '{ kind: worker, settings: { url: https://worker.example.com } }', `${field}.calendar.settings.url`, 'is not a setting'],

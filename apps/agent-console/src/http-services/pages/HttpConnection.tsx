@@ -1,5 +1,5 @@
 /** `areas/<area>/connections/http/<name>` and `connections/new-http`: a system with an HTTP service, where it is and how the Runtime signs in there (docs/agents/sign-ins.md). */
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { type AreaOfMe, type ConsolePageProps, maySee } from '../../pages/index.ts'
 import { GoBack, waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { useSettings } from '../../settings/pages/state.ts'
@@ -13,6 +13,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { httpPath, mayConnect } from '../address.ts'
+import { formOf } from '../form.ts'
 import { ConnectionForm, type ConnectionFormProps } from './ConnectionForm.tsx'
 import { CertificateLine, Kept } from './Secret.tsx'
 import { SettingsShown } from './Settings.tsx'
@@ -48,11 +49,12 @@ function NewOne({ area, me }: Shared) {
   const { t } = useTexts()
   const { address } = useConsole()
   const forms = useAnswer('connections.forms', { params: { area: area.id } })
+  const form = useMemo(() => forms.data && formOf(forms.data, 'http'), [forms.data])
   const { known, settings, proposals } = useSettings(area, me, () => {})
   return (
     <Page title={t('connect.new')} of={t('connections.title')} above={<Back area={area.id} />} known={forms}>
       <p className="-mt-3 mb-4 max-w-prose text-secondary sm:-mt-5">{t('connect.new.about')}</p>
-      {forms.data && <ConnectionForm area={area} me={me} form={forms.data.http} held={null} name={null} settings={settings} proposals={proposals} at={known.at} refresh={() => void known.refresh()} onSaved={(name) => address.go(httpPath(area.id, name))} />}
+      {form && <ConnectionForm area={area} me={me} form={form} held={null} name={null} settings={settings} proposals={proposals} at={known.at} refresh={() => void known.refresh()} onSaved={(name) => address.go(httpPath(area.id, name))} />}
     </Page>
   )
 }
@@ -63,6 +65,7 @@ function Changeable({ area, me, name }: Shared & { name: string }) {
   const params = { area: area.id, connection: name }
   const known = useAnswer('connections.get', { params })
   const forms = useAnswer('connections.forms', { params: { area: area.id } })
+  const form = useMemo(() => forms.data && formOf(forms.data, 'http'), [forms.data])
   const { known: all, settings, proposals, shared, mayChange } = useSettings(area, me, () => void known.refresh())
   const setting = settings.find((one) => one.name === `connections.${name}`)
   const waits = proposals.find((one) => one.name === `connections.${name}`)
@@ -105,7 +108,7 @@ function Changeable({ area, me, name }: Shared & { name: string }) {
       {waits && (
         <div id={waitsId(`connections.${name}`)} className="mb-4 max-w-4xl">
           <Notice title={t('changes.waits')}>
-            {data?.parts?.length !== 0 && <p>{t('connect.waits.secret')}</p>}
+            {data?.parts.length !== 0 && <p>{t('connect.waits.secret')}</p>}
             <Link to={areaPath(area.id, 'changes')} className="underline underline-offset-2">
               {t('connect.waits.look')}
             </Link>
@@ -116,8 +119,8 @@ function Changeable({ area, me, name }: Shared & { name: string }) {
         <div className="space-y-4">
           {isHttp && data.from === 'page' ? (
             <KnownPart known={forms} isSecond>
-              {forms.data && (
-                <ConnectionForm area={area} me={me} form={forms.data.http} held={data} name={name} settings={settings} proposals={proposals} at={all.at} refresh={shared.refresh} onSaved={() => shared.refresh()}>
+              {form && (
+                <ConnectionForm area={area} me={me} form={form} held={data} name={name} settings={settings} proposals={proposals} at={all.at} refresh={shared.refresh} onSaved={() => shared.refresh()}>
                   <CertificateLine {...data} />
                 </ConnectionForm>
               )}

@@ -2,9 +2,8 @@
  * What a page needs to ask a person for a connection to each database. It is made from the schemas that check the settings, so a further system,
  * or a further field, needs no new page.
  */
-import type { SecretPart } from '@nexgile/agent-connectors/secrets'
+import { partsOfKind, type SecretPart } from '@nexgile/agent-connectors/secrets'
 import { describe, type FormField, formFields } from '../form-fields.ts'
-import { secretParts } from './secret.ts'
 import { SqlSettingsSchema, type SystemName } from './settings.ts'
 import { SYSTEMS } from './systems.ts'
 
@@ -28,7 +27,7 @@ export function databaseForms(): DatabaseForm[] {
       system: name,
       title,
       port: portOf({} as never),
-      signIn: (signIn?.enum ?? ['password']).map((way) => ({ way, secret: secretParts(way) })),
+      signIn: (signIn?.enum ?? ['password']).map((way) => ({ way, secret: partsOfKind('sql', { sign_in: way }) })),
       fields: formFields(one, ['system', 'sign_in']),
     }
   })

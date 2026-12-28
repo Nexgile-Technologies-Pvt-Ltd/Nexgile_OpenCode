@@ -351,6 +351,18 @@ export interface ApiRoutes {
             hasOldKey: boolean
           } | null
         } | null
+        functionSecrets: Array<{
+          source: "stored" | "file" | "environment" | "vault" | "aws" | "azure"
+          kept: {
+            changedBy: {
+              id: string
+              name: string | null
+            }
+            changedAt: string
+            hasOldKey: boolean
+          } | null
+          name: string
+        }>
         ready?: {
           app: string
           system: string
@@ -414,10 +426,16 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: {
-      http: {
+      forms: Array<{
+        kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker"
+        system: {
+          id: string
+          title: string
+          port: number
+        } | null
         fields: Array<{
           name: string
-          type: "text" | "number" | "choice" | "long_text" | "yes" | "words" | "group"
+          type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
           isRequired: boolean
           choices?: Array<string>
           least?: number
@@ -426,7 +444,27 @@ export interface ApiRoutes {
           usual?: string | number
           fields?: Array<{
             name: string
-            type: "text" | "number" | "choice" | "long_text" | "yes" | "words" | "group"
+            type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+            isRequired: boolean
+            choices?: Array<string>
+            least?: number
+            most?: number
+            longest?: number
+            usual?: string | number
+          }>
+        }>
+        account: Array<{
+          name: string
+          type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+          isRequired: boolean
+          choices?: Array<string>
+          least?: number
+          most?: number
+          longest?: number
+          usual?: string | number
+          fields?: Array<{
+            name: string
+            type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
             isRequired: boolean
             choices?: Array<string>
             least?: number
@@ -438,9 +476,10 @@ export interface ApiRoutes {
         signIn: Array<{
           way: string
           isOne: boolean
+          isUsual: boolean
           fields: Array<{
             name: string
-            type: "text" | "number" | "choice" | "long_text" | "yes" | "words" | "group"
+            type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
             isRequired: boolean
             choices?: Array<string>
             least?: number
@@ -449,7 +488,7 @@ export interface ApiRoutes {
             usual?: string | number
             fields?: Array<{
               name: string
-              type: "text" | "number" | "choice" | "long_text" | "yes" | "words" | "group"
+              type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
               isRequired: boolean
               choices?: Array<string>
               least?: number
@@ -459,13 +498,13 @@ export interface ApiRoutes {
             }>
           }>
         }>
-        entra: {
-          token_url: string
-          signed: {
-            as: string
-            algorithm: string
-            certificate_as: string
-          }
+      }>
+      entra: {
+        token_url: string
+        signed: {
+          as: string
+          algorithm: string
+          certificate_as: string
         }
       }
     }
@@ -488,8 +527,9 @@ export interface ApiRoutes {
         name: string
         isRequired: boolean
         isLong: boolean
-      }> | null
+      }>
       secret: "kept" | "missing" | "none" | "elsewhere"
+      missing: Array<string>
       certificate: {
         name: string | null
         issuer: string | null
@@ -508,7 +548,7 @@ export interface ApiRoutes {
     }
     query: undefined
     body: {
-      kind: "http"
+      kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker"
       settings: Record<string, unknown>
       secret: Record<string, string> | null
       test: boolean
@@ -659,9 +699,8 @@ export interface ApiRoutes {
     }
     query: undefined
     body: {
-      value: string
-    } | {
-      parts: Record<string, string>
+      value?: string
+      parts?: Record<string, string>
     }
     answer: {
       wasCut: boolean
@@ -673,7 +712,9 @@ export interface ApiRoutes {
       area: string
       connection: string
     }
-    query: undefined
+    query: {
+      part?: string
+    }
     body: undefined
     answer: null
   }
