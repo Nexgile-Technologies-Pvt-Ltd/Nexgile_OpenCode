@@ -12,7 +12,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsProjectRef } from './authz.ts'
-import { openApprovals } from './home-lists.ts'
+import { openApprovals, suggestedTo } from './home-lists.ts'
 import { actorOf, projectResource, READS, traceProject } from './http.ts'
 import { deputiesNow } from './deputies/store.ts'
 import { waitingThreads } from './waiting-threads.ts'
@@ -29,7 +29,7 @@ async function openedDocuments(tx: OrgTx, project: SpecsProjectRef, ids: readonl
   // a note of the organisation's own knowledge belongs to no project
   const rows = await tx.named('specs.opened.documents')<Omit<ProjectOpenedDocument, 'asksApproval'>>`
     select d.id as "documentId", d.kind, left(d.title, 200) as title, left(s.title, 200) as "specName", coalesce(t.n, 0) as comments,
-      case when ${who.mayDecide} then (select count(*)::int from spec_suggestions g where g.org_id = d.org_id and g.document_id = d.id and g.status = 'pending' and g.author_user_id is distinct from ${who.userId}::uuid) else 0 end as suggestions
+      case when ${who.mayDecide} then (select count(*)::int from spec_suggestions g where g.org_id = d.org_id and g.document_id = d.id and g.status = 'pending' and ${suggestedTo(tx, who.userId)}) else 0 end as suggestions
     from spec_documents d
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     left join (select w.document_id, count(*)::int as n from (${waitingThreads(tx, project.id, who.userId)}) w group by w.document_id) t on t.document_id = d.id

@@ -225,6 +225,61 @@ describe('the list', () => {
     expect(places).toEqual(places.toSorted((a, b) => a - b))
   })
 
+  test('what an agent wrote in the name of the person waits for them too, and their own words do not', async () => {
+    const p = await newProject()
+    const o = forMia(p)
+    const [own, drafted] = [await newSpec(p, 'Typed by Mia'), await newSpec(p, 'Drafted for Mia')]
+    await aSuggestion(w.t.admin, o, own.docs.requirements!, { author: P.mia.userId })
+    await aSuggestion(w.t.admin, o, drafted.docs.requirements!, { author: P.mia.userId })
+    await aSuggestion(w.t.admin, o, drafted.docs.requirements!, { author: P.mia.userId, source: 'agent' })
+    const mine = await waitsOf(P.mia, p)
+    expect(mine.total).toBe(1)
+    expect(mine.items[0]).toMatchObject({ kind: 'suggestion', title: 'Drafted for Mia', pending: 1, byAgent: true })
+    // for everybody else who decides, nothing changed
+    expect((await waitsOf(P.editor, p)).total).toBe(2)
+  })
+
+  test('a question that names nobody waits for who looks after the page, until somebody answers it', async () => {
+    const p = await newProject()
+    const spec = await newSpec(p, 'Looked after')
+    const page = spec.docs.requirements!
+    const byMia = { ...forMia(p), other: P.mia.userId, person: P.owner.userId }
+    const asked = await aComment(w.t.admin, byMia, page, { body: 'Does this count for a guest too?', mentions: [], at: new Date(w.clock.now - 30 * MINUTE) })
+    // not: one that names somebody, what an agent found, and the person's own
+    const named = await aComment(w.t.admin, byMia, page, { mentions: [P.editor.userId] })
+    await aComment(w.t.admin, byMia, page, { source: 'agent', kind: 'contradicts', mentions: [] })
+    const own = await aComment(w.t.admin, { ...byMia, other: P.owner.userId }, page, { mentions: [] })
+    const mine = await allOf(P.owner, p)
+    expect(ids(mine)).toEqual([`comment:${asked}`])
+    expect(mine[0]).toMatchObject({ title: 'Does this count for a guest too?', document: { specName: 'Looked after' } })
+    const old = (await homeOf(P.owner, p)).needsAttention.comments
+    expect(old.items.map((i) => [i.documentId, i.threadId, i.threads])).toEqual([[page, asked, 1]])
+    expect((await ok(w.call(P.owner, 'GET', at(p, '/menu-counts')))).requirements).toBe(1)
+    // it is nobody else's
+    for (const who of [P.admin, P.mia, P.commenter, P.viewer]) expect(ids(await allOf(who, p))).toEqual([])
+
+    // an answer of an agent leaves it; that of a colleague takes it away
+    const answer = (by: string, source: string, minutes: number) => w.t.admin`
+      insert into spec_comments (id, org_id, thread_id, author_user_id, source, body, mentions, created_at)
+      values (${Bun.randomUUIDv7()}, ${A}, ${asked}, ${by}, ${source}, 'Only with an account.', '{}', ${new Date(w.clock.now - minutes * MINUTE)})`
+    await answer(P.editor.userId, 'agent', 20)
+    expect(ids(await allOf(P.owner, p))).toEqual([`comment:${asked}`])
+    await answer(P.editor.userId, 'person', 10)
+    expect(ids(await allOf(P.owner, p))).toEqual([])
+    expect(ids(await allOf(P.mia, p))).toEqual([`comment:${asked}`])
+
+    // who gets the page to look after gets its questions with it, and reading one is enough
+    const second = await aComment(w.t.admin, byMia, page, { body: 'And on the phone?', mentions: [] })
+    expect(ids(await allOf(P.owner, p))).toEqual([`comment:${second}`])
+    await w.t.admin`insert into handover_things (id, org_id, project_id, kind, object_id, state, owner_user_id) values (gen_random_uuid(), ${A}, ${p}, 'spec', ${spec.id}, 'kept', ${P.editor.userId})`
+    const ofEditor = async () => ids(await allOf(P.editor, p)).toSorted()
+    expect(ids(await allOf(P.owner, p))).toEqual([])
+    expect(await ofEditor()).toEqual([named, own, second].map((thread) => `comment:${thread}`).toSorted())
+    w.clock.now += 5_000
+    expect((await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/comment-threads/${second}/read`)).status).toBe(204)
+    expect(await ofEditor()).toEqual([named, own].map((thread) => `comment:${thread}`).toSorted())
+  })
+
   test('an entry goes when it is done, for the person who did it and for everybody else', async () => {
     const p = await newProject()
     const o = forMia(p)

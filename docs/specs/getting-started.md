@@ -79,7 +79,8 @@ organisation's shared AI connection, with the organisation's own key. Until an o
 up, the **Agent** tab of a document and **Ask the agent** show a card that says so instead of the agent's controls.
 
 - **Owners and admins:** open a document of the project, then the **Agent** tab, and select **Set up**. Choose the
-  provider, enter its key and models, and select **Save**. The connection is shared with every workspace and becomes
+  provider, paste a key of your account with it, and select **Connect**; on the screens of before, enter a name and the
+  models too, and select **Save**. The connection is shared with every workspace and becomes
   the organisation's default; the card goes away and the agent is ready, on the same page. The organisation's **AI**
   settings page (`/o/<organisation>/settings/ai`) does the same and more ([organisation-ai.md](../cloud/organisation-ai.md)).
 - **Everyone else:** the card says that an organisation owner or admin sets it up, with a link to the AI settings page,
@@ -282,9 +283,9 @@ activity it shows these things.
   | Kind | What it lists |
   | --- | --- |
   | Approvals asked of you | Phases that someone asked you to review ([approvals](approvals.md)). You must still be able to approve them, the phase must still be the spec's current one, and you have not approved yet. An entry leaves when you approve, or when the phase is approved or reopened. |
-  | Suggestions to decide | Documents with suggestions by other people that you may accept or reject ([suggestions](suggestions.md)). This shows for editors and above. |
+  | Suggestions to decide | Documents with suggestions by other people, or by an agent that worked for you, that you may accept or reject ([suggestions](suggestions.md)). This shows for editors and above. |
   | Clauses of a contract to deliver | Clauses you answer for that are due within 14 days or overdue, and whose work is not done ([contracts](demands.md#contracts)). |
-  | New comments | Documents with open comment threads that you started, wrote in or were mentioned in, where someone else wrote after you last opened or wrote in the thread ([comments](comments.md)). The link opens the newest such thread. |
+  | New comments | Documents with open comment threads that you started, wrote in or were mentioned in, where someone else wrote after you last opened or wrote in the thread ([comments](comments.md)); and questions on the pages you look after that name nobody, until somebody answers. The link opens the newest such thread. |
   | Status proposals to review | Open proposals of **Check against code** ([agent jobs](agent-jobs.md)). The link opens the work items, where you accept or reject them. This shows for editors and above. |
   | Your blocked work items | Work items assigned to you with the status Blocked, with the reason given. |
   | Automation calls waiting for approval | Calls of **Run the agent with a prompt** automations that wait for a person ([automations](automations.md#calls-waiting-on-the-projects-home)), with the automation's name, the tool and "Test run" for a test's. The link opens the run, where you approve or reject. The person the automation runs as sees their runs' calls; Admins and Owners see every one. |
