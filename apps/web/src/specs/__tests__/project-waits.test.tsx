@@ -1,0 +1,251 @@
+/**
+ * SHL-3 without a browser: "Waits for you". The words, the chip, the verb and the way of each of the thirteen kinds; the lines and the
+ * card in each state (nothing yet, nothing, one, five of more, put off, a kind that is missing, an error), and the page of the whole
+ * list. The order is the server's (home-waits/__tests__/order.test.ts); each button is pressed in `e2e/specs/specs-home-waits.e2e.ts`.
+ */
+import { describe, expect, test } from 'bun:test'
+import { PROJECT_WAIT_KINDS, type ProjectWait, type ProjectWaitKind, type ProjectWaits } from '@nexgile/platform-client'
+import type { RecentEntry } from '../home/recent'
+import { fasterWords, type PutOffs } from '../home/use-waits'
+import { ACTION_KEYS, CHIP_KEYS, chipOf, faceOf, KIND_KEYS, waitDetails, waitHref, waitTitle, walkKey } from '../home/waits'
+import { WaitRows } from '../home/WaitRows'
+import { WaitsForYou, type WaitsForYouProps } from '../home/WaitsForYou'
+import { askedApprovalPath, asksForApprovals, asksForRulesFirst, matchSpecsRoute, waitsPath } from '../paths'
+import { en, render, textOf } from './fixtures'
+
+const PLACE = { orgSlug: 'acme', projectKey: 'NEX' }
+const NOW = Date.parse('2026-12-19T12:00:00.000Z')
+const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const AGO = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString()
+
+const inSpec = (kind: 'requirements' | 'design', title: string) => ({ documentId: ID(1), specId: ID(2), specSlug: 'saved-baskets', specName: 'Saved baskets', kind, name: null, title })
+const every = (kind: ProjectWaitKind, n = 9) => ({ id: `${kind}:${ID(n)}`, weight: 'stops_others' as const, title: null, person: { name: 'Eddie Editor' }, byAgent: false, since: AGO(3), dueOn: null })
+
+/** One of each kind, as the server answers them. */
+const WAITS: { [K in ProjectWaitKind]: Extract<ProjectWait, { kind: K }> } = {
+  urgent_fix: { ...every('urgent_fix'), kind: 'urgent_fix', weight: 'urgent', action: 'settle', title: 'The server was down', dueOn: '2026-12-17', fixId: ID(9), key: 'NEX-7' },
+  approval: { ...every('approval'), kind: 'approval', action: 'review', title: 'Gift cards', phase: 'design', document: inSpec('design', 'Design'), standsInFor: null, comments: { open: 0, settled: 2 } },
+  comment: { ...every('comment'), kind: 'comment', action: 'answer', title: 'How long is it kept?', threadId: ID(9), finding: null, document: inSpec('requirements', 'Requirements'), quote: 'the basket' },
+  blocked_item: { ...every('blocked_item'), kind: 'blocked_item', action: 'unblock', title: 'Send the receipt', key: 'NEX-12', reason: 'The bank has not answered.' },
+  automation_call: { ...every('automation_call'), kind: 'automation_call', action: 'decide', title: 'Read what people say', byAgent: true, runId: ID(9), tool: 'triage_feedback', test: false, expiresAt: '2026-12-26T12:00:00.000Z' },
+  question_set: { ...every('question_set'), kind: 'question_set', action: 'answer', title: 'Before we build the basket', dueOn: '2026-12-24', setId: ID(9), waiting: 4 },
+  rule_check: { ...every('rule_check'), kind: 'rule_check', action: 'answer', waiting: 3 },
+  expert_question: { ...every('expert_question'), kind: 'expert_question', action: 'answer', waiting: 2, toRead: 0 },
+  restricted_text: { ...every('restricted_text'), kind: 'restricted_text', action: 'decide', person: null, waiting: 1 },
+  contract_clause: { ...every('contract_clause'), kind: 'contract_clause', action: 'read', title: 'The shop hands over its data.', dueOn: '2026-12-31', demandId: ID(9), listId: ID(8), listName: 'Contract with Acme', number: '2.4', delivery: 'not_started' },
+  difference: { ...every('difference'), kind: 'difference', weight: 'differs', action: 'decide', title: 'How long is a basket kept?', person: null, byAgent: true, number: 41, sides: [{ kind: 'requirement', value: '90 days' }, { kind: 'code', value: '60 days' }], document: inSpec('requirements', 'Requirements'), anchor: '1.1', threadId: ID(9), pullRequest: 214 },
+  suggestion: { ...every('suggestion'), kind: 'suggestion', weight: 'proposed', action: 'review', title: 'Saved baskets', byAgent: true, document: inSpec('design', 'Design'), suggestionId: ID(9), pending: 1 },
+  status_proposal: { ...every('status_proposal'), kind: 'status_proposal', weight: 'proposed', action: 'review', title: 'Keep the basket', byAgent: true, proposalId: ID(9), jobId: ID(7), key: 'NEX-3', verdict: 'done' },
+}
+const said = (wait: ProjectWait) => waitDetails(wait, en, NOW, 'en').map((p) => p.text).join(' · ')
+
+describe('the words of a line', () => {
+  const LINES: Record<ProjectWaitKind, [chip: string, title: string, why: string, verb: string]> = {
+    urgent_fix: ['Spec is late', 'NEX-7 The server was down', 'Eddie Editor owed the spec by Dec 17, 2026', 'Settle'],
+    approval: ['Approve', 'Design: Gift cards', 'Eddie Editor asked 3 hours ago · 2 comments are settled', 'Review'],
+    comment: ['Comment', 'How long is it kept?', 'Eddie Editor wrote in Saved baskets › Requirements 3 hours ago · about “the basket”', 'Answer'],
+    blocked_item: ['Blocked', 'NEX-12 Send the receipt', 'The bank has not answered. · Eddie Editor blocked it 3 hours ago', 'Unblock'],
+    automation_call: ['Automation', 'Read what people say', 'Triage feedback items', 'Decide'],
+    question_set: ['Questions', 'Before we build the basket', 'Eddie Editor asked 3 hours ago · 4 questions · Due Dec 24, 2026', 'Answer'],
+    rule_check: ['Rules', '3 rules', 'Eddie Editor asked 3 hours ago', 'Answer'],
+    expert_question: ['Question', '2 questions', 'Eddie Editor asked 3 hours ago', 'Answer'],
+    restricted_text: ['Restricted', '1 text', 'Written for you 3 hours ago, from files that not everybody may read', 'Decide'],
+    contract_clause: ['Contract', '2.4 The shop hands over its data.', 'Due Dec 31, 2026 · Not started · Contract with Acme', 'Read'],
+    difference: ['Code differs', 'How long is a basket kept?', 'The requirement says 90 days, the code says 60 days · Found in pull request 214 3 hours ago', 'Decide'],
+    suggestion: ['Suggestion', 'Saved baskets › Design', 'The agent proposed 1 change 3 hours ago', 'Review'],
+    status_proposal: ['Status', 'NEX-3 Keep the basket', '3 hours ago', 'Review'],
+  }
+  for (const kind of PROJECT_WAIT_KINDS) {
+    test(`${kind}: the chip, its name, why it waits and one verb`, () => {
+      const wait = WAITS[kind]
+      const [chip, title, why, verb] = LINES[kind]
+      const chipHere = chipOf(wait)
+      expect('key' in chipHere ? en(chipHere.key) : chipHere.finding).toBe(chip)
+      expect(waitTitle(wait, en)).toContain(title)
+      expect(said(wait)).toContain(why)
+      expect(said(wait)).not.toMatch(/undefined|null|specs\./)
+      expect(en(ACTION_KEYS[wait.action])).toBe(verb)
+      expect(en(KIND_KEYS[kind])).not.toStartWith('specs.')
+      expect(en(CHIP_KEYS[kind])).not.toStartWith('specs.')
+    })
+  }
+
+  test('what is wrong with a passage is the chip of its comment; of two documents that differ the chip does not speak of code', () => {
+    expect(chipOf({ ...WAITS.comment, finding: 'unclear' })).toEqual({ finding: 'unclear' })
+    expect(chipOf({ ...WAITS.difference, sides: [{ kind: 'requirement', value: null }, { kind: 'design', value: null }] })).toEqual({ key: CHIP_KEYS.difference, tone: 'differs' })
+  })
+
+  test('names that are gone, a passage without a quote, a comment without words, and a difference that says nothing', () => {
+    expect(said({ ...WAITS.approval, person: { name: null }, comments: { open: 3, settled: 2 } })).toBe('Someone asked 3 hours ago · 3 comments are open')
+    expect(said({ ...WAITS.approval, standsInFor: { name: 'Olivia Owner' }, comments: { open: 0, settled: 0 } })).toContain('Olivia Owner')
+    expect(said({ ...WAITS.comment, person: { name: null }, quote: null })).toBe('Someone wrote in Saved baskets › Requirements 3 hours ago')
+    expect(said({ ...WAITS.comment, byAgent: true, quote: null })).toBe('The agent wrote in Saved baskets › Requirements 3 hours ago')
+    expect(waitTitle({ ...WAITS.comment, title: null }, en)).toBe('A comment in Saved baskets › Requirements')
+    expect(said({ ...WAITS.blocked_item, reason: '', person: null })).toBe('Nobody said why · blocked 3 hours ago')
+    expect(said({ ...WAITS.blocked_item, byAgent: true })).toContain('the agent blocked it 3 hours ago')
+    expect(said({ ...WAITS.difference, sides: [{ kind: 'requirement', value: null }], pullRequest: null })).toBe('Found 3 hours ago')
+    expect(waitTitle({ ...WAITS.expert_question, waiting: 0, toRead: 2 }, en)).toContain('2 sentences')
+    expect(said({ ...WAITS.suggestion, byAgent: false, pending: 4 })).toBe('Eddie Editor proposed 4 changes, the first 3 hours ago')
+    expect(said({ ...WAITS.suggestion, byAgent: false, person: null, pending: 2 })).toBe('2 changes were proposed, the first 3 hours ago')
+  })
+
+  test('what is late is marked: its last day was yesterday, and not today', () => {
+    const late = (wait: ProjectWait) => waitDetails(wait, en, NOW, 'en').some((p) => p.late)
+    expect([late({ ...WAITS.contract_clause, dueOn: '2026-12-18' }), late({ ...WAITS.contract_clause, dueOn: '2026-12-19' }), late({ ...WAITS.contract_clause, dueOn: null })]).toEqual([true, false, false])
+    expect([late(WAITS.automation_call), late({ ...WAITS.automation_call, weight: 'urgent' })]).toEqual([false, true])
+  })
+
+  test('the face is of the person who waits; the agent has none', () => {
+    expect([faceOf(WAITS.approval), faceOf(WAITS.difference), faceOf(WAITS.suggestion), faceOf({ ...WAITS.approval, person: { name: null } })]).toEqual(['Eddie Editor', null, null, null])
+  })
+})
+
+describe('where a button leads', () => {
+  // the same as the agent gives (apps/platform-api/src/specs/home-waits/links.ts)
+  const WAYS: Record<ProjectWaitKind, string> = {
+    urgent_fix: `/o/acme/specs/NEX/urgent-fixes/${ID(9)}`,
+    approval: '/o/acme/specs/NEX/s/saved-baskets/design?panel=approvals',
+    comment: `/o/acme/specs/NEX/s/saved-baskets/requirements?thread=${ID(9)}`,
+    blocked_item: '/o/acme/specs/NEX/items/NEX-12',
+    automation_call: `/o/acme/specs/NEX/automations/runs/${ID(9)}`,
+    question_set: `/answer/acme/${ID(9)}`,
+    rule_check: '/o/acme/specs/NEX/checks?first=rules',
+    expert_question: '/o/acme/specs/NEX/checks',
+    restricted_text: '/o/acme/specs/NEX/waiting-texts',
+    contract_clause: `/o/acme/specs/NEX/demands?list=${ID(8)}&demand=${ID(9)}`,
+    difference: `/o/acme/specs/NEX/s/saved-baskets/requirements?thread=${ID(9)}`,
+    suggestion: `/o/acme/specs/NEX/s/saved-baskets/design?suggestion=${ID(9)}`,
+    status_proposal: `/o/acme/specs/NEX/items?check=${ID(7)}&proposal=${ID(9)}`,
+  }
+  for (const kind of PROJECT_WAIT_KINDS) {
+    test(`${kind}: to the thing itself, on a page there is`, () => {
+      const href = waitHref(WAITS[kind], PLACE)
+      expect(href).toBe(WAYS[kind])
+      const path = href.split('?')[0]!
+      if (path.startsWith('/o/')) expect(matchSpecsRoute(path.slice('/o/acme/specs/'.length)).page).not.toBe('notFound')
+    })
+  }
+
+  test('a difference without a mark goes to its place, without a place to its document, and without a document to its own address', () => {
+    const { difference } = WAITS
+    expect(waitHref({ ...difference, threadId: null }, PLACE)).toBe('/o/acme/specs/NEX/s/saved-baskets/requirements?place=1.1')
+    expect(waitHref({ ...difference, threadId: null, anchor: null }, PLACE)).toBe('/o/acme/specs/NEX/s/saved-baskets/requirements')
+    expect(waitHref({ ...difference, document: null, anchor: null, threadId: null }, PLACE)).toBe('/o/acme/specs/NEX/differences/41')
+  })
+
+  test('a comment on a document of the project itself opens there', () => {
+    const document = { ...WAITS.comment.document, specId: null, specSlug: null, specName: null, kind: 'system_design' as const, name: 'payments', title: 'Payments' }
+    expect(waitHref({ ...WAITS.comment, document }, PLACE)).toBe(`/o/acme/specs/NEX/design/payments?thread=${ID(9)}`)
+  })
+
+  test('the addresses that open a page at the place are read back', () => {
+    const search = (href: string) => new URL(href, 'http://x.test').search
+    expect(asksForApprovals(search(askedApprovalPath('acme', 'NEX', 'saved-baskets', 'design')))).toBe(true)
+    expect(asksForApprovals('?panel=agent')).toBe(false)
+    expect([asksForRulesFirst(search(WAYS.rule_check)), asksForRulesFirst(search(WAYS.expert_question))]).toEqual([true, false])
+    expect([waitsPath('acme', 'NEX'), waitsPath('acme', 'NEX', 'comment'), waitsPath('acme', 'NEX', 'put_off')]).toEqual(['/o/acme/specs/NEX/waits', '/o/acme/specs/NEX/waits?kind=comment', '/o/acme/specs/NEX/waits?show=put_off'])
+  })
+})
+
+describe('the lines', () => {
+  const rows = (waits: ProjectWait[], over: Partial<Parameters<typeof WaitRows>[0]> = {}) =>
+    render(<WaitRows waits={waits} place={PLACE} label="Waits" now={NOW} locale="en" busy={new Set()} put="off" onPut={() => {}} onOpen={() => {}} {...over} />)
+
+  test('both buttons of a line say what they are about; the first line has the filled one', () => {
+    const html = rows([WAITS.approval, WAITS.comment], { isFirstFilled: true })
+    for (const name of ['Review: Design: Gift cards', 'Not today: Design: Gift cards', 'Answer: How long is it kept?', 'Not today: How long is it kept?']) expect(html).toContain(`aria-label="${name}"`)
+    const [first, second] = [...html.matchAll(/<a [^>]*data-wait-go="[a-z]+"/g)].map((m) => m[0])
+    expect([/bg-accent/.test(first!), /bg-accent(?![-/\w])/.test(second!)]).toEqual([true, false])
+    expect(html).toContain('title="Eddie Editor"')
+  })
+
+  test('while one is being put off its button waits, and the others do not', () => {
+    const html = rows([WAITS.approval, WAITS.comment], { busy: new Set([WAITS.comment.id]) })
+    expect([...html.matchAll(/<button [^>]*>/g)].map((m) => /disabled=""/.test(m[0]))).toEqual([false, true])
+    expect(textOf(html)).toContain('Saving…')
+    expect(rows([WAITS.comment], { put: 'back' })).toContain('aria-label="Bring back: How long is it kept?"')
+  })
+
+  test('a very long name, one in Arabic, and one with a tag in it stay text', () => {
+    const html = rows([{ ...WAITS.comment, title: '<img src=x onerror=alert(1)>' }, { ...WAITS.approval, title: 'سلة المشتريات' }, { ...WAITS.blocked_item, title: 'x'.repeat(300) }])
+    expect(html).not.toContain('<img')
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
+    expect(html).toContain('dir="auto"')
+    expect(html).toContain('wrap-anywhere')
+  })
+})
+
+describe('the card on the home', () => {
+  const puts: PutOffs = { busy: new Set(), gone: new Set(), last: null, problem: null, putOff: () => {}, takeBack: () => {} }
+  const list = (items: ProjectWait[], over: Partial<ProjectWaits> = {}): ProjectWaits => ({ total: items.length, items, putOff: 0, missing: [], ...over })
+  const card = (over: Partial<WaitsForYouProps>) =>
+    render(<WaitsForYou waits={list([])} problem={null} onRetry={() => {}} place={PLACE} recents={[]} puts={puts} now={NOW} locale="en" onOpen={() => {}} onWalk={() => {}} {...over} />)
+  const recent = (n: number): RecentEntry => ({ kind: 'document', id: ID(n), label: `Page ${n}`, href: `/o/acme/specs/NEX/s/page-${n}/requirements`, at: NOW - n }) as unknown as RecentEntry
+  const five = [WAITS.urgent_fix, WAITS.approval, WAITS.comment, WAITS.blocked_item, WAITS.difference]
+  const lines = (html: string) => [...html.matchAll(/data-wait="([^"]+)"/g)].map((m) => m[1])
+
+  test('while it is read it says so and is busy; when it cannot be read it says so with Retry', () => {
+    const loading = card({ waits: null })
+    expect(loading).toContain('aria-busy="true"')
+    expect(textOf(loading)).toContain('Loading what waits for you…')
+    expect(textOf(loading)).not.toContain('Nothing waits')
+    const failed = card({ waits: null, problem: { kind: 'message', message: 'The service is busy.' } as never })
+    expect(textOf(failed)).not.toContain('Nothing waits')
+    expect(failed).not.toContain('data-waits-none')
+  })
+
+  test('nothing waits: one friendly line and the last two things, no list, no agent; put off says today', () => {
+    const html = card({ recents: [recent(1), recent(2), recent(3)] })
+    expect(textOf(html)).toContain('Nothing waits for you in this project. Well done.')
+    expect([...html.matchAll(/data-waits-last=""/g)]).toHaveLength(2)
+    expect(textOf(html)).toMatch(/You last worked on Page 1 ?, Page 2/)
+    expect([html.includes('<ul'), html.includes('data-waits-walk'), html.includes('data-waits-all')]).toEqual([false, false, false])
+    expect(textOf(card({}))).not.toContain('You last worked on')
+    const today = card({ waits: list([], { putOff: 2 }) })
+    expect(textOf(today)).toContain('Nothing else waits for you today.')
+    expect(textOf(today)).toContain('2 put off until tomorrow')
+  })
+
+  test('five of five have no Show all; five of 300 have it, with the number', () => {
+    expect(card({ waits: list(five) })).not.toContain('data-waits-all')
+    const many = card({ waits: list(five, { total: 1_300 }) })
+    expect(lines(many)).toEqual(five.map((w) => w.id))
+    expect(textOf(many)).toContain('Show all 1,300')
+    expect(many).toContain('href="/o/acme/specs/NEX/waits"')
+  })
+
+  test('the agent offers to go through as many as stand there, in words; not to who may not ask it', () => {
+    for (const [n, words] of [[1, 'go through it with me'], [2, 'go through both with me'], [3, 'all three'], [4, 'all four'], [5, 'all five']] as const) {
+      expect(textOf(card({ waits: list(five.slice(0, n)) }))).toContain(words)
+      expect(en(walkKey(n))).toContain(words)
+    }
+    expect(card({ waits: list(five), onWalk: null })).not.toContain('data-waits-walk')
+    expect(en('specs.project.waits.walk.prompt', { count: 5 })).toContain('the first 5 things that wait for me')
+    for (const count of [1, 5]) expect(en('specs.project.waits.walk.prompt', { count })).toContain('I decide.')
+  })
+
+  test('one that was put off is gone at once and can be brought back; the number goes down with it', () => {
+    const html = card({ waits: list(five, { total: 7 }), puts: { ...puts, gone: new Set([WAITS.comment.id]), last: WAITS.comment } })
+    expect(lines(html)).not.toContain(WAITS.comment.id)
+    expect(html).toContain('data-waits="6"')
+    expect(textOf(html)).toContain('“How long is it kept?” comes back tomorrow. Undo')
+  })
+
+  test('a kind that could not be read is named, and nobody is told that nothing waits', () => {
+    const html = card({ waits: list([], { missing: ['approval', 'comment'] }) })
+    expect(textOf(html)).toContain('Not everything could be read. Missing: Approvals and Comments. Try again')
+    expect(html).not.toContain('data-waits-none')
+    expect(lines(card({ waits: list([WAITS.comment], { missing: ['approval'] }) }))).toEqual([WAITS.comment.id])
+  })
+})
+
+describe('somebody was faster', () => {
+  const done = (over: object) => ({ waits: false, done: { by: 'Adam Admin', byMe: false, at: AGO(0.05), ...over } })
+  test('it says who and when, or that it was you; nothing while it waits, or when nobody knows', () => {
+    expect(fasterWords(done({}), en, NOW, 'en')).toBe('Adam Admin was faster: this was done 3 minutes ago.')
+    expect(fasterWords(done({ by: null }), en, NOW, 'en')).toBe('Someone was faster: this was done 3 minutes ago.')
+    expect(fasterWords(done({ byMe: true }), en, NOW, 'en')).toBe('You did this already, 3 minutes ago.')
+    expect(fasterWords({ waits: true, done: null }, en, NOW, 'en')).toBeNull()
+    expect(fasterWords({ waits: false, done: null }, en, NOW, 'en')).toBeNull()
+  })
+})
