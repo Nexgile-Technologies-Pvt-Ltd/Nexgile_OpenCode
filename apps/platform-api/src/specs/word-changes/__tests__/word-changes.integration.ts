@@ -409,6 +409,17 @@ async function back(s: Scene, id: string): Promise<WordChange> {
   await settle()
   return get(s, id)
 }
+/** What `job` does while others hold a row that it needs: it waits there until `meanwhile` is done. */
+async function heldUp(hold: (tx: typeof w.t.admin) => Promise<unknown>, job: () => Promise<unknown>, meanwhile: () => Promise<unknown> = async () => {}): Promise<void> {
+  let running: Promise<unknown> = Promise.resolve()
+  await w.t.admin.begin(async (tx) => {
+    await hold(tx as unknown as typeof w.t.admin)
+    running = job()
+    await until(async () => ((await w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as Array<{ n: number }>)[0]!.n > 0)
+    await meanwhile()
+  })
+  await running
+}
 const count = (o: Partial<WordChange['rules']>) => ({ all: 0, waiting: 0, made: 0, person: 0, proposed: 0, changed: 0, left: 0, back: 0, kept: 0, ...o })
 
 describe('what a change is about', () => {
@@ -457,6 +468,50 @@ describe('what a change is about', () => {
     expect([undone.state, undone.rules, undone.backBy?.id, undone.allowed]).toEqual(['back', count({ all: 4, back: 4 }), P.editor.userId, []])
     expect(await markdownOf(f.id)).toBe(f.markdown)
     expect(failed).toEqual([])
+  })
+})
+
+describe('what a change leaves alone', () => {
+  test('documents that are deleted or put away, a word that only an address has, and a rule that is longer than the platform keeps', async () => {
+    const s = await scene()
+    const long = `The policy ${'and so on '.repeat(420)}ends.`
+    const f = await feature(s, ['The policy ends.', 'The clerk reads [the page](https://example.test/policy) first.', long])
+    const gone = await feature(s, ['The policy one ends.'])
+    const away = await feature(s, ['The policy two ends.'])
+    expect(await look(s, exchange())).toMatchObject({ rules: 5, change: 3 })
+    expect((await app.call(P.owner, 'DELETE', `${org()}/documents/${gone.id}`)).status).toBeLessThan(300)
+    await w.t.admin`update spec_documents set retired_at = ${new Date(w.clock.now)} where id = ${away.id}`
+    const found = await look(s, exchange())
+    expect({ rules: found.rules, change: found.change, person: found.person, examples: found.examples.map((e) => [e.ref, e.after, e.reason]) }).toEqual({
+      rules: 3,
+      change: 1,
+      person: [{ reason: 'in_the_way', rules: 1 }],
+      examples: [[f.ref(1), 'The contract ends.', null], [f.ref(3), null, 'in_the_way']],
+    })
+    const id = await madeAll(s, exchange())
+    const done = await put(s, id)
+    expect(done.rules).toEqual(count({ all: 2, changed: 1, person: 1 }))
+    expect(await markdownOf(f.id)).toBe(f.markdown.replace('The policy ends.', 'The contract ends.'))
+    expect([await markdownOf(gone.id), await markdownOf(away.id)]).toEqual([gone.markdown, away.markdown])
+  })
+
+  test('only a name has the word: there is no rule to change', async () => {
+    const s = await scene()
+    await feature(s, ['Something ends.'], { title: 'Policy' })
+    expect(await look(s, exchange())).toMatchObject({ using: 0, change: 0, names: 1 })
+    expect(answered(await create(s, exchange()))).toEqual([409, 'conflict', 'nothing_to_change'])
+    expect((await list(s)).changes).toEqual([])
+  })
+
+  test('of the changes of a project the last fifty are kept', async () => {
+    const s = await scene()
+    await feature(s, ['The policy ends.'])
+    const old = Array.from({ length: 51 }, (_, i) => ({ id: Bun.randomUUIDv7(), at: new Date(w.clock.now - (100 - i) * 60_000) }))
+    for (const [i, one] of old.entries())
+      await w.t.admin`insert into word_changes (id, org_id, project_id, state, way, words, created_by, created_at, updated_at) values (${one.id}, ${A}, ${s.projectId}, ${['done', 'back', 'stopped'][i % 3]!}, 'exchange', ${PREMIUM}::jsonb, ${P.owner.userId}, ${one.at}, ${one.at})`
+    const { id } = ok(await create(s, exchange()), WordChange, 201)
+    const kept = (await w.t.admin`select id from word_changes where project_id = ${s.projectId} order by created_at desc`) as Array<{ id: string }>
+    expect(kept.map((r) => r.id)).toEqual([id, ...old.toReversed().slice(0, 49).map((o) => o.id)])
   })
 })
 
@@ -547,6 +602,8 @@ describe('words', () => {
     expect((await look(s, exchange([{ from: 'policy', to: '...' }]))).problem).toEqual({ index: 0, problem: 'no_words' })
     expect((await look(s, exchange([{ from: 'policy', to: 'contract' }, { from: 'POLICY', to: 'deal' }]))).problem?.problem).toBe('twice')
     expect((await look(s, exchange([{ from: 'policy', to: 'policy' }]))).problem).toEqual({ index: 0, problem: 'same' })
+    // the words of a rule that differ only in capitals are the same words everywhere
+    expect((await look(s, exchange([{ from: 'policy', to: 'POLICY' }]))).problem).toEqual({ index: 0, problem: 'same' })
     expect(await look(s, exchange([{ from: 'giraffe', to: 'zebra' }]))).toMatchObject({ rules: 1, using: 0, change: 0, problem: null })
     expect(answered(await create(s, exchange([{ from: 'policy', to: 'policy' }])))).toEqual([400, 'validation_failed', null])
     expect(answered(await create(s, exchange([{ from: 'giraffe', to: 'zebra' }])))).toEqual([409, 'conflict', 'nothing_to_change'])
@@ -672,6 +729,23 @@ describe('sentences that an agent reads', () => {
   })
 })
 
+describe('what a person says of a text', () => {
+  test('left twice is said once; words that are none; a text that is written already', async () => {
+    const s = await scene()
+    const f = await feature(s, ['The policy one ends.', 'The policy two ends.'])
+    const id = await madeAll(s, exchange())
+    const [one, two] = await texts(s, id)
+    const decided = async () => (await changesOf(s)).filter((c) => c === 'decided').length
+    for (let i = 0; i < 2; i++) expect(ok(await act(s, id, 'decide', { textId: one!.id, decision: 'leave' }), WordChangeText).state).toBe('left')
+    expect(await decided()).toBe(1)
+    // only the id of the rule
+    expect(answered(await act(s, id, 'decide', { textId: one!.id, decision: 'take', text: `${f.ref(1)}: ` }))).toEqual([400, 'validation_failed', null])
+    expect((await put(s, id)).rules).toEqual(count({ all: 2, changed: 1, left: 1 }))
+    for (const decision of ['leave', 'take']) expect([decision, answered(await act(s, id, 'decide', { textId: two!.id, decision }))]).toEqual([decision, [409, 'conflict', 'change_state']])
+    expect([await decided(), (await rulesOf(s, f.id)).map((r) => r.text)]).toEqual([1, ['The policy one ends.', 'The contract two ends.']])
+  })
+})
+
 describe('the budget and the agents', () => {
   const some = (k: number) => Array.from({ length: k }, (_, i) => `The policy number ${i + 1} ends.`)
 
@@ -735,6 +809,15 @@ describe('the budget and the agents', () => {
       expect((await list(s)).changes).toEqual([])
       const id = await madeAll(s, exchange())
       expect((await put(s, id)).rules.changed).toBe(2)
+      // one that was made while there was a connection: the trial is there, and the rest is not started
+      await setDefaultAiConnection(app, P.owner, A, connection)
+      const next = await scene()
+      await feature(next, some(12))
+      const { id: second } = ok(await create(next, exchange(PREMIUM, { grammar: true })), WordChange, 201)
+      await settle()
+      await setDefaultAiConnection(app, P.owner, A, null)
+      expect(answered(await act(next, second, 'make', { budgetUsd: 5 }))).toEqual([409, 'agent_not_ready', 'no_default_connection'])
+      expect(await get(next, second)).toMatchObject({ state: 'trial', pause: null, rules: { made: 10, waiting: 2 } })
     } finally {
       await setDefaultAiConnection(app, P.owner, A, connection)
     }
@@ -906,6 +989,37 @@ describe('what people and agents said of a rule', () => {
     expect(suggestions.map((one) => one.status)).toEqual(['rejected'])
   })
 
+  test('words that a person typed say more than another word: once they are taken, the confirmation is over', async () => {
+    const s = await scene()
+    const f = await feature(s, ['The policy one ends.', 'The policy two ends.'])
+    await confirm(f)
+    await confirm(f, 1)
+    const id = await madeAll(s, exchange())
+    const [one, two] = await texts(s, id)
+    ok(await act(s, id, 'decide', { textId: one!.id, decision: 'take', text: 'The contract one ends after a year.' }), WordChangeText)
+    // the same words as those of the exchange are not a person's
+    expect(ok(await act(s, id, 'decide', { textId: two!.id, decision: 'take', text: 'The contract two ends.' }), WordChangeText).by).toBe('words')
+    expect((await put(s, id)).rules).toEqual(count({ all: 2, proposed: 2 }))
+    for (const t of [one!, two!]) expect((await app.call(P.second, 'POST', `${org()}/suggestions/${t.id}/accept`, {})).status).toBe(200)
+    await until(async () => (await markdownOf(f.id)).includes('contract two'))
+    expect((await rulesOf(s, f.id)).map((r) => [r.text, r.confirmed])).toEqual([['The contract one ends after a year.', false], ['The contract two ends.', true]])
+  })
+
+  test('back, and a suggestion is taken before the job comes to it: its rule goes back too', async () => {
+    const s = await scene()
+    const f = await feature(s, ['The policy ends.'])
+    await confirm(f)
+    const id = await madeAll(s, exchange())
+    await put(s, id)
+    const [waiting] = await texts(s, id, '?show=proposed')
+    ok(await act(s, id, 'back'), WordChange)
+    expect((await app.call(P.second, 'POST', `${org()}/suggestions/${waiting!.suggestionId}/accept`, {})).status).toBe(200)
+    await until(async () => (await markdownOf(f.id)).includes('contract'))
+    await settle()
+    expect((await get(s, id)).rules).toEqual(count({ all: 1, back: 1 }))
+    expect(await markdownOf(f.id)).toBe(f.markdown)
+  })
+
   test('a rule that is written again is another sentence: once it is taken, its confirmation is over, and the handbook is compared again', async () => {
     const s = await scene()
     await withCode(s)
@@ -1054,6 +1168,62 @@ describe('somebody else works meanwhile', () => {
     expect((await put(s, id)).rules).toEqual(count({ all: 1, changed: 1 }))
   })
 
+  test('stopped before the job came: it writes nothing and says nothing, also when the person is gone by then', async () => {
+    const s = await scene()
+    const f = await feature(s, ['The policy one ends.'])
+    const id = await madeAll(s, exchange())
+    ok(await act(s, id, 'put'), WordChange)
+    ok(await act(s, id, 'stop'), WordChange)
+    await w.t.admin`update word_changes set put_by = null where id = ${id}`
+    const said = await changesOf(s)
+    await settle()
+    expect(await get(s, id)).toMatchObject({ state: 'stopped', error: null, rules: count({ all: 1, made: 1 }) })
+    expect([await markdownOf(f.id), await changesOf(s)]).toEqual([f.markdown, said])
+  })
+
+  test('approved in the moment in which the words go in: nothing is written into it', async () => {
+    const s = await scene()
+    const f = await feature(s, ['The policy one ends.'])
+    const id = await madeAll(s, exchange())
+    ok(await act(s, id, 'put'), WordChange)
+    // another change of the document is just being written, and it is approved before this one's turn comes
+    await heldUp((tx) => tx`select pg_advisory_xact_lock(hashtextextended(${`specs.collab.server-change:${f.id}`}, 0))`, () => run(WORD_CHANGES_PUT_JOB), () => approve(f.id))
+    await settle()
+    expect(await get(s, id)).toMatchObject({ state: 'done', rules: count({ all: 1, person: 1 }), reasons: [{ reason: 'approved', rules: 1 }] })
+    expect(await markdownOf(f.id)).toBe(f.markdown)
+  })
+
+  test('a job that another one overtook writes over nothing that was said since; what it did can still be taken back', async () => {
+    const s = await scene()
+    const f = await feature(s, ['The policy one ends.'])
+    const id = await madeAll(s, exchange())
+    ok(await act(s, id, 'put'), WordChange)
+    const others = () => w.t.admin.begin(async (tx) => {
+      await tx`update word_change_texts set state = 'back' where change_id = ${id}`
+      await tx`update word_changes set state = 'back', putting = null where id = ${id}`
+    })
+    await heldUp((tx) => tx`select id from spec_documents where id = ${f.id} for update`, () => run(WORD_CHANGES_PUT_JOB), others)
+    await settle()
+    expect(await get(s, id)).toMatchObject({ state: 'back', rules: count({ all: 1, back: 1 }), allowed: [] })
+    // one whose new words are in a document after all is no dead end
+    await w.t.admin`update word_change_texts set state = 'changed' where change_id = ${id}`
+    expect((await get(s, id)).allowed).toEqual(['back'])
+    expect((await back(s, id)).rules).toEqual(count({ all: 1, back: 1 }))
+    expect(await markdownOf(f.id)).toBe(f.markdown)
+  })
+
+  test('stopped while the list of terms is written: that is kept, and the change stays stopped', async () => {
+    const s = await scene()
+    await feature(s, ['The policy one ends.'])
+    const id = await madeAll(s, exchange(PREMIUM, { keep: true }))
+    ok(await act(s, id, 'put'), WordChange)
+    await heldUp((tx) => tx`lock table spec_terms in exclusive mode`, () => run(WORD_CHANGES_PUT_JOB), async () => ok(await act(s, id, 'stop'), WordChange))
+    await settle()
+    expect(await get(s, id)).toMatchObject({ state: 'stopped', terms: 'kept', rules: count({ all: 1, changed: 1 }), allowed: ['back'] })
+    expect(await changesOf(s)).toEqual(['created', 'ready', 'putting', 'stopped'])
+    expect(await back(s, id)).toMatchObject({ state: 'back', terms: 'back' })
+  })
+
   test('two people at the same moment: one change of a project at a time, and one answer to one question', async () => {
     const s = await scene()
     await feature(s, ['The policy one ends.'])
@@ -1143,6 +1313,44 @@ describe('what follows: names, test cases and the list of terms', () => {
     ok(await act(s, id, 'follow', { kind: 'test' }), WordChange)
     await settle()
     expect([(await caseOf(one)).title, (await caseOf(two)).title]).toEqual(['Policy one, by hand', 'Contract two'])
+  })
+
+  test('a test case that is deleted, one that has the new word already, one that is too long, and one kind without anything to write', async () => {
+    const s = await scene()
+    await feature(s, ['The policy ends.'], { title: 'Policy' })
+    const [gone, both, long] = [await aCase(s, { title: 'Policy gone', steps: STEPS }), await aCase(s, { title: 'A policy is a contract', steps: STEPS }), await aCase(s, { title: 'Policy with much in it', steps: STEPS })]
+    expect((await app.call(P.editor, 'DELETE', `${org()}/test-cases/${gone}`)).status).toBeLessThan(300)
+    // more than the platform would store of the old and the new words
+    await w.t.admin`update test_cases set steps = ${Array.from({ length: 50 }, () => ({ action: 'a policy '.repeat(440), expected: '' }))}::jsonb where id = ${long}`
+    const longBefore = await caseOf(long)
+    const id = await madeAll(s, exchange())
+    await put(s, id)
+    expect((await texts(s, id, '?kind=test')).map((t) => [t.caseId, t.state, t.reason, t.before, t.after])).toEqual([
+      [both, 'person', 'both_words', 'A policy is a contract', 'A contract is a contract'],
+      [long, 'person', 'in_the_way', 'Policy with much in it', null],
+    ])
+    // the name can be written, of the test cases nothing before a person looked
+    expect((await get(s, id)).allowed).toEqual(['follow', 'decide', 'back'])
+    const [first] = await texts(s, id, '?kind=test')
+    // the words of a test case are changed on its own page
+    expect(answered(await act(s, id, 'decide', { textId: first!.id, decision: 'take', text: 'Another title' }))).toEqual([400, 'validation_failed', null])
+    ok(await act(s, id, 'decide', { textId: first!.id, decision: 'take' }), WordChangeText)
+    await settle()
+    expect([(await caseOf(both)).title, await caseOf(long)]).toEqual(['A contract is a contract', longBefore])
+    await w.t.admin`update word_change_texts set reason = 'both_words' where change_id = ${id} and kind = 'test' and state = 'person'`
+    expect(answered(await act(s, id, 'follow', { kind: 'test' }))).toEqual([409, 'conflict', 'change_state'])
+  })
+
+  test('no rule took the new words, but the list of terms did: that can be taken back too', async () => {
+    const s = await scene()
+    const f = await feature(s, ['The policy ends.'])
+    const id = await madeAll(s, exchange(PREMIUM, { keep: true }))
+    await edit(f.id, 'The policy ends.', 'The policy ends after a year.')
+    const done = await put(s, id)
+    expect([done.rules, done.terms, done.allowed]).toEqual([count({ all: 1, person: 1 }), 'kept', ['decide', 'back']])
+    expect((await termsOf(s)).map((t) => t.term)).toEqual(['contract'])
+    const undone = await back(s, id)
+    expect([undone.state, undone.terms, await termsOf(s)]).toEqual(['back', 'back', []])
   })
 
   test('the list of terms gets the new word with the old one as a word not to use, and is as before after going back', async () => {

@@ -36109,7 +36109,7 @@
   "specs.wordChanges.facts.rules": "Rules in this change",
   "specs.wordChanges.fault.missing": "Fill this in.",
   "specs.wordChanges.fault.noWords": "There is no word in it.",
-  "specs.wordChanges.fault.same": "This is the same word.",
+  "specs.wordChanges.fault.same": "This is the same word. Capital letters alone cannot be changed here.",
   "specs.wordChanges.fault.sameAsNow": "These are the words that are there now.",
   "specs.wordChanges.fault.tooLong": "At most {{max}} characters.",
   "specs.wordChanges.fault.twice": "This word is changed in another row already.",

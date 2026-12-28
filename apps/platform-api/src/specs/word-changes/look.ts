@@ -109,8 +109,6 @@ export async function findTexts(tx: OrgTx, projectId: string, asked: WordsAsked,
       // what is longer than the platform keeps of a rule would lose its end
       if (rule.text.length >= FEATURE_RULE_LIMITS.ruleChars - 1) out.texts.push({ ...base, state: 'person', reason: 'in_the_way' })
       else if (asked.way === 'rewrite') out.texts.push({ ...base, sameMeaning: false, state: 'waiting', step: 'write' })
-      // the word stood only where nobody reads it, as in the address of a link
-      else if (made!.after !== null && keyOfRule(made!.after) === rule.textKey) continue
       else out.texts.push({ ...base, sameMeaning: true, ...madeOf(made!, keyOfRule, asked.grammar) })
     }
     const title = exchange(doc.title)
@@ -126,16 +124,14 @@ export async function findTexts(tx: OrgTx, projectId: string, asked: WordsAsked,
   for (const [i, one] of cases.entries()) {
     if (i % 100 === 99) await breathe()
     let isBoth = false
-    let words = 0
     const say = (text: string) => {
       const made = exchange(text)
       isBoth ||= made.isBoth
-      words += made.places.length
       return made.text
     }
     const next = { title: say(one.title), description: say(one.description), preconditions: say(one.preconditions), steps: one.steps.map((s) => ({ action: say(s.action), expected: say(s.expected) })) }
     const [before, after] = [caseWords(one), caseWords(next)]
-    if (words === 0 || before === after) continue
+    if (before === after) continue
     const text = { ...textOf('test', { id: null, title: one.title, approved: false }, before), caseId: one.id }
     if (before.length > CASE_CHARS || after.length > CASE_CHARS) out.texts.push({ ...text, before: caseWords({ ...one, description: '', preconditions: '', steps: [] }), state: 'person', reason: 'in_the_way' })
     else out.texts.push({ ...text, ...madeOf({ after, isBoth }, keyOfText, false) })

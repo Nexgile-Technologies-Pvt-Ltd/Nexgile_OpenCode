@@ -51,7 +51,8 @@ export function pairProblem(pairs: readonly Pick<WordPair, 'from' | 'to'>[]): { 
   const seen = new Set<string>();
   for (const [index, { from, to }] of pairs.entries()) {
     if (!hasWords(from) || !hasWords(to)) return { index, problem: 'no_words' };
-    if (from.normalize('NFC').trim() === to.normalize('NFC').trim()) return { index, problem: 'same' };
+    // two wordings of a rule that differ only in capitals count as one everywhere, so capitals alone cannot be exchanged
+    if (ruleKey(from) === ruleKey(to)) return { index, problem: 'same' };
     const key = termKey(from);
     if (seen.has(key)) return { index, problem: 'twice' };
     seen.add(key);

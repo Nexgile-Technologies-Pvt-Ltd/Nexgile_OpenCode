@@ -99,7 +99,8 @@ are exchanged for each other. There are two ways:
 | Write the rules again | An agent writes each rule again with your words, or as you say that rules are to be written ("amounts in euros with two digits"). Another agent reads each beside its code, as in the step Check. It costs more |
 
 **What it finds.** While you type, the page says how many rules use the word, how many need a person, how many names and test cases have it, and what
-the agents may cost. A word is found in all its forms and in any case, and never inside another word: "policyholder" stays. What stands in a
+the agents may cost. A word is found in all its forms and in any case, and never inside another word: "policyholder" stays. Capitals alone
+("iban", "IBAN") are no other word: a rule with other capitals counts as the same rule everywhere, so the page says that nothing would change. What stands in a
 quotation, in code or in a name in braces stays too. A rule that says the new word already waits for a person: "a policy is a contract" would say
 nothing any more.
 

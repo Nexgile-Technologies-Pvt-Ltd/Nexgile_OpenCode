@@ -116,9 +116,9 @@ describe('pairProblem', () => {
     expect(pairProblem([pair('...', 'contract')])).toEqual({ index: 0, problem: 'no_words' });
     expect(pairProblem([pair('policy', '—')])).toEqual({ index: 0, problem: 'no_words' });
     expect(pairProblem([pair('policy', ' policy')])).toEqual({ index: 0, problem: 'same' });
+    // a rule with other capitals is the same rule everywhere: nothing would change
+    expect(pairProblem([pair('iban', 'IBAN')])).toEqual({ index: 0, problem: 'same' });
     expect(pairProblem([pair('policy', 'contract'), pair('Policy', 'agreement')])).toEqual({ index: 1, problem: 'twice' });
-    // other capitals are another word to write
-    expect(pairProblem([pair('Policy', 'policy')])).toBeNull();
   });
 });
 

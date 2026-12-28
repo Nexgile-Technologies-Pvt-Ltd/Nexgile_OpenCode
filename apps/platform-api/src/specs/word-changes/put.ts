@@ -132,7 +132,8 @@ async function endWriting(env: WordChangesEnv, orgId: string, changeId: string):
       return true
     })
     if (done) [terms, termsBefore] = ['back', null]
-  } else if (!back && change.putting === 'rule' && change.terms === 'waiting') {
+  } else if (!back && change.terms === 'waiting') {
+    // the rules are the first that are written: after them it says what became of the list
     termsBefore = await onList(async (tx) => {
       if (!(await mayWrite(tx, change.projectId, userId)).edit) throw new ApiError('forbidden')
       return keepNewWords(tx, env.specs, { userId, source: 'person' }, change.projectId, change.words)
@@ -163,13 +164,13 @@ async function mayWrite(tx: OrgTx, projectId: string, userId: string): Promise<{
   return { edit: allowed.includes('document.edit'), suggest: allowed.includes('document.suggest') }
 }
 
-/** Keeps what became of texts, with the row of their change held. A text that somebody decided meanwhile keeps that. */
+/** Keeps what became of texts, with the row of their change held. What another job wrote of one meanwhile holds: this one was overtaken. */
 async function keep(env: WordChangesEnv, w: Writing, texts: readonly TextRow[]): Promise<void> {
   if (texts.length === 0) return
   await env.db.withOrg(
     w.orgId,
     async (tx) => {
-      if (!(await readChange(tx, w.change.id, { lock: true }))) return
+      await readChange(tx, w.change.id, { lock: true })
       const now = new Map((await textsByIds(tx, w.change.id, texts.map((t) => t.id))).map((t) => [t.id, t]))
       const open = new Set(w.back ? ['changed', 'proposed'] : ['made'])
       await writeTexts(tx, texts.filter((t) => open.has(now.get(t.id)?.state ?? '')), new Date(env.now()))
